@@ -3,7 +3,7 @@ import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { appendSpeech, withSpeech } from "../spoken-draft";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText, showDisclosure } from "../card";
 import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
@@ -2054,7 +2054,7 @@ export function createAgent(app: AppContext, places?: {
     const next = Boolean(list.hidden);
     list.hidden = !next;
     box.classList.toggle("is-open", next);
-    button.setAttribute("aria-expanded", String(next));
+    showDisclosure(button, next);
     if (!Number.isNaN(id)) {
       if (next) details.add(id);
       else details.delete(id);

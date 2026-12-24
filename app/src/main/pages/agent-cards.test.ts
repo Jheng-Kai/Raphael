@@ -27,7 +27,7 @@ vi.mock("../api", () => api);
 
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
-import { setLocale } from "../i18n";
+import { setLocale, t } from "../i18n";
 
 const AT = Date.parse("2026-10-20T10:00:00+08:00");
 
@@ -481,4 +481,18 @@ describe("the email card in the page", () => {
     expect(document.querySelector('[data-mail-offer="dr1"]')).not.toBeNull();
     expect(field("body").value).toBe("還沒存的內文");
   });
+});
+
+test("a settled team draft's button says it hides the list while the list is open", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(21, { text: "已建立 分析師", detail: "分析師 · 研究" })] });
+  const agent = mount();
+  await flush();
+  const button = agent.el.querySelector<HTMLButtonElement>('[data-act="draft-done"]')!;
+  const list = agent.el.querySelector<HTMLElement>(".draft-done-list")!;
+  const said = (): string => button.querySelector("span")!.textContent!;
+  expect([list.hidden, said()]).toEqual([true, t("cards.show")]);
+  button.click();
+  expect([list.hidden, said(), button.getAttribute("aria-expanded")]).toEqual([false, t("cards.hide"), "true"]);
+  button.click();
+  expect([list.hidden, said(), button.getAttribute("aria-expanded")]).toEqual([true, t("cards.show"), "false"]);
 });

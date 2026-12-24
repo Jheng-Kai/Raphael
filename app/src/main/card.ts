@@ -61,6 +61,12 @@ export function cardDisclosureHTML(id: string, content: string, label = t("cards
   return `<div class="card-disclosure">${btn(`${ico("right")}<span>${esc(label)}</span>`, "card-disclosure-toggle", ` data-card-disclosure aria-expanded="${expanded}" aria-controls="card-detail-${esc(id)}"${open}`)}<div class="card-detail" id="card-detail-${esc(id)}"${expanded ? "" : " hidden"}>${content}</div></div>`;
 }
 
+export function showDisclosure(button: HTMLElement, open: boolean): void {
+  button.setAttribute("aria-expanded", String(open));
+  const label = button.querySelector("span");
+  if (label) label.textContent = open ? button.dataset.openLabel ?? t("cards.hide") : button.dataset.closedLabel ?? t("cards.show");
+}
+
 if (typeof document !== "undefined") document.addEventListener("click", event => {
   const closing = (event.target as Element).closest<HTMLButtonElement>("[data-card-close]");
   if (closing) {
@@ -75,12 +81,9 @@ if (typeof document !== "undefined") document.addEventListener("click", event =>
   const detail = button?.parentElement?.querySelector<HTMLElement>(".card-detail");
   if (!button || !detail) return;
   detail.hidden = !detail.hidden;
-  button.setAttribute("aria-expanded", String(!detail.hidden));
   const label = button.querySelector("span");
-  if (label) {
-    button.dataset.closedLabel ??= label.textContent ?? t("cards.show");
-    label.textContent = detail.hidden ? button.dataset.closedLabel : button.dataset.openLabel ?? t("cards.hide");
-  }
+  if (label) button.dataset.closedLabel ??= label.textContent ?? t("cards.show");
+  showDisclosure(button, !detail.hidden);
 });
 
 export function cardFailureReason(error: unknown): string | undefined {
