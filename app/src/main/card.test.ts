@@ -278,3 +278,16 @@ test("beside a status that says it failed, the general line only says what is ke
     expect([...card.querySelectorAll(".card-status")].map(node => node.textContent)).toEqual(hideStatus ? [] : [t("cards.failed")]);
   }
 });
+
+test("the group's dropdown in a member's draft is drawn like the fields around it, and still answers the pointer", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector: string) => css.split("\n").find(line => line.startsWith(`${selector} {`))!;
+  const field = rule(".draft-more-body .mb-fin"), pick = rule(".draft-more-body .sel");
+  expect(field).toContain("background: var(--well);");
+  expect(pick).toContain("background: var(--well);");
+  expect(pick).toContain("border: var(--hair) solid var(--field-edge);");
+  expect(pick).toContain("font-size: var(--pa-dfs);");
+  expect(field).toContain("padding-inline: calc(var(--sp-2) + 2px);");
+  expect(pick).toContain("padding-inline: calc(var(--sp-2) + 2px) 3px;");
+  expect(rule(".draft-more-body .sel:hover:not(:disabled)")).toContain("color-mix(in srgb, var(--text) 8%, var(--well))");
+});
