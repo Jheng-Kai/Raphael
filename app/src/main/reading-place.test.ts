@@ -343,6 +343,28 @@ test.each([".item", ".thread > li"])("letting go before the last width was place
   }
 });
 
+test.each([[3, false], [0, true]])("an edge pressed %i px from the end of a thread that is not following holds what is read there", (gap, end) => {
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  const height = (): number => at.model.base + Math.ceil(2000 / at.model.perLine) * LINE + 40;
+  at.model.top = height() - at.model.client - gap;
+  keepReadingPlace(scroller, ".item", 4, false);
+  const stop = new AbortController();
+  connectReadingFollow(scroller, { follows: false, latest: () => {} }, stop.signal);
+  const line = [...Array(2000).keys()].find(index => at.topOf(index) >= 0)!, stood = at.topOf(line);
+  const letGo = followLines();
+  at.model.perLine = 16;
+  at.model.col = 480;
+  at.fire();
+  if (end) expect(at.model.top).toBeGreaterThanOrEqual(height() - at.model.client);
+  else expect(Math.abs(at.topOf(line) - stood)).toBeLessThan(1);
+  letGo();
+  stop.abort();
+  scroller.remove();
+});
+
 test("the line read stays on the same device pixel although the window scrolls by whole CSS pixels only", () => {
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
   setPixelGrid(1.4);
