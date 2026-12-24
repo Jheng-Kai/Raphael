@@ -29,6 +29,7 @@
   --display: var(--ui);
   --mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;
   --ja: "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --hair: 0.5px;
 
   --side: #f5f5f5; --content: #fcfcfc; --panel: #f7f7f7; --surface-2: #efefef; --rise: #ffffff;
   --edge: #e5e5e5; --line: #ebebeb;
