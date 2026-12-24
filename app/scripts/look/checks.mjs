@@ -2462,7 +2462,7 @@ export function checkRendered(name, context = {}) {
     require(row && row.getAttribute('aria-controls') === child.id, "the parent row declares its open child");
     const box = child.getBoundingClientRect(), main = parent.getBoundingClientRect(), anchor = row.getBoundingClientRect(), first = child.querySelector('button').getBoundingClientRect();
     require(Math.abs(first.top - anchor.top) <= 4, "the submenu's first row aligns with its parent row");
-    require(Math.min(Math.abs(box.left - main.right), Math.abs(box.right - main.left)) <= 1, "the submenu touches a side of its parent");
+    require(Math.min(Math.abs(box.left - main.right - 2), Math.abs(main.left - box.right - 2)) <= 0.5, "the submenu stands 2px beside its parent");
     require(box.left >= 7 && box.right <= innerWidth - 7 && box.top >= 7 && box.bottom <= innerHeight - 7, "the submenu stays inside the window");
     require(getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)', "the parent row stays highlighted");
     require(child.querySelector('[aria-checked="true"]'), "the current group keeps its check");
