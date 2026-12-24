@@ -200,6 +200,11 @@ test("a line that draws people in slots spaces its list by the real names", () =
   expect(host.textContent).toContain("Ada 和 Bo");
 });
 
+test("Indonesian calls skills one thing in the command menu", () => {
+  setLocale("id");
+  expect(t("slash.skillDoctor")).toContain(t("store.skills").split(" ")[0].toLowerCase());
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {
