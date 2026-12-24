@@ -1,7 +1,6 @@
 .shop-row { display: flex; min-width: 0; padding-block-end: var(--sp-2); }
 .shop-rail, .shop-compare { overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .shop-item { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; padding: var(--sp-2); gap: var(--sp-2); scroll-snap-align: start; }
-.shop-item + .shop-item { border-inline-start: 1px solid var(--line); }
 .shop-item:hover { background: var(--hover); }
 :is(.message-products, .message-places, .message-shipment) :is([data-point], button, a.btn) { user-select: none; }
 .shop-compare > .shop-item { flex: 1 0 min(10rem, 70%); }

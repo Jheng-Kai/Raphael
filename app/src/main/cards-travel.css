@@ -9,12 +9,11 @@
 .trip-row > strong { font-size: var(--fs-md); }
 .trip-row > .message-link { align-self: flex-start; max-width: 100%; }
 .trip-row > span:empty { display: none; }
-.trip-list > .trip-row + .trip-row, .trip-leg + .trip-leg, .trip-day { border-top: 1px solid var(--line); }
+.trip-leg + .trip-leg, .trip-day { border-top: 1px solid var(--line); }
 .trip-rail, .trip-compare { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .trip-rail { scroll-snap-type: x proximity; }
-.trip-rail > .trip-row, .trip-compare > .trip-row { box-sizing: border-box; flex: 0 0 min(76%, 18rem); padding-inline: var(--sp-3); scroll-snap-align: start; }
+.trip-rail > .trip-row, .trip-compare > .trip-row { box-sizing: border-box; flex: 0 0 min(76%, 18rem); scroll-snap-align: start; }
 .trip-compare > .trip-row { flex: 1 0 min(10rem, 70%); }
-:is(.trip-rail, .trip-compare) > .trip-row + .trip-row { border-inline-start: 1px solid var(--line); }
 .trip-picture { position: relative; display: grid; place-items: center; width: 100%; height: 10rem; margin-bottom: var(--sp-2); border-radius: var(--r-md); background: var(--surface-2); color: var(--text-3); overflow: hidden; }
 .trip-picture > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .trip-picture:has(img:not([hidden])) > .i { visibility: hidden; }

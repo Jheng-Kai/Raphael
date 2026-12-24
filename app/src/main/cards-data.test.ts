@@ -202,3 +202,14 @@ test("scores show live and final games, local starts and only lazy ESPN logos wi
     expect(parseAnswerForm("scores", JSON.stringify(form))).toBeNull();
   }
 });
+
+test("a card's rows stand on the title's line, with a rounded wash that no hairline touches", () => {
+  const css = readFileSync("src/main/message-rich.css", "utf8");
+  const rows = ":is(.data-row, .data-item, .wx-day, .map-row, .trip-row, .shop-item)";
+  expect(css).toContain(`.rich-form ${rows} { position: relative; border-radius: var(--r-item); }`);
+  expect(css).toContain(".rich-form :is(.data-row, .data-item, .stock-price[data-point], .wx-days, .map-list, .shop-row, .trip-list, .trip-rail, .trip-compare) { margin-inline: calc(-1 * var(--sp-2)); }");
+  expect(css).toContain(":is(:hover, :focus-within, :hover + *, :focus-within + *)::before");
+  for (const sheet of ["cards-data", "cards-shop", "cards-travel"]) {
+    expect(readFileSync(`src/main/${sheet}.css`, "utf8")).not.toMatch(/\.(data-row|data-item|shop-item|trip-row)[^{]*\{[^}]*border-(top|inline-start):/);
+  }
+});
