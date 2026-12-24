@@ -427,3 +427,26 @@ test("managed rows open the shared page and connect through their own provider",
   expect(root.querySelector(".cs-join .cs-connect")?.getAttribute("data-conn")).toBe("join");
   expect(root.querySelector('.note[role="alert"]')).toBeNull(); c.reset();
 });
+
+test("a refresh with old tools visible disables the switches and shows progress until the new tools arrive", async () => {
+  const { c, root, click } = setup();
+  await c.load();
+  click("open", "composio:notion");
+  await settle();
+  click("tool-list");
+  let answer!: (value: unknown) => void;
+  api.connectorsTools.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+  click("refresh", "composio:notion");
+  const controls = () => [...root.querySelectorAll<HTMLButtonElement>('[data-conn="kind"], [data-conn="tool"], [data-conn="refresh"]')];
+  expect(controls()).toHaveLength(6);
+  expect(controls().every(control => control.disabled)).toBe(true);
+  expect(root.querySelector('[data-conn="refresh"]')?.textContent).toBe("Reading…");
+  for (const button of controls()) c.click(button);
+  expect(api.connectorsTools).toHaveBeenCalledTimes(2);
+  expect(api.connectorsSetTools).not.toHaveBeenCalled();
+  answer({ items: tools });
+  await settle();
+  expect(controls()).toHaveLength(6);
+  expect(controls().every(control => !control.disabled)).toBe(true);
+  c.reset();
+});

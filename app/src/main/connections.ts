@@ -198,6 +198,7 @@ function entryOf(g: ConnectionGroup, v: ConnectionsView): StoreService | undefin
   return g.catalog_id && Array.isArray(v.catalog) ? v.catalog.find((s) => s.id === g.catalog_id) : undefined;
 }
 
+const customServer = (g: ConnectionGroup): boolean => !g.source && !g.catalog_id;
 export const needsLogin = (g: ConnectionGroup): boolean => g.auth !== "none" && g.status === "error" && g.error === "auth";
 const WAITING_ACCOUNT: readonly string[] = ["INITIALIZING", "INITIATED"];
 export const deadAccounts = (g: ConnectionGroup): string[] =>
@@ -672,6 +673,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
       ? `<div class="ca-alert is-failed">${ico("info")}<span class="msg">${esc(t("conn.status.error", { p0: failureText(g.error) }))}</span></div>`
       : "";
   const example = g ? examplePrompt(s ?? entryOf(g, v)) : null;
+  const refreshing = busy || g?.tools_state === "loading";
   const acts = g
     ? actionRow({
       cls: "cs-acts",
@@ -679,7 +681,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
       secondary: (g.auth !== "none" && !needsLogin(g)
         ? btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin"${busy || v.login?.target === g.id ? " disabled" : ""}`)
         : "") +
-      btn(esc(busy ? t("conn.refreshing") : t("conn.refresh")), "sm", ` data-conn="refresh"${id} data-k="cs-refresh"${busy ? " disabled" : ""}`) +
+      btn(esc(refreshing ? t("conn.refreshing") : t("conn.refresh")), "sm", ` data-conn="refresh"${id} data-k="cs-refresh"${refreshing ? " disabled" : ""}`) +
       (g.auth === "device" && g.catalog_id && GRANTS_URL[g.catalog_id] ? btn(esc(t("conn.revokeOpen", { p0: g.name })), "sm", ` data-conn="open-grants"${id}`) : ""),
     })
     : "";
@@ -699,7 +701,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
     head + title + about + lead + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
     (g ? accountsHTML(g) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
-    (g ? toolsHTML(g, v, busy, loggingIn) : "") +
+    (g ? toolsHTML(g, v, refreshing, loggingIn) : "") +
     (facts.length ? `<section class="cs-sec"><h3>${esc(t("conn.info"))}</h3><div class="cs-box cs-info">${facts.join("")}</div></section>` : "") +
     (g ? auditHTML(v, g.name) : "") + acts
   );
@@ -1083,7 +1085,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function editServer(id: string): void {
     const group = groupById(id);
-    if (!group || group.catalog_id) return;
+    if (!group || !customServer(group)) return;
     formParent = open;
     open = null;
     form = { ...emptyForm(), id, type: group.transport, name: group.name, command: group.command, args: group.args.join("\n"), url: group.url,
@@ -1141,8 +1143,9 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   async function disconnect(id: string): Promise<void> {
     const group = groupById(id);
-    const name = group?.name ?? id;
-    const words = group?.source
+    if (!group) return;
+    const name = group.name;
+    const words = !customServer(group)
       ? { title: t("confirm.disconnectTitle", { p0: name }), hint: t("conn.disconnectHint"), action: t("conn.disconnect") }
       : { title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("mcp.delete") };
     if (!(await confirmDelete(name, { words }))) return;
@@ -1366,8 +1369,8 @@ export function createConnections(host: ConnectionsHost): Connections {
         const group = groupById(id);
         if (!group) return true;
         const items: { act: string; label: string; icon: IconName; danger?: boolean }[] = [
-          ...(!group.source ? [{ act: "test-server", label: t("mcp.test"), icon: "zap" as const }, { act: "edit-server", label: t("mcp.edit"), icon: "pencil" as const }] : []),
-          { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), icon: group.source ? "unplug" : "trash", danger: true },
+          ...(customServer(group) ? [{ act: "test-server", label: t("mcp.test"), icon: "zap" as const }, { act: "edit-server", label: t("mcp.edit"), icon: "pencil" as const }] : []),
+          { act: "disconnect", label: t(customServer(group) ? "mcp.delete" : "conn.disconnect"), icon: customServer(group) ? "trash" : "unplug", danger: true },
         ];
         actionMenu(button, id, items, t("mcp.actions"));
         break;
@@ -1458,7 +1461,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "tool": {
         const group = groupById(id);
         const tool = group?.tools.find((x) => x.name === button.dataset.tool);
-        if (tool && group) void act(id, async () => {
+        if (tool && group && group.tools_state !== "loading") void act(id, async () => {
           if (group.source) {
             const disabled = new Set(group.disabled_tools ?? []);
             if (tool.enabled) disabled.add(tool.name); else disabled.delete(tool.name);

@@ -2493,7 +2493,7 @@ describe("what the dialog does", () => {
     vi.mocked(confirmDelete).mockResolvedValueOnce(false);
     c.click(button("disconnect", { id: "ab12" }));
     await settle();
-    expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Notion", { words: { title: "刪除「Notion」？", hint: "此操作無法復原。", action: "刪除" } });
+    expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Notion", { words: { title: "中斷連線 Notion？", hint: "重新連線之前，就不能再使用它。", action: "中斷連線" } });
     expect(api.integrationsDisconnect).not.toHaveBeenCalled();
     expect(c.view().open).not.toBeNull();
     api.toolsetsList.mockResolvedValue({ groups: [custom] });

@@ -145,6 +145,9 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`, and for a server of the owner's own `conn.form.command` and `conn.form.env`) of 38 px rows, each card a hairline with no fill under a small label; the latest actions and
   the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
   example after whatever waits in the composer (R-WORDS-01).
+- Open the menu on a built-in app and on a managed app. Both have Disconnect with a matching confirmation.
+  A custom server has Test, Edit and Delete. During a slow refresh, keep the list expanded. The previous tools
+  stay visible with both kind and individual switches disabled. Refresh reads `conn.refreshing` until the read ends.
 - The colour rule for everything that floats (R-FLOAT-01, with the dialog layer `--dialog` of R-FLOAT-03): `--float`, `--float-edge`, `--float-ctl`, `--float-hover`, `--float-sel`,
   `--float-on-sel` in styles.css, one scope (`:where(.menu, .modal, .mb-dialog, ...)`) that points the ordinary tokens at them, and the
   `float-surface` check appended to the scenes of its consumers: delete question (`member-delete-ask`), a context menu
