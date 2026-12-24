@@ -1019,3 +1019,29 @@ test("Retry after closing a page answers its original question with the current 
   expect(input.value).toBe("");
   agent.hide();
 });
+
+test("a page opened and closed during a file read cancels Send in a conversation", async () => {
+  const page = { id: "page", title: "Report", rev: 1, height: 320, fallback: "", server: "", source: "html" } as const;
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/page" });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { pages: [page] })] });
+  const agent = mount(); await flush();
+  const form = agent.el.querySelector<HTMLFormElement>(".composer")!;
+  const picker = form.querySelector<HTMLInputElement>(".cmp-picker")!;
+  let finish!: () => void;
+  const file = new File(["notes"], "read.txt");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => {
+    finish = () => resolve(new TextEncoder().encode("notes").buffer);
+  }) });
+  Object.defineProperty(picker, "files", { value: [file] });
+  picker.dispatchEvent(new Event("change")); await flush();
+  form.requestSubmit();
+  expect(form.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
+  agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
+  agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  agent.el.querySelector<HTMLButtonElement>("[data-page-back]")!.click();
+  expect(form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+  finish(); await flush();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(form.querySelector(".cmp-chip")?.textContent).toContain("read.txt");
+  agent.hide();
+});

@@ -1515,3 +1515,38 @@ test.each([
     expect(next.form.querySelector(".composer-failure")).toBeNull();
   } finally { view.close(); }
 });
+
+function slowFile(form: HTMLFormElement, name = "notes.txt") {
+  let finish!: () => void, fail!: () => void;
+  const file = new File(["notes"], name);
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+    finish = () => resolve(new TextEncoder().encode("notes").buffer);
+    fail = () => reject(new Error("unreadable"));
+  }) });
+  const picker = form.querySelector<HTMLInputElement>(".cmp-picker")!;
+  Object.defineProperty(picker, "files", { value: [file], configurable: true });
+  picker.dispatchEvent(new Event("change"));
+  return { finish: () => finish(), fail: () => fail() };
+}
+
+test.each([true, false])("opening and closing a page cancels a waiting send at once (side %s)", async side => {
+  const { view, open } = await questionPane(side, 95);
+  try {
+    const { form, expand, type, input } = await open();
+    type("Unsent");
+    const read = slowFile(form);
+    await flush();
+    form.requestSubmit();
+    expect(form.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
+    expand();
+    expect(form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+    form.requestSubmit();
+    expect(form.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
+    (side ? form.closest(".room-side-thread")! : view.el).querySelector<HTMLButtonElement>("[data-page-back]")!.click();
+    expect(form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+    read.finish(); await flush();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(input.value).toBe("Unsent");
+    expect(form.querySelector(".cmp-chip")?.textContent).toContain("notes.txt");
+  } finally { view.close(); }
+});

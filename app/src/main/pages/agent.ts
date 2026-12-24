@@ -781,7 +781,7 @@ export function createAgent(app: AppContext, places?: {
   let searching = false;
   const drawnHTML = new WeakMap<Element, string>();
   const pagesHost = mountPages(thread, { place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
-    shell: { fold: () => members.foldForPage(), unfold: () => members.unfoldAfterPage(), face: size => members.faceOf(memberId(), size) } });
+    shell: { fold() { fileSend.sync(); members.foldForPage(); }, unfold() { fileSend.sync(); members.unfoldAfterPage(); }, face: size => members.faceOf(memberId(), size) } });
   mountOwnerQuestions(thread, () => { void load(false); });
   const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, () => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [], revealTurn);
   let newestDrawn = 0;
@@ -885,7 +885,7 @@ export function createAgent(app: AppContext, places?: {
     drawQuote();
   }
 
-  const fileSend = pendingSend(sendButton, () => ({ files, text: input.value, visit: attachmentEpoch, destination: draftKey(), quote: composerQuote, page: pageDraft.pageId }));
+  const fileSend = pendingSend(sendButton, () => ({ files, text: input.value, visit: attachmentEpoch, destination: draftKey(), quote: composerQuote, draftPage: pageDraft.pageId, openPage: pagesHost.shown()?.id }));
   const answerPage = () => pageDraft.pageId ?? pagesHost.shown()?.id;
   const answers = pageAnswers(thread, {
     words: () => ({ text: input.value, pageId: pageDraft.pageId }), changed: fit,

@@ -300,7 +300,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   const identify = (file: WireAttachment): DraftFile => ({ wire: file, id: ++fileId });
   const readyFiles = (): WireAttachment[] => files.filter(file => !file.pending).map(file => file.wire);
   let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
-  const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), page: pageDraft.pageId }));
+  const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), draftPage: pageDraft.pageId, openPage: options.pages?.opened() }));
   const syncSend = (): void => {
     const disabled = busy || !!answers?.pending || recording || starting || (!input.value.trim() && !files.length);
     if (send.disabled !== disabled) send.disabled = disabled;
@@ -519,7 +519,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
       taskState = state;
       draw();
     },
-    stopVoice: leaveVoice,
+    stopVoice: leaveVoice, pageChanged: pending.sync,
     leave() { leaveVoice(); answers?.restore(); pending.cancel(); },
   };
 }

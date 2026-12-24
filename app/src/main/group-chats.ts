@@ -381,6 +381,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   });
   mountConversationCardActions(thread, () => _app.go("settings", "connections"));
   const pagesHost = mountPages(thread, { place: (id, text) => composer.placePageText(id, text),
+    shell: { fold: () => composer.pageChanged(), unfold: () => composer.pageChanged() },
     people: () => ({ nameOf: id => memberOf(list, id)?.name ?? "", colorOf: id => memberColor(memberOf(list, id) ?? { id }) }) });
   const measureAllMessages = messagePreviewMeasure(thread, scroll);
   const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;

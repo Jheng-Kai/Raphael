@@ -95,6 +95,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   const dock = pane.querySelector<HTMLElement>(".room-thread-dock")!;
   const pageLayout = (open: boolean): void => {
+    composer.pageChanged();
     pane.classList.toggle("ra-stage", open);
     scroll.classList.toggle("ra-scroll", open);
     dock.classList.toggle("ra-dock", open);
