@@ -443,6 +443,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
 .modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
 .set-content { width: 100%; max-width: none; }
+.set-content > .missing-note { padding-inline: var(--card-pad); }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }
 .modal-body h1 { font: 400 var(--fs-h1)/28px var(--display); margin: 0 0 0 var(--card-pad); }
 .modal-body h1:focus { outline: none; }

@@ -27,6 +27,11 @@ test("the About page's mark starts on the text line and its two row icons end on
   expect(css("settings-polish.css")).toContain('.slist.about [data-act="help"] > .i { translate: calc(-1 * var(--sp-1)); }');
 });
 
+test("a notice of a settings page and a quiet line of an empty chart stand on the page's text line", () => {
+  expect(css("styles.css")).toContain(".set-content > .missing-note { padding-inline: var(--card-pad); }");
+  expect(css("usage-analysis.css")).toContain(".sgroup.ua > :is(.ua-line, .ua-note) { padding-inline: var(--card-pad); }");
+});
+
 test("the app's mark and the about tab's name select nothing", () => {
   expect(css("styles.css")).toMatch(/\.app-icon \{[^}]*user-select:\s*none/);
   expect(rule("settings-polish.css", ".about-brand")).toMatch(/user-select:\s*none/);

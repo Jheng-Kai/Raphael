@@ -7,6 +7,7 @@
 .ua-card > .ua-note { margin: 0; }
 .ua-card > .ua-note + .ua-note { margin-top: calc(-1 * var(--sp-2)); }
 .ua-line { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.sgroup.ua > :is(.ua-line, .ua-note) { padding-inline: var(--card-pad); }
 .ua-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
 .ua-controls .sel { max-width: 100%; }
 .ua-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); padding: var(--sp-4) var(--card-pad); background: var(--panel); }
