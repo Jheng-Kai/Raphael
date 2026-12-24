@@ -532,7 +532,7 @@ export function createAgent(app: AppContext, places?: {
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
-    if (visible) { members.show(); desktop.show(); }
+    if (visible) { members.show(); desktop.show(); proactive.draw(); }
   }, () => { if (visible) attachmentMedia.sync(); });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
@@ -547,7 +547,7 @@ export function createAgent(app: AppContext, places?: {
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
     void members.load();
-    void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId);
+    void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId); proactive.draw();
   });
 
   const composer = document.createElement("form");
@@ -3303,7 +3303,7 @@ export function createAgent(app: AppContext, places?: {
         refocus();
       });
       if (slashStale) { slashStale = false; void slashMenu.refresh(); }
-      if (!wasVisible) members.show();
+      if (!wasVisible) { members.show(); proactive.drawEntry(); }
       if (!roomPane.active) desktop.show();
       else void roomPane.refresh();
       messageResize?.observe(scroller);
@@ -3352,7 +3352,7 @@ export function createAgent(app: AppContext, places?: {
       previews.pause();
       messageResize?.disconnect();
       dropResize?.disconnect();
-      members.hide();
+      members.hide(); proactive.drawEntry();
       input.dispatchEvent(new Event("blur"));
       clearTimeout(holdTimer);
       scroller.classList.remove("is-opening");

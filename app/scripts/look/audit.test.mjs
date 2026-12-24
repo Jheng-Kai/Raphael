@@ -1099,6 +1099,20 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<button data-tooltip="Save" title="Save">Save</button><button data-tooltip="Open"><svg><title>Open</title></svg></button><button title="Native">Native</button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-26', 'R-UI-26']);
   });
+  it("rejects overlapping tips and popovers but lets a menu keep its submenu", () => {
+    const { window, audit } = productAudit('<div role="tooltip" hidden></div><div class="rc-tip" hidden></div><div id="app-popover"></div><div id="app-submenu"></div>');
+    const [tip, chart, menu] = window.document.body.children;
+    const extras = () => audit().productRules.filter(item => item.rule === "R-UI-26").length;
+    expect(extras()).toBe(0);
+    tip.hidden = false;
+    expect(extras()).toBe(1);
+    chart.hidden = false;
+    expect(extras()).toBe(2);
+    menu.hidden = true;
+    expect(extras()).toBe(1);
+    chart.hidden = true;
+    expect(extras()).toBe(0);
+  });
   it("rejects visible row destruction but permits overflow menus", () => {
     const { audit } = productAudit('<div class="mp-resource"><button class="danger">Delete</button></div><div role="menu"><div class="mp-resource"><button class="danger">Delete</button></div></div><div class="mp-resource" hidden><button class="danger">Delete</button></div>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-11')).toHaveLength(1);

@@ -219,9 +219,9 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 
 ## How to get to it (user POV)
 
-The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
+The fixed sidebar is present on every page. Only the open conversation is current, including Raphael's own entry. `sidebar-shell` and `sidebar-selection` check that the mark leaves with the conversation page and returns to its one row (`sidebar-room-away`, `daily-footer-away`, `start-conversation`, R-SIDE-11). Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
-Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; narrower than 176 px it folds to the 88 px rail, and the rail dragged out opens it at the width it was let go. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
+Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; it folds to the 88 px rail below 150 px and opens again above 170 px. From 150 through 170 px the current state holds so the list does not flicker. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
 
 ```powershell
 npm run look -- sidebar-rail sidebar-rail-dragged-open sidebar-dragged-wider panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes --theme both --width 1120,720,1920x1080
@@ -236,21 +236,40 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 ### Rows, width, rail and foot (R-SIDE-01)
 
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
-corners, 12 px in from the list's edges and 58 px from the next (before: 48 px, inset 8, 50 px apart), the 40 px face centred on it,
-the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 32 px over it and 18 px
-under it to its first row. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+corners, 12 px in from the list's edges and 58 px from the next. A 36 px face sits in the middle vertically, 10 px from
+the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
 under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
-and the owner's face (the account menu). Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
-(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 32 px face and the 36 px Connections pill, with no tooltip,
-at every width of the list.
+and the owner's 36 px face on a 54 px button (the account menu). The plus, Connections and update buttons are 28 px circles. Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
+(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip.
 `sidebar-metrics` records the numbers (width, pitch, highlight, type, foot, rows that fit), `sidebar-air` asserts them (and the rail's),
-`sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the panel stops at 388 px so the conversation keeps 386 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
+`sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the conversation keeps at least 424 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
 
 ```powershell
 npm run look -- sidebar-metrics sidebar-air sidebar-air-foot sidebar-rail-menu sidebar-drag-row panel-widest sidebar-rail sidebar-drawer sidebar sidebar-many sidebar-unread --theme both --width 1120,720,1920x1080
+```
+
+### The card beside a face of the rail (R-SIDE-10)
+
+On the rail, rest the pointer on a face for 150 ms, or reach it with Tab: a card opens 12 px right of the rail, level with the
+face and at least 8 px inside the window. It fits within 264 px including its edge and padding, with the name and under it the latest line of that conversation, in the words the open list shows (words not yet sent and a
+question that waits for the owner come before the last line, in that order). The next face shows its own at once. A working member's public
+action appears even on a newly drawn photograph. A waiting light suppresses the action, including while a draft is shown.
+Raphael's waiting label is announced once. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
+scroll or a drag. The open list keeps the ordinary activity tooltip. Touch and held buttons open no card. Moving the pointer
+anywhere in the window releases the keyboard card without changing focus. A stationary pointer leaves it alone.
+After a scroll the focused face can show its card again after 150 ms if the face is in view.
+`rail-card.ts` draws it from the row under the pointer; `rowWords` (`member-column.ts`) makes the line for the rows, the pinned
+tiles and Raphael's entry alike. `rail-card.test.ts` holds its words, times, place and what a screen reader hears;
+`presence-rail-hover` measures the gap, one 20 px name line, one 18 px action line with an ellipsis and two 18 px preview lines in a window.
+Folding clears the ordinary tip. The card shares one place with other tips, chart readings and link previews. A menu or popover
+cancels even a pending tip and keeps that place until it closes. Native HTML and SVG titles give way too, with a chart point's value still available to a screen reader. The window audit counts a menu and its submenu together (R-UI-26).
+The card measures a new preview once and ignores unchanged labels and updates to other faces. Scrolling a focused face out of view clears both the card and its description.
+
+```powershell
+npm run look -- presence-rail-hover presence-sidebar-hover sidebar-rail --theme both --width 1120,720,1920x1080
 ```
 
 ### Reordering the sidebar follows the pointer (R-SIDE-03)
@@ -880,9 +899,8 @@ presence-blocked-stays and presence-waiting-colleague. The same SVG parts serve 
 sidebar, header and 28px live thread. Reduced motion keeps the thinking dots,
 attention mark, lidded waiting eyes and static working ribbons recognizable.
 
-sidebar-row-time checks that rows carry no time or role pill, sit 58 px apart, and show overflow under the pointer;
-sidebar-group-author checks the latest public author prefix, while owner waiting
-keeps its existing preview. Names stay on pinned tiles and roles remain in the
+`sidebar-row-time` checks that rows carry no time or role pill, sit 58 px apart and show no menu button on hover. A right click opens the row menu.
+`sidebar-group-author` checks the latest public author prefix. A draft comes first, then a question waiting for the owner, then the latest line. Names stay on pinned tiles and roles remain in the
 header/details panel. Run both themes at 1120,720,1920x1080. See conversation.md's
 presence section for the associated transcript, event-line and core contracts.
 

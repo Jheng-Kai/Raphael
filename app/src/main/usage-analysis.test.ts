@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { closeMenu, openPopover } from "./ui";
 import { setLocale } from "./i18n";
 import { bindUsageReadings, createUsageAnalysis, dayAt, readingAt, scaleTop, seriesLabel, sliceAt, usageAnalysisHTML, type UsageAnalysisView } from "./usage-analysis";
 import type { SpendByPart, UsageAnalytics, UsageBreakdown } from "./usage-analytics-types";
@@ -168,6 +169,22 @@ describe("every chart answers the pointer", () => {
   };
   const point = (node: Element, x: number): void => { node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: 380 })); };
   const rows = (tip: Element): string[][] => [...tip.querySelectorAll("li")].map((row) => [(row as HTMLElement).dataset.s ?? "", ...texts(row, "span, strong")]);
+
+  test("a popover clears the reading and its guide and keeps the chart quiet", () => {
+    const host = draw();
+    bindUsageReadings(host);
+    const plot = host.querySelector<HTMLElement>('[data-ua-card="tools"] .ua-linebox')!;
+    laidOut(plot);
+    point(plot, 330);
+    expect(plot.querySelector(".ua-guide")).not.toBeNull();
+    try {
+      openPopover(plot, "", { role: "dialog", className: "menu" });
+      point(plot, 400);
+      expect(plot.querySelector(".ua-guide")).toBeNull();
+      expect(plot.hasAttribute("aria-describedby")).toBe(false);
+      expect(host.querySelector<HTMLElement>(".ua-tip")!.hidden).toBe(true);
+    } finally { closeMenu(); }
+  });
 
   test("a bar of 花費紀錄 says its day, its total and what each colour cost that day, and lights while the others step back", () => {
     const host = draw();

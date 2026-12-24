@@ -424,15 +424,17 @@ runs before its separate keyboard icon-interaction check.
 ## Readable conversation layout
 
 Run all main-page scenes in both themes at 1120, 720, 1920x1080 and 1280x800.
-`sidebar-shell` checks the fixed conversation list and compact drawer, including
-open and folded folders. `details-alignment` compares New conversation, the search
+`sidebar-shell` checks the 300 px default list and 88 px rail, including the
+sole current conversation, 36 px faces, 28 px rail controls and folder counts
+shown only on folded headings at rest. `presence-rail-hover` checks the card
+12 px from the rail, with an 8 px window inset and a two-line preview. `details-alignment` compares New conversation, the search
 input and routines/memory block. `conversation-header` rejects duplicate compact
 identity and clipped header line boxes. The former Team canvas and Fit/zoom
 interactions are replaced by the conversation sidebar.
 
 `npm run native -- readable-layout` applies the same assertions to an isolated
 WebView/SQLite run. Roster prerequisites use production RPC; folder folding,
-drawer navigation and details controls use the real UI. Captures
+rail navigation and details controls use the real UI. Captures
 record their actual viewport dimensions.
 
 ## Conversation layout checks

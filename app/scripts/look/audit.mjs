@@ -94,6 +94,8 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     const reach = Math.max(0, ...[...element.querySelectorAll(".page-bar, .cs-card, .cs-linked, .skl-row")].map(part => -parseFloat(win.getComputedStyle(part).marginRight) || 0));
     return reach <= (parseFloat(win.getComputedStyle(area).paddingRight) || 0) + 1 ? reach : 0;
   };
+  const beside = [...doc.querySelectorAll('[role="tooltip"], .rc-tip, #app-popover')].filter(visible);
+  for (const extra of beside.slice(1)) productRules.push({ ...describe(extra), rule: "R-UI-26", reason: "A second tip or card is open beside another tip or menu" });
   for (const element of doc.body.querySelectorAll("*")) {
     if (!visible(element)) continue;
     const box = element.getBoundingClientRect(), style = win.getComputedStyle(element);

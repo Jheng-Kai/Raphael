@@ -5,6 +5,7 @@ import { openNewGroupChat } from "./group-chats";
 import { installContextMenus } from "./context-menu";
 import { setLocale, t } from "./i18n";
 import { writeDraftWords } from "./composer-drafts";
+import { railCard } from "./rail-card";
 import { closeMenu } from "./ui";
 vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), core: vi.fn(async () => ({ turns: [] })) }));
 vi.mock("./group-chats", () => ({ createRoomsSection: () => document.createElement("section"), openNewGroupChat: vi.fn() }));
@@ -465,6 +466,29 @@ describe("the column, used", () => {
     section.querySelector<HTMLElement>('[data-group-fold]')!.click(); expect(section.dataset.open).toBe('false');
   });
 
+  test("a row drag closes the rail card before the column takes the drag", () => {
+    const column = mount(), nav = document.createElement("nav");
+    document.body.append(nav); nav.append(column.el);
+    const hide = railCard(nav), root = document.documentElement;
+    root.setAttribute("data-sidebar-collapsed", "");
+    root.setAttribute("data-keys", "");
+    const row = nav.querySelector<HTMLElement>('[data-member="1"]')!, card = nav.querySelector<HTMLElement>(".rail-card")!;
+    row.getBoundingClientRect = () => new DOMRect(17, 120, 54, 54);
+    nav.querySelector(".mb-scroll")!.getBoundingClientRect = () => new DOMRect(0, 100, 88, 400);
+    try {
+      row.focus();
+      expect(card.hidden).toBe(false);
+      row.dispatchEvent(new Event("dragstart", { bubbles: true, cancelable: true }));
+      expect(row.closest(".is-dragged")).not.toBeNull();
+      expect(card.hidden).toBe(true);
+      row.dispatchEvent(new Event("dragend", { bubbles: true }));
+    } finally {
+      hide();
+      root.removeAttribute("data-sidebar-collapsed");
+      root.removeAttribute("data-keys");
+    }
+  });
+
   test("member drops and folder reorder use the shared persistence callbacks", () => {
     const column = mount();
     host.dropMember = vi.fn().mockResolvedValue(undefined);
@@ -573,6 +597,19 @@ describe("words not yet sent (R-SIDE-05)", () => {
     const line = dom(memberRowHTML(LIST.members[2], view())).querySelector(".mb-row-p")!;
     expect(line.textContent).toBe(t("members.draft", { p0: "回覆它" }));
     expect(line.classList.contains("is-wait")).toBe(false);
+  });
+
+  test("a pinned tile keeps the line a row would show, for the rail's card (R-SIDE-10)", () => {
+    const tile = (more: Partial<Member> = {}, last = ""): string[] => {
+      const list = { members: [member(0, { raphael: true }), member(1, { pinned: true, ...more })], groups: [] };
+      const { line, lineKind } = dom(columnHTML(view({ list, previews: new Map([[1, last]]) }))).querySelector<HTMLElement>(".mb-tile")!.dataset;
+      return [line!, lineKind!];
+    };
+    expect(tile()).toEqual(["", ""]);
+    expect(tile({}, '回他\n"OK" & 明天見')).toEqual(['回他 "OK" & 明天見', ""]);
+    expect(tile({ waiting: true }, "移動 12 個檔案")).toEqual([t("members.waiting", { p0: "移動 12 個檔案" }), "is-wait"]);
+    writeDraftWords("member:1:main", { text: "還沒送出" });
+    expect(tile({ waiting: true }, "移動 12 個檔案")).toEqual([t("members.draft", { p0: "還沒送出" }), "is-draft"]);
   });
 
   test("typing in a composer redraws only its row's line in the mounted column", () => {

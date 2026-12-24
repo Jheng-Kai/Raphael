@@ -314,8 +314,8 @@ apply.
 One sidebar (300px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
 36px soft round buttons; search opens a card in the middle of the dimmed window, across and down (R-MENU-04), with the
 field, every member as face, name and last line, message results once words are typed, and `members.newMember` ("New teammate")
-as the last row, each group under its name (Enter opens the first row). The edge drags the list down to an 88px rail of faces (hover
-names a face; the plus moves above the owner, with no search on the rail), which is also what the list is under 768px. The chief, without a star, is the first ordinary row; any pinned member leaves the
+as the last row, each group under its name (Enter opens the first row). The edge drags the list down to an 88px rail of faces (a card
+beside a face says its name and its latest line, R-SIDE-10; the plus moves above the owner, with no search on the rail), which is also what the list is under 768px. The chief, without a star, is the first ordinary row; any pinned member leaves the
 rows for a larger centered face above its name at the top, over one continuous list of member rows and unframed group face grids (up to four faces).
 A folded folder's heading shows how many members it holds (the hidden section how many it hides), and the
 count gives way to the chevron on hover; an open one shows no count; once the owner has a folder, members in none get the ungrouped heading. Times
@@ -517,8 +517,8 @@ existing gutters set the ordinary page measure.
 
 Available width may shrink any measure.
 The 768px thread measure is 24 existing 32px spaces, adding room for conversation
-content while a reply's bubble keeps to 560px (R-FORM-05). The fixed sidebar (R-UI-01) holds chief, folders
-and group chats; below 768px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one
+content while a reply's bubble keeps to 560px (R-FORM-05). The sidebar starts at 300 px and holds the chief, folders
+and group chats. Below 768 px the same list is an 88 px rail of faces. Settings retains its 1000px modal and uses one
 640px content measure for every pane header, toolbar, row and grid. Charts and
 heatmaps contain several data columns inside their capped containers.
 

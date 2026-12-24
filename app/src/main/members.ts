@@ -1,5 +1,5 @@
 import { zoneLabel } from "./timezones";
-import { slimeFaceHTML } from "./slime";
+import { presenceAttributes, slimeFaceHTML } from "./slime";
 import { RAPHAEL_SLIME, raphaelName } from "./raphael";
 import { catalogs, t } from "./i18n";
 import { esc, ico } from "./ui";
@@ -149,7 +149,7 @@ export const memberSlime = (member: { id: number; avatar?: string | null }): str
 export function faceHTML(member: { id: number; name: string; avatar?: string | null; avatar_url?: string | null }, size: number, o: { moving?: boolean; cls?: string } = {}): string {
   if (member.id === RAPHAEL_ID) return slimeFaceHTML({ ...member, avatar: RAPHAEL_SLIME }, size, o.cls, o.moving);
   if (member.avatar?.startsWith("file:") && member.avatar_url?.startsWith("data:image/"))
-    return `<span class="av mb-av mb-av-pic${o.cls ? ` ${o.cls}` : ""}" data-presence-member="${member.id}" style="--av:${Math.round(size)}px" aria-hidden="true">` +
+    return `<span class="av mb-av mb-av-pic${o.cls ? ` ${o.cls}` : ""}" ${presenceAttributes(member.id)} style="--av:${Math.round(size)}px" aria-hidden="true">` +
       `<img src="${member.avatar_url.replace(/"/g, "%22")}" alt="" draggable="false"></span>`;
   return slimeFaceHTML(member, size, o.cls, o.moving);
 }

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { createLinkPreviews } from "./link-previews";
+import { messageTooltip } from "./message-tooltip";
+import { closeMenu, openPopover } from "./ui";
 import { replyContentHTML } from "./message-content";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); document.body.innerHTML = ""; });
@@ -115,4 +117,33 @@ test("a read is kept for one day", async () => {
   vi.setSystemTime(86399_000); await draw(); expect(fetch).toHaveBeenCalledTimes(1);
   vi.setSystemTime(86401_000); await draw(); expect(fetch).toHaveBeenCalledTimes(2);
   previews.pause();
+});
+
+test("a tooltip or popover replaces a link preview before, during and after its read", async () => {
+  vi.useFakeTimers();
+  const root = thread("[Article](https://example.com/a)");
+  const control = document.createElement("button"), link = chips(root)[0]!;
+  control.dataset.tooltip = "Copy"; root.append(control);
+  messageTooltip(root);
+  let finish!: (value: null) => void;
+  const fetch = vi.fn(() => new Promise<null>(resolve => { finish = resolve; }));
+  const previews = createLinkPreviews(root, fetch); previews.sync();
+  const point = (target: Element) => target.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const open = () => openPopover(control, "", { role: "dialog", className: "menu" });
+  const tips = () => [...document.querySelectorAll('[role="tooltip"]:not([hidden])')].map(el => el.className);
+  try {
+    point(link); await vi.advanceTimersByTimeAsync(200); open(); closeMenu();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(fetch).not.toHaveBeenCalled();
+    point(link); await vi.advanceTimersByTimeAsync(350);
+    expect(fetch).toHaveBeenCalledOnce();
+    point(control); finish(null); await settle();
+    expect(tips()).toEqual(["message-tooltip"]);
+    point(link); await vi.advanceTimersByTimeAsync(350);
+    expect(tips()).toEqual(["link-hover"]);
+    open();
+    expect(tips()).toEqual([]);
+    point(link); await vi.advanceTimersByTimeAsync(400);
+    expect(tips()).toEqual([]);
+  } finally { previews.pause(); closeMenu(); }
 });

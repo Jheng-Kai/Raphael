@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import { closeMenu, openPopover } from "./ui";
 import { dropEchoTitles, messageTooltip } from "./message-tooltip";
 
 test("a tip that only repeats the words on screen never shows, outside the dictation pages", () => {
@@ -19,8 +20,8 @@ test("a tip that only repeats the words on screen never shows, outside the dicta
 });
 
 test("the browser's own title is taken away under the pointer when it only repeats the words", () => {
-  document.body.innerHTML = '<span id="echo" title="研究摘要.md">研究摘要.md</span><button id="icon" title="新增"><svg></svg></button>';
-  dropEchoTitles(document);
+  document.body.innerHTML = '<section><span id="echo" title="研究摘要.md">研究摘要.md</span><button id="icon" title="新增"><svg></svg></button></section>';
+  dropEchoTitles(document.querySelector("section")!);
   for (const id of ["echo", "icon"]) document.getElementById(id)!.dispatchEvent(new Event("pointerover", { bubbles: true }));
   expect(document.getElementById("echo")!.hasAttribute("title")).toBe(false);
   expect(document.getElementById("icon")!.getAttribute("title")).toBe("新增");
@@ -111,17 +112,68 @@ test("a hover near the top stays below its target and completely inside the view
   vi.restoreAllMocks();
 });
 
-test("a collapsed member rail shares one tooltip with the name before the live action", async () => {
-  document.documentElement.setAttribute("data-sidebar-collapsed", "");
-  document.body.innerHTML = '<section><button class="mb-row" data-tooltip="Sample"><b>Sample</b><span data-presence-member="1" data-tooltip="Checking">Face</span></button></section>';
-  const host = document.querySelector("section")!, face = host.querySelector<HTMLElement>("span")!;
+test("a face's live action is a tip in the open list and left to the card on the rail, where a button beside the faces keeps its own", async () => {
+  document.body.innerHTML = '<section><button class="mb-row"><b>Sample</b><span data-presence-member="1" data-tooltip="Checking">Face</span></button><button class="rz-entry"><span data-tooltip="Checking">Face</span></button><button id="own" data-tooltip="Update">Icon</button></section>';
+  const host = document.querySelector("section")!, faces = [...host.querySelectorAll<HTMLElement>("span")];
   messageTooltip(host);
-  face.dispatchEvent(new Event("pointerover", {bubbles: true}));
   const tip = host.querySelector<HTMLElement>('[role="tooltip"]')!;
-  expect(tip.textContent).toBe("Sample\nChecking");
-  face.dataset.tooltip = "Waiting for a colleague";
+  const said = (at: Element): string | null => { at.dispatchEvent(new Event("pointerover", {bubbles: true})); return tip.hidden ? null : tip.textContent; };
+  expect(faces.map(said)).toEqual(["Checking", "Checking"]);
+  faces[1]!.dataset.tooltip = "Waiting for a colleague";
   await new Promise(resolve => setTimeout(resolve, 0));
-  expect(tip.textContent).toBe("Sample\nWaiting for a colleague");
-  expect(host.querySelectorAll('[role="tooltip"]:not([hidden])')).toHaveLength(1);
+  expect(tip.textContent).toBe("Waiting for a colleague");
+  document.documentElement.setAttribute("data-sidebar-collapsed", "");
+  expect(said(faces[1]!)).toBeNull();
+  expect(faces.map(said)).toEqual([null, null]);
+  expect(said(host.querySelector("#own")!)).toBe("Update");
   document.documentElement.removeAttribute("data-sidebar-collapsed");
+});
+
+test("a native title yields to a popover until the pointer leaves and keeps its accessible label", () => {
+  document.body.innerHTML = '<section><button title="Save" aria-label="Save"><svg></svg></button></section>';
+  const host = document.querySelector("section")!, button = host.querySelector("button")!;
+  const enter = () => button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const leave = () => button.dispatchEvent(new PointerEvent("pointerleave"));
+  dropEchoTitles(host);
+  enter();
+  expect(button.title).toBe("Save");
+  try {
+    openPopover(button, "", { className: "menu", role: "dialog" });
+    expect(button.title).toBe("");
+    expect(button.getAttribute("aria-label")).toBe("Save");
+    leave();
+    expect(button.title).toBe("Save");
+    enter();
+    expect(button.title).toBe("");
+    button.title = "Saved";
+    leave();
+    expect(button.title).toBe("Saved");
+  } finally { closeMenu(); }
+});
+
+test("a chart's native value yields to a menu without losing the point's accessible name", () => {
+  document.body.innerHTML = '<section><button data-tooltip="Copy"></button><svg aria-label="Visits by day"><title>Visits</title><rect tabindex="0"><title>Mon, 3 visits</title></rect></svg></section>';
+  const host = document.querySelector("section")!, button = host.querySelector("button")!;
+  const chart = host.querySelector("svg")!, point = host.querySelector("rect")!, value = point.querySelector("title")!;
+  dropEchoTitles(host);
+  messageTooltip(host);
+  const enter = (at: Element) => at.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  enter(button);
+  expect(host.querySelector('[role="tooltip"]:not([hidden])')).not.toBeNull();
+  enter(point);
+  expect(host.querySelector('[role="tooltip"]:not([hidden])')).toBeNull();
+  expect(value.textContent).toBe("Mon, 3 visits");
+  try {
+    openPopover(button, "", { className: "menu", role: "menu" });
+    expect(value.textContent).toBe("");
+    expect(point.getAttribute("aria-label")).toBe("Mon, 3 visits");
+    point.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(value.textContent).toBe("Mon, 3 visits");
+    expect(point.hasAttribute("aria-label")).toBe(false);
+    enter(chart);
+    expect(chart.firstElementChild!.textContent).toBe("");
+    expect(chart.getAttribute("aria-label")).toBe("Visits by day");
+    chart.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(chart.firstElementChild!.textContent).toBe("Visits");
+  } finally { closeMenu(); }
 });

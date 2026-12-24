@@ -4,9 +4,10 @@ const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })), core: vi.fn(), agentHistoryList: vi.fn(),
   membersGreet: vi.fn(async () => ({ turn_id: 1 })), agentQuestionOpen: vi.fn(), agentAskText: vi.fn(), membersList: vi.fn(), membersRead: vi.fn(),
   membersPresets: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), toolsetsList: vi.fn(), routinesList: vi.fn(), modelsCatalog: vi.fn(),
-  providersList: vi.fn(), brainsCli: vi.fn(), roomsList: vi.fn(), agentVoice: vi.fn(), agentStop: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(),
+  providersList: vi.fn(), brainsCli: vi.fn(), roomsList: vi.fn(), roomMessages: vi.fn(), membersCommandsList: vi.fn(), agentVoice: vi.fn(), agentStop: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(),
 }));
 vi.mock("../api", () => api);
+import { openGroupChat } from "../group-chats";
 import { createAgent } from "./agent";
 import { Cleared } from "../cleared";
 import { closeMenu } from "../ui";
@@ -166,5 +167,34 @@ test("a conversation emptied by Settings › data is the ordinary layout and beg
   cleared.say("conversation"); await flush();
   expectOrdinaryLayout();
   expect(api.membersGreet).toHaveBeenCalledExactlyOnceWith(0);
+  page.hide();
+});
+
+test("Raphael's entry is the open one only while its own conversation is on screen: a group that opens takes the mark and gives it back", async () => {
+  model = "openai/gpt-6-luna";
+  const page = mount();
+  api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "", role: "", instructions: "", group_id: null }], groups: [] });
+  api.roomsList.mockResolvedValue({ rooms: [{ id: 7, name: "Planning room", member_ids: [0] }] });
+  api.roomMessages.mockResolvedValue({ messages: [] });
+  await flush();
+  const current = () => [...page.sidebar.querySelectorAll('[aria-current="true"]')];
+  const entry = $(".mb-col .rz-entry");
+  expect(current()).toEqual([entry]);
+  await openGroupChat(7); await flush();
+  expect($(".au-room-pane").hidden).toBe(false);
+  expect(current()).toEqual([$('.mb-col [data-room="7"]')]);
+  page.hide(); await flush();
+  expect(current()).toEqual([]);
+  page.show(); await flush();
+  expect(current()).toEqual([$('.mb-col [data-room="7"]')]);
+  page.show("raphael"); await flush();
+  expect($(".au-room-pane").hidden).toBe(true);
+  expect(current()).toEqual([entry]);
+  page.hide();
+  expect(current()).toEqual([]);
+  await flush();
+  expect(current()).toEqual([]);
+  page.show();
+  expect(current()).toEqual([entry]);
   page.hide();
 });

@@ -1,5 +1,6 @@
 import { onLocaleChange, t } from "./i18n";
 import { messageTooltip } from "./message-tooltip";
+import { railCard } from "./rail-card";
 import * as api from "./api";
 import { entryLabel, type InventoryView } from "./apps-inventory";
 import { markLogo, pillMarks } from "./service-mark";
@@ -90,7 +91,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     document.documentElement.toggleAttribute("data-sidebar-collapsed", folded);
     document.documentElement.toggleAttribute("data-sidebar-narrow", compactWindow.matches);
     if (folded) foot.prepend(add); else header?.append(search, add);
-    if (!folded) nav.querySelectorAll(".mb-row[data-tooltip], .sidebar-account[data-tooltip]").forEach(row => row.removeAttribute("data-tooltip"));
+    hideTooltip(); hideCard();
     placeWidth();
   };
   const keep = (): void => {
@@ -117,14 +118,8 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     done: keep,
     toggle: toggleRail,
   });
-  const nameFace = (event: Event): void => {
-    if (!document.documentElement.hasAttribute("data-sidebar-collapsed")) return;
-    const row = (event.target as Element).closest<HTMLElement>(".mb-row, .sidebar-account");
-    if (row) row.dataset.tooltip = row.matches(".sidebar-account") ? row.getAttribute("aria-label") ?? "" : row.querySelector("b, .nav-t")?.textContent ?? "";
-  };
-  nav.addEventListener("pointerover", nameFace, true);
-  nav.addEventListener("focusin", nameFace, true);
-  messageTooltip(nav);
+  const hideTooltip = messageTooltip(nav);
+  const hideCard = railCard(nav);
   const draw = (): void => {
     nav.setAttribute("aria-label", t("nav.pages"));
     add.setAttribute("aria-label", t("members.add")); add.title = t("members.add");

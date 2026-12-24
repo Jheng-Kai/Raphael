@@ -471,8 +471,8 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
 it("checks the sidebar's top left corner: beside Raphael's entry, or on a Mac over it, where the window's own buttons stand, it moves the window", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
-    <button class="rz-entry"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
+  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+    <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
   const boxes = { ".rz-entry": [12, 108, 12, 52], '[data-col="search"]': [182, 218, 12, 48], ".mb-scroll": [12, 268, 108, 700] };
   const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
   for (const element of document.querySelectorAll("body *")) {
@@ -581,6 +581,163 @@ it("checks that a narrow conversation keeps the header's left button clear of Ra
     boxes[".rz-tabs"] = [60, 400, 60, 88];
     document.querySelector(".rz-tab").setAttribute("hidden", "");
     expect(check).toThrow("the three tabs stay inside the conversation");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks the sole current conversation including Raphael and clears it away from chat", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = `<main class="page-agent" data-rz-mode="nav"></main><nav id="nav">
+    <button class="rz-entry" aria-current="true"></button><button class="nav mb-row" data-room="7"></button></nav>`;
+  vi.stubGlobal("document", document);
+  const check = () => checkRendered("sidebar-selection").selected;
+  const entry = document.querySelector(".rz-entry"), room = document.querySelector("[data-room]"), page = document.querySelector("main");
+  try {
+    expect(check()).toBe("raphael");
+    room.setAttribute("aria-current", "true");
+    expect(check).toThrow("found 2");
+    entry.removeAttribute("aria-current");
+    page.classList.add("is-room");
+    expect(check()).toBe("7");
+    room.removeAttribute("aria-current");
+    expect(check).toThrow("found 0");
+    entry.setAttribute("aria-current", "true");
+    expect(check).toThrow("group");
+    page.hidden = true;
+    expect(check).toThrow("found 1");
+    entry.removeAttribute("aria-current");
+    expect(check()).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("measures the rail gap, window insets, single action and two rendered lines of preview", () => {
+  const browser = new Window(), { document } = browser;
+  document.documentElement.setAttribute("data-sidebar-collapsed", "");
+  document.body.innerHTML = `<div class="window-chrome"></div><nav id="nav" class="side">
+    <button class="mb-row" data-member="1"><b>Sample</b><span class="mb-row-p">Long preview</span></button>
+    <div role="tooltip"><b>Sample</b><i>Comparing sample sources</i><span>Long preview</span></div></nav>`;
+  const tip = document.querySelector('[role="tooltip"]'), row = document.querySelector(".mb-row");
+  const card = { left: 100, top: 80, width: 242, height: 96 };
+  const boxes = new Map([[tip, card], [row, { top: 101, height: 54 }], [document.querySelector("nav"), { right: 88 }],
+    [tip.children[0], { height: 20 }], [tip.children[1], { height: 18 }], [tip.children[2], { height: 36 }]]);
+  for (const el of document.querySelectorAll("body *")) {
+    el.checkVisibility = () => true;
+    el.getBoundingClientRect = () => ({ ...boxes.get(el), right: el === tip ? card.left + card.width : boxes.get(el)?.right, bottom: el === tip ? card.top + card.height : 32 });
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("innerWidth", 350);
+  vi.stubGlobal("innerHeight", 260);
+  vi.stubGlobal("getComputedStyle", () => ({ lineHeight: "18px", textOverflow: "ellipsis" }));
+  const check = () => checkRendered("presence-rail-hover");
+  try {
+    expect(check()).toEqual({ check: "presence-rail-hover" });
+    card.left = 96;
+    expect(check).toThrow("12 px");
+    card.left = 100; card.width = 243;
+    expect(check).toThrow("viewport");
+    card.width = 242;
+    boxes.get(tip.children[1]).height = 36;
+    expect(check).toThrow("name and action");
+    boxes.get(tip.children[1]).height = 18;
+    for (const height of [18, 54]) {
+      boxes.get(tip.children[2]).height = height;
+      expect(check).toThrow("two visible lines");
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it.each([false, true])("measures the list, faces and controls in the open list and on the rail (rail %s)", rail => {
+  const browser = new Window(), { document } = browser;
+  document.documentElement.toggleAttribute("data-sidebar-collapsed", rail);
+  document.body.innerHTML = `<main id="main" class="page-agent" data-rz-mode="nav"></main>
+    <nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+      <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button>
+    </div><button class="nav mb-row mb-tile" data-member="1"><span class="av"></span><b>Lee</b></button>
+    <button class="nav mb-row" data-room="7"><span class="room-avatar"></span><span class="mb-row-main"></span></button></aside>
+    <div class="side-foot"><div class="sidebar-foot-row">
+      <button class="nav sidebar-account" aria-label="Account" aria-haspopup="menu" aria-expanded="false"><span class="owner-face"></span></button>
+      <button class="nav sidebar-apps" aria-label="Connect apps" data-connect-apps><span class="sidebar-apps-icon"><svg class="i"></svg></span></button>
+    </div></div><div class="side-edge" role="separator"></div></nav>`;
+  const get = selector => document.querySelector(selector);
+  if (rail) {
+    get("[data-col=search]").hidden = true;
+    get(".side-foot").prepend(get("[data-col=add]"));
+  }
+  const sizes = { "#nav": rail ? 88 : 300, ".av": rail ? 36 : 60, ".room-avatar": 36, ".owner-face": 36,
+    ".sidebar-account": rail ? 54 : 36, "[data-col=add]": rail ? 28 : 36, ".sidebar-apps": rail ? 28 : 36, ".side-edge": 6 };
+  const offsets = { "#main": sizes["#nav"], ".side-edge": 294, "[data-col=search]": 202, "[data-col=add]": 246 };
+  for (const element of document.querySelectorAll("body *")) {
+    const value = (values, fallback) => values[Object.keys(values).find(selector => element.matches(selector))] ?? fallback;
+    element.checkVisibility = () => !element.hidden;
+    element.getBoundingClientRect = () => {
+      const width = value(sizes, 36), left = value(offsets, 0), top = element.matches(".sidebar-account") ? 700 : 20;
+      return { width, height: width, left, right: left + width, top, bottom: top + width };
+    };
+  }
+  document.elementFromPoint = x => get(x >= 202 ? "[data-col=search]" : ".mb-top");
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __look: { data: { members: [] } } });
+  vi.stubGlobal("matchMedia", () => ({ matches: rail }));
+  vi.stubGlobal("localStorage", browser.localStorage);
+  vi.stubGlobal("getComputedStyle", () => ({ borderRadius: "999px", borderTopWidth: "0px", borderTopColor: "rgba(0, 0, 0, 0)",
+    backgroundColor: "white", cursor: "col-resize", content: '""', borderRightStyle: "solid", borderRightWidth: "1px", width: "0px" }));
+  const check = () => checkRendered("sidebar-shell");
+  try {
+    expect(check()).toMatchObject({ compact: rail });
+    if (rail) expect(checkRendered("foot-rest")).toMatchObject({ face: 36, pill: [28, 28] });
+    for (const [selector, wrong] of [[".owner-face", 32], [".sidebar-account", rail ? 36 : 54], [".room-avatar", 40],
+      [".av", rail ? 60 : 36], ["[data-col=add]", rail ? 36 : 28], ["#nav", 280]]) {
+      const right = sizes[selector];
+      sizes[selector] = wrong;
+      expect(check, selector).toThrow();
+      sizes[selector] = right;
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks the count is visible only on a folded folder at rest", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = `<nav id="nav"><section class="mb-sec" data-group="1" draggable="true" data-open="false">
+    <div class="mb-ghead"><span class="mb-gcount">1</span></div><div class="mb-gbody"><div class="mb-gclip"><div class="mb-item"></div></div></div>
+    </section><section class="mb-sec mb-hidden" data-open="true"><div class="mb-ghead"><span class="mb-gcount">2</span></div>
+    <div class="mb-gclip"><div class="mb-item"></div><div data-hidden-rooms><div></div></div></div></section></nav>`;
+  document.querySelector(".mb-gbody").inert = true;
+  for (const element of document.querySelectorAll(".mb-ghead, .mb-gcount")) {
+    element.checkVisibility = () => !element.hidden;
+    element.getBoundingClientRect = () => ({ width: 20, height: 18 });
+  }
+  const [closed, open] = document.querySelectorAll(".mb-gcount");
+  open.style.opacity = "0";
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", el => ({ opacity: el.style.opacity || "1", visibility: el.style.visibility || "visible" }));
+  vi.stubGlobal("localStorage", { getItem: () => "[1]" });
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const check = () => checkRendered("sidebar-folded");
+  try {
+    expect(check()).toEqual({ check: "sidebar-folded" });
+    open.style.opacity = "1";
+    expect(check).toThrow("only a folded folder");
+    open.style.opacity = "0";
+    closed.style.visibility = "hidden";
+    expect(check).toThrow("only a folded folder");
+    closed.style.visibility = "visible";
+    closed.style.opacity = "0";
+    expect(check).toThrow("only a folded folder");
+    closed.parentElement.matches = selector => selector.includes(":focus-within");
+    expect(check()).toEqual({ check: "sidebar-folded" });
+    open.textContent = "1";
+    expect(check).toThrow("only a folded folder");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

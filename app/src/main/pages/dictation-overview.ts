@@ -12,7 +12,7 @@ import { durationParts, formatCount, hasDictations, periodSpeed } from "../stats
 import type { AppContext, DeviceSettings, Page, PageId, SettingsPane, StatsSummary } from "../types";
 import { SHORTCUTS } from "../hotkey-recording";
 import { openShortcutEditor } from "../shortcut-editor";
-import { btn, esc, iconBtn, keys } from "../ui";
+import { btn, claimTip, esc, iconBtn, keys, releaseTip } from "../ui";
 import "../dictation-overview.css";
 
 const REFRESH_MS = 30_000;
@@ -172,6 +172,7 @@ export function createDictationOverview(app: AppContext): Page {
   el.append(dayTip);
   let picked: SVGRectElement | null = null;
   function hideDay(): void {
+    releaseTip(hideDay);
     picked?.classList.remove("is-picked");
     picked = null;
     dayTip.hidden = true;
@@ -179,6 +180,7 @@ export function createDictationOverview(app: AppContext): Page {
   function showDay(day: SVGRectElement): void {
     if (day === picked) return;
     hideDay();
+    if (!claimTip(hideDay)) return;
     picked = day;
     day.classList.add("is-picked");
     dayTip.textContent = day.dataset.tip ?? "";
@@ -241,6 +243,7 @@ export function createDictationOverview(app: AppContext): Page {
       }, REFRESH_MS);
     },
     hide() {
+      hideDay();
       visible = false;
       ver.hidden = true;
       loads++;

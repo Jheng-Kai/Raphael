@@ -5,10 +5,12 @@ import type { AgentTurn, Member, ProactiveOverview, ProactiveProposal, Proactive
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
 
+import { writeDraftWords } from "./composer-drafts";
 import { setLocale, t } from "./i18n";
 import { overflowAt } from "./context-menu";
 import { createProactive, type ProactiveHost } from "./proactive";
 import { feedCardHTML, waitingHTML, type PlanLook } from "./proactive-cards";
+import { railCard } from "./rail-card";
 import { raphaelName } from "./raphael";
 
 const MAIN = 10;
@@ -82,6 +84,47 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.raphael = true;
     proactive.draw();
     expect(entry.getAttribute("aria-current")).toBe("true");
+  });
+
+  test("the rail card leaves the waiting label to Raphael and still describes a full question", () => {
+    const { proactive, state } = mount();
+    const root = document.documentElement, hide = railCard($("#side"));
+    vi.spyOn($(".rz-entry"), "getBoundingClientRect").mockReturnValue(new DOMRect(17, 12, 54, 44));
+    root.setAttribute("data-sidebar-collapsed", "");
+    root.setAttribute("data-keys", "");
+    try {
+      for (const preview of ["", "Which day?"]) {
+        state.member = { ...state.member, waiting: true, preview };
+        proactive.draw();
+        const entry = $(".rz-entry");
+        entry.focus();
+        expect(entry.getAttribute("aria-label")).toContain(t("members.waitingShort"));
+        const line = $(".rail-card > span");
+        expect(line.textContent).toBe(preview ? t("members.waiting", { p0: preview }) : t("members.waitingShort"));
+        expect(line.getAttribute("aria-hidden")).toBe(String(!preview));
+        expect(entry.getAttribute("aria-describedby")).toBe(preview ? "rail-card" : null);
+        entry.blur();
+      }
+    } finally {
+      hide();
+      root.removeAttribute("data-keys");
+      root.removeAttribute("data-sidebar-collapsed");
+    }
+  });
+
+  test("keeps the line a member's row would show, for the rail's card: the words not yet sent as they are typed, a question that waits, or the last line (R-SIDE-10)", () => {
+    const { proactive, state } = mount();
+    const line = (): unknown[] => [$(".rz-entry").dataset.line, $(".rz-entry").dataset.lineKind];
+    proactive.draw();
+    expect(line()).toEqual(["", ""]);
+    state.member = { ...state.member, preview: "今天有\n三件事" }; proactive.draw();
+    expect(line()).toEqual(["今天有 三件事", ""]);
+    writeDraftWords("member:0:main", { text: "好" });
+    expect(line()).toEqual([t("members.draft", { p0: "好" }), "is-draft"]);
+    writeDraftWords("member:0:main");
+    expect(line()).toEqual(["今天有 三件事", ""]);
+    state.member = { ...state.member, waiting: true }; proactive.draw();
+    expect(line()).toEqual([t("members.waiting", { p0: "今天有 三件事" }), "is-wait"]);
   });
 });
 
