@@ -60,10 +60,11 @@ def test_forms_are_read_under_exactly_the_fence_names_the_app_draws(kind, name, 
         assert (forms_plain_text(source) == source) is not read
 
 
-def test_unclosed_forms_and_forms_inside_code_keep_the_original_words():
+def test_an_open_form_reads_when_whole_and_forms_inside_code_keep_the_original_words():
     data = '{"columns":[{"title":"Ready","cards":[]}]}'
     text = "```board\n" + data
-    assert forms_plain_text(text) == text
+    assert forms_plain_text(text) == forms_plain_text(text + "\n```") != text
+    assert forms_plain_text(text[:-2]) == text[:-2]
     outer = "````text\n```board\n" + data + "\n```\n````"
     assert forms_plain_text(outer) == outer
 

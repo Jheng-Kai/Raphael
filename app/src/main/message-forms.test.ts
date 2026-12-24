@@ -26,19 +26,13 @@ for (const [kind, example] of Object.entries(examples)) {
   });
   test(`${kind} invalid, oversized and incomplete blocks remain escaped code`, () => {
     expect(parseAnswerForm(kind, JSON.stringify(example) + " ".repeat(24000))).toBeNull();
-    for (const text of [fence(kind, {}), fence(kind, { ...example, extra: true }), "```" + kind + "\n" + JSON.stringify(example), fence(kind, { ...example, title: "x".repeat(20000) }), "```" + kind + "\n{\"place\":"]) {
+    for (const text of [fence(kind, {}), fence(kind, { ...example, extra: true }), fence(kind, { ...example, title: "x".repeat(20000) }), "```" + kind + "\n{\"place\":"]) {
       expect(replyContentHTML(text)).toContain("<pre>");
       expect(replyContentHTML(text)).not.toContain(`message-${kind}`);
     }
   });
-  test(`${kind} is a quiet pending card while its fence is still arriving`, () => {
-    const open = "```" + kind + "\n" + JSON.stringify(example).slice(0, 20);
-    const html = replyContentHTML(open, "", true);
-    expect(html).toContain("answer-form-pending");
-    expect(html).not.toContain("<pre>");
-    expect(html).not.toContain(JSON.stringify(example).slice(1, 12));
-    expect(replyContentHTML(open)).toContain("<pre>");
-    expect(replyContentHTML(fence(kind, {}), "", true)).toContain("<pre>");
+  test(`${kind} a fence left open is its card when its JSON is whole`, () => {
+    expect(replyContentHTML("```" + kind + "\n" + JSON.stringify(example))).toContain(`message-${kind}`);
   });
   test(`${kind} every text field is escaped without active HTML or remote content`, () => {
     const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';
@@ -288,7 +282,7 @@ test("a map reads as plain lines: the fixed places, the numbered pins with their
   expect(formsPlainText(fence("map", places))).toBe(
     "Gyms\nHome\nOffice\n1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km\n   https://example.com/gym-a\n2. Gym B\nSource: OpenStreetMap");
   expect(messagePlainText(fence("map:", places), true)).not.toContain('{"');
-  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
+  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20))).toContain("<pre>");
 });
 
 test("a form's own name stands quietly in its card's head row: the forecast's place, the chart's and the map's title, and a board has none", () => {
@@ -433,14 +427,12 @@ test("drawing and splitting a completed form each parse it once even when it sta
     for (const data of [examples.board, { columns: [] }]) {
       const text = "Before\n\n" + fence("board", data) + "\n\nAfter";
       const times = () => read.mock.calls.filter(([, source]) => source === JSON.stringify(data)).length;
-      for (const streaming of [false, true]) {
-        read.mockClear();
-        expect(replyContentHTML(text, "", streaming).includes("message-board")).toBe(data === examples.board);
-        expect(times()).toBe(1);
-        read.mockClear();
-        expect(replyTextParts(text, streaming)).toHaveLength(data === examples.board ? 2 : 1);
-        expect(times()).toBe(1);
-      }
+      read.mockClear();
+      expect(replyContentHTML(text).includes("message-board")).toBe(data === examples.board);
+      expect(times()).toBe(1);
+      read.mockClear();
+      expect(replyTextParts(text)).toHaveLength(data === examples.board ? 2 : 1);
+      expect(times()).toBe(1);
     }
   } finally { read.mockRestore(); }
 });

@@ -693,14 +693,15 @@ test("reply quotes name their source including Raphael's zero id and escape name
  expect(document.querySelector('.room-quote img')).toBeNull();
 });
 
-test("a streamed room table stays provisional and becomes a rich card only after completion",async()=>{
- const message={id:91,member_id:1,text:'Summary\n\n| Name | Value |\n| --- | --- |\n| partial',created:1,status:'running'};
+test("a room table at the end of a reply is a rich card while its work goes on and stays one when it ends",async()=>{
+ const message={id:91,member_id:1,text:'Summary\n\n| Name | Value |\n| --- | --- |\n| partial | complete |',created:1,status:'running'};
  api.roomMessages.mockResolvedValue({messages:[message]});await pane();
- expect(document.querySelector('.message-table')).toBeNull();
- expect(document.querySelector('.au-room-message .message-text')!.textContent).toContain('| partial');
- api.roomMessages.mockResolvedValue({messages:[{...message,status:'done',text:message.text+' | complete |'}]});
+ const table=(): string=>document.querySelector('.ans > .message-text > .message-table')!.outerHTML;
+ const running=table();
+ expect(document.querySelector('.au-room-message .message-text')!.textContent).not.toContain('| partial');
+ api.roomMessages.mockResolvedValue({messages:[{...message,status:'done'}]});
  event({type:'RoomsChanged',room_id:1});await flush();
- expect(document.querySelector('.ans > .message-text > .message-table td')!.textContent).toBe('partial');
+ expect(table()).toBe(running);
  expect(document.querySelectorAll('.au-room-message .ans')).toHaveLength(1);
 });
 

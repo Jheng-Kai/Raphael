@@ -403,7 +403,7 @@ export function mountRichContent(root: HTMLElement): () => void {
     if (!root.isConnected) return;
     for (const card of root.querySelectorAll<HTMLElement>(".message-map:not([data-map-shown])")) attachMap(card);
     const pending = checkBlocks ? blocks.filter(block => !block.closest("li[data-far]") && (block.classList.contains("message-diagram")
-      ? block.dataset.complete === "true" && themes.get(block) !== themeVersion
+      ? themes.get(block) !== themeVersion
       : !!block.dataset.language && !block.dataset.query && !states.has(block))) : [];
     if (pending.length) {
       const viewport = root.getBoundingClientRect();
@@ -416,7 +416,6 @@ export function mountRichContent(root: HTMLElement): () => void {
         if (!rect.width || rect.bottom < viewport.top - 300) continue;
         const source = block.dataset.source ?? "", language = block.dataset.language ?? "";
         if (block.classList.contains("message-diagram")) {
-          if (block.dataset.complete !== "true") continue;
           if (sourceViews.has(source) && !block.dataset.query) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
           const colors = colorsOf(block), key = JSON.stringify([source, colors]);
           themes.set(block, themeVersion);

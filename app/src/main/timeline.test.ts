@@ -132,6 +132,28 @@ test("Read aloud follows Copy on finished bubbles only, including earlier versio
   } finally { setReplySpeechEnabled(true); }
 });
 
+test("a whole reply is drawn the same while the member's work goes on as after it: a table at its end, an open fence, an open toggle, a link at its end", () => {
+  const table = "| Name | Value |\n| --- | --- |\n| Field | One |";
+  const cases = [table, `${table}\n`, "Before\n\n| Name | Value |\n| --- | --- |", "Run\n\n```sh\necho one", "```board\n{\"columns\":[", "```board\n{\"columns\":[{\"title\":\"Ready\",\"cards\":[{\"title\":\"Review\"}]}]}", "```mermaid\nflowchart LR\n  A --> B", "```mermaid\nflowchart LR\n  A -->", "<details>\n<summary>Plan</summary>\n\nstep one", "See [the notes](https://example.com/notes", "See https://example.com/notes"];
+  const bubbles = (status: AgentTurn["status"], text: string): string => {
+    document.body.innerHTML = turnHTML(turn(75, { status, text: status === "running" ? "" : text, messages: [{ seq: 1, kind: "reply", at_ms: 1, text }] }), emptyTimelineState(), false, LOOK);
+    return [...document.querySelectorAll(".chat-message .ans, .chat-message > .rich-block")].map(node => node.outerHTML).join("");
+  };
+  for (const text of cases) {
+    expect(bubbles("running", text), text).not.toBe("");
+    expect(bubbles("running", text), text).toBe(bubbles("done", text));
+  }
+  bubbles("running", cases[5]!);
+  expect(document.querySelector(".rich-block.message-board")).not.toBeNull();
+  bubbles("running", cases[4]!);
+  expect(document.querySelector(".message-code pre")?.textContent).toContain("columns");
+  bubbles("running", cases[6]!);
+  expect(document.querySelector(".message-diagram .rich-note")?.textContent).toBe(t("chat.diagramFallback"));
+  bubbles("running", table);
+  expect(document.querySelector(".ans .message-table td")?.textContent).toBe("Field");
+  expect(document.body.textContent).not.toContain("| --- |");
+});
+
 test("terminal tasks add no centred status row, and failed replies own their rerun", () => {
   const draw = (over: Partial<AgentTurn>) => { document.body.innerHTML = turnHTML(turn(74, over), emptyTimelineState(), false, LOOK); return document.querySelector(".task-actions"); };
   expect(draw({ text: "The sample report is ready.", task: { id: 74, state: "done" } as AgentTask })).toBeNull();

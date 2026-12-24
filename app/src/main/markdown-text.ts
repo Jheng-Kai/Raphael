@@ -85,7 +85,7 @@ const VOID_HTML = new Set(["br", "hr", "img"]);
 const PAIRED_HTML = new Set([...Object.keys(INLINE_HTML), ...BLOCK_HTML, "li", "thead", "tbody", "tr", "th", "td", "summary"]);
 
 interface HtmlTag { name: string; closing: boolean; selfClosing: boolean; attributes: string; end: number }
-export interface HtmlElement extends HtmlTag { inner: string; complete: boolean }
+export interface HtmlElement extends HtmlTag { inner: string }
 
 export function htmlTagAt(text: string, at: number): HtmlTag | null {
   const tag = /<(\/?)([a-z][\w:-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*?)\s*(\/?)>/iy;
@@ -120,9 +120,9 @@ export function markdownCodeEnd(text: string, at: number): number {
   return end > at + marker.length ? end + marker.length : at + marker.length;
 }
 
-export function htmlElementAt(text: string, open: HtmlTag, streaming = false): HtmlElement | null {
+export function htmlElementAt(text: string, open: HtmlTag): HtmlElement | null {
   if (open.closing) return null;
-  if (VOID_HTML.has(open.name)) return { ...open, inner: "", complete: true };
+  if (VOID_HTML.has(open.name)) return { ...open, inner: "" };
   if (!PAIRED_HTML.has(open.name) || open.selfClosing) return null;
   const stack = [open.name], next = /[<`~\\]/g;
   next.lastIndex = open.end;
@@ -141,13 +141,13 @@ export function htmlElementAt(text: string, open: HtmlTag, streaming = false): H
     if (tag.closing) {
       if (tag.attributes || tag.name !== parent) return null;
       stack.pop();
-      if (!stack.length) return { ...open, inner: text.slice(open.end, index), end: tag.end, complete: true };
+      if (!stack.length) return { ...open, inner: text.slice(open.end, index), end: tag.end };
     } else {
       if (stack.length >= 24) return null;
       stack.push(tag.name);
     }
   }
-  return streaming && open.name === "details" ? { ...open, inner: text.slice(open.end), end: text.length, complete: false } : null;
+  return null;
 }
 
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {

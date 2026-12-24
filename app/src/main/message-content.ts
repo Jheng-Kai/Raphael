@@ -5,7 +5,7 @@ import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from ".
 import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
-import { alignPlacePins, answerFormText, isAnswerFormKind, parseAnswerForm, type AnswerForm } from "../shared/answer-forms";
+import { alignPlacePins, answerFormText, parseAnswerForm, type AnswerForm } from "../shared/answer-forms";
 import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
 import { BLOCK_HTML, MARKDOWN_FENCE, bareUrl, decodeEntities, entityAt, fenceClose, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, markdownCodeEnd, mathEnd, messageLinkUrl, messageUrl, tableCells, type HtmlElement } from "./markdown-text";
@@ -312,9 +312,9 @@ export type MessageBlock =
   | { type: "text"; source: string }
   | { type: "html"; source: string; element: HtmlElement }
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
-  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm | null }
+  | { type: "code" | "diagram"; source: string; language: string; info: string; form?: AnswerForm | null }
   | { type: "image"; source: string; alt: string; url: string }
-  | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean }
+  | { type: "details"; source: string; summary: string; body: string; open: boolean }
   | { type: "tasks"; source: string; items: { done: boolean; words: string }[] };
 
 type TableCell = { tag: "th" | "td"; source: string };
@@ -354,16 +354,16 @@ function htmlTable(source: string, inner: string): MessageBlock | null {
 }
 
 function htmlBlock(source: string, element: HtmlElement): MessageBlock {
-  const { name, inner, complete } = element;
+  const { name, inner } = element;
   if (name === "pre") {
     const code = htmlChildren(inner, ["code"]);
-    return { type: "code", source: decodeEntities(code?.length === 1 ? code[0].inner : inner), language: "", info: "", complete };
+    return { type: "code", source: decodeEntities(code?.length === 1 ? code[0].inner : inner), language: "", info: "" };
   }
   if (name === "details") {
     const tag = htmlTagAt(inner, inner.search(/\S/));
     const summary = tag?.name === "summary" ? htmlElementAt(inner, tag) : null;
     return { type: "details", source, summary: (summary?.inner ?? "").replace(/\s*\n\s*/g, " ").trim(),
-      body: inner.slice(summary?.end ?? 0).trim(), open: false, complete };
+      body: inner.slice(summary?.end ?? 0).trim(), open: false };
   }
   if (name === "table") return htmlTable(source, inner) ?? { type: "html", source, element };
   return { type: "html", source, element };
@@ -384,7 +384,7 @@ function taskRun(lines: readonly string[], start: number): { block: MessageBlock
   }) } };
 }
 
-export function parseMessageBlocks(text: string, streaming = false): MessageBlock[] {
+export function parseMessageBlocks(text: string): MessageBlock[] {
   const normalized = text.replace(/\r\n?/g, "\n"), lines = normalized.split("\n");
   let offset = 0;
   const offsets = lines.map(line => { const start = offset; offset += line.length + 1; return start; });
@@ -397,7 +397,7 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
       const end = fenceClose(fence[1]);
       while (++i < lines.length && !end.test(lines[i])) source.push(lines[i]);
       const language = fence[3].toLowerCase();
-      blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd(), complete: i < lines.length }); continue;
+      blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd() }); continue;
     }
     const tasks = taskRun(lines, i);
     if (tasks) { flush(); blocks.push(tasks.block); i = tasks.end; continue; }
@@ -409,9 +409,7 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
       while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
         const cells = tableCells(lines[i]); rows.push(headers.map((_, index) => cells[index] ?? "")); i++;
       }
-      const source = lines.slice(start, i).join("\n");
-      if (streaming && i === lines.length && !text.endsWith("\n")) pending.push(source);
-      else { flush(); blocks.push({ type: "table", source, headers, rows, align: separators.map(cell => cell.endsWith(":") ? cell.startsWith(":") ? "center" : "right" : "left") }); }
+      flush(); blocks.push({ type: "table", source: lines.slice(start, i).join("\n"), headers, rows, align: separators.map(cell => cell.endsWith(":") ? cell.startsWith(":") ? "center" : "right" : "left") });
       i--; continue;
     }
     const tokens = /[<`\\]|!\[/g;
@@ -443,7 +441,7 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
             block = { type: "image", source: normalized.slice(at, end), alt: htmlAttribute(tag, "alt") ?? "", url };
           }
         } else if (BLOCK_HTML.has(tag.name) || tag.name === "hr") {
-          const element = htmlElementAt(normalized, tag, streaming);
+          const element = htmlElementAt(normalized, tag);
           if (element) {
             end = element.end;
             block = htmlBlock(normalized.slice(at, end), element);
@@ -469,7 +467,7 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
   if (/places/i.test(text) && /map/i.test(text)) {
     const forms: AnswerForm[] = [];
     for (const block of blocks) {
-      if (block.type !== "code" || !block.complete || !/^(map|places):?$/i.test(block.info)) continue;
+      if (block.type !== "code" || !/^(map|places):?$/i.test(block.info)) continue;
       const form = formOf(block);
       if (form) forms.push(form);
     }
@@ -550,8 +548,8 @@ const shownWords = (html: string): string => {
 
 export const toggleStates = new Map<string, boolean>();
 
-function blockHTML(block: MessageBlock, query: string, urls: Set<string>, streaming = false, files?: KnownFiles, depth = 0, owner?: OwnerWords, mentions: readonly MentionTarget[] = []): string {
-  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, streaming, files, depth + 1, owner, mentions);
+function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?: KnownFiles, depth = 0, owner?: OwnerWords, mentions: readonly MentionTarget[] = []): string {
+  const draw = (inner: MessageBlock): string => blockHTML(inner, query, urls, files, depth + 1, owner, mentions);
   if (block.type === "text") return textHTML(block.source, query, urls, 0, files, owner, mentions);
   if (block.type === "html") {
     const { name, inner } = block.element;
@@ -561,9 +559,9 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     if (name === "ul" || name === "ol") {
       const items = htmlChildren(inner, ["li"]);
       if (!items) return `<p>${highlightHTML(block.source, query)}</p>`;
-      return `<${name}>${items.map(item => `<li>${parseMessageBlocks(item.inner, streaming).map(draw).join("")}</li>`).join("")}</${name}>`;
+      return `<${name}>${items.map(item => `<li>${parseMessageBlocks(item.inner).map(draw).join("")}</li>`).join("")}</${name}>`;
     }
-    const children = parseMessageBlocks(inner, streaming);
+    const children = parseMessageBlocks(inner);
     if (name === "p" || /^h[1-6]$/.test(name)) {
       const words = (text: string): string => `<${name}>${inline(text.trim().replace(/\s*\n\s*/g, " "), query, true, urls, 0, mentions, files, owner)}</${name}>`;
       if (!children.length) return words(inner);
@@ -579,7 +577,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const shown = block.rows.map(row => block.align.map((_, i) => text(row[i] ?? "")));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
       const content = block.htmlRows && depth < 24
-        ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
+        ? parseMessageBlocks(source).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : drawnWords(source);
       return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}">${content}</${tag}>`;
     };
@@ -595,28 +593,27 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   if (block.type === "details") {
     if (depth >= 24) return `<p>${highlightHTML(block.source, query)}</p>`;
     const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-    const body = parseMessageBlocks(block.body, streaming).map(inner => inner.type === "text" || inner.type === "html"
+    const body = parseMessageBlocks(block.body).map(inner => inner.type === "text" || inner.type === "html"
       ? `<div class="message-text">${draw(inner)}</div>` : draw(inner)).join("");
-    return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || !block.complete || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, mentions, files, owner)}</summary><div class="details-body">${body}</div></details>`;
+    return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, mentions, files, owner)}</summary><div class="details-body">${body}</div></details>`;
   }
   if (block.type === "tasks") return `<section class="rich-block message-tasks" data-source="${esc(block.source)}"><ul>${block.items.map(item =>
     `<li class="message-task"><input type="checkbox" disabled${item.done ? " checked" : ""} aria-label="${esc(item.words)}"><span>${inline(item.words, query, true, urls, 0, mentions, files, owner)}</span></li>`).join("")}</ul></section>`;
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
   const diagram = block.type === "diagram";
-  if (!diagram && !block.complete && streaming && isAnswerFormKind(block.info)) return `<section class="rich-block answer-form-pending" role="status"><header class="rich-head"><span>${esc(t("chat.formPending"))}</span></header></section>`;
   const form = formOf(block);
   if (form) return answerFormHTML(form, block.source);
   const showSource = diagram && !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-complete="${block.complete}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t(block.complete ? "chat.diagramFallback" : "chat.diagramStreaming"))}</p>` : ""}</section>`;
+  return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t("chat.diagramFallback"))}</p>` : ""}</section>`;
 }
 
 export const messageHTML = (text: string, query = "", markdown = false, mentions: readonly MentionTarget[] = [], files?: KnownFiles): string => markdown
-  ? parseMessageBlocks(composioText(text)).map(block => blockHTML(block, query, new Set(), false, files)).join("") : inline(text, query, false, new Set(), 0, mentions);
+  ? parseMessageBlocks(composioText(text)).map(block => blockHTML(block, query, new Set(), files)).join("") : inline(text, query, false, new Set(), 0, mentions);
 
 export const inlineMarkdownHTML = (text: string): string => inline(text, "", true, new Set());
 
 export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
-  return parseMessageBlocks(text).map(block => blockHTML(block, query, new Set(), false, undefined, 0, { mentions, skills })).join("");
+  return parseMessageBlocks(text).map(block => blockHTML(block, query, new Set(), undefined, 0, { mentions, skills })).join("");
 }
 
 const finished = new Map<string, string>();
@@ -638,15 +635,14 @@ const rosterId = (roster: readonly MentionTarget[]): number => {
 };
 
 function formOf(block: MessageBlock): AnswerForm | null {
-  if (block.type !== "code" || !block.complete) return null;
+  if (block.type !== "code") return null;
   if (block.form === undefined) block.form = parseAnswerForm(block.info, block.source);
   return block.form;
 }
 
-const standsAlone = (block: MessageBlock, streaming = false): boolean => block.type === "diagram" || block.type === "image" || block.type === "code"
-  && (block.complete ? !!formOf(block) : streaming && isAnswerFormKind(block.info));
+const standsAlone = (block: MessageBlock): boolean => block.type === "diagram" || block.type === "image" || !!formOf(block);
 
-export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = []): string {
+export function replyContentHTML(text: string, query = "", renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = []): string {
   const draw = (): string => {
     let html = "", words = "";
     const flush = (): void => {
@@ -654,33 +650,33 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
       if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
-    for (const block of parseMessageBlocks(composioText(text), streaming)) {
-      const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files, 0, undefined, mentions);
-      if (standsAlone(block, streaming)) { flush(); html += drawn; }
+    for (const block of parseMessageBlocks(composioText(text))) {
+      const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), files, 0, undefined, mentions);
+      if (standsAlone(block)) { flush(); html += drawn; }
       else words += drawn;
     }
     flush(); return html;
   };
-  return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 function fenced(block: { source: string; info: string }): string {
   const longest = Math.max(2, ...[...block.source.matchAll(/`+/g)].map(([run]) => run.length)), fence = "`".repeat(longest + 1);
   return `${fence}${block.info}\n${block.source}\n${fence}`;
 }
-export function replyTextParts(text: string, streaming = false): string[] {
+export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
   let words: string[] = [], drawn = "";
   const flush = (): void => { if (drawn) parts.push(words.join("\n\n")); words = []; drawn = ""; };
-  for (const block of parseMessageBlocks(composioText(text), streaming)) {
-    if (standsAlone(block, streaming)) { flush(); continue; }
+  for (const block of parseMessageBlocks(composioText(text))) {
+    if (standsAlone(block)) { flush(); continue; }
     words.push(block.type === "code" ? fenced(block) : block.source);
-    drawn += blockHTML(block, "", new Set(), streaming);
+    drawn += blockHTML(block, "", new Set());
   }
   flush(); return parts;
 }
 export function pressedPart(control: Element, text: string): string | undefined {
   const bubble = control.closest(".ans-line")?.querySelector(":scope > .ans"), box = bubble?.closest(".chat-message");
-  return bubble && box ? replyTextParts(text, !!box.querySelector(".answer-form-pending"))[[...box.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
+  return bubble && box ? replyTextParts(text)[[...box.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
 }
 export function partOfReply(piece: Element | null, message: Element | null): boolean {
   const box = piece?.closest(".rich-block, .ans-line"), words = box?.closest(".ans, .bubble")?.querySelector(":scope > .message-text");

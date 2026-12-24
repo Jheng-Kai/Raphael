@@ -8,7 +8,7 @@ const zoomed = [{ action: "wheel", selector: ".diagram-dialog .diagram-stage", d
 const ready = [wait(table), scroll('.message-code:not(.message-diagram)'), wait('.message-code[data-highlighted="true"]'), scroll('.message-diagram'), wait(diagram), check("rich-content"), check("reply-measure")];
 const localPath = '.message-text code[data-message-path][role="link"]';
 const localPathReply = [member(1), wait(localPath), scroll(localPath)];
-const recovered = [wait('.thread a[data-url="https://example.com/reply"]'), wait('.thread .message-code[data-complete="false"]'), check("recovered-reply")];
+const recovered = [wait('.thread a[data-url="https://example.com/reply"]'), wait('.thread .message-code:not(.message-diagram)'), check("recovered-reply")];
 export default [
   scene("recovered-member-reply", "A member's stored malformed reply keeps its later links, list and code", [member(1), ...recovered], { richReply: "brokenReply" }),
   scene("recovered-room-reply", "A room shows the words of a stored malformed reply", [room(1), ...recovered], { richReply: "brokenReply" }),
@@ -32,7 +32,7 @@ export default [
   scene("rich-image-loaded", "Explicit image consent loads without referrer and can expand", [...ready, click('[data-rich-act="load-image"]'), wait('.message-image img'), check("rich-image-loaded"), click('[data-rich-act="expand-image"]'), wait('.rich-view-dialog img')], { richReply: true }),
   scene("rich-table-example", "Owner's three-column example wraps Chinese text and keeps inline links", [wait(table), scroll(table), check("rich-table-example")], { richReply: "table" }),
   scene("rich-invalid", "Invalid Mermaid keeps source with a quiet note", [wait('.message-diagram[data-diagram-state="source"]'), check("rich-fallback")], { richReply: "invalid" }),
-  scene("rich-streaming", "Unclosed Mermaid stays readable source until finished", [wait('.message-diagram[data-complete="false"]'), check("rich-fallback")], { richReply: "streaming" }),
+  scene("rich-unclosed", "A Mermaid fence cut off mid-line runs to the end and keeps its source with a quiet note", [wait('.message-diagram[data-diagram-state="source"]'), check("rich-fallback")], { richReply: "streaming" }),
   scene("rich-sequence", "Sequence diagram uses the same token-derived theme", [wait(diagram), check("rich-diagram")], { richReply: "sequence" }),
   scene("rich-line-breaks", "A flowchart whose labels break a line with <br/> is drawn, each label on two lines", [wait(diagram), check("rich-diagram"), check("rich-line-breaks")], { richReply: "breaks" }),
   ...["class", "state", "er", "architecture"].map(type => scene(`rich-${type}`, `${type} Mermaid diagram uses the same strict renderer`, [wait(diagram), check("rich-diagram")], { richReply: type })),
