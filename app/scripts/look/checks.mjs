@@ -9811,6 +9811,7 @@ export function checkRendered(name, context = {}) {
     const off = document.querySelector(".cb-menu .cb-now small.is-off");
     require(visible(off) && off.textContent.trim() === "OpenRouter 未連上", `the choice says its provider is off: ${off?.textContent}`);
     require(document.querySelector(".cb-menu .cb-pick-name span")?.textContent.trim() === "GPT-6 Sol", "and the model chosen stays shown");
+    require(!document.querySelector(".cb-menu .mc-range, .cb-menu .cb-effort") && visible(document.querySelector('.cb-menu .cb-connect[data-missing-resource="openrouter"]')), "with no depth to set and one button that connects its source");
     const chip = document.querySelector(".composer .cmp-model .mp-source.is-off");
     require(!chip || getComputedStyle(chip).color !== getComputedStyle(document.querySelector(".composer .cmp-model .mp-tname")).color, "the chip says it in the warning colour");
     return { check: name };
