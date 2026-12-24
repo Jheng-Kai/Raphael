@@ -27,6 +27,21 @@ test("dismissing a failure leaves the connection open until the next press", () 
   expect(api.core).toHaveBeenCalledExactlyOnceWith("integrations.card_close", { id: "connect" });
 });
 
+test("a connection shows only the latest failure and restores the saved reason on dismissal", () => {
+  document.body.innerHTML = connectorCardHTML({ id: "connect", app: "sample", name: "Sample", state: "failed", error: "network", reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
+  const card = document.querySelector(".conversation-card")!;
+  const reasons = () => [...card.querySelectorAll(":scope > .cc-state")].map(node => node.textContent);
+  expect(reasons()).toEqual([t("card.cause.network")]);
+  cardFailure(card, vi.fn(), undefined, "Temporary error");
+  cardFailure(card, vi.fn(), undefined, "New error");
+  expect(reasons()).toEqual(["New error"]);
+  expect(card.querySelectorAll("[role=alert]")).toHaveLength(1);
+  card.querySelector<HTMLButtonElement>(".card-close")!.click();
+  expect(reasons()).toEqual([t("card.cause.network")]);
+  expect(card.querySelector("[data-card-retry]")).toBeNull();
+  expect(api.core).not.toHaveBeenCalled();
+});
+
 test("mail uses a well, primary first, and a compact settled disclosure", () => {
   document.body.innerHTML = mailCardHTML(mail);
   expect(document.querySelector(".conversation-card .card-well [data-mail-field=body]")).not.toBeNull();

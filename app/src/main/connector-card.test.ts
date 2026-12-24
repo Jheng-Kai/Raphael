@@ -149,7 +149,7 @@ describe("a turn with a card", () => {
 
 describe("a card that did not connect says why", () => {
   const failed = (error: string, over: Partial<ConnectorCard> = {}): ConnectorCard => card({ state: "failed", error, ...over });
-  const said = (html: string): string => /<p class="card-body cc-state">([^<]*)<\/p>/.exec(html)?.[1] ?? "";
+  const said = (html: string): string => /<p class="card-body cc-state card-failure-note" role="alert">([^<]*)<\/p>/.exec(html)?.[1] ?? "";
 
   test.each([
     ["busy", "另一個連線還在進行"], ["vault", "安全憑證庫"], ["browser", "打不開瀏覽器"], ["network", "連不上服務"],
@@ -189,7 +189,7 @@ describe("a card that did not connect says why", () => {
 
   test("what could not be named keeps its short technical reason folded under the details, never on the card's face", () => {
     const html = connectorCardHTML(failed("unknown", { detail: "gremlin · HTTP 599", retry: true }));
-    expect(html).toMatch(/<p class="card-body cc-state">[^<]*無法判斷為什麼沒有連上/);
+    expect(html).toMatch(/<p class="card-body cc-state card-failure-note" role="alert">[^<]*無法判斷為什麼沒有連上/);
     expect(html).toContain('<div class="card-detail" id="card-detail-reason-c1" hidden><p class="card-body">gremlin · HTTP 599</p></div>');
     expect(html).toContain("<span>詳細資料</span>");
     expect(connectorCardHTML(failed("network", { detail: "x", retry: true }))).not.toContain("card-detail");
