@@ -259,8 +259,8 @@ button put the plain words and the same content as formatted HTML on the clipboa
 card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
 math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
 table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
-block copy their exact text only. Tests: `copy-button.test.ts`, `message-rich.test.ts` (table), `agent-page.test.ts` (reply). Not
-covered offline: what another program makes of the pasted HTML.
+block copy their exact text only. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
+In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep list numbers, formula source and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source.
 
 ## Words meant for the model stay out of what the owner reads
 

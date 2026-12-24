@@ -76,3 +76,69 @@ test("a drag from the first task label keeps its tick while a fragment stays pla
   range.setStart(first!, 1); getSelection()!.addRange(range);
   expect(messageSelection(message)).toMatchObject({ text: "irst", partial: true, structured: false });
 });
+
+test("a selection includes only visible disclosure words, table rows and diagram source", () => {
+  const table = "| Item | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |";
+  const { message, select } = mount(["Before", "<details><summary>More</summary>\n\n- [x] Secret\n- [ ] Hidden\n</details>", table, "```mermaid\nflowchart LR\nA-->B\n```", "- [ ] Visible\n- [ ] Last"].join("\n\n"));
+  const tableView = message.querySelector<HTMLElement>(".rich-scroll")!;
+  const source = message.querySelector("pre")!;
+  tableView.hidden = source.hidden = true;
+  message.querySelector<HTMLElement>(".table-chart")!.hidden = false;
+  message.querySelectorAll("input")[3]!.checked = true;
+  const closed = select(message);
+  expect(closed.text).toBe("Before\nMore\n- [ ] Visible\n- [x] Last");
+  expect(closed.html).toContain("More");
+  expect(closed.html).not.toMatch(/Secret|Hidden|Frame|Wheel|flowchart|<table/);
+  expect(normalizePastedHTML(closed.html)).toMatch(/data-task="false".*Visible.*data-task="true".*Last/);
+  message.querySelector("details")!.open = true;
+  tableView.hidden = source.hidden = false;
+  message.querySelector<HTMLElement>("tbody tr")!.hidden = true;
+  const open = select(message);
+  for (const copy of [open.text, open.html]) {
+    expect(copy).toContain("Secret");
+    expect(copy).toContain("Wheel");
+    expect(copy).toContain("flowchart");
+    expect(copy).not.toContain("Frame");
+  }
+});
+
+test("a closed disclosure between paragraphs only contributes its summary without a table or task", () => {
+  const { message, select } = mount("First\n\n<details><summary>More</summary>\n\nSecret\n</details>\n\nLast");
+  const selected = select(message.querySelector(".message-text")!);
+  expect(selected.text).toBe("First\nMore\nLast");
+  expect(selected.html).not.toContain("Secret");
+});
+
+test("selected body rows stay tab separated and never acquire a header", () => {
+  const { message, range } = mount("| Item | Cost |\n| --- | --- |\n| A | 45 |\n| B | 12 |\n| C | 3 |");
+  const rows = message.querySelectorAll("tbody tr");
+  range.setStart(rows[1]!.firstElementChild!.firstChild!, 0);
+  range.setEnd(rows[2]!.lastElementChild!.firstChild!, 1);
+  getSelection()!.addRange(range);
+  const selected = messageSelection(message)!;
+  expect(selected.text).toBe("B\t12\nC\t3");
+  expect(selected.html).toBe("<table><tbody><tr><td>B</td><td>12</td></tr><tr><td>C</td><td>3</td></tr></tbody></table>");
+});
+
+test("the first selected item keeps its displayed number with or without a following table", () => {
+  const { message, range } = mount("7. First\n8. Next\n9. Last\n\n| Item |\n| --- |\n| A |");
+  const items = message.querySelectorAll("li");
+  range.setStart(items[1]!.firstChild!, 0);
+  for (const end of [items[2]!, message.querySelector("section")!]) {
+    getSelection()!.removeAllRanges();
+    range.setEndAfter(end); getSelection()!.addRange(range);
+    const selected = messageSelection(message)!;
+    expect(selected.text).toMatch(/^8\. Next\n9\. Last/);
+    expect(selected.html).toContain('<ol start="8"><li>Next</li><li>Last</li></ol>');
+  }
+});
+
+test("both clipboard formats keep inline and block formula source without renderer text", () => {
+  const { message, select } = mount("Here $x^2$\n\n$$\ny^3\n$$\n\nAfter\n\n- [x] Ready");
+  const selected = select(message.querySelector(".message-text")!);
+  expect(selected.text).toBe("Here $x^2$\n$$\ny^3\n$$\nAfter\n- [x] Ready");
+  expect(selected.html).toContain("Here $x^2$");
+  expect(selected.html).toContain("$$y^3$$");
+  expect(selected.html).not.toMatch(/<math|<annotation|katex/);
+  expect(select(message.querySelector(".math-display")!).text).toBe("$$\ny^3\n$$");
+});

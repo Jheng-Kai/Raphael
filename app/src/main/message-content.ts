@@ -724,7 +724,7 @@ function plainTextBlock(block: MessageBlock, spoken: boolean, states?: Iterator<
 
 export function plainElement(el: HTMLElement, spoken = false): string {
   el.querySelectorAll("button").forEach(button => button.remove());
-  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$` : `$${math.dataset.math}$`));
+  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$\n` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
     if (spoken) continue;
     const url = link.dataset.url!;
@@ -734,12 +734,13 @@ export function plainElement(el: HTMLElement, spoken = false): string {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
     if (node instanceof HTMLTableElement) {
-      const rows = [...node.rows].map(row => [...row.cells].map(cell => (cell.textContent ?? "").replace(/\|/g, "\\|").trim()));
+      const rows = [...node.rows].map(row => [...row.cells].map(cell => (cell.textContent ?? "").trim()));
       if (!rows.length) return "";
-      rows.splice(1, 0, rows[0]!.map(() => "---"));
       const previous = (node.closest(".message-table") ?? node).previousElementSibling;
       const gap = previous && !previous.matches(".message-table, table") ? "\n" : "";
-      return gap + rows.map(cells => "| " + cells.join(" | ") + " |").join("\n") + "\n\n";
+      if (!node.tHead?.querySelector("tr")) return gap + rows.map(cells => cells.join("\t")).join("\n") + "\n\n";
+      rows.splice(1, 0, rows[0]!.map(() => "---"));
+      return gap + rows.map(cells => "| " + cells.map(cell => cell.replace(/\|/g, "\\|")).join(" | ") + " |").join("\n") + "\n\n";
     }
     if (node.tagName === "BR" || node.tagName === "HR") return "\n";
     if (node.tagName === "INPUT") return spoken ? "" : node.hasAttribute("checked") ? "[x] " : "[ ] ";
@@ -772,8 +773,8 @@ export function clipboardHTML(html: string, scope?: Element | null): string {
   el.innerHTML = html;
   setTaskStates(el, taskStates(scope));
   el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(node => node.remove());
-  el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
+  el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
   for (const node of el.querySelectorAll("*")) {
     const checkbox = node.matches('input[type="checkbox"]');
     for (const name of node.getAttributeNames()) {

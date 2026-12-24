@@ -1,6 +1,6 @@
 import { clipboardHTML, plainElement } from "./message-content";
 
-const OMIT = ".message-actions, .rich-head, .rich-note, .diagram-view, .table-chart, .message-quote, .reaction-row, button, svg";
+const OMIT = "[hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .diagram-view, .table-chart, .message-quote, .reaction-row, button, svg";
 
 function coversWords(message: HTMLElement, range: Range): boolean {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
@@ -14,29 +14,47 @@ function coversWords(message: HTMLElement, range: Range): boolean {
 
 function coversReply(message: HTMLElement, range: Range): boolean {
   return coversWords(message, range) && [...message.querySelectorAll(".message-task > input, .message-image, .message-diagram, .rich-form")]
-    .every(part => range.intersectsNode(part));
+    .every(part => part.closest(OMIT) || range.intersectsNode(part));
 }
 
-function selectedHTML(range: Range, message: HTMLElement): HTMLElement {
+function selectedHTML(range: Range, message: HTMLElement) {
   const holder = document.createElement("div");
   holder.append(range.cloneContents());
   const common = range.commonAncestorContainer;
   let parent = common instanceof Element ? common : common.parentElement;
+  if (parent?.closest(OMIT)) return;
   while (parent && message.contains(parent) && parent !== message && !parent.matches(".message-text, td, th")) {
     if (parent.matches("li, ul, ol") && !holder.querySelector("li, input")) break;
-    if (parent.matches("li, ul, ol, tr, tbody, thead, table, strong, em, b, i, u, s, a, code, pre, blockquote")) {
+    if (parent.matches("li, ul, ol, tr, tbody, thead, table, details, [data-math], strong, em, b, i, u, s, a, code, pre, blockquote")) {
       const wrap = parent.cloneNode(false);
       while (holder.firstChild) wrap.appendChild(holder.firstChild);
       holder.append(wrap);
     }
     parent = parent.parentElement;
   }
-  holder.querySelectorAll(OMIT).forEach(node => node.remove());
+  const lists = [...message.querySelectorAll("ol")].filter(list => range.intersectsNode(list));
+  holder.querySelectorAll("ol").forEach((copy, index) => {
+    const list = lists[index];
+    if (!list) return;
+    const first = [...list.children].findIndex(item => range.intersectsNode(item));
+    if (first > 0) copy.setAttribute("start", String(Number(list.getAttribute("start") ?? 1) + first));
+  });
   const selected = [...message.querySelectorAll<HTMLInputElement>(".message-task > input")].filter(input => range.intersectsNode(input));
   holder.querySelectorAll<HTMLInputElement>(".message-task > input").forEach((input, index) => {
     if (selected[index]) input.toggleAttribute("checked", selected[index]!.checked);
   });
-  return holder;
+  const omitted = holder.querySelectorAll(OMIT);
+  omitted.forEach(node => node.remove());
+  for (const group of holder.querySelectorAll("details")) {
+    const summary = group.querySelector(":scope > summary");
+    if (summary) {
+      const line = document.createElement("p");
+      line.append(...summary.childNodes);
+      summary.replaceWith(line);
+    }
+    group.replaceWith(...group.childNodes);
+  }
+  return { holder, filtered: omitted.length > 0 };
 }
 
 export function messageSelection(message: HTMLElement | null) {
@@ -50,9 +68,11 @@ export function messageSelection(message: HTMLElement | null) {
   const start = range.startContainer;
   const task = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>(".message-task");
   if (task && coversWords(task, range)) range.setStart(task, 0);
-  const holder = selectedHTML(range, message);
+  const selected = selectedHTML(range, message);
+  if (!selected) return;
+  const { holder, filtered } = selected;
   const html = clipboardHTML(holder.innerHTML);
-  const structured = !!holder.querySelector("input, table");
+  const structured = filtered || !!holder.querySelector("input, table, ol, [data-math]");
   const text = structured ? plainElement(holder) : contained ? selection.toString() : range.toString();
   if (text) return { text, html, structured, partial: !coversReply(message, range) };
 }
@@ -62,7 +82,7 @@ export function copyMessageSelection(event: ClipboardEvent): void {
   if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
   const node = selection.getRangeAt(0).commonAncestorContainer;
   const message = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(".chat-message");
-  if (!message || !message.querySelector(".message-task, .message-table")) return;
+  if (!message || !message.querySelector(".message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]")) return;
   const copied = messageSelection(message);
   if (!copied?.structured) return;
   event.clipboardData.setData("text/plain", copied.text);
