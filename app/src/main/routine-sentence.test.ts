@@ -62,7 +62,7 @@ test("a routine's facts that wrap take their dot with them, so no line ends with
   expect(html).toContain(" ·\u00a009:00–22:00");
 });
 
-const LOCALES = ["en", "zh-TW", "zh-CN", "zh-HK", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "id", "vi", "th"] as const;
+const LOCALES = ["en", "zh-TW", "zh-CN", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "id", "vi", "th", "tr"] as const;
 
 test.each(LOCALES)("a routine's date and time stay in one piece in %s", locale => {
   setLocale(locale);
