@@ -830,16 +830,15 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
   const state = menu!;
   if (isSlash) el.style.minWidth = `${Math.min(360, state.rect.width, innerWidth - 16)}px`;
   if (placement.className === "team-mentions-menu") el.dataset.teamMentions = "true";
-  let fieldSize = state.rect;
+  const composer = anchor.closest?.(".composer");
   const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
     if (menu !== state) return;
     const box = anchor.getBoundingClientRect();
-    if (fieldSize.width === box.width && fieldSize.height === box.height) return;
-    fieldSize = box;
     if (isSlash) el.style.minWidth = `${Math.min(360, box.width, innerWidth - 16)}px`;
     placeMenu();
   });
-  resize?.observe(anchor);
+  resize?.observe(anchor, { box: "border-box" });
+  if (composer) resize?.observe(composer, { box: "border-box" });
 
   function measureRows(): void {
     offsets = []; ends = [];

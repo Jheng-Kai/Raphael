@@ -154,3 +154,32 @@ test("Tab or an outside activation closes both menu levels and restores the comp
   expect(document.querySelector("#app-popover, #app-submenu")).toBeNull();
   expect(document.activeElement).toBe(anchor);
 });
+
+test("changing a file row repositions completion even when the field stays the same size", () => {
+  const watched = new Set<Element>();
+  let resize!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe(target: Element) { watched.add(target); }
+    disconnect() { watched.clear(); }
+  });
+  try {
+    const composer = document.body.appendChild(document.createElement("form"));
+    composer.className = "composer";
+    const input = composer.appendChild(document.createElement("textarea"));
+    input.getBoundingClientRect = () => new DOMRect(100, 400, 320, 24);
+    let top = 320;
+    composer.getBoundingClientRect = () => new DOMRect(90, top, 340, 460 - top);
+    openMenu(input, [{ value: "a", label: "Sample" }], "", () => {}, undefined, [], {
+      completion: true, className: "slash-menu", anchorRect: () => new DOMRect(100, composer.getBoundingClientRect().top - 4, 1, 1),
+    });
+    const list = document.getElementById("app-popover")!;
+    const before = parseFloat(list.style.top);
+    top += 40;
+    if (watched.has(composer)) resize();
+    expect(parseFloat(list.style.top)).toBe(before + 40);
+    expect(list.style.minWidth).toBe("320px");
+    closeMenu();
+    expect(watched.size).toBe(0);
+  } finally { vi.unstubAllGlobals(); }
+});

@@ -88,6 +88,6 @@ test.each(["data-member", "data-search-new"])("late messages keep the chosen %s 
   selected.focus();
   await vi.waitFor(() => expect(host.querySelector("mark")).not.toBeNull());
   expect(document.activeElement).toBe(selected);
-  expect(host.querySelector("button:nth-of-type(2)")?.dataset.messageResult).toBe("9");
+  expect(host.querySelector<HTMLElement>("button:nth-of-type(2)")?.dataset.messageResult).toBe("9");
   host.remove();
 });
