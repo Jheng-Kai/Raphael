@@ -17,7 +17,7 @@ const when = (value: string) => new Date(value).toLocaleString(getLocale(), { da
 const head = (label: string, controls = "") => `<header class="rich-head"><span>${esc(label)}</span>${controls}</header>`;
 const point = (name: string, line: string) => ` role="button" tabindex="0"${pointAttrs(name, line)}`;
 const label = (name: string, note: string) => `<span class="data-label"><strong>${esc(name)}</strong><small>${esc(note)}</small></span>`;
-const stat = (name: string, value: string) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`;
+const stat = (name: string, value: string) => `<div><dt>${esc(name.replace(/ (?=\/)|(?<=\/) (?=-)/g, "\u00a0"))}</dt><dd>${esc(value)}</dd></div>`;
 const change = (q: Quote): string => {
   const delta = priceChange(q);
   return `${delta.mark} ${fmt(delta.amount)} (${fmt(delta.percent)}%)`;
