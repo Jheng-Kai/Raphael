@@ -45,9 +45,10 @@ export function cardHTML(card: CardOptions): string {
   const actions = card.actions ?? "";
   const close = card.close ?? (card.status === "failed" ? failedClose() : "");
   const status = card.hideStatus ? "" : cardStatusHTML(card.status, card.statusText);
+  const inHeading = card.statusInHeading || !!close && /\bservice-card\b/.test(card.cls ?? "");
   return `<section class="conversation-card connector-card ${card.cls ?? ""}"${card.attrs ?? ""} role="group" aria-label="${esc(card.title)}">` +
-    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${card.statusInHeading ? status : ""}</div>` +
-    (card.statusInHeading ? "" : status) + close + `</header>` + (card.lead ?? "") +
+    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${inHeading ? status : ""}</div>` +
+    (inHeading ? "" : status) + close + `</header>` + (card.lead ?? "") +
     (card.body ? `<p class="card-body cc-state">${linkedText(card.body)}</p>` : "") +
     (card.content ?? "") + (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : "") + `</section>`;
 }
@@ -102,12 +103,15 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     if (above.length) above[above.length - 1]!.after(note);
     else card.prepend(note);
   }
-  const clear = (): void => { note?.remove(); failure!.remove(); if (added) dismissButton?.remove(); original.forEach(footer => { footer.hidden = false; }); if (prior) { const pill = card.querySelector(".card-status"); if (pill) pill.outerHTML = prior; } };
+  let moved: Element | null = null;
+  const clear = (): void => { note?.remove(); failure!.remove(); if (added) dismissButton?.remove(); if (moved) head!.append(card.querySelector(".card-status")!); original.forEach(footer => { footer.hidden = false; }); if (prior) { const pill = card.querySelector(".card-status"); if (pill) pill.outerHTML = prior; } };
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
   failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
   if (head && !dismissButton) {
     head.insertAdjacentHTML("beforeend", headerCloseButton(t("common.close"), " data-card-dismiss", "card-close"));
     dismissButton = head.querySelector<HTMLElement>("[data-card-dismiss]");
+    moved = card.matches(".service-card") && !card.closest(".composer-failure") ? head.querySelector(":scope > .card-status") : null;
+    if (moved) head.querySelector(":scope > .card-heading")!.append(moved);
   }
   failure.querySelector("[data-card-retry]")!.addEventListener("click", () => { clear(); retry(); });
   dismissButton?.addEventListener("click", () => { clear(); dismiss?.(); }, { once: true });

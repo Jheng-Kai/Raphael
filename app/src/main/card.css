@@ -24,10 +24,12 @@
 .card-head > .btn.icon.close-button { margin: -7px -6px -7px -4px; }
 .card-status { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; max-width: 48%; min-height: 22px; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--fill); color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .card-status i { display: none; }
-.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) { position: relative; flex-wrap: wrap; gap: var(--sp-1) 0; }
+.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) { position: relative; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) > .card-heading { flex: 1 1 auto; }
-.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) > .card-status { max-width: 100%; margin-left: var(--sp-2); }
-.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status):has(> .card-heading > .mono) > .card-status { margin-left: calc(20px + var(--sp-2)); }
+.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status):has(> .card-close) > .card-heading { flex: 0 1 auto; }
+.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) > .card-status { max-width: 100%; }
+.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status):has(> .card-heading > .mono) { padding-left: calc(20px + var(--sp-2)); }
+.conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) > .card-heading > .mono { position: absolute; top: 0; left: 0; }
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status):has(> .card-close) { padding-right: calc(36px - 2px); }
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status) > .card-close { position: absolute; top: 0; right: 0; }
 .card-status.is-waiting { padding: 0; background: transparent; color: var(--text-3); }
