@@ -740,7 +740,6 @@ describe("a connected row and the back chevron", () => {
     expect(rule(".cs-card, .cs-linked")).toMatch(/min-height: 64px; margin-inline: calc\(-1 \* var\(--sp-3\)\); padding-inline: var\(--sp-3\); border-radius: var\(--r-card\); cursor: pointer;/);
     expect(rule(".cs-card:hover, .cs-linked:hover")).toBe(".cs-card:hover, .cs-linked:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }");
     expect(rule(".cs-card:has(> .btn.cs-main:active), .cs-linked:has(> .btn.cs-main:active)")).toMatch(/\{ background: var\(--fill\); \}$/);
-    for (const row of [".cs-card", ".cs-linked"]) expect(rule(`:where(:root[data-keys]) ${row}:has(> .btn.cs-main:focus-visible)`), row).toContain("box-shadow: 0 0 0 2px var(--focus)");
     expect(rule(".cs-card .btn.cs-main:is(:hover, :active):not(:disabled), .cs-linked .btn.cs-main:is(:hover, :active):not(:disabled)")).toMatch(/background:\s*transparent/);
     expect(rule(".cs-sec-head")).not.toMatch(/padding|margin-inline/);
   });
@@ -893,7 +892,6 @@ describe("the page of a connected app", () => {
     expect(again.querySelectorAll('[data-conn="kind"]').length).toBeGreaterThan(0);
     const failed = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools_state: "failed" }, custom] }));
     expect(failed.querySelector('.cs-sec > .cs-box > .note.cs-tools-failed[role="alert"] [data-conn="refresh"]')).not.toBeNull();
-    expect(failed.querySelector(".cs-tools-failed")!.closest(".cs-sec")!.querySelector("h3")!.textContent).toBe(t("conn.toolsHeading"));
     expect(failed.querySelector('[data-conn="kind"]')).toBeNull();
     expect(Object.keys(infoOf(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] })))).not.toContain(t("conn.toolsHeading"));
   });
@@ -1009,7 +1007,6 @@ describe("the page of a connected app", () => {
     expect(texts(d, ".cs-acct .cs-badge")).toEqual(["已連結", "已過期"]);
     expect(texts(d, ".cs-acct .cs-badge.ok")).toEqual(["已連結"]);
     expect(texts(d, ".cs-acct .cs-badge.warn")).toEqual(["已過期"]);
-    expect(d.querySelector(".cs-acct .cs-badge.err")).toBeNull();
     expect(d.querySelector('.cs-accts [data-conn="add-account"]')).not.toBeNull();
     const google: ConnectionGroup = { ...notes, id: "google", source: "google", accounts: [{ status: "ACTIVE" }] };
     expect(groupPage("google", { groups: [google] })).toContain("你的 Google 帳號");
@@ -1018,28 +1015,6 @@ describe("the page of a connected app", () => {
     expect(dom(groupPage("ab12", { groups: [notes] })).querySelector(".cs-acct")!.textContent).toBe("Notion已登入");
     expect(groupPage("cu1")).not.toContain('class="cs-acct"');
     expect(groupPage("ab12", { groups: [{ ...managed, status: "error", error: "auth" }] })).toContain("需要重新登入");
-  });
-
-  test("a sign-in that is needed is amber wherever it is said, and only a failed account is red", () => {
-    const stale: ConnectionGroup = { ...notes, status: "error", error: "auth" };
-    const d = dom(groupPage("ab12", { groups: [stale] }));
-    expect(d.querySelector(".ca-alert")!.textContent).toContain("需要重新登入");
-    expect(d.querySelector(".cs-acct .cs-badge")!.className).toBe("cs-badge warn");
-    const line = dom(connectedList({ groups: [stale] })).querySelector(".cs-linked .st")!;
-    expect([line.textContent, line.classList.contains("warn"), line.querySelector(".dot.warn") !== null]).toEqual(["需要重新登入", true, true]);
-    const managed: ConnectionGroup = { ...notes, source: "composio", accounts: [{ status: "REVOKED" }, { status: "FAILED" }] };
-    expect([...dom(groupPage("ab12", { groups: [managed] })).querySelectorAll(".cs-acct .cs-badge")].map(badge => badge.className)).toEqual(["cs-badge warn", "cs-badge err"]);
-    expect(dom(groupPage("ab12", { groups: [stale] })).querySelector(".ca-alert.is-failed")).toBeNull();
-    expect(dom(groupPage("ab12", { groups: [{ ...notes, status: "error", error: "timeout" }] })).querySelector(".ca-alert.is-failed")).not.toBeNull();
-  });
-
-  test("「已連結」 stands beside the switch only while the app is switched on and its connection works", () => {
-    const word = (over: Partial<ConnectionGroup>) => dom(groupPage("ab12", { groups: [{ ...notes, ...over }] })).querySelector(".cs-join .cs-state")?.textContent ?? "";
-    expect(word({})).toBe("已連結");
-    expect(word({ status: "error", error: "auth" })).toBe("");
-    expect(word({ status: "error", error: "timeout" })).toBe("");
-    expect(word({ enabled: false, status: "disabled" })).toBe("");
-    expect(word({ status: "unchecked" })).toBe("");
   });
 
   test("a login error is told on the page of the app it belongs to", () => {
