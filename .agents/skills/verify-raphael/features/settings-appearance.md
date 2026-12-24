@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-CHOOSER-01. Compare twelve and thirteen models and one, two and three makers. Search and refresh. A query never adds a maker control. A selected maker remains clearable.
+
 R-VAULT-07. Delay and fail Save, Delete, preview and Import in `vault-edit-values` and `vault-import-preview`. Check every unavailable control, retained selection and returned keyboard focus.
 
 R-VAULT-07. Fail the first `vault-list` read. Check the notice and Retry without a processing card. Retry and check that the notice clears.
@@ -12,7 +14,7 @@ R-FIELD-ERROR-01. Refuse both a new and an edited safety rule. Correct one and c
 
 ## Keeping a place in the model chooser (R-CHOOSER-01)
 
-Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, both controls still let the owner clear the filters. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
+Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, an active filter can still be cleared. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
 
 ## Search and text composition (R-INPUT-METHOD-01)
 

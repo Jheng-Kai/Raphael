@@ -860,12 +860,16 @@ class MountedPicker implements ModelPicker {
       pane.innerHTML += `<div class="mc-empty"><p>${esc(t(source.cli?.disconnected ? "brains.disconnected" : source.cli?.installed ? "chooser.loginNote" : "chooser.installNote"))}</p>${this.o.clis ? btn(esc(t(source.cli?.installed ? "brains.connect" : "brains.install")), "", ' data-dlg="login"') : esc(t("common.loading"))}</div>`;
       this.paintFooter(); return;
     }
-    if (source.models.length > 12 || this.query || this.maker) {
+    const toolbar = source.models.length > 12 || !!this.maker;
+    const field = `<label class="field search">${ico("search")}<input type="search" class="mc-search" data-k="model-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(this.query)}"></label>`;
+    if (toolbar) {
       const makers = this.makers(source);
-      pane.innerHTML += `<div class="mc-tools"><label class="field search">${ico("search")}<input type="search" class="mc-search" data-k="model-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(this.query)}"></label>` +
-        (source.group === "subscriptions" ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) + (makers.length > 2 || this.maker || this.query ? sel(makers, this.maker, t("chooser.maker"), " data-maker") : "") + `</div>`;
+      const showMaker = makers.filter(choice => choice.value).length > 2 || this.maker;
+      pane.innerHTML += `<div class="mc-tools">${field}` +
+        (source.group === "subscriptions" ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) +
+        (showMaker ? sel(makers, this.maker, t("chooser.maker"), " data-maker") : "") + `</div>`;
     }
-    pane.innerHTML += `<div class="mc-scroll"><div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}"></div></div><div class="mc-effort"></div>`;
+    pane.innerHTML += `<div class="mc-scroll">${!toolbar && this.query ? field : ""}<div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}"></div></div><div class="mc-effort"></div>`;
     const search = pane.querySelector<HTMLInputElement>(".mc-search");
     if (search) searchOnCommit(search, () => { this.query = search.value; this.paintRows(); });
     this.paintRows();
