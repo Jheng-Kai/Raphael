@@ -418,12 +418,12 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .chip:hover, :where(:root[data-keys]) .chip:focus-within { background-color: var(--hover); }
 .chip button { display: inline-flex; align-items: center; height: 100%; border: 0; background: transparent; color: inherit; font: inherit; }
 .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--layout-word-min)), 1fr)); gap: var(--sp-2); margin-top: var(--sp-4); }
-.wchip { position: relative; display: flex; align-items: center; gap: var(--sp-2); width: 100%; max-width: var(--layout-word-max); min-height: 46px; padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3); border-radius: var(--r-lg); border: 1px solid var(--edge); background: var(--panel); min-width: 0; }
+.wchip { position: relative; display: flex; align-items: center; gap: var(--sp-2); width: 100%; max-width: var(--layout-word-max); min-height: 46px; padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: var(--hair) solid var(--chip-edge); background: var(--panel); min-width: 0; }
 .wchip:hover { background-color: var(--hover); }
 .wchip .spark { display: inline-flex; color: var(--accent-text); }
 .wchip .spark .i { fill: currentColor; }
 .wchip .wtext { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.word { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.word { overflow-wrap: anywhere; }
 .mis { color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wrow .acts { color: var(--text-3); }
 
