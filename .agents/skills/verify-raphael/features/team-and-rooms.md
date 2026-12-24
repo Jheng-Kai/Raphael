@@ -1,5 +1,9 @@
 # Group chats and folders
 
+## Saving a group
+
+During creation or a participants or roles update, try a second submit, changing a member, Cancel, Escape and Close. The choices wait for the reply. On failure the name and draft choices remain, the chief stays fixed and retry is available (R-MEMBER-SAVE-01).
+
 ## Room cards, side-thread pages and the composer's voice (R-ROOM-15, R-ROOM-16, R-COMPOSER-02)
 
 - `mountConversationCardActions` (rooms and side threads) sends pairing, template, computer-suggestion and bot-link buttons

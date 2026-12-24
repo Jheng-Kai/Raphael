@@ -401,7 +401,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "colleague-name-empty") {
       const dialog = document.querySelector(".template-preview"), field = dialog.querySelector("[data-template-name]"), line = dialog.querySelector(".field-error");
-      require(field.getAttribute("aria-invalid") === "true" && visible(line) && line.textContent === "請輸入名字", "the field is marked and one line says what to do");
+      require(document.activeElement === field && field.getAttribute("aria-invalid") === "true" && visible(line) && line.textContent === "請輸入名字", "the field is marked and one line says what to do");
       require(getComputedStyle(field).borderTopColor === getComputedStyle(line).color, "the field's edge and the line share the error colour");
       require(!calls.some(call => call.method === "members.template" && call.params.action === "import"), "nothing is added");
       require(!dialog.querySelector('[data-dlg="import"]').disabled, "the owner can try again");

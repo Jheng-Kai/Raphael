@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Saving members and routines
+
+In member-maker and member-template-preview, hold a save open. The name can be read and copied, while choices, submit and dismissal wait. On failure the draft and open disclosures stay. In member-template-name-empty, submit from the bottom. The field and its error return to view with focus in the name. In member-panel-details and proactive-details, refuse a switch. Its check and accessible state return together even if the list has not changed (R-MEMBER-SAVE-01).
+
 ## Store navigation and preview origins
 
 In store-home, go Back during loading and Forward after the reply. Entries appear without another read. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).

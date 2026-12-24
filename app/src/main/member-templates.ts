@@ -3,6 +3,7 @@ import { cardDisclosureHTML } from "./card";
 import { isTopLayer } from "./dismissals";
 import { describeError } from "./format";
 import { t } from "./i18n";
+import { holdForSave, revealInvalid } from "./member-save";
 import { openDialog } from "./member-dialogs";
 import { linkedText } from "./message-content";
 import { parseTemplateFile, templateErrorText } from "./template-file";
@@ -158,7 +159,7 @@ function observeTemplateText(root: HTMLElement) {
     for (const { button, clipped } of states) button.hidden = !clipped && button.getAttribute("aria-expanded") !== "true";
   }
   const observer = new ResizeObserver(measure);
-  observer.observe(root);
+  for (const text of root.querySelectorAll("[data-tpl-text]")) observer.observe(text);
   root.addEventListener("click", event => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-tpl-more]");
     if (!button) return;
@@ -174,57 +175,65 @@ function observeTemplateText(root: HTMLElement) {
     if (!open) measure();
   });
   measure();
-  return { measure, stop: () => observer.disconnect() };
+  return { stop: () => observer.disconnect() };
 }
 
 export async function previewTemplate(raw: unknown, avatar: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void, catalogId?: string, request: PreviewRequest = {}): Promise<void> {
   try {
     const {template, findings = []} = await api.core<{template: MemberTemplate; findings?: ScanFinding[]}>("members.template", catalogId ? {action: "catalog-preview", catalog_id: catalogId} : {action: "preview", template: raw});
     if (request.current && !request.current()) return;
-    let made: Member | null = null, busy = false, typed = template.name, empty = false;
-    const connected = new Set<string>();
-    const body = (): string => `<div class="tpl-import" data-member-template>` +
-      `<label class="mp-label">${esc(t("members.name"))}<input class="mb-fin" data-template-name value="${esc(made?.name || typed)}"${made ? " disabled" : ""}${empty ? ' aria-invalid="true"' : ""}></label>` +
-      (empty ? `<p class="note field-error" role="alert">${esc(t("members.nameEmpty"))}</p>` : "") +
+    let made: Member | null = null, busy = false;
+    const body = `<div class="tpl-import" data-member-template>` +
+      `<label class="mp-label">${esc(t("members.name"))}<input class="mb-fin" data-template-name value="${esc(template.name)}"></label>` +
       templateContents({...template, connections: []}, findings, {thirdParty: !request.starter, face: slimeFaceHTML({id: -1, avatar}, 64)}) +
-      (template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-card">${template.connections.map(app => `<div class="tpl-row" data-template-connection="${esc(app)}" data-connected="${connected.has(app)}">${appMarkHTML(app)}<div class="tpl-row-t"><b>${esc(connectionName(app))}</b><span>${esc(t("template.connectHelp"))}</span></div>${btn(esc(t(connected.has(app) ? "conn.signedIn" : "template.connect")), "sm", ` data-dlg="connect" data-app="${esc(app)}"${!made || busy || connected.has(app) ? " disabled" : ""}`)}</div>`).join("")}</div></section>` : "") + `</div>`;
-    const dialog = openDialog({title: t("template.preview"), cls: "template-preview", body: body(),
+      (template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-card">${template.connections.map(app => `<div class="tpl-row" data-template-connection="${esc(app)}" data-connected="false">${appMarkHTML(app)}<div class="tpl-row-t"><b>${esc(connectionName(app))}</b><span>${esc(t("template.connectHelp"))}</span></div>${btn(esc(t("template.connect")), "sm", ` data-dlg="connect" data-app="${esc(app)}" disabled`)}</div>`).join("")}</div></section>` : "") + `</div>`;
+    const dialog = openDialog({title: t("template.preview"), cls: "template-preview", body,
       navigationSuspend: true, onClosing: () => disclosure.stop(),
       actions: {secondary: `<p class="note" data-template-notice>${esc(t("template.noGrants"))}</p>`, primary: {label: esc(t("template.import")), attrs: ' data-dlg="import"'}}, canClose: () => !busy,
       onAct(action, button) {
-        if (action === "close") return dialog.close();
         if (busy) return;
+        const name = cleanName(field.value);
+        if (action === "import" && !name) {
+          if (!field.hasAttribute("aria-invalid")) {
+            field.setAttribute("aria-invalid", "true");
+            field.parentElement!.insertAdjacentHTML("afterend", `<p class="note field-error" role="alert">${esc(t("members.nameEmpty"))}</p>`);
+          }
+          revealInvalid(field);
+          return;
+        }
+        busy = true;
+        const release = holdForSave(dialog.el);
         const run = async (): Promise<void> => {
-          busy = true; button.setAttribute("disabled", "");
           if (action === "import" && !made) {
-            typed = dialog.el.querySelector<HTMLInputElement>("[data-template-name]")!.value;
-            const name = cleanName(typed);
-            empty = !name;
-            if (empty) return;
             made = await create({name, template, avatar, group_id: groupId, ...(catalogId ? {catalog_id: catalogId} : {})});
-            if (made) {done(); dialog.el.querySelector('[data-dlg="import"]')?.remove();}
+            if (!made) return;
+            field.value = made.name;
+            field.disabled = true;
+            button.remove();
+            dialog.el.querySelector("[data-template-notice]")!.textContent = t("template.imported");
+            done();
           } else if (action === "connect" && made) {
             const app = button.dataset.app!;
             const id = await connectTemplateApp(app);
             const tools = [...new Set([...(made.tools || []), id])];
-            await api.membersUpdate(made.id, {tools}); made = {...made, tools}; connected.add(app);
+            await api.membersUpdate(made.id, {tools});
+            made = {...made, tools};
+            for (const item of connections) if (item.dataset.app === app) {
+              item.closest<HTMLElement>("[data-template-connection]")!.dataset.connected = "true";
+              item.textContent = t("conn.signedIn");
+            }
           }
         };
         void run().catch(error => toaster.info(describeError(error))).finally(() => {
           busy = false;
-          if (dialog.el.isConnected) {
-            dialog.el.querySelector(".mb-dlg-body")!.innerHTML = body();
-            disclosure.measure();
-            dialog.el.querySelector("[data-template-notice]")!.textContent = t(made ? "template.imported" : "template.noGrants");
-            button.removeAttribute("disabled");
-          }
+          release();
+          for (const item of connections) item.disabled = !made || !!item.closest('[data-connected="true"]');
         });
       }});
     const disclosure = observeTemplateText(dialog.el.querySelector<HTMLElement>(".mb-dlg-body")!);
-    dialog.el.addEventListener("input", event => {
-      const field = event.target as Element;
-      if (!empty || !field.matches?.("[data-template-name]")) return;
-      empty = false;
+    const connections = [...dialog.el.querySelectorAll<HTMLButtonElement>('[data-dlg="connect"]')];
+    const field = dialog.el.querySelector<HTMLInputElement>("[data-template-name]")!;
+    field.addEventListener("input", () => {
       field.removeAttribute("aria-invalid");
       dialog.el.querySelector(".field-error")?.remove();
     });

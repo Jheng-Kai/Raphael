@@ -550,3 +550,27 @@ describe("Raphael's panel", () => {
     expect(tabs()).toContain("library");
   });
 });
+
+test("refused routine switches recover even when the confirmed panel is unchanged", async () => {
+  const builtin = {key: "brief", title: "Brief", schedule: ROUTINE.schedule, prompt: "Read", enabled: true, routine_id: 12};
+  current = 0;
+  let refuse!: (error: Error) => void;
+  const pending = () => new Promise((_, reject) => { refuse = reject; });
+  api.core.mockImplementation(async method => method === "proactive.overview" ? {builtin: [builtin]} : method === "proactive.builtin_set" ? pending() : {});
+  api.routinesUpdate.mockImplementation(pending);
+  const panel = mount();
+  await flush();
+  for (const selector of ['[data-det="routine-toggle"]', '[data-rz-builtin="brief"]']) {
+    const toggle = () => panel.el.querySelector<HTMLButtonElement>(selector)!;
+    toggle().click();
+    expect(toggle().disabled).toBe(true);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    toggle().click();
+    refuse(new Error("offline"));
+    await flush();
+    expect(toggle().disabled).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+  }
+  expect(api.routinesUpdate).toHaveBeenCalledOnce();
+  expect(api.core.mock.calls.filter(([method]) => method === "proactive.builtin_set")).toHaveLength(1);
+});

@@ -1,6 +1,7 @@
 import { clearLayerForward } from "./nav-history";
 import { noticeHTML } from "./missing";
 import "./messaging.css";
+import { holdForSave } from "./member-save";
 import { openRoutineView } from "./routine-view";
 import * as api from "./api";
 import "./member-panel.css";
@@ -108,6 +109,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
   let routines: Routine[] | "loading" | "failed" = "loading";
   let routineLoads = 0;
+  const savingRoutines = new Map<number, boolean>();
   let drawnFor: number | null = null;
 
   function whoHTML(member: Member): string {
@@ -119,7 +121,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     return (
       `<div class="mb-routine-row" data-k="routine-row:${routine.id}"><button type="button" class="btn mb-rt${routine.when ? " is-event" : ""}" data-det="routine-open" data-id="${routine.id}" data-routine="${routine.id}" data-k="routine:${routine.id}">` +
       `<span class="mb-rt-main"><b>${esc(routine.title)}</b><span>${routineSentenceHTML(routine)}</span>${routine.when || routine.last_error ? `<span>${esc(routineStatus(routine))}</span>` : ""}</span>` +
-      `</button>${tg(routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"`)}</div>`
+      `</button>${tg(savingRoutines.get(routine.id) ?? routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"${savingRoutines.has(routine.id) ? " disabled" : ""}`)}</div>`
     );
   }
 
@@ -160,7 +162,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const focused = document.activeElement as HTMLElement | null;
     const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const reading = tab === "analysis" ? host.context?.() : null;
-    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, pages, libraryFilter, getLocale(),
+    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, [...savingRoutines], work, workFailed, tab, pages, libraryFilter, getLocale(),
       tab === "analysis" ? reading ?? String(reading) : null,
       member.id === RAPHAEL_ID ? preset.stamp() : null,
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
@@ -276,13 +278,27 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       }
       case "routine-toggle": {
         const routine = Array.isArray(routines) ? routines.find(row => row.id === Number(act.dataset.id)) : undefined;
-        if (!routine) break;
+        if (!routine || savingRoutines.has(routine.id)) break;
         const enabled = !routine.enabled;
-        routine.enabled = enabled;
+        const release = holdForSave(act);
+        savingRoutines.set(routine.id, enabled);
         act.setAttribute("aria-checked", String(enabled));
         void api.routinesUpdate(routine.id, { enabled })
-          .catch((error) => { routine.enabled = !enabled; toaster.info(describeError(error)); })
-          .finally(() => void loadRoutines());
+          .then(result => {
+            if (host.member().id === member.id && Array.isArray(routines)) {
+              routines = routines.map(row => row.id === routine.id ? result.routine ?? {...row, enabled} : row);
+            }
+          })
+          .catch(error => toaster.info(describeError(error)))
+          .finally(() => {
+            savingRoutines.delete(routine.id);
+            release();
+            if (host.member().id !== member.id) return;
+            const confirmed = Array.isArray(routines) && routines.find(row => row.id === routine.id);
+            act.setAttribute("aria-checked", String(confirmed ? confirmed.enabled : routine.enabled));
+            draw();
+            void loadRoutines();
+          });
         break;
       }
     }

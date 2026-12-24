@@ -977,3 +977,44 @@ test("one speaker's messages that follow each other are marked as one run, and a
     .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
   view.close();
 });
+
+test("group saves hold every choice and Cancel until a failure restores the draft", async () => {
+  for (const kind of ["create", "members", "roles"]) {
+    if (kind === "create") {
+      await openNewGroupChat();
+      document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+    } else {
+      await pane();
+      document.querySelector<HTMLElement>('[data-room-menu]')!.click();
+      document.querySelector<HTMLElement>(`#app-popover [data-pick="${kind}"]`)!.click();
+      await flush();
+    }
+    const dialog = document.querySelector<HTMLElement>(".au-group-dialog")!;
+    const name = dialog.querySelector<HTMLInputElement>("#room-name");
+    if (name) name.value = "Draft";
+    const controls = [...dialog.querySelectorAll<HTMLButtonElement>("button")];
+    const before = controls.map(button => button.disabled);
+    const call = kind === "create" ? api.roomsCreate : api.roomsUpdate;
+    let refuse!: (error: Error) => void;
+    call.mockClear().mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    const save = dialog.querySelector<HTMLButtonElement>('[data-dlg="create"], [data-dlg="save"]')!;
+    save.click();
+    expect(controls.every(button => button.disabled)).toBe(true);
+    if (name) expect(name.readOnly).toBe(true);
+    save.click();
+    dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+    expect(dialog.isConnected).toBe(true);
+    expect(call).toHaveBeenCalledOnce();
+    refuse(new Error("offline"));
+    await flush();
+    expect(controls.map(button => button.disabled)).toEqual(before);
+    if (name) {
+      expect(name.value).toBe("Draft");
+      expect(name.readOnly).toBe(false);
+    }
+    dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    expect(dialog.isConnected).toBe(false);
+    document.body.replaceChildren();
+  }
+});

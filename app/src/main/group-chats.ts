@@ -17,6 +17,7 @@ import { onAvatarChange } from "./avatar";
 import { ownerFaceHTML } from "./owner-avatar";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
+import { holdForSave, revealInvalid } from "./member-save";
 import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
 import { openActions, SEP } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
@@ -118,6 +119,7 @@ export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = 
       `<section class="au-field"><span>${esc(t("rooms.members"))}</span>${memberRowsHTML(list, selected)}</section>` + responderField(list,selected,responder),
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("rooms.create")), attrs: ' data-dlg="create"' } }, canClose: () => !saving,
       onEnter: () => void save(), onAct(act, target) {
+        if (saving) return;
         if (act === "cancel") dialog.close();
         else if (act === "member") { const id=Number(target.dataset.member);if(id===primaryIdOf(list))return;if(selected.has(id))selected.delete(id);else selected.add(id);target.setAttribute("aria-pressed",String(selected.has(id)));target.querySelector("[data-check]")!.innerHTML=selected.has(id)?ico("check"):"";if(responder===`member:${id}`&&!selected.has(id))responder="auto";dialog.el.querySelector('[data-responder]')!.innerHTML=sel(responderChoices(list,selected),responder,t("rooms.responder"),' data-dlg="responder"');if(!nameEdited)nameInput.value=list.members.filter(m=>selected.has(m.id)).map(m=>m.name).join(" · ").slice(0,24); }
         else if (act === "create") void save();
@@ -132,11 +134,16 @@ export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = 
       if (saving) return;
       const name = dialog.el.querySelector<HTMLInputElement>("#room-name")!.value.trim();
       const member_ids = [...selected];
-      if (!name || member_ids.length<2) { toaster.info(t("rooms.memberCount")); return; }
-      saving = true; dialog.el.querySelector<HTMLButtonElement>('[data-dlg="create"]')!.disabled = true;
+      if (!name || member_ids.length < 2) {
+        toaster.info(t("rooms.memberCount"));
+        revealInvalid(name ? dialog.el.querySelector<HTMLElement>('[data-dlg="member"]:not(:disabled)') ?? nameInput : nameInput);
+        return;
+      }
+      saving = true;
+      const release = holdForSave(dialog.el);
       try { const { room } = await api.roomsCreate({ name, member_ids, group_id: group === "none" ? null : Number(group), default_responder:responder, request_id:creationRequestId }); knownRooms?.add(room.id); dialog.close(); changed(); opts.onCreated?.(room); void openGroupChat(room.id); }
       catch (error) { toaster.info(describeError(error)); }
-      finally { saving = false; const b = dialog.el.querySelector<HTMLButtonElement>('[data-dlg="create"]'); if (b) b.disabled = false; }
+      finally { saving = false; release(); }
     }
   } catch (error) { toaster.info(describeError(error)); }
 }
@@ -160,6 +167,7 @@ async function editRoomMembers(room: Room, saved: () => void): Promise<void> {
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("members.save")), attrs: ' data-dlg="save"' } },
       canClose: () => !saving,
       onAct(act, target) {
+        if (saving) return;
         if (act === "cancel") dialog.close();
         else if (act === "member") {
           const id = Number(target.dataset.member);
@@ -171,12 +179,17 @@ async function editRoomMembers(room: Room, saved: () => void): Promise<void> {
           dialog.el.querySelector('[data-responder]')!.innerHTML=sel(responderChoices(list,selected),responder,t("rooms.responder"),' data-dlg="responder"');
         } else if (act === "responder") {
           const choices=responderChoices(list,selected);openMenu(target,choices,responder,value=>{responder=value;target.querySelector('span')!.textContent=choices.find(c=>c.value===value)!.label;});
-        } else if (act === "save" && !saving) {
-          if (selected.size<2) { toaster.info(t("rooms.memberCount")); return; }
+        } else if (act === "save") {
+          if (selected.size < 2) {
+            toaster.info(t("rooms.memberCount"));
+            revealInvalid(dialog.el.querySelector<HTMLElement>('[data-dlg="member"]:not(:disabled)') ?? dialog.el);
+            return;
+          }
           saving = true;
+          const release = holdForSave(dialog.el);
           void api.roomsUpdate(room.id, { member_ids: [...selected], default_responder:responder }).then(() => {
             dialog.close(); changed(); saved();
-          }).catch(error => toaster.info(describeError(error))).finally(() => { saving = false; });
+          }).catch(error => toaster.info(describeError(error))).finally(() => { saving = false; release(); });
         }
       },
     });
@@ -197,6 +210,7 @@ async function editRoomRoles(room: Room, saved: () => void): Promise<void> {
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("members.save")), attrs: ' data-dlg="save"' } },
       canClose: () => !saving,
       onAct(action, target) {
+        if (saving) return;
         if (action === "cancel") dialog.close();
         else if (action === "role") openMenu(target, choices, roles[target.dataset.member!] ?? "participant", value => {
           if (value === "moderator") {
@@ -209,10 +223,11 @@ async function editRoomRoles(room: Room, saved: () => void): Promise<void> {
           roles[target.dataset.member!] = value;
           target.querySelector("span")!.textContent = choices.find(c => c.value === value)!.label;
         });
-        else if (action === "save" && !saving) {
+        else if (action === "save") {
           saving = true;
+          const release = holdForSave(dialog.el);
           void api.roomsUpdate(room.id, { roles }).then(() => { dialog.close(); changed(); saved(); })
-            .catch(error => toaster.info(describeError(error))).finally(() => { saving = false; });
+            .catch(error => toaster.info(describeError(error))).finally(() => { saving = false; release(); });
         }
       },
     });

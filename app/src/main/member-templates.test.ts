@@ -178,12 +178,16 @@ test("an empty name is refused in the field, nothing is added, and typing again 
   const create = vi.fn(async () => ({id: 9, name: "Developer", tools: []}) as unknown as Member);
   await previewTemplate(starterTemplate(3), "slime:streaks-charcoal", create, null, vi.fn());
   const field = document.querySelector<HTMLInputElement>("[data-template-name]")!;
+  const reveal = vi.spyOn(field, "scrollIntoView");
   field.value = "   ";
+  document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!.focus();
   document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!.click();
   await flush();
   expect(create).not.toHaveBeenCalled();
   const again = document.querySelector<HTMLInputElement>("[data-template-name]")!;
   expect(again.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(again);
+  expect(reveal).toHaveBeenCalledWith(expect.objectContaining({block: "center"}));
   expect(document.querySelector(".field-error")!.textContent).toBe(t("members.nameEmpty"));
   expect(document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!.disabled).toBe(false);
   again.value = "Dev";
@@ -421,4 +425,28 @@ test("Forward shows the catalogue received while away and never revives an old p
   entries[0].click();
   await flush();
   expect(document.querySelector(".template-preview")!.textContent).toContain(t("store.thirdParty"));
+});
+
+test("import holds the submitted name and restores the same open review on failure", async () => {
+  let finish!: (member: null) => void;
+  const create = vi.fn(() => new Promise<null>(resolve => { finish = resolve; }));
+  await previewTemplate(starterTemplate(3), "slime:blue-plain", create, null, vi.fn());
+  const field = document.querySelector<HTMLInputElement>("[data-template-name]")!;
+  field.value = "Draft";
+  const submit = document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!;
+  document.querySelector<HTMLButtonElement>("[data-card-disclosure]")!.click();
+  submit.click();
+  submit.click();
+  expect(create).toHaveBeenCalledOnce();
+  expect(field.readOnly).toBe(true);
+  expect(submit.disabled).toBe(true);
+  expect(document.querySelector<HTMLButtonElement>('[data-dlg="close"]')!.disabled).toBe(true);
+  finish(null);
+  await flush();
+  expect(field.isConnected).toBe(true);
+  expect(field.value).toBe("Draft");
+  expect(field.readOnly).toBe(false);
+  expect(submit.disabled).toBe(false);
+  expect(document.querySelector<HTMLElement>(".card-detail")!.hidden).toBe(false);
+  expect(document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.disabled).toBe(true);
 });
