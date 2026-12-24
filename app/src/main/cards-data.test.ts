@@ -209,7 +209,7 @@ test("a card's rows stand on the title's line, with a rounded wash that no hairl
   expect(css).toContain(`.rich-form ${rows} { position: relative; border-radius: var(--r-item); }`);
   expect(css).toContain(".rich-form :is(.data-row, .data-item, .stock-price[data-point], .wx-days, .map-list, .shop-row, .trip-list) { margin-inline: calc(-1 * var(--sp-2)); }");
   expect(css).toContain(".rich-block.rich-form :is(.shop-rail, .shop-compare, .trip-rail, .trip-compare) { margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-2); scroll-padding-inline: var(--sp-2); }");
-  expect(css).toContain(":is(:hover, :focus-within, :hover + *, :focus-within + *)::before");
+  expect(css).toContain(":is(:hover, :hover + *)::before");
   for (const sheet of ["cards-data", "cards-shop", "cards-travel"]) {
     expect(readFileSync(`src/main/${sheet}.css`, "utf8")).not.toMatch(/\.(data-row|data-item|shop-item|trip-row)[^{]*\{[^}]*border-(top|inline-start):/);
   }
