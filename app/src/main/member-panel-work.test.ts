@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { panelLibraryHTML, type LibraryItem } from "./member-panel-work";
 
@@ -83,4 +84,14 @@ test("a delivered picture with no stored copy keeps its icon as the mark; an emp
   expect(mark.querySelector(".lib-icon[data-kind=image] > svg.i")).not.toBeNull();
   expect(parse(panelLibraryHTML({ files: [], has_more: false }, false, NOW)).querySelector(".mp-empty")!.textContent).toBe("還沒有檔案或頁面");
   expect(parse(panelLibraryHTML(null, true, NOW)).querySelector(".mp-empty")).not.toBeNull();
+});
+
+test("keeps the four chips on one row that scrolls like the other chip rows", () => {
+  const row = parse(panelLibraryHTML(null, false, NOW)).querySelector(".lib-filters")!;
+  expect(row.hasAttribute("data-chip-row")).toBe(true);
+  expect(row.querySelector(":scope > .tabs[data-chip-scroll]")).not.toBeNull();
+  expect(row.querySelectorAll(":scope > [data-chip-step]")).toHaveLength(2);
+  const css = readFileSync("src/main/member-panel.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".lib-filters .tabs { flex-wrap: nowrap; min-width: 0; max-width: 100%; }");
+  expect(css).toContain(".lib-filters .tabs .tab { flex: none; padding-inline: calc(var(--sp-2) + 2px); }");
 });

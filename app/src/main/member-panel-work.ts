@@ -1,4 +1,5 @@
 import * as api from "./api";
+import { chipSteps } from "./chip-scroll";
 import { dayNumber } from "./format";
 import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
@@ -56,7 +57,7 @@ export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = 
   const all = (work?.files ?? []).filter(item => FILTER_OF[item.kind] !== null);
   const shown = FILTERS.includes(filter) ? filter : "all";
   const files = (shown === "all" ? all : all.filter(item => FILTER_OF[item.kind] === shown)).sort((a, b) => b.at_ms - a.at_ms);
-  const bar = `<div class="lib-filters">${tabs(FILTERS.map(id => ({ id, label: t(FILTER_KEYS[id]), attrs: ` data-lib-filter="${id}"` })), shown, { label: t("members.panelTab.library"), kind: "filter" })}</div>`;
+  const bar = `<div class="lib-filters" data-chip-row>${tabs(FILTERS.map(id => ({ id, label: t(FILTER_KEYS[id]), attrs: ` data-lib-filter="${id}"` })), shown, { label: t("members.panelTab.library"), kind: "filter", attrs: " data-chip-scroll" })}${chipSteps()}</div>`;
   if (!work && !failed) return bar + `<div class="mb-card mb-card-wait">${spinnerHTML()}</div>`;
   if (!files.length) return bar + `<p class="mb-card mp-empty">${esc(t(failed ? "members.panelReadFailed" : EMPTY_KEYS[shown]))}</p>`;
   return bar + GROUPS.map(group => {
