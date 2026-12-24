@@ -22,7 +22,7 @@ In member-maker and member-template-preview, hold a save open. The name can be r
 
 ## Store navigation and preview origins
 
-In store-home, go Back during loading and Forward after the reply. Entries appear without another read. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
+In store-home, go Back during loading, resize the list and go Forward after the reply. Entries appear without another read, with the store starting at the list's new edge. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
 
 ## Reading a routine or a template
 
