@@ -711,3 +711,18 @@ it("checks the count is visible only on a folded folder at rest", () => {
     browser.happyDOM.abort();
   }
 });
+
+it("requires the visible vault filter to match the card list", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<section class="vault"><div class="tabs seg" role="group"><button data-kind="card" aria-pressed="true"></button></div><div class="vault-row">公司差旅卡</div></section>`;
+  vi.stubGlobal("document", document);
+  try {
+    expect(checkRendered("vault-filter")).toEqual({ check: "vault-filter", passed: true });
+    document.querySelector("button").setAttribute("aria-pressed", "false");
+    expect(() => checkRendered("vault-filter")).toThrow("card filter");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});

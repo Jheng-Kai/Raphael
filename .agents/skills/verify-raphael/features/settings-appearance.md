@@ -539,8 +539,11 @@ acceptance. This unit explicitly skips full verify/core suites and forbids netwo
 
 Payment permission cards deliberately show their merchant, amount and label in the
 shared card body without disclosure, and omit Always. Other permission cards keep
-their existing disclosure and policy. Vault kind filters use the same plain
-navigation tabs and inline counts as Connections; segmented filters remain exclusive to History and Dictionary.
+their existing disclosure and policy. Vault kind filters use the same segmented buttons as History and Dictionary.
+Tab reaches each counted button. Space or Enter presses it and leaves focus there (`vault-filter`).
+In `vault-import-preview`, refresh Settings after excluding an entry. Its check stays off and it is
+absent from the confirmed import. In `vault-edit-values`, delay Save and then fail it. Fields and
+Save are disabled until the error appears, when the same values are editable again.
 
 
 ## The Keychain is asked once, and a Deny stands

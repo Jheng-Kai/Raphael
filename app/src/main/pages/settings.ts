@@ -9,6 +9,8 @@ export function bindTabPages(root: ParentNode, reopen?: (key: string) => void): 
   }
   bindPageForward(root, reopen);
 }
+import { keepView, repaintKeepingFocus } from "../repaint";
+export { repaintKeepingFocus } from "../repaint";
 import { openLanguagePicker } from "../language-picker";
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
@@ -131,12 +133,6 @@ export function trapSettingsFocus(
 export function ownsSettingsKey(target: Node | null, owners: readonly (Node | null | undefined)[], nowhere: readonly (Node | null)[]): boolean {
   if (target === null) return false;
   return nowhere.includes(target) || owners.some((owner) => owner?.contains(target) === true);
-}
-
-export function repaintKeepingFocus(list: HTMLElement, active: Element | null, paint: () => void): void {
-  const pane = active !== null && list.contains(active) ? (active as HTMLElement).dataset?.pane : undefined;
-  paint();
-  if (pane !== undefined) list.querySelector<HTMLElement>(`[data-pane="${pane}"]`)?.focus();
 }
 
 interface MenuSpec { choices: Choice[]; current: string; pick: (value: string) => void; head?: string; actions?: MenuAction[] }
@@ -374,10 +370,7 @@ export function createSettings(app: AppContext): SettingsPage {
   function render(): void {
     const active = document.activeElement as HTMLElement | null;
     const usageFocus = active && usageHost.contains(active) ? active : null;
-    const focused = active?.dataset?.k;
-    const focusedId = active?.id;
-    const ownerFocus = active?.dataset?.owner;
-    const caret = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : [null, null];
+    const restore = keepView(body, ["data-k", "id", "data-owner"], [".vault-preview"]);
     const ownerDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-owner]:not(:disabled)')).filter(input => input === active).map(input => [input.dataset.owner!, input.value] as const);
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
@@ -401,7 +394,6 @@ export function createSettings(app: AppContext): SettingsPage {
       const input = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-owner="${key}"]`);
       if (input && !input.disabled) input.value = value;
     }
-    if (ownerFocus) el.querySelector<HTMLElement>(`[data-owner="${ownerFocus}"]`)?.focus({ preventScroll: true });
     for (const [id, value] of serviceDrafts) {
       const input = id ? el.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
       if (input && !input.disabled) input.value = value;
@@ -416,10 +408,7 @@ export function createSettings(app: AppContext): SettingsPage {
       if (pane === STANDALONE_PANE) el.dataset.standalone = pane; else delete el.dataset.standalone;
     }
 
-    if (focused) el.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-    else if (focusedId) el.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)?.focus({ preventScroll: true });
-    const back = document.activeElement;
-    if (back !== active && (back instanceof HTMLInputElement || back instanceof HTMLTextAreaElement) && caret[0] !== null && caret[1] !== null && back.selectionStart !== null) back.setSelectionRange(Math.min(caret[0], back.value.length), Math.min(caret[1], back.value.length));
+    restore();
     if (openK) {
       const anchor = el.querySelector<HTMLElement>(`.sel[data-k="${openK}"]`);
       const menu = menuFor(openK);

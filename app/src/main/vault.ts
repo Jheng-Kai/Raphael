@@ -15,7 +15,7 @@ export interface VaultEntry { id: string; kind: EntryKind; label: string; hint: 
 interface Preview { token: string; entries: { id: number; label: string; origin: string }[]; rejected: number }
 export interface VaultView {
   entries: VaultEntry[]; filter: string; loaded: boolean; error: string; busy: boolean;
-  editing: VaultEntry | null; kind: EntryKind | null; preview: Preview | null;
+  editing: VaultEntry | null; kind: EntryKind | null; preview: (Preview & { selected: Set<number> }) | null;
   composioApps?: boolean;
   values?: Record<string, string> | null;
   revealed?: string[];
@@ -37,16 +37,16 @@ const words = {
   value: "vault.key", show: "vault.showValue", hide: "vault.hideValue", back: "chooser.back",
 } as const satisfies Record<string, MessageKey>;
 const word = (key: keyof typeof words): string => t(words[key]);
-const action = (name: keyof typeof words | "confirm", label: keyof typeof words = name === "confirm" ? "import" : name, kind = ""): string => btn(word(label), kind, ` data-vault="${name}"`);
+const action = (name: keyof typeof words | "confirm", label: keyof typeof words = name === "confirm" ? "import" : name, kind = ""): string => btn(word(label), kind, ` data-vault="${name}" data-k="vault-${name}"`);
 const pickRow = (lead: string, text: string, on: boolean, attrs: string): string =>
   btn(`${lead}<span class="room-row-name">${text}</span><span class="room-row-mark" data-check aria-hidden="true">${on ? ico("check") : ""}</span>`,
     "room-row", ` data-vault="pick" aria-pressed="${on}"${attrs}`);
-const secretHTML = (field: string, label: string, value: string, shown: boolean): string =>
+const secretHTML = (field: string, label: string, value: string, shown: boolean, disabled: string): string =>
   `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span><span class="field vault-secret-field">` +
-  `<input id="vault-value-${field}" type="${shown ? "text" : "password"}" value="${esc(value)}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false">` +
-  iconButton(shown ? "eyeOff" : "eye", word(shown ? "hide" : "show"), ` data-vault="reveal" data-field="${field}" aria-pressed="${shown}"`, "vault-eye") + `</span></div>`;
-const labelledHTML = (label: string, value: string, id: string): string =>
-  `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML(label, value, { id })}</div>`;
+  `<input id="vault-value-${field}" type="${shown ? "text" : "password"}" value="${esc(value)}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false"${disabled}>` +
+  iconButton(shown ? "eyeOff" : "eye", word(shown ? "hide" : "show"), ` data-vault="reveal" data-field="${field}" data-k="vault-reveal-${field}" aria-pressed="${shown}"${disabled}`, "vault-eye") + `</span></div>`;
+const labelledHTML = (label: string, value: string, id: string, disabled: boolean): string =>
+  `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML(label, value, { id, disabled })}</div>`;
 
 function pageHTML(v: VaultView): string {
   const editing = v.editing, kind = v.kind!, composio = editing?.system === "composio";
@@ -55,17 +55,18 @@ function pageHTML(v: VaultView): string {
   const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove"', "", { danger: true }) : "";
   const head = pageBar(backButton(word("back"), ' data-vault="cancel" data-k="vault-back"'),
     `<h1 class="vault-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`, remove);
-  const save = actionRow({ cls: "vault-actions cs-dlg-act", primary: { label: esc(word("save")), attrs: ' data-vault="save" data-k="vault-save"' } });
+  const disabled = v.busy ? " disabled" : "";
+  const save = actionRow({ cls: "vault-actions cs-dlg-act", primary: { label: esc(word("save")), attrs: ' data-vault="save" data-k="vault-save"' + disabled } });
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
   if (editing && v.values === null) return `<section class="vault vault-page" aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
   const body = composio
     ? `<p class="dim">${esc(t("missing.composioGuide"))}</p>` +
       (v.composioApps ? `<p class="dim" data-k="vault-composio-note">${esc(t("conn.keyReplaceNote"))}</p>` : "") +
-      secretHTML("value", t("plugins.keyPrompt"), values.value ?? "", shown.has("value"))
-    : labelledHTML(word("label"), draft?.label ?? editing?.label ?? "", "vault-label") + labelledHTML(word("hint"), draft?.hint ?? editing?.hint ?? "", "vault-hint") +
+      secretHTML("value", t("plugins.keyPrompt"), values.value ?? "", shown.has("value"), disabled)
+    : labelledHTML(word("label"), draft?.label ?? editing?.label ?? "", "vault-label", v.busy) + labelledHTML(word("hint"), draft?.hint ?? editing?.hint ?? "", "vault-hint", v.busy) +
       (kind === "login" ? (editing ? (editing.origin ? `<div class="vault-secret"><span class="vault-field-label">${esc(word("site"))}</span><p class="vault-site">${esc(editing.origin)}</p></div>` : "")
-        : labelledHTML(word("site"), draft?.origin ?? "", "vault-origin")) : "") +
-      (editing || kind !== "key" ? privateFields[kind].map(field => secretHTML(field, word(field), values[field] ?? "", shown.has(field))).join("") : "") +
+        : labelledHTML(word("site"), draft?.origin ?? "", "vault-origin", v.busy)) : "") +
+      (editing || kind !== "key" ? privateFields[kind].map(field => secretHTML(field, word(field), values[field] ?? "", shown.has(field), disabled)).join("") : "") +
       (kind === "card" ? `<p class="dim">${esc(word("cardNotice"))}</p>` : "");
   return `<section class="vault vault-page" aria-labelledby="set-title"${composio ? ' data-vault-system="composio"' : ""}>${head}${status}<div class="vault-form" data-trap>${body}${save}</div></section>`;
 }
@@ -80,12 +81,12 @@ export function vaultHTML(v: VaultView): string {
   const filters: ("all" | EntryKind)[] = ["all", ...kinds, ...(v.entries.some(e => e.kind === "key") ? ["key" as const] : [])];
   const preview = v.preview ? `<div class="vault-editor" data-trap><h3>${esc(word("preview"))}</h3><p class="dim">${esc(word("previewAbout"))}</p>` +
     `<p>${esc(t("vault.rejected", { count: v.preview.rejected }))}</p><div class="vault-preview" role="group" aria-label="${esc(word("preview"))}">` + v.preview.entries.map(row =>
-      pickRow("", `<strong>${esc(row.label)}</strong><small>${esc(row.origin)}</small>`, true, ` data-vault-import="${row.id}"`)).join("") +
+      pickRow("", `<strong>${esc(row.label)}</strong><small>${esc(row.origin)}</small>`, v.preview!.selected.has(row.id), ` data-vault-import="${row.id}" data-k="vault-import-${row.id}"`)).join("") +
     `</div><div class="vault-actions">${action("cancel")}${action("confirm", "import", "pri")}</div></div>` : "";
   return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><h2>${esc(word("title"))}</h2><div class="vault-actions">${action("import")}${action("new")}</div></div>` +
     `<p class="dim">${esc(word("about"))}</p><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
-    tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}"` })), v.filter, { kind: "nav", label: word("title"), plain: true }) +
+    tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"` })), v.filter, { kind: "filter", label: word("title"), plain: true }) +
     `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="dim">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
 }
 
@@ -128,6 +129,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
   };
   const run = async (operation: () => Promise<unknown>): Promise<boolean> => {
     state.busy = true; state.error = "";
+    if (state.kind) redraw();
     let done = false;
     try { await operation(); done = true; }
     catch { state.error = word("error"); }
@@ -181,6 +183,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
   };
   let asking = false;
   const leave = (then: () => void = () => {}): void => {
+    if (state.busy) return;
     if (!dirty()) { close(); redraw(); then(); return; }
     if (asking) return;
     asking = true;
@@ -210,8 +213,10 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const target = (event.target as Element).closest<HTMLElement>("[data-vault]");
     if (!target || state.busy) return;
     const name = target.dataset.vault;
-    if (name === "pick") {
-      const on = target.getAttribute("aria-pressed") !== "true";
+    if (name === "pick" && state.preview) {
+      const id = Number(target.dataset.vaultImport), selected = state.preview.selected;
+      const on = !selected.has(id);
+      if (on) selected.add(id); else selected.delete(id);
       target.setAttribute("aria-pressed", String(on));
       target.querySelector("[data-check]")!.innerHTML = on ? ico("check") : "";
     } else if (name === "reveal") {
@@ -232,7 +237,8 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     else if (name === "import") root.querySelector<HTMLInputElement>("#vault-file")?.click();
     else if (name === "save") void save();
     else if (name === "confirm" && state.preview) {
-      const params = { token: state.preview.token, ids: Array.from(root.querySelectorAll<HTMLElement>('[data-vault-import][aria-pressed="true"]')).map(row => Number(row.dataset.vaultImport)) };
+      const { token, entries, selected } = state.preview;
+      const params = { token, ids: entries.map(row => row.id).filter(id => selected.has(id)) };
       void run(async () => { const result = await core<{ saved: number; remaining: number }>("vault.import", params); close(); if (result.remaining) state.error = t("vault.partial", { count: result.saved }); await load(); });
     }
   });
@@ -246,7 +252,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     void run(async () => {
       if (file.size > 2_000_000) throw new Error("csv_too_large");
       const preview = await core<Preview>("vault.preview", { csv: await file.text() });
-      if (request === epoch) state.preview = preview;
+      if (request === epoch) state.preview = { ...preview, selected: new Set(preview.entries.map(row => row.id)) };
       else await core("vault.cancel", { token: preview.token });
     });
   });

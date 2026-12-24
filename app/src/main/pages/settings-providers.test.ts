@@ -1223,3 +1223,15 @@ test("a keep-awake press the shell does not answer in time reads the shell again
     expect(told).toHaveBeenCalledTimes(1);
   } finally { told.mockRestore(); }
 });
+
+test("a counted vault filter keeps keyboard focus and the pressed state through a refresh", async () => {
+  await mount("safety");
+  const card = () => page.el.querySelector<HTMLButtonElement>('[data-vault="filter"][data-kind="card"]')!;
+  card().focus();
+  card().click();
+  expect(document.activeElement).toBe(card());
+  send({ type: "SettingsChanged" }); await flush();
+  expect(document.activeElement).toBe(card());
+  expect(card().getAttribute("aria-pressed")).toBe("true");
+  expect(card().querySelector(".n")?.textContent).toBe("0");
+});
