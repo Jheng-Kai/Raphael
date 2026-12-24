@@ -17,7 +17,7 @@ import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
 import { readingArea } from "./reading-area";
-import { repaintView, SETTLE_MS } from "./reading-place";
+import { connectReadingFollow, holdReplyStart, repaintView, SETTLE_MS } from "./reading-place";
 import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
@@ -140,7 +140,8 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   const line = root.scrollTop + start.getBoundingClientRect().top - view.top;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
-  holdAt(root, state, node);
+  holdAt(root, state, start);
+  holdReplyStart(root, start);
 }
 const ASIDE = "[hidden], [data-rz-view]";
 const AT_BOTTOM_PX = 2;
@@ -151,6 +152,10 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
   const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, frame: 0, controller: new AbortController(), correction: false, follows: true, held: false, generation: 0 };
   anchors.set(root, state);
   const { signal } = state.controller;
+  connectReadingFollow(root, {
+    get follows() { return state.follows && !Number(root.dataset.windowLater); },
+    latest: () => toLatest(root, state),
+  }, signal);
   selectAnchor(root, state);
   const observed = typeof IntersectionObserver === 'function' && !!root.querySelector('.conversation-end');
   const schedule = (): void => {
@@ -282,8 +287,9 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
   });
 }
 function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
-  if (!root.isConnected || root.closest("[data-rz-view], [data-dragging]")) return;
+  if (!root.isConnected || root.closest("[data-rz-view]")) return;
   if (state.follows) { toLatest(root, state); return; }
+  if (root.closest("[data-dragging]")) return;
   let anchor = state.node;
   if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
   if (!anchor || state.position === undefined) return;

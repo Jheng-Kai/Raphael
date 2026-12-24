@@ -7,6 +7,23 @@ export { type Line, lineTop, readLine } from "./reading-line";
 
 export const SETTLE_MS = 150;
 
+interface ReadingFollow {
+  readonly follows: boolean;
+  latest(): void;
+  holdReply?(start: HTMLElement): void;
+}
+
+const following = new WeakMap<HTMLElement, ReadingFollow>();
+
+export function connectReadingFollow(root: HTMLElement, follow: ReadingFollow, signal: AbortSignal): void {
+  following.set(root, follow);
+  signal.addEventListener("abort", () => following.delete(root));
+}
+
+export function holdReplyStart(root: HTMLElement, start: HTMLElement): void {
+  following.get(root)?.holdReply?.(start);
+}
+
 export function repaintView(scroller: HTMLElement): () => void {
   let frame = requestAnimationFrame(() => {
     scroller.style.overflowY = "hidden";
@@ -129,7 +146,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   const press = (onCancel?: () => void): (() => void) | null => {
     if (!scroller.isConnected || (drag && !drag.settling) || hidden() || !scroller.clientWidth || !scroller.clientHeight) return null;
     take(true);
-    let followEnd = bottom;
+    const follow = following.get(scroller);
     const line = saved;
     drag?.stop();
     cancelAnimationFrame(frame);
@@ -165,20 +182,27 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     };
     track();
     if (pane) pane.dataset.dragging = "";
-    if (!followEnd) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
+    if (!bottom) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     const measure = (scope?: PreviewScope): void => {
       scroller.dispatchEvent(new CustomEvent("conversation-measure", { detail: scope }));
     };
     let left = scroller.scrollTop;
+    if (follow) follow.holdReply = start => {
+      own.line = null;
+      anchor = start;
+      offset = 0;
+      bottom = false;
+      left = scroller.scrollTop;
+    };
     const putBack = (): void => {
+      if (follow?.follows) { follow.latest(); return; }
       if (own.line && !resolveLine(own.line)) {
         take(true);
         own.line = saved;
         own.want = want;
-        followEnd = bottom;
       }
       if (!own.line) {
-        if (followEnd) scroller.scrollTop = scroller.scrollHeight;
+        if (!follow && bottom) scroller.scrollTop = scroller.scrollHeight;
         else if (anchor?.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - readingArea(scroller).top - offset;
         return;
       }
@@ -199,11 +223,11 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
         if (turns.length) measure({ turns });
       }
       take(true);
-      followEnd = bottom;
       own.line = saved;
       own.want = want;
       left = scroller.scrollTop;
       if (!bottom) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
+      else if (follow && !follow.follows && !Number(scroller.dataset.windowLater)) scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     };
     const keep = (patched = false): void => {
       if (drag !== own || !scroller.clientHeight) return;
@@ -230,13 +254,13 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     const reread = (): void => {
       if (scroller.scrollTop === left && (!own.line || resolveLine(own.line))) return;
       take();
-      followEnd = bottom;
       own.line = null;
     };
     const acted = (event: Event): void => {
       if (!(event.target instanceof Element && event.target.closest(".side-edge, .det-edge"))) own.flush?.();
     };
     own.stop = () => {
+      if (follow) follow.holdReply = undefined;
       patches.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", leave);

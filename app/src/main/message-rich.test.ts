@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { followLines, keepReadingPlace } from "./reading-place";
 import { messageClipboardHTML, replyContentHTML } from "./message-content";
 import { anchorNodes, firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
 import { copyButton, copyRich } from "./ui";
@@ -736,4 +737,33 @@ test("a list standing in the thread's place stays where it is read while the thr
   thread.change({ height: 2500 });
   expect(thread.gap()).toBe(0);
   page.remove();
+});
+
+test("an edge held at the bottom takes over the question when a tall reply arrives", () => {
+  const thread = stickThread(), { root, view } = thread;
+  const pane = document.body.appendChild(document.createElement("div"));
+  pane.innerHTML = '<div class="ra-stage"></div>';
+  pane.firstElementChild!.append(root);
+  Object.defineProperty(root, "clientWidth", { value: 600 });
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = TURN;
+  let question = 1900;
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, question - view.top, 300, 50);
+  const stop = keepReadingPlace(root, ".thread > li", 4, false);
+  const release = followLines();
+  try {
+    preserveRichScroll(root, () => {
+      list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3));
+      list.querySelector('[data-reply]')!.getBoundingClientRect = () => new DOMRect(0, question + 50 - view.top, 500, 1200);
+      view.height = 3150;
+    }, true);
+    expect(view.top).toBe(1900);
+    expect(richScrollFollows(root)).toBe(false);
+    root.dispatchEvent(new Event("scroll"));
+    question += 86;
+    thread.change({ height: 3300 });
+    expect(view.top).toBe(1986);
+    release();
+    expect(view.top).toBe(1986);
+  } finally { stop(); }
 });
