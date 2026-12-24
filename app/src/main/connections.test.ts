@@ -891,7 +891,7 @@ describe("the page of a connected app", () => {
     expect(again.querySelector('[role="status"]')).toBeNull();
     expect(again.querySelectorAll('[data-conn="kind"]').length).toBeGreaterThan(0);
     const failed = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools_state: "failed" }, custom] }));
-    expect(failed.querySelector('.note[role="alert"] [data-conn="refresh"]')).not.toBeNull();
+    expect(failed.querySelector('.cs-sec > .cs-box > .note.cs-tools-failed[role="alert"] [data-conn="refresh"]')).not.toBeNull();
     expect(failed.querySelector('[data-conn="kind"]')).toBeNull();
     expect(Object.keys(infoOf(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] })))).not.toContain(t("conn.toolsHeading"));
   });
@@ -1006,7 +1006,7 @@ describe("the page of a connected app", () => {
     expect(texts(d, ".cs-acct .nm")).toEqual(["帳號 1", "帳號 2"]);
     expect(texts(d, ".cs-acct .cs-badge")).toEqual(["已連結", "已過期"]);
     expect(texts(d, ".cs-acct .cs-badge.ok")).toEqual(["已連結"]);
-    expect(texts(d, ".cs-acct .cs-badge.err")).toEqual(["已過期"]);
+    expect(texts(d, ".cs-acct .cs-badge.warn")).toEqual(["已過期"]);
     expect(d.querySelector('.cs-accts [data-conn="add-account"]')).not.toBeNull();
     const google: ConnectionGroup = { ...notes, id: "google", source: "google", accounts: [{ status: "ACTIVE" }] };
     expect(groupPage("google", { groups: [google] })).toContain("你的 Google 帳號");

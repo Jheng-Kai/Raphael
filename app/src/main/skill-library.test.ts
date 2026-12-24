@@ -6,8 +6,9 @@ const api = vi.hoisted(() => ({ core: vi.fn(), membersList: vi.fn(), pickOutputF
 vi.mock("./api", () => api);
 const platform = vi.hoisted(() => ({ mac: false }));
 vi.mock("../shared/platform", () => ({ get IS_MAC() { return platform.mac; } }));
-import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage } from "./skill-library";
+import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage, type SkillLibraryView } from "./skill-library";
 import { closeMenu, toaster } from "./ui";
+import { t } from "./i18n";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 
 const skill = (id: number, name: string, enabled = true) => ({ id, name, description: `${name} 的說明`, enabled });
@@ -314,7 +315,7 @@ test("a package deleted from its own page leaves for the list, and a reset start
   expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector(".mb-delete h2")?.textContent).toBe("移除「pstack」？");
   expect(document.querySelector(".mb-delete .mb-dlg-body")?.textContent).toBe("移除後就不能再用它，也無法復原。");
-  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("刪除");
+  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("移除");
   document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
   await settle();
   expect(api.core).not.toHaveBeenCalledWith("skills.library.delete", expect.anything());
@@ -925,7 +926,7 @@ test("a refused delete of one skill says why and reloads the library", async () 
 
 test("a name that is taken says which package holds it, and an import that left skills out lists them with their holders", async () => {
   expect(failureText(new Error('[-32602] Invalid params: taken: a skill named tdd already exists in the package "pstack" (switched off)')))
-    .toBe("「pstack」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+    .toBe("「pstack」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   expect(failureText(new Error('[-32602] Invalid params: taken: a skill named tdd already exists in the package "my "own" pack"')))
     .toContain("my \"own\" pack");
   const made = { ...packages()[1], key: "pack:9", name: "新套件", skills: [skill(9, "lint")] };
@@ -973,9 +974,9 @@ test.each([
 
 test("a clash names the skill and the package on both sides", () => {
   expect(failureText(refused("taken", "clash", { skill: "tdd", held_by: "tools.zip", off: true, incoming: "" })))
-    .toBe("「tools.zip」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+    .toBe("「tools.zip」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   expect(failureText(refused("taken", "clash", { skill: "tdd", held_by: "tools.zip", off: false, incoming: "more.zip" })))
-    .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或刪除其中一個。");
+    .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或移除其中一個。");
 });
 
 const openPackSkill = (root: ParentNode, id: number): void => {
@@ -1013,7 +1014,7 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   root.querySelector<HTMLInputElement>("#skl-rename")!.value = "review";
   root.querySelector<HTMLInputElement>("#skl-rename")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await settle(); await settle();
-  expect(info).toHaveBeenCalledWith("「tools.zip」裡已有同名的「review」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+  expect(info).toHaveBeenCalledWith("「tools.zip」裡已有同名的「review」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   press(root, '[data-skl="skill-rename"][data-id="4"]');
   root.querySelector("#skl-rename")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
@@ -1021,4 +1022,41 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   press(root, '[data-skl="skill-rename"][data-id="4"]');
   root.querySelector("#skl-rename")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
+});
+
+test("a heading written inside a skill's document lines up with its paragraphs: the page title's rule leaves it alone", () => {
+  const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
+  const title = styles.split("\n").find(line => line.startsWith(".modal-body h1") && line.includes("var(--card-pad)"))!;
+  expect(title.slice(0, title.indexOf("{")).trim()).toBe(".modal-body h1:not(:where(.message-text *))");
+});
+
+test("an empty, loading or unreadable library is said in the middle of a card, and the names left out stand level with it", () => {
+  const view: SkillLibraryView = { loaded: true, failed: false, packages: [], members: [], page: null, skill: null, doc: null, docFailed: false,
+    renaming: null, refreshing: new Set(), skipped: null } as unknown as SkillLibraryView;
+  for (const [change, words] of [[{}, "還沒有技能。"], [{ loaded: false }, t("vault.busy")], [{ failed: true }, t("skillLib.loadFailed")]] as const) {
+    const host = document.createElement("div");
+    host.innerHTML = skillLibraryHTML({ ...view, ...change });
+    expect(host.querySelector(".skl > .slist.skl-list > .skl-empty:only-child")?.textContent, words).toBe(words);
+  }
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.skl-list > \.skl-empty \{ display: flex; align-items: center; justify-content: center; [^}]*text-align: center;/m);
+  expect(css).toMatch(/^\.skl-skipped \{ margin: 0 var\(--card-pad\) /m);
+});
+
+test("the skills pages keep their measured sizes", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  for (const sized of [
+    /^\.skl-zone \{[^}]*min-height: calc\(5 \* var\(--sp-6\)\); padding: var\(--sp-5\) var\(--sp-4\);/m,
+    /^\.skl-zone-icon \{[^}]*width: var\(--h-ctl-lg\); height: var\(--h-ctl-lg\);/m,
+    /^\.skl-pack \{ --skl-control-space: calc\(200px \+ 2 \* var\(--h-ctl\) \+ 3 \* var\(--sp-2\)\); \}/m,
+    /^\.skl-access \{ max-width: 200px; \}/m,
+    /^\.skl-doc \{ max-width: 76ch; padding-bottom: var\(--sp-6\); \}/m,
+    /^\.skl-access-menu \{[^}]*min-width: 220px;/m,
+  ]) expect(css).toMatch(sized);
+});
+
+test("only a skill's own words stand behind the quote bar, never where it came from", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.skl-page \.skl-about > p:not\(\.skl-source\) \{[^}]*border-left: 2px solid var\(--edge-rim\); \}/m);
+  for (const rule of css.match(/^[^{\n]*\.skl-(about|source)[^{\n]*\{[^}]*\}/gm)!.filter(rule => !rule.includes(":not(.skl-source)"))) expect(rule).not.toMatch(/border|padding/);
 });

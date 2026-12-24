@@ -225,11 +225,12 @@ export function skillLibraryHTML(v: SkillLibraryView, { listHeader = "", notice 
   const skill = v.skill === null ? undefined : page?.skills.find(item => item.id === v.skill);
   if (page && skill) return skillPageHTML(page, skill, v, notice);
   if (hasPage(page)) return packagePageHTML(page, v, notice);
-  const list = v.failed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.loadFailed"))}</p>`
-    : !v.loaded ? `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`
+  const quiet = (words: string, attrs = ""): string => `<div class="slist skl-list"><p class="skl-empty"${attrs}>${esc(words)}</p></div>`;
+  const list = v.failed ? quiet(t("skillLib.loadFailed"), ' role="alert"')
+    : !v.loaded ? quiet(t("vault.busy"))
     : v.packages.length ? packageSectionHTML("plugins", v.packages.filter(isPlugin), v) +
       packageSectionHTML("skills", v.packages.filter(p => !isPlugin(p)), v)
-    : `<p class="d skl-empty">${esc(t("skillLib.empty"))}</p>`;
+    : quiet(t("skillLib.empty"));
   return listHeader + notice + `<section class="sgroup skl" aria-label="${esc(t("settings.paneSkills"))}">` +
     skippedHTML(v) + list + `</section>`;
 }

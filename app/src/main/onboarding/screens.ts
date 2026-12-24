@@ -55,6 +55,7 @@ function tile(o: { id: string; mark: string; name: string; line?: string; lineHT
 }
 
 const alert = (html: string): string => `<div class="ob-alert" role="alert">${html}</div>`;
+const fieldError = (text: string): string => `<p class="ob-err" role="alert">${esc(text)}</p>`;
 
 export const DEMOS = [
   ["onboarding.demo1Ask", "onboarding.demo1Reply"], ["onboarding.demo2Ask", "onboarding.demo2Reply"],
@@ -269,19 +270,20 @@ function serverTile(s: StoreService, mark: string, own: NonNullable<ReturnType<t
     fieldHTML(own.urlHint, "", { label: `${s.name} ${t("conn.form.url")}`, id: "ob-server-url", invalid: entry.error !== null, disabled: entry.busy }) +
     fieldHTML(t("onboarding.serverToken"), "", { label: `${s.name} ${t("onboarding.serverToken")}`, id: "ob-server-token", type: "password", disabled: entry.busy }) +
     btn(esc(t("common.cancel")), "sm", ` data-ob="server-cancel"${off}`) +
-    btn(esc(entry.busy ? t("conn.form.connecting") : t("providers.connect")), "sm", ` data-ob="server-add"${off}`);
-  return tile({ id: s.id, mark, name: s.name, line: t("store.leadOwnServer", { p0: s.name }), control, entry: true }) + (entry.error ? alert(st("err", entry.error)) : "");
+    btn(esc(entry.busy ? t("conn.form.connecting") : t("providers.connect")), "sm", ` data-ob="server-add"${off}`) +
+    (entry.error ? fieldError(entry.error) : "");
+  return tile({ id: s.id, mark, name: s.name, line: t("store.leadOwnServer", { p0: s.name }), control, entry: true });
 }
 
 function composioTile(c: ComposioView): string {
   const entering = c.entering || c.busy || c.error !== null;
   const control = entering
-    ? keyEntry({ id: "ob-composio-input", placeholder: "ak_…", label: t("plugins.keyPrompt"), busy: c.busy, invalid: c.error !== null, cancel: "composio-cancel", paste: "composio-paste" })
+    ? keyEntry({ id: "ob-composio-input", placeholder: "ak_…", label: t("plugins.keyPrompt"), busy: c.busy, invalid: c.error !== null, cancel: "composio-cancel", paste: "composio-paste" }) +
+      (c.error ? fieldError(c.error) : "")
     : btn(esc(t("providers.connect")), "sm", ` data-ob="composio-open" aria-label="${esc(`${t("providers.connect")} Composio`)}"`);
   return (
     `<div class="ob-composio">` +
     tile({ id: "composio", mark: composioMark(), name: "Composio", line: t(entering ? "onboarding.composioKeyLine" : "onboarding.composioLine"), control, wide: true, entry: entering }) +
-    (c.error ? alert(st("err", c.error)) : "") +
     `</div>`
   );
 }

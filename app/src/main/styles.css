@@ -445,7 +445,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .set-content { width: 100%; max-width: none; }
 .set-content > .missing-note { padding-inline: var(--card-pad); }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }
-.modal-body h1 { font: 400 var(--fs-h1)/28px var(--display); margin: 0 0 0 var(--card-pad); }
+.modal-body h1:not(:where(.message-text *)) { font: 400 var(--fs-h1)/28px var(--display); margin: 0 0 0 var(--card-pad); }
 .modal-body h1:focus { outline: none; }
 .modal-body .core-note { margin-top: var(--sp-4); }
 .set-head { display: flex; align-items: center; gap: var(--sp-3); min-height: 28px; margin: 0 var(--card-pad) calc(var(--sp-5) + var(--sp-1)) 0; }
@@ -644,7 +644,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 
 .ob { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; height: 100%; min-height: 0; padding: calc(var(--window-controls-height) + var(--sp-4)) var(--sp-5) var(--sp-5); background: var(--side); }
 :root[data-window-fixed] .ob { padding: var(--window-controls-height) 0 0; background: var(--content); }
-:root[data-window-fixed] .ob-card { border: 0; border-radius: 0; box-shadow: none; }
+:root[data-window-fixed] .ob-card { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
 :root[data-window-fixed] :is([data-window-action="maximize"], [data-window-resize]) { display: none; }
 .ob-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: min(1080px, 100%); height: min(720px, 100%); min-height: 0; overflow: hidden; border: 1px solid var(--edge-rim); border-radius: var(--r-lg); background: var(--content); box-shadow: var(--pop); }
 .ob .cs-scrim { position: fixed; }
@@ -738,7 +738,7 @@ button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 .ob-composio { margin-bottom: var(--sp-4); }
 .ob-composio > .ob-tile { min-height: 68px; }
-.ob-composio > .ob-alert { margin-top: var(--sp-2); }
+.ob-tile.entry > .ob-ctl > .ob-err { flex: 0 0 100%; min-width: 0; margin: 0; color: var(--err); font-size: var(--fs-xs); line-height: 18px; overflow-wrap: anywhere; }
 .ob-find { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; margin-bottom: var(--sp-4); }
 .ob-find .field { width: min(100%, 340px); }
 .ob-alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-xs); line-height: 18px; }

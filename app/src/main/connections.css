@@ -69,8 +69,8 @@
 .cs-card .btn.cs-main, .cs-linked .btn.cs-main { flex: 1; min-width: 0; justify-content: flex-start; gap: calc(var(--sp-2) + 2px); align-self: stretch; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; white-space: normal; }
 .cs-card .btn.cs-main:is(:hover, :active):not(:disabled), .cs-linked .btn.cs-main:is(:hover, :active):not(:disabled) { background: transparent; }
 .cs-card .btn.cs-main:focus-visible, .cs-linked .btn.cs-main:focus-visible { outline: none; }
-:where(:root[data-keys]) .cs-card .btn.cs-main:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
-:where(:root[data-keys]) .cs-linked .btn.cs-main:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-card:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-linked:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); }
 .cs-main .tx { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; font-size: var(--fs-xs); line-height: 19px; }
 .cs-main .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-main .sub, .cs-main .ds { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -97,6 +97,7 @@
 .cs-page .page-bar .btn.cs-connect { line-height: calc(var(--h-ctl-sm) - 2px); }
 .cs .note { margin-top: var(--sp-3); }
 .cs-page > .note { margin-inline: var(--card-pad); }
+.cs .cs-box > .note.cs-tools-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--card-pad); }
 .cs-page .cs-sec { margin-top: var(--sp-5); }
 .cs-page :is(.cs-desc, .cs-needs) + .cs-sec { margin-top: calc(var(--sp-6) - 1px); }
 .cs-page h3 { margin: 0 var(--card-pad) calc(var(--sp-1) + 2px); }
@@ -143,6 +144,8 @@
 
 .ca-alert { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--card-pad); border: var(--hair) solid var(--warn-edge); border-radius: var(--r-md); background: var(--warn-soft); font-size: var(--fs-xs); line-height: 18px; }
 .ca-alert > .i { color: var(--warn); }
+.ca-alert.is-failed { border-color: color-mix(in srgb, var(--err) 34%, transparent); background: var(--danger-soft); }
+.ca-alert.is-failed > .i { color: var(--err); }
 .ca-alert .msg { flex: 1; min-width: 0; }
 
 .cs-scrim { position: absolute; inset: 0; z-index: 5; }

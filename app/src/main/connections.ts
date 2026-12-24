@@ -244,7 +244,7 @@ function where(g: ConnectionGroup): string {
 }
 
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
-  if (needsLogin(g)) return st("err", t("conn.status.relogin"));
+  if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
   const state = appOf(v.inventory, g.id)?.state;
@@ -306,10 +306,11 @@ function layoutOf(v: ConnectionsView): AppsLayout {
 const tileHTML = (mark: string, size: "" | "lg" = ""): string => `<span class="cs-tile${size ? ` ${size}` : ""}" aria-hidden="true">${mark}</span>`;
 
 const connectedHTML = (): string => `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>`;
+const connectedWordHTML = (g: ConnectionGroup | undefined): string => !g || g.enabled && g.status === "ready" ? connectedHTML() : "";
 
 function joinControl(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  if (s.server_id) return connectedHTML();
+  if (s.server_id) return connectedWordHTML(Array.isArray(v.groups) ? v.groups.find((g) => g.id === s.server_id) : undefined);
   if (here) return btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"');
   return btn(esc(t("conn.connect")), "cs-connect", ` data-conn="join" data-id="${esc(s.id)}" aria-label="${esc(t("conn.connectAria", { p0: s.name }))}"`);
 }
@@ -590,8 +591,8 @@ const ACCOUNT_STATUS: Record<string, { kind: "ok" | "warn" | "err" | "idle"; key
   ACTIVE: { kind: "ok", key: "conn.acct.active" },
   INITIALIZING: { kind: "warn", key: "conn.acct.waiting" },
   INITIATED: { kind: "warn", key: "conn.acct.waiting" },
-  EXPIRED: { kind: "err", key: "conn.acct.expired" },
-  REVOKED: { kind: "err", key: "conn.acct.revoked" },
+  EXPIRED: { kind: "warn", key: "conn.acct.expired" },
+  REVOKED: { kind: "warn", key: "conn.acct.revoked" },
   FAILED: { kind: "err", key: "conn.acct.failed" },
   INACTIVE: { kind: "idle", key: "conn.acct.inactive" },
 };
@@ -617,7 +618,7 @@ function accountsHTML(g: ConnectionGroup): string {
       ...accountStatus(account.status),
     }))
     : g.source === "google" ? [{ label: g.accounts?.[0]?.label || t("conn.googleAccount"), ...accountStatus(g.accounts?.[0]?.status ?? (g.status === "ready" ? "ACTIVE" : "INACTIVE")) }]
-    : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "err" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
+    : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "warn" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
     : [];
   if (!rows.length) return "";
   return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", t("mcp.actions"), ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
@@ -652,7 +653,7 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
   const on = usable.filter((tool) => tool.enabled).length;
   const heldHTML = held.length ? `<div class="cs-box cs-tool-list">${held.map((tool) => heldRow(g, tool, busy)).join("")}</div>` : "";
   if (g.tools_state === "loading" && !g.tools.length) return loadingHTML(t("conn.loading"));
-  if (g.tools_state === "failed") return `<div class="note" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div>`;
+  if (g.tools_state === "failed") return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3><div class="cs-box"><div class="note cs-tools-failed" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div></div></section>`;
   if (!g.tools.length) return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3><div class="cs-box"><p class="cs-count">${esc(t("conn.noTools"))}</p></div></section>`;
   if (!usable.length) return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}</section>`;
   return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}<div class="cs-box cs-grp cs-tools"><div class="cs-kind-list">${(["write", "read"] as const).map(kind => {
@@ -676,7 +677,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const id = ` data-id="${esc(g?.id ?? "")}"`;
   const mark = g ? groupIcon(g, v, "xl") : entryIcon(s!, "xl");
   const action = g
-    ? connectedHTML() +
+    ? connectedWordHTML(g) +
       iconButton("more", t("mcp.actions"), ` data-conn="server-menu"${id} aria-haspopup="menu"${busy ? " disabled" : ""}`) +
       serviceSwitch(g, ` data-conn="enable"${id} data-k="cs-dlg-enable"${busy ? " disabled" : ""}`)
     : loggingIn
@@ -693,7 +694,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
       `</div>`
     : g?.status === "error"
-      ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.error", { p0: failureText(g.error) }))}</span></div>`
+      ? `<div class="ca-alert is-failed">${ico("info")}<span class="msg">${esc(t("conn.status.error", { p0: failureText(g.error) }))}</span></div>`
       : "";
   const example = g ? examplePrompt(s ?? entryOf(g, v)) : null;
   const acts = g

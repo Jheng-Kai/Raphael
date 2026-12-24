@@ -955,7 +955,7 @@ export const ru = {
   "brains.ready": "Вход выполнен",
   "conn.signedIn": "Вход выполнен",
   "brains.signedOut": "Выход выполнен",
-  "brains.install": "Руководство по установке",
+  "brains.install": "Инструкция",
   "models.used": "Используемые модели",
   "models.usage": "Использование",
   "providers.back": "Назад к провайдерам",

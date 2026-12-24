@@ -41,6 +41,19 @@ test("no word on the screen calls the user by a title, in any language (R-RAPHAE
   expect(catalogs["zh-TW"]["agent.reason.interrupted"]).toBe("由你中斷");
 });
 
+test("removing a skill or a package is asked and answered with the same verb in every language (R-UI-56)", () => {
+  for (const [locale, catalog] of Object.entries(catalogs)) {
+    const messages = catalog as Record<string, string>;
+    expect(messages["skillLib.remove"], locale).toBe(messages["account.remove"]);
+  }
+});
+
+test("the install guide button is short enough to leave a tool its whole name on the first run's tiles", () => {
+  for (const [locale, catalog] of Object.entries(catalogs)) {
+    expect((catalog as Record<string, string>)["brains.install"].length, locale).toBeLessThanOrEqual(20);
+  }
+});
+
 test("the floating card's collapse action has its own label in all fifteen locales", () => {
   expect(Object.keys(catalogs)).toHaveLength(15);
   for (const [locale, catalog] of Object.entries(catalogs)) {
