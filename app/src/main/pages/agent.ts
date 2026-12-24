@@ -544,6 +544,7 @@ export function createAgent(app: AppContext, places?: {
     unreadCaptured = false;
     openingThread = true;
     reading.cancel();
+    if (!roomPane.active) input.value = input.value;
     desktop.hide(true);
     el.classList.add("is-room"); memberChat.hidden = true;
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
