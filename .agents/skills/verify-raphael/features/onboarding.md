@@ -56,7 +56,7 @@ Settings has no tour entry;
    (`onboarding.demoSummary`). Then one pill, `onboarding.start` ("Start").
 1. **The first slime** (`onboarding-slime`, checks `onboarding-slime-waits` and `onboarding-slime`, R-CHIEF-01, R-RAPHAEL-UI-06): the owner's
    first slime, their chief of staff from then on, is a slime of their own, not Raphael. Its slime stands large in the middle (112 px,
-   wearing the chief's crown), under it its name in the app's ordinary field (at most 16 characters), and under
+   wearing the chief's crown), under it its name in the app's ordinary field (at most 16 characters, centred), and under
    that the members' own slime picker (slime-tabs.ts, the one `members.newMember` ("New teammate") and the member settings open) without the popover's
    chrome; its look starts as the first blue slime and a press dresses it at once. The name is the one thing the guide asks
    of everyone: the built-in name is never put in the field, and the way on (and Enter in the field) waits for a name. The
