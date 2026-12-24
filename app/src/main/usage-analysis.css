@@ -1,9 +1,9 @@
 .usage-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-top: var(--sp-5); }
 .usage-page > .tabs.plain { justify-self: start; }
-.usage-content:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); min-width: 0; }
+.usage-content:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); min-width: 0; }
 .usage-content > .sgroup, .usage-content > .run-allowance { margin: 0; }
 .modal-body .usage-content .sgroup > h2:has(+ .ua-note) { margin-bottom: 0; }
-.ua-note { margin: var(--sp-1) 0 var(--sp-3); font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); text-wrap: pretty; }
+.ua-note { margin: var(--sp-1) 0 var(--sp-2); font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); text-wrap: pretty; }
 .ua-card > .ua-note { margin: 0; }
 .ua-card > .ua-note + .ua-note { margin-top: calc(-1 * var(--sp-2)); }
 .ua-line { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }

@@ -790,3 +790,13 @@ test("a scrolled page's bar takes the pointer, so nothing under it is pressed, a
   expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body:not\(:has\(\.page-bar\)\)::before \{ content: ""; display: block; position: sticky; z-index: 3; top: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\); height: var\(--bar-h\); margin: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\) 0 calc\(var\(--body-top, var\(--body-pad\)\) - var\(--bar-h\)\); \}$/m);
   expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body \.page-bar \{ pointer-events: auto; \}$/m);
 });
+
+test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name line and 8 px to its card (R-UI-172)", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  expect(sheet("providers")).toMatch(/^\.models-page \{[^}]*gap: var\(--sp-5\);/m);
+  expect(sheet("usage-analysis")).toMatch(/^\.usage-content:not\(\[hidden\]\) \{[^}]*gap: var\(--sp-5\);/m);
+  expect(sheet("usage-analysis")).toMatch(/^\.ua-note \{ margin: var\(--sp-1\) 0 var\(--sp-2\);/m);
+  expect(sheet("usage-analytics")).toMatch(/^\.run-allowance > header \{[^}]*margin-bottom: calc\(var\(--sp-2\) - var\(--sp-3\)\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
+  expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
+});
