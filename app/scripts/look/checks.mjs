@@ -1805,8 +1805,7 @@ export function checkRendered(name, context = {}) {
       require(getComputedStyle(document.querySelector('#nav')).visibility === 'hidden', 'the sidebar steps away under the larger view');
       const collapse = document.querySelector('.window-chrome > [data-desktop="collapse"]'), strip = document.querySelector('.window-chrome').getBoundingClientRect();
             const fold = collapse.getBoundingClientRect(), under = document.documentElement.dataset.platform === 'macos' ? 0 : strip.bottom;
-      require(visible(collapse) && Math.abs((fold.top + fold.bottom) / 2 - under - 30) <= 1 && Math.abs(innerWidth - (fold.left + fold.right) / 2 - 30) <= 1, 'fold back stands at the header buttons\' place');
-      require(panel.querySelector('.desktop-screen').getBoundingClientRect().top >= fold.bottom, 'the screen starts below the fold back button');
+      require(visible(collapse) && Math.abs((fold.top + fold.bottom) / 2 - under - 30) <= 1 && Math.abs(innerWidth - (fold.left + fold.right) / 2 - 30) <= 1, 'fold back stands at the header buttons\' place'); require(panel.querySelector('.desktop-screen').getBoundingClientRect().top >= fold.bottom, 'the screen starts below the fold back button');
       const dock = panel.querySelector('.desktop-dock'), screenBox = panel.querySelector('.desktop-screen').getBoundingClientRect();
       require(visible(dock) && Math.abs((dock.getBoundingClientRect().left + dock.getBoundingClientRect().right) / 2 - innerWidth / 2) <= 2 && dock.getBoundingClientRect().top >= screenBox.bottom, 'one pill sits centred below the screen');
       require(Math.abs(screenBox.width / screenBox.height - 1280 / 900) < 0.03, 'the screen keeps its own proportions');
