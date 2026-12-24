@@ -13,7 +13,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   o.bar.className = "ra-find";
   o.bar.hidden = true;
   o.bar.innerHTML = `<span class="ra-find-ic">${ico("search")}</span><input type="search" class="ra-find-input" autocomplete="off" spellcheck="false" aria-label="${esc(t("agent.search"))}" placeholder="${esc(t("agent.search"))}">` +
-    `<span class="ra-find-count num" role="status" aria-live="polite"></span>` +
+    `<span class="ra-find-count num" role="status" aria-live="polite"></span><span class="ra-find-sep" aria-hidden="true"></span>` +
     iconButton("up", t("chat.findPrevious"), ' data-find="previous"', "ra-tool") +
     iconButton("down", t("chat.findNext"), ' data-find="next"', "ra-tool") +
     iconButton("x", t("agent.searchClose"), ' data-find="close"', "ra-tool");
@@ -117,17 +117,25 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       count.textContent = describeError(error);
     }
   }
-  function open(): void { bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); o.bar.hidden = false; o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true}); }
-  function close(focus = true): void {
+  function held(anchor: HTMLElement | undefined, change: () => void): void {
+    const top = anchor?.getBoundingClientRect().top;
+    change();
+    if (anchor?.isConnected && top !== undefined) o.scroll.scrollTop += anchor.getBoundingClientRect().top - top;
+  }
+  function inView(): HTMLElement | undefined {
     const viewport = o.scroll.getBoundingClientRect();
-    const anchor = marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? [...o.thread.querySelectorAll<HTMLElement>('.chat-message, .message-text')].find(el => {
+    return [...o.thread.querySelectorAll<HTMLElement>('.chat-message, .message-text')].find(el => {
       const box = el.getBoundingClientRect(); return box.bottom > viewport.top && box.top < viewport.bottom;
     });
-    const top = anchor?.getBoundingClientRect().top;
-    epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear();
-    o.changed?.(false);
-    o.bar.hidden = true; o.button?.setAttribute('aria-expanded', 'false');
-    if (anchor?.isConnected && top !== undefined) o.scroll.scrollTop += anchor.getBoundingClientRect().top - top;
+  }
+  function open(): void { bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); held(inView(), () => { o.bar.hidden = false; }); o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true}); }
+  function close(focus = true): void {
+    const anchor = marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? inView();
+    held(anchor, () => {
+      epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear();
+      o.changed?.(false);
+      o.bar.hidden = true; o.button?.setAttribute('aria-expanded', 'false');
+    });
     if (focus) o.button?.focus({preventScroll:true});
   }
   function revealResult(): void {

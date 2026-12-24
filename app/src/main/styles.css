@@ -60,6 +60,7 @@
   --pop: 0 20px 64px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(0, 0, 0, 0.07);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.08); --find-hit: #c8780d; --find-hit-ink: #161616; --find-other: #f6dfb6; --find-other-ink: #1c1c1c;
   --close: #c9301f; --on-close: #ffffff;
   --caption-ink-on-light: #0a0a0a; --caption-ink-on-dark: #f5f5f5;
   --heat-0: #efefef; --hatch: #d4d4d4;
@@ -102,6 +103,7 @@
   --pop: 0 20px 64px rgba(0, 0, 0, 0.5), 0 3px 10px rgba(0, 0, 0, 0.3);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.28); --find-other: #523b20; --find-other-ink: #f5f5f5;
   --heat-0: #202020; --hatch: #555555;
   --scroll-thumb: #555555; --scroll-hover: #929292;
   --rg-ink: #eeeeee; --rg-btn: #f5f5f5;

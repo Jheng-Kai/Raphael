@@ -82,13 +82,19 @@
 .page-agent .btn.status-light[data-dot="needs"]::after { background: var(--warn); }
 .page-agent .btn.status-light[data-dot="failed"]::after { background: var(--err); }
 
-.ra-find { display: flex; align-items: center; gap: var(--sp-2); max-width: var(--pa-colw); width: calc(100% - 2 * var(--pa-dock-x)); margin: var(--sp-2) auto 0; padding: 0 6px 0 12px; min-height: 40px; border: 1px solid var(--edge); border-radius: var(--r-pill); background: var(--panel); }
-.ra-find-ic { display: inline-grid; place-items: center; width: 18px; color: var(--text-3); }
-.ra-find-input { flex: 1; min-width: 0; height: 34px; border: 0; outline: 0; background: transparent; font-size: var(--fs-sm); }
-.ra-find-input::-webkit-search-cancel-button { display: none; }
+.ra-find { position: absolute; z-index: 3; top: var(--pa-top); right: var(--sp-3); box-sizing: border-box; display: flex; align-items: center; width: min(315px, calc(100% - 2 * var(--sp-3))); height: var(--h-ctl-lg); padding: 0 5px 0 10.5px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-md); background: var(--float); box-shadow: var(--shadow-soft); }
+.ra-find[hidden] { display: none; }
+@container main (max-width: 819px) { .mb-chat > .ra-find { top: calc(var(--pa-top) + var(--row-hang)); } }
+@media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-find { right: calc(440px + var(--sp-3)); } }
+.ra-find-ic { flex: none; display: inline-grid; place-items: center; width: var(--sp-4); margin-right: 9px; color: var(--text-3); }
+.ra-find-ic .i { width: 14px; height: 14px; }
+.ra-find-input { flex: 1; min-width: 0; height: var(--h-ctl); padding: 0; border: 0; outline: 0; appearance: none; background: transparent; color: var(--text); font-size: var(--fs-sm); }
+.ra-find-input::-webkit-search-cancel-button, .ra-find-input::-webkit-search-decoration { display: none; }
 .ra-find-input:focus-visible { outline: 0; }
-.ra-find-count { font-size: var(--pa-sys); color: var(--text-3); }
-.page-agent .ra-find .btn.ra-tool { width: var(--h-ctl); min-height: var(--h-ctl); }
+.ra-find-count { flex: 0 1 auto; max-width: 45%; margin-left: var(--sp-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.ra-find-sep { flex: none; width: 0; height: 17.5px; margin: 0 var(--sp-1) 0 9px; border-left: var(--hair) solid var(--float-edge); }
+.page-agent .ra-find .btn.ra-tool { flex: none; width: 26px; min-height: var(--h-ctl); }
+.page-agent .ra-find .btn.ra-tool .i { width: 18px; height: 18px; }
 
 .ra-stage { grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; }
 .ra-scroll { --ra-foot: 62px; --ra-fade: 46px; --ra-lead-fade: 0px; position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot)); scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--ra-fade)); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade), var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade)), transparent calc(100% - var(--ra-dock, 0px))); }
@@ -661,10 +667,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .composer[data-task-state]:not([data-task-state="idle"], [data-task-state="recording"]) .cmp-pair:has(.cmp-send:not(:disabled)):not(:has([data-cancel-armed="true"])) .cmp-voice { display: none; }
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:disabled { opacity: .6; }
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-voice .i { width: 20px; height: 20px; fill: currentColor; stroke: none; }
-.ra-find-count { flex: 0 0 max(13ch, 8em); text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ra-find .btn { flex: none; }
-.thread mark[data-find-match] { padding: 0; background: var(--hover); color: var(--text); text-decoration: underline dotted; text-underline-offset: 2px; }
-.thread mark.is-current { outline: none; text-decoration: none; background: var(--text); color: var(--content); }
+.thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }
+.thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); }
 .chat-message.is-search-expanded .message-text { max-height: none; -webkit-line-clamp: unset; mask-image: none; }
 :is(.ans, .bubble) { position: relative; }
 .message-reactions { display: flex; gap: 2px; position: absolute; z-index: 1; top: -21px; inset-inline-end: -15px; user-select: none; }

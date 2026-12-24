@@ -121,8 +121,7 @@ test("the pill of a waiting card stands under the row of a waiting question, in 
   const css = readFileSync(join(__dirname, "conversations.css"), "utf8").replace(/\r\n/g, "\n");
   const cardCss = readFileSync(join(__dirname, "card.css"), "utf8");
   expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--pa-top\) \+ var\(--sp-2\)\)/);
-  expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
-  expect(css).toMatch(/\.ra-find:not\(\[hidden\]\) \+ \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
+  expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--find-room, 0px\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
   expect(css).toMatch(/--pq-row: calc\(var\(--h-ctl-sm\) \+ 2 \* var\(--sp-2\)\)/);
   expect(css).toMatch(/\.pending-questions \{[^}]*padding: var\(--sp-2\)/);
   expect(readFileSync(join(__dirname, "card-float.ts"), "utf8")).toMatch(/o\.stage\.append\(pill\)/);

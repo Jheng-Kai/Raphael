@@ -587,7 +587,7 @@ describe("icons", () => {
     );
 
   test("an icon is shown at 16 to 20 px, in a menu at 15 and its search mark at 13, never smaller but for the marks named here", () => {
-    const GLASS = new Map([[".field.search > .i", "14px"]]);
+    const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
     const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
