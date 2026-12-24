@@ -20,6 +20,9 @@ test("confirmation details have an opaque card surface and a separate scrollable
   expect(css).toMatch(/\.ask-card\s*\{[^}]*background:\s*var\(--float\)/);
   expect(css).toMatch(/\.ask-card\s*\{[^}]*border:\s*var\(--hair\) solid var\(--dialog-edge\);\s*border-radius:\s*var\(--r-dialog\)/);
   expect(css).toMatch(/\.ask-details[^}]*overflow-y:\s*auto/);
+  const rules = css.replace(/\r\n/g, "\n");
+  expect(rules).toContain(".ask-details:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }");
+  expect(rules).toContain('.ask-card[data-expanded="true"] .ask-details:not([hidden]) { display: block; max-height: 9lh; overflow-y: auto; }');
   expect(readFileSync(path.join(here, "..", "..", "overlay.html"), "utf8")).toContain('id="ask-expand"');
 });
 const rust = (file: string) => readFileSync(path.join(here, "..", "..", "src-tauri", "src", file), "utf8");
