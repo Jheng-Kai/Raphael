@@ -258,7 +258,6 @@ interface Detail {
   host?: string; skill?: string; held_by?: string; incoming?: string; why?: string; files?: string[];
 }
 
-
 function reasonText(kind: string, d: Detail): string | null {
   const file = d.file ?? "";
   switch (`${kind}.${d.reason ?? ""}`) {

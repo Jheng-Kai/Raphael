@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 
-import { GB, MB, describeError, formatNumber } from "./format";
+import { describeError } from "./format";
 import type { MainEvent, ModelsStatus } from "./types";
 
 export interface ModelsApi {
@@ -40,11 +40,6 @@ export function downloadPhase(names: string[], seen: ReadonlyMap<string, Seen>):
   }
   if (names.length > 0 && fetched === names.length) return { kind: "installing" };
   return { kind: "downloading", done, total };
-}
-
-export function formatProgress(done: number, total: number): string {
-  if (total >= GB / 2) return `${formatNumber(done / GB, 1)} / ${formatNumber(total / GB, 1)} GB`;
-  return `${formatNumber(done / MB)} / ${formatNumber(total / MB)} MB`;
 }
 
 export async function resumeModels(api: ModelsApi, warn: (message: string) => void): Promise<void> {

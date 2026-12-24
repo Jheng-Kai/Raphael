@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { describe, expect, test } from "vitest";
-import { ModelDownload, type ModelPhase, type ModelsApi, downloadPhase, formatProgress, resumeModels } from "./models";
+import { ModelDownload, type ModelPhase, type ModelsApi, downloadPhase, resumeModels } from "./models";
 import type { MainEvent, ModelsStatus } from "./types";
 
 const SILERO = 2_313_101;
@@ -84,16 +84,6 @@ describe("downloadPhase", () => {
   test("one model done while the other has not started is still downloading", () => {
     const seen = new Map([["silero-vad", { done: SILERO, total: SILERO }]]);
     expect(downloadPhase(names, seen).kind).toBe("downloading");
-  });
-});
-
-describe("formatProgress", () => {
-  test("big downloads are in GB, shared unit", () => {
-    expect(formatProgress(380_000_000, 880_000_000)).toBe("0.4 / 0.9 GB");
-  });
-
-  test("small ones are in MB", () => {
-    expect(formatProgress(12_400_000, 40_000_000)).toBe("12 / 40 MB");
   });
 });
 
