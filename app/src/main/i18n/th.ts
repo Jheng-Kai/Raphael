@@ -132,7 +132,6 @@ export const th = {
   "rooms.threadCount": "{p0} คำตอบ",
   "rooms.threadReply": "ตอบในเธรด",
   "slack.title": "ร่าง Slack",
-  "slack.confirm": "ต้องการการยืนยันจากคุณ",
   "slack.to": "ช่องหรือบุคคล",
   "slack.from": "การเชื่อมต่อ",
   "slack.noSender": "เชื่อมต่อแอป Slack ที่ส่งข้อความได้ก่อน",

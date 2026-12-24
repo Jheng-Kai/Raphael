@@ -46,6 +46,7 @@ test("a failed answer to a background permission shows its failure on the permis
   const card = questions.element.querySelector<HTMLElement>(".permission-card")!;
   expect(card.querySelector(".card-failure-note")?.textContent).toBe(t("format.010"));
   expect(card.textContent).not.toContain(t("cards.retained"));
+  expect(card.textContent).not.toContain(t("cards.tryAgain"));
   expect(card.querySelector(":scope > .card-failure [data-card-retry]")).not.toBeNull();
   expect([...questions.element.querySelectorAll<HTMLElement>(".card-actions")].filter(row => !row.hidden && !row.closest("[hidden]"))).toHaveLength(1);
   questions.element.remove();

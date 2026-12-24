@@ -132,7 +132,6 @@ export const zhCN = {
   "rooms.threadCount": "{p0} 则回复",
   "rooms.threadReply": "在回复串中回复",
   "slack.title": "Slack 草稿",
-  "slack.confirm": "需要你确认",
   "slack.to": "频道或对象",
   "slack.from": "连接",
   "slack.noSender": "请先连接可发送消息的 Slack 应用程序",

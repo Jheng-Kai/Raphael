@@ -132,7 +132,6 @@ export const tr = {
   "rooms.threadCount": "{p0} yanıt",
   "rooms.threadReply": "Dizide yanıtla",
   "slack.title": "Slack taslağı",
-  "slack.confirm": "Onayınız gerekiyor",
   "slack.to": "Kanal veya kişi",
   "slack.from": "Bağlantı",
   "slack.noSender": "Önce ileti gönderebilen bir Slack uygulaması bağlayın",

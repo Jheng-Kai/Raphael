@@ -100,6 +100,18 @@ test("a page that cannot open says so, then what it knows, and offers to try aga
   expect(api.pagesOpen).toHaveBeenCalledTimes(2);
 });
 
+test("a page that cannot open says it once, in the preview's place, with no status beside its title", async () => {
+  vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
+  const { thread } = mount();
+  await flush();
+  const head = thread.querySelector<HTMLElement>(".pg-card > .card-head")!;
+  expect(head.querySelector(".card-status")).toBeNull();
+  expect([...thread.querySelectorAll('.pg-card [role="alert"], .pg-card [role="status"]')].map(node => node.textContent)).toEqual([t("page.failed")]);
+  thread.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
+  await flush();
+  expect([...head.querySelectorAll(".card-heading + .card-status.is-ready")]).toHaveLength(1);
+});
+
 test("a page with no words of its own only says it cannot open", async () => {
   for (const fallback of ["", ` ${card.title} `]) {
     vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
@@ -136,7 +148,7 @@ test("a failed page keeps its words and × when its line is drawn again, and ret
   expect(thread.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(false);
   expect(thread.querySelector<HTMLElement>(".pg-body")!.hidden).toBe(true);
   expect(thread.querySelectorAll(".pg-card > .card-head [data-card-failed-close]")).toHaveLength(1);
-  expect(thread.querySelector(".card-status.is-failed")).not.toBeNull();
+  expect(thread.querySelector(".pg-card .card-status")).toBeNull();
   expect(api.pagesOpen).toHaveBeenCalledTimes(1);
   thread.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
   expect(thread.querySelector(".pg-card > .card-head .card-close")).toBeNull();
@@ -1005,7 +1017,7 @@ test("a page that neither loads nor speaks says on its card that it could not be
     expect(body.hidden).toBe(true);
     expect(failed.hidden).toBe(false);
     expect(failed.querySelector(".card-body")!.textContent).toBe(t("page.notDrawn"));
-    expect(thread.querySelector(".card-status.is-failed")).not.toBeNull();
+    expect(thread.querySelector(".pg-card .card-status")).toBeNull();
     expect(thread.querySelector('[data-page-act="retry"]')).not.toBeNull();
     thread.innerHTML = pageCardsHTML(turn([{ ...card, fallback: "" }]));
     pages.sync();
@@ -1014,6 +1026,7 @@ test("a page that neither loads nor speaks says on its card that it could not be
     fromFrame(frame, { raphaelPage: 1, type: "height", height: 900 });
     expect(thread.querySelector<HTMLElement>(".pg-body")!.dataset.state).toBe("ready");
     expect(thread.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(true);
+    expect(thread.querySelector(".card-status.is-ready")).not.toBeNull();
     expect(thread.querySelector(".card-status.is-failed")).toBeNull();
     expect(api.pagesOpen).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }

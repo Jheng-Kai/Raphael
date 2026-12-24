@@ -5,6 +5,7 @@ export const permissionZh = {
   "permissionGuide.add": "按上方清單的「＋」選擇 {p0}，再選「{p1}」，並逐項確認 macOS 列出的內容。清單裡已經有 {p0} 時，請先選它再按「−」移除。",
   "vault.loadFailed": "讀不到保管箱。",
   "onboarding.savedKey": "缺少已儲存的金鑰，按「{p0}」重新設定。",
+  "cards.tryAgain": "草稿與設定還在。請再試一次。",
 } as const;
 
 type Words = Record<keyof typeof permissionZh, string>;
@@ -16,6 +17,7 @@ export const permissionEn: Words = {
   "permissionGuide.add": "Press + under the list above, choose {p0}, then “{p1}”, and confirm each item macOS shows. If {p0} is already in the list, select it and press − first.",
   "vault.loadFailed": "The vault can't be read.",
   "onboarding.savedKey": "A saved key is missing. “{p0}” sets it up again.",
+  "cards.tryAgain": "Your draft and settings are still here. Try again.",
 };
 
 export const permissionJa: Words = {
@@ -25,6 +27,7 @@ export const permissionJa: Words = {
   "permissionGuide.add": "上のリストの「＋」を押して {p0} を選び、続けて「{p1}」を選んで、macOS が示す項目を一つずつ確認してください。{p0} がすでにリストにある場合は、先に選んで「−」で削除します。",
   "vault.loadFailed": "保管庫を読み取れません。",
   "onboarding.savedKey": "保存したキーがありません。「{p0}」で設定し直せます。",
+  "cards.tryAgain": "下書きと設定は残っています。もう一度お試しください。",
 };
 
 export const permissionZhCN: Words = {
@@ -34,6 +37,7 @@ export const permissionZhCN: Words = {
   "permissionGuide.add": "按上方列表的“＋”选择 {p0}，再选“{p1}”，并逐项确认 macOS 列出的内容。列表中已经有 {p0} 时，请先选中它再按“−”移除。",
   "vault.loadFailed": "读不到保管箱。",
   "onboarding.savedKey": "缺少已保存的密钥，按「{p0}」重新设置。",
+  "cards.tryAgain": "草稿与设置还在。请再试一次。",
 };
 
 export const permissionKo: Words = {
@@ -43,6 +47,7 @@ export const permissionKo: Words = {
   "permissionGuide.add": "위 목록의 +를 눌러 {p0}을(를) 선택한 다음 “{p1}”을(를) 선택하고, macOS가 보여 주는 항목을 하나씩 확인하세요. {p0}이(가) 이미 목록에 있으면 먼저 선택하고 −를 눌러 제거하세요.",
   "vault.loadFailed": "보안 저장소를 읽을 수 없습니다.",
   "onboarding.savedKey": "저장된 키가 없습니다. ‘{p0}’ 버튼으로 다시 설정하세요.",
+  "cards.tryAgain": "초안과 설정은 여기에 남아 있습니다. 다시 시도해 주세요.",
 };
 
 export const permissionEs: Words = {
@@ -52,6 +57,7 @@ export const permissionEs: Words = {
   "permissionGuide.add": "Pulsa + en la lista de arriba, elige {p0} y después «{p1}», y confirma cada punto que muestra macOS. Si {p0} ya está en la lista, selecciónalo y pulsa − antes.",
   "vault.loadFailed": "No se puede leer la bóveda.",
   "onboarding.savedKey": "Falta una clave guardada. Con «{p0}» se vuelve a configurar.",
+  "cards.tryAgain": "Tu borrador y ajustes siguen aquí. Inténtalo de nuevo.",
 };
 
 export const permissionFr: Words = {
@@ -61,6 +67,7 @@ export const permissionFr: Words = {
   "permissionGuide.add": "Cliquez sur + sous la liste au-dessus, choisissez {p0}, puis « {p1} », et confirmez chaque élément affiché par macOS. Si {p0} est déjà dans la liste, sélectionnez-le et cliquez d’abord sur −.",
   "vault.loadFailed": "Impossible de lire le coffre.",
   "onboarding.savedKey": "Une clé enregistrée manque. « {p0} » permet de la configurer à nouveau.",
+  "cards.tryAgain": "Votre brouillon et vos réglages sont conservés ici. Réessayez.",
 };
 
 export const permissionDe: Words = {
@@ -70,6 +77,7 @@ export const permissionDe: Words = {
   "permissionGuide.add": "Klicke unter der Liste oben auf +, wähle {p0} und dann „{p1}“, und bestätige jeden Punkt, den macOS zeigt. Steht {p0} schon in der Liste, wähle es aus und klicke zuerst auf −.",
   "vault.loadFailed": "Der Tresor kann nicht gelesen werden.",
   "onboarding.savedKey": "Ein gespeicherter Schlüssel fehlt. Mit „{p0}“ richten Sie ihn neu ein.",
+  "cards.tryAgain": "Entwurf und Einstellungen sind noch vorhanden. Versuchen Sie es erneut.",
 };
 
 export const permissionPtBR: Words = {
@@ -79,6 +87,7 @@ export const permissionPtBR: Words = {
   "permissionGuide.add": "Clique em + na lista acima, escolha o {p0} e depois “{p1}”, e confirme cada item que o macOS mostrar. Se o {p0} já estiver na lista, selecione-o e clique antes em −.",
   "vault.loadFailed": "Não é possível ler o cofre.",
   "onboarding.savedKey": "Falta uma chave salva. Use “{p0}” para configurá-la de novo.",
+  "cards.tryAgain": "Seu rascunho e configurações continuam aqui. Tente de novo.",
 };
 
 export const permissionIt: Words = {
@@ -88,6 +97,7 @@ export const permissionIt: Words = {
   "permissionGuide.add": "Premi + sotto l’elenco qui sopra, scegli {p0} e poi «{p1}», e conferma ogni voce mostrata da macOS. Se {p0} è già nell’elenco, selezionalo e premi prima −.",
   "vault.loadFailed": "Impossibile leggere la cassaforte.",
   "onboarding.savedKey": "Manca una chiave salvata. Con «{p0}» la configuri di nuovo.",
+  "cards.tryAgain": "Bozza e impostazioni sono ancora qui. Riprova.",
 };
 
 export const permissionRu: Words = {
@@ -97,6 +107,7 @@ export const permissionRu: Words = {
   "permissionGuide.add": "Нажмите + под списком выше, выберите {p0}, затем «{p1}» и подтвердите каждый пункт, который покажет macOS. Если {p0} уже есть в списке, сначала выберите его и нажмите −.",
   "vault.loadFailed": "Не удаётся прочитать хранилище.",
   "onboarding.savedKey": "Нет сохранённого ключа. Настройте его заново кнопкой «{p0}».",
+  "cards.tryAgain": "Черновик и настройки сохранены. Повторите попытку.",
 };
 
 export const permissionVi: Words = {
@@ -106,6 +117,7 @@ export const permissionVi: Words = {
   "permissionGuide.add": "Nhấn + dưới danh sách phía trên, chọn {p0}, rồi chọn “{p1}” và xác nhận từng mục macOS hiển thị. Nếu {p0} đã có trong danh sách, hãy chọn nó và nhấn − trước.",
   "vault.loadFailed": "Không đọc được kho bảo mật.",
   "onboarding.savedKey": "Thiếu khóa đã lưu. Bấm “{p0}” để thiết lập lại.",
+  "cards.tryAgain": "Bản nháp và cài đặt vẫn ở đây. Hãy thử lại.",
 };
 
 export const permissionTh: Words = {
@@ -115,6 +127,7 @@ export const permissionTh: Words = {
   "permissionGuide.add": "กดปุ่ม + ใต้รายการด้านบน เลือก {p0} แล้วเลือก “{p1}” และยืนยันทีละรายการที่ macOS แสดง หากมี {p0} ในรายการแล้ว ให้เลือกแล้วกดปุ่ม − ก่อน",
   "vault.loadFailed": "อ่านที่เก็บข้อมูลลับไม่ได้",
   "onboarding.savedKey": "ไม่มีคีย์ที่บันทึกไว้ กด “{p0}” เพื่อตั้งค่าใหม่",
+  "cards.tryAgain": "ฉบับร่างและการตั้งค่ายังอยู่ที่นี่ โปรดลองอีกครั้ง",
 };
 
 export const permissionId: Words = {
@@ -124,6 +137,7 @@ export const permissionId: Words = {
   "permissionGuide.add": "Tekan + di bawah daftar di atas, pilih {p0}, lalu “{p1}”, dan konfirmasi setiap hal yang ditampilkan macOS. Jika {p0} sudah ada di daftar, pilih dan tekan − terlebih dahulu.",
   "vault.loadFailed": "Brankas tidak dapat dibaca.",
   "onboarding.savedKey": "Kunci tersimpan tidak ada. Gunakan “{p0}” untuk menyiapkannya lagi.",
+  "cards.tryAgain": "Draf dan pengaturan Anda masih tersimpan di sini. Coba lagi.",
 };
 
 export const permissionTr: Words = {
@@ -133,4 +147,5 @@ export const permissionTr: Words = {
   "permissionGuide.add": "Yukarıdaki listenin altındaki + düğmesine basın, {p0} öğesini, ardından “{p1}” seçeneğini seçin ve macOS’in gösterdiği her maddeyi onaylayın. {p0} zaten listedeyse önce onu seçip − düğmesine basın.",
   "vault.loadFailed": "Kasa okunamıyor.",
   "onboarding.savedKey": "Kayıtlı bir anahtar eksik. “{p0}” ile yeniden ayarlayın.",
+  "cards.tryAgain": "Taslağınız ve ayarlarınız burada duruyor. Yeniden deneyin.",
 };

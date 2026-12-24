@@ -1,7 +1,7 @@
 import { bindNavLayer } from "./nav-layers";
 import { threadOrder } from "./conversation";
-import { dayLabel } from "./format";
-import { getLocale, t } from "./i18n";
+import { dayLabel, listText } from "./format";
+import { t } from "./i18n";
 import { messageHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import type { HandoffView } from "./types";
@@ -56,8 +56,7 @@ export function peerChatHTML(host: number, tasks: readonly HandoffView[], people
   for (const task of tasks) { named.set(task.from_member_id, named.get(task.from_member_id) ?? ""); named.set(task.member_id, task.member_name); }
   const who = (id: number): PeerPerson => people(id, named.get(id) ?? "");
   const others = [...named.keys()].filter(id => id !== host);
-  const list = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" });
-  const title = `${who(host).name} ⇄ ${list.format(others.map(id => who(id).name))}`;
+  const title = `${who(host).name} ⇄ ${listText(others.map(id => who(id).name))}`;
   let day = "";
   const rows = peerLines(tasks).map(line => {
     const person = who(line.from), label = dayLabel(line.at, now);

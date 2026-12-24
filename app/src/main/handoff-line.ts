@@ -1,5 +1,6 @@
 import { COUNT, eventLineHTML, eventPeopleHTML, NAME, type EventPerson } from "./event-line";
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
+import { listText } from "./format";
 import { ownWork, peerCount, peerKey, peerStateWords } from "./peer-chat";
 import type { HandoffView } from "./types";
 import { esc } from "./ui";
@@ -28,7 +29,7 @@ export function handoffGroupHTML(all: readonly HandoffLine[]): string {
   const people = unique.slice(0, 3).map(line => ({ name: line.name || line.task.member_name, face: line.face, accent: line.accent }));
   const slots = people.map((_, i) => `\u0000${i}\u0000`);
   if (unique.length > 3) slots.push(t("handoff.groupOthers", { p0: unique.length - 3 }));
-  const names = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(slots);
+  const names = listText(slots);
   const tasks = lines.map(line => line.task);
   const count = peerCount(tasks);
   return `<div class="handoff-event"${lineAttrs(tasks)}>` +
@@ -47,7 +48,7 @@ export function roomHandoffHTML(tasks: readonly HandoffView[], person: (id: numb
       eventLineHTML(t("handoff.ownWork", { p0: NAME }), worker.face, worker.name, linesState([first])) + `</button>`;
   }
   const people = [person(first.from_member_id, ""), person(first.member_id, first.member_name)];
-  const names = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(people.map((_, i) => `\u0000${i}\u0000`));
+  const names = listText(people.map((_, i) => `\u0000${i}\u0000`));
   const count = peerCount(tasks);
   return `<div class="handoff-event"${lineAttrs(tasks)}>` +
     eventPeopleHTML(t("handoff.between", { p0: COUNT, p1: names }), people, linesState(tasks), peerCountLink(count, tasks.map(peerKey).join(" "))) + `</div>`;

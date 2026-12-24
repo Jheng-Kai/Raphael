@@ -132,7 +132,6 @@ export const ptBR = {
   "rooms.threadCount": "{p0} respostas",
   "rooms.threadReply": "Responder no tópico",
   "slack.title": "Rascunho do Slack",
-  "slack.confirm": "Precisa da sua confirmação",
   "slack.to": "Canal ou pessoa",
   "slack.from": "Conexão",
   "slack.noSender": "Conecte primeiro um aplicativo Slack que possa enviar mensagens",

@@ -1,5 +1,5 @@
-import { describeError } from "./format";
-import { getLocale, t } from "./i18n";
+import { describeError, listText } from "./format";
+import { t } from "./i18n";
 import { openDialog, type Dialog } from "./member-dialogs";
 import { plainLine, routineSentenceHTML } from "./members";
 import type { ProactiveProposal } from "./types";
@@ -27,7 +27,7 @@ function stepsHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): str
 
 export function newcomers(proposal: ProactiveProposal): string {
   const names = (proposal.steps ?? []).filter(step => step.kind === "create_member").map(step => step.member_name || t("proactive.newMember"));
-  return names.length ? t("proactive.willCreate", { p0: new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(names) }) : "";
+  return names.length ? t("proactive.willCreate", { p0: listText(names) }) : "";
 }
 
 function newcomersHTML(proposal: ProactiveProposal): string {

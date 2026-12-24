@@ -132,7 +132,6 @@ export const ko = {
   "rooms.threadCount": "답글 {p0}개",
   "rooms.threadReply": "스레드에 답글",
   "slack.title": "Slack 초안",
-  "slack.confirm": "확인이 필요합니다",
   "slack.to": "채널 또는 대상",
   "slack.from": "연결 계정",
   "slack.noSender": "먼저 메시지를 보낼 수 있는 Slack 앱을 연결하세요",

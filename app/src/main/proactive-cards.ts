@@ -6,6 +6,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { plainLine } from "./members";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState, ProactiveWaiting } from "./types";
 import { btn, esc, ico } from "./ui";
+import { listText } from "./format";
 
 export interface PlanLook {
   face(id: number, size: number): string;
@@ -61,7 +62,7 @@ function createCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, 
   const ids = ` data-task="${task.id}" data-step="${waiting.step_id}"${busy ? " disabled" : ""}`;
   const rows = Object.entries(FIELD_WORDS).map(([field, key]) => {
     const raw = waiting.fields[field];
-    const value = Array.isArray(raw) ? raw.join(", ") : raw ?? "";
+    const value = Array.isArray(raw) ? listText(raw) : raw ?? "";
     return value ? fieldHTML(plain(key), value) : "";
   }).join("");
   return cardHTML({
@@ -80,7 +81,7 @@ function stuckCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, {
     btn(esc(t("proactive.assign", { p0: person.name })) + (person.tried ? `<small>${esc(t("proactive.tried"))}</small>` : ""), "sm",
       ` data-rz="assign" data-member="${person.id}"${ids}${off}`)).join("");
   return cardHTML({
-    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), body: waiting.text,
+    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), hideStatus: !waiting.candidates.length, body: waiting.text,
     actions: people,
     cls: "permission-card rz-ask rz-stuck", attrs: ` data-rz-waiting="stuck" data-rz-key="${task.id}:${waiting.step_id}"`,
   });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { carryMail, mailCardHTML, mailCardsHTML, mailDirty, mailErrorText, mailHandedLineHTML, mailHandedLinesHTML, readMail } from "./mail-card";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
 import type { AgentTurn, MailDraftCard, MailDraftHanded } from "./types";
@@ -32,10 +32,10 @@ const mount = (html: string): HTMLElement => {
   return host;
 };
 
-test("Slack shares editable draft controls, names confirmation and stays out of rooms", () => {
+test("Slack shares editable draft controls, says it is ready to send and stays out of rooms", () => {
   const slack = draft({kind:"slack",to:"#research",subject:"",from:{key:"mcp:slack/send",name:"Slack"},senders:[{key:"mcp:slack/send",name:"Slack"}]});
   const host = mount(mailCardHTML(slack));
-  expect(host.textContent).toContain("需要你確認");
+  expect(host.querySelector(".card-status")!.textContent!.trim()).toBe(t("cards.mailReady"));
   expect(host.querySelector('[data-mail-field="to"]')?.getAttribute("inputmode")).toBeNull();
   expect(host.querySelector('[data-mail-field="subject"]')).toBeNull();
   expect(actions(host.innerHTML)).toEqual(expect.arrayContaining(["mail-send","mail-discard"]));
@@ -74,6 +74,23 @@ describe("an email card", () => {
     expect(none.querySelector('[data-act="mail-from"]')).toBeNull();
     expect(visible(none.innerHTML)).toContain("沒有可以寄信的應用程式，請先連接信箱");
     expect(none.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(true);
+  });
+
+  test("a draft says it is ready to send only while Send can be pressed, a Slack draft in the same words", () => {
+    const nobody = { senders: [], from: { key: "", name: "" } };
+    for (const kind of [undefined, "slack"] as const) {
+      const ready = mount(mailCardHTML(draft({ kind })));
+      expect(ready.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(false);
+      expect(ready.querySelector(".card-status")!.textContent!.trim()).toBe(t("cards.mailReady"));
+      for (const stuck of [draft({ kind, ...nobody }), draft({ kind, from: { key: "mcp:gone/send", name: "Gone" } })]) {
+        const host = mount(mailCardHTML(stuck));
+        expect(host.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(true);
+        expect(host.querySelector(".card-status")).toBeNull();
+        expect(host.textContent).not.toContain(t("cards.mailReady"));
+      }
+      const failed = mount(mailCardHTML(draft({ kind, ...nobody, state: "failed", error: "no_sender" })));
+      expect(failed.querySelector(".card-status.is-failed")!.textContent!.trim()).toBe(t("cards.sendFailed"));
+    }
   });
 
   test("a draft written before any mailbox was connected takes the first one and can be sent at once", () => {

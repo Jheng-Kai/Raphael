@@ -122,7 +122,6 @@ export const en = {
   "rooms.threadCount": "{p0} replies",
   "rooms.threadReply": "Reply in thread",
   "slack.title": "Slack draft",
-  "slack.confirm": "Needs your confirmation",
   "slack.to": "Channel or person",
   "slack.from": "Connection",
   "slack.noSender": "Connect a Slack app that can send messages first",

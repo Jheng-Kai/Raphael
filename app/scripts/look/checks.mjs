@@ -1518,7 +1518,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'slack-draft') {
       const card=document.querySelector('[data-draft-kind="slack"]');
-      require(visible(card) && card.textContent.includes('需要你確認'), 'Slack uses the shared approval draft card');
+      require(visible(card) && card.querySelector('.card-status')?.textContent.trim() === '可以傳送', 'Slack uses the shared approval draft card');
       require(card.querySelector('[data-mail-field="to"]')?.value==='#研究討論' && !card.querySelector('[data-mail-field="subject"]'), 'channel and body replace email-only fields');
       require(calls.some(call=>call.method==='integrations.draft_save' && call.params.body.includes('週五')), 'owner edits persist through the existing versioned draft boundary');
       require(!calls.some(call=>call.method==='integrations.draft_send'), 'editing never sends');
@@ -4864,7 +4864,7 @@ export function checkRendered(name, context = {}) {
       const card = shown('.thread .rz-ask[data-rz-waiting="create_member"]')[0];
       const fields = [...card.querySelectorAll('.card-field')].map(row => [words(row.children[0]), words(row.children[1])]);
       require(fields.map(row => row[0]).join() === "名稱,職責,工作方式,群組,可用工具,界線", `the card lists what would be created (${fields.map(row => row[0]).join()})`);
-      require(fields[0][1] === "市場觀察員" && fields[4][1] === "網頁搜尋, 讀取網頁", "with the draft's own values");
+      require(fields[0][1] === "市場觀察員" && fields[4][1] === "網頁搜尋和讀取網頁", "with the draft's own values");
       require(words(card.querySelector('[data-rz="approve"]')) === "建立" && label(card.querySelector('[data-rz="decline"]')) === "不要建立", "建立, and a close that declines");
       require(words(card.querySelector('.card-status')), "its status has a word");
       require(states() === "done,wait,todo,todo", `the step waits and nothing after it runs (${states()})`);
@@ -9695,7 +9695,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "page-gone") {
     const failed = document.querySelector(".pg-failed");
-    require(failed && !failed.hidden, "the page that failed shows it");
+    require(failed && !failed.hidden && !failed.closest(".pg-card").querySelector(".card-status"), "the page that failed shows it, and says it once: no status beside its title");
     const said = failed.firstElementChild, well = failed.querySelector(".pg-fallback");
     require(said?.matches('.card-body[role="alert"]') && said.textContent.includes("這個頁面打不開"), "it says first that the page cannot open");
     require(well && visible(well) && well.textContent.includes("NT$ 1,280"), "then what it knows of the page");

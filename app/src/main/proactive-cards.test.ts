@@ -73,13 +73,39 @@ describe("what a task waits for", () => {
     expect(html).toContain('data-rz-waiting="create_member" data-rz-key="5:12"');
     expect([...html.matchAll(/<div class="card-field"><span>([^<]+)<\/span><span>([^<]+)<\/span>/g)].map(match => [match[1], match[2]])).toEqual([
       [t("proactive.field.name"), "市場觀察員"], [t("proactive.field.role"), "追蹤競品"],
-      [t("proactive.field.tools"), "web_search, web_read"], [t("proactive.field.limits"), "只讀取"],
+      [t("proactive.field.tools"), "web_search和web_read"], [t("proactive.field.limits"), "只讀取"],
     ]);
     expect(html).toContain('data-rz="approve" data-task="5" data-step="12"');
     expect(html).toContain('data-rz="decline" data-task="5" data-step="12"');
     expect(html).toContain(`aria-label="${t("proactive.decline")}"`);
     const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "5:12" });
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
+  });
+
+  test("the fields' values begin on one line beside one label column", () => {
+    const css = readFileSync(join(import.meta.dirname, "proactive.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".rz-ask .card-well { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }");
+    expect(css).toContain(".rz-ask .card-well .card-field { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding: 8px 12px; }");
+    expect(css).toContain(".rz-ask .card-well .card-field > span:first-child { color: var(--text-3); white-space: nowrap; }");
+  });
+
+  test("a stuck step with nobody to pick has no state word and nothing to press", () => {
+    const stuck = (candidates: { id: number; name: string; tried: boolean }[]): string =>
+      waitingHTML(task({ state: "needs", waiting: { kind: "stuck", step_id: 12, step_kind: "create_member", text: "沒有建立", candidates } }), LOOK);
+    const nobody = stuck([]);
+    expect(nobody).not.toContain("card-status");
+    expect(nobody).not.toContain("<button");
+    expect(nobody).toContain("沒有建立");
+    expect(stuck([{ id: 4, name: "小森", tried: false }])).toMatch(new RegExp(`card-status is-waiting[\\s\\S]*${t("cards.needsYou")}`));
+  });
+
+  test("a slime's tools are said in the language's own list", () => {
+    const waiting = { kind: "create_member" as const, step_id: 12, text: "?", fields: { tools: ["search", "read", "write"] } };
+    for (const locale of ["en", "zh-TW", "de"] as const) {
+      setLocale(locale);
+      expect(waitingHTML(task({ state: "needs", waiting }), LOOK)).toContain(`<span>${new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(waiting.fields.tools)}</span>`);
+    }
+    setLocale("zh-TW");
   });
 
   test("a stuck step offers each candidate and marks who has tried, with no button to end the task", () => {

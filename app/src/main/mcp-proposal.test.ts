@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { mcpProposalHTML } from "./mcp-proposal";
+import { describe, expect, it, vi } from "vitest";
+import { connectionProposal } from "./api";
+import { mcpProposalHTML, mountMcpProposals } from "./mcp-proposal";
 import { setLocale } from "./i18n";
 import type { ConnectionProposal } from "./types";
+
+vi.mock("./api", () => ({ core: vi.fn(async () => ({})), connectionProposal: vi.fn(async () => ({ proposal: { revision: 2 } })) }));
 
 const proposal = (extra: Partial<ConnectionProposal> = {}): ConnectionProposal => ({
   id: "sample", state: "draft", revision: 1, error: null, first_local: true, groups: [],
@@ -55,6 +58,29 @@ describe("conversation MCP proposals", () => {
     for (const choice of ["once", "never", "deny"]) expect(html).toContain(`data-mcp-choice="${choice}"`);
     expect(mcpProposalHTML(proposal({ state: "tested", groups: [{ kind: "write", tools: ['<img onerror="x">'] }] }))).not.toContain('<img onerror="x">');
   });
+});
+
+it.each([["http", "headers"], ["stdio", "env"]] as const)("reads two %s secret names back as two, and takes an untouched row for no edit", async (transport, key) => {
+  const names = ["TOKEN_A", "TOKEN_B"];
+  const host = document.body.appendChild(document.createElement("div"));
+  host.innerHTML = mcpProposalHTML(proposal({ fields: { ...proposal().fields, transport, command: transport === "stdio" ? "sample" : "", url: transport === "http" ? "https://example.invalid/mcp" : "", headers: [], env: [], [key]: names } }));
+  mountMcpProposals(host, () => {});
+  const sent = (): Record<string, unknown>[] => vi.mocked(connectionProposal).mock.calls.map(call => call[0]);
+  const press = async (): Promise<void> => {
+    vi.mocked(connectionProposal).mockClear();
+    const button = document.querySelector<HTMLButtonElement>('[data-mcp-operation="test"]')!;
+    button.disabled = false;
+    button.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  try {
+    await press();
+    expect(sent().map(params => params.operation)).toEqual(["test"]);
+    document.querySelector<HTMLInputElement>('[data-mcp-field="name"]')!.value = "Renamed";
+    await press();
+    expect(sent().map(params => params.operation)).toEqual(["edit", "test"]);
+    expect((sent()[0]!.fields as Record<string, unknown>)[key]).toEqual(names);
+  } finally { document.body.replaceChildren(); }
 });
 
 it("a long service name and approval can each take the full line without moving the mark or actions", () => {
