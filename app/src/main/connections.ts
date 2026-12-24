@@ -9,7 +9,7 @@ import { type ConnectionForm, draftRequest, revealReport } from "./connection-dr
 export { type ConnectionForm, type PairDraft, parseMcpPairs } from "./connection-draft";
 import { openMcpImport } from "./mcp-import";
 import { isTopLayer, registerDismissal } from "./dismissals";
-import { dayLabel, describeError, formatClock, formatShortDateTime } from "./format";
+import { dayLabel, describeError, formatClock, formatShortDateTime, listText } from "./format";
 import { getLocale, t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { linkedText } from "./message-content";
@@ -734,7 +734,7 @@ function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: Co
   const where = s?.url || (g?.transport === "http" ? g.url : "");
   if (where) facts.push(infoRow(t("conn.server"), where));
   if (own && g.transport !== "http") facts.push(infoRow(t("conn.form.command"), g.command));
-  if (own && secrets.length) facts.push(infoRow(t(g.transport === "http" ? "conn.form.headers" : "conn.form.env"), secrets.join(", ")));
+  if (own && secrets.length) facts.push(infoRow(t(g.transport === "http" ? "conn.form.headers" : "conn.form.env"), listText(secrets)));
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
     head + title + about + (unread ? retryConnectionsHTML() : "") + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +

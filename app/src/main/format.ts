@@ -115,3 +115,6 @@ export function keyReasonText(reason: string): string {
   return t("format.014");
 }
 
+
+export const listText = (items: readonly string[]): string =>
+  new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(items);

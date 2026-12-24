@@ -4864,7 +4864,7 @@ export function checkRendered(name, context = {}) {
       const card = shown('.thread .rz-ask[data-rz-waiting="create_member"]')[0];
       const fields = [...card.querySelectorAll('.card-field')].map(row => [words(row.children[0]), words(row.children[1])]);
       require(fields.map(row => row[0]).join() === "名稱,職責,工作方式,群組,可用工具,界線", `the card lists what would be created (${fields.map(row => row[0]).join()})`);
-      require(fields[0][1] === "市場觀察員" && fields[4][1] === "網頁搜尋, 讀取網頁", "with the draft's own values");
+      require(fields[0][1] === "市場觀察員" && fields[4][1] === "網頁搜尋和讀取網頁", "with the draft's own values");
       require(words(card.querySelector('[data-rz="approve"]')) === "建立" && label(card.querySelector('[data-rz="decline"]')) === "不要建立", "建立, and a close that declines");
       require(words(card.querySelector('.card-status')), "its status has a word");
       require(states() === "done,wait,todo,todo", `the step waits and nothing after it runs (${states()})`);

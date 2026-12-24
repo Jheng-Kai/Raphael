@@ -4,6 +4,7 @@ import { t } from "./i18n";
 import { connectionMarkHTML } from "./secret-card";
 import type { AgentTurn, ConnectionProposal } from "./types";
 import { btn, esc } from "./ui";
+import { listText } from "./format";
 
 const stateKeys = { draft: "mcp.draft", approval: "cards.waiting", testing: "mcp.testing", tested: "mcp.tested", enabled: "mcp.enabled", cancelled: "mcp.cancelled" } as const;
 
@@ -17,7 +18,7 @@ export function mcpProposalHTML(card: ConnectionProposal, configure?: string, st
   const form = field("name", t("conn.form.name"), card.fields.name) +
     (card.fields.transport === "http" ? field("url", t("conn.form.url"), card.fields.url) :
       field("command", t("conn.form.command"), card.fields.command) + `<label class="mcp-field"><span>${esc(t("mcp.argLines"))}</span><textarea class="field" data-mcp-field="args" rows="${Math.max(1, card.fields.args.length)}"${active ? "" : " readonly"}>${esc(card.fields.args.join("\n"))}</textarea></label>`) +
-    field(card.fields.transport === "http" ? "headers" : "env", t("mcp.secretNames"), (card.fields.transport === "http" ? card.fields.headers : card.fields.env).join(", "));
+    field(card.fields.transport === "http" ? "headers" : "env", t("mcp.secretNames"), listText(card.fields.transport === "http" ? card.fields.headers : card.fields.env));
   let actions = "";
   if (active) actions = (card.state === "tested" ? action("enable", t("mcp.enable"), true) : action("test", t("mcp.test"), true)) + action("edit", t("mem.save")) + action("cancel", t("conn.cancel"));
   if (card.state === "approval") actions = action("test", t(card.first_local ? "perm.once" : "local.allow"), true, "once") +

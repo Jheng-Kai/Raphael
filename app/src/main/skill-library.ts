@@ -14,6 +14,7 @@ import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
 import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, menuIsOpenFor, openPopover, pageBar, tg, toaster } from "./ui";
 import "./skill-library.css";
+import { listText } from "./format";
 
 export type Access = "all" | number[];
 export interface LibrarySkill { id: number; name: string; description: string; enabled: boolean }
@@ -296,7 +297,7 @@ function reasonText(kind: string, d: Detail): string | null {
     case "source.path": case "source.unreadable": case "io.disk": return t("skillLib.unreadable", { p0: file });
     case "source.redirect": case "source.insecure": case "source.invalid": case "source.empty": case "source.not_skill_file":
     case "source.file_type": return t("skillLib.unsupported");
-    case "source.needs_files": return t("skillLib.needsFiles", { p0: (d.files?.length ? d.files : [file]).slice(0, 3).join(", ") });
+    case "source.needs_files": return t("skillLib.needsFiles", { p0: listText((d.files?.length ? d.files : [file]).slice(0, 3).map(String)) });
     default: return null;
   }
 }
