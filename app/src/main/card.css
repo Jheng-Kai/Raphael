@@ -53,11 +53,11 @@
 .conversation-card.next-step p { margin: 0; font-size: var(--fs-md); font-weight: var(--weight-bold); line-height: 22px; overflow-wrap: anywhere; }
 .conversation-card.next-step .card-actions { flex-wrap: nowrap; }
 .conversation-card.next-step .card-actions .btn { min-width: 0; max-width: 100%; height: auto; padding-block: 3px; line-height: 20px; white-space: normal; overflow-wrap: anywhere; }
-.card-disclosure-toggle.btn { justify-content: flex-start; width: fit-content; min-height: var(--h-ctl-sm); margin-block: -3px; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
+.card-disclosure-toggle.btn { justify-content: flex-start; width: fit-content; min-height: var(--h-ctl-sm); margin-block: -3px; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; vertical-align: top; }
 .card-disclosure-toggle.btn:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text); }
 .card-disclosure-toggle > svg { width: 16px; height: 16px; margin-inline-start: -3px; }
 .card-disclosure-toggle[aria-expanded=true] > svg { rotate: 90deg; }
-.card-detail { margin-top: var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.card-detail { margin-top: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-detail[hidden] { display: none; }
 .card-detail pre { white-space: pre-wrap; overflow: visible; margin: 0; padding: var(--sp-2) var(--sp-3); }
 .card-detail > .card-body { margin: 0; color: var(--text-2); }
@@ -162,7 +162,7 @@
 .mcp-error { color: var(--err); font-size: var(--fs-xs); line-height: 18px; }
 
 .conversation-card .inline-connection-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); }
-.conversation-card .cn-fields { margin: 0; }
+.conversation-card :is(.cn-fields, .cn-link) { margin: 0; }
 .conversation-card .cn-field { gap: 6px; }
 .conversation-card .cn-label { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--weight-regular); line-height: 18px; }
 .conversation-card .cn-hint { line-height: 18px; }

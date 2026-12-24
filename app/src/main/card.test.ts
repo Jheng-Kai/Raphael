@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { connectorCardHTML } from "./connector-card";
 import { secretCardHTML } from "./secret-card";
 import { computerCardHTML } from "./computer-card";
@@ -120,6 +122,13 @@ test("a card drawn as failed keeps its own status word, and a null message adds 
   expect(card.querySelector(".card-status")!.textContent).toBe("Could not send");
   expect(card.querySelector(".card-failure-note")).toBeNull();
   expect(card.querySelector(".card-failure [data-card-retry]")).not.toBeNull();
+});
+
+test("an opened disclosure's contents stand one gap under its line, with no paragraph margin of their own", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8");
+  expect(css).toMatch(/\.card-disclosure-toggle\.btn \{[^}]*vertical-align: top; \}/);
+  expect(css).toMatch(/\.card-detail \{ margin-top: var\(--sp-2\);/);
+  expect(css).toMatch(/\.conversation-card :is\(\.cn-fields, \.cn-link\) \{ margin: 0; \}/);
 });
 
 test("a failed card says why under its title and keeps its retry at the foot, once however often it fails", () => {
