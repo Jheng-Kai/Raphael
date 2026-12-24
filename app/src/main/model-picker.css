@@ -34,7 +34,7 @@
 .mc-rail .btn.mc-add:hover:not(:disabled) { color: var(--text); }
 .mc-rail .btn:is(.mc-inherit, .mc-add) > :first-child { margin-inline: 2px; }
 .mc-source > span:not(.mono) { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; }
-.mc-source strong { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.mc-source strong { font-weight: 400; overflow-wrap: anywhere; }
 .mc-source small { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .mc-current { flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent-text); }
 
@@ -117,7 +117,6 @@
   .mb-dialog.model-chooser { --rail: 132px; }
   .mc-rail { padding: var(--sp-2); }
   .mc-rail .btn { gap: 6px; }
-  .mc-source strong { white-space: normal; }
   :is(.mc-source, .mc-row) > .mono { display: none; }
   .model-chooser > .mb-dlg-act { flex-wrap: wrap; }
   .mc-selection { flex-basis: 100%; }

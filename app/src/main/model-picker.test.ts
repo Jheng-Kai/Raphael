@@ -560,3 +560,9 @@ test("the chooser's list never hyphenates: a word stays whole while a line holds
   expect(css).not.toMatch(/^\.mc-rail[^{]*\{[^}]*hyphens/m);
   expect(css).toMatch(/^\.mc-rail \.btn \{[^}]*overflow-wrap: anywhere; white-space: normal; \}$/m);
 });
+
+test("a source's long name takes a second line in the chooser's rail", () => {
+  const css = readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".mc-source strong { font-weight: 400; overflow-wrap: anywhere; }");
+  expect(css).not.toMatch(/\.mc-source strong \{[^}]*(nowrap|ellipsis)/);
+});
