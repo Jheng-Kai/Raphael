@@ -758,10 +758,12 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       const list = root.querySelector<HTMLElement>("[data-ob-tools]");
       if (list) list.innerHTML = toolsListHTML(accounts.view(), providers.view(), toolsQuery);
     }
-    if (flow.step === "services" && e.target.matches("#ob-server-url, #ob-composio-input")) {
-      if (e.target.id === "ob-server-url") serverError = null;
+    if (flow.step === "services" && e.target.matches("#ob-server-url, #ob-server-token, #ob-composio-input")) {
+      const server = e.target.id !== "ob-composio-input";
+      if (server) serverError = null;
       else composioError = null;
-      clearFieldError(e.target, e.target.closest(".ob-tile")?.querySelector(".ob-err"));
+      const field = server ? root.querySelector<HTMLInputElement>("#ob-server-url")! : e.target;
+      clearFieldError(field, field.closest(".ob-tile")?.querySelector(".ob-err"));
     }
     if (flow.step === "services" && e.target.id === "ob-find") {
       query = e.target.value;
