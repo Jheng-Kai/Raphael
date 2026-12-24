@@ -117,6 +117,12 @@ describe("shared look IPC boundary", () => {
       expect(state.data.turns.flatMap(turn => turn.drafts ?? []).find(draft => draft.id === 'mail-1').cc).toBe(copy);
     }
   });
+  it("keeps a newer database's update under way while its state is polled, and rests it when there is none", async () => {
+    for (const [fixtureState, state] of [[{ newerDatabase: true }, "installing"], [{ newerDatabase: true, newerUpdate: "idle" }, "idle"]]) {
+      const target = {}; installMock(fixture, { fixture: fixtureState }, target);
+      for (const action of ["install", "status"]) expect((await target.__TAURI_INTERNALS__.invoke("update_control", { action })).state).toBe(state);
+    }
+  });
   it("keeps a connected message draft through one failed approval and its original retry", async () => {
     const target = {}; installMock(fixture, {fixture:{permissionCard:'tool',cardMessagePreview:true,cardPermissionFailure:true}}, target);
     const invoke = target.__TAURI_INTERNALS__.invoke;
