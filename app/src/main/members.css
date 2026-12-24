@@ -140,8 +140,8 @@
 .mb-fin[aria-invalid="true"] { border-color: var(--err); }
 .field-error { margin: 0; color: var(--err); }
 .mb-ta { min-height: 72px; resize: vertical; line-height: 1.55; }
-.mb-field .sel, .mb-frow .sel, .mb-rsched .sel { width: 100%; max-width: 100%; justify-content: space-between; }
-.mb-field .sel > span, .mb-frow .sel > span { flex: 1; min-width: 0; text-align: left; }
+.mb-field .sel, .mb-rsched .sel { width: 100%; max-width: 100%; justify-content: space-between; }
+.mb-field .sel > span { flex: 1; min-width: 0; text-align: left; }
 
 
 .mb-rts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -178,10 +178,6 @@
 .mb-scrim { position: fixed; inset: 0; z-index: 110; animation: scrim-in 0.2s ease-out; }
 .mb-dialog { animation: dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .mb-dialog .btn.icon:where(:not(.back-button, .close-button)) { width: 34px; min-height: 34px; border-radius: var(--r-sm); }
-.mb-frow { display: grid; grid-template-columns: var(--pa-dlg-lab) minmax(0, 1fr); align-items: center; gap: 10px; font-size: var(--pa-dfs); }
-.mb-frow > span:first-child { color: var(--text-2); }
-.mb-frow.mb-frow-top { align-items: start; }
-.mb-frow.mb-frow-top > span:first-child { padding-top: 7px; }
 .mb-new-face { display: flex; align-items: center; gap: 12px; }
 .mb-new-av { display: inline-flex; width: var(--pa-new-av); height: var(--pa-new-av); }
 .mb-new-av .av { --av: var(--pa-new-av) !important; }

@@ -136,9 +136,9 @@ describe("what is read can be selected and what is pressed cannot", () => {
   });
 
   test("what a dialog explains, not its title, its field's label or its buttons", () => {
-    openDialog({ title: "Delete", body: '<p>It cannot come back</p><label class="mb-frow"><span>Name</span><input></label>', actions: { primary: { label: "Delete", attrs: ' data-dlg="yes"' } }, onAct: () => {} });
+    openDialog({ title: "Delete", body: '<p>It cannot come back</p><label class="mp-label"><span>Name</span><input></label>', actions: { primary: { label: "Delete", attrs: ' data-dlg="yes"' } }, onAct: () => {} });
     read(".mb-dlg-body p");
-    for (const selector of [".mb-dlg-head h2", ".mb-frow > span", '[data-dlg="yes"]']) pressed(selector);
+    for (const selector of [".mb-dlg-head h2", ".mp-label > span", '[data-dlg="yes"]']) pressed(selector);
     document.body.innerHTML = connectionsHTML({ ...emptyConnectionsView(), configured: false, groups: [], catalog: [], composioCatalog: [], keyOpen: true, keyError: "auth" });
     for (const selector of [".cs-key-form > .note", "#conn-key-error"]) read(selector);
     for (const selector of ["#cs-dlg-title", ".cs-key-form > label", '[data-conn="save-key"]']) pressed(selector);
