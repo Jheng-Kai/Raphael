@@ -17,7 +17,8 @@ test("confirmation intent and complete details survive clamping and expansion", 
 const here = import.meta.dirname;
 test("confirmation details have an opaque card surface and a separate scrollable expansion", () => {
   const css = readFileSync(path.join(here, "overlay.css"), "utf8");
-  expect(css).toMatch(/\.ask-card\s*\{[^}]*background:\s*var\(--panel\)/);
+  expect(css).toMatch(/\.ask-card\s*\{[^}]*background:\s*var\(--float\)/);
+  expect(css).toMatch(/\.ask-card\s*\{[^}]*border:\s*var\(--hair\) solid var\(--dialog-edge\);\s*border-radius:\s*var\(--r-dialog\)/);
   expect(css).toMatch(/\.ask-details[^}]*overflow-y:\s*auto/);
   expect(readFileSync(path.join(here, "..", "..", "overlay.html"), "utf8")).toContain('id="ask-expand"');
 });
