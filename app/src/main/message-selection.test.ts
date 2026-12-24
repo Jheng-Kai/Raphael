@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { markFindRuns } from "./conversation-find-text";
 import { ownerMessageHTML, plainElement, replyContentHTML } from "./message-content";
+import { withReactions } from "./message-metadata";
 import { mountRichContent } from "./message-rich";
 import { messageSelection } from "./message-selection";
 import { normalizePastedHTML } from "./composer-rich-paste";
@@ -273,4 +274,25 @@ test("copying a code hit across colours leaves only the code and its formatting"
   expect(selected.text).toBe("size = 42");
   expect(selected.html).toBe("<pre><code>size = <span>42</span></code></pre>");
   found.clear();
+});
+
+test("reaction rows never add labels or counts to a copy or change its coverage", () => {
+  const { message, select } = mount("Only these words");
+  message.innerHTML = withReactions(message.innerHTML, ["👍"]);
+  const row = message.querySelector(".message-reactions")!;
+  row.append(" 1");
+  const stop = mountRichContent(message);
+  expect(select(row)).toBeUndefined();
+  expect(select(message.querySelector("p")!).partial).toBe(false);
+  expect(select(message)).toMatchObject({ text: "Only these words", html: "<p>Only these words</p>", partial: false });
+  for (const owner of [false, true]) {
+    message.classList.toggle("owner-message", owner);
+    select(message);
+    const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+    Object.defineProperty(copy, "clipboardData", { value: { setData } });
+    message.dispatchEvent(copy);
+    expect(copy.defaultPrevented).toBe(true);
+    expect(setData).toHaveBeenCalledWith("text/plain", "Only these words");
+  }
+  stop();
 });

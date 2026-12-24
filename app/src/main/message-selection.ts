@@ -1,7 +1,7 @@
 import { clipboardHTML, plainElement } from "./message-content";
 
-const DRAWINGS = ".diagram-view, .table-chart, .message-chart";
-const OMIT = `${DRAWINGS}, [hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .message-quote, .reaction-row, button, svg`;
+const NON_TEXT = ".diagram-view, .table-chart, .message-chart, .message-reactions";
+const OMIT = `${NON_TEXT}, [hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .message-quote, button, svg`;
 
 function coversWords(message: Element, range: Range): boolean {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
@@ -71,9 +71,9 @@ export function messageSelection(message: HTMLElement | null) {
   if (!message.contains(range.startContainer)) range.setStart(message, 0);
   if (!message.contains(range.endContainer)) range.setEnd(message, message.childNodes.length);
   if (message.matches(".owner-message")) {
-    const drawing = [...message.querySelectorAll(DRAWINGS)].some(node => range.intersectsNode(node));
-    const selected = drawing ? selectedHTML(range, message) : undefined;
-    if (drawing && !selected) return;
+    const excluded = [...message.querySelectorAll(NON_TEXT)].some(node => range.intersectsNode(node));
+    const selected = excluded ? selectedHTML(range, message) : undefined;
+    if (excluded && !selected) return;
     const text = selected ? plainElement(selected.holder, true) : contained ? selection.toString() : range.toString();
     return text ? { text, html: "", structured: false, partial: !coversReply(message, range) } : undefined;
   }
@@ -97,7 +97,7 @@ export function copyMessageSelection(event: ClipboardEvent): void {
   if (!message || message.matches("[data-msg-editor]")) return;
   const owner = message.matches(".owner-message");
   const marked = !owner && [...message.querySelectorAll("mark:not(.message-mark)")].some(mark => range.intersectsNode(mark));
-  if (!owner && !marked && !message.querySelector(`${DRAWINGS}, .message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]`)) return;
+  if (!owner && !marked && !message.querySelector(`${NON_TEXT}, .message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]`)) return;
   const copied = messageSelection(message);
   if (!copied) { event.preventDefault(); return; }
   if (!owner && !marked && !copied.structured) return;
