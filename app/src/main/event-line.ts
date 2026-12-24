@@ -10,8 +10,10 @@ export interface EventCount { words: string; attrs: string }
 
 const WORD_BY_FACE = 16, LETTERS_BY_FACE = 4;
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function nameHTML(face: string, name: string): string {
-  const word = [...(/^\S*/.exec(name)![0])];
+  const word = Array.from(graphemes.segment(/^\S*/.exec(name)![0]), part => part.segment);
   const cut = word.length > WORD_BY_FACE;
   const head = word.slice(0, cut ? LETTERS_BY_FACE : word.length).join("");
   const rest = name.slice(head.length);

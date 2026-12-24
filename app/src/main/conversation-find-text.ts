@@ -45,7 +45,7 @@ function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
     const event = parent.closest(".event-line");
     if (!event && (!parent.closest(".message-text, .message-code code, .message-table td, .message-table th") || parent.closest("button, .work-section"))) continue;
     if (hidden && root.contains(hidden) && !(event && hidden.classList.contains("work-body"))) continue;
-    const code = parent.closest(".message-code pre code");
+    const code = parent.closest(".message-code pre code") ?? parent.closest(".event-state") ?? event;
     if (code) {
       const run = runs[runs.length - 1];
       if (run?.code === code) {

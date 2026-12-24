@@ -7,6 +7,7 @@ import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
 import { readFileSync } from "node:fs";
+import { eventLineHTML, eventPeopleHTML } from "./event-line";
 
 test("find navigates unmounted records without mounting the entire history", async () => {
   document.body.innerHTML = '<button></button><aside></aside><main></main>';
@@ -503,6 +504,20 @@ test.each([["容量", 2], ["disk.raw", 1], ["2026-12-18 noon", 1], ["）的", 1]
   expect(found.marks).toHaveLength(count);
   expect(thread.querySelector("code")?.textContent).toBe("disk.raw");
   expect(thread.querySelectorAll(".whole-word, .with-marks")).toHaveLength(2);
+  found.clear();
+  expect(thread.innerHTML).toBe(before);
+});
+
+test.each([
+  ["Alex Rivera", 2], ["Alex Rivera did", 1], ["與 Alex Rivera、Rindfleischetikettierungsgesetz 完成", 1], ["fleisch", 1], ["Ben opened it", 1],
+])("finding %s on an event line marks a name drawn in parts and puts the line back as it was", (query, count) => {
+  const face = '<span aria-hidden="true"><span></span></span>';
+  document.body.innerHTML = `<main>${eventPeopleHTML("與 \u00000\u0000、\u00001\u0000 完成", [{ name: "Alex Rivera", face }, { name: "Rindfleischetikettierungsgesetz", face }])
+    }${eventPeopleHTML("\u00000\u0000 did it", [{ name: "Alex Rivera", face }])}${eventLineHTML("\u0000 opened it", face, "Ben")}</main>`;
+  const thread = document.querySelector<HTMLElement>("main")!, before = thread.innerHTML;
+  const found = markFindRuns(thread, query);
+  expect(new Set(found.marks.map(mark => mark.dataset.findMatch)).size).toBe(count);
+  expect([...thread.querySelectorAll("mark")].map(mark => mark.textContent).join("")).toBe(query.repeat(count));
   found.clear();
   expect(thread.innerHTML).toBe(before);
 });
