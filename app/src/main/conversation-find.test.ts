@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
 import { getLocale, setLocale, t } from "./i18n";
+import { findTexts, setCodeColors } from "./conversation-find-text";
 import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
@@ -264,7 +265,8 @@ test("late syntax highlighting leaves the current code match in place and appear
   expect(thread.querySelector("mark")).toBeNull();
   find.open(); input.value = "total = 42"; input.dispatchEvent(new Event("input"));
   await new Promise(resolve => setTimeout(resolve, 260));
-  expect(thread.querySelector("mark.is-current")?.textContent).toBe("total = 42");
+  expect([...thread.querySelectorAll("mark.is-current")].map(piece => piece.textContent).join("")).toBe("total = 42");
+  expect(thread.querySelector(".hljs-number mark.is-current")?.textContent).toBe("42");
   find.dispose(); stop();
 });
 
@@ -408,4 +410,43 @@ test("Find announces loading in the current language during typing and history r
   } finally {
     find.dispose(); setLocale(original); vi.useRealTimers();
   }
+});
+
+test("Find moves across coloured code as one occurrence and restores the original nodes", async () => {
+  const source = '<span class="hljs-keyword">let</span> a = <span class="hljs-number"><span>42</span></span>; a = <span class="hljs-number">42</span>';
+  const row = '<article class="message-code" data-key="turn:1"><pre><code>' + source + '</code></pre></article>';
+  document.body.innerHTML = '<aside></aside><main>' + row + '</main>';
+  const thread = document.querySelector("main")!, code = thread.querySelector("code")!;
+  const original = [...code.childNodes], number = code.querySelector(".hljs-number span")!.firstChild;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {},
+    records: () => [{key: "turn:1", texts: findTexts(row)}] });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "a = 42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const check = (id: number) => {
+    expect(document.querySelector('[role="status"]')!.textContent).toBe(String(id + 1) + "/2");
+    expect(code.firstChild).toBe(original[0]);
+    const pieces = [...code.querySelectorAll<HTMLElement>("mark.is-current")];
+    expect(pieces.map(piece => piece.dataset.findMatch)).toEqual([String(id), String(id)]);
+    expect(pieces.map(piece => piece.textContent)).toEqual(["a = ", "42"]);
+    expect(code.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+    expect(pieces[0]!.getAttribute("aria-current")).toBe("true");
+    expect(code.querySelectorAll(".hljs-number mark")).toHaveLength(2);
+  };
+  check(1);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  check(0);
+  find.close();
+  expect(code.innerHTML).toBe(source);
+  original.forEach((node, i) => expect(code.childNodes[i]).toBe(node));
+  expect(code.querySelector(".hljs-number span")!.firstChild).toBe(number);
+  find.open();
+  input.value = "42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const latest = source.replace(/hljs-number/g, "hljs-literal");
+  setCodeColors(code, latest);
+  expect(code.querySelector(".hljs-number mark")).toBeTruthy();
+  find.dispose();
+  expect(code.innerHTML).toBe(latest);
 });

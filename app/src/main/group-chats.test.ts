@@ -1500,3 +1500,35 @@ test("updating a dropdown matches a fresh selection with a short name and a full
   copy.innerHTML = ui.sel(choices, "two", "Choice");
   expect(button.outerHTML).toBe(copy.firstElementChild!.outerHTML);
 });
+
+test("a split reply menu copies only the pointed bubble in a room and its side thread", async () => {
+  const reply = { id: 12, member_id: 1, text: "First\n\n![Hill](https://example.com/hill.png)\n\nLast", created: 1, status: "done" };
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: reply, messages: [{ ...reply, id: 13 }] } : { messages: [reply] });
+  const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
+  const view = await pane();
+  const check = async (message: Element, shared: string[]) => {
+    const open = (target: Element) => {
+      target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+      return [...document.querySelectorAll<HTMLButtonElement>('.menu.mb-menu [role="menuitem"]')];
+    };
+    for (const bubble of [...message.querySelectorAll(".ans p")].reverse()) {
+      const actions = open(bubble);
+      expect(actions.map(item => item.textContent!.trim())).toEqual([t("chat.copy"), t("speech.read"), ...shared]);
+      actions[0]!.click(); await flush();
+      expect(rich.mock.lastCall![0]).toBe(bubble.textContent);
+    }
+    for (const target of [message, message.querySelector(".message-image")!]) {
+      expect(open(target).map(item => item.textContent!.trim())).toEqual(shared);
+      ui.closeMenu();
+    }
+  };
+  try {
+    await check(view.el.querySelector('[data-room-message="12"] .chat-message')!, [t("chat.react"), t("rooms.thread"), t("rooms.reply")]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('[data-side-message="13"]')).not.toBeNull());
+    await check(view.el.querySelector('[data-side-message="13"] .chat-message')!, [t("chat.react")]);
+    expect(rich.mock.calls.map(([text]) => text)).toEqual(["Last", "First", "Last", "First"]);
+  } finally { ui.closeMenu(); rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
+});

@@ -259,8 +259,8 @@ button put the plain words and the same content as formatted HTML on the clipboa
 card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
 math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
 table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
-block copy their exact text only. The menu keeps the original owner text available beside a selection or even one code block. Owner selections use plain text alone, including skill names. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
-In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep even one list number, separate formula blocks, open disclosure lines and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source.
+block copy their exact text only. The menu keeps the original owner text available beside a selection or even one code block. Owner selections use plain text alone, including skill names. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check. With Find open, paste a selection that crosses a hit and an authored highlight. Only the authored highlight remains.
+In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep even one list number, separate formula blocks, open disclosure lines and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source. A drag across a diagram or chart takes just the surrounding text. Reaction labels and counts are left out of both formats. A drawing alone counts as no selection in every menu and keyboard Copy leaves the clipboard alone.
 
 ## Words meant for the model stay out of what the owner reads
 
@@ -794,7 +794,7 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread and the members'
 conversation laid over it take the composer's sides (`--pa-dock-x`); the search box floats at the top right, at most
-315 px wide and 36 px high. At every width it starts below the header and any tabs, adding 44 px above the first message, waiting question or floating card. Scroll a right bubble under the future box. Opening Find leaves 8 px below the box, moving the bubble at most 44 px. A short reply at the left stays still. Close without scrolling or visiting a hit to return to the original pixel. A group's side thread aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening. At zoom 1, 1.25, 1.4 and 2, measure the same word before and after opening Find in the middle, at the end and in a short conversation. Its top changes by less than half a CSS pixel if it needs no room. Check a card 1 px below the foot moves 7 px and one 8 px below stays still. Repeat with a picture and a file. Delay a search and change the language. Check the loading words before the count and a clear status when reopened.
+315 px wide and 36 px high. At every width it starts below the header and any tabs, adding 44 px above the first message, waiting question or floating card. Scroll a right bubble under the future box. Opening Find leaves 8 px below the box, moving the bubble at most 44 px. A short reply at the left stays still. Close without scrolling or visiting a hit to return to the original pixel. A group's side thread aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening. At zoom 1, 1.25, 1.4 and 2, measure the same word before and after opening Find in the middle, at the end and in a short conversation. Its top changes by less than half a CSS pixel if it needs no room. Check a card 1 px below the foot moves 7 px and one 8 px below stays still. Repeat with a picture and a file. Delay a search and change the language. Check the loading words before the count and a clear status when reopened. Find a phrase crossing a coloured number in code. Its pieces move together, with one current position. Clear Find and verify the colours, including any that arrived during the search.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
@@ -2482,7 +2482,7 @@ Reply words, links and cells wrap long words only when necessary. Strict line br
 Japanese punctuation with the words it belongs to. A reply's paragraphs and list items fill each line, with no pretty wrapping. Inline
 code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
 Words, lists, tables, code, checklists and toggles run on in one bubble with no frame of their own; a diagram, a picture still
-to load and an answer form are cards between bubbles. Drawing and placement share one form result per block (R-FORM-05). A diagram ends where
+to load and an answer form stand between bubbles and continue the count of a list. Inside a quote they stay quoted. Quotes and items hold reply blocks up to eight levels deep, with 10 px between ordinary blocks and 8 px between items. Copy keeps the levels and code loses only the item indent. A backslash before a line break stays out of the words (nested-message-blocks.test.ts). Drawing and placement share one form result per block (R-FORM-05). A diagram ends where
 the widest bubble does. Code is a quiet well in the bubble: long lines fade at the right and scroll, and its Copy lies
 over its corner, with no language named. Only a table in sight takes a bubble past that edge, up to the conversation's width less the room of
 its buttons, and the words around the table keep the shared measure. The words of a numbered and of a bulleted list begin
@@ -2511,7 +2511,7 @@ affected rich reply scenes at both themes and all three widths.
 
 A diagram opens larger from its whole chart, not only the header's expand icon (R-UI-173): the drawn chart under the header is
 one control (`role="button"`, `chat.diagramOpen` "Expand diagram", one Tab stop once drawn) that a press, Enter or Space opens; the header's copy,
-source and expand keep their own actions, and a press that moved or selected words opens nothing (message-rich.ts). Under the
+source and expand keep their own actions, and a drag opens nothing. The diagram is unselectable and a press still opens it (message-rich.ts). Under the
 pointer the chart shows the pointer and one grey step laid over it (a `::after` veil of `--text` at 5%, so the nodes keep
 their contrast). The larger view (`showDiagram`, diagram-zoom.ts) is the shared dialog with `.diagram-dialog`: −, + and reset
 are head icon buttons before the × (`tools` of `openDialog`), the stage's ground is the reply's surface the chart was
@@ -3012,7 +3012,7 @@ A card stands 12 px from the words around it, on one surface with them, and the 
 after it are bubbles of their own (R-UI-186, R-FORM-05). A reply that starts with a card keeps its
 menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
-(`mountRichContent`). A run of two or more `- [ ]` items is a checklist in the bubble (R-FORM-07).
+(`mountRichContent`). Two or more standalone `- [ ]` items at the same indent form a checklist when each is a single paragraph. Start a task with a quote or a heading and check the block inside the item. Nested tasks use ordinary list boxes and keep their levels in both copies (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns

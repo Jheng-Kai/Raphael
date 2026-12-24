@@ -67,6 +67,8 @@
 .message-table .align-right { text-align: right; }
 .message-table code { font-size: var(--fs-xs); background: var(--surface-2); border-radius: var(--r-sm); }
 .message-table > [hidden] { display: none; }
+:is(.table-chart, .message-chart, .diagram-view) { -webkit-user-select: none; user-select: none; }
+:is(.table-chart, .message-chart, .diagram-view)::selection, :is(.table-chart, .message-chart, .diagram-view) *::selection { background: transparent; color: currentColor; }
 .table-chart { padding: var(--sp-2) 0 0; }
 .rich-block.message-code { margin: 0; }
 .rich-block.message-code pre { margin: 0; padding: 0; border-radius: 0; overflow-x: auto; background: transparent; white-space: pre; overflow-wrap: normal; font: var(--fs-xs)/1.7 var(--mono); }
@@ -103,7 +105,7 @@
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 :is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }
 :is(.ans, .message-details) .message-text :where(p:not(.rich-note), ul, ol, blockquote, hr, pre, div:not([class]), section:not([class]), h1, h2, h3, h4, h5, h6, .math-display, .rich-block) { margin-block: 0; }
-:is(.ans, .message-details) .message-text > * + :is(*, .rich-block), :is(.ans, .message-details) .message-text :where(blockquote, li:not(.message-task), div:not([class], .rich-head > div), section:not([class])) > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
+:is(.ans, .message-details) .message-text > * + :is(*, .rich-block), :is(.ans, .message-details) .message-text :where(blockquote, li:not(.message-task), li.has-blocks, div:not([class], .rich-head > div), section:not([class])) > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
 :is(.ans, .message-details) .message-text * + :is(h1, h2, h3, h4, h5, h6, hr):not(.rich-block) { margin-block-start: var(--sp-4); }
 :is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }
@@ -113,8 +115,10 @@
 :is(.ans, .message-details) .message-text ol > li { padding-inline-start: 2px; }
 :is(.ans, .message-details) .message-text li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
 :is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-2); }
-:is(.ans, .message-details) .message-text li > :is(ul, ol, .rich-block):nth-child(n) { margin-block: var(--sp-2) 0; }
+:is(.ans, .message-details) .message-text li:where(:not(.has-blocks)) > :is(ul, ol, .rich-block):nth-child(n) { margin-block: var(--sp-2) 0; }
 :is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) input { margin-inline: calc(-1 * var(--list-indent)) calc(var(--list-indent) - 1em); }
+.message-text .message-task.has-blocks > input { float: inline-start; margin-block-start: var(--sp-1); }
+:is(.ans, .message-details) .message-text li.has-blocks > input + * { margin-block-start: 0; }
 .ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }
 .ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
 .ans > .message-text > :is(.message-table, .message-code, hr) { max-width: 100%; }

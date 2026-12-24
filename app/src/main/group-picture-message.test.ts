@@ -53,3 +53,23 @@ test("a member's picture in a room has its message's actions beside it, and its 
   expect(view.el.querySelector(".cmp-quote")!.textContent).toContain("小晴");
   view.close();
 });
+
+test("a picture and its words have separate menus with one set of shared actions", async () => {
+  const view = await pane();
+  const menu = (selector: string) => {
+    const target = view.el.querySelector(selector)!;
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+    return [...document.querySelectorAll<HTMLButtonElement>('#app-popover [role="menuitem"]')];
+  };
+  try {
+    for (const selector of ["[data-room-part]", "[data-picture]"]) {
+      const message = view.el.querySelector(selector)!;
+      const items = menu(selector + (selector === "[data-picture]" ? " img" : " .ans"));
+      expect(items.map(item => item.textContent!.trim())).toEqual([...message.querySelectorAll(".message-actions button")].map(button => button.getAttribute("aria-label")));
+      if (selector === "[data-picture]") items[0]!.click();
+    }
+    await flush();
+    expect(written).toHaveLength(1);
+    expect(await (await written[0]!["image/png"]!).text()).toBe("room picture bytes");
+  } finally { view.close(); }
+});

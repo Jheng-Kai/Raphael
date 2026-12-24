@@ -167,7 +167,7 @@ is gone says so without a name. The side thread lays its replies out the same wa
 Each finished bubble in either view has Read aloud immediately after Copy when speech is on
 (R-UI-189). The message's other controls follow them in one row beside the bubble at every width; the bubble gives up the
 room that row needs, down to 240 px. They stand in a row under it under a message with a card, and on a screen without hover
-with the side thread open or in a main area of 819 px or less. A right click on a message opens a menu of the same buttons.
+with the side thread open or in a main area of 819 px or less. A right click opens the pressed bubble’s or picture’s actions once with the shared message actions. Only the latter appear between bubbles. The menu fits beside the pointer. Shift+F10 or the Menu key opens it at the focused bubble’s edge or the last bubble. Escape restores focus. Text fields keep their own menus.
 The room and side thread tests in
 `group-chats.test.ts` cover split bubbles and switching speech off. Checks: `room-discussion`,
 `room-replies`, `room-reply-owner`, `room-reply-peer`, `room-reply-source-missing`.

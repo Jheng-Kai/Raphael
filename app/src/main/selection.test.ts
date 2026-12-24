@@ -150,3 +150,11 @@ describe("what is read can be selected and what is pressed cannot", () => {
     for (const selector of [".mb-name", ".mt", ".sgroup h2", ".lbl", ".note"]) pressed(selector);
   });
 });
+
+test("the words around charts and diagrams remain selectable while their drawings do not", () => {
+  document.body.innerHTML = '<div class="thread"><div class="message-text"><p>Start</p><div class="table-chart"><span>Cost</span></div><div class="message-chart"><svg><text>Value</text></svg></div><div class="diagram-view"><svg><text>Node</text></svg></div><pre>Source</pre><p>End</p></div></div>';
+  for (const selector of [".table-chart span", ".message-chart text", ".diagram-view text"]) pressed(selector);
+  for (const selector of ["p:first-child", "pre", "p:last-child"]) read(selector);
+  const rich = readFileSync(join(DIR, "message-rich.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(rich).toMatch(/:is\(\.table-chart, \.message-chart, \.diagram-view\) \*::selection \{ background: transparent; color: currentColor;/);
+});

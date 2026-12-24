@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { markFindRuns } from "./conversation-find-text";
 import { ownerMessageHTML, plainElement, replyContentHTML } from "./message-content";
+import { withReactions } from "./message-metadata";
 import { mountRichContent } from "./message-rich";
 import { messageSelection } from "./message-selection";
 import { normalizePastedHTML } from "./composer-rich-paste";
@@ -198,4 +200,99 @@ test("successive block formulas stay separate when pasted as formatted text", ()
   const selected = select(message.querySelector(".message-text")!);
   expect(selected.html).toBe("<p>$$x^2$$</p><p>$$y^3$$</p>");
   expect(selected.text).toBe("$$\nx^2\n$$\n$$\ny^3\n$$");
+});
+
+test("chart and diagram labels alone count as no selection in replies and owner messages", () => {
+  for (const drawing of ["table-chart", "message-chart", "diagram-view"]) {
+    for (const owner of [false, true]) {
+      const { message, select } = mount("Before");
+      message.classList.toggle("owner-message", owner);
+      message.innerHTML = `<div class="message-text"><section class="${drawing}"><span>Label</span><svg><text>Value</text></svg></section></div>`;
+      const stop = mountRichContent(message);
+      const label = message.querySelector("span")!;
+      expect(select(label)).toBeUndefined();
+      const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+      Object.defineProperty(copy, "clipboardData", { value: { setData } });
+      label.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(setData).not.toHaveBeenCalled();
+      stop();
+    }
+  }
+});
+
+test("a single selection across drawings copies the words on both sides and no hidden rows", () => {
+  const { message, range } = mount("Start here\n\n| Key | Cost |\n| --- | --- |\n| A | 80 |\n| B | 120 |\n\nfinish there");
+  message.querySelector<HTMLElement>(".rich-scroll")!.hidden = true;
+  message.querySelector<HTMLElement>(".table-chart")!.hidden = false;
+  const [start, end] = message.querySelectorAll("p");
+  end!.insertAdjacentHTML("beforebegin", '<section class="message-chart"><span>Legend</span></section><div class="diagram-view">Drawing</div>');
+  range.setStart(start!.firstChild!, 6);
+  range.setEnd(end!.firstChild!, 6);
+  getSelection()!.addRange(range);
+  const selected = messageSelection(message)!;
+  expect(selected.text).toBe("here\nfinish");
+  expect(selected.html).toBe("<p>here</p><p>finish</p>");
+  expect(selected.partial).toBe(true);
+});
+
+test("keyboard and menu copy drop search marks and keep the writer's highlights", () => {
+  const text = "A ==bright word== and **word**";
+  for (const query of ["", "word"]) {
+    const { message, select } = mount(text);
+    const stop = mountRichContent(message);
+    message.innerHTML = replyContentHTML(text, query);
+    const found = query ? undefined : markFindRuns(message, "word");
+    const paragraph = message.querySelector("p")!;
+    const live = paragraph.innerHTML;
+    expect(paragraph.querySelectorAll("mark")).toHaveLength(3);
+    const check = (part: Element, html: string) => {
+      const selected = select(part);
+      expect(selected.html).toBe(html);
+      const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+      Object.defineProperty(copy, "clipboardData", { value: { setData } });
+      part.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(setData).toHaveBeenCalledWith("text/plain", selected.text);
+      expect(setData).toHaveBeenCalledWith("text/html", html);
+      expect(paragraph.innerHTML).toBe(live);
+    };
+    check(paragraph, "A <mark>bright word</mark> and <strong>word</strong>");
+    check(paragraph.querySelector(".message-mark mark")!, "<mark>word</mark>");
+    check(paragraph.querySelector("strong mark")!, "<strong>word</strong>");
+    found?.clear();
+    stop();
+  }
+});
+
+test("copying a code hit across colours leaves only the code and its formatting", () => {
+  const { message, select } = mount("");
+  message.innerHTML = '<section class="message-code"><pre><code>size = <span class="hljs-number">42</span></code></pre></section>';
+  const found = markFindRuns(message, "= 42");
+  expect(message.querySelectorAll("mark")).toHaveLength(2);
+  const selected = select(message.querySelector("code")!);
+  expect(selected.text).toBe("size = 42");
+  expect(selected.html).toBe("<pre><code>size = <span>42</span></code></pre>");
+  found.clear();
+});
+
+test("reaction rows never add labels or counts to a copy or change its coverage", () => {
+  const { message, select } = mount("Only these words");
+  message.innerHTML = withReactions(message.innerHTML, ["👍"]);
+  const row = message.querySelector(".message-reactions")!;
+  row.append(" 1");
+  const stop = mountRichContent(message);
+  expect(select(row)).toBeUndefined();
+  expect(select(message.querySelector("p")!).partial).toBe(false);
+  expect(select(message)).toMatchObject({ text: "Only these words", html: "<p>Only these words</p>", partial: false });
+  for (const owner of [false, true]) {
+    message.classList.toggle("owner-message", owner);
+    select(message);
+    const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+    Object.defineProperty(copy, "clipboardData", { value: { setData } });
+    message.dispatchEvent(copy);
+    expect(copy.defaultPrevented).toBe(true);
+    expect(setData).toHaveBeenCalledWith("text/plain", "Only these words");
+  }
+  stop();
 });

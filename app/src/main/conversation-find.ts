@@ -1,6 +1,6 @@
 import { nudgeBy } from "./reading-line";
 import { revealTableCell } from "./message-table";
-import { findPattern, markFindRuns, setFindDisclosure } from "./conversation-find-text";
+import { findPattern, markFindRuns, setFindCurrent, setFindDisclosure } from "./conversation-find-text";
 import { bindNavLayer } from "./nav-layers";
 import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
@@ -57,7 +57,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       const match = target && marks.filter(mark => recordKey(mark) === target.key)[target.occurrence];
       index = match ? marks.indexOf(match) : -1;
     }
-    marks.forEach((mark, at) => { mark.classList.toggle("is-current", at === index); if (at === index) mark.setAttribute("aria-current", "true"); else mark.removeAttribute("aria-current"); });
+    marks.forEach((mark, at) => setFindCurrent(mark, at === index));
     const total = results?.length ?? marks.length, current = results ? resultIndex : index;
     count.textContent = !query ? "" : total ? `${current + 1}/${total}` : t("chat.findEmpty");
     for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = !complete || !total;
