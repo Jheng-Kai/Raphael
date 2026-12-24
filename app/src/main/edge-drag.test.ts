@@ -197,3 +197,17 @@ test("only the captured pointer can move or release either edge and every exit r
   expect(edge.releasePointerCapture).toHaveBeenCalledTimes(4);
   unmount();
 });
+
+test("a release without a move applies its own position and keeps the grip in screen pixels", () => {
+  const edge = listEdge();
+  edge.getBoundingClientRect = () => at(294, 6);
+  press(edge, "pointerdown", 296);
+  setPixelGrid(1.25);
+  press(edge, "pointerup", 296 / 1.25);
+  expect(localStorage.getItem("raphael.sidebar.width")).toBeNull();
+  setPixelGrid(1);
+  press(edge, "pointerdown", 296);
+  press(edge, "pointerup", 336);
+  expect(edge.getAttribute("aria-valuenow")).toBe("340");
+  expect(localStorage.getItem("raphael.sidebar.width")).toBe("340");
+});

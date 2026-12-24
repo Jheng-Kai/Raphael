@@ -41,7 +41,7 @@ function announce(edge: HTMLElement, width: Width): void {
 class Panes {
   private listWidth = savedWidth(LIST.key, LIST.min, LIST.max);
   private panelWidth = savedWidth(PANEL.key, PANEL.min, PANEL.max);
-  private defaultList = 280;
+  private readonly defaultList = 300;
   private view = innerWidth;
   private list?: { edge: HTMLElement; rail: () => boolean };
   private details?: { edge: HTMLElement; open: () => boolean };
@@ -54,8 +54,6 @@ class Panes {
 
   bindList(edge: HTMLElement, rail: () => boolean): void {
     this.list = { edge, rail };
-    const width = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-width"));
-    if (width >= LIST.min) this.defaultList = width;
     this.measure();
   }
 
@@ -72,7 +70,6 @@ class Panes {
   private measure = (): void => {
     if (!this.list?.edge.isConnected && !this.details?.edge.isConnected) return;
     this.view = document.documentElement.getBoundingClientRect().width || innerWidth;
-    if (!this.list) this.defaultList = document.getElementById("nav")?.getBoundingClientRect().width || this.defaultList;
     this.place();
   };
 

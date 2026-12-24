@@ -181,10 +181,10 @@ test("the initial layout uses the fractional window width even before the grid i
   try {
     localStorage.setItem(panelKey, "720");
     const { panel } = mount(1122);
-    expect(range(panel)).toEqual([300, 416, 416]);
+    expect(range(panel)).toEqual([300, 396, 396]);
     read.mockReturnValue({ width: 1122 } as DOMRect);
     window.dispatchEvent(new Event("resize"));
-    expect(range(panel)).toEqual([300, 418, 418]);
+    expect(range(panel)).toEqual([300, 398, 398]);
   } finally { read.mockRestore(); }
 });
 
@@ -226,4 +226,22 @@ test("the unsaved panel follows the 301 px default on every grid and after clear
   expect(mount(1500).shown()[1]).toBe(420);
   localStorage.removeItem(panelKey);
   expect(mount(1500).shown()[1]).toBe(301);
+});
+
+test("opening narrow leaves the unfolded list at its own width and the conversation at least 424 px", () => {
+  localStorage.setItem(panelKey, "720");
+  document.documentElement.style.setProperty("--sidebar-width", "88px");
+  try {
+    const { side, panel, shown } = mount(720);
+    expect(range(side)[1]).toBe(88);
+    document.documentElement.style.setProperty("--sidebar-width", "300px");
+    windowWidth(1120);
+    expect(range(side)[1]).toBe(300);
+    expect(range(panel)[1]).toBe(396);
+    expect(1120 - range(side)[1] - shown()[1]).toBe(424);
+    setPixelGrid(1.25);
+    expect(range(side)[1]).toBe(shown()[0]);
+    expect(shown()[0] * 1.25).toBeCloseTo(376);
+    expect(localStorage.getItem(listKey)).toBeNull();
+  } finally { document.documentElement.style.removeProperty("--sidebar-width"); }
 });
