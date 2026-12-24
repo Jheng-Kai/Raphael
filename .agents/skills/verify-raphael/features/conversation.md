@@ -143,7 +143,7 @@ harness renders in Chromium, so it runs the repaint without proving the WebKit o
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
 presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
 thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. The composer itself, its attach and send
+down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over the same length below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
 with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
 

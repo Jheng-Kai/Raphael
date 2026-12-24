@@ -6843,7 +6843,7 @@ export function checkRendered(name, context = {}) {
   if (name === "conversation-scroll-edge") {
     const scroller = document.querySelector('.mb-chat .ra-scroll');
     require(getComputedStyle(scroller).maskImage !== 'none', "conversation top fades partially scrolled message fragments");
-    require(/rgba\(0, 0, 0, 0\) (?:1[2-9]|[2-9]\d)px/.test(getComputedStyle(scroller).maskImage), "the top edge has a fully transparent band in both themes before the fade");
+    const [, clear, whole] = getComputedStyle(scroller).maskImage.match(/rgba\(0, 0, 0, 0\) ([\d.]+)px, [^()]*\([^()]*\) ([\d.]+)px/) ?? [], tabs = [...document.querySelectorAll('.rz-tabs')].find(visible); require(tabs ? Number(clear) >= tabs.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top - 1 && whole - clear >= Math.min(68, innerHeight * 0.09) - 1 && parseFloat(getComputedStyle(scroller).paddingTop) >= whole - 1 : Number(clear) >= 12, "nothing shows through the header, the ramp under it is soft and the first message starts below it");
     return { check: name, scrollTop: scroller.scrollTop };
   }
   if (name === "toast-clearance") {

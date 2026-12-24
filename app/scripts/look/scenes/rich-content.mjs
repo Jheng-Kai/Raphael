@@ -17,7 +17,7 @@ export default [
   scene("reply-local-path-hover", "A checked local path gains only a thin underline and a pointer", [...localPathReply, hover(localPath), check("reply-local-path-hover")], { richReply: "clickablePaths" }),
   scene("reply-local-links", "Links written as [words](<D:\path>) or with a title read as words and a path, never raw markdown", [wait('.ra-scroll code')], { richReply: "localLinks" }),
   scene("rich-reply-html", "A reply draws Markdown and supported HTML together with its usual parts", [wait('.message-image'), check("reply-html-content")], { richReply: "html" }),
-  scene("rich-chief", "Chief reply runs on through its table and code in the bubbles, with its diagram and picture between them", [...ready, scroll(table)], { richReply: true }),
+  scene("rich-chief", "Chief reply runs on through its table and code in the bubbles, with its diagram and picture between them", [...ready, scroll(table), check("conversation-scroll-edge")], { richReply: true }),
   scene("rich-member", "Member reply shares the same typed rich content", [member(1), ...ready, scroll(table)], { richReply: true }),
   scene("rich-room", "Group reply shares the same rich content", [room(1), ...ready, scroll(table)], { richReply: true }),
   scene("rich-code", "Code keeps its language header and local horizontal scrolling", [...ready, scroll('.message-code:not(.message-diagram)'), check("rich-code")], { richReply: true }),

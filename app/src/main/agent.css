@@ -96,7 +96,7 @@
 .page-agent .ra-find .btn.ra-tool { width: var(--h-ctl); min-height: var(--h-ctl); }
 
 .ra-stage { grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; }
-.ra-scroll { --ra-foot: 62px; --ra-fade: 46px; --ra-lead-fade: 0px; position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot)); scroll-padding-bottom: var(--ra-dock, 0px); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade), var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade)), transparent calc(100% - var(--ra-dock, 0px))); }
+.ra-scroll { --ra-foot: 62px; --ra-fade: 46px; --ra-lead-fade: 0px; position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot)); scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--ra-fade)); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade), var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade)), transparent calc(100% - var(--ra-dock, 0px))); }
 .ra-scroll.is-opening { visibility: hidden; }
 .thread-window-sentinel { height: 1px; pointer-events: none; }
 .ra-col { max-width: var(--pa-colw); margin: 0 auto; }

@@ -368,6 +368,23 @@ describe("rendered look checks", () => {
   it("requires an event check button to match the scope control height and baseline", () => {
     const browser=new Window();
     browser.document.body.innerHTML='<section class="au-routine-dialog"><button data-dlg="trigger">Event</button><label><input id="au-event-value"></label><button data-dlg="event-check">Check event</button></section>';
+  it("requires the thread to be clear under Raphael's tabs, with a soft ramp and its first message below it (R-UI-193)", () => {
+    const browser = new Window();
+    browser.document.body.innerHTML = '<div class="mb-chat"><div class="ra-scroll"></div></div><div class="rz-tabs"></div>';
+    const scroller = browser.document.querySelector(".ra-scroll"), tabs = browser.document.querySelector(".rz-tabs");
+    tabs.checkVisibility = () => true;
+    scroller.getBoundingClientRect = () => ({ top: 0 }); tabs.getBoundingClientRect = () => ({ bottom: 84, width: 200, height: 28 });
+    let at = { clear: 84, whole: 152, padding: 152 };
+    vi.stubGlobal("document", browser.document); vi.stubGlobal("innerHeight", 771);
+    vi.stubGlobal("getComputedStyle", () => ({ maskImage: `linear-gradient(rgba(0, 0, 0, 0) ${at.clear}px, rgb(245, 245, 245) ${at.whole}px)`, paddingTop: `${at.padding}px` }));
+    try {
+      expect(() => checkRendered("conversation-scroll-edge")).not.toThrow();
+      for (const changes of [{ clear: 60 }, { whole: 104, padding: 104 }, { padding: 104 }]) {
+        at = { clear: 84, whole: 152, padding: 152, ...changes };
+        expect(() => checkRendered("conversation-scroll-edge"), JSON.stringify(changes)).toThrow("the ramp under it is soft");
+      }
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+  });
     for(const element of browser.document.querySelectorAll('*')) element.getBoundingClientRect=()=>({left:10,top:10,right:110,bottom:40,width:100,height:30});
     const button=browser.document.querySelector('[data-dlg="event-check"]');
     button.getBoundingClientRect=()=>({left:10,top:10,right:110,bottom:78,width:100,height:68});
