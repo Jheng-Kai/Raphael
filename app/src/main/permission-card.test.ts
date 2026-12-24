@@ -329,3 +329,11 @@ test("an approval that could not be saved says it was allowed only once", () => 
   expect(permissionStateText(failed)).toBe("Allowed once. Could not save this approval.");
   expect(permissionCardHTML(failed)).toContain("Could not save this approval.");
 });
+
+test("the refusals are one group, so a row that does not hold every answer keeps them together above the yes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.conversation-card \.card-actions:has\(> \.card-refusals\) \{ flex-wrap: wrap-reverse; \}$/m);
+  expect(css).toMatch(/^\.card-refusals \{ display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: var\(--sp-2\); \}$/m);
+  expect(readFileSync("src/main/permission-card.ts", "utf8")).toContain('`<span class="card-refusals">`');
+});

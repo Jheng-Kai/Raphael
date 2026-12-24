@@ -63,8 +63,8 @@ function actionHTML(card: PermissionCard, answerable: boolean): string {
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
   return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
     (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
-    btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
-    (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "");
+    `<span class="card-refusals">` + btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
+    (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "") + `</span>`;
 }
 
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
