@@ -8,7 +8,7 @@
   --wash: color-mix(in srgb, var(--text) 6%, transparent); --wash-soft: color-mix(in srgb, var(--text) 4%, transparent); --rise-wash: color-mix(in srgb, var(--text) 6%, var(--rise)); --icon-ink: color-mix(in srgb, var(--text) 90%, transparent);
   --window-controls-width: calc(3 * 46px); --window-controls-gap: 14px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
-  --px: 1px;
+  --px: 1px; --px-slack: calc(1px / 4096);
   --layout-word-min: calc(7 * var(--sp-6));
   --layout-word-max: calc(10 * var(--sp-6));
   --layout-card-min: calc(9 * var(--sp-6));

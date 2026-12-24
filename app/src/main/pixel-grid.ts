@@ -3,9 +3,9 @@ let perPx = 1;
 const upTo = (digits: number, value: number): number => Math.ceil(value * 10 ** digits) / 10 ** digits;
 
 export function setPixelGrid(pixels: number): void {
-  if (!(pixels > 0) || pixels === perPx) return;
+  if (!Number.isFinite(pixels) || pixels <= 0 || pixels === perPx) return;
   perPx = pixels;
-  document.documentElement.style.setProperty("--px", `${upTo(6, 1 / pixels)}px`);
+  document.documentElement.style.setProperty("--px", `${1 / pixels}px`);
 }
 
 export function followDisplay(view: Window = window): void {

@@ -70,7 +70,7 @@ test("holding an edge sets no inherited property on the root: one shield over th
 test("a centred column lands on whole pixels, so it moves by whole pixels while the pane beside it is dragged", () => {
   const agent = strip("agent.css");
   const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(agent)?.[1] ?? "";
-  expect(block).toContain("--col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), var(--px)));");
+  expect(block).toContain("--col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px)));");
   for (const selector of [".ra-col", ".ra-dock > .composer", ".ra-dock > .ask-card", ".ra-dock > .draft-panel", ".peer-thread"]) {
     expect(block, selector).toContain(`.page-agent ${selector}`);
   }

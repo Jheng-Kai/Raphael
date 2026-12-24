@@ -59,7 +59,10 @@ test("the details panel's edge does the same, in a window of any width and up to
 test("a reply, its cards and an owner's bubble are whole pixels wide at every width of the conversation", () => {
   const agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
   const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(agent)?.[1] ?? "";
-  expect(block).toContain(".ra { max-width: round(down, 88%, var(--px)); }");
-  expect(block).toContain(".ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px), var(--px)); }");
-  expect(block).toContain(".bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px), var(--px)); }");
+  expect(block).toContain(".ra { --reply-limit: round(down, 88% + var(--px-slack), var(--px)); max-width: var(--reply-limit); }");
+  const peers = readFileSync("src/main/conversations.css", "utf8").replace(/\r\n/g, "\n");
+  expect(peers).toMatch(/\.page-agent \.tn\.peer-line > \.ra \{[^}]*max-width: var\(--reply-limit, 88%\);/);
+  expect(peers).toMatch(/\.page-agent \.tn > \.ra \{[^}]*max-width: 100%;/);
+  expect(block).toContain(".ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px) + var(--px-slack), var(--px)); }");
+  expect(block).toContain(".bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px) + var(--px-slack), var(--px)); }");
 });

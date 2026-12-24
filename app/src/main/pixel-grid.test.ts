@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (path: string) 
 import { evenWidth, followDisplay, setPixelGrid } from "./pixel-grid";
 import { createSidebar } from "./sidebar";
 
-const ZOOMS = Array.from({ length: 26 }, (_, i) => (5 + i) / 10), SCALES = [1, 1.25, 1.5, 1.75, 2];
+const ZOOMS = [...Array.from({ length: 26 }, (_, i) => (5 + i) / 10), 1.25, 1.75], SCALES = [1, 1.25, 1.5, 1.75, 2];
 const unit = (): number => parseFloat(document.documentElement.style.getPropertyValue("--px") || "1");
 const laidOut = (px: number, grid: number): number => Math.floor(Math.fround(px * grid) * 64) / 64;
 
@@ -43,6 +43,26 @@ test("the unit a column is rounded to is one pixel of the screen at every zoom a
   }
 });
 
+test("rounding down keeps exact screen pixels and drops a partial pixel on every display", () => {
+  const css = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n");
+  const slack = 1 / Number(/--px-slack: calc\(1px \/ (\d+)\)/.exec(css)?.[1]);
+  expect(slack).toBeLessThan(1 / 64);
+  for (const zoom of [80, 90, 100, 110, 125, 140, 150, 175, 200]) {
+    for (const scale of [100, 125, 150, 200]) {
+      setPixelGrid(zoom / 100 * (scale / 100));
+      for (const width of [20, 100, 320, 640, 1000, 1280]) {
+        const expected = width * zoom * scale / 10000;
+        if (!Number.isInteger(expected)) continue;
+        for (const asNumber of [Number, Math.fround]) {
+          const down = (x: number): number => Math.floor(asNumber(asNumber(x + slack) / asNumber(unit())));
+          expect(down(width), `${width} at ${zoom}% on ${scale}%`).toBe(expected);
+          expect(down(width - 1 / 64)).toBe(expected - 1);
+        }
+      }
+    }
+  }
+});
+
 test("while the window is zoomed the list's edge moves in even steps and stays under the pointer", () => {
   setPixelGrid(1.4);
   const nav = document.getElementById("nav")!, column = document.createElement("aside");
@@ -74,8 +94,8 @@ test("where the display carries the zoom, the unit follows the zoom and the disp
 
 test("a size that says nothing changes nothing, and the window starts at one pixel to the point", () => {
   setPixelGrid(1.4);
-  for (const pixels of [0, -1, Number.NaN]) setPixelGrid(pixels);
-  expect(unit()).toBe(0.714286);
+  for (const pixels of [0, -1, Number.NaN, Infinity]) setPixelGrid(pixels);
+  expect(unit()).toBe(1 / 1.4);
   const styles = readFileSync("src/main/styles.css", "utf8"), main = readFileSync("src/main/main.ts", "utf8");
   expect(styles).toContain("--px: 1px;");
   expect(main).toContain("if (IS_MAC) { setPageZoom(factor); setPixelGrid(factor); }");
