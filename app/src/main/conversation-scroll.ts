@@ -49,7 +49,7 @@ export function mountConversationScroll(scroller: HTMLElement): () => void {
   button.addEventListener("click", () => {
     scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  });
+  }, { signal });
   let frame = 0;
   const schedule = (): void => {
     if (frame) return;

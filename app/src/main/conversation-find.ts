@@ -7,6 +7,7 @@ import { esc, ico, iconButton } from "./ui";
 export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElement; thread: HTMLElement; scroll: HTMLElement; load(current: () => boolean): Promise<void>; changed?(open: boolean): void;
   records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void; revealWork?(id: number): void;
 }) {
+  const controller = new AbortController(), { signal } = controller;
   let opened = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
   let marks: HTMLElement[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   let results: { key: string; occurrence: number }[] | undefined, resultIndex = -1, mounting = false;
@@ -124,7 +125,10 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       count.textContent = describeError(error);
     }
   }
-  function open(): void { bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); o.bar.hidden = false; o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true}); }
+  function open(): void {
+    if (signal.aborted) return;
+    bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); o.bar.hidden = false; o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true});
+  }
   function close(focus = true): void {
     const viewport = o.scroll.getBoundingClientRect();
     const anchor = marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? [...o.thread.querySelectorAll<HTMLElement>('.chat-message, .message-text')].find(el => {
@@ -150,17 +154,23 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       revealResult(); refresh(); position(true);
     } else if (marks.length) { index = (index + delta + marks.length) % marks.length; position(true); }
   }
-  o.button?.addEventListener('click', () => opened ? close() : open());
+  o.button?.addEventListener('click', () => opened ? close() : open(), { signal });
   o.bar.addEventListener('click', event => {
     const action = (event.target as Element).closest<HTMLElement>('[data-find]')?.dataset.find;
     if (action === 'close') close(); else if (action) move(action === 'previous' ? -1 : 1);
-  });
-  input.addEventListener('input', () => { epoch++; complete = false; clearTimeout(timer); count.textContent = input.value.trim() ? t("settings.loading") : ""; positionButtons(); timer = setTimeout(() => void search(), 200); });
+  }, { signal });
+  input.addEventListener('input', () => { epoch++; complete = false; clearTimeout(timer); count.textContent = input.value.trim() ? t("settings.loading") : ""; positionButtons(); timer = setTimeout(() => void search(), 200); }, { signal });
   function positionButtons(): void { for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = true; }
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
     if (event.key === 'Enter') { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
-  });
-  return { open, close, refresh: () => refresh(), isOpen: () => opened, dispose() { stopLocale(); epoch++; clearTimeout(timer); opened = false; clear(); } };
+  }, { signal });
+  function dispose(): void {
+    if (signal.aborted) return;
+    controller.abort(); stopLocale();
+    if (opened) close(false);
+    else { epoch++; clearTimeout(timer); clear(); }
+  }
+  return { open, close, refresh: () => refresh(), isOpen: () => opened, dispose };
 }

@@ -223,5 +223,9 @@ test("latest starts beyond eighty pixels of the padded end with the observer and
     stop();
     expect(scroller.querySelector(".conversation-end")).toBeNull();
     expect(button.isConnected).toBe(false);
+    const jump = vi.fn();
+    scroller.addEventListener("conversation-latest", jump);
+    button.click();
+    expect(jump).not.toHaveBeenCalled();
   }
 });

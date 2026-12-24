@@ -154,3 +154,21 @@ test("paged find reveals the source cell through a chart and a folded row and ke
   await new Promise(resolve => setTimeout(resolve, 40));
   expect(thread.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(false);
 });
+
+test("disposing Find releases the opener and stops the previous bar from handling input", async () => {
+  document.body.innerHTML = '<button></button><aside></aside><main></main>';
+  const button = document.querySelector("button")!, bar = document.querySelector("aside")!, thread = document.querySelector("main")!;
+  const load = vi.fn(async () => {});
+  const find = mountConversationFind({ button, bar, thread, scroll: thread, load });
+  button.click();
+  expect(find.isOpen()).toBe(true);
+  const input = bar.querySelector("input")!;
+  find.dispose();
+  button.click();
+  expect(find.isOpen()).toBe(false);
+  expect(bar.hidden).toBe(true);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  input.value = "word"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 240));
+  expect(load).not.toHaveBeenCalled();
+});
