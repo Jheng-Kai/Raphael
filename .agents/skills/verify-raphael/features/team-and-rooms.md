@@ -143,7 +143,7 @@ raw `{"text","detail"}` envelope.
 
 There is no Team page, route or spatial canvas.
 The global sidebar owns folder creation, rename, collapse, member moves and order.
-Member brain display remains in the details panel. The plus offers new members
+Details shows routines and messaging channels. The plus offers new members
 and group chats. Everyone is the existing all-member `is_team` room in the room list.
 Opening an uncreated Everyone entry creates it once through production rooms.create.
 A group's avatar in the list draws up to four participants' own faces in one 36px square (`--side-face`),

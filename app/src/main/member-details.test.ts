@@ -134,11 +134,12 @@ describe("a member's panel", () => {
     expect(panel.el.querySelector('.mb-who .mb-av-slime svg.slime')).not.toBeNull();
   });
 
-  test("the first view has the routines before conversations, and the three tabs", async () => {
+  test("Details shows routines before messaging and keeps the three main tabs", async () => {
     const panel = mount(); await flush();
     expect(panel.el.querySelector('[data-det="tab"][data-tab="routines"]')).toBeNull();
     expect(panel.el.querySelector('button.mb-rt[data-det="routine-open"]')?.textContent).toContain(ROUTINE.title);
     expect(panel.el.querySelector('.mb-rt [role="switch"]')).toBeNull();
+    expect(panel.el.querySelector(".mb-panel-routines + .mb-panel-suggest .member-msg")).not.toBeNull();
     expect(panel.el.querySelector<HTMLElement>('.mb-who')!.hidden).toBe(false);
     expect(panel.el.querySelectorAll('.mb-tabs [role="tab"]')).toHaveLength(3);
   });

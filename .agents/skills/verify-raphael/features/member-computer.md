@@ -842,8 +842,8 @@ While the draft is written the teach button is hidden and the line alone says so
 only a notice under its screen (the foot is `display: contents` there).
 
 How to get to it: open a member's computer tab, enlarge the screen, take control, then ⋯ → `teach.start` ("Teach a task")
-(press it again to stop; `teachFails` in the mock makes the draft fail). The ⋯ menu lists that one entry only:
-there is no file-changes entry or view (R-COMP-UNDO-01); a member undoes its file changes when asked in chat
+(press it again to stop; `teachFails` in the mock makes the draft fail). The ⋯ menu also offers `desktop.sendFile` (Send file to computer).
+There is no file-changes entry or view (R-COMP-UNDO-01). A member undoes its file changes when asked in chat
 with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly `teach.start` and `desktop.sendFile` (R-COMP-FILE-01), and no file-changes entry.
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
