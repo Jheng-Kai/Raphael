@@ -49,7 +49,11 @@ test("a sign-in that is needed is amber wherever it is said, and only a failed a
 });
 
 test("「已連結」 stands beside the switch only while the app is switched on and its connection works", () => {
-  const word = (over: Partial<ConnectionGroup>) => dom(groupPage("ab12", { groups: [{ ...notes, ...over }] })).querySelector(".cs-join .cs-state")?.textContent ?? "";
+  const word = (over: Partial<ConnectionGroup>) => {
+    const g = { ...notes, ...over }, connected = g.enabled && g.status === "ready";
+    const inventory = { state: "complete" as const, count: Number(connected), apps: [{ ...g, state: g.status, connected, tools: Number(connected) }] };
+    return dom(groupPage("ab12", { groups: [g], inventory })).querySelector(".cs-join .cs-state")?.textContent ?? "";
+  };
   expect(word({})).toBe("已連結");
   expect(word({ status: "error", error: "auth" })).toBe("");
   expect(word({ status: "error", error: "timeout" })).toBe("");
@@ -66,5 +70,36 @@ test("keyboard focus on a row rings the whole row", () => {
   const css = readFileSync(join(__dirname, "connections.css"), "utf8").split("\n");
   for (const row of [".cs-card", ".cs-linked"]) {
     expect(css.filter((line) => line.startsWith(`:where(:root[data-keys]) ${row}:has(> .btn.cs-main:focus-visible) {`)).pop(), row).toContain("box-shadow: 0 0 0 2px var(--focus)");
+  }
+});
+
+test("only current inventory can mark a row, page and chip as connected", () => {
+  for (const state of ["ready", "duplicate", "no_tools", "disabled", "unknown"] as const) {
+    const connected = state === "ready";
+    const app = { id: notes.id, name: notes.name, state, connected, enabled: state !== "disabled", tools: state === "no_tools" ? 0 : 1 };
+    const current = view({
+      placed: new Map([[notes.id, !connected]]),
+      inventory: { state: state === "unknown" ? "partial" : "complete", count: state === "unknown" ? null : Number(connected), apps: [app] },
+    });
+    const list = dom(connectionsHTML(current));
+    expect(list.querySelectorAll(".cs-have .cs-mini"), state).toHaveLength(Number(connected));
+    expect(list.querySelector(".cs-have-t")?.textContent).toBe(connected ? t("conn.have", { p0: 1 }) : t("conn.apps"));
+    expect(!!list.querySelector('[data-id="notion"] .cs-state'), state).toBe(connected);
+    const page = dom(connectionsHTML({ ...current, open: { kind: "app", id: "notion" } }));
+    expect(!!page.querySelector(".cs-join .cs-state"), state).toBe(connected);
+    expect(page.querySelector('[data-conn="join"]')).toBeNull();
+    expect(!!page.querySelector('[data-conn="retry-connections"]')).toBe(state === "unknown");
+  }
+});
+
+test("an unreadable or missing connection has neither a badge nor a second Connect action", () => {
+  const inventory = { state: "complete" as const, count: 1, apps: [{ id: notes.id, name: notes.name, enabled: true, state: "ready" as const, tools: 1, connected: true }] };
+  for (const over of [{ groups: "failed", inventory }, { groups: [], inventory }, { inventory: "failed" }, { inventory, detailsFailed: true }] satisfies Partial<ConnectionsView>[]) {
+    const current = view(over);
+    expect(dom(connectionsHTML(current)).querySelector('[data-id="notion"] .cs-state')).toBeNull();
+    const page = dom(connectionsHTML({ ...current, open: { kind: "app", id: "notion" } }));
+    expect(page.querySelector('.cs-state, [data-conn="join"]')).toBeNull();
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(t("conn.loadFailed"));
+    expect(page.querySelectorAll('[data-conn="retry-connections"]')).toHaveLength(1);
   }
 });

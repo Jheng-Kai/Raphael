@@ -10805,7 +10805,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "apps-unreadable") {
     const chip = document.querySelector('.modal-scrim [data-conn="connected"] .cs-have-t');
-    require(!chip || chip.textContent.trim() === "已連結", "Settings states an unknown count without inventing a number");
+    require(chip?.textContent.trim() === "應用程式" && !document.querySelector(".cs-have .cs-mini") && document.querySelector('[data-conn="retry-connections"]'), "an unknown count offers the apps and a retry without claiming a connection");
     require(!/\d/.test(document.querySelector('.modal-scrim .cs-top')?.textContent ?? ""), "no number is on the top row");
     return window.__TAURI_INTERNALS__.invoke("core_call",{method:"members.list",params:{}}).then(({team_context:roster})=>{
       require(roster.connected === null && roster.inventory_state !== "complete", "the roster states no number either");
@@ -11350,7 +11350,7 @@ export function checkRendered(name, context = {}) {
     require(results && results.scrollTop === 0 && pane.scrollTop > 0, "the whole page scrolls, not a list inside it");
     return { check: name, scrollTop: pane.scrollTop, controls: controls.length };
   }
-  if (name === "connections-form-edges" || name === "connections-form-end") {
+  if (["connections-form-edges", "connections-form-end", "connections-form-result"].includes(name)) {
     const grid = document.querySelector('.cs-form .cs-form-body'), port = grid.getBoundingClientRect(), foot = document.querySelector('.cs-form > .cs-foot').getBoundingClientRect(), frame = document.querySelector('.modal').getBoundingClientRect();
     const last = document.querySelector('#conn-pairs'), edge = last.getBoundingClientRect().right;
     if (name === "connections-form-edges") {
@@ -11362,9 +11362,9 @@ export function checkRendered(name, context = {}) {
       require(visible(document.querySelector('.cs-foot > .trust')), "the note on trust stands in the foot beside the actions");
       return { check: name, right: edge };
     }
-    const box = last.closest('.fld').getBoundingClientRect();
-    require(Math.abs(port.bottom - foot.top) <= 1.5 && box.top >= port.top - 1 && box.bottom <= port.bottom - 15, "the last field scrolls fully above the foot with bottom space");
-    return { check: name, bottomGap: port.bottom - last.getBoundingClientRect().bottom };
+    const result = name === "connections-form-result", box = (result ? grid.querySelector("[data-conn-report]") : last.closest('.fld')).getBoundingClientRect();
+    require(Math.abs(port.bottom - foot.top) <= 1.5 && box.top >= port.top - 1 && box.bottom <= port.bottom - (result ? -1 : 15), result ? "the test result appears above the foot without a manual scroll" : "the last field scrolls fully above the foot with bottom space");
+    return { check: name, bottomGap: port.bottom - (result ? box.bottom : last.getBoundingClientRect().bottom) };
   }
   if (name === "plugins-store-last-detail") {
     require(document.querySelector('.cs-page h2')?.textContent.includes('360'), "search reaches the last app's detail");

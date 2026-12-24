@@ -2122,7 +2122,6 @@ export const de = {
   "brains.signinNone": "Bei {p0} nicht angemeldet",
   "brains.signinFirst": "Anmelden",
   "conn.have": "{p0} verbunden",
-  "conn.haveSome": "Verbunden",
   "conn.connect": "Verbinden",
   "conn.connectAria": "{p0} verbinden",
   "conn.searchApps": "Apps suchen",

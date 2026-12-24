@@ -2122,7 +2122,6 @@ export const ko = {
   "brains.signinNone": "{p0}에 로그인하지 않았습니다",
   "brains.signinFirst": "로그인",
   "conn.have": "{p0}개 연결됨",
-  "conn.haveSome": "연결됨",
   "conn.connect": "연결",
   "conn.connectAria": "{p0} 연결",
   "conn.searchApps": "앱 검색",

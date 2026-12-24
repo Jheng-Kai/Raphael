@@ -173,7 +173,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "vault.ts: confirmDelete(entry.label)",
     "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
     "computer-lifecycle.ts: confirmDelete('')",
-    'connections.ts: danger for t(group.source ? "conn.disconnect" : "mcp.delete") = true',
+    'connections.ts: danger for t(customServer(group) ? "mcp.delete" : "conn.disconnect") = true',
     'group-chats.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.sideDelete") = true',

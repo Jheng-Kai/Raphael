@@ -119,7 +119,7 @@ recommended apps are in one place, not split into `conn.tab.installed` and a sto
 categories (`conn.all` "All", `store.group.communication` "Communication", `store.group.productivity` "Productivity", `store.group.development` "Development" and so on), with no count of what the catalogue holds (R-APPS-01, R-APPS-02, R-FLOAT-01).
 
 - The dialog is one view: the title at the left and, before the round close, a quiet chip with the marks of up to four connected apps and
-  `conn.have` ("N connected", N is the core's count; with nothing connected the chip is not there; with no number to give it says only `conn.haveSome` ("Connected"));
+  `conn.have` ("N connected", N is the core's count. Saved apps with zero or unknown count have a neutral `conn.apps` button. With no saved apps there is no button);
   a search `conn.searchApps` ("Search apps") over the whole catalog with `conn.addMenu` ("Add") beside it; one row of chips (`conn.all`, the first five categories, `conn.moreCategories` ("More") with the
   rest; a chip that does not fit moves into `conn.moreCategories`, the row never wraps or scrolls); then, under `conn.all`, `conn.recommendedFor` ("Recommended for you") and a section of six apps for each
   category, each with `common.showAll` ("See all") (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
@@ -137,14 +137,22 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   all on, no heading) is the fixture `OWNER_LIST` in `scenes/connect-apps.mjs`: `connected-owner-rows` presses the line, the name, the mark, the empty end and the top edge
   of all seven (real `page.mouse` presses, each must open that app's own page), `-loaded` after every app's tools were read and after a `ConnectionsChanged`, `-late` and
   `-failed` with the tools slow or failing (`toolsLate`, `toolsFail`), `-straddled` with the core's event arriving between the button going down and coming up
-  (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`).
+  (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`). Repeat after searching, choosing a category and scrolling
+  beyond the first 24 rows. An unchanged reading leaves the pressed row and focus in place. Scrolling through
+  cached results never repeats matching or ranking, and reaching the end stops even the scroll measurements.
 - The words `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
   On an app's own page it stays words: its destination would be the page itself.
 - An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark, the name and `conn.connect` once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
   ending the row on the same centre line, `conn.connect` (white, round) or, when connected, `conn.tab.installed` in quiet words and its ⋯ before its rightmost switch; a paragraph; the accounts card with a badge for each status; for a connected app
   a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`, and for a server of the owner's own `conn.form.command` and `conn.form.env`) of 38 px rows, each card a hairline with no fill under a small label; the latest actions and
-  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
+  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. A sign-in keeps its page. Its state, the row and the marks follow the current inventory.
+  Turn off a working app, then return to the catalog. Its mark and Connected badge must be gone. A duplicate or an
+  app without tools has neither. If details or inventory fail, open the app. Check the error and Retry with no Connect
+  action in the page or bar. Retry restores the current state in place. `conn.tryIt` opens the conversation with its
   example after whatever waits in the composer (R-WORDS-01).
+- Open the menu on a built-in app and on a managed app. Both have Disconnect with a matching confirmation.
+  A custom server has Test, Edit and Delete. During a slow refresh, keep the list expanded. The previous tools
+  stay visible with both kind and individual switches disabled. Refresh reads `conn.refreshing` until the read ends.
 - The colour rule for everything that floats (R-FLOAT-01, with the dialog layer `--dialog` of R-FLOAT-03): `--float`, `--float-edge`, `--float-ctl`, `--float-hover`, `--float-sel`,
   `--float-on-sel` in styles.css, one scope (`:where(.menu, .modal, .mb-dialog, ...)`) that points the ordinary tokens at them, and the
   `float-surface` check appended to the scenes of its consumers: delete question (`member-delete-ask`), a context menu
@@ -214,6 +222,8 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
   and then `account.remove` ("Remove"). A row that is not connected (`conn.acct.waiting`, `conn.acct.expired`, `conn.acct.revoked`, `conn.acct.failed`, or not enabled) is removed at once; a connected one asks the app's
   delete question first (`account.removeConfirm`, "Remove <name>?", one sentence, `conn.cancel` and a red primary `account.remove`); the last connected account is the app, so its `account.remove` is the app's own
   disconnect (the red dialog asks `confirm.disconnectTitle` ("Disconnect Gmail?") with `conn.cancel` and a red primary `conn.disconnect` ("Disconnect"); no menu changes its words). `account.add` ("Add another account") stays as it is.
+- Check Save in the Composio key and account name dialogs (R-CONNECT-21) with an empty field, spaces alone,
+  a restored or existing value and a failed save. Only a nonblank value enables Save, and it stays disabled during a write.
 - For R-ACCT-05, sign in to two Gmail accounts, open the Gmail page from Connect apps and check that each account row
   shows Gmail and its provider address. Use the first row's menu to remove it and check that the second remains connected.
   In a member turn, `connections_list` and the Composio execution tool identify both active accounts by their IDs and
@@ -229,6 +239,8 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
 - A sign-in that was given up leaves no account: the core gives back (Composio and the list) the account of a flow that was cancelled, closed,
   failed or ran out, and any waiting one older than ten minutes when the list is read. `look` cannot prove that (the core is a mock there):
   `core/tests/test_connector_accounts.py` does, and the scene `accounts-card` shows the list after the core gave the old one back.
+- Let a sign-in time out from the catalog, then from the page. The quiet `conn.loginFail.timeout` line belongs
+  to the initiating row or page, with no toast. Retry clears it immediately.
 - A waiting sign-in holds nothing back: the waiting row says `conn.loggingIn` ("Sign in in your browser…") with an enabled `conn.cancel` (a Composio one too), every other `conn.connect`
   stays pressable, and pressing another one ends the waiting one at the core first (`integrations.connect_cancel`).
 - `account.remove` of a waiting row works while its sign-in waits (R-ACCT-03): the core ends that sign-in and removes the row at once, and another account's `account.remove` does not queue behind a waiting sign-in. The mock core of `look` cannot prove it (it holds no connector lock); `core/tests/test_connector_accounts.py::test_removing_the_account_whose_sign_in_is_waiting_ends_that_sign_in_and_removes_it_at_once` does. The window's `account.remove` on a not-connected row is a plain call that waits for the core's answer. Nothing else the window sends queues behind a waiting sign-in either (disconnecting another app, `members.rename`, a switch, reading tools): the sign-in holds the connector lock only to set up and to finish, and disconnecting the app it waits for ends it (`test_nothing_else_of_the_connections_waits_behind_a_sign_in_that_waits`). The built-in Google sign-in takes the lock the same way (to set up and to finish, never for its two minutes in the browser): a second one asked for meanwhile is told it is busy, and a cancel, a timeout, the core closing, changing the Google settings and disconnecting Google each end it with nothing half written (`test_cancelling_a_google_sign_in_ends_it_and_leaves_nothing_half_written`, `test_closing_the_core_ends_a_sign_in_that_waits_and_leaves_nothing_half_written`).
@@ -398,15 +410,22 @@ name, one-line description, switch and detail chevron. Managed bridge
 servers are not duplicate rows. Tool switches are grouped by write/read in the
 detail. Disconnect (a custom server: delete) lives in the detail overflow and asks in the red dialog (`connections-delete`, `connector-uninstalled`).
 Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reachable.
+In `connections-test`, the result comes into view without scrolling by hand. Start at a fractional scroll offset,
+keep a field focused, and check that the field and caret stay visible. Change any input during or after Test. The result
+must disappear until a new test of those values. Test and Save send the same fields and argument list (R-CONNECT-20).
+Try Command with Arguments on the next line. The result can move above Command to keep both visible.
+Start Test with the keyboard. Focus stays with Test unless the owner moves it to another control.
+In `connections-paste-preview`, edit the JSON during or after Preview. The choices disappear and Import stays disabled
+until another preview has checked candidates. In `connections-discover`, deselect one server and fail the import.
+The choices remain, with the error beside them. Try again and check that only the checked IDs are sent (R-CONNECT-19).
 An edit to another server needs its headers typed again, as a model provider moved to another server needs its key (R-SECRET-02).
 
 The rows sit under two headings: `conn.apps` ("Apps") (their tools can be called now) and `conn.notConnected` ("Not connected")
-(waiting for sign-in, failed, a duplicate of another connection, all tools off or
-unreadable, each with its reason). An app is connected only when its tools
+(waiting for sign-in, failed, a duplicate of another connection or all tools off, each with its reason).
+An unreadable inventory keeps one list and offers Retry. An app is connected only when its tools
 can be called now, and the core defines that once (`integrations/inventory.py`); the
 Settings > Connections tab's number and its installed rows
-all show that one count. An unreadable inventory shows 「—」 instead of a number (the
-entry's accessible name says it cannot be read), and an app whose state cannot be read
+all show that one count. An unreadable inventory leaves the management button neutral with no number, and an app whose state cannot be read
 says `conn.state.unknown` ("Cannot be read") on its row.
 An app's detail shows its account(s) by status, `conn.tools.enabled` ("N/M tools on") with a switch per
 tool, signing in again and, in the overflow, disconnect. Sharing an app is not offered

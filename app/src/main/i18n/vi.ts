@@ -2122,7 +2122,6 @@ export const vi = {
   "brains.signinNone": "Chưa đăng nhập {p0}",
   "brains.signinFirst": "Đăng nhập",
   "conn.have": "Đã kết nối {p0}",
-  "conn.haveSome": "Đã kết nối",
   "conn.connect": "Kết nối",
   "conn.connectAria": "Kết nối {p0}",
   "conn.searchApps": "Tìm ứng dụng",

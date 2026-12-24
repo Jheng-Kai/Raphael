@@ -2122,7 +2122,6 @@ export const es = {
   "brains.signinNone": "No has iniciado sesión en {p0}",
   "brains.signinFirst": "Iniciar sesión",
   "conn.have": "{p0} conectadas",
-  "conn.haveSome": "Conectado",
   "conn.connect": "Conectar",
   "conn.connectAria": "Conectar {p0}",
   "conn.searchApps": "Buscar aplicaciones",

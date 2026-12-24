@@ -6,10 +6,12 @@ import * as api from "../api";
 import { createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { describeError } from "../format";
+import { spinnerHTML } from "../loading";
 import { wireKeyField } from "../keyfield";
 import { UI_LANGUAGES } from "../pages/settings-view";
 import { languageButtonHTML, openLanguagePicker } from "../language-picker";
 import { dictationLanguagesFor } from "../languages";
+import { isConnected, type InventoryView } from "../apps-inventory";
 import { storePlugin } from "../plugins-data";
 import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections";
 import { openConnectionSetup } from "../connection-setup";
@@ -19,7 +21,7 @@ import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../member
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
-import { actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
+import { actionRow, btn, closeMenu, esc, st, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
 import { SERVICES_WAIT_MS, mergeServices, within } from "./helpers";
 import { type FlowState, initialState, isLast, reduce } from "./flow";
 import {
@@ -78,7 +80,10 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let servicesLoaded = false;
   let servicesReading = false;
   let servicesRead = 0;
-  let waitingService: string | null = null;
+  let inventory: InventoryView = "loading";
+  let inventoryRead = 0;
+  const savedServers = new Map<string, string>();
+  let waitingService: { id: string } | null = null;
   let connectFailed: string | null = null;
   let query = "";
   let composio: ComposioView = emptyComposioView();
@@ -86,7 +91,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let serverEntry: { id: string; busy: boolean } | null = null;
   let serverError: (() => string) | null = null;
   const servicesView = () => ({
-    services, waiting: waitingService, failed: connectFailed, query,
+    services, waiting: waitingService?.id ?? null, failed: connectFailed, query,
     composio: { ...composio, error: composioError?.() ?? null },
     server: serverEntry ? { ...serverEntry, error: serverError?.() ?? null } : null,
   });
@@ -197,6 +202,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       `</div></div>`;
     enterScreen();
     bindEditors();
+    mountServiceStates();
     centreFirstName();
     mountVisionPicker();
     showEmblem();
@@ -253,6 +259,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (abilitiesHost) swapHTML(abilitiesHost, abilitiesInnerHTML());
     else col.innerHTML = bodyHTML();
     bindEditors();
+    mountServiceStates();
     for (const [id, value] of typed) {
       const input = id ? col.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
       if (input) input.value = value;
@@ -343,6 +350,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (firstKept && firstKept.name === name && (firstKept.avatar || START_LOOK) === firstSlime) return true;
     if (isMemberNameTaken(name, [])) { toaster.info(t("members.nameTaken", { p0: name })); return false; }
     firstSaving = true;
+    const field = root.querySelector<HTMLInputElement>("#ob-first-name");
+    if (field) field.disabled = true;
     paintFoot();
     try {
       if (firstId === null) firstId = (await api.membersCreate({ name, avatar: firstSlime })).member.id;
@@ -428,7 +437,48 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
+  function mountServiceStates(): void {
+    if (flow.step !== "services" || !Array.isArray(services)) return;
+    const ids = new Map(services.map(service => [service.id, service.server_id]));
+    for (const tile of root.querySelectorAll<HTMLElement>("[data-ob-services] [data-item].on")) {
+      const id = tile.dataset.item!;
+      const server = ids.get(id);
+      const connected = server ? isConnected(inventory, server) : null;
+      if (connected) continue;
+      const unknown = inventory !== "loading" && connected === null;
+      const saved = savedServers.has(id);
+      tile.classList.remove("on");
+      const control = tile.querySelector(".ob-ctl")!;
+      if (inventory === "loading" && !saved) {
+        control.innerHTML = spinnerHTML(t("conn.loading"));
+        continue;
+      }
+      const status = t("cards.templateSaved");
+      const label = tile.querySelector<HTMLElement>(".ob-tx")!;
+      const line = label.querySelector(".ds") ?? label.appendChild(document.createElement("span"));
+      line.className = "ds";
+      line.setAttribute("role", "status");
+      line.innerHTML = unknown ? st("warn", [saved ? status : "", t("conn.state.unknown")].filter(Boolean).join(" · ")) : st("idle", status);
+      control.innerHTML = unknown ? btn(esc(t("onboarding.retry")), "sm", ' data-ob="retry-inventory"') : "";
+    }
+  }
+
+  async function readInventory(): Promise<void> {
+    const mine = ++inventoryRead;
+    inventory = "loading";
+    let next: InventoryView;
+    try {
+      next = await within(api.integrationsInventory(), SERVICES_WAIT_MS);
+    } catch {
+      next = "failed";
+    }
+    if (destroyed || mine !== inventoryRead) return;
+    inventory = next;
+    if (flow.step === "services" && Array.isArray(services) && services.some(service => service.server_id)) repaintBody();
+  }
+
   async function loadServices(): Promise<void> {
+    void readInventory();
     const mine = ++servicesRead;
     servicesReading = true;
     if (!Array.isArray(services)) {
@@ -448,7 +498,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         }
         if (destroyed || mine !== servicesRead) return;
       }
-      services = mergeServices(builtin.value.services, ownServerApps(), managed);
+      services = mergeServices(builtin.value.services, ownServerApps(id => savedServers.get(id) ?? null), managed);
       servicesLoaded = true;
     } catch {
       if (mine !== servicesRead) return;
@@ -461,20 +511,21 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   async function connectService(id: string): Promise<void> {
     const entry = Array.isArray(services) ? services.find((s) => s.id === id) : undefined;
     if (!entry || waitingService) return;
-    waitingService = id;
+    const attempt = { id };
+    waitingService = attempt;
     connectFailed = null;
     repaintBody();
     try {
       const result = entry.source ? await api.connectorsConnect(id) : await api.integrationsConnect({ catalog_id: id });
-      if (waitingService !== id) return;
+      if (waitingService !== attempt) return;
       if (result.connected) {
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
-        if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
+        added(id, serverId);
       } else if (result.error !== "cancelled") {
         connectFailed = t("onboarding.connFailed");
       }
     } catch (err) {
-      if (waitingService !== id) return;
+      if (waitingService !== attempt) return;
       connectFailed = describeError(err);
     }
     waitingService = null;
@@ -482,6 +533,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   }
 
   function added(id: string, serverId: string): void {
+    if (destroyed) return;
+    void readInventory();
     if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
   }
 
@@ -521,6 +574,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     repaintBody();
     try {
       const result = await api.integrationsAdd({ name: form.name, transport: "http", url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] });
+      savedServers.set(entry.id, result.server.id);
       added(entry.id, result.server.id);
       serverEntry = null;
     } catch (err) {
@@ -565,7 +619,9 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   }
 
   function onAppEvent(event: MainEvent): void {
-    if (!destroyed) accounts.followEvent(event);
+    if (destroyed) return;
+    accounts.followEvent(event);
+    if ((event.type === "ConnectionsChanged" || event.type === "ConnectionLost") && !waitingService && !serverEntry?.busy) void readInventory();
   }
   const stopEvents = app.onEvent(onAppEvent);
 
@@ -615,9 +671,14 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         void connectService(button.dataset.service ?? "");
         break;
       case "conn-cancel":
-        if (!(Array.isArray(services) && services.find((s) => s.id === waitingService)?.source)) void api.integrationsConnectCancel().catch(() => {});
+        if (!waitingService) break;
+        void api.integrationsConnectCancel().catch(error => toaster.info(describeError(error)));
         waitingService = null;
         connectFailed = null;
+        repaintBody();
+        break;
+      case "retry-inventory":
+        void readInventory();
         repaintBody();
         break;
       case "conn-reload":
@@ -694,7 +755,10 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (flow.step === "services" && e.target.id === "ob-find") {
       query = e.target.value;
       const list = root.querySelector<HTMLElement>("[data-ob-services-list]");
-      if (list) list.innerHTML = servicesListHTML(servicesView());
+      if (list) {
+        list.innerHTML = servicesListHTML(servicesView());
+        mountServiceStates();
+      }
     }
   }, { signal });
   wireKeyField(root, { inputId: "ob-composio-input", pasteSelector: '[data-ob="composio-paste"]', submit: (value) => void submitComposioKey(value), signal });

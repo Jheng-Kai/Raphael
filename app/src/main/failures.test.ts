@@ -36,9 +36,9 @@ const group: ConnectionGroup = {
 test("a tool list and a server test that failed are red, a test that passed is not", () => {
   const page = connectionsHTML({ ...emptyConnectionsView(), groups: [group], catalog: [], open: { kind: "group", id: "g1" } });
   expect(colourOf(["connections.css"], page, ".cs-tools-failed")).toBe(RED);
-  const form = (testReport: string): string => connectionsHTML({ ...emptyConnectionsView(), form: { type: "stdio", name: "", command: "", args: "", url: "", busy: false, error: null, testReport } });
-  expect(colourOf(["connections.css"], form(`${t("mcp.testFailed")}: timeout`), '.add-grid > [role="alert"]')).toBe(RED);
-  expect(colourOf(["connections.css"], form(`${t("mcp.testOk")} (1): search`), '.add-grid > [role="status"]')).not.toBe(RED);
+  const form = (ok: boolean, text: string): string => connectionsHTML({ ...emptyConnectionsView(), form: { type: "stdio", name: "", command: "", args: "", url: "", busy: false, error: null, testReport: { ok, text } } });
+  expect(colourOf(["connections.css"], form(false, `${t("mcp.testFailed")}: timeout`), '.add-grid > [role="alert"]')).toBe(RED);
+  expect(colourOf(["connections.css"], form(true, `${t("mcp.testOk")} (1): search`), '.add-grid > [role="status"]')).not.toBe(RED);
 });
 
 test("skills and a skill's document that did not load are red", () => {

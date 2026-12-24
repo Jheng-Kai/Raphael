@@ -2122,7 +2122,6 @@ export const ru = {
   "brains.signinNone": "Вход в {p0} не выполнен",
   "brains.signinFirst": "Войти",
   "conn.have": "Подключено: {p0}",
-  "conn.haveSome": "Подключено",
   "conn.connect": "Подключить",
   "conn.connectAria": "Подключить {p0}",
   "conn.searchApps": "Поиск приложений",

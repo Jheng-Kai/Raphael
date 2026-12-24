@@ -2,9 +2,11 @@ import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
 import { noticeHTML } from "./missing";
 import * as api from "./api";
-import { type InventoryView, appOf, connectedCount, isConnected, whyNot } from "./apps-inventory";
+import { type InventoryView, appOf, connectedCount, countUnknown, isConnected, whyNot } from "./apps-inventory";
 import { confirmDelete, openDialog as openMemberDialog } from "./member-dialogs";
 import { managedGroup, pluginTool, storePlugin, type ManagedConnector } from "./plugins-data";
+import { type ConnectionForm, draftRequest, revealReport } from "./connection-draft";
+export { type ConnectionForm, type PairDraft, parseMcpPairs } from "./connection-draft";
 import { openMcpImport } from "./mcp-import";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { dayLabel, describeError, formatClock, formatShortDateTime } from "./format";
@@ -16,7 +18,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
-import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
+import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
 import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
@@ -47,33 +49,6 @@ export interface OpenApp {
 }
 export type ToolKind = ConnectionTool["kind"];
 
-export interface PairDraft {
-  name: string;
-  value: string;
-}
-
-export function parseMcpPairs(text: string): PairDraft[] {
-  return text.split(/\r?\n/).filter(line => line.trim()).map(line => {
-    const at = line.indexOf("=");
-    if (at < 1) throw new Error(t("mcp.badPair"));
-    return { name: line.slice(0, at).trim(), value: line.slice(at + 1) };
-  });
-}
-
-export interface ConnectionForm {
-  id?: string;
-  pairLines?: string;
-  testReport?: string;
-  type: "stdio" | "http";
-  name: string;
-  command: string;
-  args: string;
-  url: string;
-  urlHint?: string;
-  busy: boolean;
-  error: (() => string) | null;
-}
-
 export interface Login {
   target: string;
   name: string;
@@ -88,6 +63,7 @@ export interface ConnectionsView {
   keyBusy: boolean;
   keyError: "" | "openrouter_key" | "consumer_key" | "auth" | "unreachable" | "unknown";
   groups: ConnectionGroup[] | "loading" | "failed";
+  detailsFailed?: boolean;
   catalog: StoreService[] | "loading" | "failed";
   composioCatalog: StoreService[] | "loading" | "failed";
   composioApps?: boolean;
@@ -105,6 +81,7 @@ export interface ConnectionsView {
   busy: ReadonlySet<string>;
   login: Login | null;
   loginError: { target: string; kind: string } | null;
+  rowTimeout?: string | null;
   dialogNotice: { text: string; kind: "ok" | "err" } | null;
   form: ConnectionForm | null;
   now: number;
@@ -211,9 +188,11 @@ function loginFailure(kind: string): string {
   return t("conn.loginFail.other", { p0: failureText(kind) });
 }
 
+const timeoutHTML = (): string => `<div class="note" role="status">${st("idle", loginFailure("timeout"))}</div>`;
+
 const loginErrorHTML = (v: ConnectionsView, target: string): string =>
   v.loginError?.target !== target ? ""
-  : v.loginError.kind === "timeout" ? `<div class="note" role="status">${st("idle", loginFailure("timeout"))}</div>`
+  : v.loginError.kind === "timeout" ? timeoutHTML()
   : `<div class="note" role="alert">${st("err", loginFailure(v.loginError.kind))}</div>`;
 
 const dialogNoticeHTML = (v: ConnectionsView): string => v.dialogNotice
@@ -223,6 +202,7 @@ function entryOf(g: ConnectionGroup, v: ConnectionsView): StoreService | undefin
   return g.catalog_id && Array.isArray(v.catalog) ? v.catalog.find((s) => s.id === g.catalog_id) : undefined;
 }
 
+const customServer = (g: ConnectionGroup): boolean => !g.source && !g.catalog_id;
 export const needsLogin = (g: ConnectionGroup): boolean => g.auth !== "none" && g.status === "error" && g.error === "auth";
 const WAITING_ACCOUNT: readonly string[] = ["INITIALIZING", "INITIATED"];
 export const deadAccounts = (g: ConnectionGroup): string[] =>
@@ -247,7 +227,7 @@ function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
   if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
-  const state = appOf(v.inventory, g.id)?.state;
+  const state = v.detailsFailed ? "unknown" : appOf(v.inventory, g.id)?.state ?? (countUnknown(v.inventory) ? "unknown" : undefined);
   const why = state ? whyNot(state) : null;
   if (why) return st(why === "conn.state.unknown" ? "warn" : "idle", tr(why));
   const entry = entryOf(g, v);
@@ -305,12 +285,22 @@ function layoutOf(v: ConnectionsView): AppsLayout {
 
 const tileHTML = (mark: string, size: "" | "lg" = ""): string => `<span class="cs-tile${size ? ` ${size}` : ""}" aria-hidden="true">${mark}</span>`;
 
-const connectedHTML = (): string => `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>`;
-const connectedWordHTML = (g: ConnectionGroup | undefined): string => !g || g.enabled && g.status === "ready" ? connectedHTML() : "";
+type AppGroup = ConnectionGroup & { connected: boolean | null };
+
+function appGroup(v: ConnectionsView, id: string): AppGroup | undefined {
+  const group = Array.isArray(v.groups) ? v.groups.find(g => g.id === id) : undefined;
+  return group && { ...group, connected: v.detailsFailed ? null : isConnected(v.inventory, id) };
+}
+
+const connectedWordHTML = (g: AppGroup | undefined): string =>
+  g?.connected ? `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>` : "";
+
+const retryConnectionsHTML = (): string =>
+  `<div class="alert core-note" role="alert">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>`;
 
 function joinControl(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  if (s.server_id) return connectedWordHTML(Array.isArray(v.groups) ? v.groups.find((g) => g.id === s.server_id) : undefined);
+  if (s.server_id) return connectedWordHTML(appGroup(v, s.server_id));
   if (here) return btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"');
   return btn(esc(t("conn.connect")), "cs-connect", ` data-conn="join" data-id="${esc(s.id)}" aria-label="${esc(t("conn.connectAria", { p0: s.name }))}"`);
 }
@@ -347,7 +337,15 @@ function tipCutLine(event: Event): void {
 
 const tipped = new WeakSet<HTMLElement>();
 
-const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${apps.map((s) => appRowHTML(s, v)).join("")}</div>`;
+function appRowsHTML(apps: StoreService[], v: ConnectionsView): string {
+  return apps.map(s => {
+    const row = appRowHTML(s, v);
+    return v.rowTimeout === s.id && !s.server_id
+      ? `<div role="group" aria-label="${esc(s.name)}">${row}${timeoutHTML()}</div>` : row;
+  }).join("");
+}
+
+const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${appRowsHTML(apps, v)}</div>`;
 const sectionHeadHTML = (title: string, action = ""): string => `<div class="cs-sec-head"><h2>${esc(title)}</h2>${action}</div>`;
 
 function sectionHTML(title: string, apps: StoreService[], v: ConnectionsView, more: { attrs: string } | null): string {
@@ -389,7 +387,7 @@ const findsComposio = (search: string): boolean => {
 };
 
 function composioRowHTML(v: ConnectionsView): string {
-  const state = v.configured ? connectedHTML() : "";
+  const state = v.configured ? `<span class="cs-state">${esc(t("cards.templateSaved"))}</span>` : "";
   return `<div class="cs-card">` +
     btn(`${tileHTML(composioMark())}<span class="tx"><span class="nm">Composio</span></span>${state}`, "cs-main", ' data-conn="configure-composio" data-k="cs-composio"') +
     (v.configured ? "" : btn(esc(t("plugins.configure")), "cs-connect", ' data-conn="configure-composio"')) + `</div>`;
@@ -403,18 +401,17 @@ function keyDialogHTML(v: ConnectionsView): string {
     `<div class="cs-dlg-body cs-key-form"><p class="dlg-sub">${esc(t("missing.composioGuide"))}</p><div class="fld"><label class="flabel" for="conn-key">${esc(t("plugins.keyPrompt"))}</label>` +
     `<span class="field"><input type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>${revealButton()}</span>` +
     (v.keyError ? `<p id="conn-key-error" role="alert">${esc(keyErrorMessage(v.keyError))}</p>` : "") + `</div>` + dialogNoticeHTML(v) + `</div>` +
-    actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ` data-conn="save-key"${v.keyBusy ? " disabled" : ""}` } }) + `</div></div>`;
+    actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ' data-conn="save-key" disabled' } }) + `</div></div>`;
 }
 
-export function bodyHTML(v: ConnectionsView): string {
+export function bodyHTML(v: ConnectionsView, layout = layoutOf(v)): string {
   const retry = (action: string): string => `<div class="alert core-note" role="alert">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="${action}"`)}</div>`;
   const loading = loadingHTML(t("conn.loading"));
   let html = v.catalog === "loading" ? loading : v.catalog === "failed" ? retry("retry-builtin-store") : "";
-  const layout = layoutOf(v);
   const own = layout.list && findsComposio(v.search) ? composioRowHTML(v) : "";
   if (layout.list) {
     const limit = Math.max(v.shown ?? LIST_STEP, LIST_STEP);
-    if (layout.list.length || own) html += (v.search.trim() ? "" : sectionHeadHTML(groupLabel(v.category))) + `<div class="cs-grid">${own}${layout.list.slice(0, limit).map((s) => appRowHTML(s, v)).join("")}</div>`;
+    if (layout.list.length || own) html += (v.search.trim() ? "" : sectionHeadHTML(groupLabel(v.category))) + `<div class="cs-grid">${own}${appRowsHTML(layout.list.slice(0, limit), v)}</div>`;
     else if (Array.isArray(v.catalog) && (!v.configured || Array.isArray(v.composioCatalog))) html += `<p class="cs-none" role="status">${esc(t("conn.noMatch"))}</p>`;
   } else {
     if (layout.recommended.length) html += sectionHTML(t("conn.recommendedFor"), layout.recommended, v, layout.recommendedMore ? { attrs: ' data-conn="recommended-all"' } : null);
@@ -472,17 +469,17 @@ function hiddenCategories(root: ParentNode | null, v: ConnectionsView): string[]
 }
 
 function connectedGroups(v: ConnectionsView): ConnectionGroup[] {
-  if (!Array.isArray(v.groups)) return [];
-  const connected = (g: ConnectionGroup): boolean => (v.placed?.get(g.id) ?? isConnected(v.inventory, g.id)) !== false;
-  return v.groups.filter(connected);
+  if (!Array.isArray(v.groups) || v.detailsFailed) return [];
+  return v.groups.filter(g => isConnected(v.inventory, g.id) === true);
 }
 
 function haveChipHTML(v: ConnectionsView): string {
   if (!Array.isArray(v.groups) || !v.groups.length) return "";
+  const connected = connectedGroups(v);
   const count = connectedCount(v.inventory);
-  const marks = connectedGroups(v).slice(0, HAVE_MARKS).map((g) => `<span class="cs-mini">${groupIcon(g, v, "md")}</span>`).join("");
+  const marks = connected.slice(0, HAVE_MARKS).map((g) => `<span class="cs-mini">${groupIcon(g, v, "md")}</span>`).join("");
   return `<button type="button" class="btn cs-have" data-conn="connected" data-k="cs-have"><span class="cs-minis" aria-hidden="true">${marks}</span>` +
-    `<span class="cs-have-t">${esc(count ? t("conn.have", { p0: count }) : t("conn.haveSome"))}</span>${ico("right")}</button>`;
+    `<span class="cs-have-t">${esc(count && count === connected.length ? t("conn.have", { p0: count }) : t("conn.apps"))}</span>${ico("right")}</button>`;
 }
 
 function barHTML(v: ConnectionsView): string {
@@ -525,6 +522,8 @@ function installedHTML(v: ConnectionsView): string {
   const off = others.filter((g) => !g.enabled);
   const list = (groups: ConnectionGroup[]): string => `<div class="cs-grid">${groups.map((g) => itemHTML(g, v)).join("")}</div>`;
   const named = others.length > 0;
+  if (v.detailsFailed || countUnknown(v.inventory)) return retryConnectionsHTML() + list([...counted, ...waiting, ...off]);
+  if (others.some(g => isConnected(v.inventory, g.id) !== false)) return list([...counted, ...waiting, ...off]);
   const section = (title: string, body: string): string => `<section class="cs-sec"><h3>${esc(title)}</h3>${body}</section>`;
   return (
     (counted.length ? (named ? section(t("conn.apps"), list(counted)) : list(counted)) : "") +
@@ -678,9 +677,9 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
     `</div>${v.toolsOpen ? `<div class="cs-plugin-tools">${kinds.map(kind => `<section><h3>${esc(kindName(kind))}</h3><div class="cs-box cs-tool-list">${usable.filter(tool => tool.kind === kind).map(tool => toolRow(g, tool, busy)).join("")}</div></section>`).join("")}</div>` : ""}</section>`;
 }
 
-const joinHTML = (s: StoreService, size = ""): string => btn(esc(t("conn.connect")), `pri cs-connect${size}`, ` data-conn="join" data-id="${esc(s.id)}"`);
+const joinHTML = (s: StoreService, size = ""): string => s.server_id ? "" : btn(esc(t("conn.connect")), `pri cs-connect${size}`, ` data-conn="join" data-id="${esc(s.id)}"`);
 
-function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined, v: ConnectionsView): string {
+function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: ConnectionsView): string {
   const name = g?.name ?? s!.name;
   const key = g?.id ?? s!.id;
   const busy = v.busy.has(key);
@@ -699,6 +698,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const title = `<div class="cs-app">${tileHTML(mark, "lg")}<h2 class="big" id="cs-page-title">${esc(name)}</h2><div class="cs-join">${action}</div></div>`;
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
+  const unread = (s?.server_id && !g) || g?.connected === null;
   const alert = g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
@@ -707,6 +707,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
       ? `<div class="ca-alert is-failed">${ico("info")}<span class="msg">${esc(t("conn.status.error", { p0: failureText(g.error) }))}</span></div>`
       : "";
   const example = g ? examplePrompt(s ?? entryOf(g, v)) : null;
+  const refreshing = busy || g?.tools_state === "loading";
   const acts = g
     ? actionRow({
       cls: "cs-acts",
@@ -714,7 +715,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
       secondary: (g.auth !== "none" && !needsLogin(g)
         ? btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin"${busy || v.login?.target === g.id ? " disabled" : ""}`)
         : "") +
-      btn(esc(busy ? t("conn.refreshing") : t("conn.refresh")), "sm", ` data-conn="refresh"${id} data-k="cs-refresh"${busy ? " disabled" : ""}`) +
+      btn(esc(refreshing ? t("conn.refreshing") : t("conn.refresh")), "sm", ` data-conn="refresh"${id} data-k="cs-refresh"${refreshing ? " disabled" : ""}`) +
       (g.auth === "device" && g.catalog_id && GRANTS_URL[g.catalog_id] ? btn(esc(t("conn.revokeOpen", { p0: g.name })), "sm", ` data-conn="open-grants"${id}`) : ""),
     })
     : "";
@@ -731,10 +732,10 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   if (own && secrets.length) facts.push(infoRow(t(g.transport === "http" ? "conn.form.headers" : "conn.form.env"), secrets.join(", ")));
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
-    head + title + about + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
+    head + title + about + (unread ? retryConnectionsHTML() : "") + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
     (g ? accountsHTML(g) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
-    (g ? toolsHTML(g, v, busy, loggingIn) : "") +
+    (g ? toolsHTML(g, v, refreshing, loggingIn) : "") +
     (facts.length ? `<section class="cs-sec"><h3>${esc(t("conn.info"))}</h3><div class="cs-box cs-info">${facts.join("")}</div></section>` : "") +
     (g ? auditHTML(v, g.name) : "") + acts
   );
@@ -750,10 +751,8 @@ function pairsHTML(f: ConnectionForm): string {
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
 }
 
-function testReportHTML(report: string | undefined): string {
-  if (!report) return "";
-  return report.startsWith(t("mcp.testFailed")) ? `<p class="cs-test-failed" role="alert">${esc(report)}</p>` : `<p role="status">${esc(report)}</p>`;
-}
+const reportHTML = (f: ConnectionForm): string => f.testReport
+  ? `<p data-conn-report${f.testReport.ok ? ' role="status"' : ' class="cs-test-failed" role="alert"'}>${esc(f.testReport.text)}</p>` : "";
 
 function formHTML(f: ConnectionForm, mark: string): string {
   const off = f.busy;
@@ -769,7 +768,7 @@ function formHTML(f: ConnectionForm, mark: string): string {
   const trust = `<div class="trust">${ico("shield")}<span><b>${esc(t("conn.form.trustTitle"))}</b> ${esc(t("conn.form.trustBody"))}</span></div>`;
   const typeSel = sel(typeChoices(), f.type, t("conn.form.type"), ` data-k="conn-type"${disabled}`);
   const icon = mark && f.id
-    ? `<button type="button" class="btn conn-icon" data-conn="icon-menu" data-id="${esc(f.id)}" aria-haspopup="menu" aria-label="${esc(t("mcp.icon"))}"${disabled}><span class="cs-tile">${mark}</span></button>`
+    ? `<button type="button" class="btn conn-icon" data-conn="icon-menu" data-id="${esc(f.id)}" aria-haspopup="menu" aria-label="${esc(t("mcp.icon"))}"${off || f.testing ? " disabled" : ""}><span class="cs-tile">${mark}</span></button>`
     : "";
   return (
     pageBar(backButton(t("conn.back"), ' data-conn="form-back"'), `<h2 id="set-title" tabindex="-1">${esc(t(f.id ? "mcp.edit" : "mcp.add"))}</h2>`) +
@@ -778,30 +777,29 @@ function formHTML(f: ConnectionForm, mark: string): string {
     fld(t("conn.form.type"), typeSel) +
     fields +
     pairsHTML(f) +
-    testReportHTML(f.testReport) +
+    reportHTML(f) +
     `</div></div><footer class="cs-foot">${error}${trust}` +
     actionRow({
       cls: "add-acts",
-      secondary: btn(t("mcp.test"), "", ` data-conn="test-draft"${off ? " disabled" : ""}`) + btn(esc(t("conn.form.cancel")), "", ` data-conn="form-cancel"${off ? " disabled" : ""}`),
-      primary: { label: esc(off ? t("conn.form.connecting") : t("mcp.save")), attrs: ` data-conn="connect"${off ? " disabled" : ""}` },
+      secondary: btn(t(f.testing ? "mcp.testing" : "mcp.test"), "", ` data-conn="test-draft"${off || f.testing ? " disabled" : ""}`) + btn(esc(t("conn.form.cancel")), "", ` data-conn="form-cancel"${off ? " disabled" : ""}`),
+      primary: { label: esc(off ? t("conn.form.connecting") : t("mcp.save")), attrs: ` data-conn="connect"${off || f.testing ? " disabled" : ""}` },
     }) + `</footer>`
   );
 }
 
-function openTarget(v: ConnectionsView): { entry?: StoreService; group?: ConnectionGroup } | null {
+function openTarget(v: ConnectionsView): { entry?: StoreService; group?: AppGroup } | null {
   if (!v.open) return null;
-  const groups = Array.isArray(v.groups) ? v.groups : [];
   if (v.open.kind === "group") {
-    const group = groups.find((g) => g.id === v.open!.id);
+    const group = appGroup(v, v.open.id);
     return group ? { group, entry: entryOf(group, v) ?? everyApp(v).find((s) => s.server_id === group.id) } : null;
   }
   const entry = everyApp(v).find((s) => s.id === v.open!.id);
-  return entry ? { entry, group: entry.server_id ? groups.find((g) => g.id === entry.server_id) : undefined } : null;
+  return entry ? { entry, group: entry.server_id ? appGroup(v, entry.server_id) : undefined } : null;
 }
 
 const quietHeading = (heading: string): string => (heading ? `<div class="cs-vh">${heading}</div>` : "");
 
-export function connectionsHTML(v: ConnectionsView, heading = ""): string {
+export function connectionsHTML(v: ConnectionsView, heading = "", results?: string): string {
   const key = v.keyOpen ? keyDialogHTML(v) : "";
   if (v.form) {
     const edited = v.form.id && Array.isArray(v.groups) ? v.groups.find((g) => g.id === v.form!.id) : undefined;
@@ -814,9 +812,9 @@ export function connectionsHTML(v: ConnectionsView, heading = ""): string {
     return `<div class="cs cs-connected">${pageBar(backHTML(), `<span>${title}</span>`, "", " data-late-title")}<h2 class="big">${title}</h2>${quietHeading(heading)}` +
       `<div class="cs-body" data-cs-body>${installedHTML(v)}</div></div>` + key;
   }
-  const unread = v.groups === "failed" ? `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>` : "";
+  const unread = v.groups === "failed" || v.detailsFailed || countUnknown(v.inventory) ? retryConnectionsHTML() : "";
   return `<div class="cs cs-apps"><header class="cs-top">${heading}${haveChipHTML(v)}</header>${unread}${barHTML(v)}${chipsHTML(v)}` +
-    `<div class="cs-results" data-cs-scroll${v.held ? " data-held" : ""}><div class="cs-body" data-cs-body>${bodyHTML(v)}</div></div></div>` + key;
+    `<div class="cs-results" data-cs-scroll${v.held ? " data-held" : ""}><div class="cs-body" data-cs-body>${results ?? bodyHTML(v)}</div></div></div>` + key;
 }
 
 const focusOn = (selector: string): void => {
@@ -870,6 +868,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   let managed: ManagedConnector[] = [];
   let catalogLoads = 0;
   let groups: ConnectionsView["groups"] = "loading";
+  let detailsFailed = false;
   let catalog: ConnectionsView["catalog"] = "loading";
   let composioCatalog: ConnectionsView["composioCatalog"] = "loading";
   let inventory: InventoryView = "loading";
@@ -886,32 +885,50 @@ export function createConnections(host: ConnectionsHost): Connections {
   const busy = new Set<string>();
   let login: Login | null = null;
   let loginError: ConnectionsView["loginError"] = null;
+  let rowTimeout: string | null = null;
   let dialogNotice: ConnectionsView["dialogNotice"] = null;
   let formParent: OpenApp | null = null;
   let form: ConnectionForm | null = null;
   let originalForm = "";
+  let draftRevision = 0;
   let loads = 0;
   let stopOutside: (() => void) | null = null;
 
   const dialogOpen = (): boolean => keyOpen || open !== null;
 
-  let drawn: string | null = null;
+  let drawn: string | (() => string) | null = null;
+  let results: AppsLayout | undefined;
   let seen: string | null = null;
   const places = new Map<string, number>();
 
+  function snapshot(): string {
+    const current = view();
+    results = screen === "apps" && !open && !form ? layoutOf(current) : undefined;
+    return connectionsHTML(current, "", results && bodyHTML(current, results));
+  }
+
   const refresh = (): void => {
-    if (drawn === null || connectionsHTML(view()) !== drawn) redraw();
+    if (!host.visible()) { drawn = null; results = undefined; return; }
+    const before = typeof drawn === "function" ? drawn() : drawn;
+    const next = snapshot();
+    if (next !== before) redraw(next);
+    else drawn = next;
   };
 
   const depth = (key: string): number => (key ? key.split("/").length : 0);
 
-  const redraw = (): void => {
-    drawn = host.visible() ? connectionsHTML(view()) : null;
+  const redraw = (next?: string): void => {
+    drawn = host.visible() ? next ?? snapshot() : null;
     if (host.visible()) {
       const key = navView(), from = seen, area = from !== null && from !== key ? pane() : null;
       if (area) places.set(from!, area.scrollTop);
       seen = key;
+      const formScroll = form ? found(".cs-form-body")?.scrollTop : undefined;
       host.redraw();
+      if (formScroll !== undefined) {
+        const body = found(".cs-form-body");
+        if (body) body.scrollTop = formScroll;
+      }
       if (area) area.scrollTop = depth(key) < depth(from!) ? places.get(key) ?? 0 : 0;
     }
     if (keyOpen && !stopOutside && typeof document !== "undefined") {
@@ -930,7 +947,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   const view = (): ConnectionsView => ({
     configured, categories, category, keyOpen, keyBusy, keyError,
-    groups, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, held, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, dialogNotice, form, now: Date.now(),
+    groups, detailsFailed, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, held, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, rowTimeout, dialogNotice, form, now: Date.now(),
   });
 
   const found = (selector: string): HTMLElement | null => (typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(selector) : null);
@@ -959,7 +976,10 @@ export function createConnections(host: ConnectionsHost): Connections {
         if (active?.conn === "store-group") next.querySelector<HTMLElement>(`[data-conn="store-group"][data-id="${active.id}"]`)?.focus({ preventScroll: true });
       }
     }
-    body.innerHTML = bodyHTML(current);
+    results = layoutOf(current);
+    const html = bodyHTML(current, results);
+    body.innerHTML = html;
+    drawn = connectionsHTML(current, "", html);
     if (top) toStart();
   }
 
@@ -977,7 +997,8 @@ export function createConnections(host: ConnectionsHost): Connections {
     const [list, status, recent, counted, builtins] = await Promise.allSettled([api.toolsetsList(), api.connectorsStatus(), api.integrationsAudit(AUDIT_READ), api.integrationsInventory(), api.integrationsCatalog()]);
     if (mine !== loads) return;
     inventory = counted.status === "fulfilled" ? counted.value : "failed";
-    if (inventory !== "failed") for (const app of inventory.apps) if (!placed.has(app.id)) placed.set(app.id, app.connected);
+    if (inventory !== "failed") for (const app of inventory.apps) if (!placed.has(app.id) && app.state !== "unknown") placed.set(app.id, app.connected);
+    detailsFailed = list.status === "rejected" || status.status === "rejected";
     if (status.status === "fulfilled") {
       configured = status.value.composio_configured;
       managed = status.value.connectors;
@@ -1058,12 +1079,19 @@ export function createConnections(host: ConnectionsHost): Connections {
     }
   }
 
+  function syncKeySave(field: HTMLInputElement): void {
+    found('[data-conn="save-key"]')?.toggleAttribute("disabled", keyBusy || !field.value.trim());
+  }
+
   async function saveKey(): Promise<void> {
     const input = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
     if (!input?.value.trim() || keyBusy) return;
     const mine = ++keySaves;
     let key = input.value.trim();
-    const keep = (): void => { const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key"); if (field) field.value = key; };
+    const keep = (): void => {
+      const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
+      if (field) { field.value = key; syncKeySave(field); }
+    };
     const replacing = configured === true;
     keyBusy = true; keyError = ""; redraw(); keep();
     try {
@@ -1114,7 +1142,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function editServer(id: string): void {
     const group = groupById(id);
-    if (!group || group.catalog_id) return;
+    if (!group || !customServer(group)) return;
     formParent = open;
     open = null;
     form = { ...emptyForm(), id, type: group.transport, name: group.name, command: group.command, args: group.args.join("\n"), url: group.url,
@@ -1172,8 +1200,9 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   async function disconnect(id: string): Promise<void> {
     const group = groupById(id);
-    const name = group?.name ?? id;
-    const words = group?.source
+    if (!group) return;
+    const name = group.name;
+    const words = !customServer(group)
       ? { title: t("confirm.disconnectTitle", { p0: name }), hint: t("conn.disconnectHint"), action: t("conn.disconnect") }
       : { title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("mcp.delete") };
     if (!(await confirmDelete(name, { words }))) return;
@@ -1212,17 +1241,23 @@ export function createConnections(host: ConnectionsHost): Connections {
   function nameAccount(id: string, account: { id?: string; label?: string }): void {
     if (!account.id) return;
     const dialog = openMemberDialog({title: t("account.label"), body: `<label class="mp-label">${esc(t("account.labelHelp"))}<input class="mb-fin" data-account-name maxlength="100" value="${esc(account.label || "")}" autocomplete="off"></label><p role="alert" hidden></p>`,
-      actions: {secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: {label: esc(t("members.save")), attrs: ' data-dlg="save"'}},
+      actions: {secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: {label: esc(t("members.save")), attrs: ` data-dlg="save"${account.label?.trim() ? "" : " disabled"}`}},
       onAct(action, button) {
         if (action === "cancel") return dialog.close();
-        const label = dialog.el.querySelector<HTMLInputElement>("[data-account-name]")!.value.trim();
-        if (!label) return;
+        const label = field?.value.trim();
+        if (!field || field.disabled || !label) return;
+        field.disabled = true;
         button.setAttribute("disabled", "");
         void api.core("connectors.label", {id, account_id: account.id, label}).then(() => {dialog.close(); return load();}).catch(error => {
-          const notice = dialog.el.querySelector<HTMLElement>('[role="alert"]')!; notice.textContent = describeError(error); notice.hidden = false; button.removeAttribute("disabled");
+          const notice = dialog.el.querySelector<HTMLElement>('[role="alert"]')!; notice.textContent = describeError(error); notice.hidden = false;
+          field.disabled = false;
+          syncSave();
         });
       }});
-    dialog.el.querySelector<HTMLInputElement>("[data-account-name]")?.focus();
+    const field = dialog.el.querySelector<HTMLInputElement>("[data-account-name]");
+    const syncSave = () => dialog.el.querySelector('[data-dlg="save"]')?.toggleAttribute("disabled", !field?.value.trim() || field.disabled);
+    field?.addEventListener("input", syncSave);
+    field?.focus();
   }
 
   async function stopLogin(): Promise<void> {
@@ -1257,6 +1292,7 @@ export function createConnections(host: ConnectionsHost): Connections {
     const fromDialog = open && (open.id === key || entryById(open.id)?.id === key || openedGroup()?.id === key) ? open : null;
     dialogNotice = null;
     login = { target: key, name };
+    rowTimeout = null;
     loginError = null;
     redraw();
     let result: { connected: boolean; error?: string; connector?: ManagedConnector };
@@ -1272,7 +1308,9 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (result.connected) {
       loginError = null;
     } else if (result.error !== "cancelled") {
-      if (!fromDialog || open === fromDialog) loginError = { target: key, kind: result.error ?? "error" };
+      if (!fromDialog && result.error === "timeout") rowTimeout = key;
+      else if (!fromDialog || open === fromDialog) loginError = { target: key, kind: result.error ?? "error" };
+      if (result.error === "timeout") refresh();
       if (!fromDialog && result.error !== "timeout") notify(result.error === "toolkit_not_allowed" ? failureText(result.error) : t("plugins.connectFailed"), "err");
     }
     await load();
@@ -1290,30 +1328,13 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   async function connectCustom(): Promise<void> {
     const f = form;
-    if (!f || f.busy) return;
-    const missing = !f.name.trim()
-      ? "conn.form.needName"
-      : f.type === "stdio" && !f.command.trim()
-        ? "conn.form.needCommand"
-        : f.type === "http" && !f.url.trim()
-          ? "conn.form.needUrl"
-          : null;
-    if (missing) {
-      f.error = () => t(missing);
-      redraw();
-      return;
-    }
-    const pairs: { name: string; value: string }[] = [];
-    const request: NewConnection =
-      f.type === "stdio"
-        ? { name: f.name.trim(), transport: "stdio", command: f.command.trim(), args: f.args.split(/\r?\n/).map(line => line.trim()).filter(Boolean), env: pairs }
-        : { name: f.name.trim(), transport: "http", url: f.url.trim(), headers: pairs };
+    if (!f || f.busy || f.testing) return;
+    const request = draftRequest(f);
+    if (!request) { redraw(); return; }
     f.busy = true;
     f.error = null;
     redraw();
     try {
-      request.env = f.type === "stdio" ? parseMcpPairs(f.pairLines ?? "") : undefined;
-      request.headers = f.type === "http" ? parseMcpPairs(f.pairLines ?? "") : undefined;
       if (f.id) await api.integrationsUpdate(f.id, request);
       else await api.integrationsAdd(request);
       form = null;
@@ -1329,17 +1350,54 @@ export function createConnections(host: ConnectionsHost): Connections {
     redraw();
   }
 
+  function clearDraftResult(f: ConnectionForm): void {
+    draftRevision++;
+    f.testReport = undefined;
+    f.error = null;
+    found("[data-conn-report]")?.remove();
+    found(".cs-foot > .note")?.remove();
+  }
+
+  function paintTest(f: ConnectionForm): void {
+    const grid = found(".cs-form-body .add-grid");
+    if (!grid) return;
+    const test = found('[data-conn="test-draft"]');
+    if (test) test.textContent = t(f.testing ? "mcp.testing" : "mcp.test");
+    for (const action of ["test-draft", "connect", "icon-menu"]) {
+      found(`.cs-form [data-conn="${action}"]`)?.toggleAttribute("disabled", !!f.testing);
+    }
+    if (f.testReport) {
+      grid.insertAdjacentHTML("beforeend", reportHTML(f));
+      revealReport(grid.querySelector<HTMLElement>("[data-conn-report]")!);
+    }
+    drawn = connectionsHTML(view());
+  }
+
   async function testDraft(): Promise<void> {
     const f = form;
-    if (!f || f.busy) return;
-    f.busy = true; f.error = null; redraw();
+    if (!f || f.busy || f.testing) return;
+    clearDraftResult(f);
+    const request = draftRequest(f);
+    if (!request) { redraw(); return; }
+    const mine = draftRevision;
+    const test = found('[data-conn="test-draft"]');
+    const restoreFocus = test && test === document.activeElement;
+    f.testing = true;
+    paintTest(f);
     try {
-      const values = parseMcpPairs(f.pairLines ?? "");
-      const result = await api.integrationsTest({ ...(f.id ? { id: f.id } : {}), name: f.name.trim(), transport: f.type, command: f.command.trim(), args: f.args.split(/\r?\n/).filter(Boolean), url: f.url.trim(),
-        env: f.type === "stdio" ? values : undefined, headers: f.type === "http" ? values : undefined });
-      f.testReport = result.ok ? `${t("mcp.testOk")} (${result.tools.length}): ${result.tools.join(", ")}` : `${t("mcp.testFailed")}: ${result.error ?? ""}`;
-    } catch (error) { const message = describeError(error); f.error = () => message; }
-    f.busy = false; redraw();
+      const result = await api.integrationsTest(request);
+      if (mine === draftRevision) f.testReport = { ok: result.ok, text: result.ok
+        ? `${t("mcp.testOk")} (${result.tools.length}): ${result.tools.join(", ")}`
+        : `${t("mcp.testFailed")}: ${result.error ?? ""}` };
+    } catch (error) {
+      if (mine === draftRevision) f.testReport = { ok: false, text: describeError(error) };
+    } finally {
+      f.testing = false;
+      if (form === f) {
+        paintTest(f);
+        if (restoreFocus && document.activeElement === document.body) test.focus({ preventScroll: true });
+      }
+    }
   }
 
   async function setIcon(id: string, image: string | null): Promise<void> {
@@ -1382,8 +1440,8 @@ export function createConnections(host: ConnectionsHost): Connections {
         const group = groupById(id);
         if (!group) return true;
         const items: { act: string; label: string; icon: IconName; danger?: boolean }[] = [
-          ...(!group.source ? [{ act: "test-server", label: t("mcp.test"), icon: "zap" as const }, { act: "edit-server", label: t("mcp.edit"), icon: "pencil" as const }] : []),
-          { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), icon: group.source ? "unplug" : "trash", danger: true },
+          ...(customServer(group) ? [{ act: "test-server", label: t("mcp.test"), icon: "zap" as const }, { act: "edit-server", label: t("mcp.edit"), icon: "pencil" as const }] : []),
+          { act: "disconnect", label: t(customServer(group) ? "mcp.delete" : "conn.disconnect"), icon: customServer(group) ? "trash" : "unplug", danger: true },
         ];
         actionMenu(button, id, items, t("mcp.actions"));
         break;
@@ -1474,7 +1532,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "tool": {
         const group = groupById(id);
         const tool = group?.tools.find((x) => x.name === button.dataset.tool);
-        if (tool && group) void act(id, async () => {
+        if (tool && group && group.tools_state !== "loading") void act(id, async () => {
           if (group.source) {
             const disabled = new Set(group.disabled_tools ?? []);
             if (tool.enabled) disabled.add(tool.name); else disabled.delete(tool.name);
@@ -1591,7 +1649,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       repaintBody(true, searching !== (search.trim() !== ""));
       return true;
     }
-    if (el.id === "conn-key") return true;
+    if (el.id === "conn-key") { syncKeySave(el); return true; }
     if (!form || !el.id.startsWith("conn-")) return false;
     switch (el.id) {
       case "conn-pairs": form.pairLines = el.value; break;
@@ -1610,6 +1668,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       default:
         return false;
     }
+    clearDraftResult(form);
     return true;
   }
 
@@ -1639,6 +1698,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function painted(): void {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(".cs") : null;
+    if (panel && drawn === null) drawn = snapshot();
     if (panel) bindNavLayer(panel, () => { if (form) backFromForm(); else back(); }, {
       active: () => !!form || !!open || screen === "connected",
       step: () => !!form?.busy,
@@ -1652,15 +1712,17 @@ export function createConnections(host: ConnectionsHost): Connections {
   }
 
   function scrolled(target: Element): void {
-    if (!(target instanceof HTMLElement) || target !== scroller() || screen !== "apps" || open) return;
+    const layout = results, list = layout?.list;
+    if (!list || shown >= list.length || screen !== "apps" || open || form) return;
+    if (!(target instanceof HTMLElement) || target !== scroller()) return;
     if (target.scrollTop + target.clientHeight < target.scrollHeight - 320) return;
     const from = shown;
-    const list = layoutOf(view()).list;
-    if (!list || list.length <= from) return;
-    shown = from + LIST_STEP;
+    shown += LIST_STEP;
     const grid = target.querySelector<HTMLElement>("[data-cs-body] > .cs-grid");
-    if (grid) grid.insertAdjacentHTML("beforeend", list.slice(from, shown).map((s) => appRowHTML(s, view())).join(""));
-    else repaintBody();
+    if (!grid) { repaintBody(); return; }
+    const current = view();
+    grid.insertAdjacentHTML("beforeend", appRowsHTML(list.slice(from, shown), current));
+    drawn = () => connectionsHTML(current, "", bodyHTML(current, layout));
   }
 
   function menuFor(k: string): ConnectionMenu | null {
@@ -1695,7 +1757,7 @@ export function createConnections(host: ConnectionsHost): Connections {
                 if (form && (value === "stdio" || value === "http") && value !== form.type) {
                   form.type = value;
                   form.pairLines = "";
-                  form.testReport = undefined;
+                  clearDraftResult(form);
                   redraw();
                 }
               },
@@ -1720,9 +1782,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     search = ""; held = false;
     screen = "apps";
     seen = null; places.clear();
+    rowTimeout = null;
     loginError = null;
     dialogNotice = null;
-    drawn = null;
+    drawn = null; results = undefined;
     loads++;
   }
 

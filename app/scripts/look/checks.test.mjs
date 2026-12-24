@@ -712,3 +712,43 @@ it("checks the count is visible only on a folded folder at rest", () => {
     browser.happyDOM.abort();
   }
 });
+
+it("the MCP test result must appear inside the form without a manual scroll", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = '<div class="modal"><div class="cs-form"><div class="cs-form-body"><textarea id="conn-pairs"></textarea><p data-conn-report>Result</p></div><footer class="cs-foot"></footer></div></div>';
+  const place = (selector, top, bottom) => { document.querySelector(selector).getBoundingClientRect = () => ({ top, bottom }); };
+  place(".cs-form-body", 40, 300);
+  place(".cs-foot", 300, 380);
+  vi.stubGlobal("document", document);
+  try {
+    const check = () => checkRendered("connections-form-result");
+    place("[data-conn-report]", 260, 300);
+    expect(check).not.toThrow();
+    place("[data-conn-report]", 310, 350);
+    expect(check).toThrow("the test result appears above the foot");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("an unknown inventory offers the apps and a retry without a count or marks", async () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = '<div class="modal-scrim"><div class="cs-top"><button class="cs-have" data-conn="connected"><span class="cs-have-t">應用程式</span></button></div><button data-conn="retry-connections"></button></div>';
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __TAURI_INTERNALS__: { invoke: async () => ({ team_context: { connected: null, inventory_state: "unknown" } }) } });
+  try {
+    const check = () => checkRendered("apps-unreadable");
+    await expect(check()).resolves.toMatchObject({ state: "unknown" });
+    document.querySelector(".cs-have").insertAdjacentHTML("beforeend", '<span class="cs-mini"></span>');
+    expect(check).toThrow("without claiming a connection");
+    document.querySelector(".cs-mini").remove();
+    document.querySelector(".cs-have-t").textContent = "已連結";
+    expect(check).toThrow("without claiming a connection");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});

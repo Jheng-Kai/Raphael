@@ -2122,7 +2122,6 @@ export const tr = {
   "brains.signinNone": "{p0} oturumu açılmadı",
   "brains.signinFirst": "Oturum aç",
   "conn.have": "{p0} bağlı",
-  "conn.haveSome": "Bağlandı",
   "conn.connect": "Bağla",
   "conn.connectAria": "{p0} uygulamasını bağla",
   "conn.searchApps": "Uygulama ara",

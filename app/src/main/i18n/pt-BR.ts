@@ -2122,7 +2122,6 @@ export const ptBR = {
   "brains.signinNone": "Você não entrou no {p0}",
   "brains.signinFirst": "Entrar",
   "conn.have": "{p0} conectados",
-  "conn.haveSome": "Conectado",
   "conn.connect": "Conectar",
   "conn.connectAria": "Conectar {p0}",
   "conn.searchApps": "Buscar aplicativos",

@@ -1929,7 +1929,6 @@ export const zhTW = {
   "brains.signinNone": "{p0} 還沒登入",
   "brains.signinFirst": "登入",
   "conn.have": "{p0} 個已連結",
-  "conn.haveSome": "已連結",
   "conn.connect": "連結",
   "conn.connectAria": "連結 {p0}",
   "conn.searchApps": "搜尋應用程式",

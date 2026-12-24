@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import settingsScenes from "./scenes/settings.mjs";
 import { installMock } from "./mock-ipc.js";
 import { checkRendered } from "./checks.mjs";
 
@@ -416,6 +417,14 @@ describe("the apps and the private skills at the IPC boundary", () => {
   const ask = (target, method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
   const toolkit = (slug, over = {}) => ({ id: `composio:${slug}`, kind: "composio", name: slug, status: "ACTIVE", enabled: true, enabled_tools: [`${slug}_one`, `${slug}_two`], disabled_tools: [], accounts: [{ id: `ca_${slug}`, status: "ACTIVE" }], ...over });
   const google = { id: "google", kind: "google", status: "ACTIVE", enabled: true, enabled_tools: ["gmail_list_messages", "calendar_list_events"], disabled_tools: [] };
+
+  it("the first-run sign-in scene earns its check with a usable tool", async () => {
+    const target = {};
+    installMock(fixture, settingsScenes.find(scene => scene.name === "onboarding-services"), target);
+    await ask(target, "connectors.connect", { toolkit: "gmail" });
+    const { apps } = await ask(target, "integrations.inventory");
+    expect(apps.find(app => app.id === "composio:gmail")).toMatchObject({ state: "ready", connected: true, tools: 1 });
+  });
 
   it("counts the apps whose tools can be called now and lists the others with their state, as the core's inventory does", async () => {
     const target = {};

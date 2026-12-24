@@ -1931,7 +1931,6 @@ export const en = {
   "brains.signinNone": "{p0} isn't signed in",
   "brains.signinFirst": "Sign in",
   "conn.have": "{p0} connected",
-  "conn.haveSome": "Connected",
   "conn.connect": "Connect",
   "conn.connectAria": "Connect {p0}",
   "conn.searchApps": "Search apps",

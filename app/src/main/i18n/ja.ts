@@ -1931,7 +1931,6 @@ export const ja = {
   "brains.signinNone": "{p0} にログインしていません",
   "brains.signinFirst": "ログイン",
   "conn.have": "{p0} 件が接続済み",
-  "conn.haveSome": "接続済み",
   "conn.connect": "連携",
   "conn.connectAria": "{p0} を連携",
   "conn.searchApps": "アプリを検索",

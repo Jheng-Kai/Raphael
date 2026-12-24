@@ -2122,7 +2122,6 @@ export const it = {
   "brains.signinNone": "Non hai effettuato l'accesso a {p0}",
   "brains.signinFirst": "Accedi",
   "conn.have": "{p0} connesse",
-  "conn.haveSome": "Connesso",
   "conn.connect": "Connetti",
   "conn.connectAria": "Connetti {p0}",
   "conn.searchApps": "Cerca app",

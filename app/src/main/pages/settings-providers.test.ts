@@ -161,6 +161,7 @@ test("a redraw of the connections pane while the owner types in its search keeps
   field.value = "slack";
   field.dispatchEvent(new Event("input", { bubbles: true }));
   field.setSelectionRange(3, 3);
+  api.integrationsCatalog.mockResolvedValueOnce({ services: [] });
   send({ type: "ConnectionsChanged" } as MainEvent);
   await flush();
   const again = page.el.querySelector<HTMLInputElement>("#conn-search")!;

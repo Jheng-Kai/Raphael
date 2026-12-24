@@ -2122,7 +2122,6 @@ export const id = {
   "brains.signinNone": "Belum masuk ke {p0}",
   "brains.signinFirst": "Login",
   "conn.have": "{p0} terhubung",
-  "conn.haveSome": "Terhubung",
   "conn.connect": "Hubungkan",
   "conn.connectAria": "Hubungkan {p0}",
   "conn.searchApps": "Cari aplikasi",

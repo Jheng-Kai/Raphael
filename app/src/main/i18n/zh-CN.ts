@@ -2122,7 +2122,6 @@ export const zhCN = {
   "brains.signinNone": "{p0} 还没登录",
   "brains.signinFirst": "登录",
   "conn.have": "已链接 {p0} 个",
-  "conn.haveSome": "已链接",
   "conn.connect": "链接",
   "conn.connectAria": "链接 {p0}",
   "conn.searchApps": "搜索应用程序",

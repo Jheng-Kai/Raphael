@@ -2122,7 +2122,6 @@ export const th = {
   "brains.signinNone": "ยังไม่ได้ลงชื่อเข้าใช้ {p0}",
   "brains.signinFirst": "เข้าสู่ระบบ",
   "conn.have": "เชื่อมต่อแล้ว {p0}",
-  "conn.haveSome": "เชื่อมต่อแล้ว",
   "conn.connect": "เชื่อมต่อ",
   "conn.connectAria": "เชื่อมต่อ {p0}",
   "conn.searchApps": "ค้นหาแอป",
