@@ -168,7 +168,7 @@ export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\
 
 function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, notice: string): string {
   const alone = !isPlugin(p), renaming = v.renaming?.id === skill.id ? v.renaming : null;
-  const head = alone ? packageHeadHTML(p, v, skill.name, `<span>${esc(t("skillLib.skills"))}</span>`)
+  const head = alone ? packageHeadHTML(p, v, skill.name, `<span>${esc(t("template.review.skill"))}</span>`)
     : pageHeadHTML(renaming?.name ?? skill.name, `<span>${esc(p.name)}</span>`, skillRenameHTML(p, skill, v) + skillRemoveHTML(p, skill, v), "", !!renaming);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")

@@ -9,7 +9,7 @@ const platform = vi.hoisted(() => ({ mac: false }));
 vi.mock("../shared/platform", () => ({ get IS_MAC() { return platform.mac; } }));
 import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage, type SkillLibraryView } from "./skill-library";
 import { closeMenu, toaster } from "./ui";
-import { t } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 
 const skill = (id: number, name: string, enabled = true) => ({ id, name, description: `${name} 的說明`, enabled });
@@ -1077,6 +1077,12 @@ test("a package's page and a skill's page have the head an app's page has, and t
   press(root, '[data-skl="open-skill"][data-key="skill:3"]');
   await settle();
   expect(head()[2].startsWith("技能")).toBe(true);
+  setLocale("de");
+  const german = (await setup()).root;
+  press(german, '[data-skl="open-skill"][data-key="skill:3"]');
+  await settle();
+  expect(german.querySelector(".skl-line > span")?.textContent).toBe("Fähigkeit");
+  setLocale("zh-TW");
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8").replace(/\r\n/g, "\n");
   for (const rule of css.match(/^[^{\n]*\.skl-(about|line|source|head)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border-left|border-inline/);
 });
