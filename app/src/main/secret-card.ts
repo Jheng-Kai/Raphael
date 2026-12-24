@@ -61,13 +61,15 @@ function actionHTML(card: SecretCard): string {
 
 const SLACK_SCOPES = ["im:read", "im:history", "chat:write", "files:read", "files:write"] as const;
 function botCardHTML(card: SecretCard & { platform: "telegram" | "slack" | "discord" }, close: string | undefined): string {
-  const active = secretNeedsInput(card);
+  const active = secretNeedsInput(card), resume = card.state === "saved" && !!card.error;
   const failed = card.state === "failed" ? plain(card.error === "offline" ? "cards.botOffline" : card.error === "invalid" ? "cards.botInvalid" : (FAILURES[card.error ?? ""] ?? "card.keyVault")) : "";
   const make = btn(`<span>${esc(t(card.platform === "telegram" ? "cards.botFather" : "msg.createBot"))}</span>${ico("link")}`, "sm", ` data-act="bot-link" data-platform="${card.platform}"`);
   return cardHTML({ title: active ? t("cards.botTitle", { p0: card.name }) : card.name, mark: connectionMarkHTML(card.name),
-    status: card.state === "failed" ? "failed" : active || card.state === "resuming" ? "waiting" : "done",
-    statusText: active ? cardPromptText("key") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
-    body: active ? failed || plain(card.platform === "telegram" ? "cards.botHowTelegram" : card.platform === "slack" ? "cards.botHowSlack" : "cards.botHowDiscord") : undefined,
+    status: failed || resume ? "failed" : active || card.state === "resuming" ? "waiting" : "done",
+    statusText: failed || resume ? t("cards.failed") : active ? cardPromptText("key") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
+    failure: resume ? secretStateText(card) : failed,
+    actions: resume ? actionHTML(card) : "",
+    body: active && !failed ? plain(card.platform === "telegram" ? "cards.botHowTelegram" : card.platform === "slack" ? "cards.botHowSlack" : "cards.botHowDiscord") : undefined,
     content: active ? (card.platform === "slack" ? `<p class="card-body card-well bot-scopes">${SLACK_SCOPES.map((scope) => `<code>${scope}</code>`).join(" ")}</p>` : "") + `<div class="card-actions-inline">${make}</div>` + actionHTML(card) + `<p class="card-shield">${ico("lock")}<span>${esc(t("cards.vault"))}</span></p>` : "",
     close, statusInHeading: !!close || !!card.error,
     cls: "secret-card service-card bot-card", attrs: ` data-secret-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-platform="${card.platform}"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}`,

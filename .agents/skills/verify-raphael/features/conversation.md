@@ -1766,7 +1766,7 @@ nothing else: the connection's own mark, the secret's name, a masked field and `
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
 kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
 history, room, file or log, and the model learns only that a card is shown. Saved and resumed are two states: the card
-reads `card.keyResumed` ("Saved · the task continued"); when the resume failed it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
+reads `card.keyResumed` ("Saved · the task continued"); when the resume failed, including for a messaging key, it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what
 the failed attempt did. A replayed save does not touch the vault and resumes nothing; Stop, expiry (24 hours) and a
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
