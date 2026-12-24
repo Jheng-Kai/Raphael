@@ -377,6 +377,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n { color: var(--text-2); }
 .tabs.fill { display: flex; }
 .tabs.fill .tab { flex: 1; text-align: center; }
+.modal-body .tabs .tab { padding-inline: var(--card-pad); }
 .day-row { margin-top: var(--sp-3); }
 .chip.day-chip { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
 .chip.day-chip .chip-label { padding: 0 var(--sp-1) 0 var(--sp-2); font-weight: var(--weight-semibold); }
