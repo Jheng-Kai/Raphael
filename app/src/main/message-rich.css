@@ -51,7 +51,7 @@
 :is(.message-table, .message-code):is(:hover, :has(:focus-visible)) > .rich-head { opacity: 1; }
 @media (hover: none) { :is(.message-table, .message-code) > .rich-head { position: static; opacity: 1; } }
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
-.message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
+.message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: var(--hair) solid var(--line); }
 .message-table :is(th, td):first-child { padding-inline-start: 0; }
 .message-table :is(th, td):last-child { padding-inline-end: 0; }
 .message-table :is(th, td):not(.short) { min-width: 12em; }
