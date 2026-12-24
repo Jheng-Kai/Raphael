@@ -72,6 +72,26 @@ describe("the focus rings follow the keyboard only", () => {
     expect(pointing()).toBe(false);
   });
 
+  test("moving the pointer onto a row hands the light back to the pointer, and a still pointer or one off every row does not", () => {
+    stop = installFocusKeys(document);
+    const row = document.createElement("button");
+    document.body.append(row);
+    const move = (target: EventTarget, movementX: number): void => {
+      target.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { movementX, movementY: 0 }));
+    };
+    move(row, 0);
+    move(document.body, 4);
+    expect(pointing()).toBe(false);
+    move(row, 4);
+    expect(pointing()).toBe(true);
+    press(document.body, "ArrowDown");
+    expect(pointing()).toBe(false);
+    stop();
+    stop = undefined;
+    move(row, 4);
+    expect(pointing()).toBe(false);
+  });
+
   test("taking it away removes the listeners and the mark", () => {
     stop = installFocusKeys(document);
     press(document.body, "Tab");

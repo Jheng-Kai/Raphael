@@ -478,6 +478,12 @@ test("only consecutive room receipts fold, and an arriving receipt keeps the lin
  view.close();
 });
 
+test("a group with nothing said keeps no line for a preview, so its name stands alone", async () => {
+ api.roomsList.mockResolvedValue({rooms:[{...room,preview:""}]});
+ const section=createRoomsSection(() => false);document.body.append(section);await flush();
+ expect(section.querySelector('[data-room="1"] .mb-row-main')!.children).toHaveLength(1);
+});
+
 test("room rows render the RPC summary and select only the visible conversation page", async () => {
  let active = true;
  const last_at = Date.UTC(2026, 9, 30, 9, 10);

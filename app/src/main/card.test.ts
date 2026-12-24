@@ -148,8 +148,52 @@ test("a failed card says why under its title and keeps its retry at the foot, on
 test("a status that does not fit beside a card's title takes a line of its own under it, and never squeezes the title", () => {
   const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8");
   const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
-  expect(css).toContain(`${head} { position: relative; flex-wrap: wrap; gap: var(--sp-1) 0; }`);
+  expect(css).toContain(`${head} { position: relative; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }`);
   expect(css).toContain(`${head} > .card-heading { flex: 1 1 auto; }`);
-  expect(css).toContain(`${head}:has(> .card-heading > .mono) > .card-status { margin-left: calc(20px + var(--sp-2)); }`);
+  expect(css).toContain(`${head}:has(> .card-heading > .mono) { padding-left: calc(20px + var(--sp-2)); }`);
   expect(css).toContain(`${head} > .card-close { position: absolute; top: 0; right: 0; }`);
+});
+
+test("a card's status stands beside its title while it has a ×, and closes the head at the right while it has none", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
+  expect(css).toContain(`${head}:has(> .card-close) > .card-heading { flex: 0 1 auto; }`);
+  const draw = (html: string): HTMLElement => { document.body.innerHTML = html; return document.querySelector<HTMLElement>(".conversation-card")!; };
+  const beside = (card: HTMLElement): boolean => !!card.querySelector(".card-heading > .card-status");
+  expect(beside(draw(cardHTML({ title: "Sample", status: "failed", cls: "service-card" })))).toBe(true);
+  expect(beside(draw(cardHTML({ title: "Sample", status: "failed" })))).toBe(false);
+  const card = draw(cardHTML({ title: "Sample", status: "waiting", cls: "service-card", actions: "<button></button>" }));
+  expect(beside(card)).toBe(false);
+  cardFailure(card, () => undefined);
+  expect(beside(card)).toBe(true);
+  card.querySelector<HTMLElement>("[data-card-retry]")!.click();
+  expect(beside(card)).toBe(false);
+  expect(card.querySelector(".card-head > .card-status")).not.toBeNull();
+});
+
+test("in the small failed card the sentence keeps its own distance under the title and 重試", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".composer-failure .conversation-card > .card-head + .card-failure-note { margin-top: var(--sp-1); }");
+  expect(css.indexOf(".composer-failure .conversation-card > .card-head + .card-failure-note")).toBeGreaterThan(css.indexOf(".conversation-card > .card-head + :is(.card-body, .key-context)"));
+});
+
+test("the bare fields of a mail card and a member draft show their focus and their invalid state", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card .mail-in.mb-fin:focus, .conversation-card .mail-body.mb-fin:focus, .conversation-card .draft-name.mb-fin:focus { border-color: var(--line-focus); }");
+  expect(css).toContain('.conversation-card :is(.mail-in, .mail-body, .draft-name).mb-fin[aria-invalid="true"] { border-color: var(--err); }');
+  expect(css).toContain('.draft-group-pill:has([aria-invalid="true"]) { border-color: var(--err); }');
+  for (const rule of css.match(/^\.conversation-card [^{\n]*\.(?:mail-in|mail-body|draft-name)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border: 0/);
+});
+
+test("a long option or note without spaces breaks inside its question card", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.question-words \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere; \}/m);
+});
+
+test("the field of a key keeps 160px and its Save wraps to the right end", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card .sc-form:not(.sc-login) > .sc-field { flex-basis: 160px; min-width: min(160px, 100%); }");
+  expect(css).toContain(".conversation-card .sc-form > .btn { margin-inline-start: auto; }");
+  expect(css).not.toMatch(/\.sc-form \{[^}]*flex-wrap: nowrap/);
+  expect(css).toMatch(/\.conversation-card \.sc-form \{[^}]*flex-wrap: wrap;/);
 });

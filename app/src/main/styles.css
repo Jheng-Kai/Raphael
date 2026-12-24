@@ -878,6 +878,7 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 .menu .btn.icon:is(:hover, :active, :focus-visible) { background: transparent; }
 
 :where(:root[data-keys]) .side .nav:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:where(:root[data-keys]) .side .mb-scroll .nav.mb-row:focus-visible { outline-offset: -2px; }
 .window-controls .window-button:focus-visible { outline-offset: -3px; }
 
 .btn.icon:is(.back-button, .close-button) { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: var(--r-pill); color: var(--text-2); }

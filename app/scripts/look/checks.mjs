@@ -2462,7 +2462,7 @@ export function checkRendered(name, context = {}) {
     require(row && row.getAttribute('aria-controls') === child.id, "the parent row declares its open child");
     const box = child.getBoundingClientRect(), main = parent.getBoundingClientRect(), anchor = row.getBoundingClientRect(), first = child.querySelector('button').getBoundingClientRect();
     require(Math.abs(first.top - anchor.top) <= 4, "the submenu's first row aligns with its parent row");
-    require(Math.min(Math.abs(box.left - main.right), Math.abs(box.right - main.left)) <= 1, "the submenu touches a side of its parent");
+    require(Math.min(Math.abs(box.left - main.right - 2), Math.abs(main.left - box.right - 2)) <= 0.5, "the submenu stands 2px beside its parent");
     require(box.left >= 7 && box.right <= innerWidth - 7 && box.top >= 7 && box.bottom <= innerHeight - 7, "the submenu stays inside the window");
     require(getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)', "the parent row stays highlighted");
     require(child.querySelector('[aria-checked="true"]'), "the current group keeps its check");
@@ -3538,14 +3538,13 @@ export function checkRendered(name, context = {}) {
         }
       }
       const fieldHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue?.('--h-field')) || 30;
-      for (const button of [...card.querySelectorAll('.card-actions .btn:not(.icon),.question-submit .btn:not(.icon)')].filter(visible))
+      for (const button of [...card.querySelectorAll('.card-actions .btn:not(.icon)')].filter(visible))
         require(button.getBoundingClientRect().height >= fieldHeight - 0.5, `a card's text button stands at the field height: ${button.textContent.trim()} is ${button.getBoundingClientRect().height} px against ${fieldHeight}`);
       for (const row of [...card.querySelectorAll('.question-submit')].filter(visible)) {
-        const field = row.querySelector('input,textarea'), button = row.querySelector('button');
-        if (!field || !button || !visible(button)) continue;
-        const a = field.getBoundingClientRect(), b = button.getBoundingClientRect();
-        if (a.height <= parseFloat(getComputedStyle(document.documentElement).getPropertyValue?.('--h-field') || 30) + 1) require(Math.abs(a.height - b.height) <= 2 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 2, `the answer field and its button share one height and centre: ${a.height} px at ${Math.round(a.top)} against ${b.height} px at ${Math.round(b.top)}`);
-        else require(Math.abs(a.bottom - b.bottom) <= 8, `a longer answer keeps its button at the foot of the field`);
+        const button = row.querySelector('button');
+        if (!button || !visible(button)) continue;
+        const a = row.getBoundingClientRect(), b = button.getBoundingClientRect();
+        require(b.top >= a.top && b.bottom <= a.bottom && b.right <= a.right, `the answer button stands inside its field: ${b.height} px in a field of ${a.height} px`);
       }
       require(card.scrollWidth <= card.clientWidth + 1, 'card never scrolls sideways');
     }
@@ -4291,7 +4290,7 @@ export function checkRendered(name, context = {}) {
       require(pairs.length&&pairs.every(([a,b])=>Math.abs(box(b).top-box(a).top-58)<=1),'faces are 58px apart');
       const foot=nav.querySelector('.side-foot'),parts=['[data-col="add"]','.sidebar-apps','.sidebar-account'].map(sel=>foot.querySelector(sel));
       require(parts.every(visible)&&!foot.querySelector('[data-col="search"]'),"the plus, the Connections icon and the account's face are all in the rail's foot, and there is no search");
-      require(parts.every((el,i)=>square(el,i===2?54:28)&&box(el).left>=box(nav).left&&box(el).right<=box(nav).right&&(!i||Math.abs(box(el).top-box(parts[i-1]).bottom-6)<1)),'the plus, apps and account fit the rail in a column with 6px gaps');
+      require(parts.every((el,i)=>square(el,i===2?54:28)&&box(el).left>=box(nav).left&&box(el).right<=box(nav).right&&(!i||Math.abs(box(el).top-box(parts[i-1]).bottom-[12,8][i-1])<1)),'the plus, apps and account fit the rail in a column, 12px and then 8px apart');
       require(!visible(foot.querySelector('.nav-t'))&&visible(foot.querySelector('.sidebar-apps-icon .i'))&&parts[1].getAttribute('aria-label')&&!parts[1].hasAttribute('title')&&!parts[1].hasAttribute('data-tooltip'),'the foot has icons only, and the apps icon is named without a tooltip');
       require(box(foot).bottom<=innerHeight&&box(scroll).height>=3*58,`the faces keep room above the foot: ${box(scroll).height}`);
       return {check:name,narrow:true,faces:rows.length,foot:Math.round(box(foot).height)};

@@ -75,6 +75,13 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   let loads = 0, disposed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const drawn = new WeakMap<Element, string>();
+  const markEdges = (): void => {
+    element.toggleAttribute("data-above", element.scrollTop > 0);
+    element.toggleAttribute("data-below", element.scrollTop + element.clientHeight < element.scrollHeight - 1);
+  };
+  const sized = typeof ResizeObserver === "function" ? new ResizeObserver(markEdges) : null;
+  element.addEventListener("scroll", markEdges, { passive: true });
+  sized?.observe(element);
 
   function draw(): void {
     if (disposed) return;
@@ -88,12 +95,13 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
       made.innerHTML = html;
       const card = made.content.firstElementChild as HTMLElement;
       drawn.set(card, html);
+      sized?.observe(card);
       return card;
     });
     const changed = cards.length !== before.size || cards.some((card, n) => element.children[n] !== card);
     if (changed) element.replaceChildren(...cards);
     element.hidden = shown.length === 0;
-    if (changed) host.changed?.();
+    if (changed) { markEdges(); host.changed?.(); }
   }
 
   function reset(): void {
@@ -170,6 +178,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   const stopLocale = onLocaleChange(draw), stopAvatar = onAvatarChange(draw);
   function dispose(): void {
     disposed = true;
+    sized?.disconnect();
     stopLocale(); stopAvatar(); reset();
   }
 

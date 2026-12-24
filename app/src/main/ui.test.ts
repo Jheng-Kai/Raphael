@@ -92,7 +92,7 @@ describe("popover placement", () => {
 
 describe("submenu placement", () => {
   const viewport = { width: 720, height: 900, headerBottom: 32 };
-  test("a submenu stands four pixels right of its menu, level with its row", () => {
+  test("a submenu's words start four pixels past the inner edge it is given, level with its row", () => {
     expect(submenuPlacement({ left: 100, right: 350, top: 650 }, { width: 180, height: 120 }, viewport))
       .toEqual({ left: 354, top: 650, maxHeight: 848 });
     expect(submenuPlacement({ left: 100, right: 350, top: 820 }, { width: 180, height: 120 }, viewport).top).toBe(768);

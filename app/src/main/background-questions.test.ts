@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { setLocale } from "./i18n";
 
 const api = vi.hoisted(() => ({ core: vi.fn() }));
@@ -194,5 +195,24 @@ describe("the cards of a thread", () => {
 test("a background question stands one gap above the composer, as every card there does", async () => {
   const { readFileSync } = await import("node:fs"), { resolve } = await import("node:path");
   const css = readFileSync(resolve(import.meta.dirname, "background-questions.css"), "utf8");
-  expect(css).toMatch(/\.bgq-list \{[^}]*margin: var\(--sp-1\) 0 var\(--sp-2\); \}/);
+  expect(css).toMatch(/\.bgq-list \{[^}]*margin: var\(--sp-1\) calc\(-1 \* var\(--sp-3\)\) 0; padding: 0 var\(--sp-3\) var\(--sp-2\);/);
+});
+
+test("a stack of approvals takes the room over the message box and scrolls inside it, softened where more lies", async () => {
+  api.core.mockResolvedValue({ questions: [QUESTION, { ...QUESTION, id: "q-2", task_id: 8 }] });
+  const questions = createBackgroundQuestions({ memberId: () => 0 });
+  document.body.append(questions.element);
+  const list = questions.element;
+  Object.defineProperties(list, { scrollHeight: { get: () => 900 }, clientHeight: { get: () => 400 } });
+  await questions.load();
+  expect([list.hasAttribute("data-above"), list.hasAttribute("data-below")]).toEqual([false, true]);
+  list.scrollTop = 500;
+  list.dispatchEvent(new Event("scroll"));
+  expect([list.hasAttribute("data-above"), list.hasAttribute("data-below")]).toEqual([true, false]);
+  questions.dispose();
+  list.remove();
+  const css = readFileSync("src/main/background-questions.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".ra-dock:has(> .ra-bgq > .bgq-list:not([hidden])) { display: flex; flex-direction: column; max-height: calc(100% - var(--row-lead, var(--pa-top)) - var(--pa-dock-bottom) - var(--sp-2)); }");
+  expect(css).toMatch(/^\.bgq-list \{[^}]*overflow-y: auto;/m);
+  expect(css).toContain(".ra-stage.is-page > .ra-dock > .ra-bgq > .bgq-list { max-height: 50vh; }");
 });

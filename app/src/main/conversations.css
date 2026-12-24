@@ -30,10 +30,10 @@
 .mb-chat .ra-wait { padding-top: calc(var(--row-lead) + var(--sp-5)); }
 .mb-chat .ra-stage > .pending-questions { --q-inset: var(--pa-dock-x); margin-top: calc(var(--row-lead) + var(--find-room, 0px) + 2px - var(--sp-2)); padding-bottom: 0; width: 100%; max-width: calc(var(--pa-colw) + 2 * var(--q-inset)); padding-inline: var(--q-inset); }
 .au-room-pane .ra-stage > .pending-questions { --q-inset: calc(var(--room-pad) + var(--pa-dock-x)); }
-.ra-stage { --pq-row: calc(var(--h-tab) + var(--sp-2)); }
 .pending-questions .btn.pending-question { height: var(--h-tab); min-height: var(--h-tab); }
 .mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .pending-questions { margin-top: 0; }
-.mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .card-float { top: calc(var(--row-lead) + var(--find-room, 0px) + var(--pq-row) + var(--sp-2)); }
+.mb-chat .ra-stage > .pending-questions { order: -2; }
+.mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .card-float { position: relative; top: auto; order: -1; flex: none; align-self: flex-start; box-sizing: border-box; height: calc(var(--h-menu) + var(--sp-2)); margin-block: var(--sp-2) calc(-1 * (var(--h-menu) + 2 * var(--sp-2))); }
 .mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .ra-scroll { --row-lead: var(--sp-3); --find-room: 0px; --ra-lead-fade: var(--sp-3); }
 .mb-chat > .peer-chat { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding-block: 0; padding-inline: inherit; background: var(--content); animation: peer-in 160ms ease backwards; }
 .peer-head { display: flex; align-items: center; justify-content: center; min-width: 0; height: var(--pa-top); padding: 0 var(--sp-3); }

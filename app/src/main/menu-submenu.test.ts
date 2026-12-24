@@ -183,3 +183,20 @@ test("changing a file row repositions completion even when the field stays the s
     expect(watched.size).toBe(0);
   } finally { vi.unstubAllGlobals(); }
 });
+
+test("a submenu stands 2 px beside its menu, outer edge to outer edge, on either side", () => {
+  const drawn = vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(182);
+  const at = (left: number): number => {
+    const { parent, row } = hoverMenu();
+    parent.getBoundingClientRect = () => ({ left, right: left + 212, top: 94, bottom: 200, width: 212, height: 106 } as DOMRect);
+    row.click();
+    const from = parseFloat(document.getElementById("app-submenu")!.style.left);
+    closeMenu();
+    return from;
+  };
+  expect(at(94)).toBe(94 + 212 + 2);
+  const flipped = innerWidth - 220;
+  expect(at(flipped) + 182).toBe(flipped - 2);
+  drawn.mockRestore(); width.mockRestore();
+});

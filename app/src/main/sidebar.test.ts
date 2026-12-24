@@ -472,9 +472,11 @@ test.each(["light", "dark"])("the update row centres its content and outlines re
 
 test("a row stays lit for as long as its menu or a submenu of it is open", () => {
   const css = readFileSync("src/main/sidebar.css", "utf8").replace(/\r\n/g, "\n");
-  const rule = /\n(\.side :is\(\.mb-item, \.au-room-row\):has\([^)]*\) > \.nav\.mb-row) \{ background: var\(--wash\); \}/.exec(css);
+  const rule = /\n(\.side :is\(\.mb-item, \.au-room-row\):has\([^)]*\) > \.nav\.mb-row:not\(\[aria-current="true"\]\)) \{ background: var\(--wash\); \}/.exec(css);
   document.body.innerHTML = '<nav class="side"><div class="mb-item"><button class="nav mb-row">a</button><button data-member-more="1" aria-expanded="false"></button></div><div class="au-room-row"><button class="nav mb-row">b</button><button data-room-more="2" aria-expanded="false"></button></div></nav>';
   expect(document.querySelectorAll(rule![1]!)).toHaveLength(0);
   for (const more of document.querySelectorAll("button[aria-expanded]")) more.setAttribute("aria-expanded", "true");
   expect(document.querySelectorAll(rule![1]!)).toHaveLength(2);
+  document.querySelector(".mb-item .nav")!.setAttribute("aria-current", "true");
+  expect(document.querySelectorAll(rule![1]!)).toHaveLength(1);
 });
