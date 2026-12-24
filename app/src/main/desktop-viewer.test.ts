@@ -1481,6 +1481,26 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");
 });
 
+test("the large screen takes what the lines really shown under it leave", async () => {
+  const told = new Map<Element, () => void>();
+  vi.stubGlobal("ResizeObserver", class { constructor(private tell: () => void) {} observe(target: Element): void { told.set(target, this.tell); } disconnect(): void {} unobserve(): void {} });
+  mounted.hide(true); host.remove();
+  host = document.createElement("aside"); host.innerHTML = '<div class="mb-det-scroll"></div><ol></ol>'; document.body.append(host);
+  mounted = mountDesktopViewer(host, () => member, { timeline: host.querySelector("ol")!, conversation: () => 11, name: () => "Sample", openPanel: () => { panelOpen = true; }, panelVisible: () => panelOpen });
+  const shell = host.querySelector<HTMLElement>(".desktop-shell")!;
+  shell.style.rowGap = "8px";
+  const height = (selector: string, value: number): void => { Object.defineProperty(shell.querySelector(selector)!, "offsetHeight", { configurable: true, get: () => value }); };
+  height(".desktop-caption", 0); height(".desktop-docker-setup", 0); height(".desktop-foot", 36);
+  const room = (): string => { told.get(shell.querySelector(".desktop-foot")!)!(); return shell.style.getPropertyValue("--desktop-foot"); };
+  expect(room()).toBe("44px");
+  height(".desktop-caption", 42); height(".desktop-foot", 130);
+  expect(room()).toBe("188px");
+  const css = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900);");
+  expect(css).not.toContain("--desktop-foot: 88px");
+  vi.unstubAllGlobals();
+});
+
 test("a live screen is measured when it connects, comes back into view or the window's size or zoom changes, and only its own answer counts", async () => {
   const resized = new Map<Element, () => void>();
   vi.stubGlobal("ResizeObserver", class { constructor(private tell: () => void) {} observe(target: Element): void { resized.set(target, this.tell); } disconnect(): void {} unobserve(): void {} });
