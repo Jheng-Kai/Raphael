@@ -124,7 +124,7 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   rest; a chip that does not fit moves into `conn.moreCategories`, the row never wraps or scrolls); then, under `conn.all`, `conn.recommendedFor` ("Recommended for you") and a section of six apps for each
   category, each with `common.showAll` ("See all") (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
   search replaces the sections and ignores the chip; no count of the catalogue is anywhere.
-- A row is the app's mark on a white 40 px tile, its name, and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or `conn.tab.installed` in quiet words. The row opens
+- A row is the app's mark on a white 40 px tile, its name with one line under it saying what the app does (a tooltip only while the line is cut), and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or `conn.tab.installed` in quiet words. The row opens
   the app's page; `conn.connect` runs the existing flow (sign-in, key form, the conversation for n8n, own Google and developer apps).
 - The chip opens the list of the connected apps in the same dialog (rows with tile, name, line and switch; `conn.apps` and `conn.notConnected`
   headings as before), its name at 17 px over the rows and in the middle of the bar once that has scrolled away, behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.

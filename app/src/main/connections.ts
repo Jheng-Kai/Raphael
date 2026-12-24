@@ -322,19 +322,30 @@ const storeMark = (s: StoreService): string => entryIcon(s, "md").replace(/<img 
 
 function appRowHTML(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  const wait = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>` : "";
   const summary = words(s.summary);
+  const line = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>`
+    : summary ? `<span class="ds">${esc(summary)}</span>` : "";
   const state = s.server_id ? joinControl(s, v) : "";
   return (
     `<div class="cs-card">` +
     btn(
-      `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${wait}</span>${state}`,
+      `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${line}</span>${state}`,
       "cs-main",
-      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"${summary ? ` title="${esc(summary)}"` : ""}`,
+      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
     ) +
     `${state ? "" : joinControl(s, v)}</div>`
   );
 }
+
+function tipCutLine(event: Event): void {
+  const main = (event.target as Element).closest?.<HTMLElement>(".cs-card > .cs-main");
+  const line = main?.querySelector<HTMLElement>(".ds");
+  if (!main || !line) return;
+  if (line.scrollWidth > line.clientWidth) main.title = line.textContent ?? "";
+  else main.removeAttribute("title");
+}
+
+const tipped = new WeakSet<HTMLElement>();
 
 const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${apps.map((s) => appRowHTML(s, v)).join("")}</div>`;
 const sectionHeadHTML = (title: string, action = ""): string => `<div class="cs-sec-head"><h2>${esc(title)}</h2>${action}</div>`;
@@ -1630,6 +1641,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     });
     const row = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("[data-cs-chips]") : null;
     if (row) fitChips(row);
+    if (panel && !tipped.has(panel)) {
+      tipped.add(panel);
+      panel.addEventListener("pointerover", tipCutLine);
+    }
   }
 
   function scrolled(target: Element): void {

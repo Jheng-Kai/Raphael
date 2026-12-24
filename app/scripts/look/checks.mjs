@@ -11432,10 +11432,10 @@ export function checkRendered(name, context = {}) {
       require(main.tagName === 'BUTTON' && main.className === 'btn cs-main' && main.dataset.conn === 'open-store', "every source uses the same page button");
       require(main.children.length === (connected ? 3 : 2) && main.children[0].className === 'cs-tile' && main.children[1].className === 'tx' && (!connected || main.children[2].className === 'cs-state'), "every row has the same tile and text structure");
       const [title, summary] = main.children[1].children;
-      require(title.tagName === 'SPAN' && title.className === 'nm' && (!summary || summary.classList.contains('wait')), "a row's line is only its waiting sign-in");
+      require(title.tagName === 'SPAN' && title.className === 'nm' && (!summary || summary.matches('.ds, .sub.wait')), "under the name stands what the app does, or that it is connecting");
       require(connected ? action === undefined : action.matches('button.btn.cs-connect[data-conn="join"], button.btn.cs-connect[data-conn="cancel-login"]'), "every state stays in the one action slot, or in the button of a connected app");
       const style = window.getComputedStyle(row);
-      require(style.display === 'flex' && !row.querySelector('.need'), "every row is one line with nothing it would have to explain");
+      require(style.display === 'flex' && !row.querySelector('.need'), "no row says what connecting it would ask");
       const frame = row.getBoundingClientRect();
       require([main, action, title].filter(node => node && visible(node)).every(node => {
         const box = node.getBoundingClientRect();
