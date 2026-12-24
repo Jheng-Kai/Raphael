@@ -71,11 +71,11 @@ it("escapes labels and hints while preserving filter counts", async () => {
   const { root } = await setup();
   expect(root.innerHTML).toContain("&lt;Travel&gt;");
   expect(root.querySelectorAll(".vault-row")).toHaveLength(3);
-  expect(root.querySelector('.tabs.plain[role="tablist"]')).not.toBeNull();
-  expect(root.querySelector(".tabs.seg")).toBeNull();
+  expect(root.querySelector('.tabs.seg[role="group"]')).not.toBeNull();
+  expect(root.querySelector('[role="tablist"], [role="tab"]')).toBeNull();
   click(root, '[data-vault="filter"][data-kind="card"]');
   expect(root.querySelectorAll(".vault-row")).toHaveLength(1);
-  expect(root.querySelector('[data-kind="card"]')?.getAttribute("aria-selected")).toBe("true");
+  expect(root.querySelector('[data-kind="card"]')?.getAttribute("aria-pressed")).toBe("true");
   expect(root.querySelector('[data-kind="login"] .n')?.textContent).toBe("1");
 });
 
@@ -124,7 +124,7 @@ it("returns to all entries when the last key disappears from its filter", async 
   await controller.load();
   click(root, '[data-vault="filter"][data-kind="key"]');
   await controller.load();
-  expect(root.querySelector('[data-kind="all"]')?.getAttribute("aria-selected")).toBe("true");
+  expect(root.querySelector('[data-kind="all"]')?.getAttribute("aria-pressed")).toBe("true");
   expect(root.querySelectorAll(".vault-row")).toHaveLength(entries.length);
 });
 
@@ -144,18 +144,24 @@ it("a new entry and its page offer no member choice, and what is saved names no 
 
 it("confirms only checked preview entries and cancels transient previews on close", async () => {
   const { root, controller } = await setup();
-  controller.view().preview = { token: "preview", entries: [{ id: 0, label: "One", origin: "https://one.example" }, { id: 1, label: "Two", origin: "https://two.example" }], rejected: 0 };
-  root.innerHTML = vaultHTML(controller.view());
-  expect(api.core.mock.calls.every(([method]) => method === "vault.list")).toBe(true);
+  api.core.mockResolvedValueOnce({ token: "preview", entries: [{ id: 0, label: "One", origin: "https://one.example" }, { id: 1, label: "Two", origin: "https://two.example" }], rejected: 0 });
+  const file = root.querySelector<HTMLInputElement>("#vault-file")!;
+  Object.defineProperty(file, "files", { value: [new File(["csv"], "import.csv")] });
+  file.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => expect(root.querySelector(".vault-preview")).not.toBeNull());
+  expect(api.core.mock.calls.map(([method]) => method)).toEqual(["vault.list", "vault.preview"]);
   const rows = [...root.querySelectorAll<HTMLElement>(".vault-preview [data-vault-import]")];
   expect(root.querySelector('.vault input[type="checkbox"]')).toBeNull();
   expect(rows.map(row => [row.tagName, row.getAttribute("aria-pressed"), row.querySelector(".room-row-name")?.textContent, !!row.querySelector(".room-row-mark:last-child svg")]))
     .toEqual([["BUTTON", "true", "Onehttps://one.example", true], ["BUTTON", "true", "Twohttps://two.example", true]]);
   click(root, '[data-vault-import="1"]');
   expect([rows[1].getAttribute("aria-pressed"), !!rows[1].querySelector(".room-row-mark svg")]).toEqual(["false", false]);
+  await controller.load();
+  expect(root.querySelector('[data-vault-import="1"]')?.getAttribute("aria-pressed")).toBe("false");
+  expect(root.querySelector('[data-vault-import="1"] svg')).toBeNull();
   click(root, '[data-vault="confirm"]');
   await vi.waitFor(() => expect(api.core).toHaveBeenCalledWith("vault.import", { token: "preview", ids: [0] }));
-  controller.view().preview = { token: "close-preview", entries: [], rejected: 0 };
+  controller.view().preview = { token: "close-preview", entries: [], rejected: 0, selected: new Set() };
   controller.reset();
   expect(api.core).toHaveBeenCalledWith("vault.cancel", { token: "close-preview" });
 });
@@ -398,4 +404,34 @@ it("a field with its label above it says nothing inside it, and is still named b
   expect(controller.view().kind).toBe("contact");
   expect(fields.map(input => [input.placeholder, input.getAttribute("aria-label") === input.closest(".vault-secret")?.querySelector(".vault-field-label")?.textContent]))
     .toEqual([["", true], ["", true]]);
+});
+
+it("locks the entry while saving and restores the draft on failure", async () => {
+  const { root, controller } = await setup();
+  await openPage(root, "contact");
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  root.querySelector<HTMLInputElement>("#vault-value-phone")!.value = "1234";
+  const phone = root.querySelector<HTMLInputElement>("#vault-value-phone")!;
+  phone.focus(); phone.setSelectionRange(1, 3, "backward");
+  let fail!: () => void;
+  api.core.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("unavailable")); }));
+  click(root, '[data-vault="save"]');
+  const controls = () => [...root.querySelectorAll<HTMLInputElement | HTMLButtonElement>(".vault-form input, .vault-form button")];
+  expect(controls().length).toBeGreaterThan(4);
+  expect(controls().every(control => control.disabled)).toBe(true);
+  controller.leave();
+  expect(document.querySelector(".vault-unsaved")).toBeNull();
+  await controller.load();
+  expect(controls().every(control => control.disabled)).toBe(true);
+  click(root, '[data-vault="save"]');
+  expect(api.core.mock.calls.filter(([name]) => name === "vault.update")).toHaveLength(1);
+  fail();
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  expect(controls().every(control => !control.disabled)).toBe(true);
+  expect(root.querySelector<HTMLInputElement>("#vault-label")!.value).toBe("Renamed");
+  const again = root.querySelector<HTMLInputElement>("#vault-value-phone")!;
+  expect(again.value).toBe("1234");
+  expect(document.activeElement).toBe(again);
+  expect([again.selectionStart, again.selectionEnd, again.selectionDirection]).toEqual([1, 3, "backward"]);
+  expect(controller.dirty()).toBe(true);
 });

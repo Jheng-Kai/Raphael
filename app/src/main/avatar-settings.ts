@@ -1,3 +1,4 @@
+import { dialogStops } from "./dialog-focus";
 import { onLocaleChange, t } from "./i18n";
 import { isTopLayer, registerDismissal } from "./dismissals";
 
@@ -114,8 +115,8 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
         e.stopImmediatePropagation();
         close(null);
       } else if (e.key === "Tab") {
-        const stops = [...scrim.querySelectorAll<HTMLElement>('[tabindex="0"], button:not(:disabled)')];
-        if (stops.length === 0) return;
+        const stops = dialogStops(scrim);
+        if (stops.length === 0) { e.preventDefault(); return; }
         const first = stops[0]!;
         const last = stops[stops.length - 1]!;
         const active = document.activeElement as HTMLElement | null;

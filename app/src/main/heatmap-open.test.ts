@@ -24,10 +24,12 @@ describe("the days of the grid", () => {
     expect(heatmapSVG(grid())).toContain('40 words"');
   });
 
-  test("a day opens nothing and is no button: the pointer only reads its words", () => {
+  test("the chart has one keyboard stop for all its readings and no day is a button", () => {
     const svg = heatmapSVG(grid());
     expect(svg).not.toContain('role="button"');
-    expect(svg).not.toContain("tabindex");
+    expect(svg.match(/tabindex/g)).toHaveLength(1);
+    expect(svg).toMatch(/<svg [^>]*tabindex="0"/);
+    expect(heatmapSVG(buildGrid(days(21), 3))).not.toContain("tabindex");
   });
 
   test("the grid is a group with a summary label, not an image", () => {

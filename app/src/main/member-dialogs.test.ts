@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { confirmDelete, editSources, offerRoutine, pictureType, pickPicture } from "./member-dialogs";
+import { confirmDelete, openDialog, editSources, offerRoutine, pictureType, pickPicture } from "./member-dialogs";
 import { registerDismissal } from "./dismissals";
 import type { MemberGroup } from "./types";
 import { setLocale } from "./i18n";
@@ -119,4 +119,14 @@ test("a group's places: added by what is typed, taken off by their ×, kept with
   document.querySelector<HTMLElement>('[data-dlg="drop"][data-i="0"]')!.click();
   document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();
   expect(await done).toEqual([{ kind: "github", ref: "example/other" }]);
+});
+
+test("Tab stays inside a modal while all its controls are disabled", () => {
+  const dialog = openDialog({ title: "Loading", body: "<button disabled>Busy</button>", noClose: true, actions: {}, onAct: vi.fn() });
+  try {
+    for (const shiftKey of [false, true]) {
+      const tab = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      expect(document.body.dispatchEvent(tab)).toBe(false);
+    }
+  } finally { dialog.close(); }
 });

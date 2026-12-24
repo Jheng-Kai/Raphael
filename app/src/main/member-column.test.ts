@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { type Mock, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type ColumnHost, columnHTML, createMemberColumn, memberRowHTML, openActions } from "./member-column";
 import { openNewGroupChat } from "./group-chats";
@@ -262,7 +263,10 @@ describe("the column, used", () => {
     expect(rows()).toEqual(["1", "2", "3", "4", "new"]);
     expect(names()).toEqual(["團隊", "指令"]);
     expect(card.querySelector('[data-member="1"] .side-search-main span')!.textContent).toBe("第 17 號工單已開");
-    input.value = "信箱"; input.dispatchEvent(new Event("input"));
+    const commit = startComposition(input, "信箱");
+    expect(rows()).toEqual(["1", "2", "3", "4", "new"]);
+    expect(host.select).not.toHaveBeenCalled();
+    commit();
     expect(rows()).toEqual(["4"]);
     expect(names()).toEqual(["團隊"]);
     input.value = "新增"; input.dispatchEvent(new Event("input"));

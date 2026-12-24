@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "../test-support/composition";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, MainEvent, ModelCatalog, ServicesStatus, SettingsPane, SpeechOption } from "../types";
 import { setLocale, t } from "../i18n";
@@ -16,7 +17,7 @@ const api = vi.hoisted(() => ({
   settingsGet: vi.fn(), settingsSet: vi.fn(), secretsStatus: vi.fn(), statusGet: vi.fn(), audioDevices: vi.fn(),
   desktopStatus: vi.fn(),
   historyList: vi.fn(), historyClear: vi.fn(), agentHistoryClear: vi.fn(), core: vi.fn(),
-  keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
+  keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), modelsLocalUse: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
   providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
@@ -86,6 +87,7 @@ test("mouse Back and Forward retrace Slack, Connectors and the conversation", as
   await mount("connections");
   click('.cs-card [data-conn="open-store"][data-id="slack"]');
   expect(page.el.querySelector("#cs-page-title")?.textContent).toBe("Slack");
+  expect(page.el.querySelector(".modal")?.getAttribute("aria-labelledby")).toBe("cs-page-title");
   withMouseBack(back => {
     back();
     expect(page.el.querySelector(".cs-apps")).not.toBeNull();
@@ -98,6 +100,7 @@ test("mouse Back and Forward retrace Slack, Connectors and the conversation", as
     expect(page.el.querySelector(".cs-apps")).not.toBeNull();
     sendNavInput("mouse", "forward");
     expect(page.el.querySelector("#cs-page-title")?.textContent).toBe("Slack");
+  expect(page.el.querySelector(".modal")?.getAttribute("aria-labelledby")).toBe("cs-page-title");
   });
 });
 
@@ -158,12 +161,13 @@ test("a redraw of the connections pane while the owner types in its search keeps
   await mount("connections");
   const field = page.el.querySelector<HTMLInputElement>("#conn-search")!;
   field.focus();
-  field.value = "slack";
-  field.dispatchEvent(new Event("input", { bubbles: true }));
+  const commit = startComposition(field, "slack");
   field.setSelectionRange(3, 3);
   api.integrationsCatalog.mockResolvedValueOnce({ services: [] });
   send({ type: "ConnectionsChanged" } as MainEvent);
   await flush();
+  expect(page.el.querySelector("#conn-search")).toBe(field);
+  commit(); await flush();
   const again = page.el.querySelector<HTMLInputElement>("#conn-search")!;
   expect(again).not.toBe(field);
   expect(document.activeElement).toBe(again);
@@ -803,13 +807,20 @@ test.each([false, true])("pressing a spoken language redraws the picker and Sett
     click(variant);
     expect(document.querySelector('.lang-variant-menu [data-variant="zh-HK"][aria-checked="true"]')).not.toBeNull();
   }
+  const list = document.querySelector<HTMLElement>(".lang-panel .lang-list")!;
+  list.scrollTop = 57;
+  const other = document.querySelector('[data-language="en"]');
   document.querySelector<HTMLElement>(language)!.focus();
   click(language);
+  expect(document.querySelector(".lang-panel .lang-list")).toBe(list);
+  expect(document.querySelector('[data-language="en"]')).toBe(other);
   expectPicker(false, 1, "繁體中文（台灣）", "English (United States)");
   expect(document.querySelector('.lang-variant-menu')).toBeNull();
   expect(document.activeElement).toBe(document.querySelector(language));
   expect(api.settingsSet).toHaveBeenLastCalledWith("languages", ["en-US"]);
   await flush();
+  expect(document.querySelector(".lang-panel .lang-list")?.scrollTop).toBe(57);
+  expect(document.activeElement).toBe(document.querySelector(language));
   click(language);
   expectPicker(true, 2, "繁體中文（台灣）", "English (United States)、繁體中文（台灣）");
   expect(api.settingsSet).toHaveBeenLastCalledWith("languages", ["en-US", "zh-TW"]);
@@ -999,8 +1010,12 @@ test("a settings refresh keeps a typed service key in its card row", async () =>
     speech: { enabled: true, service: "edge", options: [] },
   } satisfies ServicesStatus);
   await mount("tools");
+  const title = () => document.getElementById(page.el.querySelector(".modal")!.getAttribute("aria-labelledby")!);
+  expect(title()).toBe(page.el.querySelector("#set-title"));
   click('[data-k="svc-open:search"]');
+  expect(title()?.id).toBe("svc-dlg-title");
   click('[data-k="svc-svc:brave"]');
+  expect(title()?.id).toBe("svc-dlg-title");
   const field = () => page.el.querySelector<HTMLInputElement>(".svc-card #svc-key-brave")!;
   const before = field();
   before.value = "synthetic-key";
@@ -1010,6 +1025,9 @@ test("a settings refresh keeps a typed service key in its card row", async () =>
   expect(field()).not.toBe(before);
   expect(field().value).toBe("synthetic-key");
   expect(document.activeElement).toBe(field());
+  expect(title()?.textContent).toBe(page.el.querySelector("#svc-dlg-title")?.textContent);
+  click('[data-pane="general"]');
+  expect(title()?.id).toBe("set-title");
 });
 
 test("pickers opened outside Models include enabled connections with zero models for their role", async () => {
@@ -1223,4 +1241,106 @@ test("a keep-awake press the shell does not answer in time reads the shell again
     fail(new Error("timed out waiting on channel")); await flush();
     expect(told).toHaveBeenCalledTimes(1);
   } finally { told.mockRestore(); }
+});
+
+test("a counted vault filter keeps keyboard focus and the pressed state through a refresh", async () => {
+  await mount("safety");
+  const card = () => page.el.querySelector<HTMLButtonElement>('[data-vault="filter"][data-kind="card"]')!;
+  card().focus();
+  card().click();
+  expect(document.activeElement).toBe(card());
+  send({ type: "SettingsChanged" }); await flush();
+  expect(document.activeElement).toBe(card());
+  expect(card().getAttribute("aria-pressed")).toBe("true");
+  expect(card().querySelector(".n")?.textContent).toBe("0");
+});
+
+test("Tab on a loaded vault entry reaches Back and Delete as well as the fields and Save", async () => {
+  api.core.mockImplementation(async method => method === "vault.list"
+    ? { entries: [{ id: "work", kind: "contact", label: "Work", hint: "", origin: "" }] }
+    : method === "vault.reveal" ? { values: { name: "Work" } } : { rules: [] });
+  await mount("safety");
+  click('[data-vault="edit"]'); await flush();
+  const back = page.el.querySelector<HTMLButtonElement>('[data-vault="cancel"]')!;
+  const save = page.el.querySelector<HTMLButtonElement>('[data-vault="save"]')!;
+  const tab = (button: HTMLElement, shiftKey = false) => {
+    button.focus();
+    return button.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+  };
+  expect(tab(save)).toBe(false);
+  expect(document.activeElement).toBe(back);
+  expect(tab(back, true)).toBe(false);
+  expect(document.activeElement).toBe(save);
+  expect(tab(page.el.querySelector('[data-vault="remove"]')!, true)).toBe(true);
+  expect(tab(page.el.querySelector("#vault-label")!, true)).toBe(true);
+});
+
+test.each(["ui-language", "routine-timezone"])("the %s popup keeps composition, selection, focused choice and scroll on redraw", async key => {
+  await mount("general");
+  click(`[data-k="${key}"]`);
+  const field = () => document.querySelector<HTMLInputElement>("[data-choice-search]")!;
+  const list = () => document.querySelector<HTMLElement>("#app-popover .lang-list")!;
+  const first = field();
+  const query = key === "ui-language" ? "en" : "Asia";
+  const commit = startComposition(first, query);
+  first.setSelectionRange(0, 1, "backward");
+  send({ type: "SettingsChanged" }); await flush();
+  expect(field()).toBe(first);
+  expect(setDevice).not.toHaveBeenCalled();
+  expect(api.settingsSet).not.toHaveBeenCalled();
+  commit(); await flush();
+  expect(field().value).toBe(query);
+  expect(document.activeElement).toBe(field());
+  expect([field().selectionStart, field().selectionEnd, field().selectionDirection]).toEqual([0, 1, "backward"]);
+  const row = list().querySelector<HTMLElement>("[data-choice]")!;
+  row.focus();
+  list().scrollTop = 43;
+  send({ type: "SettingsChanged" }); await flush();
+  expect(document.activeElement?.getAttribute("data-choice")).toBe(row.dataset.choice);
+  expect(list().scrollTop).toBe(43);
+});
+
+test("filtering the provider directory leaves the search and Settings mounted and restores subscriptions on clear", async () => {
+  api.providersKinds.mockResolvedValue({ kinds: [{ kind: "openai", name: "OpenAI", fields: ["key"], group: "official", available: true }] });
+  await mount("models");
+  click('[data-pv="directory"]');
+  const field = page.el.querySelector<HTMLInputElement>("#pv-kind-search")!;
+  const heading = page.el.querySelector("#set-title");
+  const groups = () => page.el.querySelectorAll(".pv-directory > .sgroup").length;
+  expect(groups()).toBe(2);
+  const commit = startComposition(field, "OpenAI");
+  expect(groups()).toBe(1);
+  expect(page.el.querySelector("#set-title")).toBe(heading);
+  commit();
+  field.value = ""; field.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(groups()).toBe(2);
+  expect(page.el.querySelector("#pv-kind-search")).toBe(field);
+  expect(page.el.querySelector("#set-title")).toBe(heading);
+});
+
+test("speech download progress updates only its row and leaves Cancel focused", async () => {
+  const model = { name: "sensevoice", title: "SenseVoice", ready: false, languages: ["zh"], size: 163_000_000, note: "fast" };
+  api.modelsLocal.mockResolvedValue({ models: [model, { ...model, name: "other", title: "Other" }] });
+  let finish!: (result: { ok: boolean }) => void;
+  api.modelsLocalUse.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await mount();
+  click('[data-model-picker="stt"] .mp-trigger'); click('[data-source="local-speech"]');
+  click('.lm-main[data-name="sensevoice"]'); click('.model-chooser [data-dlg="use"]');
+  const cancel = document.querySelector<HTMLButtonElement>('[data-act="cancel"]')!;
+  const other = document.querySelector('.lm-main[data-name="other"]')!;
+  const bar = document.querySelector('.lm-bar')!;
+  const lists = [".mc-pane", ".mc-scroll", ".mc-source-list"].map(selector => document.querySelector(selector)!);
+  cancel.focus();
+  lists.forEach(list => { list.scrollTop = 67; });
+  for (const done of [15, 75, 100]) {
+    send({ type: "ModelProgress", name: "sensevoice", done, total: 100 });
+    expect(document.activeElement).toBe(cancel);
+    expect(other.isConnected).toBe(true);
+    expect(bar.isConnected).toBe(true);
+    expect(bar.getAttribute("aria-valuenow")).toBe(String(done));
+    expect(bar.querySelector("i")!.style.width).toBe(`${done}%`);
+    expect(lists.every(list => list.isConnected && list.scrollTop === 67)).toBe(true);
+  }
+  finish({ ok: false }); await flush();
+  expect(document.querySelector(".lm-bar")).toBeNull();
 });

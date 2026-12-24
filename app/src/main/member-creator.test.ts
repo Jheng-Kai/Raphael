@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import { openMemberCreator } from "./member-creator";
 import { newMemberSlime, SLIME_GROUPS, slimeGroupOf } from "./slime";
@@ -123,4 +124,37 @@ test("Escape, the × and 取消 close it", () => {
     close();
     expect(document.querySelector(".mb-scrim")).toBeNull();
   }
+});
+
+test("composing a name cannot create a member or dismiss the dialog", async () => {
+  const { create, $ } = open();
+  const input = $<HTMLInputElement>("#mb-new-name");
+  const commit = startComposition(input, "資料");
+  expect(create).not.toHaveBeenCalled();
+  commit();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+test("WebKit commits the member name before the next plain Enter submits it", async () => {
+  const { create, $ } = open();
+  const input = $<HTMLInputElement>("#mb-new-name");
+  const keys: string[] = [];
+  input.addEventListener("keydown", event => keys.push(event.key));
+  input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Process", isComposing: true, bubbles: true }));
+  input.value = "資料";
+  input.dispatchEvent(new InputEvent("input", { data: input.value, isComposing: true, bubbles: true }));
+  input.dispatchEvent(new CompositionEvent("compositionend", { data: input.value, bubbles: true }));
+  const accept = new KeyboardEvent("keydown", { key: "Enter", isComposing: false, bubbles: true, cancelable: true });
+  Object.defineProperty(accept, "keyCode", { value: 229 });
+  expect(input.dispatchEvent(accept)).toBe(true);
+  expect(keys).toEqual(["Process"]);
+  expect(create).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(input);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(create).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "資料" }));
 });

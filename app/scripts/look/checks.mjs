@@ -1117,7 +1117,7 @@ export function checkRendered(name, context = {}) {
       require(vault.querySelector('#vault-value-password')?.value.endsWith('-changed'), 'the page and what was typed stay behind it');
       require(!window.__look.calls.some(call => call.method === 'vault.update'), 'nothing is saved before 儲存 is pressed');
     }
-    else if (name === 'vault-filter') require(vault.querySelectorAll('.vault-row').length === 1 && vault.textContent.includes('公司差旅卡'), 'card filter selects only cards');
+    else if (name === 'vault-filter') require(vault.querySelector('.tabs.seg[role="group"] [data-kind="card"][aria-pressed="true"]') && vault.querySelectorAll('.vault-row').length === 1 && vault.textContent.includes('公司差旅卡'), 'card filter selects only cards');
     else if (name === 'vault-composio-key') {
       const rows = [...vault.querySelectorAll('.vault-row')];
       require(rows[0]?.dataset.vaultRow === 'composio' && rows[0].textContent.includes('Composio'), 'the Composio key is the first row');
@@ -1147,7 +1147,7 @@ export function checkRendered(name, context = {}) {
         lines.set(top, (lines.get(top) || 0) + 1);
       }
       require(lines.size <= 1 || [...lines.values()].at(-1) > 1, 'vault description has no single-character last line');
-      require(vault.querySelector('.tabs.plain[role="tablist"]') && !vault.querySelector('.tabs.seg'), 'kind navigation shares plain tabs with Connections');
+      require(vault.querySelectorAll('.tabs.seg[role="group"] .tab[aria-pressed="true"]').length === 1 && !vault.querySelector('[role="tab"]'), 'one vault filter is pressed');
       for (const tab of vault.querySelectorAll('.tabs .tab')) {
         const count = tab.querySelector('.n');
         require(count, 'each kind has a visible count');
@@ -10938,7 +10938,7 @@ export function checkRendered(name, context = {}) {
     require(tipBox.bottom <= dayBox.top + 1 || tipBox.top >= dayBox.bottom - 1, "the words stand beside the day, never over it");
     require(tipBox.left >= 0 && tipBox.right <= innerWidth && tipBox.top >= 0 && tipBox.bottom <= innerHeight, "the words stay inside the window");
     require(getComputedStyle(day).cursor !== 'pointer', "a day is no button: the pointer stays an arrow over it");
-    require(!document.querySelector('.heat [role="button"], .heat [tabindex]'), 'no day is a button');
+    require(day.closest('.heat[tabindex="0"]') && !document.querySelector('.heat [role="button"], .heat [tabindex]'), 'the chart has one keyboard stop and no day is a button');
     require(visible(document.querySelector('.page-overview .heat')) && !visible(document.querySelector('.day-row')) && document.querySelector('.page-overview:not([hidden])'), 'the grid stays as it was: no history opened');
     return { check: name, words: tip.textContent };
   }

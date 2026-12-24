@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { afterEach, describe, expect, test } from "vitest";
 import { openPrimaryPicker } from "./primary-picker";
 import type { Member } from "./types";
@@ -88,8 +89,9 @@ describe("the primary contact's window", () => {
   test("the search narrows the list by name or role, and a choice it hides is dropped, never answered", async () => {
     const answer = openPrimaryPicker({ members: MEMBERS, chosen: 2 });
     const input = dialog().querySelector<HTMLInputElement>("[data-primary-search]")!;
-    input.value = "文書";
-    input.dispatchEvent(new Event("input"));
+    const commit = startComposition(input, "文書");
+    expect(dialog().querySelectorAll(".mb-chat-choice")).toHaveLength(3);
+    commit();
     expect([...dialog().querySelectorAll<HTMLElement>('[role="radio"]')].map((el) => el.dataset.id)).toEqual(["3"]);
     expect(checked()).toEqual([]);
     expect(setButton().disabled).toBe(true);
@@ -134,8 +136,9 @@ describe("the primary contact's window", () => {
     expect(await answer).toBeNull();
     answer = openPrimaryPicker({ members: MEMBERS, immediate: true });
     const input = dialog().querySelector<HTMLInputElement>("[data-primary-search]")!;
-    input.value = "文書";
-    input.dispatchEvent(new Event("input"));
+    const commit = startComposition(input, "文書");
+    expect(dialog().querySelectorAll(".mb-chat-choice")).toHaveLength(3);
+    commit();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     expect(await answer).toBe(3);
   });

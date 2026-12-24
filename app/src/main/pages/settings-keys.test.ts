@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -32,37 +33,34 @@ describe("keys while the settings are open", () => {
 
 describe("the tab list drawn again", () => {
   function tabList(panes: string[]) {
-    let buttons: { pane: string; el: HTMLElement; focus: ReturnType<typeof vi.fn> }[] = [];
+    const list = document.createElement("div");
+    document.body.append(list);
     const draw = (): void => {
-      buttons = panes.map((pane) => {
-        const focus = vi.fn();
-        return { pane, focus, el: { dataset: { pane }, focus } as unknown as HTMLElement };
-      });
+      list.replaceChildren(...panes.map(pane => {
+        const button = document.createElement("button");
+        button.dataset.pane = pane;
+        return button;
+      }));
     };
     draw();
-    const list = {
-      contains: (other: Node | null) => buttons.some((b) => b.el === (other as unknown)),
-      querySelector: (selector: string) => buttons.find((b) => selector === `[data-pane="${b.pane}"]`)?.el ?? null,
-    } as unknown as HTMLElement;
-    return { list, draw, button: (pane: string) => buttons.find((b) => b.pane === pane)! };
+    return { list, draw, button: (pane: string) => list.querySelector<HTMLButtonElement>(`[data-pane="${pane}"]`)! };
   }
 
   test("the tab that had the focus has it again, so Enter on a tab leaves the keyboard where it was", () => {
     const tabs = tabList(["general", "data"]);
     const before = tabs.button("data");
-    repaintKeepingFocus(tabs.list, before.el, tabs.draw);
+    repaintKeepingFocus(tabs.list, before, tabs.draw);
     expect(tabs.button("data")).not.toBe(before);
-    expect(tabs.button("data").focus).toHaveBeenCalledOnce();
-    expect(tabs.button("general").focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(tabs.button("data"));
   });
 
   test("a list that did not have the focus does not take it", () => {
     const tabs = tabList(["general", "data"]);
     const draw = vi.fn(tabs.draw);
-    repaintKeepingFocus(tabs.list, { dataset: { pane: "data" } } as unknown as HTMLElement, draw);
+    repaintKeepingFocus(tabs.list, document.createElement("button"), draw);
     repaintKeepingFocus(tabs.list, null, draw);
     expect(draw).toHaveBeenCalledTimes(2);
-    expect(tabs.button("data").focus).not.toHaveBeenCalled();
+    expect(tabs.list.contains(document.activeElement)).toBe(false);
   });
 
   test("the settings repaint their list this way and listen for keys that fell to the body", () => {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
+import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
@@ -995,4 +996,16 @@ test.each([[2, 2, undefined], [4, 4, undefined], [9, 4, "+5"], [24, 4, "+20"]])(
   view.close();
   api.membersList.mockResolvedValue(plain);
   api.roomsList.mockResolvedValue({ rooms: [room] });
+});
+
+test("composing a room name leaves the room open until the next Enter", async () => {
+  await openNewGroupChat();
+  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+  const input = document.querySelector<HTMLInputElement>("#room-name")!;
+  const commit = startComposition(input, "會議");
+  expect(api.roomsCreate).not.toHaveBeenCalled();
+  commit();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(api.roomsCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "會議" }));
 });

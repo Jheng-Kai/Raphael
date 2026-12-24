@@ -1,3 +1,5 @@
+import { deferRepaint } from "../composition";
+import { dialogStops, nameSettingsDialog } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
@@ -9,6 +11,8 @@ export function bindTabPages(root: ParentNode, reopen?: (key: string) => void): 
   }
   bindPageForward(root, reopen);
 }
+import { keepView, repaintKeepingFocus } from "../repaint";
+export { repaintKeepingFocus } from "../repaint";
 import { openLanguagePicker } from "../language-picker";
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
@@ -45,7 +49,7 @@ import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
 import { createServices } from "../services";
-import { createCliBrains } from "../cli-brains";
+import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
 import { bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
@@ -63,6 +67,7 @@ import {
   openMenu,
   openMenuOnArrow,
   openPopover,
+  patchHTML,
   placeMenu,
   selText,
   setMeter,
@@ -131,12 +136,6 @@ export function trapSettingsFocus(
 export function ownsSettingsKey(target: Node | null, owners: readonly (Node | null | undefined)[], nowhere: readonly (Node | null)[]): boolean {
   if (target === null) return false;
   return nowhere.includes(target) || owners.some((owner) => owner?.contains(target) === true);
-}
-
-export function repaintKeepingFocus(list: HTMLElement, active: Element | null, paint: () => void): void {
-  const pane = active !== null && list.contains(active) ? (active as HTMLElement).dataset?.pane : undefined;
-  paint();
-  if (pane !== undefined) list.querySelector<HTMLElement>(`[data-pane="${pane}"]`)?.focus();
 }
 
 interface MenuSpec { choices: Choice[]; current: string; pick: (value: string) => void; head?: string; actions?: MenuAction[] }
@@ -225,7 +224,8 @@ export function createSettings(app: AppContext): SettingsPage {
   });
   const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: (key, value) => changeBrain(key, value) });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
-  const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render() });
+  const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
+    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
   const analysis = createUsageAnalysis({
     api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
@@ -374,20 +374,21 @@ export function createSettings(app: AppContext): SettingsPage {
   function render(): void {
     const active = document.activeElement as HTMLElement | null;
     const usageFocus = active && usageHost.contains(active) ? active : null;
-    const focused = active?.dataset?.k;
-    const focusedId = active?.id;
-    const ownerFocus = active?.dataset?.owner;
-    const caret = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : [null, null];
+    const popup = document.getElementById("app-popover");
+    if (deferRepaint(render, body, popup, document.querySelector(".model-chooser"))) return;
+    const restore = keepView(body, ["data-k", "id", "data-owner"], [".vault-preview", ".pv-scroll", ".pv-body", ".pv-model-scroll"]);
     const ownerDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-owner]:not(:disabled)')).filter(input => input === active).map(input => [input.dataset.owner!, input.value] as const);
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
-    const query = document.querySelector<HTMLInputElement>("#app-popover [data-choice-search]")?.value;
+    const query = popup?.querySelector<HTMLInputElement>("[data-choice-search]")?.value;
+    const restorePopup = openK && popup ? keepView(popup, ["data-choice-search", "data-choice", "data-language", "data-variant-menu", "data-value"], [".lang-list"]) : null;
     const scroll = body.scrollTop;
     body.setAttribute("aria-busy", String(loading && pane !== "about"));
     usageHost.remove();
     if (pane === "safety") vault.keep();
     swapHTML(body, `<div class="set-content">${pane !== "about" && loading ? loadingHTML(view()) : paneHTML(view())}</div>`);
+    nameSettingsDialog(frame, body);
     const slot = body.querySelector<HTMLElement>("[data-usage-host]");
     if (slot) {
       slot.replaceWith(usageHost);
@@ -401,7 +402,6 @@ export function createSettings(app: AppContext): SettingsPage {
       const input = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-owner="${key}"]`);
       if (input && !input.disabled) input.value = value;
     }
-    if (ownerFocus) el.querySelector<HTMLElement>(`[data-owner="${ownerFocus}"]`)?.focus({ preventScroll: true });
     for (const [id, value] of serviceDrafts) {
       const input = id ? el.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
       if (input && !input.disabled) input.value = value;
@@ -416,16 +416,15 @@ export function createSettings(app: AppContext): SettingsPage {
       if (pane === STANDALONE_PANE) el.dataset.standalone = pane; else delete el.dataset.standalone;
     }
 
-    if (focused) el.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-    else if (focusedId) el.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)?.focus({ preventScroll: true });
-    const back = document.activeElement;
-    if (back !== active && (back instanceof HTMLInputElement || back instanceof HTMLTextAreaElement) && caret[0] !== null && caret[1] !== null && back.selectionStart !== null) back.setSelectionRange(Math.min(caret[0], back.value.length), Math.min(caret[1], back.value.length));
+    restore();
     if (openK) {
       const anchor = el.querySelector<HTMLElement>(`.sel[data-k="${openK}"]`);
       const menu = menuFor(openK);
       if (anchor && openK === "languages") openLanguages(anchor);
       else if (anchor && searchMenus[openK]) searchMenus[openK](anchor, query);
       else if (anchor && menu) showMenu(anchor, menu);
+      const reopened = document.getElementById("app-popover");
+      if (reopened) restorePopup?.(reopened);
     }
     if (capOpen) cap.follow(body.querySelector<HTMLElement>('[data-act="usage-cap"]'));
     if (pane === "connections") connections.painted();
@@ -550,15 +549,10 @@ export function createSettings(app: AppContext): SettingsPage {
     button.title = summary;
     button.setAttribute("aria-label", t("transcription.label", { p0: summary }));
     if (!languagePanel || !menuIsOpenFor(button)) return;
-    const active = document.activeElement as HTMLElement | null;
-    let again: string | null = null;
-    if (active && languagePanel.contains(active)) {
-      if (active.dataset.variantMenu) again = `[data-variant-menu="${CSS.escape(active.dataset.variantMenu)}"]`;
-      else if (active.dataset.language) again = `[data-language="${CSS.escape(active.dataset.language)}"]`;
-    }
-    languagePanel.innerHTML = languagePanelHTML(languageGroups, chosen);
+    patchHTML(languagePanel, languagePanelHTML(languageGroups, chosen));
+    const list = languagePanel.querySelector(".lang-list");
+    list?.toggleAttribute("data-under", list.scrollTop > 0);
     placeMenu();
-    (again ? languagePanel.querySelector<HTMLElement>(again) : null)?.focus();
   }
 
   async function pickLanguage(id: string, variant: boolean): Promise<void> {
@@ -702,7 +696,7 @@ export function createSettings(app: AppContext): SettingsPage {
   function followDownload(event: MainEvent): void {
     if (event.type !== "ModelProgress" || localDownload?.name !== event.name) return;
     localDownload = { name: event.name, done: event.done, total: event.total };
-    pickers.get("stt")?.update({ local: localView(view()) });
+    pickers.get("stt")?.progress(localDownload);
   }
   app.onEvent(followDownload);
 
@@ -1030,23 +1024,19 @@ export function createSettings(app: AppContext): SettingsPage {
       e.preventDefault();
       backSettings();
     } else if (e.key === "Tab") {
-      const selector = "button:not([disabled]):not([tabindex='-1']), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex='0']";
       const active = document.activeElement as HTMLElement | null;
       const trap = el.querySelector<HTMLElement>("[data-trap]");
       if (trap) {
-        const inside = Array.from(trap.querySelectorAll<HTMLElement>(selector)).filter((item) => item.offsetParent !== null);
+        const inside = dialogStops(trap);
         if (!active || !trap.contains(active)) {
           e.preventDefault();
-          (inside[0] ?? trap).focus();
+          (inside[e.shiftKey ? inside.length - 1 : 0] ?? trap).focus();
           return;
         }
         trapSettingsFocus(e, inside, active, trap);
         return;
       }
-      const items = [
-        ...Array.from(el.querySelectorAll<HTMLElement>(selector)),
-        ...Array.from(chrome?.querySelectorAll<HTMLElement>(selector) ?? []),
-      ].filter((item) => item.offsetParent !== null);
+      const items = [...dialogStops(el), ...(chrome ? dialogStops(chrome) : [])];
       trapSettingsFocus(e, items, active, el.querySelector<HTMLElement>("#set-title"));
     }
   };

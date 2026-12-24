@@ -1,3 +1,4 @@
+import { dialogStops } from "./dialog-focus";
 import { onLocaleChange, t, translatedMessage } from "./i18n";
 import type { LayerNavigation } from "./nav-layers";
 import { pressWentThrough, pressWithoutOpener, registerDismissal } from "./dismissals";
@@ -430,6 +431,8 @@ function listenForMenuEvents(): void {
       closeMenu();
       return;
     }
+    if ((e.key === "Home" || e.key === "End") && target instanceof Element &&
+        target.closest('input, textarea, [contenteditable="true"]')) return;
     if (menu.onKey?.(e)) {
       e.preventDefault();
       return;
@@ -441,8 +444,7 @@ function listenForMenuEvents(): void {
       return;
     }
     if (e.key === "Tab" && menu.el.getAttribute("role") === "dialog") {
-      const stops = [...menu.el.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
-        .filter(stop => stop.getClientRects().length > 0);
+      const stops = dialogStops(menu.el);
       const at = stops.indexOf(document.activeElement as HTMLElement), next = at + (e.shiftKey ? -1 : 1);
       if (at !== -1 && next >= 0 && next < stops.length) return;
     }

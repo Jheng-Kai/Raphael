@@ -80,3 +80,63 @@ describe("a day of the activity grid", () => {
     expect(app.go).not.toHaveBeenCalled();
   });
 });
+
+test("arrows read a day or week, Home and End reach recorded days and Escape clears the reading", async () => {
+  const { statsSummary } = await import("../api");
+  const by_day = Array.from({ length: 15 }, (_, i) => ({
+    date: `2026-10-${i + 10}`, dictations: i === 0 || i === 5 ? 0 : 1, words: i === 5 ? 0 : i * 10,
+  }));
+  vi.mocked(statsSummary).mockResolvedValueOnce({ ...stats, by_day: by_day.slice(0, 13) });
+  const el = await opened();
+  const chart = el.querySelector<SVGSVGElement>(".heat[tabindex]")!;
+  const tip = el.querySelector<HTMLElement>(".heat-tip")!;
+  const press = (key: string) => chart.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const read = (day: number) => {
+    expect(chart.querySelectorAll(".is-picked")).toHaveLength(1);
+    const marked = chart.querySelector<SVGRectElement>(".is-picked")!;
+    expect(marked.dataset.date).toBe(`2026-10-${day}`);
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toBe(marked.dataset.tip);
+    expect(tip.getAttribute("aria-live")).toBe("polite");
+    expect(document.getElementById(chart.getAttribute("aria-describedby")!)).toBe(tip);
+  };
+  chart.focus();
+  read(22);
+  expect(press("ArrowLeft")).toBe(false); read(15);
+  expect(tip.textContent).toBe("10 月 15 日：0 字");
+  press("ArrowUp"); read(14);
+  press("ArrowRight"); read(21);
+  press("ArrowDown"); read(22);
+  press("ArrowRight"); read(22);
+  press("Home"); read(11);
+  press("ArrowUp"); read(11);
+  press("End"); read(22);
+  expect(press("Escape")).toBe(false);
+  expect(tip.hidden).toBe(true);
+  expect(chart.querySelector(".is-picked")).toBeNull();
+  expect(chart.hasAttribute("aria-describedby")).toBe(false);
+  expect(document.activeElement).toBe(chart);
+  press("ArrowUp"); read(21);
+  expect(press("Tab")).toBe(true);
+  chart.blur();
+  expect(tip.hidden).toBe(true);
+});
+
+test("a refreshed chart keeps its focused date and uses the same reading for pointer and keyboard", async () => {
+  const el = await opened();
+  const chart = el.querySelector<SVGSVGElement>(".heat")!;
+  chart.focus();
+  chart.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  setLocale("en");
+  const refreshed = el.querySelector<SVGSVGElement>(".heat")!;
+  expect(document.activeElement).toBe(refreshed);
+  const day = refreshed.querySelector<SVGRectElement>('[data-date="2026-10-20"]')!;
+  expect(day.classList.contains("is-picked")).toBe(true);
+  const tip = el.querySelector<HTMLElement>(".heat-tip")!;
+  expect(tip.textContent).toContain("1,200 words");
+  day.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  expect(tip.textContent).toBe(day.dataset.tip);
+  expect(tip.getAttribute("aria-live")).toBe("off");
+  refreshed.blur();
+  expect(tip.hidden).toBe(true);
+});

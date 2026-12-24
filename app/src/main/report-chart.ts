@@ -1,3 +1,4 @@
+import { chartIndex } from "./chart-reading";
 import { t } from "./i18n";
 import type { ReportChart, ReportSeries, ReportStats, ReportStatus, ReportTile } from "./types";
 import { claimTip, esc, releaseTip } from "./ui";
@@ -379,8 +380,8 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     if (!found || !(event.target as Element).matches(".rc-plot")) return;
     event.preventDefault();
     const count = found.chart.type === "pie" || found.chart.type === "donut" ? pieParts(found.chart).length : found.chart.labels.length;
-    const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-    const index = Math.max(0, Math.min(count - 1, (current.get(found.box) ?? 0) + step));
+    const index = chartIndex(event.key, current.get(found.box) ?? 0, count);
+    if (index === null) return;
     current.set(found.box, index);
     show(found.box, found.chart, index, null);
   });
