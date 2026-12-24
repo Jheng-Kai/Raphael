@@ -1262,7 +1262,7 @@ A template card's `cards.templateView` ("View contents") and the export review s
 first page of the face, the name and what it is for, then one
 tinted card of rows `template.review.content` ("Content"; role, instructions, personality, reply style, skills), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
 back arrow and its title in the head; a skill page is its description and text (no front matter) and its files, a routine page
-its content and its trigger in words with "starts paused". The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
+its content and its trigger in words with "starts paused". Back returns to the opening row on the previous page. Forward reopens each page in turn. The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
 R-COLLEAGUE-01 and R-STORE-04: the review shows every field of a raphael-member and no other: a template
 carries no memory (so there is no memory row), no last-updated line, and a routine holds only its title, prompt and trigger (no
 description, fires_on or ask: an importer is asked nothing). `template-contract.test.ts` reads
