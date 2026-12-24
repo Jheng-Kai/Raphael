@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Reading a routine or a template
+
+In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its controls and Escape returns to the opener (R-MEMBER-FOCUS-01).
+
 ## A member's colour on its switches
 
 R-UI-147: a member's theme is not only its message bubble; the toggle buttons take its colour too. A member's colour is its slime's (`owner-bubble.ts` `memberColor`; the first member's is that of the slime the owner dressed it in, the first blue slime's until then). The conversation
@@ -531,7 +535,7 @@ The owner chooses which member is their primary contact, the Bot that new work i
 The first slime ever made is the primary until another is chosen, and exactly one is at a time (nobody while there is no slime; Raphael never is). As R-UI-107 says, only the primary's own menu (the
 row's more button or a right click) hands it on: its last item, after a hairline, is `members.sideReplacePrimary` ("Replace with another"; the arrows icon), offered while another slime exists. It opens `members.primaryTitle` ("Choose your main contact"),
 a list of real buttons (the other visible slimes, not the primary now, never Raphael) with nothing chosen, `common.cancel` and the primary `members.sidePrimary` ("Make primary"), which waits for a
-choice. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
+choice. Tab reaches the chosen row once, or the first visible row before choosing. The four arrows move the check and focus together, wrapping within the filtered list. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
 
 A member's row menu is grouped, with hairlines between the groups: `members.sidePin` ("Pin"), `members.moveTo` ("Move to group") ▸, `members.sideUnread` ("Mark unread") | `members.sideEdit` ("Edit") | `template.export` ("Share as template") | `members.sideHide` ("Hide"), `members.sideDelete` ("Delete") (red, last).
 The primary sits in the top slot, so its menu has no `members.moveTo`: `members.sidePin`, `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` | `members.sideReplacePrimary` (the core hands the role to the next slime when it is hidden or deleted). Raphael has no row and no menu. Clearing a member's conversation, duplicating a member and marking every member read are not in the menu

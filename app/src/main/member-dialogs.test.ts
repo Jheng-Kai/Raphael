@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { confirmDelete, editSources, offerRoutine, pictureType, pickPicture } from "./member-dialogs";
+import { confirmDelete, editSources, offerRoutine, openDialog, pictureType, pickPicture } from "./member-dialogs";
 import { registerDismissal } from "./dismissals";
 import type { MemberGroup } from "./types";
 import { setLocale } from "./i18n";
@@ -119,4 +119,16 @@ test("a group's places: added by what is typed, taken off by their ×, kept with
   document.querySelector<HTMLElement>('[data-dlg="drop"][data-i="0"]')!.click();
   document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();
   expect(await done).toEqual([{ kind: "github", ref: "example/other" }]);
+});
+
+test("a dialog with no field or footer takes focus by name and returns it on Escape", () => {
+  const opener = document.createElement("button");
+  document.body.append(opener);
+  opener.focus();
+  const { el } = openDialog({ title: "Routine", body: "<p>Daily</p>", actions: {}, onAct: vi.fn() });
+  expect(document.activeElement).toBe(el);
+  expect(el.getAttribute("tabindex")).toBe("-1");
+  expect(document.getElementById(el.getAttribute("aria-labelledby")!)?.textContent).toBe("Routine");
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(document.activeElement).toBe(opener);
 });

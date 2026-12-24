@@ -140,3 +140,26 @@ describe("the primary contact's window", () => {
     expect(await answer).toBe(3);
   });
 });
+
+test("one tab stop follows the primary choice and arrows wrap within the search results", async () => {
+  const answer = openPrimaryPicker({ members: MEMBERS, chosen: 1 });
+  const stops = () => [...dialog().querySelectorAll<HTMLElement>('[role="radio"]')].filter(row => row.tabIndex === 0).map(row => row.dataset.id);
+  expect(stops()).toEqual(["1"]);
+  const input = dialog().querySelector<HTMLInputElement>("[data-primary-search]")!;
+  input.value = "小";
+  input.dispatchEvent(new Event("input"));
+  expect(stops()).toEqual(["2"]);
+  expect(checked()).toEqual([]);
+  choice(2).focus();
+  for (const [key, id] of [["ArrowUp", 3], ["ArrowRight", 2], ["ArrowDown", 3], ["ArrowLeft", 2]] as const) {
+    const arrow = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(true);
+    expect(stops()).toEqual([String(id)]);
+    expect(checked()).toEqual(stops());
+    expect(document.activeElement).toBe(choice(id));
+    expect(dialog().querySelectorAll(".mb-chat-choice > .i")).toHaveLength(1);
+  }
+  setButton().click();
+  expect(await answer).toBe(2);
+});
