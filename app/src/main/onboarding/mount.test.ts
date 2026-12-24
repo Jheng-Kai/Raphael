@@ -281,6 +281,16 @@ describe("the guide", () => {
     expect(root.querySelector('[data-ob="back"]')).toBeNull();
   });
 
+  test("finishing the guide stops the service input listener on its reusable root", async () => {
+    await open();
+    await toTools();
+    for (let i = 0; i < 3; i++) await press('[data-ob="next"]');
+    expect(done).toHaveBeenCalledOnce();
+    root.innerHTML = '<div data-svc-line><input value="test"><button data-svc="save" disabled></button></div>';
+    root.querySelector("input")!.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector("button")!.disabled).toBe(true);
+  });
+
   test("a first run saves onboarded once, on the last step, and tells who opened it", async () => {
     await open();
     await toTools();

@@ -398,6 +398,7 @@ export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brai
 export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
 
 export interface ServicesHost {
+  signal?: AbortSignal;
   root: HTMLElement;
   visible(): boolean;
   redraw(): void;
@@ -437,7 +438,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     host.redraw();
     syncServiceSaves(host.root);
   };
-  host.root.addEventListener("input", () => syncServiceSaves(host.root));
+  host.root.addEventListener("input", () => syncServiceSaves(host.root), { signal: host.signal });
   const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 

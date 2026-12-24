@@ -103,7 +103,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let brain: BrainSettings | null = null;
   let catalog: ModelCatalog | null | "loading" = "loading";
   const abilities = createServices({
-    root,
+    root, signal,
     visible: () => !destroyed && flow.step === "abilities",
     redraw: () => {
       if (!destroyed && flow.step === "abilities") repaintBody();
