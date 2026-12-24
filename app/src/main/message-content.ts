@@ -154,10 +154,12 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number> }
 
-const SHORT_CHIP = 24;
-const MARKS_AND_CHIP = /([(\[{（「『《【〔〈“‘]*)(<code\b[^>]*>(?:[^<]|<\/?mark[^>]*>)*<\/code>|<a class="message-link[^"]*"[^>]*>.*?<\/a>|<button type="button" class="btn team-file[^"]*"[^>]*>.*?<\/button>)([)\]}）」』》】〕〉”’，。、；：！？,.;:!?]*)/g;
-const keepMarks = (html: string): string => html.replace(MARKS_AND_CHIP, (whole, opening: string, chip: string, closing: string) =>
-  (opening || closing) && [...chip.replace(/<[^>]*>/g, "").replace(/&[#\w]+;/g, "x")].length <= SHORT_CHIP ? `<span class="whole-word">${whole}</span>` : whole);
+const MARKS_AND_CHIP = /([(\[{（「『《【〔〈“‘]{0,8})(<code\b[^>]*>(?:[^<]|<\/?mark[^>]*>)*<\/code>|<a class="message-link[^"]*"[^>]*>.*?<\/a>|<button type="button" class="btn team-file[^"]*"[^>]*>.*?<\/button>)([)\]}）」』》】〕〉”’，。、；：！？,.;:!?]*)/g;
+const keepMarks = (html: string): string => html.replace(MARKS_AND_CHIP, (whole, opening: string, chip: string, closing: string) => {
+  const link = chip.startsWith("<a ");
+  if (!(opening || closing) || (link && !chip.includes("link-chip"))) return whole;
+  return `<span class="${link ? "link-hold" : "with-marks"}">${whole}</span>`;
+});
 
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";

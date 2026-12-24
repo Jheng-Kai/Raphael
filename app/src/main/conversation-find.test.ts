@@ -497,12 +497,12 @@ test.each(["clear", "close", "picture"])("Find keeps the reading pixel inside on
 });
 
 test.each([["容量", 2], ["disk.raw", 1], ["2026-12-18 noon", 1], ["）的", 1]])("finding %s around code that keeps its bracket leaves the code in place and puts the reply back as it was", (query, count) => {
-  document.body.innerHTML = '<main><div class="message-text"><p>磁碟<span class="whole-word">（<code>disk.raw</code>）</span>的容量，容量 due <span class="whole-word">2026-12-18</span> noon</p></div></main>';
+  document.body.innerHTML = '<main><div class="message-text"><p>磁碟<span class="with-marks">（<code>disk.raw</code>）</span>的容量，容量 due <span class="whole-word">2026-12-18</span> noon</p></div></main>';
   const thread = document.querySelector<HTMLElement>("main")!, before = thread.innerHTML;
   const found = markFindRuns(thread, query);
   expect(found.marks).toHaveLength(count);
   expect(thread.querySelector("code")?.textContent).toBe("disk.raw");
-  expect(thread.querySelectorAll(".whole-word")).toHaveLength(2);
+  expect(thread.querySelectorAll(".whole-word, .with-marks")).toHaveLength(2);
   found.clear();
   expect(thread.innerHTML).toBe(before);
 });

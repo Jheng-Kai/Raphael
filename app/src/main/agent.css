@@ -191,7 +191,14 @@
 .owner-message .message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner-question .question-text { overflow-wrap: anywhere; }
 .message-text .whole-word { white-space: nowrap; }
+.with-marks { display: inline-block; max-width: 100%; }
+.link-hold { white-space: nowrap; }
+.link-hold .link-name { white-space: normal; }
+.link-hold .link-chip .link-mark { position: relative; display: inline; padding-inline-start: 16px; vertical-align: baseline; }
+.link-hold .link-chip .link-mark > * { position: absolute; top: 50%; left: 0; margin-top: -8px; }
+.message-table :is(.short, [data-brief]) .link-hold .link-name { white-space: nowrap; }
 :is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }
+:is(.ans, .message-details, .message-table) .with-marks code:not(pre > code) { display: inline; overflow-wrap: break-word; }
 :is(.ans, .message-details, .message-table) .message-link { overflow-wrap: break-word; }
 [data-expandable]:not(.is-expanded) .message-text { max-height: 8lh; overflow: hidden; }
 [data-expandable].is-clipped .message-text { mask-image: linear-gradient(to bottom, black calc(100% - 2lh), transparent); }

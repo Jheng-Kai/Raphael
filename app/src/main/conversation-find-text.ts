@@ -20,7 +20,7 @@ export function findToggled(group: HTMLDetailsElement): boolean {
   return open === group.open;
 }
 
-const holdsTogether = (node: Node | null): boolean => node instanceof Element && node.matches(".whole-word");
+const holdsTogether = (node: Node | null): boolean => node instanceof Element && node.matches(".whole-word, .with-marks, .link-hold");
 
 function followingNode(node: Node): Node | null {
   let at = node;
