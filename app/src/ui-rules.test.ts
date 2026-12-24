@@ -760,6 +760,12 @@ test("a Settings section's title starts where its card's words start: every styl
   expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
 });
 
+test("a button filling a row that opens draws no ground of its own", () => {
+  for (const [file, button] of [["providers", ".pv-item > .btn.pv-open"], ["member-settings", ".ms-row > .btn.ms-open"], ["skill-library", ".skl .btn:is(.skl-open, .skl-doc-open)"]]) {
+    expect(read(join(MAIN, file + ".css")), file).toContain(`\n${button}:is(:hover, :active):not(:disabled) { background: transparent; }`);
+  }
+});
+
 test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {
   const shared = read(join(MAIN, "styles.css"));
   expect(shared).toMatch(/\.slist > \.row\.row-open::after\s*\{[^}]*inset:\s*0 calc\(-1 \* var\(--slist-pad\)\)/);
