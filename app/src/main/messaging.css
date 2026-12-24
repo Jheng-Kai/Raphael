@@ -13,12 +13,16 @@
 .btn.msg-open { display: flex; justify-content: flex-start; width: 100%; min-width: 0; min-height: var(--h-ctl); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; }
 .btn.msg-open:is(:hover, :active):not(:disabled) { background: transparent; }
 .msg-code { font-family: var(--mono); font-size: var(--fs-md); letter-spacing: 0.14em; }
-.msg .slist > .msg-pending > .ctl { flex: 1 0 100%; justify-content: space-between; gap: var(--sp-2); margin-left: 0; padding-left: calc(22px + var(--sp-2)); }
+.msg .slist > .row.msg-pending { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-2); }
+.msg .slist > .row.msg-pending > .lbl { flex: none; min-width: 0; }
+.msg .msg-pending > .lbl > .t { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.msg .slist > .row.msg-pending > .ctl { flex: none; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--sp-2); margin-left: 0; padding-left: calc(22px + var(--sp-2)); }
 .msg-code-line { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; max-width: 100%; }
 .msg-code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.msg-answers { display: inline-flex; gap: var(--sp-2); margin-left: auto; }
+.msg-answers { display: inline-flex; align-self: flex-end; gap: var(--sp-2); }
 .msg .msg-answers > .btn { border-radius: var(--r-pill); }
-.msg .msg-disconnect .btn.danger:not(:hover, :focus-visible) { border-color: transparent; background: transparent; color: var(--text-2); }
+.msg .msg-disconnect .btn.danger:not(:hover, :focus-visible) { --text-2: inherit; background: transparent; color: var(--text-2); }
+.msg .msg-disconnect .btn.danger:not(:hover) { border-color: transparent; }
 .msg-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .msg-mins { display: inline-flex; flex: none; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .msg-avatar { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font: 500 var(--fs-2xs)/1 var(--display); }

@@ -86,8 +86,9 @@ function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): s
     const minutes = Math.max(1, Math.ceil(p.expires_in_s / 60));
     const codeData = ` data-code="${esc(p.code)}"`;
     return row(
-      `<span class="msg-pair">${mark(kind)}<span class="msg-who">${esc(who)}</span></span>`,
+      `<span class="msg-pair">${mark(kind)}<span class="msg-who">${esc(who)}</span></span>` +
       `<span class="msg-mins num" title="${esc(t("msg.tg.pendingLead", { p0: who, p1: minutes }))}">${ico("clock")}${esc(t("msg.tg.minutes", { p0: minutes }))}</span>`,
+      "",
       `<span class="msg-code-line"><span class="code msg-code">${esc(p.code)}</span>${iconButton("copy", t("setup.copy"), ` data-msg="copy-code"${codeData}`)}</span>` +
         `<span class="msg-answers">${btn(esc(t("cards.pairAllow")), "sm pri", ` data-msg="approve"${codeData} aria-label="${esc(t("msg.tg.approveCode", { p0: p.code }))}"${off}`)}` +
         `${btn(esc(t("cards.pairDeny")), "sm", ` data-msg="reject"${codeData} aria-label="${esc(t("msg.tg.rejectCode", { p0: p.code }))}"${off}`)}</span>`,
