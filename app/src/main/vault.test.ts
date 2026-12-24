@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const api = vi.hoisted(() => ({ core: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
 vi.mock("./api", () => api);
 import { createVault, vaultHTML, type VaultEntry } from "./vault";
+import { t } from "./i18n";
 import { closeMenu } from "./ui";
 import { stepOpenLayer } from "./dismissals";
 
@@ -444,4 +445,20 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   expect(document.activeElement).toBe(again);
   expect([again.selectionStart, again.selectionEnd, again.selectionDirection]).toEqual([1, 3, "backward"]);
   expect(controller.dirty()).toBe(true);
+});
+
+it("a failed vault read ends processing and Retry replaces the notice with the list", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain(t("vault.error"));
+  expect(root.querySelector(".empty-card")).toBeNull();
+  expect(root.textContent).not.toContain(t("vault.busy"));
+  click(root, '[data-vault="retry"]');
+  expect(root.textContent).toContain(t("vault.busy"));
+  await vi.waitFor(() => expect(root.querySelectorAll(".vault-row")).toHaveLength(3));
+  expect(root.querySelector('[role="alert"], [data-vault="retry"]')).toBeNull();
 });

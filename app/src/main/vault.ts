@@ -15,7 +15,7 @@ export type EntryKind = "login" | "contact" | "card" | "key";
 export interface VaultEntry { id: string; kind: EntryKind; label: string; hint: string; origin: string; system?: "composio" }
 interface Preview { token: string; entries: { id: number; label: string; origin: string }[]; rejected: number }
 export interface VaultView {
-  entries: VaultEntry[]; filter: string; loaded: boolean; error: string; busy: boolean;
+  entries: VaultEntry[]; filter: string; loaded: boolean; loadFailed?: boolean; error: string; busy: boolean;
   editing: VaultEntry | null; kind: EntryKind | null; preview: (Preview & { selected: Set<number> }) | null;
   composioApps?: boolean;
   values?: Record<string, string> | null;
@@ -86,9 +86,10 @@ export function vaultHTML(v: VaultView): string {
     `</div><div class="vault-actions">${action("cancel")}${action("confirm", "import", "pri")}</div></div>` : "";
   return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><div class="vault-words"><h2>${esc(word("title"))}</h2><p class="dim">${esc(word("about"))}</p></div>` +
     `<div class="vault-actions">${action("import")}${action("new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
+    (v.loadFailed ? `<div class="notice" role="alert">${esc(word("error"))}${btn(esc(t("members.profile.retry")), "sm", ' data-vault="retry" data-k="vault-retry"')}</div>` : "") +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
     tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"` })), v.filter, { kind: "filter", label: word("title"), plain: true }) +
-    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
+    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || (v.loadFailed ? "" : `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`)}</div></section>`;
 }
 
 export function createVault(root: HTMLElement, redraw: () => void, onComposioChanged: () => void = () => {}) {
@@ -97,6 +98,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
   let revealRequest = 0;
   const load = async (): Promise<void> => {
     const request = ++epoch;
+    if (state.loadFailed) { state.loadFailed = false; redraw(); }
     try {
       const [result, composio] = await Promise.all([core<{ entries: VaultEntry[] }>("vault.list"), connectorsStatus().catch(() => null)]);
       if (request !== epoch) return;
@@ -104,7 +106,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
       if (state.filter === "key" && !state.entries.some(entry => entry.kind === "key")) state.filter = "all";
       state.composioApps = !!composio?.connectors.some(c => c.kind === "composio");
       state.loaded = true;
-    } catch { if (request === epoch) state.error = word("error"); }
+    } catch { if (request === epoch) state.loadFailed = true; }
     if (request === epoch) redraw();
   };
   const close = (): void => {
@@ -211,7 +213,8 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const target = (event.target as Element).closest<HTMLElement>("[data-vault]");
     if (!target || state.busy) return;
     const name = target.dataset.vault;
-    if (name === "pick" && state.preview) {
+    if (name === "retry") void load();
+    else if (name === "pick" && state.preview) {
       const id = Number(target.dataset.vaultImport), selected = state.preview.selected;
       const on = !selected.has(id);
       if (on) selected.add(id); else selected.delete(id);
