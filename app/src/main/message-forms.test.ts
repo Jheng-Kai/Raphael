@@ -338,7 +338,7 @@ test("a block, a link card and a waiting card are one raised surface, their fill
   const bubble = css.slice(css.indexOf("\n.page-agent .ans {")).split("}")[0]!;
   expect(bubble).toContain("--panel: var(--reply-surface);");
   for (const token of ["surface-2", "hover", "pressed", "line"]) expect(bubble, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--reply-surface\\)\\);`));
-  expect(bubble).toContain("--edge: var(--line); border-color: var(--ans-edge);");
+  expect(bubble).toContain("--edge: var(--line);");
   expect(css).toContain(':root[data-theme="dark"] .page-agent .ans { --btn: color-mix(');
 });
 

@@ -36,7 +36,7 @@ test("a table column of short words keeps them on one line, counted as shown, an
   }
 });
 
-test("a finished reply drawn again follows the language and the search, and a reply still arriving is never kept", () => {
+test("a finished reply drawn again follows the language and the search, and recalls its addresses", () => {
   const source = `Sample word\n\n${table}`;
   setLocale("en");
   const english = replyContentHTML(source), found = replyContentHTML(source, "Sample");

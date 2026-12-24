@@ -23,7 +23,7 @@
 .rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; border: 1px solid var(--edge); border-radius: var(--pa-br, var(--sp-4)); background: var(--panel); color: var(--text); font: var(--fs-sm)/1.6 var(--ui); white-space: normal; overflow-wrap: break-word; line-break: strict; }
 .page-agent .ans {
   --panel: var(--reply-surface); --surface-2: color-mix(in srgb, var(--text) 4%, var(--reply-surface)); --hover: color-mix(in srgb, var(--text) 6%, var(--reply-surface));
-  --pressed: color-mix(in srgb, var(--text) 9%, var(--reply-surface)); --line: color-mix(in srgb, var(--text) 8%, var(--reply-surface)); --edge: var(--line); border-color: var(--ans-edge);
+  --pressed: color-mix(in srgb, var(--text) 9%, var(--reply-surface)); --line: color-mix(in srgb, var(--text) 8%, var(--reply-surface)); --edge: var(--line);
 }
 :root[data-theme="dark"] .page-agent .ans { --btn: color-mix(in srgb, var(--text) 3%, var(--reply-surface)); --btn-edge: var(--pressed); }
 .rich-block .message-link { overflow-wrap: break-word; }

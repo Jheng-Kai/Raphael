@@ -3839,7 +3839,7 @@ export function checkRendered(name, context = {}) {
       require(veil.content !== 'none' && veil.backgroundColor !== 'rgba(0, 0, 0, 0)' && veil.pointerEvents === 'none', "one grey step lies over the whole chart under the pointer, and takes no press");
       const card = view.getBoundingClientRect(), step = { left: parseFloat(veil.left), right: parseFloat(veil.right), top: parseFloat(veil.top), bottom: parseFloat(veil.bottom) };
       require(Object.values(step).every(value => value === 0) && card.width > 0, `the step covers the chart area from edge to edge: ${JSON.stringify(step)}`);
-      require(getComputedStyle(diagram).borderTopColor === tokenColour(diagram, "--ans-edge"), "no frame lights on hover: the card keeps its edge");
+      require(getComputedStyle(diagram).borderTopColor === tokenColour(diagram, "--edge-rim"), "no frame lights on hover: the card keeps its edge");
       require(view.getAttribute('role') === 'button' && view.tabIndex === 0 && view.getAttribute('aria-label') && !view.hasAttribute('title'), "the chart is one named control with no tooltip");
     }
     if (name === "rich-diagram-view" || name === "rich-diagram-zoomed") {
