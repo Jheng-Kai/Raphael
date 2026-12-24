@@ -505,7 +505,7 @@ export const id = {
   "completion.skills": "Keterampilan",
   "completion.app": "Bawaan",
   "slash.usage": "Buka penggunaan: sisa, waktu reset, dan kredit",
-  "slash.compact": "Ringkas percakapan sebelumnya untuk mengosongkan konteks",
+  "slash.compact": "Ringkas yang lama, hemat konteks",
   "template.review.skills": "Keterampilan",
   "members.profile.skillsTitle": "Keterampilan",
   "members.panelSkills": "Keterampilan",

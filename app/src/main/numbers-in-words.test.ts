@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { fileSize } from "./attachments";
 import { chatCardsHTML } from "./chat-cards";
 import { routineSentence } from "./members";
+import { APP_COMMANDS } from "./app-commands";
 import { missingHTML } from "./missing";
 import { accessText } from "./skill-library";
 import { openRouterBlock } from "./usage-blocks";
@@ -125,6 +126,12 @@ test("an import warning names its section as a section, in every language", () =
   for (const { id } of LOCALES) {
     setLocale(id);
     for (const key of ["store.injection", "store.secret"] as const) expect(t(key, { p0: "X 2" }), `${id} ${key}`).toMatch(/[「“«„] ?X 2 ?[」”»“]/);
+  }
+});
+
+test("the words under the app's own commands are short enough for their one line in every language", () => {
+  for (const { id } of LOCALES) {
+    for (const key of Object.values(APP_COMMANDS)) expect((catalogs[id] as Record<string, string>)[key].length, `${id} ${key}`).toBeLessThanOrEqual(54);
   }
 });
 

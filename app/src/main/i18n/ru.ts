@@ -505,7 +505,7 @@ export const ru = {
   "completion.skills": "Навыки",
   "completion.app": "Встроенные",
   "slash.usage": "Открыть использование: остаток, сброс и кредиты",
-  "slash.compact": "Сжать раннюю часть разговора в краткое изложение и освободить контекст",
+  "slash.compact": "Сжать начало и освободить контекст",
   "template.review.skills": "Навыки",
   "members.profile.skillsTitle": "Навыки",
   "members.panelSkills": "Навыки",
