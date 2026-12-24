@@ -171,6 +171,7 @@
 .wx-now { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0 var(--sp-3); }
 .wx-temp { font-size: calc(2 * var(--fs-h1)); font-weight: var(--weight-regular); line-height: 1; letter-spacing: -0.02em; }
 .wx-now-words { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; }
+.wx-now-words > span { word-break: keep-all; }
 .wx-now-words > strong { color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .wx-part { padding: var(--sp-2) 0 var(--sp-3); border-top: 1px solid var(--line); }
 .wx-part > h4 { margin: 0 0 var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--weight-regular); }

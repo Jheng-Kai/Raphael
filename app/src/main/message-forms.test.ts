@@ -125,6 +125,7 @@ test("a full forecast draws now, the hours ahead, rain chances, the week's range
     expect(root.querySelector(".wx-now-words")!.textContent).toContain("Cloudy");
     expect([...root.querySelectorAll(".wx-now-words > span")].map(line => line.textContent)).toEqual([
       "體感\u00a023° ·\u00a0高\u00a026° 低\u00a022°", "風\u00a018\u00a0km/h ·\u00a0濕度\u00a074%"]);
+    expect(readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n")).toContain(".wx-now-words > span { word-break: keep-all; }");
     expect(root.querySelectorAll(".wx-hour")).toHaveLength(3);
     expect(root.querySelector('.wx-hours[role="region"]')).not.toBeNull();
     expect([...root.querySelectorAll(".wx-hour")].map(hour => hour.querySelector(".wx-rain")?.textContent ?? "")).toEqual(["", "40%", ""]);
