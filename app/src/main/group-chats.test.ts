@@ -1160,3 +1160,27 @@ test("a room groups the edges of the displayed parts of a reply envelope", async
     expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message.is-continued")].map(node => node.dataset.roomMessage)).toEqual(["3", "4"]);
   } finally { view.close(); }
 });
+
+test("paged room Find counts owner and member cells without table punctuation or chart duplicates", async () => {
+  const table = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |";
+  const messages = Array.from({ length: 40 }, (_, at) => ({
+    id: at + 1, created: at + 1, member_id: at === 0 ? null : 1, status: "done", text: at === 0 || at === 39 ? table : "Other",
+  }));
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    view.find();
+    const field = view.el.querySelector<HTMLInputElement>(".ra-find-input")!;
+    const search = async (words: string) => {
+      field.value = words; field.dispatchEvent(new Event("input"));
+      await vi.waitFor(() => expect(view.el.querySelector(".ra-find-count")!.textContent).not.toBe(t("settings.loading")));
+    };
+    await search("---");
+    expect(view.el.querySelector(".ra-find-count")!.textContent).toBe(t("chat.findEmpty"));
+    await search("Frame");
+    expect(view.el.querySelector(".ra-find-count")!.textContent).toBe("2/2");
+    expect(view.el.querySelector('[data-room-message="40"] td mark.is-current')?.textContent).toBe("Frame");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(view.el.querySelector('[data-room-message="1"] td mark.is-current')?.textContent).toBe("Frame");
+  } finally { view.close(); }
+});

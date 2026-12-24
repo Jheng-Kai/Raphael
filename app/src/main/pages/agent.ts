@@ -104,7 +104,7 @@ import {
   safeMediaSrc,
   signinOf,
   stepsOpen,
-  turnHTML,
+  turnFindTexts, turnHTML,
   wantsRefresh,
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
@@ -1882,8 +1882,11 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const finder = mountConversationFind({ bar: find, thread, scroll: scroller,
-    records: () => turnWindow.before || turnWindow.after ? turns.map(turn => ({ key: `turn:${turn.id}`,
-      texts: [turn.question, ...(turn.messages?.length ? turn.messages.filter(message => ["reply", "event"].includes(message.kind)).map(message => messagePlainText(message.text, true, composioAction(turn))) : [messagePlainText(turn.text, true, composioAction(turn))])] })) : undefined,
+    records: () => {
+      if (!turnWindow.before && !turnWindow.after) return;
+      const shape = look();
+      return startedTurns(turns).filter(visibleTurn).map(turn => ({ key: `turn:${turn.id}`, texts: turnFindTexts(shownTurn(turn), state, shape) }));
+    },
     reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
     changed: open => {
       if (open === searching) return;

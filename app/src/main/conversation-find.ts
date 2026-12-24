@@ -1,5 +1,5 @@
 import { revealTableCell } from "./message-table";
-import { markFindRuns, setFindDisclosure } from "./conversation-find-text";
+import { findPattern, markFindRuns, setFindDisclosure } from "./conversation-find-text";
 import { bindNavLayer } from "./nav-layers";
 import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
@@ -40,11 +40,12 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     restore.clear();
     o.thread.querySelectorAll(".is-search-expanded").forEach(message => message.classList.remove("is-search-expanded"));
   }
+  const recordKey = (mark: HTMLElement) => mark.closest<HTMLElement>("[data-key]")?.dataset.key?.replace(/:(?:after:\d+|answer)$/, "");
   function position(scroll = false): void {
     if (results) {
       const target = results[resultIndex];
-      const matching = target ? marks.filter(mark => mark.closest<HTMLElement>("[data-key]")?.dataset.key?.replace(/:(?:after:\d+|answer)$/, "") === target.key) : [];
-      index = matching.length ? marks.indexOf(matching[Math.min(target!.occurrence, matching.length - 1)]!) : -1;
+      const match = target && marks.filter(mark => recordKey(mark) === target.key)[target.occurrence];
+      index = match ? marks.indexOf(match) : -1;
     }
     marks.forEach((mark, at) => { mark.classList.toggle("is-current", at === index); if (at === index) mark.setAttribute("aria-current", "true"); else mark.removeAttribute("aria-current"); });
     const total = results?.length ?? marks.length, current = results ? resultIndex : index;
@@ -53,6 +54,16 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const mark = marks[index];
     if (mark) {
       if (mark.closest(".message-table")) revealTableCell(mark, restore);
+      const source = mark.closest<HTMLPreElement>(".message-diagram > pre");
+      const toggle = source?.parentElement?.querySelector('[data-rich-act="view-source"]');
+      if (source && toggle && toggle.getAttribute("aria-expanded") !== "true") {
+        restore.set(source, () => {
+          toggle.setAttribute("aria-expanded", "false");
+          source.hidden = source.parentElement?.dataset.diagramState === "rendered";
+        });
+        toggle.setAttribute("aria-expanded", "true");
+        source.hidden = false;
+      }
       const message = mark.closest<HTMLElement>('.chat-message, .timeline-event, .event-group');
       const work = mark.closest<HTMLElement>('.work-body');
       if (work?.hidden) {
@@ -92,20 +103,17 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       await o.load(() => opened && mine === epoch);
       if (!opened || mine !== epoch) return;
       const records = o.records?.();
+      complete = true;
       if (records) {
-        const needle = query.toLocaleLowerCase();
+        const pattern = findPattern(query);
         results = records.flatMap(record => {
           let occurrence = 0;
-          return record.texts.flatMap(text => {
-            const matches = [], words = text.toLocaleLowerCase();
-            for (let at = words.indexOf(needle); at >= 0; at = words.indexOf(needle, at + needle.length)) matches.push({ key: record.key, occurrence: occurrence++ });
-            return matches;
-          });
+          return record.texts.flatMap(text => Array.from(text.matchAll(pattern), () => ({ key: record.key, occurrence: occurrence++ })));
         });
         resultIndex = results.length - 1;
-        revealResult();
-      }
-      complete = true; refresh(!positioned); if (marks.length) positioned = true;
+        revealResult(-1, !positioned);
+      } else refresh(!positioned);
+      if (marks.length) positioned = true;
     } catch (error) {
       if (!opened || mine !== epoch) return;
       count.textContent = describeError(error);
@@ -135,17 +143,26 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     });
     if (focus) o.button?.focus({preventScroll:true});
   }
-  function revealResult(): void {
-    const target = results?.[resultIndex];
-    if (!target) return;
-    mounting = true;
-    try { o.reveal?.(target.key); } finally { mounting = false; }
+  function revealResult(delta: number, scroll: boolean): void {
+    while (results?.length) {
+      const target = results[resultIndex]!;
+      mounting = true;
+      try { o.reveal?.(target.key); } finally { mounting = false; }
+      refresh();
+      const shown = marks.filter(mark => recordKey(mark) === target.key).length;
+      if (target.occurrence < shown) break;
+      results = results.filter(item => item.key !== target.key || item.occurrence < shown);
+      resultIndex -= target.occurrence - shown + (delta < 0 ? 1 : 0);
+      if (resultIndex < 0) resultIndex = results.length - 1;
+      if (resultIndex >= results.length) resultIndex = 0;
+    }
+    position(scroll);
   }
   function move(delta: number): void {
     if (!complete) return;
     if (results?.length) {
       resultIndex = (resultIndex + delta + results.length) % results.length;
-      revealResult(); refresh(); position(true);
+      revealResult(delta, true);
     } else if (marks.length) { index = (index + delta + marks.length) % marks.length; position(true); }
   }
   o.button?.addEventListener('click', () => opened ? close() : open(), { signal });

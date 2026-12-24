@@ -265,3 +265,42 @@ test("late syntax highlighting leaves the current code match in place and appear
   expect(thread.querySelector("mark.is-current")?.textContent).toBe("total = 42");
   find.dispose(); stop();
 });
+
+test("Find skips stale occurrences instead of counting the same mark twice", async () => {
+  document.body.innerHTML = '<aside></aside><main></main>';
+  const thread = document.querySelector("main")!;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {},
+    records: () => [{key: "turn:1", texts: ["cost cost"]}, {key: "turn:2", texts: ["cost"]}],
+    reveal: key => { thread.innerHTML = '<li data-key="' + key + '"><p class="message-text">' + (key === "turn:1" ? "İ cost" : "other") + '</p></li>'; },
+  });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "cost"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(document.querySelector(".ra-find-count")!.textContent).toBe("1/1");
+  expect(thread.querySelector("mark.is-current")?.textContent).toBe("cost");
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(document.querySelector(".ra-find-count")!.textContent).toBe("1/1");
+  find.dispose();
+});
+
+test("Find reveals matching diagram source only for the duration of the search", async () => {
+  const reply = replyContentHTML("```mermaid\nflowchart TD\n  Apple --> Pear\n```");
+  document.body.innerHTML = `<aside></aside><main>${reply}</main>`;
+  const thread = document.querySelector("main")!, pre = thread.querySelector("pre")!;
+  const toggle = thread.querySelector('[data-rich-act="view-source"]')!;
+  pre.hidden = true;
+  thread.querySelector<HTMLElement>(".message-diagram")!.dataset.diagramState = "rendered";
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {} });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "Pear"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(pre.querySelector("mark.is-current")?.textContent).toBe("Pear");
+  expect(pre.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  find.close();
+  expect(pre.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  find.dispose();
+});

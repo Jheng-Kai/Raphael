@@ -418,7 +418,7 @@ export function mountRichContent(root: HTMLElement): () => void {
         if (!rect.width || rect.bottom < viewport.top - 300) continue;
         const source = block.dataset.source ?? "", language = block.dataset.language ?? "";
         if (block.classList.contains("message-diagram")) {
-          if (sourceViews.has(source) && !block.dataset.query) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
+          if (sourceViews.has(source) && !block.dataset.query && !block.querySelector("mark.is-current")) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
           const colors = colorsOf(block), key = JSON.stringify([source, colors]);
           themes.set(block, themeVersion);
           if (states.get(block) === key) continue;

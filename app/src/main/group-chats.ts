@@ -9,6 +9,7 @@ import { carryInlineSetup } from "./connection-setup";
 import { patchThread } from "./thread-diff";
 import { sameWire, ThreadRenderCache } from "./thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "./transcript-window";
+import { findTexts } from "./conversation-find-text";
 import { mountConversationFind } from "./conversation-find";
 import { mountCardFloat } from "./card-float";
 import * as api from "./api";
@@ -382,7 +383,15 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   messageResize?.observe(thread);
   scroll.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   const finder = mountConversationFind({bar:el.querySelector('.ra-find')!,thread,scroll,
-    records: () => roomWindow.before || roomWindow.after ? messages.map(message => ({ key: `message:${message.id}`, texts: message.member_id === null ? [messagePlainText(message.text)] : plainReplies(replyMessages(message.text)).map(text => messagePlainText(text, true, composioAction(message.turn))) })) : undefined,
+    records: () => {
+      if (!roomWindow.before && !roomWindow.after) return;
+      const mentions = mentionTargets(list);
+      return messages.filter(message => !message.report).map(message => ({
+        key: `message:${message.id}`,
+        texts: findTexts(message.member_id === null ? `<div class="message-text">${ownerMessageHTML(message.text, "", mentions)}</div>`
+          : roomMessageParts(message).map(part => replyContentHTML(part, "", undefined, undefined, "", "", mentions)).join("")),
+      }));
+    },
     reveal: key => { releaseRichScroll(scroll); if (roomWindow.focus(key)) draw(); }, load:async current=>{
     const id=roomId;if(!id)return;
     let before:number|undefined;

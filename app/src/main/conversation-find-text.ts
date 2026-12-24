@@ -19,7 +19,7 @@ export function findToggled(group: HTMLDetailsElement): boolean {
   return open === group.open;
 }
 
-export function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
+function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const runs: TextRun[] = [];
   let last: ChildNode | undefined, previousCode: Element | null = null;
@@ -27,6 +27,7 @@ export function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
     const node = walker.currentNode as Text, parent = node.parentElement;
     if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head, .rich-note, .diagram-view, .rich-form, .katex-mathml")) continue;
     let hidden = parent.closest("[hidden]");
+    if (hidden?.matches(".message-diagram > pre")) hidden = hidden.parentElement?.closest("[hidden]") ?? null;
     while (hidden?.matches(".rich-scroll, tr, tbody, thead") && hidden.closest(".message-table")) {
       hidden = hidden.parentElement?.closest("[hidden]") ?? null;
     }
@@ -51,23 +52,32 @@ export function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
   return runs;
 }
 
+export function findTexts(html: string): string[] {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  return findRuns(template.content).map(run => run.text);
+}
+
+export function findPattern(query: string): RegExp {
+  return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+}
+
 export function markFindRuns(root: HTMLElement, query: string): { marks: HTMLElement[]; clear(): void } {
   const marks: HTMLElement[] = [], restore: (() => void)[] = [];
-  const needle = query.toLocaleLowerCase();
+  const pattern = findPattern(query);
   for (const { nodes, text } of findRuns(root)) {
-    const lower = text.toLocaleLowerCase();
-    let start = 0, at = lower.indexOf(needle);
-    if (at < 0) continue;
+    let start = 0;
     const fragment = document.createDocumentFragment();
-    while (at >= 0) {
+    for (const match of text.matchAll(pattern)) {
+      const at = match.index!;
       if (at > start) fragment.append(text.slice(start, at));
       const mark = document.createElement("mark");
       mark.dataset.findMatch = String(marks.length);
-      mark.textContent = text.slice(at, at + query.length);
+      mark.textContent = match[0];
       marks.push(mark); fragment.append(mark);
-      start = at + needle.length;
-      at = lower.indexOf(needle, start);
+      start = at + match[0].length;
     }
+    if (!start) continue;
     if (start < text.length) fragment.append(text.slice(start));
     const parent = nodes[0]!.parentElement!, painted = [...fragment.childNodes];
     nodes[0]!.before(fragment);

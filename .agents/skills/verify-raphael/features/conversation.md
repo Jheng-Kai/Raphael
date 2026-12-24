@@ -3612,7 +3612,7 @@ across history prepends, capped windows and bottom arrivals. Existing history
 before/around paging remains unchanged. A turn contains owner words, reply, work
 and cards, so its cold window is smaller than a message-only transcript.
 
-Search indexes loaded wire records and mounts the selected result's surrounding
+Search indexes the rendered words of loaded records, including source it can reveal, and mounts the selected result's surrounding
 window before highlighting. Explicit quote jumps, member links and pending-question
 bring reveal an unmounted target first; latest restores the tail. Opening an unread
 conversation reveals the unread boundary rather than dropping its divider.
