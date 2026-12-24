@@ -6,8 +6,9 @@ const api = vi.hoisted(() => ({ core: vi.fn(), membersList: vi.fn(), pickOutputF
 vi.mock("./api", () => api);
 const platform = vi.hoisted(() => ({ mac: false }));
 vi.mock("../shared/platform", () => ({ get IS_MAC() { return platform.mac; } }));
-import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage } from "./skill-library";
+import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage, type SkillLibraryView } from "./skill-library";
 import { closeMenu, toaster } from "./ui";
+import { t } from "./i18n";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 
 const skill = (id: number, name: string, enabled = true) => ({ id, name, description: `${name} 的說明`, enabled });
@@ -1027,4 +1028,17 @@ test("a heading written inside a skill's document lines up with its paragraphs: 
   const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
   const title = styles.split("\n").find(line => line.startsWith(".modal-body h1") && line.includes("var(--card-pad)"))!;
   expect(title.slice(0, title.indexOf("{")).trim()).toBe(".modal-body h1:not(:where(.message-text *))");
+});
+
+test("an empty, loading or unreadable library is said in the middle of a card, and the names left out stand level with it", () => {
+  const view: SkillLibraryView = { loaded: true, failed: false, packages: [], members: [], page: null, skill: null, doc: null, docFailed: false,
+    renaming: null, refreshing: new Set(), skipped: null } as unknown as SkillLibraryView;
+  for (const [change, words] of [[{}, "還沒有技能。"], [{ loaded: false }, t("vault.busy")], [{ failed: true }, t("skillLib.loadFailed")]] as const) {
+    const host = document.createElement("div");
+    host.innerHTML = skillLibraryHTML({ ...view, ...change });
+    expect(host.querySelector(".skl > .slist.skl-list > .skl-empty:only-child")?.textContent, words).toBe(words);
+  }
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.skl-list > \.skl-empty \{ display: flex; align-items: center; justify-content: center; [^}]*text-align: center;/m);
+  expect(css).toMatch(/^\.skl-skipped \{ margin: 0 var\(--card-pad\) /m);
 });

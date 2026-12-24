@@ -1003,8 +1003,8 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'skill-library-empty') {
       const pane = document.querySelector('.modal-scrim .skl');
-      require(pane.firstElementChild?.matches('.skl-empty') && visible(pane.querySelector('.skl-empty')) && pane.querySelector('.skl-empty').textContent.trim() === '還沒有技能。', 'the empty library says so, with no importer in the page');
-      require(!pane.querySelector('.skl-list, .skl-section'), 'no list is drawn');
+      require(pane.firstElementChild?.matches('.slist.skl-list') && visible(pane.querySelector('.skl-empty')) && pane.querySelector('.skl-empty').textContent.trim() === '還沒有技能。', 'the empty library says so, with no importer in the page');
+      require(!pane.querySelector('.skl-section, .skl-entry'), 'no row or section is drawn');
     }
     if (name === 'skill-library-plugin-imported') {
       const page = document.querySelector('.skl-page[data-skl-page="pack:desk"]');
