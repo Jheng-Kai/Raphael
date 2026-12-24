@@ -132,6 +132,7 @@ test("under the pointer the sidebar's rows, tiles, folder headings and round but
 test("the list stands apart by a hairline of the words' colour at 6 percent, and the rail draws one faint line at each break, none for an empty folder, over a bare plus and Connections icon", () => {
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side-edge::after")).toContain("border-right: 0.5px solid var(--wash)");
+  expect(rule(sidebar, ":root[data-keys] .side-edge:focus-visible")).toContain("outline-offset: -2px");
   expect(rule(sidebar, ":root[data-sidebar-narrow] .side")).toContain("border-right: 0.5px solid var(--wash)");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-top")).toContain("min-height: 52px");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned")).toContain("gap: 4px; padding: 0");
