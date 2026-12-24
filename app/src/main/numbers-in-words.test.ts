@@ -205,6 +205,14 @@ test("Indonesian calls skills one thing in the command menu", () => {
   expect(t("slash.skillDoctor")).toContain(t("store.skills").split(" ")[0].toLowerCase());
 });
 
+test("a failure of unknown cause asks nothing about a conversation, since it also shows where there is none", () => {
+  for (const [locale, word] of [["en", "conversation"], ["zh-TW", "對話"], ["de", "Gespräch"]] as const) {
+    setLocale(locale);
+    expect(t("missing.unknown")).not.toContain(word);
+    expect(t("agent.reason.error")).toContain(word);
+  }
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {

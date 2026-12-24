@@ -576,7 +576,7 @@ export const fr = {
   "missing.bad_pdf": "Ce fichier n’a pas pu être lu comme PDF. Vérifiez l’ouverture de l’original, exportez un nouveau PDF et joignez-le à nouveau.",
   "missing.no_text": "Ce PDF nécessite la reconnaissance d’images. Activez Réglages > Outils > Services > Images et choisissez un modèle compatible.",
   "missing.urlRead": "Impossible de lire directement cette URL. Fournissez une page publique ou un fichier téléchargé ; ouvrez vous-même les pages avec connexion ou restreintes.",
-  "missing.unknown": "La cause de l’échec est inconnue. Conservez cette conversation et réessayez une fois ; signalez le problème s’il persiste.",
+  "missing.unknown": "La cause de l’échec est inconnue. Réessayez une fois ; signalez le problème s’il persiste.",
   "missing.microphone": "L’accès au microphone a échoué. Autorisez Raphael et les applications de bureau dans les réglages de confidentialité du microphone Windows.",
   "ownerQuestion.submit": "Envoyer la réponse",
   "ownerQuestion.answered": "Répondu",

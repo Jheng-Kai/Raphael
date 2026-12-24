@@ -576,7 +576,7 @@ export const ptBR = {
   "missing.bad_pdf": "Não foi possível ler como PDF. Confira se o original abre, exporte um novo PDF e anexe novamente.",
   "missing.no_text": "Este PDF precisa de reconhecimento de imagem. Ative Configurações > Ferramentas > Serviços > Imagens e escolha um modelo compatível.",
   "missing.urlRead": "Não foi possível ler esta URL diretamente. Envie uma página pública ou arquivo baixado; abra pessoalmente páginas restritas ou com login.",
-  "missing.unknown": "A causa da falha é desconhecida. Mantenha esta conversa e tente mais uma vez; relate se persistir.",
+  "missing.unknown": "A causa da falha é desconhecida. Tente mais uma vez; relate se persistir.",
   "missing.microphone": "Falha ao acessar o microfone. Permita o uso pelo Raphael e por apps de desktop na privacidade do microfone do Windows.",
   "ownerQuestion.submit": "Enviar resposta",
   "ownerQuestion.answered": "Respondido",

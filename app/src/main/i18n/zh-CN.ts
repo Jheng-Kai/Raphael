@@ -576,7 +576,7 @@ export const zhCN = {
   "missing.bad_pdf": "这份文件无法当作 PDF 读取，请确认原档可正常打开并重新导出 PDF 后再附加。",
   "missing.no_text": "这份 PDF 需要图片辨识才能读取，请打开「设置 › 工具 › 服务 › 看图片」并选择支持图片的模型。",
   "missing.urlRead": "无法直接读取这个网址，请提供可公开读取的网页或下载后附上文件，登录与受限页面则请亲自打开。",
-  "missing.unknown": "目前无法确认这次失败的原因，请保留原对话并重新尝试一次，若仍失败请回报问题。",
+  "missing.unknown": "目前无法确认这次失败的原因，请重新尝试一次，若仍失败请回报问题。",
   "missing.microphone": "无法取得麦克风，请允许拉斐尔的麦克风访问并确认 Windows 已开放桌面应用程序使用。",
   "ownerQuestion.submit": "送出回答",
   "ownerQuestion.answered": "已回答",

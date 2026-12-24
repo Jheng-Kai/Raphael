@@ -576,7 +576,7 @@ export const vi = {
   "missing.bad_pdf": "Không đọc được tệp dưới dạng PDF. Kiểm tra bản gốc mở được, xuất PDF mới rồi đính kèm lại.",
   "missing.no_text": "PDF này cần nhận dạng ảnh. Bật Cài đặt > Công cụ > Dịch vụ > Hình ảnh và chọn mô hình hỗ trợ ảnh.",
   "missing.urlRead": "Không đọc trực tiếp được URL này. Cung cấp trang công khai hoặc tệp đã tải; tự mở trang cần đăng nhập hoặc bị hạn chế.",
-  "missing.unknown": "Chưa rõ nguyên nhân lỗi. Giữ cuộc trò chuyện này và thử thêm một lần; báo lỗi nếu vẫn xảy ra.",
+  "missing.unknown": "Chưa rõ nguyên nhân lỗi. Thử thêm một lần; báo lỗi nếu vẫn xảy ra.",
   "missing.microphone": "Không truy cập được micrô. Cho phép Raphael sử dụng và bật quyền ứng dụng máy tính trong quyền riêng tư micrô Windows.",
   "ownerQuestion.submit": "Gửi câu trả lời",
   "ownerQuestion.answered": "Đã trả lời",

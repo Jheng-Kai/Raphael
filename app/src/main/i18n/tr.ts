@@ -576,7 +576,7 @@ export const tr = {
   "missing.bad_pdf": "Dosya PDF olarak okunamadı. Özgün dosyanın açıldığını kontrol edip yeni PDF dışa aktarın ve yeniden ekleyin.",
   "missing.no_text": "Bu PDF için görsel tanıma gerekir. Ayarlar > Araçlar > Hizmetler > Görselleri gör özelliğini açıp görsel destekli model seçin.",
   "missing.urlRead": "Bu URL doğrudan okunamadı. Herkese açık sayfa veya indirilen dosya sağlayın; giriş gerektiren ya da kısıtlı sayfaları kendiniz açın.",
-  "missing.unknown": "Hatanın nedeni bilinmiyor. Bu görüşmeyi saklayıp bir kez daha deneyin; sürerse bildirin.",
+  "missing.unknown": "Hatanın nedeni bilinmiyor. Bir kez daha deneyin; sürerse bildirin.",
   "missing.microphone": "Mikrofona erişilemedi. Raphael’e izin verin ve Windows mikrofon gizlilik ayarlarında masaüstü uygulamalarını etkinleştirin.",
   "ownerQuestion.submit": "Yanıtı gönder",
   "ownerQuestion.answered": "Yanıtlandı",

@@ -576,7 +576,7 @@ export const id = {
   "missing.bad_pdf": "Berkas tidak dapat dibaca sebagai PDF. Pastikan aslinya terbuka dengan benar, ekspor PDF baru dan lampirkan lagi.",
   "missing.no_text": "PDF ini perlu pengenalan gambar. Aktifkan Pengaturan > Alat > Layanan > Gambar dan pilih model pendukung gambar.",
   "missing.urlRead": "URL ini tidak dapat dibaca langsung. Berikan halaman publik atau lampirkan berkas unduhan; buka sendiri halaman terbatas atau yang memerlukan login.",
-  "missing.unknown": "Penyebab kegagalan tidak diketahui. Simpan percakapan ini dan coba sekali lagi; laporkan jika berlanjut.",
+  "missing.unknown": "Penyebab kegagalan tidak diketahui. Coba sekali lagi; laporkan jika berlanjut.",
   "missing.microphone": "Akses mikrofon gagal. Izinkan Raphael dan aplikasi desktop memakai mikrofon di pengaturan privasi mikrofon Windows.",
   "ownerQuestion.submit": "Kirim jawaban",
   "ownerQuestion.answered": "Dijawab",

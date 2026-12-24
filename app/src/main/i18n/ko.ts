@@ -576,7 +576,7 @@ export const ko = {
   "missing.bad_pdf": "파일을 PDF로 읽지 못했습니다. 원본이 정상적으로 열리는지 확인하고 새 PDF로 내보낸 뒤 다시 첨부하세요.",
   "missing.no_text": "이 PDF는 이미지 인식이 필요합니다. 설정 > 도구 > 서비스 > 이미지 보기를 활성화하고 이미지를 지원하는 모델을 선택하세요.",
   "missing.urlRead": "이 URL을 직접 읽지 못했습니다. 공개 페이지를 제공하거나 다운로드한 파일을 첨부하세요. 로그인이 필요하거나 제한된 페이지는 직접 여세요.",
-  "missing.unknown": "실패 원인을 알 수 없습니다. 이 대화를 보관하고 한 번 더 시도하세요. 계속되면 문제를 보고하세요.",
+  "missing.unknown": "실패 원인을 알 수 없습니다. 한 번 더 시도하세요. 계속되면 문제를 보고하세요.",
   "missing.microphone": "마이크 접근에 실패했습니다. Raphael의 마이크 사용을 허용하고 Windows 마이크 개인정보 설정에서 데스크톱 앱을 허용하세요.",
   "ownerQuestion.submit": "답변 제출",
   "ownerQuestion.answered": "답변함",

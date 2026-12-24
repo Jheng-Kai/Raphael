@@ -576,7 +576,7 @@ export const de = {
   "missing.bad_pdf": "Datei konnte nicht als PDF gelesen werden. Original auf korrektes Öffnen prüfen, neues PDF exportieren und erneut anhängen.",
   "missing.no_text": "Dieses PDF braucht Bilderkennung. Einstellungen > Werkzeuge > Dienste > Bilder aktivieren und bildfähiges Modell wählen.",
   "missing.urlRead": "Diese URL konnte nicht direkt gelesen werden. Öffentliche Seite oder heruntergeladene Datei bereitstellen; geschützte Seiten selbst öffnen.",
-  "missing.unknown": "Fehlerursache unbekannt. Gespräch behalten und noch einmal versuchen; anhaltendes Problem melden.",
+  "missing.unknown": "Fehlerursache unbekannt. Noch einmal versuchen; anhaltendes Problem melden.",
   "missing.microphone": "Mikrofonzugriff fehlgeschlagen. Raphael Zugriff gewähren und Desktop-Apps in den Windows-Mikrofondatenschutzeinstellungen erlauben.",
   "ownerQuestion.submit": "Antwort absenden",
   "ownerQuestion.answered": "Beantwortet",

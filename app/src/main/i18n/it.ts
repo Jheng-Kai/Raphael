@@ -576,7 +576,7 @@ export const it = {
   "missing.bad_pdf": "Impossibile leggere il file come PDF. Controlla che l’originale si apra, esporta un nuovo PDF e allegalo di nuovo.",
   "missing.no_text": "Questo PDF richiede riconoscimento immagini. Attiva Impostazioni > Strumenti > Servizi > Immagini e scegli un modello compatibile.",
   "missing.urlRead": "Impossibile leggere direttamente questo URL. Fornisci una pagina pubblica o un file scaricato; apri personalmente le pagine riservate o con accesso.",
-  "missing.unknown": "La causa dell’errore è sconosciuta. Conserva questa conversazione e riprova una volta; segnala se persiste.",
+  "missing.unknown": "La causa dell’errore è sconosciuta. Riprova una volta; segnala se persiste.",
   "missing.microphone": "Accesso al microfono non riuscito. Consenti l’uso a Raphael e alle app desktop nelle impostazioni privacy del microfono Windows.",
   "ownerQuestion.submit": "Invia risposta",
   "ownerQuestion.answered": "Risposto",
