@@ -241,3 +241,8 @@ test("the footer takes no space after setup loads or moves and returns for a vis
     expect(actions()).toHaveLength(1);
   } finally { controller.disconnect(); }
 });
+
+test("the blocks inside a card's setup disclosure stand apart", () => {
+  const css = readFileSync(`${import.meta.dirname}/connection-setup.css`, "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".inline-connection-setup .card-detail > * + * { margin-top: var(--sp-3); }");
+});

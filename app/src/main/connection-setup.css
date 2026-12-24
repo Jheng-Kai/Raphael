@@ -28,3 +28,4 @@
 .cn-setup .note .st { flex: 1 1 14em; min-width: 0; align-items: flex-start; white-space: normal; }
 .cn-setup .note .st .dot { margin-top: 0.45em; flex: none; }
 .cn-setup [data-setup-status]:empty { display: none; }
+.inline-connection-setup .card-detail > * + * { margin-top: var(--sp-3); }
