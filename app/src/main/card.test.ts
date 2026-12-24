@@ -237,3 +237,9 @@ test("the field of a key keeps 160px and its Save wraps to the right end", () =>
   expect(css).not.toMatch(/\.sc-form \{[^}]*flex-wrap: nowrap/);
   expect(css).toMatch(/\.conversation-card \.sc-form \{[^}]*flex-wrap: wrap;/);
 });
+
+test("a field in a conversation card keeps the button's height in a wide window, so the two share one middle", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("  .page .field:not(.search, .conversation-card .field) { height: 38px; font-size: var(--fs-md); }");
+  expect(css).not.toContain(".page .field:not(.search) {");
+});
