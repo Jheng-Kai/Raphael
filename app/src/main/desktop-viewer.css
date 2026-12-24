@@ -185,7 +185,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 :is(.desktop-mode, .desktop-actions) .btn.sm:is([data-desktop="return"], [data-desktop="discard-teach"]):active:not(:disabled) { background: color-mix(in srgb, var(--text) 22%, var(--surface-2)); }
 :is(.desktop-mode, .desktop-actions) .btn.sm:disabled { border-color: color-mix(in srgb, var(--text) 40%, var(--content)); background: color-mix(in srgb, var(--text) 40%, var(--content)); }
 
-.desktop-docker-setup { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; padding-inline: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
+.desktop-docker-setup { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; text-align: center; gap: var(--sp-1) var(--sp-2); margin: 0; padding-inline: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
 .desktop-computer-choice { min-width: 0; }
 .desktop-computer-choice .sel { max-width: min(100%, 260px); }
 .btn.desktop-docker-help { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--link); font: inherit; text-align: start; white-space: normal; }
