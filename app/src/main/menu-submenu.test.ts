@@ -184,6 +184,20 @@ test("changing a file row repositions completion even when the field stays the s
   } finally { vi.unstubAllGlobals(); }
 });
 
+test("the list after @ or / is placed by its outer box, its lower edge 8 px above the message box and its left edge at the caret", () => {
+  const spies = [vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1),
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(322),
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100)];
+  const input = document.body.appendChild(document.createElement("textarea"));
+  openMenu(input, [{ value: "a", label: "Sample" }], "", () => {}, undefined, [], {
+    completion: true, className: "slash-menu", placement: "start", anchorRect: () => new DOMRect(100, 596, 1, 80),
+  });
+  const list = document.getElementById("app-popover")!;
+  expect([list.style.left, parseFloat(list.style.top) + 102]).toEqual(["100px", 600 - 8]);
+  closeMenu();
+  for (const spy of spies) spy.mockRestore();
+});
+
 test("a submenu stands 2 px beside its menu, outer edge to outer edge, on either side", () => {
   const drawn = vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
   const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(182);
