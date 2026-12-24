@@ -139,6 +139,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
       if (mine !== turn || !card.isConnected) return;
       if (!url) { showRetry(); return; }
       src = url;
+      resetZoom();
       draw();
     }, () => { if (mine === turn && card.isConnected) showRetry(); });
   };
@@ -204,6 +205,10 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
 
 export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => void {
   let scale = 1, x = 0, y = 0, held: { id: number; x: number; y: number } | null = null;
+  let loaded = false;
+  img.addEventListener("load", () => { loaded = true; });
+  img.addEventListener("error", () => { loaded = false; });
+  const ready = (): boolean => loaded && !img.hidden && !!img.getAttribute("src");
   const set = (next: number, nx: number, ny: number): void => {
     scale = Math.min(ZOOM_IN_MOST, Math.max(1, next));
     const width = card.clientWidth, height = card.clientHeight;
@@ -222,8 +227,8 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
     return [event.clientX - box.left, event.clientY - box.top];
   };
   const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
-  card.addEventListener("wheel", event => { event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
-  img.addEventListener("dblclick", event => { event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
+  card.addEventListener("wheel", event => { if (!ready()) return; event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
+  img.addEventListener("dblclick", event => { if (!ready()) return; event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
   img.addEventListener("dragstart", event => { if (scale > 1) event.preventDefault(); });
   img.addEventListener("pointerdown", event => {
     if (scale === 1 || event.button !== 0 || held) return;
@@ -245,7 +250,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
   };
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) img.addEventListener(name, drop);
   card.addEventListener("keydown", event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!ready() || event.ctrlKey || event.metaKey || event.altKey) return;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-ARROW_PX, 0], ArrowRight: [ARROW_PX, 0], ArrowUp: [0, -ARROW_PX], ArrowDown: [0, ARROW_PX] };
     if (event.key === "+" || event.key === "=") zoomAt(ZOOM_STEP, ...middle());
     else if (event.key === "-" || event.key === "_") zoomAt(1 / ZOOM_STEP, ...middle());
@@ -255,6 +260,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
     event.preventDefault();
   });
   return () => {
+    loaded = false;
     if (held && img.hasPointerCapture(held.id)) img.releasePointerCapture(held.id);
     held = null;
     delete card.dataset.panning;
