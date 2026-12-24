@@ -134,7 +134,7 @@ export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: numbe
   };
   const target = (at: number) => {
     const items = chips();
-    return items[Math.min(at, items.length - 1)]?.querySelector("button") ?? composer?.querySelector<HTMLElement>(".cmp-input");
+    return items[Math.min(at, items.length - 1)]?.querySelector("button") ?? composer?.querySelector<HTMLElement>(".cmp-input") ?? undefined;
   };
   const items: (ActionItem | typeof SEP)[] = [];
   if (ready && fileKind(file.mime) === "image") items.push({ id: "copy", label: t("chat.copyImage"), icon: "copy" });
@@ -168,6 +168,7 @@ export function composerHTML(folder = false): string {
 }
 
 const MODE_CHANGED = "raphael:action-mode";
+let modeWrites = Promise.resolve(), pendingModes = 0;
 type ActionMode = "direct" | "ask" | "plan" | "bypass";
 const MODES = {
   ask: { name: "chat.modeAsk", hint: "chat.modeAskHint", icon: "hand" },
@@ -176,11 +177,19 @@ const MODES = {
   bypass: { name: "chat.modeBypass", hint: "chat.modeBypassHint", icon: "warning" },
 } as const;
 export function bindActionMode(button: HTMLElement): () => void {
-  let mode: ActionMode = "direct";
+  let mode: ActionMode = "direct", revision = 0;
+  let menu: HTMLElement | null = null;
   const name = (value: ActionMode): string => t(MODES[value].name);
   const draw = (): void => {
     button.querySelector("span")!.textContent = name(mode);
     button.setAttribute("aria-label", `${t("chat.beforeAct")}: ${name(mode)}`);
+    for (const row of menu?.querySelectorAll<HTMLElement>("[data-mode]") ?? []) {
+      const checked = row.dataset.mode === mode;
+      if (row.getAttribute("aria-checked") === String(checked)) continue;
+      row.setAttribute("aria-checked", String(checked));
+      if (checked) row.insertAdjacentHTML("beforeend", check());
+      else row.querySelector(".cb-check")?.remove();
+    }
     if (button.dataset.mode !== mode) {
       button.dataset.mode = mode;
       const icon = button.querySelector("svg");
@@ -188,17 +197,28 @@ export function bindActionMode(button: HTMLElement): () => void {
     }
   };
   const choose = (value: ActionMode): void => {
-    mode = value; draw();
-    void api.core("settings.set", { key: "action_mode", value }).then(() => window.dispatchEvent(new Event(MODE_CHANGED))).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
+    const origin = button.closest<HTMLElement>(".composer") ?? undefined;
+    pendingModes++;
+    modeWrites = modeWrites.then(async () => {
+      try {
+        const saved = await api.core<{ settings?: { action_mode?: ActionMode } }>("settings.set", { key: "action_mode", value });
+        window.dispatchEvent(new CustomEvent(MODE_CHANGED, { detail: saved?.settings?.action_mode ?? value }));
+      } catch (error) { toaster.info(describeError(error), origin); }
+      finally { pendingModes--; }
+    });
   };
-  const read = async (): Promise<void> => {
-    try { mode = (await api.core<{ settings: { action_mode?: ActionMode } }>("settings.get"))?.settings?.action_mode ?? "direct"; draw(); }
-    catch { }
+  const read = async (event?: Event): Promise<void> => {
+    const mine = ++revision;
+    try {
+      const next = event instanceof CustomEvent ? event.detail as ActionMode :
+        (await api.core<{ settings: { action_mode?: ActionMode } }>("settings.get"))?.settings?.action_mode ?? "direct";
+      if (mine === revision) { mode = next; draw(); }
+    } catch { }
   };
+  const check = () => `<span class="cb-check" aria-hidden="true">${ico("check")}</span>`;
   const rows = (): string => (Object.keys(MODES) as ActionMode[]).map(value =>
     `<button type="button" role="radio" class="cb-row" data-mode="${value}" aria-checked="${value === mode}">${ico(MODES[value].icon)}<span class="cb-name"><b>${esc(name(value))}</b><small>${esc(t(MODES[value].hint))}</small></span>` +
-    `${value === mode ? `<span class="cb-check" aria-hidden="true">${ico("check")}</span>` : ""}</button>`).join("");
-  let menu: HTMLElement | null = null;
+    `${value === mode ? check() : ""}</button>`).join("");
   button.addEventListener("click", event => {
     event.stopPropagation();
     if (menu?.isConnected) { closeMenu(); return; }
@@ -212,7 +232,7 @@ export function bindActionMode(button: HTMLElement): () => void {
       if (!row) return;
       const value = row.dataset.mode as ActionMode;
       closeMenu(); button.focus({ preventScroll: true });
-      if (value !== "bypass" || mode === "bypass") { choose(value); return; }
+      if (value !== "bypass" || (mode === "bypass" && !pendingModes)) { choose(value); return; }
       void confirmDelete("", { words: { title: t("chat.bypassConfirmTitle"), hint: t("chat.bypassConfirmHint"), action: t("chat.bypassConfirmAction") } })
         .then(yes => { if (yes) choose("bypass"); if (button.isConnected) button.focus({ preventScroll: true }); });
     });
@@ -222,6 +242,7 @@ export function bindActionMode(button: HTMLElement): () => void {
   window.addEventListener(MODE_CHANGED, read);
   draw(); void read();
   return () => {
+    revision++;
     window.removeEventListener(MODE_CHANGED, read);
     stopLocale();
     if (menu?.isConnected) closeMenu();

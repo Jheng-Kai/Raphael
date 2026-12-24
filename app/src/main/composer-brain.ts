@@ -84,16 +84,34 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     return fastOff() ? t("chooser.fast") : `${t("chooser.fast")}\n${t(fastSource()?.id === "claude" ? "chooser.fastBilled" : "chooser.fastPlan")}`;
   }
 
-  async function write(model: string): Promise<void> {
-    const who = member();
-    if (who.id !== RAPHAEL_ID) { await api.membersUpdate(who.id, { model }); who.model = model; return; }
+  let modelWrites = Promise.resolve();
+  async function write(who: Member, model: string): Promise<void> {
+    if (who.id !== RAPHAEL_ID) { await api.membersUpdate(who.id, { model }); return; }
     const result = await api.settingsSet("agent_model", model);
     answerModel = result.settings.agent_model ?? model;
   }
 
   function save(model: string, then?: () => void): void {
+    const who = member(), opened = menu;
     generation++;
-    void write(model).then(() => { then?.(); paintButton(); paintMenu(); host.changed?.(); }).catch(error => { toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined); void reload(); });
+    modelWrites = modelWrites.then(async () => {
+      try {
+        await write(who, model);
+        if (member().id === who.id) {
+          generation++;
+          if (who.id !== RAPHAEL_ID) member().model = model;
+          if (opened === menu) then?.();
+        }
+        paintButton(); paintMenu(); host.changed?.();
+      } catch (error) {
+        if (opened === menu && member().id === who.id) {
+          paintedWho = paintedDepth = null;
+          paintMenu();
+        }
+        toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined);
+        void reload();
+      }
+    });
   }
 
   function starred(): CatalogModel[] {

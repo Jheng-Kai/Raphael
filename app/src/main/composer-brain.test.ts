@@ -586,6 +586,32 @@ test("a save the core refuses leaves what the core holds, and says so", async ()
   expect(document.body.textContent).toContain(t("missing.unknown"));
 });
 
+test("a refused depth restores the saved thumb, label and button", async () => {
+  const { slot } = await opened();
+  api.settingsSet.mockRejectedValueOnce(new Error("refused"));
+  slideTo("high");
+  expect(rested()).toBe("high");
+  await flush();
+  expect(rested()).toBe("low");
+  expect(q(".cb-effort")!.textContent).toBe("低");
+  expect(level(slot)).toBe("低");
+  expect(q(".mc-range")!.getAttribute("aria-valuetext")).toBe("低");
+});
+
+test("a second model choice waits for the first and keeps its result on refusal", async () => {
+  const { name } = await opened();
+  let finish!: () => void;
+  api.settingsSet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => { state.agent_model = "@p:mine"; resolve({ settings: state } as never); };
+  })).mockRejectedValueOnce(new Error("refused"));
+  toModels(); choose("@p:mine"); choose("@p:wide"); await flush();
+  expect(api.settingsSet).toHaveBeenCalledOnce();
+  finish(); await flush();
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
+  expect(name()).toBe("Mine");
+  expect(q(".cb-pick-name span")!.textContent).toBe("Mine");
+});
+
 test("a read that began before a choice cannot put the old choice back", async () => {
   const { open, name } = mount();
   await flush();

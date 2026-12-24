@@ -1490,7 +1490,7 @@ the same black shadow focused or not (no white halo in the dark theme), and a se
 turn in the middle of the view with no tint. Scenes: `chat`, `search-target`.
 
 The composer's permission control lists its four modes from the safest to the least safe, each with its own icon and one
-whole line: `chat.modeAsk` ("Manual"), `chat.modePlan` ("Plan"), `chat.modeDirect` ("Auto"), `chat.modeBypass` ("Allow all") (R-PERM-MODES-01). The control wears the chosen mode's icon. Choosing `chat.modeBypass` opens the
+whole line: `chat.modeAsk` ("Manual"), `chat.modePlan` ("Plan"), `chat.modeDirect` ("Auto"), `chat.modeBypass` ("Allow all") (R-PERM-MODES-01). The control wears the saved mode's icon. With two composers visible, choose twice and refuse the second save. Both buttons and any open mode menu keep the first saved choice. Refuse a model, thinking level or folder change and check the saved label, slider and selection. Choosing `chat.modeBypass` opens the
 app's red delete dialog, which says plainly that members then ask before no action (deleting, sending, writing outside the
 project folder) and that this raises the risk of data loss or leaks; only its red button saves the mode. Scenes: `mode`,
 `mode-bypass-confirm`.

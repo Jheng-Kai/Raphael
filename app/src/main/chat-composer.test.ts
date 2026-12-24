@@ -263,13 +263,51 @@ test("plus only attaches, and the permission mode is its own named control on th
  const rows=[...document.querySelectorAll<HTMLElement>("#app-popover [data-mode]")];
  expect(rows.map(row=>row.dataset.mode)).toEqual(["ask","plan","direct","bypass"]);
  expect(rows.every(row=>row.getAttribute("role")==="radio"&&row.querySelector(":scope > svg.i")&&row.querySelector(".cb-name small")?.textContent)).toBe(true);
- expect(rows.filter(row=>row.getAttribute("aria-checked")==="true").map(row=>row.dataset.mode)).toEqual(["direct"]);
+ expect(rows.filter(row=>row.getAttribute("aria-checked")==="true").map(row=>row.dataset.mode)).toEqual(["ask"]);
  api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "plan" } } : {});
  document.querySelector<HTMLButtonElement>('#app-popover [data-mode="plan"]')!.click();await flush();
  expect(api.core).toHaveBeenCalledWith("settings.set",{key:"action_mode",value:"plan"});
  expect(view.el.querySelector(".cmp-mode span")!.textContent).toBe("Plan");
  expect(view.el.querySelector<HTMLElement>(".cmp-mode")!.dataset.mode).toBe("plan");
 });
+test("a refused permission stays off in every composer and the reopened menu", async () => {
+  const buttons = [mount(), mount()].map(({ view }) => view.el.querySelector<HTMLButtonElement>(".cmp-mode")!);
+  await flush();
+  api.core.mockRejectedValueOnce(new Error("refused"));
+  buttons[0].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="plan"]')!.click();
+  buttons[1].click();
+  await flush();
+  expect(buttons.map(button => button.dataset.mode)).toEqual(["ask", "ask"]);
+  expect(document.querySelector('#app-popover [aria-checked="true"]')?.getAttribute("data-mode")).toBe("ask");
+  buttons[0].click();
+  expect(document.querySelector('#app-popover [data-mode="ask"] .cb-check')).not.toBeNull();
+  expect(document.querySelectorAll("#app-popover .cb-check")).toHaveLength(1);
+});
+
+test("two permission choices keep the last saved mode despite a late read and a refusal", async () => {
+  let release!: () => void, finishRead!: () => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finishRead = () => resolve({ settings: { action_mode: "ask" } }); }));
+  const buttons = [mount(), mount()].map(({ view }) => view.el.querySelector<HTMLButtonElement>(".cmp-mode")!);
+  await flush();
+  api.core.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ settings: { action_mode: "plan" } }); }))
+    .mockRejectedValueOnce(new Error("refused"));
+  buttons[0].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="plan"]')!.click();
+  buttons[1].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="direct"]')!.click();
+  buttons[1].click();
+  await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "settings.set")).toHaveLength(1);
+  release(); await flush();
+  finishRead(); await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "settings.set")).toHaveLength(2);
+  expect(buttons.map(button => button.dataset.mode)).toEqual(["plan", "plan"]);
+  expect(document.querySelector('#app-popover [aria-checked="true"]')?.getAttribute("data-mode")).toBe("plan");
+  expect(document.querySelectorAll("#app-popover .cb-check")).toHaveLength(1);
+  expect(document.querySelector('#app-popover [data-mode="plan"] .cb-check')).not.toBeNull();
+});
+
 test("全部允許 is entered only through the red delete dialog, and Cancel keeps the mode that was chosen", async () => {
  const {view}=mount();
  const choose=async()=>{view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();document.querySelector<HTMLButtonElement>('#app-popover [data-mode="bypass"]')!.click();await flush();};
