@@ -158,6 +158,8 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 :root[data-desktop-expanded] .mb-det-head, :root[data-desktop-expanded] .mb-det-scroll > :not(.desktop-panel), :root[data-desktop-expanded] .det-edge { display: none; }
 .desktop-panel[data-expanded] { display: flex; flex-direction: column; flex: 1; width: 100%; min-height: 0; height: 100%; margin: 0; gap: 0; }
 .desktop-panel[data-expanded] .desktop-shell { --desktop-foot: 44px; flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: safe center; justify-items: center; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-6); }
+.desktop-panel[data-expanded] .desktop-shell { padding-top: var(--pa-top); }
+:root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }
 .desktop-panel[data-expanded]:has(.desktop-notes > :not([hidden])) .desktop-shell { --desktop-foot: 88px; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review, .desktop-foot) { width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900); min-width: 0; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review) { grid-area: 1 / 1; height: auto; min-height: 0; aspect-ratio: 1280 / 900; }
@@ -177,10 +179,13 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] .desktop-notes > .desktop-teach-missing { max-width: min(100%, 520px); text-align: left; }
 .desktop-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-2); width: 100%; min-width: 0; }
 :root[data-desktop-expanded] .side { visibility: hidden; }
-.window-chrome > .btn.icon[data-desktop="collapse"] { flex: none; align-self: stretch; width: 46px; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); }
-.window-chrome > .btn.icon[data-desktop="collapse"]:is(:hover, :active):not(:disabled) { border-color: transparent; background: var(--hover); }
-.window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled) { background: var(--pressed); }
-.window-chrome > .back-button { align-self: center; }
+.window-chrome > .btn.icon[data-desktop="collapse"] { position: absolute; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3); width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); }
+.window-chrome > .btn.icon[data-desktop="collapse"]:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+.window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled) { background: var(--fill-press); color: var(--text); }
+.window-chrome > .btn.icon[data-desktop="collapse"] > .i { width: 18px; height: 18px; }
+.window-chrome > .back-button { position: absolute; top: calc(var(--window-controls-height) + var(--sp-3)); left: var(--sp-3); }
+:root[data-platform="macos"] .window-chrome > :is(.back-button, .btn.icon[data-desktop="collapse"]) { top: var(--sp-3); }
+:root[data-platform="macos"] .window-chrome > .back-button { left: 92px; }
 .desktop-dock { display: none; }
 .desktop-panel[data-expanded] .desktop-dock { grid-column: 2; display: flex; align-items: center; gap: var(--sp-2); }
 .desktop-mode, .desktop-panel[data-expanded] .desktop-actions { display: flex; align-items: center; gap: var(--sp-1); height: 36px; padding: 0 4px 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); }

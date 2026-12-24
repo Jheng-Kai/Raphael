@@ -338,8 +338,12 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *) { width: 36px; height: 36px; border: 0; background: transparent; box-shadow: none; color: var(--photo-edge); }
 .media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *):hover:not(:disabled) { background: transparent; color: var(--photo-mark); }
 .media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *) > .i { width: 20px; height: 20px; }
-.media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { position: fixed; top: calc(var(--window-controls-height) + var(--sp-2)); right: var(--sp-3); z-index: 1; }
-.media-lightbox .lb-card > .btn.icon.lb-copy { right: calc(var(--sp-3) + 36px + var(--sp-1)); }
+.media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3); z-index: 1; }
+.media-lightbox .lb-card > .btn.icon.lb-copy { right: calc(var(--sp-3) + 36px); }
+:root[data-platform="macos"] .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { top: var(--sp-3); }
+:root[data-platform="macos"] body:has(> .media-lightbox) > .window-chrome, :root[data-platform="macos"] body:has(> .media-lightbox) > .window-chrome > .window-drag { pointer-events: none; }
+.media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):hover:not(:disabled) { background: color-mix(in srgb, var(--photo-mark) 12%, transparent); color: var(--photo-mark); }
+.media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):active:not(:disabled) { background: color-mix(in srgb, var(--photo-mark) 20%, transparent); }
 .tn mark { background: var(--selection); color: var(--on-selection); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
 .tn-detail { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-2); font-size: var(--pa-fs-d); line-height: 1.75; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .tn-foot { display: flex; align-items: center; }
