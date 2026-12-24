@@ -69,7 +69,7 @@
 .page-agent .btn.ra-tool { width: var(--pa-ctl); min-height: var(--pa-ctl); padding: 0; border-radius: var(--r-sm); border-color: transparent; background: transparent; color: var(--text-2); }
 .page-agent .btn.ra-tool[aria-expanded="true"] { background: transparent; color: var(--text); }
 .page-agent .btn.ra-tool:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
-.menu .status-row-dot { flex: none; width: var(--dot-8); height: var(--dot-8); margin-right: var(--sp-2); border-radius: var(--r-pill); background: var(--text); }
+.menu .status-row-dot { flex: none; width: var(--dot-8); height: var(--dot-8); margin-right: var(--sp-2); border-radius: var(--r-pill); }
 .menu .status-row-dot[data-kind="needs"] { background: var(--warn); }
 .menu .status-row-dot[data-kind="failed"] { background: var(--err); }
 .menu .status-row-dot[data-kind="done"] { background: var(--ok); }

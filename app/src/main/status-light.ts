@@ -95,12 +95,13 @@ export function mountStatusLight(button: HTMLElement, o: {
   const GROUP = { needs: "status.groupNeeds", failed: "status.groupNeeds", busy: "status.groupBusy", done: "status.groupDone" } as const;
   button.addEventListener("click", () => {
     const people = shown();
+    const alone = people.every(row => row.kind === "busy");
     const valueOf = ({ member, conversation }: Shown): string =>
       conversation === (member.main_conversation_id ?? null) ? String(member.id) : `${member.id}:${conversation}`;
     openMenu(button, people.map(row => ({
       value: valueOf(row),
       label: o.task(row.conversation) ?? row.member.name,
-      lead: `<span class="status-row-dot" data-kind="${esc(row.kind)}" aria-hidden="true"></span>${o.face(row.member)}`,
+      lead: `<span class="status-row-dot" data-kind="${esc(row.kind)}" aria-hidden="true"${alone ? " hidden" : ""}></span>${o.face(row.member)}`,
       group: t(GROUP[row.kind]),
     })), "", value => {
       const row = people.find(entry => valueOf(entry) === value);
