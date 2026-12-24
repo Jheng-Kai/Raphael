@@ -177,3 +177,8 @@ test("a dropdown whose menu is open is lit: the neutral fill, a brighter rim and
   expect(rule(styles, ".sel:hover:not(:disabled)")).toBe(" background-color: var(--wash); ");
   for (const body of [light, dark]) expect(token(body, "line-lit")).not.toBe(token(body, "chip-edge"));
 });
+
+test("in the dark theme the composer's edge and the jump button's edge are the measured greys", () => {
+  expect([token(dark, "composer-edge"), token(dark, "line-lit"), token(dark, "float-edge")]).toEqual(["#393939", "#4a4a4a", "#393939"]);
+  expect(rule(read("agent.css"), ".page-agent .btn.conversation-latest")).toContain("border: 1px solid var(--float-edge)");
+});

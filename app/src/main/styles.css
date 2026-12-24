@@ -76,7 +76,7 @@
 :root[data-theme="dark"] {
   --side: #0e0e0e; --content: #121212; --panel: #161616; --surface-2: #1f1f1f; --rise: #1f1f1f;
   --edge: #262626; --line: #262626;
-  --line-lit: #474747; --line-focus: #676767; --composer-edge: #353535;
+  --line-lit: #4a4a4a; --line-focus: #676767; --composer-edge: #393939;
   --hover: #262626; --pressed: #303030; --hover-edge: #3d3d3d; --edge-rim: #2b2b2b;
   --danger-hover: #322023; --danger-pressed: #3c2429; --danger-soft: #402424;
   --text: #f5f5f5; --text-2: #aeaeae; --text-3: #999999;
