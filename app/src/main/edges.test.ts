@@ -40,7 +40,7 @@ test("what stands on the page by itself is a step lighter than the page in both 
     expect(token(body, "float-ctl-hover")).not.toBe(token(body, "float-ctl"));
   }
   const standing: Record<string, string[]> = {
-    "sidebar.css": [".side .btn.icon.mb-tool[data-col]", ".side .side-foot .sidebar-apps"],
+    "sidebar.css": [".side .btn.icon.mb-tool[data-col], :root:not([data-sidebar-collapsed]) .side .mb-top .rz-entry", ".side .side-foot .sidebar-apps"],
     "conversations.css": [".conversation-trigger .mb-pill::before", ".peer-pill"],
     "agent.css": [".page-agent .btn.conversation-latest", ".composer"],
     "member-panel.css": [".mb-det .mb-card"],
@@ -132,7 +132,7 @@ test("under the pointer the sidebar's rows, tiles, folder headings and round but
   expect(rule(sidebar, '.side .nav.mb-row[aria-current="true"]')).toContain("color-mix(in srgb, var(--text) 8%, transparent)");
   expect(rule(sidebar, '.side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row:not([aria-current="true"])')).toBe(" background: var(--wash); ");
   expect(rule(sidebar, ".side .mb-ghead .btn.icon, .side .mb-ghead .btn.icon:is(:hover, :active):not(:disabled)")).toContain("background: transparent; color: var(--text-2)");
-  expect(rule(sidebar, ".side .btn.icon.mb-tool[data-col]:hover:not(:disabled)")).toBe(" background: var(--rise-wash); color: var(--icon-ink); ");
+  expect(rule(sidebar, '.side .btn.icon.mb-tool[data-col]:hover:not(:disabled), :root:not([data-sidebar-collapsed]) .side .mb-top .rz-entry:hover:not([aria-current="true"])')).toBe(" background: var(--rise-wash); color: var(--icon-ink); ");
   expect(rule(sidebar, ".side .sidebar-apps:is(:hover, :active)")).toContain("background: var(--rise-wash)");
   expect(rule(conversations, ".page-agent .btn.conversation-trigger:is(:hover, :focus-visible) .mb-pill::before")).toContain("background: var(--rise-wash)");
 });

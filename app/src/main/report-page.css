@@ -7,7 +7,7 @@
 .rp-head .rp-title { margin: 0; font: var(--weight-medium) calc(var(--fs-h1) * 1.45)/1.25 var(--ui); letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .rp-sub { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-sm); }
 .rp-sub.is-summary { color: var(--text); font-size: var(--fs-md); line-height: 1.6; overflow-wrap: anywhere; }
-.rp-toc { display: block; margin-top: var(--sp-5); margin-bottom: 0; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-sm); }
+.rp-toc { display: block; margin-top: var(--sp-5); margin-bottom: 0; padding: var(--sp-4) var(--sp-5); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--rise); font-size: var(--fs-sm); }
 .rp-toc-h { display: block; margin-bottom: var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); }
 .rp-toc ul { margin: 0; padding: 0; list-style: none; }
 .rp-toc li { padding: 3px 0; line-height: 1.5; }
