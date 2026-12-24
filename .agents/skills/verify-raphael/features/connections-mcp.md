@@ -413,6 +413,8 @@ Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reac
 In `connections-test`, the result comes into view without scrolling by hand. Start at a fractional scroll offset,
 keep a field focused, and check that the field and caret stay visible. Change any input during or after Test. The result
 must disappear until a new test of those values. Test and Save send the same fields and argument list (R-CONNECT-20).
+Try Command with Arguments on the next line. The result can move above Command to keep both visible.
+Start Test with the keyboard. Focus stays with Test unless the owner moves it to another control.
 In `connections-paste-preview`, edit the JSON during or after Preview. The choices disappear and Import stays disabled
 until another preview has checked candidates. In `connections-discover`, deselect one server and fail the import.
 The choices remain, with the error beside them. Try again and check that only the checked IDs are sent (R-CONNECT-19).

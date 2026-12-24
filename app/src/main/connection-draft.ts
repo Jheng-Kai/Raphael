@@ -57,7 +57,18 @@ export function revealReport(report: HTMLElement): void {
   const row = field?.closest(".add-grid > *");
   if (row && row.nextElementSibling !== report) row.after(report);
   const port = body.getBoundingClientRect(), result = report.getBoundingClientRect();
-  const top = field?.getBoundingClientRect().top ?? result.top;
+  const focus = field?.getBoundingClientRect();
+  if (row && field && focus && result.bottom - focus.top > port.height) {
+    const bounds = row.getBoundingClientRect();
+    const spaceAbove = result.height + (result.top - bounds.bottom) + focus.bottom - bounds.top;
+    if (spaceAbove <= port.height) {
+      row.before(report);
+      const start = report.getBoundingClientRect().top - port.top;
+      body.scrollTop += start < 0 ? start : Math.max(0, field.getBoundingClientRect().bottom - port.bottom);
+      return;
+    }
+  }
+  const top = focus?.top ?? result.top;
   const delta = Math.min(result.bottom - port.bottom, top - port.top);
   if (delta > 0 || top < port.top) body.scrollTop += top < port.top ? top - port.top : delta;
 }

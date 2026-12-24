@@ -1370,6 +1370,8 @@ export function createConnections(host: ConnectionsHost): Connections {
     const request = draftRequest(f);
     if (!request) { redraw(); return; }
     const mine = draftRevision;
+    const test = found('[data-conn="test-draft"]');
+    const restoreFocus = test && test === document.activeElement;
     f.testing = true;
     paintTest(f);
     try {
@@ -1381,7 +1383,10 @@ export function createConnections(host: ConnectionsHost): Connections {
       if (mine === draftRevision) f.testReport = { ok: false, text: describeError(error) };
     } finally {
       f.testing = false;
-      if (form === f) paintTest(f);
+      if (form === f) {
+        paintTest(f);
+        if (restoreFocus && document.activeElement === document.body) test.focus({ preventScroll: true });
+      }
     }
   }
 

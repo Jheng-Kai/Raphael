@@ -110,3 +110,46 @@ it("testing keeps the scrolled form and reveals the answer without hiding the fo
   expect([field.selectionStart, field.selectionEnd]).toEqual([4, 6]);
   expect(field.getBoundingClientRect().top - (body.scrollTop - 87.5)).toBeGreaterThanOrEqual(100);
 });
+
+it("a result can sit above the focused command when the stacked arguments would hide it", async () => {
+  const { click } = mount();
+  const field = root.querySelector<HTMLInputElement>("#conn-command")!;
+  const row = field.closest(".two")!;
+  const body = root.querySelector<HTMLElement>(".cs-form-body")!;
+  body.scrollTop = 170;
+  field.focus();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const before = row.previousElementSibling?.hasAttribute("data-conn-report");
+    const offset = 170 - body.scrollTop + (before ? 60 : 0);
+    if (this === body) return new DOMRect(0, 100, 200, 180);
+    if (this === row) return new DOMRect(0, 90 + offset, 160, 240);
+    if (this === field) return new DOMRect(0, 115 + offset, 160, 32);
+    return new DOMRect(0, (before ? 30 : 350) + offset, 160, 40);
+  });
+  click("test-draft");
+  await vi.waitFor(() => expect(root.querySelector("[data-conn-report]")).not.toBeNull());
+  for (const item of [field, root.querySelector("[data-conn-report]")!]) {
+    const box = item.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(100);
+    expect(box.bottom).toBeLessThanOrEqual(280);
+  }
+  expect(document.activeElement).toBe(field);
+});
+
+it("Test regains keyboard focus only if the owner did not move to another field", async () => {
+  const { click, control } = mount();
+  const button = root.querySelector<HTMLButtonElement>('[data-conn="test-draft"]')!;
+  const field = root.querySelector<HTMLInputElement>("#conn-name")!;
+  for (const move of [false, true]) {
+    button.focus();
+    click("test-draft");
+    const sink = document.createElement("button");
+    root.append(sink);
+    sink.focus();
+    sink.remove();
+    expect(document.activeElement).toBe(document.body);
+    if (move) field.focus();
+    await vi.waitFor(() => expect(control.view().form?.testing).toBe(false));
+    expect(document.activeElement).toBe(move ? field : button);
+  }
+});
