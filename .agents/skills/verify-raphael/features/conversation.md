@@ -3756,7 +3756,7 @@ proves the note has no reserved space before a page requests placement.
 A page that failed (page-gone) is an empty state of the card, in the preview's place and as tall as it (R-PAGE-02):
 `page.failed` ("This page could not open."), what the page said (its fallback text, the member's plain words) in a well, and `page.retry` stand together,
 centred in that area with no blank gap, the one place a card's button is not at its right (R-CARD-01). The check measures the
-centring, the card's height against a ready one and that the × makes it no taller (a blank gap, or the page's words alone beside `cards.failed` ("Could not complete") reading as a success, fails it). The × that puts it away (R-UI-117) joins
+centring, the card's height against a ready one and that the × makes it no taller (a blank gap, or a status beside the title that says the failure a second time, fails it). The × that puts it away (R-UI-117) joins
 the heading only while the page failed: a hidden × there would be taken by the shared failure of a link the
 page could not open (`cardFailure`), which would be left with no × to put it away. A failed page keeps its words and
 × when its line is drawn again, and `page.retry` takes the × away while it opens. The card-shell check requires every ×
@@ -3837,7 +3837,7 @@ lets a style sheet hold the page back for three seconds, then puts it back with 
 media once it has come (measured: the page draws at about 3.5 s; with a host that answers after 5 s the style sheet applies then).
 The card (`page-card.ts`) is ready on the page's first message or its `load`, whichever is first; a line drawn again while the page
 is on its way stays the placeholder; and a page silent for 15 seconds (`DRAW_MS`) shows "This page could not be shown." (`page.notDrawn`, all
-15 locales) with `page.retry` and a failed pill, and stands after all if it draws later. page-card.test.ts and core
+15 locales) with `page.retry` and no status beside its title, and stands after all if it draws later. page-card.test.ts and core
 tests/agent/test_pages.py hold it; no look scene covers a silent host yet (the look fixture's pages are `data:` documents that
 load nothing from elsewhere), and the real app with a silent font host was not run.
 

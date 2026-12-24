@@ -9695,7 +9695,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "page-gone") {
     const failed = document.querySelector(".pg-failed");
-    require(failed && !failed.hidden, "the page that failed shows it");
+    require(failed && !failed.hidden && !failed.closest(".pg-card").querySelector(".card-status"), "the page that failed shows it, and says it once: no status beside its title");
     const said = failed.firstElementChild, well = failed.querySelector(".pg-fallback");
     require(said?.matches('.card-body[role="alert"]') && said.textContent.includes("這個頁面打不開"), "it says first that the page cannot open");
     require(well && visible(well) && well.textContent.includes("NT$ 1,280"), "then what it knows of the page");
