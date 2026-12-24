@@ -73,8 +73,10 @@
 .diagram-view { padding: var(--sp-2) 0; overflow-x: auto; overflow-y: auto; text-align: center; }
 .diagram-view > .diagram-canvas { display: block; max-width: 100%; height: auto; margin: auto; }
 .message-diagram[data-diagram-state="rendered"] > .diagram-view { position: relative; cursor: pointer; }
-.message-diagram[data-diagram-state="rendered"] > .diagram-view:hover::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--text) 5%, transparent); pointer-events: none; }
+.message-diagram[data-diagram-state="rendered"] > .diagram-view:hover::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 5%, transparent); pointer-events: none; }
 :root[data-keys] .message-diagram > .diagram-view:focus-visible { outline-offset: -2px; }
+.message-diagram > .diagram-view:has(+ pre:not([hidden])) { padding-bottom: 0; }
+.rich-block.message-diagram > .diagram-view:not([hidden]) + pre { margin-top: var(--part-gap, 10px); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); line-height: 20px; }
 .rich-image-body { padding: 0; }
 .rich-image-open { display: block; padding: 0; width: 100%; border: 0; background: transparent; cursor: zoom-in; }
 .rich-image-open img { display: block; max-width: 100%; max-height: 420px; margin: auto; object-fit: contain; }
