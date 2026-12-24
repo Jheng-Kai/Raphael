@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { openPrimaryPicker } from "./primary-picker";
 import type { Member } from "./types";
@@ -139,4 +142,19 @@ describe("the primary contact's window", () => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     expect(await answer).toBe(3);
   });
+});
+
+test("a long name or description is one cut line, told whole where the pointer rests", () => {
+  document.body.innerHTML = "";
+  void openPrimaryPicker({ members: MEMBERS });
+  const row = document.querySelector<HTMLElement>('.mb-chat-choice[data-id="2"]')!;
+  const name = row.querySelector<HTMLElement>(".mb-chat-text > b")!;
+  row.dispatchEvent(new Event("pointerover", { bubbles: true }));
+  expect(row.title).toBe("");
+  Object.defineProperty(name, "scrollWidth", { configurable: true, value: 500 });
+  Object.defineProperty(name, "clientWidth", { configurable: true, value: 200 });
+  name.dispatchEvent(new Event("pointerover", { bubbles: true }));
+  expect(row.title).toBe(name.textContent);
+  const css = readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.mb-chat-choice > .mb-chat-text { flex: 1; }\n.mb-chat-text > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n");
 });
