@@ -237,7 +237,7 @@ older URL card are unchanged (a video is a message too, R-MEDIA-02, below); savi
 are in its right-click menu (R-FILE-08, below), and opening one is `attachment-open`.
 
 ```powershell
-npm run look -- picture-message picture-message-menu picture-message-reply room-picture-message generated-image message-hugs-bubble reaction-row room-text --theme both --width 1120,720,1920x1080
+npm run look -- picture-message picture-message-menu picture-message-reply room-picture-message generated-image generated-image-failed message-hugs-bubble reaction-row room-text --theme both --width 1120,720,1920x1080
 ```
 
 `picture-message` (a square and a landscape picture before the reply, the landscape one with ❤️) asserts both pictures carry the reply's

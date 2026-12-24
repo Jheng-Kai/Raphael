@@ -54,7 +54,8 @@ test("the face follows the room message supplying the words even without a worki
   };
   await check(reply("A"), "A", "Answer A");
   await check(working("B"), "B", "Working B");
-  await check(working("C"), "C", "Working C");
+  await check(working("B") + working("C"), "C", "Working C");
+  await check(working("B") + reply("C"), "C", "Answer C");
   await check(reply("C") + reply("D"), "D", "Answer D");
   view.close();
 });

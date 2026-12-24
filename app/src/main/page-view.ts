@@ -90,8 +90,9 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   function drawStatus(): void {
     frame = 0;
     if (!current || !view) return;
-    const action = thread?.querySelector(".live-presence .live-action");
-    const working = action?.textContent?.trim();
+    const updates = awaiting && thread?.querySelectorAll(".live-presence .live-action, .ans:not(.progress) > .message-text");
+    const action = updates ? updates[updates.length - 1] : undefined;
+    const working = action?.matches(".live-action") && action.textContent?.trim();
     let html = "";
     const strip = (kind: string, speaker: Element | null | undefined, words: string): string =>
       `<div class="pgv-join"><div class="pgv-strip${kind}">${faceOf(speaker)}${words}</div></div>`;
