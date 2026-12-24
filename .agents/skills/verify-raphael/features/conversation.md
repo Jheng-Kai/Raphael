@@ -1736,7 +1736,7 @@ connected (or its sign-in expired), the brain calls `connect_app`. The turn show
 and calls nothing else. Connect (`integrations.card_connect`) answers at once and signs in in the background
 through the owner's own Google authorization (loopback, PKCE, `state`) or Composio; Cancel
 (`integrations.card_cancel`) ends it. The card reads pending, authorizing, connected with the real tool count,
-failed with its reason (Open Connections when nothing is set up), cancelled, or expired after 24 hours; an expired
+failed with its reason (Open Connect apps when nothing is set up), cancelled, or expired after 24 hours; an expired
 grant shows Reconnect. When every card of the turn is connected, the request runs once more in the same thread as a
 `connector` turn: one centred line with the app's mark names the apps in place of the typed words, the apps'
 tools are offered, and an action the task did before its card is refused if repeated with the same arguments. A

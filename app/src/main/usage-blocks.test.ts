@@ -36,7 +36,7 @@ test("every provider the owner uses has its block, in a stable order: the subscr
 test("the same readings in another language, and the same blocks again at the next reading", () => {
   setLocale("en");
   expect(usageBlocks(owner(), NOW).map(block => `${block.name}: ${block.value}`)).toEqual([
-    "Codex Weekly: Used 65%", "Claude 5 hours: Reset", "ChatGPT: Can't be read", "OpenRouter This month: US$3.21"]);
+    "Codex Weekly: Used 65%", "Claude 5 hours: Reset", "ChatGPT: Can't be read", "OpenRouter this month: US$3.21"]);
   expect(JSON.stringify(usageBlocks(owner(), NOW))).toBe(JSON.stringify(usageBlocks(owner(), NOW)));
 });
 

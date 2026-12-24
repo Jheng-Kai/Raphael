@@ -2,7 +2,9 @@
 import { afterEach, expect, test } from "vitest";
 import { fileSize } from "./attachments";
 import { chatCardsHTML } from "./chat-cards";
+import { missingHTML } from "./missing";
 import { accessText } from "./skill-library";
+import { openRouterBlock } from "./usage-blocks";
 import type { AgentTurn } from "./types";
 import { shopHTML } from "./cards-shop";
 import { travelHTML } from "./cards-travel";
@@ -94,6 +96,23 @@ test("names are joined as the language joins a list", () => {
   const template = { id: "t", state: "draft", name: "Editor", avatar: "", description: "", skills: 2, routines: [], connections: ["Gmail", "Slack"], findings: [], left_out: [] };
   expect(chatCardsHTML({ templates: [template] } as unknown as AgentTurn)).toContain("Needs Gmail and Slack");
   expect(accessText([1, 2], [{ id: 1, name: "Ada" }, { id: 2, name: "Bo" }] as never)).toBe("Ada and Bo");
+});
+
+test("a button that leads to the apps page carries that page's name, and one that leads to Settings says Settings", () => {
+  for (const { id } of LOCALES) {
+    expect((catalogs[id] as Record<string, string>)["card.openConnections"], id).toContain((catalogs[id] as Record<string, string>)["nav.apps"]);
+  }
+  const repair = (to: string): string => missingHTML({ resource: "composio", requirement: "composio_key", state: "missing", repair: to });
+  setLocale("en");
+  expect(repair("store")).toContain(">Open Connect apps</button>");
+  expect(repair("connections")).toContain(">Open Connect apps</button>");
+  expect(repair("models")).toContain(">Open settings</button>");
+});
+
+test("the month's spend names the service and the month as one phrase of the language", () => {
+  setLocale("de");
+  const block = openRouterBlock({ openrouter: { state: "ok", usage: { monthly: 1 } } } as unknown as Parameters<typeof openRouterBlock>[0])!;
+  expect(block.name).toBe("OpenRouter diesen Monat");
 });
 
 test("a share that is used is written by the language and named with one word", () => {
