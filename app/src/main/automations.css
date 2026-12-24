@@ -90,7 +90,7 @@
 .sys .event-person > b[style] { color: var(--person-accent); }
 .event-person > :first-child { display: inline-block; vertical-align: middle; margin-inline-end: 4px; }
 .sys.event-line, .bot-renamed { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); }
-.sys.event-line > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }
+.sys.event-line > .i, .sys.event-line .event-person > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }
 .event-line > .is-colon { margin-inline-end: -.4em; }
 .event-state::before { content: "·"; margin-inline-end: 6px; }
 .conversation-event-line, .handoff-event > summary { display: flex; justify-content: center; }

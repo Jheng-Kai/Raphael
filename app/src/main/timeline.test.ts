@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { setReplySpeechEnabled } from "./reply-speech";
@@ -1327,4 +1328,9 @@ test("a queued file stands directly above its actions without an empty bubble", 
     expect(owner.querySelector(".queued-actions")?.previousElementSibling?.className).toBe(question.trim() ? "bubble" : "me-files");
     expect([...owner.querySelectorAll<HTMLButtonElement>(".queued-actions button")].map(button => button.dataset.act)).toEqual(["cancel-message", "send-now"]);
   }
+});
+
+test("the mark of a receipt has one size and tone in a group's head line and in its rows", () => {
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".sys.event-line > .i, .sys.event-line .event-person > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
 });
