@@ -596,8 +596,8 @@ export function waitsAtCard(turn: AgentTurn): boolean {
 }
 
 function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote?: MessageQuote | null, expand = "", actions = "", jump = true): string {
-  const bubble = words || actions ? `<div class="bubble">${words ? `<div class="message-text">${words}</div>` : ""}${expand}</div>${actions}` : "";
-  return (quote ? quoteHTML(quote, jump) : "") + withFilesHTML(files, bubble);
+  const bubble = words ? `<div class="bubble"><div class="message-text">${words}</div>${expand}</div>` : "";
+  return (quote ? quoteHTML(quote, jump) : "") + withFilesHTML(files, bubble + actions);
 }
 
 export function messageActionsHTML(_time: number, regenerate = false, owner?: "own" | "cancel", actionable = true, extra = "", edit = false): string {

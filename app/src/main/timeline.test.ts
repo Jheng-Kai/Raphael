@@ -1315,3 +1315,16 @@ describe("words first, then the cards that go with them", () => {
     expect(words({ ...base, permissions: [permission], messages: [idea] })).toEqual(["permission", "Weekly summary"]);
   });
 });
+
+test("a queued file stands directly above its actions without an empty bubble", () => {
+  const attachments = [{ id: "a".repeat(32) + ".csv", name: "rows.csv", mime: "text/csv", size: 24 }];
+  for (const question of ["", "  ", "Read this"]) {
+    const queued = turn(92, { status: "queued", question, attachments, text: "", messages: [], model: null });
+    document.body.innerHTML = turnHTML(queued, emptyTimelineState(), false, LOOK);
+    const owner = document.querySelector(".owner-content")!;
+    expect(owner.querySelectorAll(".bubble")).toHaveLength(question.trim() ? 1 : 0);
+    expect(owner.querySelector(".me-files")?.textContent).toContain("rows.csv");
+    expect(owner.querySelector(".queued-actions")?.previousElementSibling?.className).toBe(question.trim() ? "bubble" : "me-files");
+    expect([...owner.querySelectorAll<HTMLButtonElement>(".queued-actions button")].map(button => button.dataset.act)).toEqual(["cancel-message", "send-now"]);
+  }
+});

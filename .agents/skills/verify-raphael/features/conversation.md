@@ -3490,7 +3490,7 @@ interrupted at dispatch and assert one actionable correction. `test_native_steer
 a native tool open and verifies the delivery order.
 
 A message queued behind running work is either taken by the model at its next step or sent now. Both are built: the model takes a new message at its next step, and `chat.sendNow` on a
-queued bubble (a quiet text button beside `common.cancel`, in a right-aligned row beneath the bubble; both controls are frameless at rest) interrupts the work now and adds the message as context. R-QUEUE-05:
+queued message interrupts the work now and adds the message as context. The two quiet buttons sit below the bubble or directly below files sent alone, without an empty bubble (R-QUEUE-05).
 `agent.history.send_now {session_id, member_id, turn_id}` puts that inbox row first and ends the
 running work without the cancel memory (Codex `turn/interrupt`; a Claude Code or
 Antigravity child is ended and the next turn resumes its stored native session; an API loop's
