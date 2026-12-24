@@ -26,8 +26,7 @@
 .store-entry .store-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .template-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
 .template-preview { width: min(563px, 100%); max-height: min(704px, 100%); }
-.template-preview .mb-dlg-body { align-content: start; padding-bottom: var(--sp-5); }
-:is(.template-preview, .tpr) .mb-dlg-body { mask-image: linear-gradient(transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--sp-5)), transparent); }
+.template-preview .mb-dlg-body { align-content: start; }
 .template-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .template-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .template-section h3, .template-section h4, .template-section p { margin: 0; }
