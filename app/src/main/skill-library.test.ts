@@ -1054,3 +1054,9 @@ test("the skills pages keep their measured sizes", () => {
     /^\.skl-access-menu \{[^}]*min-width: 220px;/m,
   ]) expect(css).toMatch(sized);
 });
+
+test("only a skill's own words stand behind the quote bar, never where it came from", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.skl-page \.skl-about > p:not\(\.skl-source\) \{[^}]*border-left: 2px solid var\(--edge-rim\); \}/m);
+  for (const rule of css.match(/^[^{\n]*\.skl-(about|source)[^{\n]*\{[^}]*\}/gm)!.filter(rule => !rule.includes(":not(.skl-source)"))) expect(rule).not.toMatch(/border|padding/);
+});

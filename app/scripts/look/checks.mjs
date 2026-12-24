@@ -810,7 +810,7 @@ export function checkRendered(name, context = {}) {
       const source = document.querySelectorAll('.skl-page .skl-source');
       require(source.length === 1 && source[0].parentElement.matches('.skl-about') && [...source[0].children].map(part => part.textContent.trim()).join('|') === 'jheng-kai/pstack|1.4.0' &&
         document.querySelector('.page-bar .skl-latest')?.textContent.trim() === '最新',
-        'the quote gives only the source and version and the bar says it is the latest');
+        'the source line gives only the source and version and the bar says it is the latest');
       require(window.__look.calls.some(call => call.method === 'skills.library.list' && call.params?.check === true), 'opening the library asks whether each package is the latest');
       require(!document.querySelector('.page-bar .skl-count'), 'the title gives no count of skills');
       const left = document.querySelector('.skl-page').getBoundingClientRect().left;

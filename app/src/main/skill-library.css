@@ -40,8 +40,9 @@
 .skl-access > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .skl-source, .skl-about { margin: 0 0 var(--sp-3); color: var(--text-3); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.skl-page .skl-about { max-width: 68ch; margin: 0 0 var(--sp-5); padding: var(--sp-1) 0 var(--sp-1) var(--sp-4); border-left: 2px solid var(--edge-rim); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.65; }
+.skl-page .skl-about { max-width: 68ch; margin: 0 0 var(--sp-5); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.65; }
 .skl-page .skl-about > p { margin: 0; }
+.skl-page .skl-about > p:not(.skl-source) { padding: var(--sp-1) 0 var(--sp-1) var(--sp-4); border-left: 2px solid var(--edge-rim); }
 .skl-page .skl-about > .skl-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); letter-spacing: 0.01em; }
 .skl-page .skl-about > .skl-source:first-child { margin-top: 0; }
 .skl-latest { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ok); font-size: var(--fs-xs); }
