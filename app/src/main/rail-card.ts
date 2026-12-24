@@ -42,12 +42,13 @@ export function railCard(nav: HTMLElement): () => void {
   const draw = (): void => {
     if (!row?.isConnected) { hide(); return; }
     const own = row.querySelector<HTMLElement>(".mb-row-p");
-    const waits = own ? own.matches(".is-wait") : row.dataset.lineKind === "is-wait";
+    const waits = row.querySelector(':scope > [data-light="waiting"]');
     name.textContent = row.querySelector("b")?.textContent ?? row.getAttribute("aria-label");
     action.textContent = waits ? "" : row.querySelector<HTMLElement>(":scope > [data-presence-member]")?.dataset.tooltip ?? "";
     line.textContent = own?.textContent ?? row.dataset.line ?? "";
-    line.setAttribute("aria-hidden", String(!!own));
-    const described = action.textContent || !own && line.textContent ? card.id : null;
+    const repeated = !!own || row.matches(".rz-entry") && waits?.getAttribute("aria-label") === line.textContent;
+    line.setAttribute("aria-hidden", String(repeated));
+    const described = action.textContent || !repeated && line.textContent ? card.id : null;
     if (!described) row.removeAttribute("aria-describedby");
     else if (row.getAttribute("aria-describedby") !== described) row.setAttribute("aria-describedby", described);
     card.style.width = "";
@@ -60,7 +61,7 @@ export function railCard(nav: HTMLElement): () => void {
 
   const show = (): void => {
     observer.observe(row!.closest(".sidebar-conversations") ?? row!, { subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-line-kind", "data-tooltip"] });
+      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-tooltip"] });
     card.hidden = false;
     draw();
   };

@@ -26,7 +26,7 @@ const LIST: MembersList = {
   groups: [],
 };
 const view = (list = LIST): ColumnView => ({ list, current: 0, previews: new Map(list.members.map(m => [m.id, m.preview ?? ""])), folded: new Set(), fresh: new Set() });
-const ENTRY = '<button type="button" class="nav rz-entry" aria-label="Raphael" data-line="Three things for today" data-line-kind=""><span class="av" data-presence-member="0" aria-hidden="true"></span><b>Raphael</b></button>';
+const ENTRY = '<button type="button" class="rz-entry" aria-label="Raphael" data-line="Three things for today" data-line-kind=""><span class="av" data-presence-member="0" aria-hidden="true"></span><b>Raphael</b></button>';
 
 const nav = (): HTMLElement => document.getElementById("nav")!;
 const card = (): HTMLElement => document.getElementById("rail-card")!;
@@ -76,6 +76,29 @@ describe("the rail's card (R-SIDE-10)", () => {
     for (const id of [1, 4]) writeDraftWords(`member:${id}:main`, { text: "See you" });
     await mount();
     for (const id of [1, 4]) expect((await see(row(id)))![1]).toBe(t("members.draft", { p0: "See you" }));
+  });
+
+  test("a waiting row or tile keeps its light and shows only the draft under its name", async () => {
+    const list = { ...LIST, members: LIST.members.map(m => ({ ...m, waiting: true })) };
+    for (const id of [2, 4]) {
+      writeDraftWords(`member:${id}:main`, { text: "Tomorrow" });
+      followSlimeRoster([{ id, activity: "blocked", activity_label: t("members.waitingShort") }]);
+    }
+    await mount(true, list);
+    for (const id of [2, 4]) {
+      expect(row(id).querySelector('[data-light="waiting"]')).not.toBeNull();
+      expect(await see(row(id))).toEqual([row(id).querySelector("b")!.textContent, t("members.draft", { p0: "Tomorrow" })]);
+    }
+  });
+
+  test("a photograph starts with the cached action and follows changes to it", async () => {
+    const label = 'Looking up "A & B" <sample>';
+    followSlimeRoster([{ id: 1, activity: "searching", activity_label: label }]);
+    await mount(true, { ...LIST, members: [member(1, { avatar: "file:sample", avatar_url: "data:image/png;base64,AA==" })] });
+    expect(await see(row(1).querySelector("img")!)).toEqual(["Sample 1", label]);
+    followSlimeRoster([{ id: 1, activity: "idle", activity_label: "" }]);
+    await pass(1);
+    expect(words()).toEqual(["Sample 1"]);
   });
 
   test("waits a moment on the first face, none on the next, and waits again once it has been away", async () => {
