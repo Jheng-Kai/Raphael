@@ -456,7 +456,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   const redraw = (): void => {
     const focused = root.querySelector<HTMLElement>('[data-skl="open-skill"]:focus')?.dataset.id;
     redrawTab();
-    if (focused && document.activeElement === document.body) focusSkill(focused);
+    if (focused && document.activeElement === document.body) skillButton(focused)?.focus({ preventScroll: true });
     const el = dlg?.el;
     if (!el) return;
     const before = el.querySelector<HTMLElement>(".skl-import")?.className;
@@ -501,8 +501,9 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       redraw();
     } catch { return; }
   };
+  const skillButton = (id: number | string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
   const focusSkill = (id: number | string): void => {
-    const button = root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
+    const button = skillButton(id);
     button?.scrollIntoView({ block: "nearest" });
     button?.focus({ preventScroll: true });
   };

@@ -1157,3 +1157,20 @@ test("a packaged skill link opens its package and keeps focus on the skill butto
   expect(root.querySelector('[data-skl-page="pack:2"]:not(.skl-doc-page)')).toBeTruthy();
   expect(document.activeElement).toBe(root.querySelector('button[data-skl="open-skill"][data-id="5"]'));
 });
+
+test("a redraw in the background keeps the focused skill without scrolling to it, and opening a named skill scrolls to it", async () => {
+  const { root, library } = await setup();
+  let answer: (value: unknown) => void = () => {};
+  api.core.mockImplementation(async (method: string, params: Record<string, unknown>) =>
+    method !== "skills.library.list" ? {} : params.check ? new Promise(resolve => { answer = resolve; }) : { packages: packages(), members });
+  const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+  await library.load();
+  root.querySelector<HTMLElement>('[data-skl="open-skill"]')!.focus();
+  answer({ packages: packages(), members });
+  await settle();
+  expect(document.activeElement).toBe(root.querySelector('[data-skl="open-skill"]'));
+  expect(reveal).not.toHaveBeenCalled();
+  await library.load(6);
+  expect(reveal).toHaveBeenCalled();
+  reveal.mockRestore();
+});
