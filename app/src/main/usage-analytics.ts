@@ -36,7 +36,7 @@ export function untilText(ms: number): string {
 }
 
 const head = (mark: string, name: string, who: string): string =>
-  `<header><h4>${providerMark(mark)}${esc(name)}</h4>${who ? `<span class="run-who">${esc(who)}</span>` : ""}</header>`;
+  `<header><span class="run-mark">${providerMark(mark)}</span><div class="run-name"><h4>${esc(name)}</h4>${who ? `<span class="run-who">${esc(who)}</span>` : ""}</div></header>`;
 
 const meterHTML = (o: { name: string; when: string; left: string; percent: number | null; label: string; notes?: string[] }): string =>
   `<div class="run-window"><div class="run-window-words"><span class="run-window-name">${esc(o.name)}</span><span class="run-window-when">${esc(o.when)}</span>` +

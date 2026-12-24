@@ -46,7 +46,7 @@ it("renders and refreshes all allowance sources with maker marks and honest unkn
   const { host, view } = await mount({ usageAllowances });
   const section = host.querySelector(".run-allowance")!;
   expect(section.querySelectorAll(".run-subscription")).toHaveLength(3);
-  expect(section.querySelectorAll("h4 .mono")).toHaveLength(3);
+  expect(section.querySelectorAll("header .mono")).toHaveLength(3);
   expect(section.textContent).toContain("更新於");
   expect(section.textContent).toContain("尚未取得這個帳號的剩餘額度");
   expect(section.textContent).toContain("接近額度上限");

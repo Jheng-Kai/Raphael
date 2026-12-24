@@ -55,7 +55,7 @@
 .ua-lone.is-start { translate: -4px calc(-100% - var(--sp-2)); }
 .ua-lone.is-end { translate: calc(-100% + 4px) calc(-100% - var(--sp-2)); }
 .ua-note { margin: 0; font-size: var(--fs-2xs); line-height: 18px; color: var(--text-3); text-wrap: pretty; }
-.ua-x + .ua-note, .ua-plot + .ua-note { margin-top: var(--sp-3); }
+.ua-x + .ua-note, :is(.ua-plot, .ua-keys) + .ua-note { margin-top: var(--sp-3); }
 
 .ua-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); margin: 0; padding: var(--sp-1) 0 0; list-style: none; }
 .ua-legend > li { display: grid; grid-template-columns: 3px minmax(0, 1fr); column-gap: var(--sp-2); align-items: center; min-width: 0; }

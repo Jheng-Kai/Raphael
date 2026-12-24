@@ -34,9 +34,9 @@ cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 `usage.context` read of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
 commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30 days. One section, `usage.costTitle` ("Spending"),
 with the period at the end of its name's line, and one card: the total over its dates; the views `usage.byPurpose`,
-`usage.byMember` and `usage.byModel` ("By purpose", "By teammate", "By model"); a bar split by series; a legend of amounts
-that add up to the total (`inCents`), on one row while they all fit (`bindLegendRow`); stacked areas on round steps (`moneyScale`), 7 days with every date and 30 with every
-fifth; and, when they apply, the lines `data-ua-split` (`usage.splitNote`) and `data-ua-unpriced` (R-SPEND-07). By teammate the
+`usage.byMember` and `usage.byModel` ("By purpose", "By teammate", "By model"); stacked areas on round steps (`moneyScale`), 7 days with every date and 30 with every
+fifth; under the chart a bar split by series; a legend of amounts
+that add up to the total (`inCents`), on one row while they all fit (`bindLegendRow`); and, when they apply, the lines `data-ua-split` (`usage.splitNote`) and `data-ua-unpriced` (R-SPEND-07). By teammate the
 core's `cost_by.member` is keyed by member id (`0` is Raphael) and everything of no living member is `__other__`;
 `memberPaints` gives each their slime's colour, or a free chart colour when that one is taken or too faint on the card. A range
 with money on one day alone has a dot and its amount there (`.ua-point`, `.ua-lone`). `__other__` reads `usage.other`, a model as
