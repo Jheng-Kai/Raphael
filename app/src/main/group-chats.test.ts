@@ -1278,6 +1278,31 @@ test("generated group names fit the field without splitting a visible character"
   }
 });
 
+test("a pairing card drawn again while its answer is on the way keeps its buttons held, in a group and in its side thread", async () => {
+  const turn = { id: 22, pairings: [{ id: "pair", member_id: 1, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] };
+  const said = { id: 22, member_id: 1, text: "Question", created: 1, status: "done", turn };
+  let round = 0;
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => {
+    const message = { ...said, turn: { ...turn, pairings: [{ ...turn.pairings[0]!, code: `code-${round++}` }] } };
+    return thread === 4 ? { parent: message, messages: [] } : { messages: [message] };
+  });
+  api.core.mockImplementation(async (method: string) => method.startsWith("messaging.") ? new Promise(() => {}) : { thread_id: 4 });
+  const view = await pane(); await flush();
+  const allow = (place: string) => view.el.querySelector<HTMLButtonElement>(`${place} [data-act="pairing-allow"]`)!;
+  try {
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(allow(".room-side-thread")).not.toBeNull());
+    for (const place of [".au-room-thread", ".room-side-thread"]) {
+      const first = allow(place);
+      first.click();
+      if (place === ".au-room-thread") await view.refresh(); else event({ type: "RoomsChanged", room_id: 1 });
+      await flush();
+      expect(first.isConnected).toBe(false);
+      expect(allow(place).disabled).toBe(true);
+    }
+  } finally { api.core.mockReset(); api.roomMessages.mockReset(); view.close(); }
+});
+
 test("grouping checks each adjacent pair once and never draws cards for a cached row", async () => {
   const messages = [1, 2, 3].map(id => ({ id, member_id: 1, text: String(id), created: id, status: "done", turn: {
     id, pairings: id === 2 ? [{ id: "pair", member_id: 1, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] : [],

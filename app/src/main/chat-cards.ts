@@ -1,5 +1,5 @@
 import * as api from "./api";
-import { cardAttempt, cardFailureReason, cardHTML } from "./card";
+import { cardAttempt, cardFailureReason, cardHTML, holdCard } from "./card";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
@@ -86,9 +86,9 @@ export function chatCardAction(act: HTMLElement): boolean {
   const card = act.closest<HTMLElement>(".conversation-card");
   const busy = (on: boolean): void => { for (const button of card?.querySelectorAll<HTMLButtonElement>(".card-actions button") ?? []) button.disabled = on; };
   const run = (work: () => Promise<unknown>): void => {
-    const failed = cardAttempt(document.body, act);
+    const failed = cardAttempt(document.body, act), answered = holdCard(document.body, act);
     busy(true);
-    void work().catch((error) => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => busy(false));
+    void work().catch((error) => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { busy(false); answered(); });
   };
   if (kind === "bot-link") {
     const platform = act.dataset.platform as keyof typeof BOT_SETUP_URLS | undefined;
@@ -114,16 +114,18 @@ export function chatCardAction(act: HTMLElement): boolean {
     return true;
   }
   if (kind === "template-share") {
+    const answered = holdCard(document.body, act);
     busy(true);
     void api.core<{ share_url: string }>("members.template_card_share", { id: template })
       .then(async ({ share_url }) => { await copyButton(act, share_url); },
         () => toaster.info(t("cards.templateLinkFailed")))
-      .finally(() => busy(false));
+      .finally(() => { busy(false); answered(); });
     return true;
   }
   if (kind === "template-unshare") {
+    const answered = holdCard(document.body, act);
     busy(true);
-    void api.core("members.template_card_unshare", { id: template }).catch(() => toaster.info(t("cards.templateUnshareFailed"))).finally(() => busy(false));
+    void api.core("members.template_card_unshare", { id: template }).catch(() => toaster.info(t("cards.templateUnshareFailed"))).finally(() => { busy(false); answered(); });
     return true;
   }
   return false;

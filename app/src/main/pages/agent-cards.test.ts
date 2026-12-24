@@ -482,3 +482,19 @@ describe("the email card in the page", () => {
     expect(field("body").value).toBe("還沒存的內文");
   });
 });
+
+test("a permission card drawn again while its answer is on the way keeps its buttons held in a private conversation", async () => {
+  const asks = (summary: string) => [turn(1, { status: "confirm", text: "", permissions: [permission({ id: "r1", source: "run", kind: "step", service: "", tool: "", summary, always: false })] })];
+  api.agentHistoryList.mockResolvedValue({ turns: asks("first") });
+  api.permissionAnswer.mockReturnValue(new Promise(() => {}));
+  mount();
+  await flush();
+  const first = document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
+  first.click();
+  api.agentHistoryList.mockResolvedValue({ turns: asks("second") });
+  send({ type: "AgentTurn", turn_id: 1, member_id: 0 });
+  await new Promise(resolve => setTimeout(resolve, 250));
+  await flush();
+  expect(first.isConnected).toBe(false);
+  expect([...document.querySelectorAll<HTMLButtonElement>(".permission-card [data-act]")].map(button => button.disabled)).toEqual([true, true]);
+});

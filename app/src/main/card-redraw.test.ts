@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { chatCardsHTML } from "./chat-cards";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { connectorCardHTML } from "./connector-card";
 import { mailCardHTML } from "./mail-card";
@@ -12,7 +13,7 @@ import { carryMoved } from "./typed-carry";
 
 const api = vi.hoisted(() => ({
   ownerQuestionAnswer: vi.fn(), permissionAnswer: vi.fn(), connectionProposal: vi.fn(),
-  cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(),
+  cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(), core: vi.fn(),
 }));
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
@@ -70,6 +71,44 @@ test.each(cases)("a failed $name action follows its current control through thre
   expect(send.mock.calls[2]).toEqual(send.mock.calls[0]);
   draw("Success");
   expect(one("[data-card-retry]")).toBeNull();
+  stop();
+});
+
+const turn = (extra: object) => ({ turn_id: 1, ...extra }) as unknown as Parameters<typeof chatCardsHTML>[0];
+const inFlight = [...cases,
+  { name: "pairing", send: api.core, action: '[data-act="pairing-allow"]', html: chatCardsHTML(turn({ pairings: [{ id: "same", platform: "telegram", code: "AB12", who: "Sam", state: "pending" }] })) },
+  { name: "template", send: api.core, action: '[data-act="template-share"]', html: chatCardsHTML(turn({ templates: [{ id: "same", name: "Helper", description: "", avatar: "", state: "ready", shareable: true, share_url: "", skills: 0, connections: [], routines: [], left_out: [], findings: [] }] })) },
+];
+
+test.each(inFlight)("a $name card drawn again while its request runs keeps its buttons held until the answer", async ({ send, action, html }) => {
+  const thread = document.createElement("ol"), drawn = new WeakMap<Element, string>();
+  thread.className = "thread";
+  document.body.append(thread);
+  const stop = mountOwnerQuestions(thread, vi.fn());
+  mountConversationCardActions(thread, vi.fn());
+  const draw = (line: string): void => {
+    patchThread(thread, [{ key: "turn", html: `<li>${line}${html}</li>` }], drawn, { moved: carryMoved, carry(old, fresh) {
+      const restore = carryTyped(old, fresh);
+      return () => { old.replaceWith(fresh); restore(); };
+    } });
+  };
+  const buttons = () => [...thread.querySelectorAll<HTMLButtonElement>(".conversation-card button:not(.card-close, [data-card-disclosure], [data-card-retry])")];
+  draw("Initial");
+  let reject!: (error: Error) => void;
+  send.mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+  const before = buttons().map(button => button.disabled);
+  thread.querySelector<HTMLButtonElement>(action)!.click();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  for (const line of ["Busy", "Still busy"]) {
+    draw(line);
+    await Promise.resolve();
+    expect(thread.querySelector<HTMLButtonElement>(action)!.disabled).toBe(true);
+    thread.querySelector<HTMLButtonElement>(action)!.click();
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+  reject(new Error("offline"));
+  let round = 0;
+  await vi.waitFor(() => { draw(`Refused ${round++}`); expect(buttons().map(button => button.disabled)).toEqual(before); });
   stop();
 });
 
