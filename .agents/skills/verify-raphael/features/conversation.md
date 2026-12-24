@@ -1408,7 +1408,7 @@ the reactions above `chat.reply` and `chat.copy` on every sent message (the owne
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
 the last is not drawn again. The room's reactions, thread and reply controls follow Copy and Read aloud beside the last bubble
-in a wide window and take a row of their own under it otherwise (see [Team and rooms](team-and-rooms.md)).
+at every width under a pointer (see [Team and rooms](team-and-rooms.md)).
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,

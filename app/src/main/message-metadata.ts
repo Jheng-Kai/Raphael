@@ -1,6 +1,8 @@
 import { openReactionBar, quickReactionsHTML } from "./emoji-picker";
+import { DRAG_PX, overflowAt } from "./context-menu";
+import { TEXT_ENTRY } from "./dismissals";
 import { t } from "./i18n";
-import { esc, iconButton } from "./ui";
+import { closeMenu, esc, iconButton, openMenu } from "./ui";
 
 export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-haspopup="menu"').replace(" title=", " data-tooltip=");
 export const ownReaction = (reactions: readonly string[] | undefined): readonly string[] => (reactions ?? []).slice(-1);
@@ -38,4 +40,26 @@ export function mountMessageMetadata(host: HTMLElement, source: (control: HTMLEl
   };
   host.addEventListener("click", onClick);
   return () => { alive = false; host.removeEventListener("click", onClick); };
+}
+
+const ROW_ICONS = { "copy-message": "copy", "copy-picture": "copy", "read-aloud": "volume2", "react-message": "smile", thread: "chat", reply: "reply" } as const;
+export function mountRowMenu(host: HTMLElement): void {
+  let press: { x: number; y: number } | null = null;
+  host.addEventListener("pointerdown", event => { press = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
+  host.addEventListener("contextmenu", event => {
+    const target = event.target as Element, message = target.closest<HTMLElement>(".chat-message"), from = press;
+    press = null;
+    if (!message || event.defaultPrevented || overflowAt(target) || target.closest(TEXT_ENTRY)) return;
+    const rows = new Set([...message.querySelectorAll(":scope > .message-actions, :scope > .ans-line > .message-actions"),
+      ...message.parentElement!.querySelectorAll(":scope > .chat-message > .message-actions:not(.part-actions)")]);
+    const actions = [...rows].flatMap(row => [...row.querySelectorAll<HTMLButtonElement>("button:not([hidden])")]).flatMap(button => {
+      const icon = ROW_ICONS[(button.dataset.act ?? button.dataset.roomAct) as keyof typeof ROW_ICONS];
+      return icon ? [{ label: button.getAttribute("aria-label")!, icon, run() { closeMenu(); button.click(); } }] : [];
+    });
+    if (!actions.length) return;
+    event.preventDefault();
+    if (event.button === 2 && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > DRAG_PX) return;
+    const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
+    openMenu(message, [], "", () => {}, undefined, actions, { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
+  });
 }

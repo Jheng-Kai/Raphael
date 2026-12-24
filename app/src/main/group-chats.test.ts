@@ -281,6 +281,28 @@ test("a member's message in a room and in its side thread has a Copy beside each
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
 });
 
+test("a right click on a message in a room or its side thread opens the menu of the buttons beside it", async () => {
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: "Words", created: 1, status: "done" }, messages: [] }
+    : { messages: [{ id: 12, member_id: 1, text: "Words", created: 1, status: "done" }] });
+  const view = await pane(); await flush();
+  const press = (selector: string): string[] => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 5, clientY: 5 });
+    view.el.querySelector(selector)!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const labels = [...document.querySelectorAll('.menu.mb-menu [role="menuitem"]')].map(item => item.textContent!.trim());
+    ui.closeMenu();
+    return labels;
+  };
+  try {
+    expect(press('[data-room-message="12"] .ans')).toEqual([t("chat.copy"), t("speech.read"), t("chat.react"), t("rooms.thread"), t("rooms.reply")]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="12"]')).not.toBeNull());
+    expect(press('.room-side-thread [data-side-message="12"] .ans')).toEqual([t("chat.copy"), t("speech.read"), t("chat.react")]);
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
 test("a room Copy keeps only its bubble's current ticks in plain text and HTML", async () => {
   const text = "- [ ] First\n\n![Picture](https://images.example/a.png)\n\n- [ ] Second";
   api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text, created: 1, status: "done" }] });

@@ -164,7 +164,7 @@ test("in a group chat a slime stands level with the last line of its last bubble
   expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }");
   expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--side-fade)), transparent);");
   for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], [":where(.main.is-snug) .au-room-pane { --actions-under: var(--actions-row); }", room],
-    [".au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,", rich], [":where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich]] as const) expect(where).toContain(scope);
+    ["@media (hover: none) {\n  .au-room-pane.has-side-thread .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich], [":where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) > .message-actions { grid-column: 1; grid-row: auto;", rich]] as const) expect(where).toContain(scope);
 });
 
 test("a reply's words keep their spacing on a page that sets no conversation sizes, such as a skill's", () => {
@@ -207,10 +207,17 @@ test("a member's conversation wears its colour on selected words in the owner's 
   expect(read("pages/agent.ts")).toContain('memberChat.style.setProperty("--member-accent", memberAccent(color));');
 });
 
-test("with a side thread open or in a narrow room the hidden action row takes no room, and lies over the bubble's edge when it shows", () => {
-  const rich = read("message-rich.css"), room = read("automations.css");
-  expect(rich).toContain("margin-block: calc(-1 * var(--sp-3)) calc(var(--sp-3) - var(--h-message-action, 28px));");
-  expect(rich).toContain(".au-room-pane.has-side-thread .chat-message:has(> .ans-line):not(:has(> .rich-block)):is(:hover, :focus-within) > .message-actions { pointer-events: auto; }");
+test("under a pointer a reply's buttons stay one row beside its bubble in a room of any width and in its side thread", () => {
+  const rich = read("message-rich.css").replace(/\r\n/g, "\n"), room = read("automations.css").replace(/\r\n/g, "\n");
+  const hover = rich.slice(rich.indexOf("@media (hover: hover) {"), rich.indexOf("\n}\n", rich.indexOf("@media (hover: hover) {")));
+  expect(hover).not.toMatch(/grid-row: auto|position: relative|\.main\.is-|has-side-thread/);
+  expect(hover).toContain(".au-room-pane .ra-body > .chat-message { --row-need: calc(2 * var(--h-ctl-sm) + 3 * var(--sp-1) + 3 * var(--h-message-action)); }");
+  expect(hover).toContain(".au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(2 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--h-message-action)); }");
+  expect(hover).toContain("grid-template-columns: max-content minmax(0, max-content); }");
+  expect(hover).toContain(".au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }");
+  expect(hover).toContain("> .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }");
+  expect(hover).toContain("> .ans-line ~ .message-actions { flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }");
+  expect(hover).toContain("> .ans-line ~ .message-actions::after { margin-inline-start: 0; }");
   expect(room).toContain("@media (hover: none) {\n.au-room-pane.has-side-thread { --actions-under: var(--actions-row); }");
 });
 

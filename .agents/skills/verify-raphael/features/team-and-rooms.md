@@ -158,8 +158,10 @@ last shows the owner's face. Whom a message answers is quoted above its bubble
 outlined pill with the source's name and its first words on one line (Markdown marks dropped), a press jumps to it; a source that
 is gone says so without a name. The side thread lays its replies out the same way.
 Each finished bubble in either view has Read aloud immediately after Copy when speech is on
-(R-UI-189). The message's other controls follow them beside the bubble in a wide window and stand in a row under it with the
-side thread open, in a main area of 819 px or less and under a message with a card. The room and side thread tests in
+(R-UI-189). The message's other controls follow them in one row beside the bubble at every width; the bubble gives up the
+room that row needs, down to 240 px. They stand in a row under it under a message with a card, and on a screen without hover
+with the side thread open or in a main area of 819 px or less. A right click on a message opens a menu of the same buttons.
+The room and side thread tests in
 `group-chats.test.ts` cover split bubbles and switching speech off. Checks: `room-discussion`,
 `room-replies`, `room-reply-owner`, `room-reply-peer`, `room-reply-source-missing`.
 That hidden name is placed absolutely, so the thread (`.ra-scroll`) is its box: were it not the box, it would take the
