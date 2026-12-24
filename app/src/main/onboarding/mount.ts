@@ -474,7 +474,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       let managed: StoreService[] = [];
       if (status.status === "fulfilled" && status.value.composio_configured) {
         try {
-          managed = (await within(api.connectorsCatalog(), SERVICES_WAIT_MS)).items.map((item) => storePlugin(item, status.value.connectors));
+          managed = (await within(api.connectorsCatalog(), SERVICES_WAIT_MS)).items.map((item) => {
+            const service = storePlugin(item, status.value.connectors);
+            const existing = status.value.connectors.find(c => c.id === `composio:${item.slug}`);
+            return existing ? { ...service, server_id: existing.id } : service;
+          });
         } catch {
         }
         if (destroyed || mine !== servicesRead) return;
@@ -497,7 +501,9 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     connectFailed = null;
     repaintBody();
     try {
-      const result = entry.source ? await api.connectorsConnect(id) : await api.integrationsConnect({ catalog_id: id });
+      const result = entry.source
+        ? await (entry.server_id ? api.connectorsConnect(id, undefined, [], true) : api.connectorsConnect(id))
+        : await api.integrationsConnect(entry.server_id ? { id: entry.server_id } : { catalog_id: id });
       if (waitingService !== attempt) return;
       if (result.connected) {
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
@@ -554,7 +560,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     serverError = null;
     repaintBody();
     try {
-      const result = await api.integrationsAdd({ name: form.name, transport: "http", url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] });
+      const server = { name: form.name, transport: "http" as const, url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] };
+      const result = entry.server_id ? await api.integrationsUpdate(entry.server_id, server) : await api.integrationsAdd(server);
       savedServers.set(entry.id, result.server.id);
       added(entry.id, result.server.id);
       serverEntry = null;

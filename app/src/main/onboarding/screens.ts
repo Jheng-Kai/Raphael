@@ -1,10 +1,10 @@
 import { getLocale, t } from "../i18n";
 import type { MessageKey } from "../i18n/zh-TW";
 
-import { type InventoryView, isConnected } from "../apps-inventory";
+import { type InventoryView, appOf, isConnected } from "../apps-inventory";
 import { spinnerHTML } from "../loading";
 import { CLIS, type CliBrainsView } from "../cli-brains";
-import { composioMark, entryIcon, ownServerForm } from "../connections";
+import { composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
 import { popularServices } from "./helpers";
 import { providerMark } from "../provider-marks";
@@ -250,22 +250,24 @@ const summaryOf = (s: StoreService): string => s.summary[getLocale()] ?? s.summa
 function serviceTile(s: StoreService, v: ServicesState): string {
   const mark = entryIcon(s, "md");
   const own = ownServerForm(s.id);
-  if (s.server_id !== null) {
-    const base = { id: s.id, mark, name: s.name };
-    const connected = isConnected(v.inventory, s.server_id);
-    if (connected) return tile({ ...base, line: summaryOf(s), on: t("onboarding.connConnected") });
-    const saved = v.savedServers.has(s.id);
-    if (v.inventory === "loading" && !saved) return tile({ ...base, line: summaryOf(s), control: spinnerHTML(t("conn.loading")) });
-    const status = t("cards.templateSaved");
-    if (connected === false || v.inventory === "loading") return tile({ ...base, status: true, lineHTML: st("idle", status) });
-    const unknown = t("conn.state.unknown");
-    return tile({ ...base, status: true, lineHTML: st("warn", saved ? `${status} · ${unknown}` : unknown),
-      control: btn(esc(t("onboarding.retry")), "sm", ' data-ob="retry-inventory"') });
-  }
   if (v.waiting === s.id) {
     return tile({ id: s.id, mark, name: s.name, lineHTML: st("idle", t("onboarding.connWaiting")), control: btn(esc(t("common.cancel")), "sm", ' data-ob="conn-cancel"') });
   }
   if (own && v.server?.id === s.id) return serverTile(s, mark, own, v.server);
+  if (s.server_id !== null) {
+    const base = { id: s.id, mark, name: s.name };
+    const connected = isConnected(v.inventory, s.server_id);
+    if (connected) return tile({ ...base, line: summaryOf(s), on: t("onboarding.connConnected") });
+    if (v.inventory === "loading" && !v.savedServers.has(s.id)) return tile({ ...base, line: summaryOf(s), control: spinnerHTML(t("conn.loading")) });
+    const state = connected === null ? "unknown" : appOf(v.inventory, s.server_id)!.state;
+    if (state === "disabled" || v.inventory === "loading") return tile({ ...base, status: true, lineHTML: st("idle", t("cards.templateSaved")) });
+    const repair = state === "needs_sign_in" || state === "needs_secret" || state === "error";
+    const action = !repair ? "retry-inventory" : own ? "server-open"
+      : s.needs === "key" || s.needs === "own_app" ? "conn-setup" : s.auth === "none" ? "retry-inventory" : "conn-login";
+    const label = t(action === "conn-login" ? "conn.relogin" : action === "retry-inventory" ? "onboarding.retry" : "conn.join");
+    return tile({ ...base, status: true, lineHTML: connectionStatusHTML(state),
+      control: btn(esc(label), "sm", ` data-ob="${action}" data-service="${esc(s.id)}" aria-label="${esc(`${label} ${s.name}`)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
+  }
   const need = own ? t("store.needsOwnServer") : s.needs === "key" ? t("setup.needsKey") : s.needs === "own_app" ? t("setup.needsOwnApp") : "";
   if (need) {
     const act = own ? "server-open" : "conn-setup";

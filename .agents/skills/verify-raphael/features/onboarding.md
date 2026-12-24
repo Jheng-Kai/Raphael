@@ -1,5 +1,7 @@
 # Onboarding
 
+R-GUIDE-02. In `onboarding-services` compare expired sign-in, missing key, failure, unchecked, duplicate and no tools with the connected list. Renew a sign-in on the same server.
+
 ## Sub-features
 
 While the guide is up the window is the card itself: guide-window.ts
@@ -84,8 +86,7 @@ Settings has no tour entry;
    adds it through `integrations.add` with the store's header.
    A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; only an app the current inventory reports as connected has a check.
    While the inventory is pending, an existing service has a spinner in its tile.
-   Saving a custom server leaves the tile at `cards.templateSaved` ("Saved"). Search for it again and see
-   the same state, with no second Add. An unreadable entry says so and offers `onboarding.retry`.
+   A newly saved server awaiting its first read and a switched-off server say `cards.templateSaved` ("Saved"). An unreadable entry says so and offers `onboarding.retry`.
    Retrying reads the inventory without saving or signing in again.
    Cancel on either a managed or a built-in tile calls `integrations.connect_cancel`. Start the same sign-in
    again and let the earlier one answer. Only the new attempt can change the waiting tile.

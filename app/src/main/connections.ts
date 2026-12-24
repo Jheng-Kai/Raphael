@@ -18,7 +18,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
-import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
+import type { AppState, AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
 import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
@@ -224,15 +224,24 @@ function where(g: ConnectionGroup): string {
   return g.transport === "http" ? g.url : [g.command, ...g.args].join(" ");
 }
 
+export function connectionStatusHTML(state: AppState, error?: string | null): string {
+  if (state === "needs_sign_in") return st("warn", t("conn.status.relogin"));
+  if (state === "error" || state === "needs_secret") {
+    return st("err", t("conn.status.error", { p0: failureText(state === "needs_secret" ? "missing_secret" : error ?? null) }));
+  }
+  if (state === "unchecked") return esc(t("conn.status.unchecked"));
+  const why = whyNot(state);
+  return why ? st(state === "unknown" ? "warn" : "idle", tr(why)) : "";
+}
+
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
   const section = v.placed?.get(g.id);
   if (section && section !== "apps" && !v.detailsFailed && isConnected(v.inventory, g.id)) return esc(t("conn.tab.installed"));
-  if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
-  if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
-  if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
-  const state = v.detailsFailed ? "unknown" : appOf(v.inventory, g.id)?.state ?? (countUnknown(v.inventory) ? "unknown" : undefined);
-  const why = state ? whyNot(state) : null;
-  if (why) return st(why === "conn.state.unknown" ? "warn" : "idle", tr(why));
+  const state = v.detailsFailed ? "unknown" : needsLogin(g) ? "needs_sign_in"
+    : g.status === "error" || g.status === "unchecked" ? g.status
+    : appOf(v.inventory, g.id)?.state ?? (countUnknown(v.inventory) ? "unknown" : undefined);
+  const status = state && connectionStatusHTML(state, g.error);
+  if (status) return status;
   const entry = entryOf(g, v);
   return esc(g.description || (entry ? words(entry.summary) : where(g)));
 }

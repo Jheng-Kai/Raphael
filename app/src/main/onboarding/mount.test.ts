@@ -509,6 +509,18 @@ describe("step 2: the services", () => {
     expect(root.querySelector('[data-item="notion"].on .ob-tick')).not.toBeNull();
   });
 
+  test("renewing a built-in sign-in uses the existing server and shows the wait", async () => {
+    api.integrationsCatalog.mockResolvedValueOnce({ services: [entry("notion", "Notion", { server_id: "srv-notion" })] });
+    api.integrationsInventory.mockResolvedValueOnce({ state: "complete", count: 0, apps: [
+      { id: "srv-notion", state: "needs_sign_in", connected: false },
+    ] });
+    await toServices();
+    api.integrationsConnect.mockReturnValueOnce(new Promise(() => {}));
+    await press('[data-item="notion"] [data-ob="conn-login"]');
+    expect(api.integrationsConnect).toHaveBeenCalledWith({ id: "srv-notion" });
+    expect(root.querySelector('[data-ob="conn-cancel"]')).toBeTruthy();
+  });
+
   test("an existing service waits for inventory in its tile before showing a check", async () => {
     let answer!: (inventory: unknown) => void;
     api.integrationsCatalog.mockResolvedValueOnce({ services: [entry("notion", "Notion", { server_id: "srv-notion" })] });
@@ -531,7 +543,7 @@ describe("step 2: the services", () => {
     await press('[data-item="gmail"][data-ob="conn-login"]');
     earlier({ state: "complete", count: 1, apps: [{ id: "composio:gmail", name: "Gmail", state: "ready", connected: true }] });
     await flush();
-    expect(text('[data-item="gmail"] [role="status"]')).toBe("Saved");
+    expect(text('[data-item="gmail"] [role="status"]')).toBe("Every tool is off");
     expect(root.querySelector('[data-item="gmail"] .ob-tick')).toBeNull();
     api.integrationsInventory.mockRejectedValueOnce(new Error("unavailable"));
     await press('[data-item="notion"][data-ob="conn-login"]');
@@ -745,7 +757,7 @@ describe("step 2: the services", () => {
       name: "n8n", transport: "http", url: "https://flows.example.test/mcp-server/http",
       headers: [{ name: "Authorization", value: "Bearer synthetic-token" }],
     });
-    expect(text('[data-item="n8n"] [role="status"]')).toContain("Saved");
+    expect(text('[data-item="n8n"] [role="status"]')).toBe("Cannot be read");
     expect(root.querySelector('[data-item="n8n"] .ob-tick')).toBeNull();
     await press('[data-item="n8n"] [data-ob="retry-inventory"]');
     expect(api.integrationsAdd).toHaveBeenCalledOnce();
