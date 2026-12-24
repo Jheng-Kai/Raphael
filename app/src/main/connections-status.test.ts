@@ -78,7 +78,7 @@ test("only current inventory can mark a row, page and chip as connected", () => 
     const connected = state === "ready";
     const app = { id: notes.id, name: notes.name, state, connected, enabled: state !== "disabled", tools: state === "no_tools" ? 0 : 1 };
     const current = view({
-      placed: new Map([[notes.id, !connected]]),
+      placed: new Map([[notes.id, connected ? "off" : "apps"]]),
       inventory: { state: state === "unknown" ? "partial" : "complete", count: state === "unknown" ? null : Number(connected), apps: [app] },
     });
     const list = dom(connectionsHTML(current));
