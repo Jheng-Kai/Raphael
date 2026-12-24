@@ -3357,7 +3357,6 @@ centred-system-events retains handoff receipt states; historical and meeting rec
 Private ordered event containers live inside collapsed reply detail
 while reply bubbles retain their reading-width limit. Only messages marked as events supply receipt words. Owner and member text shaped like an event stays intact on screen, in search and on the clipboard.
 
-
 Review regression coverage (R-UI-79): test_event_readers.py exercises both search
 RPCs, repaired historical indexes, model context, voice and Telegram delivery;
 core/tests/members/test_presence.py::test_sidebar_preview_shows_a_receipts_words_not_its_json covers the sidebar preview. presence-transcript.test.ts covers
@@ -4223,8 +4222,8 @@ Core-only change; no UI/native/live/provider acceptance follows from offline tes
 A conversation, a member's and a group's, has one row above its thread, and it is the window's own top row (measured at
 1120, 720 and 1920): the header (`.mb-head`) is 60 px (`--pa-top`), the pill's centre 30 px from the window's top and the round buttons
 level with it, nothing above it. The header takes no room (its height is its negative bottom margin), so the stage, and the thread in it,
-reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 44 px
-more while the find box floats below the header and tabs) as its top padding. The mask hides words behind the tabs even while Find is open. A report's
+reach the window's top. The top padding starts at `--row-lead`, the header plus 44 px for Raphael's tabs only. Find adds another
+44 px below the header and any tabs. The mask hides words behind the tabs even while Find is open. A report's
 `.rp-scroll` does the same; an HTML page (`.pgv-page`) and the conversation between members (`.peer-chat`) stand under the row.
 
 At the right the tools end 14 px short of the window's three buttons (`--pa-top-end`) where the pane reaches the window's edge. With the

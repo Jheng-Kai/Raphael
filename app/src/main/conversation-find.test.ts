@@ -186,6 +186,7 @@ test("disposing Find releases the opener and stops the previous bar from handlin
 
 test("find floats over the conversation as one box and makes room above the oldest message", () => {
   const css = (name: string): string => readFileSync(`src/main/${name}`, "utf8").replace(/\r\n/g, "\n");
+  expect([...css("members.css").matchAll(/--row-hang: ([^;]+);/g)].map(match => match[1])).toEqual(["0px"]);
   const agent = css("agent.css");
   expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: calc\(var\(--pa-top\) \+ var\(--row-hang\)\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
   expect(agent).toContain(".thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }");

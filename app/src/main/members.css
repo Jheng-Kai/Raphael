@@ -1,7 +1,6 @@
 .page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) var(--panel-live, var(--pa-det)); }
 .mb-chat { --row-edge: var(--pa-chat-pad); --row-hang: 0px; --row-lead: calc(var(--pa-top) + var(--row-hang)); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; padding: 0 var(--pa-chat-pad); }
-.mb-chat[data-chat-caption] { --row-hang: 20px; }
 .mb-chat { --row-end: calc(max(var(--sp-3), var(--pa-top-end)) - var(--row-edge)); --row-start: calc(max(var(--sp-3), var(--pa-top-start)) - var(--row-edge)); }
 .page-agent[data-det="open"]:not(.is-room, [data-det-overlay]) .mb-chat { --row-end: calc(var(--sp-3) - var(--row-edge)); }
 :where(.main.can-split-thread) .au-room-pane.has-side-thread { --row-end: calc(var(--sp-3) - var(--row-edge)); }
