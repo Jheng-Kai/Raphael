@@ -4,7 +4,7 @@ export interface EdgeOptions {
   label: string;
   widthAt(x: number): number;
   width(): number;
-  resize(width: number): boolean | void;
+  resize(width: number, keyboard?: boolean): boolean | void;
   done(): void;
   grow: 1 | -1;
   toggle?(): void;
@@ -51,7 +51,7 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
     const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (direction) {
       event.preventDefault();
-      if (o.resize(o.width() + direction * o.grow * STEP) !== false) o.done();
+      if (o.resize(o.width() + direction * o.grow * STEP, true) !== false) o.done();
     } else if ((event.key === "Enter" || event.key === " ") && o.toggle) {
       event.preventDefault();
       o.toggle();
@@ -77,13 +77,13 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
 export function savedWidth(key: string, min: number, max: number): number | null {
   try {
     const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && value >= min && value <= max ? Math.round(value) : null;
+    return Number.isFinite(value) && value >= min && value <= max ? value : null;
   } catch { return null; }
 }
 
 export function saveWidth(key: string, width: number | null): void {
   try {
     if (width === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, String(Math.round(width)));
+    else localStorage.setItem(key, String(width));
   } catch { }
 }

@@ -1,6 +1,5 @@
 .page-agent, .side, .mb-scrim, .menu.mb-avpop, .menu.mb-menu, .menu.mb-toolpop, .menu.side-search, .toasts {
   --pa-det: 320px;
-  --pa-conv-min: 424px;
   --pa-pad: var(--sp-2);
   --pa-tool: 36px;
   --pa-gh-h: 24px;

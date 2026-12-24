@@ -41,7 +41,7 @@ test("the stylesheet reads the dragged widths from properties that are not inher
   expect(styles).toContain("grid-template-columns: var(--side-live, var(--sidebar-width)) minmax(0, 1fr)");
   expect(styles).toContain("left: var(--side-live, var(--sidebar-width))");
   expect(store).toContain("inset: 0 0 0 var(--side-live, var(--sidebar-width))");
-  expect(members).toContain("min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))");
+  expect(members).toContain("grid-template-columns: minmax(0, 1fr) var(--panel-live, var(--pa-det))");
   expect(members).toContain("width: var(--panel-live, var(--pa-det))");
   expect(members).not.toMatch(/100vw - var\(--sidebar-width\)/);
 });

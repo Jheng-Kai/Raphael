@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-const styles = readFileSync(path.join(import.meta.dirname, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const styles = readFileSync(path.join(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
 const html = readFileSync(path.join(import.meta.dirname, "..", "..", "index.html"), "utf8");
 
 function declarations(selector: string): Array<[string, string]> {
@@ -70,7 +70,7 @@ describe("keyboard focus and the window controls", () => {
 });
 
 describe("a conversation's header is the window's top row", () => {
-  const sheet = (file: string): string => readFileSync(path.join(import.meta.dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const sheet = (file: string): string => readFileSync(path.join(import.meta.dirname, file), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const source = (file: string): string => readFileSync(path.join(import.meta.dirname, file), "utf8");
   const members = sheet("members.css"), agent = sheet("agent.css"), conversations = sheet("conversations.css"), pages = sheet("page-view.css"), report = sheet("report-page.css");
 
@@ -102,7 +102,7 @@ describe("a conversation's header is the window's top row", () => {
   test("the tools end short of the window's buttons, and go to their pane's edge where the details panel or a side thread stands beside them", () => {
     expect(members).toMatch(/\.mb-head \.ra-tools \{[^}]*margin-right: var\(--row-end\);/);
     expect(members).toContain("--row-end: max(0px, calc(var(--pa-top-end) - var(--row-edge)));");
-    expect(members).toMatch(/@media \(min-width: 1120px\) \{ \.page-agent\[data-det="open"\]:not\(\.is-room\) \.mb-chat \{ --row-end: 0px; \} \}/);
+    expect(members).toMatch(/\.page-agent\[data-det="open"\]:not\(\.is-room, \[data-det-overlay\]\) \.mb-chat \{ --row-end: 0px; \}/);
     expect(members).toMatch(/@media \(min-width: 1100px\) \{ \.au-room-pane\.has-side-thread \{ --row-end: 0px; \} \}/);
     expect(members).toMatch(/\.mb-det-head \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\) 0 var\(--pa-dpad\);/);
     expect(agent).toMatch(/\.room-side-thread > header \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\)/);

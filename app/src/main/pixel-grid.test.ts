@@ -77,7 +77,7 @@ test("while the window is zoomed the list's edge moves in even steps and stays u
   press("pointerup", 480 / 1.4);
   expect(new Set(seen.slice(1).map((width, i) => width - seen[i]!))).toEqual(new Set([0, 2]));
   seen.forEach((width, i) => expect(Math.abs(width - (387 + i + 4 * 1.4))).toBeLessThanOrEqual(1 + 1 / 64));
-  expect(edge.getAttribute("aria-valuenow")).toMatch(/^\d+$/);
+  expect(Number(edge.getAttribute("aria-valuenow")) * 1.4).toBeCloseTo(seen[seen.length - 1]!);
 });
 
 test("where the display carries the zoom, the unit follows the zoom and the display the window is moved to", () => {
