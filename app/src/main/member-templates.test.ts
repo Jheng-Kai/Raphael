@@ -306,3 +306,17 @@ test.each(["en", "zh-TW", "zh-CN", "ja", "ko", "de", "es", "fr", "it", "pt-BR", 
 test("the opened words of a skill start on the row's own line", () => {
   expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain(".tpl-row-t .card-detail pre { padding-inline: 0; }");
 });
+
+test("the preview and the review are the wider dialog, their cards keep the hairline and a warning keeps its tint under the shared sheet", () => {
+  const plain: Record<string, string> = { "min(563px, 100%)": "563px", "min(442px, 100%)": "442px", "var(--hair)": "0.5px", "var(--chip-edge)": "teal", "var(--float-edge)": "gray", "var(--warn-soft)": "olive", "var(--panel)": "navy" };
+  const style = document.createElement("style");
+  style.textContent = Object.entries(plain).reduce((css, [from, to]) => css.replaceAll(from, to), ["member-store.css", "styles.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\r\n/g, "\n")).join("\n"));
+  document.head.append(style);
+  document.body.innerHTML = `<div class="mb-dialog template-preview"><div class="mb-dlg-body"><div class="tpl-alert is-risk"></div><div class="tpl-card"></div><div class="tpr-list"></div><div class="tpr-box"></div></div></div>`;
+  const of = (selector: string): CSSStyleDeclaration => getComputedStyle(document.querySelector(selector)!);
+  expect(of(".template-preview").width).toBe("563px");
+  expect(of(".template-preview").maxHeight).toBe("min(704px, 100%)");
+  expect(of(".tpl-alert").backgroundColor || of(".tpl-alert").background).toContain("olive");
+  for (const card of [".tpl-alert", ".tpl-card", ".tpr-list", ".tpr-box"]) expect([of(card).borderTopWidth, of(card).borderTopColor], card).toEqual(["0.5px", "teal"]);
+  style.remove();
+});
