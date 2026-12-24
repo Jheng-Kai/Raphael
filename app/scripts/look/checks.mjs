@@ -9658,7 +9658,7 @@ export function checkRendered(name, context = {}) {
       require(file.startsWith(`<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';`), "the file starts with its policy");
       require(!/<script|<iframe|<img|<button|data-report-tab/.test(file), "nothing in it runs, and its table has no tabs");
       require(file.includes("<title>團隊總覽報告</title>") && (file.match(/class="rp-team-at"/g) ?? []).length === 3, "its title, and the team drawn for each width it may be read at");
-      require(/^[^]*?<style>:root\{[^}]*--content:#fcfcfc;/.test(file) && /prefers-color-scheme: dark\)\{:root\{[^}]*--content:#121212;/.test(file), "the light theme's words and the dark theme's");
+      require(/^[^]*?<style>:root\{[^}]*--content:#f8f8f8;/.test(file) && /prefers-color-scheme: dark\)\{:root\{[^}]*--content:#121212;/.test(file), "the light theme's words and the dark theme's");
       require(file.includes('.rp-st[data-tone="ok"]') && !/<style>[^<]*<(?!\/style>)/.test(file), "the page's own rules, with no tag in them");
       const toast = [...document.querySelectorAll(".toast")].at(-1)?.textContent;
       require(toast === undefined, `no toast says where the file went, the folder shows it selected (R-TOAST-01): ${toast}`);

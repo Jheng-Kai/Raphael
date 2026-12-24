@@ -30,7 +30,7 @@ test("the Connections pill wears the rim in the list and none on the rail, and t
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .side-foot .sidebar-apps")).toContain("box-shadow: inset 0 0 0 1px var(--edge-rim)");
   expect(rule(sidebar, ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)')).toContain("box-shadow: none");
-  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("border: var(--hair) solid var(--float-edge); background: var(--float-ctl); box-shadow: none");
+  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("border: var(--hair) solid light-dark(var(--key-edge), var(--float-edge)); background: light-dark(var(--well), var(--float-ctl)); box-shadow: none");
 });
 
 test("what stands on the page by itself is a step lighter than the page in both themes, with a hairline edge, and grows a little deeper under the pointer", () => {

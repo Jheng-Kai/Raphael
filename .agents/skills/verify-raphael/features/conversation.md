@@ -1188,7 +1188,7 @@ then the activity label and localized thinking, so a tool that ends never sends 
 line back to older words. Long text ellipsizes; the shared hover holds the whole
 sentence. Only that text and its tooltip change: `patchThread` swaps them in place.
 The words carry a moving light (R-UI-200, `.live-action.shimmer`, `shimmer.ts` and
-`agent.css`): a copy of the words in `--text` (other lights: the words' own colour) over the words dimmed to 70 percent (still 3:1, R-UI-52), seen through
+`agent.css`): a copy of the words in `--text` (other lights: the words' own colour) over the words dimmed to 70 percent (74 in the light theme; still 3:1, R-UI-52), seen through
 a 400 px band tile that moves in pixels at one pace, with every light set to one
 clock, so changed words, a redrawn row or a line shown later never move it. A
 command run on this computer reads as the sentence its approval card shows
@@ -2455,8 +2455,8 @@ that padding (`--pa-br`), so a one-line message is a 38 px pill and a longer one
 owner's bubble, a member's reply in a conversation or a group and the conversation between members share it;
 short windows set no padding of their own. A side thread loads rich content from its inner scroll area and holds the reply in view as its origin changes. Rooms and side threads join only where two bubbles meet. They check for intervening cards, diagrams, pictures, forms and files without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
 the two corners that face each other on that speaker's side are 6 px (`--pa-bj`), every other stays round, and the next
-speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to the slightly darker
-`--reply-foot` at its bottom edge (R-UI-186). A turn that failed before its member said a word draws no empty reply,
+speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to `--reply-foot` at its bottom edge,
+which in both themes is nearer to the page (R-UI-186). A turn that failed before its member said a word draws no empty reply,
 so the next turn begins 16 px below it like any other.
 
 What a message quotes stands above its bubble, never in it, in a private conversation and in a group: one outlined pill

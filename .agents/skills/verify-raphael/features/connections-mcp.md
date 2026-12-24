@@ -208,7 +208,7 @@ Marks and inner cards:
 
 Three layers in every dialog (R-FLOAT-03): the outermost, outside the dialog, is the deepest colour, then the inner layer, then the content:
 
-- The window under the scrim is the darkest, the dialog and its nav (`--dialog`: dark #121212, light #fcfcfc) the middle, and the cards
+- The window under the scrim is the darkest, the dialog and its nav (`--dialog`: dark #121212, light #f8f8f8) the middle, and the cards
   and groups on it (`--panel`, with a `--chip-edge` hairline: dark #393939, light #d6d6d6, and 16 px corners) the lightest, in the same order of lightness in both themes.
   Menus, popovers and the small dialogs (`.mb-dialog`, `.cs-dialog`, 442 px wide) stand on `--float` (dark #1f1f1f, light white). Settings' groups (`.slist`) and an app's `conn.info` and `conn.toolsHeading` boxes (`.cs-box`) are the cards; the `conn.connect` buttons and
   chips of the list are `--float-ctl` on the dialog itself.

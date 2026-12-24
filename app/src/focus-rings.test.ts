@@ -126,7 +126,7 @@ describe("focus rings follow the keyboard only", () => {
     expect(readFileSync(join(SRC, "main", "agent.css"), "utf8")).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
     expect(body("main/agent.css", ".composer[data-engaged]")).toMatch(/border-color: var\(--line-lit\)/);
     for (const selector of [".composer .btn.cmp-work", ".composer .btn.cmp-mode", ".cmp-model .sel.mp-trigger"]) expect(body("main/agent.css", selector), selector).toMatch(/border-color: var\(--key-edge\); border-radius: var\(--r-pill\)/);
-    expect(body("main/styles.css", ".page-agent .cmp-bar .btn.cmp-attach")).toMatch(/border: var\(--hair\) solid var\(--float-edge\); background: var\(--float-ctl\); box-shadow: none/);
+    expect(body("main/styles.css", ".page-agent .cmp-bar .btn.cmp-attach")).toMatch(/border: var\(--hair\) solid light-dark\(var\(--key-edge\), var\(--float-edge\)\); background: light-dark\(var\(--well\), var\(--float-ctl\)\); box-shadow: none/);
     const right = body("main/agent.css", ".composer .cmp-bar .cmp-pair .btn");
     expect(right).toMatch(/border: 0; border-radius: var\(--r-pill\); background: var\(--round-fill, var\(--accent\)\); box-shadow: none/);
   });

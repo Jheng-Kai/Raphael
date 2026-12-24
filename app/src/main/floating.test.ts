@@ -53,7 +53,7 @@ describe("everything that floats", () => {
     expect(token(dark, "float-pressed")).toBe("#2a2a2a");
     expect(token(dark, "float-sel")).toBe("#f5f5f5");
     expect(token(dark, "float-on-sel")).toBe("#0a0a0a");
-    expect(token(light, "dialog")).toBe("#fcfcfc");
+    expect(token(light, "dialog")).toBe("#f8f8f8");
     expect(token(light, "float")).toBe("#ffffff");
     expect(token(light, "float-edge")).toBe("#e0e0e0");
     expect(token(light, "float-sel")).toBe("#0a0a0a");

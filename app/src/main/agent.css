@@ -431,6 +431,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .spin { display: inline-block; flex: none; width: var(--dot-12); height: var(--dot-12); border-radius: var(--r-pill); border: 2px solid var(--track); border-top-color: var(--accent-text); animation: ra-spin 0.8s linear infinite; }
 .spin[role="status"] { animation: ra-spin 0.8s linear infinite, wait-shown 200ms ease-out 400ms backwards; }
 .shimmer { position: relative; display: inline-block; --shimmer-dim: color-mix(in srgb, currentColor 70%, transparent); -webkit-text-fill-color: var(--shimmer-dim); }
+:root:not([data-theme="dark"]) .shimmer { --shimmer-dim: color-mix(in srgb, currentColor 74%, transparent); }
 .shimmer-mask { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
 .shimmer-band { position: absolute; inset: 0 -400px 0 0; mask: linear-gradient(90deg, transparent calc(50% - 56px), black 50%, transparent calc(50% + 56px)) 0 0 / 400px 100% repeat-x; animation: ra-shimmer 2.4s linear var(--shimmer-at, 0ms) infinite; }
 .shimmer-copy { position: absolute; inset: 0 400px 0 0; overflow: hidden; text-overflow: ellipsis; -webkit-text-fill-color: currentColor; animation: ra-shimmer-copy 2.4s linear var(--shimmer-at, 0ms) infinite; }
@@ -627,7 +628,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .attachment-audio .attachment-name { color: var(--text); font-weight: var(--weight-medium); font-size: var(--fs-sm); line-height: 20px; }
 .attachment-audio-body > .mp-time { color: var(--text-2); font-size: var(--fs-2xs); }
 .attachment-audio > .btn.attachment-open { position: static; flex-shrink: 0; background: transparent; color: var(--text-2); opacity: 1; pointer-events: auto; }
-:is(.btn.attachment-file, .attachment-audio) { --file-ground: color-mix(in srgb, var(--text) 3%, var(--rise)); box-sizing: border-box; width: 356px; max-width: 100%; min-height: 73px; border: var(--hair) solid var(--edge-rim); border-radius: calc(var(--sp-4) + var(--sp-3) / 2); background: var(--file-ground); box-shadow: var(--card-shadow); }
+:is(.btn.attachment-file, .attachment-audio) { --file-ground: light-dark(var(--rise), color-mix(in srgb, var(--text) 3%, var(--rise))); box-sizing: border-box; width: 356px; max-width: 100%; min-height: 73px; border: var(--hair) solid var(--edge-rim); border-radius: calc(var(--sp-4) + var(--sp-3) / 2); background: var(--file-ground); box-shadow: var(--card-shadow); }
 .btn.attachment-file { display: flex; align-items: center; justify-content: flex-start; gap: calc(var(--sp-4) - 1px); padding: calc(var(--sp-4) - 1px) 20px; color: var(--text); font: var(--fs-sm)/20px var(--ui); text-align: start; white-space: normal; }
 .btn.attachment-file:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 5%, var(--file-ground)); }
 .btn.attachment-file:active:not(:disabled) { background: color-mix(in srgb, var(--text) 3%, var(--file-ground)); }
