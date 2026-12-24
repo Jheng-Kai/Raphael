@@ -1,5 +1,7 @@
 .ra-stage.is-page { --pgv-join: calc(var(--sp-1) + var(--hair)); --pgv-strip: 42px; --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
-.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock) { display: none; }
+.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .attachment-drop) { display: none; }
+.ra-stage.is-page > .attachment-drop { pointer-events: auto; }
+.ra-stage.is-page > .attachment-drop::after { content: ""; position: absolute; inset: -14px -14px calc(-2px - var(--drop-foot, 12px)); }
 .au-room-pane > .room-side-thread.ra-stage.is-page { position: absolute; grid-row: auto; margin-right: 0; }
 .room-side-thread.ra-stage.is-page > header[data-window-drag] { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; gap: var(--sp-2); pointer-events: none; }
 .room-side-thread.ra-stage.is-page > header > button { pointer-events: auto; }

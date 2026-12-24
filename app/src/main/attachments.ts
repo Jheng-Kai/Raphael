@@ -169,7 +169,9 @@ export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, a
   const measure = (): void => {
     const label = overlay.querySelector("span")!, words = t("agent.dropFiles");
     if (label.textContent !== words) label.textContent = words;
-    overlay.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - control().getBoundingClientRect().top + 12)}px`;
+    const foot = `${Math.max(12, stage.getBoundingClientRect().bottom - control().getBoundingClientRect().top + 12)}px`;
+    overlay.style.bottom = foot;
+    overlay.style.setProperty("--drop-foot", foot);
   };
   stage.addEventListener("dragenter", measure, true);
   stage.addEventListener("dragover", measure, true);
