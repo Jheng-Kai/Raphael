@@ -751,8 +751,14 @@ test.each([
   const sentence = computerStateText(snapshot);
   if (sentence) expect(shownText(panel())).not.toContain(sentence);
   expect(panel().querySelector('.computer-lifecycle-face')).toBeNull();
-  expect(take().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(take().hidden).toBe(true); expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(enlarge().hidden).toBe(press === 'none');
+  if (press !== 'none') {
+    const key = press === 'wake' ? 'desktop.wake' : press === 'docker' ? 'desktop.startDocker' :
+      snapshot.image === false ? 'desktop.prepareImage' : 'desktop.retry';
+    expect(enlarge().getAttribute('aria-label')).toBe(t(key));
+    expect(enlarge().title).toBe(t(key));
+  }
   expect(api.desktopOpen).not.toHaveBeenCalled();
   if (snapshot.error === 'remote_unavailable') {
     expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status',
@@ -801,7 +807,7 @@ test.each(['starting','building','preparing'] as const)('%s shows no preparation
   expectBare();
   expect(host.querySelector('.desktop-preparation, .desktop-stage, .desktop-first-build, progress')).toBeNull();
   expect(shownText(panel())).not.toContain('#3'); expect(shownText(panel())).not.toContain(t(`desktop.${state}`));
-  expect(enlarge().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(enlarge().hidden).toBe(true); expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
@@ -934,7 +940,7 @@ test('absent Docker keeps the panel with its wallpaper alone: no reason, no down
   expectBare();
   expect(shownText(panel())).not.toContain(t('desktop.dockerMissing'));
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
-  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(computerChoice()).not.toBeNull();
   expect(enlarge().hidden).toBe(false);
   enlarge().click();await flush();expect(api.desktopOpen).toHaveBeenCalledTimes(1);
@@ -1180,7 +1186,7 @@ test('the sleeping panel is the wallpaper alone: no caption, face or line, and t
  panelOpen=true; api.desktopStatus.mockResolvedValue({state:'stopped',ready:false,control:'member'}); mounted.show(); await flush();
  expect(panel().querySelector('.desktop-wallpaper')).not.toBeNull();
  expectBare(); expect(shownText(panel())).not.toContain('電腦在休眠'); expect(shownText(panel())).not.toContain('小晴的畫面');
- expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+ expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
  const cover = panel().querySelector<HTMLButtonElement>('[data-desktop="enlarge"]')!;
  expect(cover.hidden).toBe(false); expect(cover.getAttribute('aria-label')).toBe('喚醒電腦');
  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.hidden).toBe(true);
@@ -1308,13 +1314,26 @@ test('an absent remote host never offers a local Docker download', async () => {
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
 });
 
+test("the screen names preparation and holds the action until the request finishes", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({state:'missing', image:false, ready:false, control:'member'});
+  mounted.show(); await flush();
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.prepareImage"));
+  expect(enlarge().title).toBe(t("desktop.prepareImage"));
+  enlarge().click();
+  expect(enlarge().disabled).toBe(true);
+  enlarge().click(); await flush();
+  expect(api.desktopOpen).toHaveBeenCalledTimes(1);
+  expect(enlarge().disabled).toBe(false);
+});
+
 test('Docker recovery waits for one press on the screen, uses the local host and reports readiness', async () => {
   panelOpen = true; api.desktopStatus.mockResolvedValue({state:'unavailable',ready:false,control:'member',host:'',error:'docker_stopped'});
   api.core.mockResolvedValue({state:'stopped',ready:false,control:'member',host:''});
   mounted.show(); await flush();
   expect(api.core).not.toHaveBeenCalled();
-  const button = panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!;
-  expect(button.hidden).toBe(true); expect(panel().querySelector('[data-desktop-location]')).toBeNull();
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden]), [data-desktop-location]')).toBeNull();
+  expect(enlarge().getAttribute('aria-label')).toBe(t('desktop.startDocker'));
   expect(shownText(panel())).not.toContain(t('desktop.startDocker'));
   expect(enlarge().hidden).toBe(false);
   enlarge().click(); enlarge().click(); await flush();
@@ -1352,11 +1371,17 @@ test('a stream that never connects stays silent, waits after a while, and one pr
   expect(shownText(panel())).not.toContain(t('desktop.connecting'));
   await vi.advanceTimersByTimeAsync(20_000); await flush();
   expectBareScreen(panel());
-  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
   expect(enlarge().hidden).toBe(false);
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.retry"));
+  expect(enlarge().querySelector(".desktop-open-pill")?.textContent).toBe(t("desktop.retry"));
+  enlarge().click();
+  expect(enlarge().disabled).toBe(true);
   enlarge().click(); await flush();
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
+  expect(enlarge().disabled).toBe(false);
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.openLarger"));
   expectBareScreen(panel());
   message('connected'); await flush();
   expect(panel().querySelector<HTMLElement>('.desktop-placeholder')!.hidden).toBe(true);

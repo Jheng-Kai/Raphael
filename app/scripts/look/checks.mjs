@@ -5780,7 +5780,7 @@ export function checkRendered(name, context = {}) {
       requireBareScreen(panel.querySelector('.desktop-screen'),'the absent computer screen');
       require(!panel.querySelector('[data-act="docker-download"]'),'absent Docker draws no download button');
       require(!shownText(panel).includes('Docker'),'absent Docker is not explained in words');
-      require(visible(panel.querySelector('[data-desktop="enlarge"]')),'the whole screen is the press that tries again');
+      require(visible(panel.querySelector('[data-desktop="enlarge"][aria-label]:not([aria-label=""]):not(:disabled)')), 'the whole screen has a named, available retry action');
       require(!panel.querySelector('[data-computer-choice]'),'the choice of another computer is the settings\' row, not a menu of the tab');
       require(!calls.some(call=>call.method==='computer.viewer_open'),'reading the missing state never starts a computer');
       return {check:name};

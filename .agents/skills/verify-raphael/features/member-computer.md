@@ -1438,7 +1438,7 @@ npm run look -- desktop-host-repair --theme both --width 1120,720,1920x1080
 
 ## Smooth computer work and private inline sign-in
 
-The details screen has a separate Enlarge icon. It carries the existing iframe
+The whole screen is one button. Its accessible name and tooltip say whether a press wakes the computer, starts Docker Desktop, prepares its image, retries a connection or opens the larger view (R-PANEL-04). The larger view carries the existing iframe
 into the window area beside the sidebar, retains no member-specific expansion,
 preserves the guest aspect ratio through noVNC scaleViewport and never acquires
 input. Its thin bar reuses the current public action words, Stop and collapse;

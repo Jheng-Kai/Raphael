@@ -69,7 +69,7 @@ describe("rendered look checks", () => {
   });
   it("rejects words, a face or a recovery button drawn over an absent computer's wallpaper", () => {
     const browser = new Window();
-    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
+    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge" aria-label="Retry"><span class="desktop-open-pill">Retry</span></button></div></section>`;
     browser.__look = { calls: [] };
     const run = extra => {
       browser.document.body.innerHTML = markup(extra);
@@ -83,6 +83,9 @@ describe("rendered look checks", () => {
     vi.stubGlobal("getComputedStyle", () => ({ color: "rgb(240, 240, 240)", backgroundColor: "rgb(23, 23, 23)" }));
     try {
       expect(run("")).not.toThrow();
+      const unnamed = run("");
+      browser.document.querySelector('[data-desktop="enlarge"]').removeAttribute("aria-label");
+      expect(unnamed).toThrow("named, available retry");
       expect(run('<div class="desktop-message">Docker Desktop is missing</div>')).toThrow("carries no words");
       expect(run('<div class="desktop-boot-face"></div>')).toThrow("draws no face");
       expect(run('<button data-act="docker-download"></button>')).toThrow("draws no face, progress, sentence or recovery button");
