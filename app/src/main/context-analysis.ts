@@ -89,7 +89,7 @@ function trendHTML(r: ContextRequest): string {
   const near = most * 2 >= r.limit;
   const top = scaleTop(Math.max(most, near ? r.limit : 0) * 1.05);
   const x = (i: number): string => ((i / (points.length - 1)) * 600).toFixed(1);
-  const y = (n: number): string => (156 - (n / top) * 148).toFixed(1);
+  const y = (n: number): string => (156 - (n / top) * 140).toFixed(1);
   const trace = (values: number[]): string => values.map((n, i) => `${x(i)},${y(n)}`).join(" ");
   const line = (key: string, values: number[], words: string[], drawn = true): string =>
     `<polyline data-s="${key}" data-v="${esc(JSON.stringify(words))}" points="${drawn ? trace(values) : ""}"></polyline>`;
@@ -106,6 +106,7 @@ function trendHTML(r: ContextRequest): string {
     `<span>${esc(t("analysis.trendSum", { p0: points.length }))}</span></div>` +
     `<div class="ua-linebox" role="img" aria-label="${esc(t("analysis.trendChart"))}" tabindex="0" data-ua-read="lines" data-k="cx-read-trend"` +
     ` data-days="${esc(JSON.stringify(points.map((point) => when(point.at_ms))))}">` +
+    [top / 2, top].map((n) => `<span class="cx-tick num" style="top:${((Number(y(n)) / 160) * 100).toFixed(2)}%" aria-hidden="true">${esc(tokenShort(n))}</span>`).join("") +
     `<svg class="ua-lines" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
     `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>` +
     [top / 2, top].map((n) => `<line class="ua-base" x1="0" y1="${y(n)}" x2="600" y2="${y(n)}"></line>`).join("") +

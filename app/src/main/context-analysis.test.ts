@@ -78,7 +78,7 @@ describe("what a conversation's context holds", () => {
     const view = draw(REQUEST);
     const trend = view.querySelector("[data-k=cx-trend]")!;
     expect(trend.querySelector(".mb-dh")!.textContent).toBe("上下文走勢");
-    expect(trend.querySelector(".cx-sum")!.textContent).toBe("6.2萬最近 3 次請求");
+    expect(trend.querySelector(".cx-sum")!.textContent).toBe("6.2萬最近 3 次請求的最高值");
     expect([...trend.querySelectorAll("polyline")].map((line) => line.getAttribute("data-s"))).toEqual(["limit", "3", "1"]);
     expect(cells(trend, ".ua-legend > li")).toEqual([["上下文", "6.2萬"], ["快取讀取", "5.4萬"], ["上限", "14.4萬"]]);
     const chart = trend.querySelector<HTMLElement>("[data-ua-read=lines]")!;
@@ -93,7 +93,8 @@ describe("what a conversation's context holds", () => {
     const points = (view: HTMLElement, key: string): string => view.querySelector(`[data-k=cx-trend] polyline[data-s="${key}"]`)!.getAttribute("points")!;
     const far = draw(REQUEST);
     expect(points(far, "limit")).toBe("");
-    expect(points(far, "1").split(" ")[2]).toBe("600.0,41.3");
+    expect(points(far, "1").split(" ")[2]).toBe("600.0,47.5");
+    expect([...far.querySelectorAll("[data-k=cx-trend] .cx-tick")].map((tick) => tick.textContent)).toEqual(["4萬", "8萬"]);
     expect(far.querySelectorAll("[data-k=cx-trend] line.ua-base")).toHaveLength(3);
     expect(far.querySelector("[data-k=cx-trend] polygon.cx-area")!.getAttribute("points")).toMatch(/^0\.0,156 .* 600\.0,156$/);
     document.body.replaceChildren();

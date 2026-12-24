@@ -398,7 +398,6 @@ export function bindUsageReadings(root: HTMLElement): void {
     chart = target;
     at = i;
     mark(target, i);
-    tip.classList.toggle("is-dots", target.dataset.uaRead === "area");
     tip.innerHTML = readingHTML(reading);
     tip.setAttribute("aria-live", keys ? "polite" : "off");
     target.setAttribute("aria-describedby", tip.id);
