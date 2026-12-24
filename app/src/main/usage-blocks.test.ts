@@ -120,4 +120,7 @@ test("a spent window with credits to draw says the subscription runs on credits,
   expect(card.textContent).toContain("改用點數");
   expect(card.textContent).not.toContain("額度已用完");
   expect(card.querySelector(".run-credits")?.textContent).toBe("點數餘額 20,636");
+  expect(card.querySelector(".run-bar-track + small")?.textContent).toBe("改用點數");
+  const css = (await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname, "usage-analytics.css"), "utf8");
+  expect(css).toContain(".run-bar-track + small { margin-top: var(--sp-3); }");
 });
