@@ -94,7 +94,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   mountEdge(edge, {
     label: t("nav.sidebarWidth"),
     grow: 1,
-    widthAt: x => x - nav.getBoundingClientRect().left,
+    fixed: () => nav.getBoundingClientRect().left,
     width: () => panes.shown("side"),
     resize: (next, keyboard) => {
       if (compactWindow.matches) return;

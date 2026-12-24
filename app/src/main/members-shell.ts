@@ -180,7 +180,7 @@ export function createMembers(host: MembersHost): MembersShell {
   mountEdge(panelEdge, {
     label: t("nav.panelWidth"),
     grow: -1,
-    widthAt: x => details.el.getBoundingClientRect().right - x,
+    fixed: () => details.el.getBoundingClientRect().right,
     width: () => panes.shown("panel"),
     resize: next => {
       if (next < Math.min(PANEL_CLOSE, panes.shown("panel"))) { setDetails(false); return false; }

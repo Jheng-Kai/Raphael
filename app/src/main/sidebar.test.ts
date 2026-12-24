@@ -158,7 +158,7 @@ test("the sidebar has no brand and no fold button, names its face by the owner i
   const drag = (...xs: number[]): void => {
     edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: xs[0], bubbles: true }));
     for (const x of xs.slice(1)) edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
-    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: xs[xs.length - 1], bubbles: true }));
   };
   drag(296, 360);
   expect(live()).toBe("360px");
@@ -199,6 +199,7 @@ test("a slow drag through the fold point folds the list once and opens it once, 
   createSidebar(nav, column);
   const edge = nav.querySelector<HTMLElement>(".side-edge")!;
   edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   let flips = 0, folded = false;
   const count = (): void => {
     const now = document.documentElement.hasAttribute("data-sidebar-collapsed");
@@ -208,9 +209,10 @@ test("a slow drag through the fold point folds the list once and opens it once, 
     edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: from, bubbles: true }));
     for (let x = from; x !== to; x += Math.sign(to - from)) {
       edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
+      vi.advanceTimersToNextFrame();
       count();
     }
-    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: to, bubbles: true }));
   };
   sweep(296, 60);
   expect(flips).toBe(1);
@@ -218,9 +220,15 @@ test("a slow drag through the fold point folds the list once and opens it once, 
   sweep(72, 320);
   expect(flips).toBe(2);
   expect(folded).toBe(false);
-  for (const x of [161, 159, 162, 158, 160]) { edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 300, bubbles: true })); edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true })); count(); }
-  expect(flips).toBeLessThanOrEqual(3);
-  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 300, bubbles: true }));
+  for (const x of [161, 159, 162, 158, 160]) {
+    edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
+    vi.advanceTimersToNextFrame();
+    count();
+  }
+  expect(flips).toBe(2);
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 160, bubbles: true }));
+  vi.useRealTimers();
   document.body.style.removeProperty("--side-live");
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
@@ -261,7 +269,7 @@ test("the list has the stylesheet's own width until it is dragged, and a dragged
   edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
   edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 348, bubbles: true }));
   edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 300, bubbles: true }));
-  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 300, bubbles: true }));
   expect(live()).toBe("300px");
   expect(localStorage.getItem("raphael.sidebar.width")).toBe("300");
   document.body.style.removeProperty("--side-live");

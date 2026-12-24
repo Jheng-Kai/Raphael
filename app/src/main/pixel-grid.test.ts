@@ -13,12 +13,13 @@ const unit = (): number => parseFloat(document.documentElement.style.getProperty
 const laidOut = (px: number, grid: number): number => Math.floor(Math.fround(px * grid) * 64) / 64;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   invoke.mockReset().mockRejectedValue(new Error("offline"));
   localStorage.clear();
   document.documentElement.removeAttribute("data-sidebar-collapsed");
   document.body.innerHTML = '<div class="window-chrome" id="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
 });
-afterEach(() => { setPixelGrid(1); document.body.innerHTML = ""; document.body.removeAttribute("style"); vi.unstubAllGlobals(); });
+afterEach(() => { window.dispatchEvent(new Event("blur")); vi.useRealTimers(); setPixelGrid(1); document.body.innerHTML = ""; document.body.removeAttribute("style"); vi.unstubAllGlobals(); });
 
 test("at every zoom of the window and scale of the display a dragged width is an even number of the screen's own pixels", () => {
   for (const grid of new Set(ZOOMS.flatMap(zoom => SCALES.map(scale => zoom * scale)))) {
@@ -73,7 +74,7 @@ test("while the window is zoomed the list's edge moves in even steps and stays u
   edge.getBoundingClientRect = () => ({ left: 274, right: 280, width: 6 }) as DOMRect;
   const press = (type: string, x: number): void => { edge.dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, clientX: x, bubbles: true })); };
   press("pointerdown", 276);
-  for (let pixel = 387; pixel <= 480; pixel++) { press("pointermove", pixel / 1.4); seen.push(laidOut(parseFloat(document.body.style.getPropertyValue("--side-live")), 1.4)); }
+  for (let pixel = 387; pixel <= 480; pixel++) { press("pointermove", pixel / 1.4); vi.advanceTimersToNextFrame(); seen.push(laidOut(parseFloat(document.body.style.getPropertyValue("--side-live")), 1.4)); }
   press("pointerup", 480 / 1.4);
   expect(new Set(seen.slice(1).map((width, i) => width - seen[i]!))).toEqual(new Set([0, 2]));
   seen.forEach((width, i) => expect(Math.abs(width - (387 + i + 4 * 1.4))).toBeLessThanOrEqual(1 + 1 / 64));

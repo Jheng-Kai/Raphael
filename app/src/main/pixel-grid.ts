@@ -2,6 +2,8 @@ import type { Window as TauriWindow } from "@tauri-apps/api/window";
 
 let perPx = 1;
 
+export const pixelScale = (): number => perPx;
+
 export function setPixelGrid(pixels: number): void {
   if (!Number.isFinite(pixels) || pixels <= 0 || pixels === perPx) return;
   perPx = pixels;
