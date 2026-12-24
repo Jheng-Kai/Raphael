@@ -596,7 +596,7 @@ private field contents, keystrokes, pasted text or passwords for correction lear
 The four composer-learning scenes seed synthetic dictation through the existing native event
 boundary, correct "Sample Too" to "SampleToolX", and send through the real composer.
 They assert exactly one dictionary.learn call with the complete correction, exactly one
-localized notice clear of the composer, and the single gold-emblem / bare-plane slot before and after send.
+localized notice clear of the composer, and the single microphone / send slot before and after send.
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 

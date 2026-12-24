@@ -543,7 +543,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   --panel: var(--float); --surface-2: var(--float-ctl); --rise: var(--float-rise); --field: var(--well);
 }
 .modal { --content: var(--dialog); --hover: var(--fill); --pressed: var(--row-press); --rise: var(--float); }
-:is(.menu, .modal, .mb-dialog, .cs-dialog, .av-crop, .cb-card) :is(.tpl-card, .tpl-alert, .tpr-list, .tpr-box, .handoff-detail) { background: var(--panel); border: 1px solid var(--float-edge); }
+:is(.menu, .modal, .mb-dialog, .cs-dialog, .av-crop) :is(.tpl-card, .tpl-alert, .tpr-list, .tpr-box, .handoff-detail) { background: var(--panel); border: 1px solid var(--float-edge); }
 
 .menu { --menu-pad: 6px; --menu-gap: 2px; --menu-head-gap: 10px; --menu-icon: 15px; --menu-mark: 13px; --menu-r: calc(var(--r-card) + 1px); position: fixed; z-index: 130; min-width: max(202px, var(--menu-from, 0px)); max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto; padding: var(--menu-pad); border-radius: var(--menu-r); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
 .menu button:where(:not(.lang-variant-sel)) { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-item); background: transparent; font-size: var(--fs-sm); line-height: calc(var(--h-menu) - 8px); text-align: left; }

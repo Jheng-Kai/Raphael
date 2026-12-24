@@ -6,4 +6,3 @@
 .menu.composer-plus-sub .pm-switch[aria-checked="true"] .tg::after { transform: translateX(16px); background: var(--on-accent); }
 .menu.composer-plus-sub[data-member-switch] .pm-switch[aria-checked="true"] .tg { background: var(--member-switch); border-color: var(--member-switch); }
 .menu.composer-plus-sub[data-member-switch] .pm-switch[aria-checked="true"] .tg::after { background: var(--member-knob); }
-.menu.composer-plus-sub .pm-switch:hover:not([aria-checked="true"]) .tg { border-color: var(--text-2); }

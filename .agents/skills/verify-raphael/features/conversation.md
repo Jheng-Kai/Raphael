@@ -1536,7 +1536,7 @@ conversation persistence. Keep the resulting turn and relevant logs.
 The four composer-learning scenes seed synthetic dictation through the existing native event
 boundary, correct Sample Too to SampleToolX, and send through the real composer.
 They assert exactly one dictionary.learn call with the complete correction, exactly one
-localized notice clear of the composer, and the unchanged single gold-emblem / bare-plane slot before and after send.
+localized notice clear of the composer, and the unchanged single microphone / send slot before and after send.
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 
@@ -1572,7 +1572,7 @@ npm run look -- composer-stop-roster composer-stop-pending composer-stop-pending
 
 `composer-stop-slot` requires the visible Stop SVG, no emblem or hidden voice-animation class,
 and no second send control. Result scenes press Stop and assert the exact session/task or native
-controller boundary and the returned idle emblem. These fixtures prove the real frontend's
+controller boundary and the returned idle microphone. These fixtures prove the real frontend's
 boundary calls; native microphone/hotkey/transport cancellation still needs isolated native
 acceptance. Judge and live calls require an authorized network environment.
 
@@ -1878,7 +1878,7 @@ and published atomically with the task verdict and result outbox. Private Stop c
 agent.history.stop and preserves completed history and tool evidence; ack, running and owner-question
 waiting all retain Stop in the existing composer slot. Microphone release never follows task Stop.
 The shared composer tests cover IME Enter, Stop acknowledgement races, independent send completion
-and the return to the voice emblem/tooltip at idle. Native microphone/controller behavior remains
+and the return to the microphone and its tooltip at idle. Native microphone/controller behavior remains
 unverified by rendered fixtures.
 
 ## Right click on an answer (R-UI-44)
@@ -1929,7 +1929,7 @@ only the visible task's Stop for 1500ms, displaying Esc and the current language
 clicks, pointer presses, blur, target changes and expiry clear the hint. Repeats and
 IME composition do not count. Menus/dialogs consume Escape before this handler.
 Stop and Send use `.task-action` and the same accent-icon/hover tokens; an idle
-voice emblem keeps its own appearance. A pending empty typed request retains its
+microphone keeps its own appearance. A pending empty typed request retains its
 existing retract-and-restore behavior after the second Escape.
 
 ```powershell
@@ -2420,7 +2420,7 @@ a restart or a real database; the core tests do.
 ## The composer's one button: send while speaking, Stop once sent
 
 The composer's right-hand slot is one real button (`.cmp-voice`, a 28 px round, the same in every state, so a press never moves it): the
-voice emblem at rest; while the owner speaks into the composer (`data-task-state="recording"`) the send glyph, labelled with the send
+a microphone at rest; while the owner speaks into the composer (`data-task-state="recording"`) the send glyph, labelled with the send
 label, because pressing it ends the recording and sends what was said (the question key goes down and up; nothing is cancelled,
 and Escape still cancels at once); the Stop square only once something has been sent (`ack`, `running`, `waiting`, including the
 native voice processing before a turn exists), for as long as that runs, and it stops that. Words or files in the field make the
@@ -4339,13 +4339,13 @@ along the whole violet slider. Press the infinity mark again and the level is th
 
 ## The composer's row gives way (R-UI-160)
 
-Under the field stand `+`, the permission (a shield and its word), the model (its name, then its level and a chevron; the fast mode is in its card) and, at the
+Under the field stand `+`, the permission (its mode's icon and word), the model (its name, then its level and a chevron; the fast mode is in its card) and, at the
 right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
 inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its level and chevron
-keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
+keep their width); once the name would go under six letters the permission's word hides and its icon stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
 word or the model changes, with a pixel of hysteresis so the word never flickers at the edge); last the name shortens away. The
-`+`, the shield and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes
+`+`, the permission's icon and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes
 at 1120).
 
 The model button (`paintButton` in `composer-brain.ts`) is the model's name (`.mp-tname`, the button's colour), then the
@@ -4356,7 +4356,7 @@ the card paints the button again as soon as it is saved. Only a member's convers
 composer leaves `.cmp-model` empty.
 
 `composer-row-fits` measures every control of the row against the composer's inner box, their order and overlap, the
-right-hand button's 32 px box and place, the shield and chevron, that the word shows exactly while the row holds it beside the
+right-hand button's box and place, the permission's icon and the chevron, that the word shows exactly while the row holds it beside the
 model's first six letters, and that a shortened name has no room left unused before it; it also reports how wide each
 language's four permission words are in the button's own type (Vietnamese 「Cho phép tất cả」 is the widest, 98 px). It ends
 the `panel-*` scenes, `room`, and the composer's own: `composer-row-narrow` (the details panel as wide as it goes, `chat.modeBypass`,
