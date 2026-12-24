@@ -26,7 +26,7 @@ export function wheelZoom(deltaY: number, deltaMode: number, page = 800): number
   return Math.min(1.08, Math.max(1 / 1.08, Math.exp((-pixels * Math.log(1.08)) / 100)));
 }
 
-export function startView(w: number, h: number, stage = STAGE_PX, pad = STAGE_PAD): CropView {
+export function startView(w: number, h: number, stage = STAGE_PX, pad = STAGE_PAD * stage / STAGE_PX): CropView {
   const s = Math.min((stage - 2 * pad) / w, (stage - 2 * pad) / h);
   const ox = (stage - w * s) / 2, oy = (stage - h * s) / 2;
   const f = Math.min(w, h) * s;
@@ -58,10 +58,12 @@ export function zoomCrop(v: CropView, factor: number, px: number, py: number, w:
 export function resizeCrop(v: CropView, corner: Corner, px: number, py: number, w: number, h: number, stage = STAGE_PX): CropView {
   const west = corner.endsWith("w"), north = corner.startsWith("n");
   const ax = west ? v.fx + v.f : v.fx, ay = north ? v.fy + v.f : v.fy;
-  const left = Math.max(EDGE_GAP, v.ox), top = Math.max(EDGE_GAP, v.oy);
-  const right = Math.min(stage - EDGE_GAP, v.ox + w * v.s), bottom = Math.min(stage - EDGE_GAP, v.oy + h * v.s);
+  const ratio = stage / STAGE_PX, gap = EDGE_GAP * ratio;
+  const minimum = Math.min(FRAME_MIN * ratio, startView(w, h, stage).f / 2);
+  const left = Math.max(gap, v.ox), top = Math.max(gap, v.oy);
+  const right = Math.min(stage - gap, v.ox + w * v.s), bottom = Math.min(stage - gap, v.oy + h * v.s);
   const room = Math.max(0, Math.min(west ? ax - left : right - ax, north ? ay - top : bottom - ay));
-  const least = Math.min(room, Math.max(FRAME_MIN, (v.s * Math.min(w, h)) / ZOOM_MAX));
+  const least = Math.min(room, Math.max(minimum, (v.s * Math.min(w, h)) / ZOOM_MAX));
   const f = clamp(Math.max(Math.abs(px - ax), Math.abs(py - ay)), least, room);
   return { ...v, f, fx: west ? ax - f : ax, fy: north ? ay - f : ay };
 }

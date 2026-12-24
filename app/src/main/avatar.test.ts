@@ -153,6 +153,26 @@ describe("the crop dialog", () => {
     expect(resizeCrop(view, "se", 90, 90, W, H).f).toBe(64);
   });
 
+  test("every corner shrinks and grows a wide or tall picture on a short stage", () => {
+    for (const stage of [96, 160, 241, 320]) for (const [w, h] of [[300, 100], [100, 300], [800, 100], [100, 800]]) {
+      const original = startView(w, h, stage);
+      for (const corner of ["nw", "ne", "sw", "se"] as const) {
+        const ax = original.fx + (corner.endsWith("w") ? original.f : 0);
+        const ay = original.fy + (corner.startsWith("n") ? original.f : 0);
+        const small = resizeCrop(original, corner, ax, ay, w, h, stage);
+        expect(small.f).toBeLessThan(original.f);
+        expect(small.f).toBeGreaterThanOrEqual(original.f / 4);
+        const large = resizeCrop(small, corner, stage * 2, stage * 2, w, h, stage);
+        expect(large.f).toBeCloseTo(original.f);
+        expect(large.fx).toBeCloseTo(original.fx);
+        expect(large.fy).toBeCloseTo(original.fy);
+      }
+    }
+    const zoomed = zoomCrop(startView(100, 100, 160), 2, 80, 80, 100, 100);
+    const enlarged = resizeCrop(zoomed, "se", 200, 200, 100, 100, 160);
+    expect(enlarged.fx + enlarged.f).toBeCloseTo(157);
+  });
+
   test("only the left button moves the picture; the thirds show while it is held", async () => {
     document.body.innerHTML = "";
     const { done, stage } = await openCrop(W, H);

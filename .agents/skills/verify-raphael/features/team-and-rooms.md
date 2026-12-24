@@ -253,7 +253,7 @@ npm run look -- sidebar-owner-upload sidebar-owner-crop sidebar-owner-crop-held 
 
 The picture crop dialog (owner photo and Raphael's picture share it) shows the whole picture under a
 square frame: the left button drags the picture or, on a corner, resizes the frame; the wheel zooms;
-the thirds show only while the button is held; there is no slider.
+the thirds show only while the button is held; there is no slider. On a 160 px stage try all four corners of 3:1 and 1:3 pictures. The 48 px square can shrink and grow again.
 
 ## Gotchas
 
