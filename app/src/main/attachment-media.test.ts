@@ -228,3 +228,95 @@ test("leaving a conversation while a picture opens cancels the viewer and feedba
   expect(open).not.toHaveBeenCalled();
   expect(root.querySelector("[role=status],img[src]")).toBeNull();
 });
+
+function conversationMedia(pane: string, html: string) {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.className = pane;
+  host.innerHTML = `<div class="${pane === "room-side-thread" ? "room-side-scroll" : "ra-scroll"}"><ol class="thread"><li class="tn">${html}</li><li class="tn"><div class="message-text">Reading</div></li></ol></div>`;
+  const scroll = host.firstElementChild as HTMLElement;
+  const [above, turn] = scroll.querySelectorAll<HTMLElement>(".tn");
+  const line = turn.firstElementChild as HTMLElement;
+  let position = 500;
+  const height = () => above.querySelector(".picture-error") ? above.querySelector(".spin") ? 52 : 80
+    : above.querySelector("img[src]") ? 220 : above.querySelector("video[src]") && !above.querySelector("video")!.style.height ? 270 : 30;
+  Object.defineProperties(scroll, {
+    scrollTop: { get: () => position, set: value => { position = Math.min(value, 1200 + height()); } },
+    clientHeight: { value: 400 }, scrollHeight: { configurable: true, get: () => 1600 + height() },
+  });
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  above.getBoundingClientRect = () => new DOMRect(0, 450 - position, 500, height());
+  line.getBoundingClientRect = turn.getBoundingClientRect = () => new DOMRect(0, 510 + height() - position, 500, 300);
+  const media = createAttachmentMedia(host, vi.fn());
+  return { host, scroll, media, y: () => line.getBoundingClientRect().top };
+}
+
+test.each(["mb-chat", "au-room-pane", "room-side-thread"])("stored picture changes above the reader in %s keep the line in the same step", async pane => {
+  const id = "d".repeat(32) + ".png";
+  const { host, scroll, media, y } = conversationMedia(pane, sentFileHTML({ id, name: "Plan.png", mime: "image/png" }));
+  let finish!: () => void;
+  vi.stubGlobal("Image", class extends DecodedImage { decode = () => new Promise<void>(resolve => { finish = resolve; }); });
+  media.sync();
+  await settle();
+  expect(y()).toBe(40);
+  expect(scroll.scrollTop).toBe(500);
+  finish();
+  await settle();
+  expect(scroll.scrollTop).toBe(690);
+  expect(y()).toBe(40);
+  host.querySelector("img")!.dispatchEvent(new Event("error"));
+  expect(scroll.scrollTop).toBe(550);
+  expect(y()).toBe(40);
+  media.show(host.querySelector("button")!, vi.fn());
+  expect(scroll.scrollTop).toBe(522);
+  expect(y()).toBe(40);
+  await settle();
+  finish();
+  await settle();
+  expect(y()).toBe(40);
+  expect(scroll.scrollTop).toBe(690);
+  const reads = vi.spyOn(scroll, "getBoundingClientRect");
+  media.sync();
+  await media.picture(id);
+  expect(reads).not.toHaveBeenCalled();
+  media.reset();
+});
+
+test("a late stored picture follows the bottom immediately", async () => {
+  const id = "c".repeat(32) + ".png";
+  const { scroll, media } = conversationMedia("mb-chat", sentFileHTML({ id, name: "Map.png", mime: "image/png" }));
+  scroll.scrollTop = 1230;
+  media.sync();
+  await settle();
+  expect(scroll.scrollTop).toBe(1420);
+  media.reset();
+});
+
+test.each(["attachment-thumbs", "attachment-grid is-multiple", "pgv", "rp-scroll", "mb-det-scroll"])("loading a picture in %s reads no scroll geometry", async kind => {
+  const id = "d".repeat(32) + ".png";
+  const { host, scroll, media } = conversationMedia("mb-chat", `<div class="${kind}">${sentFileHTML({ id, name: "Plan.png", mime: "image/png" })}</div>`);
+  if (kind === "mb-det-scroll") scroll.className = kind;
+  const rect = vi.spyOn(scroll, "getBoundingClientRect"), height = vi.spyOn(scroll, "scrollHeight", "get");
+  media.sync();
+  await settle();
+  expect(host.querySelector("img")!.getAttribute("src")).toContain(id);
+  expect(rect).not.toHaveBeenCalled();
+  expect(height).not.toHaveBeenCalled();
+  media.reset();
+});
+
+test.each(["loadedmetadata", "error", "reset"])("a stored video keeps its placeholder height until %s", async event => {
+  const id = "e".repeat(32) + ".mp4";
+  const { host, scroll, media, y } = conversationMedia("room-side-thread", `<video data-attachment="${id}"></video>`);
+  const video = host.querySelector("video")!;
+  video.getBoundingClientRect = () => new DOMRect(0, -50, 300, 30);
+  media.sync();
+  await settle();
+  expect(video.style.height).toBe("30px");
+  expect(y()).toBe(40);
+  if (event === "reset") media.reset();
+  video.dispatchEvent(new Event(event === "reset" ? "loadedmetadata" : event));
+  expect(video.style.height).toBe("");
+  expect(scroll.scrollTop).toBe(event === "reset" ? 500 : 740);
+  if (event !== "reset") expect(y()).toBe(40);
+  media.reset();
+});

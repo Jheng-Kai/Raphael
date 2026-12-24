@@ -99,7 +99,7 @@ One place keeps a following thread at its bottom (`readingAnchor` in `message-ri
 its end marker writes a clamped bottom (`scrollTop = 1e9`, no geometry read) in the frame of any change of their sizes, while the thread
 follows; it is told after layout and before paint, so no frame is seen above the bottom. It also covers the case where the composer, a question card or a notice growing or shrinking under the thread is a change of the scroller's
 size. A picture drawn again takes the copy already loaded in the same task (`sync`), and a new one is decoded before it is shown (`decoded`),
-so a picture only grows. The owner's own scrolling up lets go of the bottom at once (`letGo`: a wheel up, also over the header, which passes
+so the height is known when it appears. In private, group and side threads, check a picture loading, failing and recovering just above the view. A stored video keeps its placeholder height until its metadata or failure arrives. The line stays still at each change. Fixed-size thumbnails and unchanged sources need no reading of geometry. The owner's own scrolling up lets go of the bottom at once (`letGo`: a wheel up, also over the header, which passes
 its wheel to the thread; PageUp, ArrowUp, Home or Shift+Space outside a field; a touch drag down), before the scroll it starts has moved
 anything; from then on nothing moves the line they read, however near the bottom, until a scroll of theirs ends at the very bottom (2 px, not
 while still going up) or they press the latest button. A thread that cannot scroll up is not let go. Explicit navigation (search, quote,
@@ -108,7 +108,7 @@ The observer measures 80 px from the end of the dock and foot padding, as the sc
 later turns out (not at the latest end). An opening returns to the latest window in the same task as it places the view, so repeating the
 observer's last report there (not near its end, from when the owner read higher up or the conversation was hidden) would stop the following
 for a few ms right after the opening had put the view at the bottom. Content that lands in a step of its own (code colored by `message-highlight`, loaded on demand; a
-drawn diagram or its source shown; a picture's bytes or its failure) keeps the place in that same step (`preserveRichScroll(root, change,
+drawn diagram or its source shown; a stored picture's decoded bytes, failure or retry, a video's dimensions or failure) keeps the place in that same step (`preserveRichScroll(root, change,
 true)`: the place read is taken just before the change when no correction is pending, and kept just after it), not in the next frame:
 Chromium's ResizeObserver does not report the column growing when a code block is colored (about 12 px for eleven lines), so a long
 conversation would open 12 px above its newest message and stay there, and Bombadil reads the page between frames, where a correction

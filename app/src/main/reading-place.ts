@@ -11,6 +11,7 @@ interface ReadingFollow {
   readonly follows: boolean;
   latest(): void;
   holdReply?(start: HTMLElement): void;
+  place?(): void;
 }
 
 const following = new WeakMap<HTMLElement, ReadingFollow>();
@@ -20,8 +21,10 @@ export function connectReadingFollow(root: HTMLElement, follow: ReadingFollow, s
   signal.addEventListener("abort", () => following.delete(root));
 }
 
-export function edgeHolds(root: HTMLElement): boolean {
-  return !!following.get(root)?.holdReply;
+export function restoreHeldEdge(root: HTMLElement, immediate: boolean): boolean {
+  const place = following.get(root)?.place;
+  if (immediate) place?.();
+  return !!place;
 }
 
 export function holdReplyStart(root: HTMLElement, start: HTMLElement): void {
@@ -247,6 +250,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       putBack();
       left = scroller.scrollTop;
     };
+    if (follow) follow.place = place;
     own.scroll = () => {
       if (scroller.scrollTop === left) return;
       unnudge();
@@ -310,7 +314,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       own.flush?.();
     };
     own.stop = () => {
-      if (follow) follow.holdReply = undefined;
+      if (follow) { follow.holdReply = undefined; follow.place = undefined; }
       window.removeEventListener("raphael:pixel-grid", rescale);
       patches.disconnect();
       visibility.disconnect();
