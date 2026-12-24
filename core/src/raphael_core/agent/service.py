@@ -2441,9 +2441,14 @@ class AgentService:
         turn_id = run.turn_id
         if not turn_id:
             return
-        cost, run.recorded_cost = run.ledger.total - run.recorded_cost, run.ledger.total
-        self._inbox.record_result(turn_id, run.context.session_id, prefix=prefix, text=text, status=status,
-                                  detail=detail, cost_usd=cost, model=run.ledger.model, steps=steps)
+        try:
+            self._inbox.record_result(turn_id, run.context.session_id, prefix=prefix, text=text, status=status,
+                                      detail=detail, cost_usd=run.ledger.total - run.recorded_cost,
+                                      model=run.ledger.model, steps=steps)
+            run.recorded_cost = run.ledger.total
+        except sqlite3.Error as error:
+            logger.warning("Could not save the computer question: %s", type(error).__name__)
+            self._write(lambda: self._history.add_steps(turn_id, steps))
         self._turn_changed(turn_id)
 
     def _settle_unheard(self, run: ComputerRun) -> None:

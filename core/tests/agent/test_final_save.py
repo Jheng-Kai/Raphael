@@ -169,3 +169,33 @@ async def test_a_full_database_closes_the_turn_without_repeating_the_reply(make_
     assert rig.service._inbox.get(turn["id"])["outcome"] == "failed"
     assert sum("Already answered." in m["text"] for m in turn["messages"]) == 1
     assert len(client.chat_calls) == 1
+
+
+async def test_a_failed_pause_save_still_asks_before_the_computer_takes_the_step(conn, monkeypatch):
+    from computer.conftest import FakeShell, calculator, windows
+    from computer.rig import AssistantModel, AssistantRig, decision
+    from computer.test_operate import PRESS_SEVEN
+    from raphael_core.computer.run import ComputerRuns
+
+    monkeypatch.setattr("raphael_core.system_words.MAC", False)
+    shell = FakeShell()
+    shell.handlers.update(apps=windows(), look=calculator(), act={"method": "invoke"}, allow={})
+    client = AssistantModel()
+    client.decisions.append(decision("operate"))
+    client.chats.extend(PRESS_SEVEN)
+    rig = AssistantRig(conn, client, computer=ComputerRuns(shell.bridge))
+    rig.service._settings.set("action_mode", "ask")
+    try:
+        first = await rig.ask("Press seven", language="en")
+        conn.execute("CREATE TEMP TRIGGER busy BEFORE UPDATE OF status ON agent_turns WHEN NEW.status='confirm'"
+                     " BEGIN SELECT RAISE(ABORT, 'cannot save pause'); END")
+        second = await rig.confirm(first["confirm"]["id"])
+        assert second["status"] == "confirm" and second["turn_id"] == first["turn_id"]
+        assert not any(op == "act" for op, args in shell.requests)
+        conn.execute("DROP TRIGGER busy")
+        done = await rig.confirm(second["confirm"]["id"])
+        assert done["status"] == "done" and sum(op == "act" for op, args in shell.requests) == 1
+        [turn] = await rig.turns()
+        assert turn["status"] == "done" and [s["tool"] for s in turn["steps"]] == ["apps", "look", "look", "click", "look"]
+    finally:
+        await rig.service.aclose()

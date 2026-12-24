@@ -28,4 +28,3 @@ async def test_withdrawing_a_tool_before_approval_reports_no_call(make_rig, team
 async def test_the_member_hears_when_the_approved_call_was_made(make_rig, team_rig, plugins, calls, client):
     made, told = await allowed(make_rig, team_rig, plugins, calls, client, False)
     assert made == ["note"] and "so it was made" in told
-
