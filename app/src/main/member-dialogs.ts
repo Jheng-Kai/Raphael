@@ -1,3 +1,4 @@
+import { dialogStops } from "./dialog-focus";
 import { pickSlime } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML as slimeTabsPickerHTML } from "./slime-tabs";
 import { onLocaleChange, t } from "./i18n";
@@ -82,11 +83,7 @@ export function openDialog(o: DialogOptions): Dialog {
       e.stopImmediatePropagation();
       if (mayClose()) dialog.close();
     } else if (e.key === "Tab") {
-      const stops = [
-        ...dialog.el.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not([type=file]):not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter(element => !element.closest("[hidden]"));
+      const stops = dialogStops(dialog.el);
       if (stops.length === 0) return;
       const first = stops[0]!;
       const last = stops[stops.length - 1]!;

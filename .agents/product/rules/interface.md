@@ -1,5 +1,11 @@
 # Raphael product rules: interface
 
+## Keyboard focus in dialogs
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-DIALOG-01 | 2026-12-24 | Tab and Shift+Tab wrap between the first and last rendered, enabled controls in a dialog. The vault entry includes Back and Delete. Settings takes its accessible name from the current page heading. | vitest | hard | app/src/main/dialog-focus.test.ts::only rendered and enabled dialog controls take part in the focus loop; app/src/main/shortcut-editor.test.ts::Tab wraps between Save and the first pencil in both directions; app/src/main/pages/settings-providers.test.ts::Tab on a loaded vault entry reaches Back and Delete as well as the fields and Save; app/src/main/pages/settings-providers.test.ts::a settings refresh keeps a typed service key in its card row |
+
 Layout, controls, menus, floating surfaces, the sidebar, navigation, colours, words on screen and the guide. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
 ## Raphael's feed, proposals, tasks and library

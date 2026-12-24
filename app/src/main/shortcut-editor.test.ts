@@ -145,3 +145,16 @@ test("儲存 with nothing changed closes without writing, and the dialog speaks 
   expect(english.querySelector("h2")?.textContent).toBe("Edit shortcuts");
   expect(button(english, "paste_last_keys").getAttribute("aria-label")).toBe("Change the keys for Paste last dictation");
 });
+
+test("Tab wraps between Save and the first pencil in both directions", () => {
+  const { dialog, el } = open();
+  const first = el.querySelector<HTMLButtonElement>('[data-dlg="record"]')!;
+  const save = el.querySelector<HTMLButtonElement>('[data-dlg="save"]')!;
+  expect(el.querySelector('[data-dlg="close"]')).toBeNull();
+  save.focus();
+  save.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(first);
+  first.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(save);
+  dialog.close();
+});

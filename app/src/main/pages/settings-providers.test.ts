@@ -86,6 +86,7 @@ test("mouse Back and Forward retrace Slack, Connectors and the conversation", as
   await mount("connections");
   click('.cs-card [data-conn="open-store"][data-id="slack"]');
   expect(page.el.querySelector("#cs-page-title")?.textContent).toBe("Slack");
+  expect(page.el.querySelector(".modal")?.getAttribute("aria-labelledby")).toBe("cs-page-title");
   withMouseBack(back => {
     back();
     expect(page.el.querySelector(".cs-apps")).not.toBeNull();
@@ -98,6 +99,7 @@ test("mouse Back and Forward retrace Slack, Connectors and the conversation", as
     expect(page.el.querySelector(".cs-apps")).not.toBeNull();
     sendNavInput("mouse", "forward");
     expect(page.el.querySelector("#cs-page-title")?.textContent).toBe("Slack");
+  expect(page.el.querySelector(".modal")?.getAttribute("aria-labelledby")).toBe("cs-page-title");
   });
 });
 
@@ -998,8 +1000,12 @@ test("a settings refresh keeps a typed service key in its card row", async () =>
     speech: { enabled: true, service: "edge", options: [] },
   } satisfies ServicesStatus);
   await mount("tools");
+  const title = () => document.getElementById(page.el.querySelector(".modal")!.getAttribute("aria-labelledby")!);
+  expect(title()).toBe(page.el.querySelector("#set-title"));
   click('[data-k="svc-open:search"]');
+  expect(title()?.id).toBe("svc-dlg-title");
   click('[data-k="svc-svc:brave"]');
+  expect(title()?.id).toBe("svc-dlg-title");
   const field = () => page.el.querySelector<HTMLInputElement>(".svc-card #svc-key-brave")!;
   const before = field();
   before.value = "synthetic-key";
@@ -1009,6 +1015,9 @@ test("a settings refresh keeps a typed service key in its card row", async () =>
   expect(field()).not.toBe(before);
   expect(field().value).toBe("synthetic-key");
   expect(document.activeElement).toBe(field());
+  expect(title()?.textContent).toBe(page.el.querySelector("#svc-dlg-title")?.textContent);
+  click('[data-pane="general"]');
+  expect(title()?.id).toBe("set-title");
 });
 
 test("pickers opened outside Models include enabled connections with zero models for their role", async () => {
@@ -1234,4 +1243,24 @@ test("a counted vault filter keeps keyboard focus and the pressed state through 
   expect(document.activeElement).toBe(card());
   expect(card().getAttribute("aria-pressed")).toBe("true");
   expect(card().querySelector(".n")?.textContent).toBe("0");
+});
+
+test("Tab on a loaded vault entry reaches Back and Delete as well as the fields and Save", async () => {
+  api.core.mockImplementation(async method => method === "vault.list"
+    ? { entries: [{ id: "work", kind: "contact", label: "Work", hint: "", origin: "" }] }
+    : method === "vault.reveal" ? { values: { name: "Work" } } : { rules: [] });
+  await mount("safety");
+  click('[data-vault="edit"]'); await flush();
+  const back = page.el.querySelector<HTMLButtonElement>('[data-vault="cancel"]')!;
+  const save = page.el.querySelector<HTMLButtonElement>('[data-vault="save"]')!;
+  const tab = (button: HTMLElement, shiftKey = false) => {
+    button.focus();
+    return button.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+  };
+  expect(tab(save)).toBe(false);
+  expect(document.activeElement).toBe(back);
+  expect(tab(back, true)).toBe(false);
+  expect(document.activeElement).toBe(save);
+  expect(tab(page.el.querySelector('[data-vault="remove"]')!, true)).toBe(true);
+  expect(tab(page.el.querySelector("#vault-label")!, true)).toBe(true);
 });

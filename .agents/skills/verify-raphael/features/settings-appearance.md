@@ -1,5 +1,12 @@
 # Settings and appearance
 
+## Keyboard focus in dialogs (R-DIALOG-01)
+
+In `vault-entry-page`, Tab from Save reaches Back and Shift+Tab returns to Save.
+Delete is between Back and the first field. In `settings-keys-dialog` and `dictation-keys-dialog`,
+the loop goes from Save to the first pencil and back. On both service pages under Tools and on
+an app page under Connect Apps, the dialog takes its name from the visible heading.
+
 ## Per-member computer choice
 
 The owner chooses this computer or the virtual machine in the Computer settings tab for any member, including Raphael.

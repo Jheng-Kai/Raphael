@@ -1,3 +1,4 @@
+import { dialogStops } from "./dialog-focus";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
@@ -59,7 +60,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
       ev.stopImmediatePropagation();
       close();
     } else if (ev.key === "Tab") {
-      const stops = [...card.querySelectorAll<HTMLElement>("button:not(:disabled)")].filter(stop => getComputedStyle(stop).display !== "none");
+      const stops = dialogStops(card);
       const active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
       if (!first || !last) return;
       if (ev.shiftKey && (active === first || !card.contains(active))) { ev.preventDefault(); last.focus(); }

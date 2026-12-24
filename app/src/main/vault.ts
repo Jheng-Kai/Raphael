@@ -58,7 +58,7 @@ function pageHTML(v: VaultView): string {
   const disabled = v.busy ? " disabled" : "";
   const save = actionRow({ cls: "vault-actions cs-dlg-act", primary: { label: esc(word("save")), attrs: ' data-vault="save" data-k="vault-save"' + disabled } });
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
-  if (editing && v.values === null) return `<section class="vault vault-page" aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
+  if (editing && v.values === null) return `<section class="vault vault-page" data-trap aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
   const body = composio
     ? `<p class="dim">${esc(t("missing.composioGuide"))}</p>` +
       (v.composioApps ? `<p class="dim" data-k="vault-composio-note">${esc(t("conn.keyReplaceNote"))}</p>` : "") +
@@ -68,7 +68,7 @@ function pageHTML(v: VaultView): string {
         : labelledHTML(word("site"), draft?.origin ?? "", "vault-origin", v.busy)) : "") +
       (editing || kind !== "key" ? privateFields[kind].map(field => secretHTML(field, word(field), values[field] ?? "", shown.has(field), disabled)).join("") : "") +
       (kind === "card" ? `<p class="dim">${esc(word("cardNotice"))}</p>` : "");
-  return `<section class="vault vault-page" aria-labelledby="set-title"${composio ? ' data-vault-system="composio"' : ""}>${head}${status}<div class="vault-form" data-trap>${body}${save}</div></section>`;
+  return `<section class="vault vault-page" data-trap aria-labelledby="set-title"${composio ? ' data-vault-system="composio"' : ""}>${head}${status}<div class="vault-form">${body}${save}</div></section>`;
 }
 
 const rowHTML = (e: VaultEntry): string =>

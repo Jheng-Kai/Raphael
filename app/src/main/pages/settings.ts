@@ -1,3 +1,4 @@
+import { dialogStops, nameSettingsDialog } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
@@ -381,6 +382,7 @@ export function createSettings(app: AppContext): SettingsPage {
     usageHost.remove();
     if (pane === "safety") vault.keep();
     swapHTML(body, `<div class="set-content">${pane !== "about" && loading ? loadingHTML(view()) : paneHTML(view())}</div>`);
+    nameSettingsDialog(frame, body);
     const slot = body.querySelector<HTMLElement>("[data-usage-host]");
     if (slot) {
       slot.replaceWith(usageHost);
@@ -729,7 +731,8 @@ export function createSettings(app: AppContext): SettingsPage {
       );
     }
     for (const { role } of MODEL_ROWS) {
-      const slot = body.querySelector<HTMLElement>(`[data-row]:not([data-row="quick-model"]) [data-model-picker="${role}"]`);
+      nameSettingsDialog(frame, body);
+    const slot = body.querySelector<HTMLElement>(`[data-row]:not([data-row="quick-model"]) [data-model-picker="${role}"]`);
       if (slot) {
         pickers.set(
           role,
@@ -1019,23 +1022,19 @@ export function createSettings(app: AppContext): SettingsPage {
       e.preventDefault();
       backSettings();
     } else if (e.key === "Tab") {
-      const selector = "button:not([disabled]):not([tabindex='-1']), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex='0']";
       const active = document.activeElement as HTMLElement | null;
       const trap = el.querySelector<HTMLElement>("[data-trap]");
       if (trap) {
-        const inside = Array.from(trap.querySelectorAll<HTMLElement>(selector)).filter((item) => item.offsetParent !== null);
+        const inside = dialogStops(trap);
         if (!active || !trap.contains(active)) {
           e.preventDefault();
-          (inside[0] ?? trap).focus();
+          (inside[e.shiftKey ? inside.length - 1 : 0] ?? trap).focus();
           return;
         }
         trapSettingsFocus(e, inside, active, trap);
         return;
       }
-      const items = [
-        ...Array.from(el.querySelectorAll<HTMLElement>(selector)),
-        ...Array.from(chrome?.querySelectorAll<HTMLElement>(selector) ?? []),
-      ].filter((item) => item.offsetParent !== null);
+      const items = [...dialogStops(el), ...(chrome ? dialogStops(chrome) : [])];
       trapSettingsFocus(e, items, active, el.querySelector<HTMLElement>("#set-title"));
     }
   };
