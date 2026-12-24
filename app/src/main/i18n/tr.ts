@@ -857,7 +857,7 @@ export const tr = {
   "template.review.context": "Bağlam",
   "template.review.skill": "Beceri",
   "template.review.routinesMore": "{p0} ve {p1} diğer",
-  "template.review.integrations": "Entegrasyonlar",
+  "template.review.integrations": "Uygulamalar",
   "template.review.description": "Açıklama",
   "template.review.content": "İçerik",
   "template.review.firesOn": "Tetiklenme",

@@ -857,7 +857,7 @@ export const fr = {
   "template.review.context": "Contexte",
   "template.review.skill": "Compétence",
   "template.review.routinesMore": "{p0} et {p1} autres",
-  "template.review.integrations": "Intégrations",
+  "template.review.integrations": "Applications",
   "template.review.description": "Description",
   "template.review.content": "Contenu",
   "template.review.firesOn": "Se déclenche sur",

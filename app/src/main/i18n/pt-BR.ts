@@ -857,7 +857,7 @@ export const ptBR = {
   "template.review.context": "Contexto",
   "template.review.skill": "Habilidade",
   "template.review.routinesMore": "{p0} e mais {p1}",
-  "template.review.integrations": "Integrações",
+  "template.review.integrations": "Aplicativos",
   "template.review.description": "Descrição",
   "template.review.content": "Conteúdo",
   "template.review.firesOn": "Dispara em",
