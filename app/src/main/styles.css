@@ -65,8 +65,8 @@
   --close: #c9301f; --on-close: #ffffff;
   --caption-ink-on-light: #0a0a0a; --caption-ink-on-dark: #f5f5f5;
   --heat-0: #efefef;
-  --heat-1: color-mix(in srgb, var(--accent) 30%, var(--heat-0)); --heat-2: color-mix(in srgb, var(--accent) 55%, var(--heat-0));
-  --heat-3: color-mix(in srgb, var(--accent) 78%, var(--heat-0)); --heat-4: var(--accent);
+  --heat-1: color-mix(in srgb, var(--tg-on) 25%, var(--heat-0)); --heat-2: color-mix(in srgb, var(--tg-on) 50%, var(--heat-0));
+  --heat-3: color-mix(in srgb, var(--tg-on) 75%, var(--heat-0)); --heat-4: var(--tg-on);
   --scroll-thumb: #cfcfcf; --scroll-hover: #8f8f8f;
   --rg-ink: #0a0a0a; --rg-btn: #0a0a0a;
   --chart-1: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-4: #eda100;
