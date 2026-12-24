@@ -7,7 +7,7 @@ vi.mock("./api", () => api);
 
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { t } from "./i18n";
-import { secretCardHTML } from "./secret-card";
+import { carryTyped, secretCardHTML } from "./secret-card";
 import { conversationCardsHTML } from "./timeline";
 import type { AgentTurn, PermissionCard, SecretCard } from "./types";
 
@@ -55,6 +55,30 @@ test("Retry on a key that could not be saved in a room puts the owner back in it
   thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   expect(document.activeElement).toBe(field);
   expect(field.value).toBe("abc");
+  expect(api.cardSave).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(field.value).toBe(""));
+});
+
+test("a login requires both fields after redraw and stays busy until the save returns", async () => {
+  const html = secretCardHTML({ ...key, key: false, login: true });
+  const thread = room(html);
+  const redraw = () => {
+    const next = document.createElement("div");
+    next.innerHTML = html;
+    carryTyped(thread, next)();
+    thread.replaceChildren(...next.childNodes);
+  };
+  const save = () => thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!;
+  typed(thread.querySelector("[data-login-user]")!, "name");
+  redraw();
+  expect(save().disabled).toBe(true);
+  typed(thread.querySelector("[data-secret-input]")!, "value");
+  save().click();
+  redraw();
+  expect(save().disabled).toBe(true);
+  expect(api.cardSave).toHaveBeenCalledExactlyOnceWith("k1", JSON.stringify({ username: "name", password: "value" }));
+  await vi.waitFor(() => expect([...thread.querySelectorAll("input")].map(input => input.value)).toEqual(["", ""]));
+  expect(save().disabled).toBe(true);
 });
 
 test("the eye in a key's field shows the typed key and hides it again", () => {

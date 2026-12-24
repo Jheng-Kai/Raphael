@@ -169,17 +169,30 @@ test("a secret card folds its catalog guide link and never reads the typed key f
 });
 
 test("a failed guide opens a local retry without submitting the typed secret", async () => {
-  const {secretCardHTML} = await import("./secret-card");
+  const { secretCardHTML, carryTyped } = await import("./secret-card");
+  const { patchThread } = await import("./thread-diff");
   api.connectorsToolkit.mockResolvedValue({slug:"sample", name:"Sample", needs:"key", fields:[], guide_url:"https://example.invalid/keys"});
   api.openExternalUrl.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue(undefined);
   const thread = document.createElement("div"); document.body.append(thread);
-  thread.innerHTML = secretCardHTML({id:"guide", name:"Sample", secret:"API_KEY", state:"pending", error:null, expires_at_ms:0, resumed:false});
+  const html = secretCardHTML({id:"guide", name:"Sample", secret:"API_KEY", state:"pending", error:null, expires_at_ms:0, resumed:false});
+  const drawn = new WeakMap<Element, string>();
+  const redraw = (n: number) => patchThread(thread, [{ key: "key", html: `<div>${n}${html}</div>` }], drawn, {
+    carry(old, fresh) {
+      const restore = carryTyped(old, fresh);
+      return () => { old.replaceWith(fresh); restore(); };
+    },
+  });
+  redraw(1);
   const connect = vi.fn(), controller = mountInlineConnectionSetup(thread, connect);
   await vi.waitFor(() => expect(thread.querySelector("[data-secret-guide-open]")).not.toBeNull());
   const field = thread.querySelector<HTMLInputElement>("[data-secret-input]")!; field.value = "synthetic-unsent-key";
   thread.querySelector<HTMLButtonElement>("[data-card-disclosure]")!.click();
   thread.querySelector<HTMLButtonElement>("[data-secret-guide-open]")!.click();
+  redraw(2);
   await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+  redraw(3);
+  expect(thread.querySelector(".card-detail")?.hasAttribute("hidden")).toBe(false);
+  expect(thread.querySelector<HTMLInputElement>("[data-secret-input]")?.value).toBe(field.value);
   thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   await vi.waitFor(() => expect(api.openExternalUrl).toHaveBeenCalledTimes(2));
   expect(field.value).toBe("synthetic-unsent-key"); expect(connect).not.toHaveBeenCalled();

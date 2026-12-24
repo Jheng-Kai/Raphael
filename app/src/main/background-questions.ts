@@ -1,4 +1,4 @@
-import { cardHTML, cardFailure, cardFailureReason } from "./card";
+import { cardHTML, cardAttempt, cardFailureReason, carryCardFailures } from "./card";
 import { core } from "./api";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
@@ -85,7 +85,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
       return card;
     });
     const changed = cards.length !== before.size || cards.some((card, n) => element.children[n] !== card);
-    if (changed) element.replaceChildren(...cards);
+    if (changed) { element.replaceChildren(...cards); carryCardFailures(element); }
     element.hidden = shown.length === 0;
     if (changed) { markEdges(); host.changed?.(); }
   }
@@ -113,8 +113,9 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
     draw();
   }
 
-  async function answer(taskId: number, id: string, approved: boolean, choice?: string): Promise<void> {
+  async function answer(button: HTMLButtonElement, taskId: number, id: string, approved: boolean, choice?: string): Promise<void> {
     if (answering.has(id)) return;
+    const failed = cardAttempt(element, button);
     answering.add(id);
     draw();
     try {
@@ -124,11 +125,9 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
       if (reply.status === "approved_not_saved") toaster.info(t("perm.notSaved"));
       else if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
     } catch (err) {
-      const card = [...element.querySelectorAll<HTMLElement>("[data-bgq-card]")].find(card => card.dataset.bgqCard === id);
-      const face = card?.matches(".conversation-card") ? card : card?.querySelector(":scope > .conversation-card") ?? null;
-      if (!cardFailure(face, () => { void answer(taskId, id, approved, choice); }, undefined, cardFailureReason(err))) toaster.info(describeError(err));
       answering.delete(id);
-      card?.querySelectorAll<HTMLButtonElement>("button").forEach(button => { button.disabled = false; });
+      draw();
+      if (!disposed && !failed(cardFailureReason(err))) toaster.info(describeError(err));
       return;
     }
     answering.delete(id);
@@ -141,7 +140,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
       e.stopPropagation();
       if (local.disabled) return;
       const task = Number(local.closest<HTMLElement>("[data-task]")?.dataset.task);
-      if (Number.isInteger(task)) void answer(task, local.dataset.card ?? "", ["perm-always", "perm-once"].includes(local.dataset.act ?? ""), local.dataset.act);
+      if (Number.isInteger(task)) void answer(local, task, local.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard ?? "", ["perm-always", "perm-once"].includes(local.dataset.act ?? ""), local.dataset.act);
       return;
     }
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>("[data-bgq]");
@@ -149,7 +148,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
     const taskId = Number(button.dataset.task);
     const id = button.dataset.id ?? "";
     if (!Number.isInteger(taskId) || !id) return;
-    void answer(taskId, id, button.dataset.bgq === "yes");
+    void answer(button, taskId, id, button.dataset.bgq === "yes");
   });
 
   function follow(event: MainEvent): void {

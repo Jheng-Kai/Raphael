@@ -142,8 +142,14 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   openThreads.set(side, back => composer.giveBack(back.text, back.files, back.pageId, !!back.failed));
   dock.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
-  const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
-  dock.prepend(questions.element);
+  const questions = createBackgroundQuestions({
+    memberId: () => 0, roomId: () => roomId, threadId: () => side, changed,
+    asker: question => people.members.find(person => person.id === question.member_id)?.name ?? null,
+  });
+  const questionSlot = document.createElement("div");
+  questionSlot.className = "ra-bgq";
+  questionSlot.append(questions.element);
+  dock.prepend(questionSlot);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
   const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const stopRich = mountRichContent(scroll);

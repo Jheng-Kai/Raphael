@@ -478,7 +478,7 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
 it("checks the sidebar's top left corner: it moves the window, and Raphael's button stands just before search", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+  document.body.innerHTML = `<div class="page-agent"><div class="mb-chat" data-rz-mode="nav"></div></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
     <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
   const boxes = { ".rz-entry": [136, 172, 12, 48], '[data-col="search"]': [182, 218, 12, 48] };
   const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
@@ -593,7 +593,7 @@ it("checks that a narrow conversation keeps the header's left button clear of Ra
 
 it("checks the sole current conversation including Raphael and clears it away from chat", () => {
   const browser = new Window(), { document } = browser;
-  document.body.innerHTML = `<main class="page-agent" data-rz-mode="nav"></main><nav id="nav">
+  document.body.innerHTML = `<main class="page-agent"><div class="mb-chat" data-rz-mode="nav"></div></main><nav id="nav">
     <button class="rz-entry" aria-current="true"></button><button class="nav mb-row" data-room="7"></button></nav>`;
   vi.stubGlobal("document", document);
   const check = () => checkRendered("sidebar-selection").selected;
@@ -661,7 +661,7 @@ it("measures the rail gap, window insets, single action and two rendered lines o
 it.each([false, true])("measures the list, faces and controls in the open list and on the rail (rail %s)", rail => {
   const browser = new Window(), { document } = browser;
   document.documentElement.toggleAttribute("data-sidebar-collapsed", rail);
-  document.body.innerHTML = `<main id="main" class="page-agent" data-rz-mode="nav"></main>
+  document.body.innerHTML = `<main id="main" class="page-agent"><div class="mb-chat" data-rz-mode="nav"></div></main>
     <nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
       <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button>
     </div><button class="nav mb-row mb-tile" data-member="1"><span class="av"></span><b>Lee</b></button>

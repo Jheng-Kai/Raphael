@@ -2671,10 +2671,10 @@ describe("Raphael apart from the slimes", () => {
     const agent = mount(); await flush();
     for (const view of ["ideas", "tasks"]) {
       $(`[data-rz="view"][data-view="${view}"]`).click();
-      expect(agent.el.dataset.rzView).toBe(view);
+      expect($('.mb-chat').dataset.rzView).toBe(view);
       await vi.waitFor(() => expect($(".pending-questions:not([hidden]) .pending-question:not(:disabled)")).not.toBeNull());
       $(".pending-question").click();
-      await vi.waitFor(() => expect(agent.el.dataset.rzView).toBeUndefined());
+      await vi.waitFor(() => expect($('.mb-chat').dataset.rzView).toBeUndefined());
       expect(api.ownerQuestionBring).toHaveBeenLastCalledWith("first");
     }
     agent.hide();

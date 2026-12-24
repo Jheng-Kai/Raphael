@@ -524,3 +524,24 @@ test("the view works as a plain stage too, with nothing of the thread's own", as
   view.close();
   expect(view.shown()).toBeNull();
 });
+
+test("a contents link stops below the report fade and respects reduced motion", async () => {
+  const stage = document.createElement("div");
+  stage.innerHTML = '<div class="ra-dock"></div>';
+  document.body.append(stage);
+  const view = mountReportView(mountPageView(stage), () => people);
+  await view.open("r1");
+  const scroll = stage.querySelector<HTMLElement>(".rp-scroll")!;
+  const link = scroll.querySelector<HTMLAnchorElement>("[data-report-goto]")!;
+  const section = document.getElementById(link.dataset.reportGoto!)!;
+  Object.defineProperty(section, "offsetTop", { value: 530 });
+  const move = vi.spyOn(scroll, "scrollTo").mockImplementation(() => {});
+  const motion = vi.spyOn(window, "matchMedia");
+  for (const [padding, reduce] of [[60, false], [74.5, true]] as const) {
+    scroll.style.scrollPaddingTop = padding + "px";
+    motion.mockReturnValue({ matches: reduce } as MediaQueryList);
+    link.click();
+    expect(move).toHaveBeenLastCalledWith({ top: 530 - padding, behavior: reduce ? "auto" : "smooth" });
+  }
+  view.close();
+});

@@ -112,7 +112,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel:not([data-expanded]) .desktop-screen:not([data-host-browser]):has(.desktop-placeholder:not([hidden])) { display: flex; align-items: stretch; }
 .desktop-panel:not([data-expanded]) .desktop-placeholder { width: 100%; }
 [data-card-desktop-screen] > .desktop-placeholder, [data-card-screen] > .desktop-placeholder { position: absolute; inset: 0; }
-.page-agent .conversation-card.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"]) { width: 100%; max-width: none; }
+.page-agent .conversation-card.computer-card:not(.is-floating):is([data-work-state="waiting_control"], [data-card-state="control"]) { width: 100%; max-width: none; }
 .conversation-card .card-computer-screen:is([data-card-desktop-screen], [data-card-screen]) { aspect-ratio: 1280 / 900; background: var(--desktop-frame-bg); }
 .card-computer-screen > .desktop-last { object-fit: cover; }
 .desktop-notice { margin: 0; color: var(--text-2); }

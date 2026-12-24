@@ -1,5 +1,5 @@
 import * as api from "./api";
-import { cardFailure, cardFailureReason } from "./card";
+import { cardAttempt, cardFailureReason } from "./card";
 import { t } from "./i18n";
 import { mailDirty, readMail } from "./mail-card";
 import { type Choice, openMenu } from "./ui";
@@ -38,7 +38,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
       const card = cardOf(id);
       if (!card) return false;
       if (!changed(card)) return true;
-      const base = digestOf(card);
+      const base = digestOf(card), failed = cardAttempt(thread, card, () => { void save(id); });
       try {
         const result = await api.mailSave(id, base, readMail(card));
         if (!result.draft) return false;
@@ -46,7 +46,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
         latest.set(id, { digest, version, fields: { to, cc, subject, body, via: from.key } });
         return result.saved || result.draft.digest === base;
       } catch (error) {
-        if (!cardFailure(card, () => { void save(id); }, undefined, cardFailureReason(error))) fail(error);
+        if (!failed(cardFailureReason(error))) fail(error);
         return false;
       }
     });
@@ -58,7 +58,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
     const id = button.closest<HTMLElement>("[data-mail-card]")?.dataset.mailCard ?? "";
     const card = cardOf(id);
     if (!card) return;
-    const buttons = buttonsOf(card);
+    const buttons = buttonsOf(card), failed = cardAttempt(thread, button);
     for (const each of buttons) each.disabled = true;
     try {
       if (!(await save(id))) {
@@ -70,7 +70,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
       if (current.dataset.mailState === "failed" && (latest.get(id)?.version ?? 0) <= Number(current.dataset.version)) await api.mailSend(id, digestOf(current), Number(current.dataset.version));
       else await api.mailSend(id, digestOf(current));
     } catch (error) {
-      if (!cardFailure(card, () => { void send(button); }, undefined, cardFailureReason(error))) fail(error);
+      if (!failed(cardFailureReason(error))) fail(error);
     } finally {
       for (const each of buttons) if (each.isConnected) each.disabled = false;
     }
@@ -80,12 +80,12 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
     const node = button.closest<HTMLElement>(root === "card" ? "[data-mail-card]" : "[data-mail-offer]");
     const id = (root === "card" ? node?.dataset.mailCard : node?.dataset.mailOffer) ?? "";
     if (!node || !id) return;
-    const buttons = buttonsOf(node);
+    const buttons = buttonsOf(node), failed = cardAttempt(thread, button);
     for (const each of buttons) each.disabled = true;
     try {
       await call(id);
     } catch (error) {
-      if (!cardFailure(node, () => { void callOn(button, root, call); }, undefined, cardFailureReason(error))) fail(error);
+      if (!failed(cardFailureReason(error))) fail(error);
       for (const each of buttons) if (each.isConnected) each.disabled = false;
     }
   }

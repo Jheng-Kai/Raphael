@@ -31,6 +31,25 @@ describe("owner question card", () => {
     expect(document.querySelector("textarea[data-owner-answer-input]")).toBeNull();
   });
 
+  it("dismissing a failure leaves the question waiting until the next press", async () => {
+    const { ownerQuestionAnswer } = await import("./api");
+    vi.mocked(ownerQuestionAnswer).mockRejectedValueOnce(new Error("offline"));
+    const thread = document.createElement("div");
+    document.body.replaceChildren(thread);
+    thread.innerHTML = ownerQuestionHTML(question);
+    const dispose = mountOwnerQuestions(thread, vi.fn());
+    thread.querySelector<HTMLButtonElement>("[data-owner-option]")!.click();
+    await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+    vi.mocked(ownerQuestionAnswer).mockClear();
+    const close = thread.querySelector<HTMLButtonElement>('[data-owner-answer="cancel"]')!;
+    close.click();
+    expect(thread.querySelector("[data-card-retry]")).toBeNull();
+    expect(ownerQuestionAnswer).not.toHaveBeenCalled();
+    close.click();
+    expect(ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith(question.id, null);
+    dispose();
+  });
+
   it("submits only once while busy", async () => {
     const api = await import("./api");
     let release!: () => void;

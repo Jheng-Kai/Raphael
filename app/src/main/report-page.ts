@@ -559,7 +559,8 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
       if (goto) {
         event.preventDefault();
         const section = view!.querySelector<HTMLElement>(`#${CSS.escape(goto.dataset.reportGoto!)}`);
-        if (section) scroller()?.scrollTo({ top: section.offsetTop - 40, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        const scroll = scroller();
+        if (section && scroll) scroll.scrollTo({ top: section.offsetTop - (parseFloat(getComputedStyle(scroll).scrollPaddingTop) || 0), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         return;
       }
       const link = target.closest<HTMLAnchorElement>("a[data-report-link]");
