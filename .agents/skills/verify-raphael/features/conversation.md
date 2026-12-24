@@ -3812,7 +3812,7 @@ Voice over an open page is heard by the corner emblem, its own window over the p
 A page in the conversation is a card of one fixed height, not the page shown whole (R-PAGE-02): a whole page (a
 daily-news page, about 470 px wide and more than 700 px tall) with its own scrollbar and working buttons would fill the window with one
 page. The card is its title row and the top of the page as a preview of `--h-page-peek` (styles.css, 160 px at
-720, 1120 and 1920; the card is 226 px tall at every width), clipped, with no scrollbar, faded into the card's surface over its last
+720, 1120 and 1920; the card is 235 px tall at every width), clipped, with no scrollbar, faded into the card's surface over its last
 56 px (no light edge in the dark theme), and a bare expand icon in the fade's corner. The frame behind the clip keeps the height the
 page says (`--pg-h`) so the page never scrolls behind it, and it is `inert` with no pointer, so nothing in it can be pressed, focused
 or scrolled and the thread scrolls over it. The preview is the card's one control (`role="button"`, one Tab stop once the page is

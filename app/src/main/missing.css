@@ -2,6 +2,9 @@
 .missing-note > span { flex: 1 1 200px; overflow-wrap: anywhere; text-wrap: balance; }
 .missing-note > button { flex: 0 0 auto; }
 .step-main > .missing-note { margin: 4px 0; }
+.ra-body .chat-message > .missing-note { margin: 0; }
+.ra-body .chat-message > .missing-note.is-repair { margin-top: var(--sp-1); }
+.conversation-card .missing-note { justify-content: flex-end; margin: 0; }
 .toast .missing-note { color: inherit; margin: 0; }
 
 .main.startup-failed { scrollbar-gutter: auto; }
