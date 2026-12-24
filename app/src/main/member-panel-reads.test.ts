@@ -5,7 +5,7 @@ import { createMembers } from "./members-shell";
 import { setLocale } from "./i18n";
 
 const api = vi.hoisted(() => ({
-  membersList: vi.fn(), membersViewing: vi.fn(), memberMessagingStatus: vi.fn(), telegramStatus: vi.fn(),
+  membersList: vi.fn(), membersViewing: vi.fn(), memberMessagingStatus: vi.fn(), memberMessagingSetEnabled: vi.fn(), telegramStatus: vi.fn(),
   messagingCall: vi.fn(), core: vi.fn(), routinesList: vi.fn(),
 }));
 vi.mock("./api", async original => ({...await original<typeof import("./api")>(), ...api}));
@@ -87,4 +87,28 @@ test("a wide panel reads once on first display and defers hidden refreshes until
   show();
   expect(library()).toEqual([2]);
   expect(api.memberMessagingStatus).toHaveBeenCalledTimes(3);
+});
+
+test("a late chat switch cannot restart polling for a member the panel left", async () => {
+  vi.useFakeTimers();
+  const {shell} = mount(1120);
+  await shell.load();
+  shell.select(1);
+  const connected = {connected: true, enabled: false, running: false, bot: {username: "sample"}, allowed: [], pending: []};
+  api.memberMessagingStatus.mockResolvedValueOnce(connected);
+  let finish!: (value: unknown) => void;
+  api.memberMessagingSetEnabled.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  shell.setDetails(true);
+  await vi.advanceTimersByTimeAsync(0);
+  shell.details.querySelector<HTMLButtonElement>('[data-msg="enable"]')!.click();
+  expect(api.memberMessagingSetEnabled).toHaveBeenCalledOnce();
+  shell.setDetails(false);
+  shell.select(2);
+  shell.setDetails(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(shell.details.querySelectorAll('[data-det="setup"]')).toHaveLength(3);
+  api.memberMessagingStatus.mockClear();
+  finish({...connected, enabled: true, running: true});
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(api.memberMessagingStatus).not.toHaveBeenCalled();
 });

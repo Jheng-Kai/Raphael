@@ -2,7 +2,7 @@
 
 ## Reads while the panel is closed
 
-Close Details, switch members and refresh connections. There are no Library, routine or chat status reads until the panel reopens. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation (R-PANEL-01).
+Close Details, switch members and refresh connections. There are no Library, routine or chat status reads until the panel reopens. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation. Finish a chat switch after changing members and check that the earlier member stays idle through two polling intervals (R-PANEL-01).
 
 ## Retrying a messaging status
 

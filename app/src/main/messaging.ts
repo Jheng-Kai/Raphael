@@ -285,11 +285,13 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       }
       return;
     }
+    const mine = ++loads;
     connecting = true;
     tokenError = null;
     redraw();
     try {
       const reply = await ops.connect(token.trim());
+      if (mine !== loads) return;
       if (reply.ok) {
         token = "";
         status = reply.status;
@@ -298,6 +300,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
         tokenError = reply.reason === "network" ? "msg.tg.networkError" : "msg.tg.badToken";
       }
     } catch (err) {
+      if (mine !== loads) return;
       toaster.info(describeError(err));
     }
     connecting = false;
@@ -305,15 +308,19 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   }
 
   async function act(work: () => Promise<TelegramStatus | null>): Promise<void> {
+    if (busy || connecting) return;
+    const mine = ++loads;
     busy = true;
     redraw();
     try {
       const next = await work();
+      if (mine !== loads) return;
       if (next) {
         status = next;
         schedule();
       }
     } catch (err) {
+      if (mine !== loads) return;
       toaster.info(describeError(err));
     }
     busy = false;
@@ -406,6 +413,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     poll?.stop();
     poll = undefined;
     status = "loading";
+    busy = connecting = false;
     token = "";
     tokenError = null;
     expanded = null;
