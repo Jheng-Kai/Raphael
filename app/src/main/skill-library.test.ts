@@ -187,7 +187,7 @@ test("one row per package says who may use it, and its name opens its skills on 
   expect(root.querySelector('.skl-pack[data-skl-pack="set:1"] .skl-count')?.textContent).toBe("3 個技能");
   expect(root.querySelector('.skl-pack[data-skl-pack="skill:3"] .skl-count, .skl-pack[data-skl-pack="skill:3"] [data-skl="open"]')).toBeNull();
   expect(root.querySelector('.skl-pack[data-skl-pack="skill:3"] [data-skl="open-skill"] .d')?.textContent).toBe("會議紀錄 的說明");
-  expect([accessOf(root, "set:1"), accessOf(root, "pack:2"), accessOf(root, "skill:3")]).toEqual(["還沒給任何人", "小晴、小森", "整個團隊"]);
+  expect([accessOf(root, "set:1"), accessOf(root, "pack:2"), accessOf(root, "skill:3")]).toEqual(["還沒給任何人", "小晴和小森", "整個團隊"]);
   expect(root.querySelector(".skl-skill")).toBeNull();
   expect(root.querySelector('[data-skl="open"]')?.hasAttribute("aria-expanded")).toBe(false);
   press(root, '[data-skl="open"][data-key="pack:2"]');
@@ -231,7 +231,7 @@ test("one row per package says who may use it, and its name opens its skills on 
   press(root, '[data-skl="skill"][data-id="5"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "pack:2", skill: { id: 5, enabled: true } });
   press(root, '[data-skl="back"]');
-  expect(accessOf(root, "pack:2")).toBe("小晴、小森");
+  expect(accessOf(root, "pack:2")).toBe("小晴和小森");
   press(root, '[data-skl="toggle"][data-key="pack:2"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "pack:2", enabled: false });
   press(root, '[data-skl="open"][data-key="pack:2"]');

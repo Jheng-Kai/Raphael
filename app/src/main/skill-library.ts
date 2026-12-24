@@ -1,4 +1,4 @@
-import { formatBytes } from "./format";
+import { formatBytes, listText } from "./format";
 import { fromIme } from "../shared/ime";
 import { searchOnCommit } from "./composition";
 import { core, membersList, pickImportSource } from "./api";
@@ -61,7 +61,7 @@ export function accessText(access: Access, members: LibraryMember[]): string {
   if (access === "all") return t("vault.everyone");
   if (!access.length) return t("skillLib.nobody");
   const names = access.map(id => members.find(m => m.id === id)?.name).filter((name): name is string => !!name);
-  return names.length <= 2 ? names.join("、") : t("skillLib.people", { count: names.length });
+  return names.length <= 2 ? listText(names) : t("skillLib.people", { count: names.length });
 }
 
 const busyAttr = (p: LibraryPackage, v: SkillLibraryView): string => v.refreshing.has(p.key) ? " disabled" : "";

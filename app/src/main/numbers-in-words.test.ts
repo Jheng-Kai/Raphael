@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test } from "vitest";
 import { fileSize } from "./attachments";
+import { chatCardsHTML } from "./chat-cards";
+import { accessText } from "./skill-library";
+import type { AgentTurn } from "./types";
 import { shopHTML } from "./cards-shop";
 import { travelHTML } from "./cards-travel";
-import { formatAmount, formatBytes, formatDay, formatPercent, formatUsd } from "./format";
+import { formatAmount, formatBytes, formatDay, formatPercent, formatUsd, listText } from "./format";
 import { catalogs, LOCALES, setLocale, t } from "./i18n";
 import { formatSize } from "./local-models";
 import type { ShopForm } from "../shared/cards-shop";
@@ -82,6 +85,15 @@ test("a hotel's nights, a flight's days and an event's day are dates of the lang
   const flight = { airline: "Sky", from: "SFO", to: "TPE", depart: "2027-02-07T22:00:00-08:00", arrive: "2027-02-09T05:00:00+08:00", stops: [], fare: 1, currency: "USD" };
   trip.innerHTML = travelHTML({ kind: "flights", items: [flight] } as unknown as TravelForm, "", () => "");
   expect([...trip.querySelectorAll(".trip-date")].map(date => date.textContent)).toEqual(["07.02.2027", "09.02.2027"]);
+});
+
+test("names are joined as the language joins a list", () => {
+  setLocale("de");
+  expect(listText(["Gmail", "Slack", "Drive"])).toBe("Gmail, Slack und Drive");
+  setLocale("en");
+  const template = { id: "t", state: "draft", name: "Editor", avatar: "", description: "", skills: 2, routines: [], connections: ["Gmail", "Slack"], findings: [], left_out: [] };
+  expect(chatCardsHTML({ templates: [template] } as unknown as AgentTurn)).toContain("Needs Gmail and Slack");
+  expect(accessText([1, 2], [{ id: 1, name: "Ada" }, { id: 2, name: "Bo" }] as never)).toBe("Ada and Bo");
 });
 
 test("a share that is used is written by the language and named with one word", () => {
