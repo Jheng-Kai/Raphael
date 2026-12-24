@@ -15,7 +15,7 @@ the window's creation and again whenever its theme changes, so no light strip sh
 `after-onboarding` those at its end: one size and one place request in all, none after the guide.
 The welcome's language is a quiet button at the card's top left (globe, the language's own name, chevron; its
 name is its aria-label) that opens the language picker (language-picker.ts: each language in its own script, a
-search field once there are more than eight).
+search field once there are more than eight, the check at the right end of the chosen row).
 
 A welcome, the first slime (its look and its name), then three steps that are each a choice, then entry into the usable
 app with first-run state saved. There are no practice lessons, no microphone step and no completion screen. Everything sits in one card of a designed size (at most 1080 x 720) in the middle of
@@ -62,8 +62,8 @@ Settings has no tour entry;
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
    square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows
-   only its account), and on the right its one button, then the check of a ready tile (black edge in
-   light, lifted fill in dark; the check carries the word a reader hears). Three tiles to a row where
+   only its account), and on the right its one button, then the check of a ready tile (the tile wears the
+   fill of a chosen row in both themes, with no ring; the check carries the word a reader hears). Three tiles to a row where
    each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has `providers.connect` ("Connect"),
    which opens the same editor as Settings › `providers.title` ("Models") › `providers.add` ("Add a provider") (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own
    (R-COPY-02). ChatGPT and the command-line tools are driven by the same account controller as

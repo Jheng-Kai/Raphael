@@ -73,7 +73,8 @@ Every routine setting is made through an agent, and the owner can read all of it
 a routine opens to read (`routine-view.ts`: its name, when it runs, who runs it, its instructions, no field and no
 footer) from the member panel, Raphael's two built-in ones included, and a conversation's receipt. A routine is made, changed,
 tested, paused for good or deleted by asking its member in the conversation (the routine tools; the member explains
-webhooks, tunnels and event filters there). The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface.
+webhooks, tunnels and event filters there). The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface. Under its trigger an event routine's row
+gives the two check times a line each, and a failed routine's row gives its error two lines at most (the view has all of it).
 
 ```powershell
 npm run look -- details-routine-view details-routine-hover routine-sentence context-menu-routine panel-routine-row --theme both --width 1120,720,1920x1080

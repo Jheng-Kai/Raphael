@@ -36,3 +36,46 @@ test("the app's mark and the about tab's name select nothing", () => {
   expect(css("styles.css")).toMatch(/\.app-icon \{[^}]*user-select:\s*none/);
   expect(rule("settings-polish.css", ".about-brand")).toMatch(/user-select:\s*none/);
 });
+
+test("the list of providers has the size and the place of the large dialog in every window", () => {
+  const sheet = css("styles.css").replace(/\r\n/g, "\n");
+  expect(css("providers.css")).toContain(".cs-dialog.pv-catalog { width: min(904px, 100%); height: min(704px, 100%);");
+  expect(sheet).toContain(".modal { --bar-h: 52px; --body-pad: var(--sp-6); --bar-w: 8px; position: relative; display: grid; grid-template-columns: var(--set-nav) minmax(0, 1fr); width: min(904px, 100%); height: min(704px, 100%);");
+  const places = sheet.split("\n").filter((line) => /\.modal-scrim[ ,].*\{.*padding/.test(line));
+  expect(places.length).toBe(3);
+  for (const line of places) expect(line).toContain(".modal-scrim, .cs-scrim:has(> .pv-catalog) {");
+});
+
+test("a wrong field is red at its edge wherever it stands, whichever way the code marks it", () => {
+  expect(css("styles.css")).toContain(':is(.field, .mb-fin):is([data-invalid], [aria-invalid="true"], :has([aria-invalid="true"])) { border-color: var(--err) !important; }');
+});
+
+test("a key's name never breaks, and a shortcut with no room goes whole under its words", () => {
+  const sheet = css("styles.css").replace(/\r\n/g, "\n");
+  expect(sheet).toMatch(/^kbd \{[^}]*white-space: nowrap;/m);
+  expect(sheet).toMatch(/^\.row-shortcut \.keys, \.page-overview \.kc-keys > \.keys \{[^}]*flex-wrap: wrap;[^}]*min-height: var\(--h-ctl\); max-width: 100%;/m);
+});
+
+test("a day without words is filled as an empty switch is, and a day before the first record also carries lines", () => {
+  const sheet = css("dictation-overview.css").replace(/\r\n/g, "\n");
+  expect(sheet).toContain(".heat .h0 { fill: var(--tg-off); }");
+  expect(sheet).toContain(".heat .hatch-bg { fill: var(--tg-off); }");
+  expect(sheet).toContain(".heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }");
+  expect(css("styles.css")).toContain("background: var(--tg-off);");
+});
+
+test("a chosen tile of the first run is filled as a chosen row is, in both themes, and wears no ring", () => {
+  const styles = css("styles.css");
+  expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toEqual([
+    ".ob-tile.on { border-color: transparent; background: var(--fill); }",
+    "button.ob-tile.on:hover:not(:disabled) { background: var(--fill-hover); }",
+  ]);
+});
+
+test("the keyboard ring of the details panel's edge handle stays inside the window", () => {
+  expect(css("members.css")).toContain(":root[data-keys] .det-edge:focus-visible { outline-offset: -2px; }");
+});
+
+test("Raphael's tabs are centred while they fit and start at the left when they do not", () => {
+  expect(css("proactive.css")).toContain(".rz-tabs { display: flex; justify-content: center; justify-content: safe center;");
+});

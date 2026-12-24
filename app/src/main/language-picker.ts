@@ -4,7 +4,7 @@ import { t } from "./i18n";
 import { CHECK, closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
 
-export interface LanguageChoice { value: string; label: string; english?: string }
+export interface LanguageChoice { value: string; label: string; english?: string; lead?: string }
 
 const SEARCH_FROM = 8;
 
@@ -21,11 +21,12 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
   const searchable = languages.length > SEARCH_FROM;
   const rows = (query: string): string => {
     const wanted = fold(query.trim());
-    const found = languages.filter(language => !wanted || fold(`${language.label} ${language.english ?? ""} ${language.value}`).includes(wanted) ||
+    const found = languages.filter(language => !wanted || fold(`${language.lead ?? ""} ${language.label} ${language.english ?? ""} ${language.value}`).includes(wanted) ||
       findsName([language.label, language.english ?? "", language.value], wanted));
     return found.length
       ? found.map(language => `<button type="button" class="menu-choice" role="menuitemradio" tabindex="-1" data-choice="${esc(language.value)}" aria-checked="${language.value === current}">` +
-        `<span class="ck">${language.value === current ? CHECK : ""}</span><span class="mt">${esc(language.label)}</span>${language.english && language.english !== language.label ? `<small class="msource">${esc(language.english)}</small>` : ""}</button>`).join("")
+        `${language.lead ? `<span class="mzone">${esc(language.lead)}</span>` : ""}<span class="mt">${esc(language.label)}</span>${language.english && language.english !== language.label ? `<small class="msource">${esc(language.english)}</small>` : ""}` +
+        `<span class="ck">${language.value === current ? CHECK : ""}</span></button>`).join("")
       : `<p class="lang-none">${esc(words.none)}</p>`;
   };
   const search = searchable

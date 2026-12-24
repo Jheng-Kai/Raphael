@@ -683,7 +683,7 @@ export function checkRendered(name, context = {}) {
       const head = pane.closest('.set-content').querySelector('.set-head'), close = head.closest('.modal').querySelector(':scope > .modal-x');
       require(head.querySelector('h1#set-title')?.textContent.trim() === '團隊技能' && visible(close), "the list keeps its Team skills title, and the dialog its close");
       if (name === 'skill-library') headHoldsOnScroll(head.closest('.modal-body'), close);
-      require(visible(pane) && !pane.querySelector('.skl-import') && !!head.querySelector('[data-skl="import-open"]'), 'the importer is no card of the tab: 匯入 is in its header');
+      require(visible(pane) && !pane.querySelector('.skl-import') && !!pane.querySelector('.data-heading > [data-skl="import-open"]'), 'the importer is no card of the tab: 匯入 is at its first heading');
       require(!pane.querySelector('.skl-head, .skl-drop-hint') && !pane.previousElementSibling?.matches?.('p'), 'nothing is written between the tab name and its first card');
       const box = pane.getBoundingClientRect();
       const rows = [...pane.querySelectorAll('.skl-list > .skl-pack')];
@@ -836,7 +836,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'skill-library-back') {
       const body = document.querySelector('.modal-scrim .modal-body'), opener = document.querySelector('[data-skl="open"][data-key="pack:45"]');
-      require(visible(document.querySelector('.modal-body .set-head [data-skl="import-open"]')) && document.querySelectorAll('.modal-scrim .skl-pack').length === 19, 'the whole list is back, with 匯入 in the header');
+      require(visible(document.querySelector('.modal-body .skl .data-heading > [data-skl="import-open"]')) && document.querySelectorAll('.modal-scrim .skl-pack').length === 19, 'the whole list is back, with 匯入 at its first heading');
       require(document.activeElement === opener, "the focus is back on the package's row");
       const row = opener.getBoundingClientRect(), view = body.getBoundingClientRect();
       require(body.scrollTop > 0 && row.top >= view.top - 1 && row.bottom <= view.bottom + 1, `the list is where it was left, the package's row in view (scrolled ${Math.round(body.scrollTop)})`);
@@ -956,9 +956,9 @@ export function checkRendered(name, context = {}) {
       require(calls.length === 2 && calls[1].params.alone === true && !('alone' in calls[0].params), 'the first try was refused and the second said the text is meant alone');
     }
     if (['skill-library', 'skill-library-empty'].includes(name)) {
-      const head = document.querySelector('.modal-body .set-head'), action = head?.querySelector('[data-skl="import-open"]'), close = head?.closest('.modal').querySelector(':scope > .modal-x');
-      require(visible(action) && visible(close) && action.getBoundingClientRect().right <= close.getBoundingClientRect().left + 1, 'import is in the header, before the close');
-      require(action.getBoundingClientRect().width < 90 && action.classList.contains('sm'), 'the header button hugs its word');
+      const action = document.querySelector('.modal-body .skl .data-heading > [data-skl="import-open"]'), card = document.querySelector('.modal-body .skl-list');
+      require(visible(action) && visible(card) && action.getBoundingClientRect().bottom <= card.getBoundingClientRect().top && Math.abs(action.getBoundingClientRect().right - card.getBoundingClientRect().right) <= 1, 'import stands at the first heading, ending on its card');
+      require(action.getBoundingClientRect().width < 90 && !action.classList.contains('sm'), 'the button hugs its word at the size of the buttons on Safety');
       require(!document.querySelector('.modal-body .skl-import, .modal-body #skl-input'), 'no importer stands in the page');
       if (name === 'skill-library') require(/skl-pack/.test(document.querySelector('.modal-body .skl').firstElementChild.innerHTML), 'the page starts with its lists');
     }
@@ -6835,7 +6835,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "toast-clearance") {
     const toasts = [...document.querySelectorAll('.toast')].filter(visible);
-    const targets = [...document.querySelectorAll('.mb-det .mb-panel-row, .conversation-row, .composer')].filter(visible);
+    const targets = [...document.querySelectorAll('.mb-det .mb-routine-row, .mb-det .row, .conversation-row, .composer')].filter(visible);
     for (const toast of toasts) for (const target of targets) {
       const a = toast.getBoundingClientRect(), b = target.getBoundingClientRect();
       require(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom, "shared success notices never cover list rows or the composer");
@@ -7390,7 +7390,7 @@ export function checkRendered(name, context = {}) {
   if (name === "details-alignment") {
     const panel=document.querySelector('.mb-det:not([hidden])');
     if (!visible(panel)) return {check:name,open:false};
-    const blocks=[...panel.querySelectorAll('.mb-task-list, .mb-panel-pages, .mb-field > .sel, [data-member-brain] .mp-trigger')].filter(visible);
+    const blocks=[...panel.querySelectorAll('.mb-tab-body > section > .mb-card')].filter(visible);
     if (!blocks.length) return {check:name,blocks:0};
     const reference=blocks[0].getBoundingClientRect();
     for (const block of blocks) {
@@ -7630,7 +7630,7 @@ export function checkRendered(name, context = {}) {
           require(gap >= 0 && gap <= 16, `what follows 「${title.textContent.trim()}」 stands close under it (${Math.round(gap)} px)`);
         }
       }
-      const action = settings.querySelector('.set-head > :last-child:not(h1, .skl-head-import)');
+      const action = settings.querySelector('.set-head > :last-child:not(h1)');
       if (visible(action)) require(Math.abs(action.getBoundingClientRect().right - edge.right) <= 1, "settings header action shares the content right edge");
       for (const selector of ['.cs-apps .cs-chips', '.cs-results']) {
         const control = settings.querySelector(selector);
@@ -10961,7 +10961,7 @@ export function checkRendered(name, context = {}) {
     const edit = scrim.querySelectorAll('[data-act="keys-edit"]');
     require(edit.length === 1 && visible(edit[0]) && edit[0].matches('.btn.sm') && edit[0].textContent.trim().length > 0, "one 編輯, a small button with its word");
     const card = rows[0].closest('.slist').getBoundingClientRect(), edge = edit[0].getBoundingClientRect(), heading = edit[0].closest('.data-heading').querySelector('h2').getBoundingClientRect();
-    require(edge.bottom <= card.top && Math.abs(edge.top + edge.height / 2 - (heading.top + heading.height / 2)) < 2 && edge.right <= card.right + 1 && edge.right >= card.right - 24, "編輯 stands beside the section's name, at the card's top right");
+    require(edge.bottom <= card.top && Math.abs(edge.top + edge.height / 2 - (heading.top + heading.height / 2)) < 2 && Math.abs(edge.right - card.right) <= 1, "編輯 stands beside the section's name, at the card's top right");
     const label = tidy.querySelector('.lbl .t');
     require(label.scrollWidth <= label.clientWidth + 1 && label.textContent.trim().length > 0, "its name is whole");
     const box = tidy.getBoundingClientRect(), other = agent.getBoundingClientRect();

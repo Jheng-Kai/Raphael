@@ -88,6 +88,7 @@ member's Alt navigation does not switch between group rooms.
 ## Routine tests and timezone preference
 
 General adds a searchable IANA timezone preference; blank means auto-detect.
+Each row of its menu leads with the zone's offset and the chosen one has its check at the right end.
 Changing it affects new schedules. Each saved routine keeps its original zone.
 The setting uses the existing settings.set boundary; owner activity reports the
 browser-detected zone through members.viewing, never through Home reads or model tools.

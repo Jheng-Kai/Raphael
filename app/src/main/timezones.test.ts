@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { startComposition } from "./test-support/composition";
 import { afterEach, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
@@ -21,10 +23,12 @@ test("the zone menu is the searchable picker the language menu uses: its search 
   commit();
   expect(document.querySelectorAll("[data-choice]")).toHaveLength(1);
   const taipei = document.querySelector<HTMLButtonElement>('[data-choice="Asia/Taipei"]')!;
-  expect([taipei.querySelector(".mt")!.textContent, taipei.querySelector(".msource")!.textContent]).toEqual(["台北", "Asia/Taipei"]);
+  expect([...taipei.children].map(part => [part.className, part.textContent])).toEqual([["mzone", "GMT+08:00"], ["mt", "台北"], ["msource", "Asia/Taipei"], ["ck", ""]]);
   taipei.click();
   expect(pick).toHaveBeenCalledWith("Asia/Taipei");
   openTimezoneMenu(anchor, "Asia/Taipei", pick);
+  expect(document.querySelector('[data-choice="Asia/Taipei"]')!.lastElementChild!.querySelector("svg")).not.toBeNull();
+  expect(document.querySelector('[data-choice="UTC"] .mzone')!.textContent).toBe("GMT+00:00");
   document.querySelector<HTMLButtonElement>('[data-choice=""]')!.click();
   expect(pick).toHaveBeenLastCalledWith("");
 });
@@ -49,4 +53,10 @@ test("Home and End edit the query and choosing the current zone returns focus wi
   expect(document.querySelector("#app-popover")).toBeNull();
   expect(document.activeElement).toBe(anchor);
   expect(pick).not.toHaveBeenCalled();
+});
+
+test("a menu where one is chosen puts its check at the right end, its rows stand 2 px apart and its search field shows the keyboard's place", () => {
+  const sheet = readFileSync(join(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(sheet).toContain(".lang-list > * + * { margin-top: var(--menu-gap); }");
+  expect(sheet).toContain(":where(:root[data-keys]) .lang-search:focus-within { border-bottom-color: var(--focus); }");
 });

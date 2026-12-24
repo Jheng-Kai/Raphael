@@ -1085,7 +1085,7 @@ under `members.skills.list.library`. Private skills keep their own edit controls
 A plugin opens on a page of its own in the tab (R-SKILL-17), with the head an app's page has: tile, name,
 one quiet line (source and version) and, at the right, the latest mark or Update button just before the trash
 (R-SKILL-42). The bar holds the way back, and the name once the head has scrolled away. A skill's page has the
-same head (its line names its package, or `skillLib.skills` for a skill alone) and its description in plain words.
+same head (its line names its package, or `template.review.skill` ("Skill") for a skill alone) and its description in plain words.
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the

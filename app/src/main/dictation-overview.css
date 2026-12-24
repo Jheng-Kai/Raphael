@@ -27,11 +27,11 @@
 .page-overview .activity-nav .btn.icon.row:disabled { opacity: 0.35; cursor: default; background: transparent; }
 .page-overview .heat-box { overflow: hidden; }
 .heat { display: block; width: 100%; max-width: 100%; height: auto; }
-.heat .h0 { fill: var(--heat-0); }
+.heat .h0 { fill: var(--tg-off); }
 .heat .h1 { fill: var(--heat-1); } .heat .h2 { fill: var(--heat-2); } .heat .h3 { fill: var(--heat-3); } .heat .h4 { fill: var(--heat-4); }
 .heat .nodata { fill: url(#hatch); }
-.heat .hatch-bg { fill: transparent; }
-.heat .hatch-line { stroke: color-mix(in srgb, var(--hatch) 45%, transparent); stroke-width: 0.65; }
+.heat .hatch-bg { fill: var(--tg-off); }
+.heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }
 .heat .future { fill: none; stroke: var(--line); stroke-width: 1; }
 .heat rect.is-picked { stroke: var(--text-2); stroke-width: 1; }
 .heat .ax { font: 400 var(--fs-xs) var(--ui); fill: var(--text-2); }

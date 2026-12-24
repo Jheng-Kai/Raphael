@@ -45,11 +45,16 @@ function setup(options: SpeechOption[], saved: Partial<BrainSettings> = {}) {
   });
   vi.mocked(servicesStatus).mockImplementation(async () => status());
   const render = (): void => { document.body.innerHTML = servicesHTML(services.view(), "", brain); };
-  const services = createServices({ visible: () => true, redraw: render, brain: () => brain, changeSetting });
+  const services = createServices({ root: document.body, visible: () => true, redraw: render, brain: () => brain, changeSetting });
   const click = (selector: string): void => {
     const target = document.querySelector(selector);
     expect(target, selector).not.toBeNull();
     services.click(target!);
+  };
+  const typeKey = (value: string): void => {
+    const field = document.querySelector<HTMLInputElement>("#svc-key-openai")!;
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
   };
   async function openPage(provider: string): Promise<void> {
     await services.load();
@@ -59,7 +64,7 @@ function setup(options: SpeechOption[], saved: Partial<BrainSettings> = {}) {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   }
   const menuValues = (): string[] => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].map(item => item.dataset.value ?? "");
-  return { services, click, openPage, changeSetting, menuValues, brain: () => brain };
+  return { services, click, typeKey, openPage, changeSetting, menuValues, brain: () => brain };
 }
 
 test("Tools saves the speech provider and a separate voice for each provider", async () => {
@@ -68,7 +73,7 @@ test("Tools saves the speech provider and a separate voice for each provider", a
     voices: [{ id: "alloy", name: "Alloy" }, { id: "nova", name: "Nova" }],
     default_voice: "alloy", models: ["gpt-4o-mini-tts", "tts-1"],
   });
-  const { services, click, changeSetting, brain } = setup([openai], { speech_edge_voice: "en-US-AriaNeural" });
+  const { services, click, typeKey, changeSetting, brain } = setup([openai], { speech_edge_voice: "en-US-AriaNeural" });
   vi.mocked(servicesSetKey).mockImplementation(async () => { openai.has_key = openai.has_service_key = true; return { ok: true }; });
   vi.mocked(speechTest).mockResolvedValue({ ok: true });
   try {
@@ -85,7 +90,7 @@ test("Tools saves the speech provider and a separate voice for each provider", a
     click('[data-k="svc-svc:openai"]');
     expect(document.querySelector<HTMLButtonElement>('[data-k="svc-use"]')?.disabled).toBe(true);
     expect(document.querySelector('[data-svc="speech-test"]')).toBeNull();
-    document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = " synthetic-key ";
+    typeKey(" synthetic-key ");
     click('[data-svc="save"]');
     await vi.waitFor(() => expect(document.querySelector("#svc-key-openai")).toBeNull());
     expect(servicesSetKey).toHaveBeenCalledWith("openai", "synthetic-key");
@@ -116,16 +121,16 @@ test("Tools saves the speech provider and a separate voice for each provider", a
 
 test("a key that fails its test says why, in words, and a key that is not saved is not tested", async () => {
   const openai = option({ id: "openai", name: "OpenAI", models: ["tts-1"], voices: [{ id: "alloy", name: "Alloy" }] });
-  const { services, click, openPage } = setup([openai]);
+  const { services, click, typeKey, openPage } = setup([openai]);
   vi.mocked(servicesSetKey).mockResolvedValue({ ok: true });
   vi.mocked(speechTest).mockResolvedValue({ error: "auth" });
   await openPage("openai");
-  document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = "   ";
+  typeKey("   ");
   click('[data-svc="save"]');
   await Promise.resolve();
   expect(servicesSetKey).not.toHaveBeenCalled();
   expect(speechTest).not.toHaveBeenCalled();
-  document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = "synthetic-key";
+  typeKey("synthetic-key");
   openai.has_key = true;
   click('[data-svc="save"]');
   await vi.waitFor(() => expect(document.querySelector("#svc-dialog .svc-tested.err")).not.toBeNull());
@@ -137,12 +142,12 @@ test("a key that fails its test says why, in words, and a key that is not saved 
 
 test("while the test runs the page says it is testing", async () => {
   const openai = option({ id: "openai", name: "OpenAI", models: ["tts-1"], voices: [{ id: "alloy", name: "Alloy" }] });
-  const { services, click, openPage } = setup([openai]);
+  const { services, click, typeKey, openPage } = setup([openai]);
   vi.mocked(servicesSetKey).mockResolvedValue({ ok: true });
   let finish!: (value: { ok: boolean }) => void;
   vi.mocked(speechTest).mockReturnValue(new Promise(resolve => { finish = resolve; }));
   await openPage("openai");
-  document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = "synthetic-key";
+  typeKey("synthetic-key");
   openai.has_key = true;
   click('[data-svc="save"]');
   await vi.waitFor(() => expect(document.querySelector("#svc-dialog .svc-tested.testing")?.textContent).toBe("Testing…"));
@@ -265,12 +270,12 @@ test("a keyed provider's page is two cards: the key row with its test result und
   const openai = option({
     id: "openai", name: "OpenAI", voices: [{ id: "alloy", name: "Alloy" }], default_voice: "alloy", models: ["gpt-4o-mini-tts", "tts-1"],
   });
-  const { services, click, openPage } = setup([openai]);
+  const { services, click, typeKey, openPage } = setup([openai]);
   vi.mocked(servicesSetKey).mockImplementation(async () => { openai.has_key = openai.has_service_key = true; return { ok: true }; });
   vi.mocked(speechTest).mockResolvedValue({ ok: true });
   await openPage("openai");
   expect(cardRows()).toEqual([["API key"], ["Model", "Voice"]]);
-  document.querySelector<HTMLInputElement>("#svc-key-openai")!.value = "synthetic-key";
+  typeKey("synthetic-key");
   click('[data-svc="save"]');
   await vi.waitFor(() => expect(document.querySelector("#svc-dialog .svc-tested.ok")).not.toBeNull());
   expect(cardRows()).toEqual([["API key", "svc-tested ok"], ["Model", "Voice"]]);

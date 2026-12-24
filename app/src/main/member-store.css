@@ -59,6 +59,7 @@
 .tpl-row-t { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; flex: 1; }
 .tpl-row-t > b { font-size: var(--fs-sm); font-weight: var(--weight-semibold); color: var(--text); overflow-wrap: anywhere; }
 .tpl-row-t > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-sm); color: var(--text-2); }
+.tpl-row-t > span[data-open] { display: block; -webkit-line-clamp: unset; overflow-wrap: anywhere; }
 .tpl-row-t .card-disclosure { margin-top: var(--sp-1); }
 .tpl-row-t .card-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-2); }
 .tpl-row-t .card-detail[hidden] { display: none; }
