@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
-const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
+const read = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n");
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const agent = strip(read("agent.css"));
 const members = strip(read("members.css"));
@@ -35,8 +35,8 @@ describe("the page's responsive sizes", () => {
     expect(read("styles.css")).toContain("--sidebar-width: 280px;");
     expect(block![2]).toContain("--pa-det: 320px;");
     expect(members).toContain(".page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);");
-    expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) max(300px, min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))); }');
-    expect(block![2]).toContain("--pa-conv-min: 424px;");
+    expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) var(--panel-live, var(--pa-det)); }');
+    expect(members).not.toContain("--pa-conv-min");
   });
 
   test("the header, composer and bubbles keep one size at every width", () => {
@@ -102,7 +102,7 @@ describe("the page's responsive sizes", () => {
   });
 
   test("the panel overlays compact chat and the sidebar becomes an 88 px rail of faces under 768 px", () => {
-    expect(members).toMatch(/@media \(max-width: 1119px\) \{[^@]*\.mb-det \{ position: absolute;[^}]*width: var\(--panel-live, var\(--pa-det\)\)/);
+    expect(members).toMatch(/\.page-agent\[data-det-overlay\] > \.mb-det \{ position: absolute;[^}]*width: var\(--panel-live, var\(--pa-det\)\)/);
     expect(read("sidebar.css")).toContain("@media (max-width: 767px) { :root { --sidebar-width: 88px; } }");
     expect(read("sidebar.css")).not.toContain("translateX(-100%)");
   });

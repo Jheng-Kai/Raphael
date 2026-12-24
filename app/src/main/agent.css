@@ -1,6 +1,5 @@
 .page-agent, .side, .mb-scrim, .menu.mb-avpop, .menu.mb-menu, .menu.mb-toolpop, .menu.side-search, .toasts {
   --pa-det: 320px;
-  --pa-conv-min: 424px;
   --pa-pad: var(--sp-2);
   --pa-tool: 36px;
   --pa-gh-h: 24px;
@@ -806,10 +805,10 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }
 @supports (margin-left: round(down, 1px, 1px)) {
-  .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), var(--px))); }
+  .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px))); }
   .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ra-bgq, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread { margin-inline: var(--col-lead) 0; }
-  .ra { max-width: round(down, 88%, var(--px)); }
-  .ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px), var(--px)); }
-  .bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px), var(--px)); }
+  .ra { --reply-limit: round(down, 88% + var(--px-slack), var(--px)); max-width: var(--reply-limit); }
+  .ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px) + var(--px-slack), var(--px)); }
+  .bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px) + var(--px-slack), var(--px)); }
 }
 .thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }
