@@ -130,14 +130,18 @@
 .mc-depth { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-2); }
 .mc-depth-title { display: none; }
 .mc-track { --thumb-room: 28px; position: relative; display: block; border-radius: var(--r-pill); background: var(--hover); }
-.mc-track::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room)); border-radius: var(--r-pill); background: light-dark(color-mix(in srgb, var(--text) 22%, transparent), color-mix(in srgb, var(--text) 42%, transparent)); pointer-events: none; }
+.mc-track::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room)); border-radius: var(--r-pill); background: var(--tg-on); pointer-events: none; }
+[data-member-switch] .mc-track::before { background: var(--member-switch); }
+.mc-track:has(.mc-range:disabled)::before { background: light-dark(color-mix(in srgb, var(--text) 22%, transparent), color-mix(in srgb, var(--text) 42%, transparent)); }
 .mc-range { position: relative; display: block; height: 28px; padding-inline: 2px; }
 .mc-range::-webkit-slider-runnable-track { height: 28px; border-radius: var(--r-pill); background: transparent; }
-.mc-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: 2px; background: var(--text); box-shadow: var(--tab-shadow); }
+.mc-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: 2px; background: var(--on-tint-light); box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--on-tint-dark) 16%, transparent), var(--tab-shadow); }
 .mc-track[data-empty]::before { display: none; }
 .mc-track[data-empty] .mc-range::-webkit-slider-thumb { visibility: hidden; }
 .mc-dots { position: absolute; inset: 0 4px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }
+.mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, var(--on-tint-light)) 0 1.6px, transparent 2.4px); }
+[data-member-switch] .mc-dot { --mc-dot-ink: var(--member-knob); }
+.mc-dot[data-on="true"] ~ .mc-dot, .mc-track:is([data-empty], :has(.mc-range:disabled)) .mc-dot { --mc-dot-ink: var(--text-3); }
 .mc-dot[data-dot=""] { opacity: 0.35; }
 .mc-dot[data-on="true"] { visibility: hidden; }
 @media (forced-colors: active) {

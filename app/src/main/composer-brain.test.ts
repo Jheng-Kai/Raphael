@@ -949,7 +949,7 @@ test("the persistent mode takes no shape under the pointer and turns violet when
 
 test("an effort slider's dot is drawn inside a box that is whole device pixels at every page zoom, so all come out alike", () => {
   const css = readFileSync(join(__dirname, "model-picker.css"), "utf8");
-  expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }");
+  expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, var(--on-tint-light)) 0 1.6px, transparent 2.4px); }");
   expect(css).toContain(".mc-dots { position: absolute; inset: 0 4px;");
 });
 

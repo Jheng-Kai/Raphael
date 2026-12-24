@@ -11,6 +11,7 @@ import {
 } from "./model-picker";
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
 import { RAPHAEL_ID } from "./members";
+import { memberColor, memberSwitch } from "./owner-bubble";
 import type { BrainSettings, CatalogModel, ChatGptStatus, CliBrain, MainEvent, Member, ModelCatalog, ModelProvider } from "./types";
 import { CHECK, btn, closeMenu, closeMenuAndFocus, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
 import { describeError } from "./format";
@@ -263,6 +264,10 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     source = ""; query = ""; modelTries = 0; view = "now"; paintedWho = paintedDepth = paintedBody = null;
     menu = openPopover(button, `<div class="cb-body" hidden></div><div class="cb-now"><div class="cb-now-who"></div><div class="cb-depth-slot"></div></div>`,
       { className: "menu cb-menu", role: "dialog", label: t("chooser.title"), placement: "above", navigation: { restore: () => () => { if (button.isConnected) open(button); } }, onClose: () => { menu = null; clearTimeout(modelTimer); } });
+    const { track, knob } = memberSwitch(memberColor(member()));
+    menu.dataset.memberSwitch = "";
+    menu.style.setProperty("--member-switch", track);
+    menu.style.setProperty("--member-knob", knob);
     resetMenuViews();
     bindNavLayer(menu, back, { active: () => view !== "now" });
     menu.addEventListener("click", click);
