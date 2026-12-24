@@ -9,7 +9,7 @@ import { nameScore } from "../find-match";
 import { popularServices } from "./helpers";
 import { providerMark } from "../provider-marks";
 import { type ProvidersView, description, emptyProvidersView, providersAddHTML } from "../providers";
-import type { ProviderKind, StoreService } from "../types";
+import type { AppState, ProviderKind, StoreService } from "../types";
 import { slimeFaceHTML } from "../slime";
 import { slimePickerHTML } from "../slime-tabs";
 import { btn, esc, fieldHTML, ico, st } from "../ui";
@@ -45,12 +45,13 @@ export const head = (title: string, step?: Exclude<GuideStep, "welcome" | "slime
 
 const tick = (word: string): string => `<span class="ob-tick" role="img" aria-label="${esc(word)}">${ico("check")}</span>`;
 
-function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; on?: string; wide?: boolean; entry?: boolean }): string {
+function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; on?: string; wide?: boolean; entry?: boolean; why?: string }): string {
   const line = o.lineHTML ?? (o.line ? esc(o.line) : "");
   return (
     `<div class="ob-tile${o.wide || o.entry ? " wide" : ""}${o.entry ? " entry" : ""}${o.on ? " on" : ""}" data-item="${esc(o.id)}">` +
     `<span class="ob-ic">${o.mark}</span>` +
-    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds"${o.status ? ' role="status"' : ""}>${line}</span>` : ""}</span>` +
+    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why ? " is-state" : ""}"${o.why ? ` title="${esc(o.why)}"` : ""}${o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
+    `${o.why ? `<span class="ob-sr" id="ob-why-${esc(o.id)}">${esc(o.why)}</span>` : ""}</span>` +
     `<span class="ob-ctl">${o.control ?? ""}${o.on && !o.wide && !o.entry ? tick(o.on) : ""}</span>` +
     `</div>`
   );
@@ -247,6 +248,17 @@ export function matchServices(services: readonly StoreService[], query: string):
 
 const summaryOf = (s: StoreService): string => s.summary[getLocale()] ?? s.summary.en ?? "";
 
+function shortStateHTML(state: AppState): string {
+  if (state === "needs_secret") return st("err", t("rooms.appKey"));
+  return state === "error" ? st("err", t("card.error")) : connectionStatusHTML(state);
+}
+
+function stateReason(state: AppState): string {
+  const holder = document.createElement("template");
+  holder.innerHTML = connectionStatusHTML(state);
+  return holder.content.textContent ?? "";
+}
+
 function serviceTile(s: StoreService, v: ServicesState): string {
   const mark = entryIcon(s, "md");
   const own = ownServerForm(s.id);
@@ -265,8 +277,8 @@ function serviceTile(s: StoreService, v: ServicesState): string {
     const action = !repair ? "retry-inventory" : own ? "server-open"
       : s.needs === "key" || s.needs === "own_app" ? "conn-setup" : s.auth === "none" ? "retry-inventory" : "conn-login";
     const label = t(action === "conn-login" ? "conn.relogin" : action === "retry-inventory" ? "onboarding.retry" : "conn.join");
-    return tile({ ...base, status: true, lineHTML: connectionStatusHTML(state),
-      control: btn(esc(label), "sm", ` data-ob="${action}" data-service="${esc(s.id)}" aria-label="${esc(`${label} ${s.name}`)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
+    return tile({ ...base, status: true, lineHTML: shortStateHTML(state), why: stateReason(state),
+      control: btn(esc(label), "sm", ` data-ob="${action}" data-service="${esc(s.id)}" aria-label="${esc(`${label} ${s.name}`)}" aria-describedby="ob-why-${esc(s.id)}"${v.waiting || v.server?.busy ? " disabled" : ""}`) });
   }
   const need = own ? t("store.needsOwnServer") : s.needs === "key" ? t("setup.needsKey") : s.needs === "own_app" ? t("setup.needsOwnApp") : "";
   if (need) {

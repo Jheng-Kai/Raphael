@@ -212,7 +212,7 @@ describe("step 2: the services", () => {
   test("service faults use the connection status and offer sign-in, key entry or Retry", () => {
     for (const [state, text, tone, action] of [
       ["needs_sign_in", "Sign-in needed", "warn", "conn-login"],
-      ["needs_secret", "Could not connect", "err", "conn-setup"],
+      ["needs_secret", "Key required", "err", "conn-setup"],
       ["error", "Could not connect", "err", "conn-login"],
       ["unchecked", "Tools not read yet", "", "retry-inventory"],
       ["no_tools", "Every tool is off", "idle", "retry-inventory"],
@@ -222,10 +222,25 @@ describe("step 2: the services", () => {
       const services = [service("notion", "Notion", { server_id: "n1", needs: state === "needs_secret" ? "key" : "sign_in" })];
       const inventory = { state: "complete" as const, count: 0, apps: [{ ...notion, state, connected: false }] };
       const host = dom(serviceTilesHTML(view({ services, inventory, query: "Notion" })));
-      expect(host.querySelector(".ds")?.textContent).toContain(text);
+      expect(host.querySelector(".ds")?.textContent).toBe(text);
       if (tone) expect(host.querySelector(`.ds .dot.${tone}`)).toBeTruthy();
       expect(host.querySelector(`[data-ob="${action}"][data-service="notion"]`)).toBeTruthy();
     }
+  });
+
+  test("a faulty service says its state on one line and keeps the whole reason in the line's tip and the repair button's description", () => {
+    for (const state of ["error", "needs_secret"] as const) {
+      const services = [service("notion", "Notion", { server_id: "n1", needs: "key" })];
+      const host = dom(serviceTilesHTML(view({ services, inventory: { state: "complete", count: 0, apps: [{ ...notion, state, connected: false }] }, query: "Notion" })));
+      const line = host.querySelector<HTMLElement>(".ds.is-state")!;
+      expect(line.title).toContain("Could not connect: ");
+      expect(line.title.length).toBeGreaterThan(line.textContent!.length);
+      const described = host.querySelector('.ob-ctl button')!.getAttribute("aria-describedby")!;
+      expect(host.querySelector(`#${described}.ob-sr`)?.textContent).toBe(line.title);
+    }
+    const css = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".ob-tx .ds.is-state .st { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
+    expect(css).toContain(".ob-tx .ds.is-state:has(> .st) { white-space: nowrap; }");
   });
 
   test("without Composio its card comes first, with its key typed in it; with it, or before the core has said, there is none", () => {
