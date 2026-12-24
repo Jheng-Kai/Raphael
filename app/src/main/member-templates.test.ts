@@ -535,3 +535,8 @@ test("template preview, cancellation and failure return focus to the activating 
   begin(file); starter.focus(); await flush();
   expect(document.activeElement).toBe(starter);
 });
+
+test("the starter tiles of a row keep their faces level when a neighbour's name takes two lines", () => {
+  const css = readFileSync(join(__dirname, "member-creator.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/\.btn\.template-starter \{ display: flex; flex-direction: column; justify-content: flex-start;/);
+});
