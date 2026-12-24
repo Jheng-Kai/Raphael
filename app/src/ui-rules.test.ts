@@ -388,6 +388,8 @@ describe("buttons", () => {
     expect(shared).toMatch(/width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
     expect(shared).not.toMatch(/background|box-shadow|border:/);
     expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; stroke-width: 1\.6; \}/m);
+    expect(styles).toContain(".store-dialog) .btn.icon:not(.back-button, .close-button) .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }");
+    expect(read(join(MAIN, "members.css"))).not.toContain(".close-button .i {");
   });
 
   test("icon-only controls have no hover/active surface and keep keyboard focus", () => {
