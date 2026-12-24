@@ -30,7 +30,7 @@ export function creditsText(credits: SubscriptionCredits | null | undefined): st
   if (!credits || !drawsCredits(credits)) return "";
   if (credits.unlimited) return t("usage.creditsUnlimited");
   return typeof credits.balance === "number" && Number.isFinite(credits.balance)
-    ? t("usage.creditsLeft", { p0: new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 0 }).format(credits.balance) }) : "";
+    ? t(Math.round(credits.balance) === 1 ? "usage.creditsLeftOne" : "usage.creditsLeft", { p0: new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 0 }).format(credits.balance) }) : "";
 }
 
 export const spent = (state: WindowState): boolean => state.kind === "percent" ? state.used >= 100 : state.kind === "status" && state.status === "rejected";

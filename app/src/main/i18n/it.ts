@@ -2,7 +2,7 @@ import { proactiveIt } from "./proactive-catalogs";
 import { rewindIt } from "./rewind-catalogs";
 import { permissionIt } from "./permission-catalogs";
 import { tourIt } from "./tour-catalogs";
-import { analysisIt } from "./analysis-catalogs";
+import { analysisIt, countIt } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const it = {
@@ -295,7 +295,7 @@ export const it = {
   "work.read": "File letto",
   "work.write": "File scritto",
   "work.edit": "File modificato",
-  "work.tools": "{p0} strumenti usati",
+  "work.tools": "1 strumento usato",
   "work.appUse": "Usato {p0}",
   "work.appView": "Controllato {p0}",
   "work.appCreate": "Creato in {p0}",
@@ -1122,7 +1122,7 @@ export const it = {
   "heatmap.006": "Gi",
   "heatmap.007": "Ve",
   "heatmap.008": "Sa",
-  "heatmap.009": "Da {p0} a {p1}: {p2} giorni di dettatura, {p3} parole",
+  "heatmap.009": "Da {p0} a {p1}: giorni con dettatura {p2}, parole {p3}",
   "heatmap.010": "Nessun dato",
   "heatmap.011": "{p0}: nessuna attività",
   "heatmap.012": "{p0}: {p1} parole",
@@ -1268,7 +1268,7 @@ export const it = {
   "dictionary.024": "Impossibile eliminare: {p0}",
   "dictionary.025": "Importa",
   "members.profile.import": "Importa",
-  "dictionary.026": "Importare {p0} termini? ({p1} già presenti saranno saltati)",
+  "dictionary.026": "Importare {p0} termini? (già presenti, saltati: {p1})",
   "dictionary.027": "Importare {p0} termini?",
   "dictionary.029": "File troppo grande: massimo 5.000 righe e 1 MB.",
   "dictionary.030": "Impossibile leggere il file. Usa .csv o .txt in UTF-8 o Big5.",
@@ -2270,5 +2270,5 @@ export const it = {
   "report.allWellNoLimit": "《Avviso. Tutto bene.》",
   "usage.weeklyOpus": "Limite settimanale · Opus",
   "usage.weeklySonnet": "Limite settimanale · Sonnet",
-  ...tourIt, ...analysisIt, ...proactiveIt, ...rewindIt, ...permissionIt,
+  ...tourIt, ...analysisIt, ...countIt, ...proactiveIt, ...rewindIt, ...permissionIt,
 } satisfies Messages;

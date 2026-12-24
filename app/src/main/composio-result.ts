@@ -32,7 +32,7 @@ function summary(value: unknown, action?: string, trusted = false, depth = 0): s
   if (Array.isArray(value)) {
     if (!value.length) return `${appName(action)} · ${t("composio.resultDetails")}`;
     return value.slice(0, 3).map(item => summary(item, action, true, depth + 1) ?? t("composio.resultUnavailable")).join("\n") +
-      (value.length > 3 ? `\n${t("composio.moreResults", { p0: value.length - 3 })}` : "");
+      (value.length > 3 ? `\n${t(value.length === 4 ? "composio.moreResultsOne" : "composio.moreResults", { p0: value.length - 3 })}` : "");
   }
   if (!record(value)) return null;
   const named = slug(value);
@@ -40,7 +40,7 @@ function summary(value: unknown, action?: string, trusted = false, depth = 0): s
   const results = value.results ?? (record(data) ? data.results : undefined);
   if (Array.isArray(results) && results.length) {
     return results.slice(0, 3).map(item => summary(item, record(item) ? slug(item) ?? action : action, true, depth + 1) ?? t("composio.resultUnavailable")).join("\n") +
-      (results.length > 3 ? `\n${t("composio.moreResults", { p0: results.length - 3 })}` : "");
+      (results.length > 3 ? `\n${t(results.length === 4 ? "composio.moreResultsOne" : "composio.moreResults", { p0: results.length - 3 })}` : "");
   }
   let failed = false, completed = false;
   const fields: string[] = [], queue: unknown[] = [value];

@@ -2,7 +2,7 @@ import { proactiveEs } from "./proactive-catalogs";
 import { rewindEs } from "./rewind-catalogs";
 import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
-import { analysisEs } from "./analysis-catalogs";
+import { analysisEs, countEs } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const es = {
@@ -295,7 +295,7 @@ export const es = {
   "work.read": "Archivo leído",
   "work.write": "Archivo escrito",
   "work.edit": "Archivo editado",
-  "work.tools": "{p0} herramientas utilizadas",
+  "work.tools": "1 herramienta utilizada",
   "work.appUse": "Se usó {p0}",
   "work.appView": "Se revisó {p0}",
   "work.appCreate": "Se creó en {p0}",
@@ -1122,7 +1122,7 @@ export const es = {
   "heatmap.006": "Ju",
   "heatmap.007": "Vi",
   "heatmap.008": "Sá",
-  "heatmap.009": "De {p0} a {p1}: {p2} días de dictado, {p3} palabras",
+  "heatmap.009": "De {p0} a {p1}: días con dictado {p2}, palabras {p3}",
   "heatmap.010": "Sin datos",
   "heatmap.011": "{p0}: sin actividad",
   "heatmap.012": "{p0}: {p1} palabras",
@@ -1268,7 +1268,7 @@ export const es = {
   "dictionary.024": "No se pudo eliminar: {p0}",
   "dictionary.025": "Importar",
   "members.profile.import": "Importar",
-  "dictionary.026": "¿Importar {p0} términos? (se omitirán {p1} ya existentes)",
+  "dictionary.026": "¿Importar {p0} términos? (ya existentes, se omiten: {p1})",
   "dictionary.027": "¿Importar {p0} términos?",
   "dictionary.029": "El archivo es demasiado grande: máximo 5000 líneas y 1 MB.",
   "dictionary.030": "No se pudo leer el archivo. Usa .csv o .txt en UTF-8 o Big5.",
@@ -2270,5 +2270,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...permissionEs,
+  ...tourEs, ...analysisEs, ...countEs, ...proactiveEs, ...rewindEs, ...permissionEs,
 } satisfies Messages;

@@ -640,6 +640,10 @@ export const sourceMarkHTML = (source: ChooserSource): string => sourceMark(sour
 const sourceMark = (source: ChooserSource): string =>
   providerMark(source.kind, true) || (source.id === "local-speech" || source.group === "local" ? `<span class="mono md" aria-hidden="true">${ico("monitor")}</span>` : genericMark("md"));
 
+const modelCount = (local: boolean, n: number): string => local
+  ? t(n === 1 ? "chooser.localCountOne" : "chooser.localCount", { n })
+  : t(n === 1 ? "chooser.modelCountOne" : "chooser.modelCount", { n });
+
 export function sourceStatus(source: ChooserSource, o: ModelPickerLook): string {
   if (source.id === "chatgpt" && source.account !== undefined) {
     if (source.account?.signing_in) return t("brains.chatgptWaiting");
@@ -648,7 +652,7 @@ export function sourceStatus(source: ChooserSource, o: ModelPickerLook): string 
     return t("brains.ready");
   }
   return source.id.startsWith("cli:") ? !o.clis ? t("common.loading") : t(source.cli?.disconnected ? "brains.disconnected" : !source.cli?.installed ? "brains.missing" : source.cli.available ? "brains.ready" : "brains.signedOut") :
-    t(source.group === "local" ? "chooser.localCount" : "chooser.modelCount", { n: source.id === "local-speech" && Array.isArray(o.local?.models) ? o.local.models.length : source.models.length });
+    modelCount(source.group === "local", source.id === "local-speech" && Array.isArray(o.local?.models) ? o.local.models.length : source.models.length);
 }
 
 export function listHTML(list: PickerList, selected = list.current, models: readonly CatalogModel[] = [], stars = false): string {

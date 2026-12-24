@@ -2,7 +2,7 @@ import { proactiveId } from "./proactive-catalogs";
 import { rewindId } from "./rewind-catalogs";
 import { permissionId } from "./permission-catalogs";
 import { tourId } from "./tour-catalogs";
-import { analysisId } from "./analysis-catalogs";
+import { analysisId, countId } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const id = {
@@ -295,7 +295,7 @@ export const id = {
   "work.read": "Berkas dibaca",
   "work.write": "Berkas ditulis",
   "work.edit": "Berkas disunting",
-  "work.tools": "{p0} alat digunakan",
+  "work.tools": "1 alat digunakan",
   "work.appUse": "Menggunakan {p0}",
   "work.appView": "Memeriksa {p0}",
   "work.appCreate": "Dibuat di {p0}",
@@ -2270,5 +2270,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...permissionId,
+  ...tourId, ...analysisId, ...countId, ...proactiveId, ...rewindId, ...permissionId,
 } satisfies Messages;

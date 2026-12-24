@@ -13,7 +13,7 @@ export const reviewZh = {
 } as const;
 export const reviewEn: Record<keyof typeof reviewZh, string> = {
   "template.review.context": "Context", "template.review.skills": "Skills", "template.review.skill": "Skill",
-  "template.review.routines": "Routines", "template.review.routinesMore": "{p0} and {p1} other", "template.review.integrations": "Integrations",
+  "template.review.routines": "Routines", "template.review.routinesMore": "{p0} and {p1} others", "template.review.integrations": "Integrations",
   "template.review.description": "Description", "template.review.content": "Content",
   "template.review.firesOn": "Fires on", "template.review.startsPaused": "Starts paused after import; it runs once turned on.",
   "template.review.back": "Back",

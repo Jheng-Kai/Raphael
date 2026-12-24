@@ -74,7 +74,8 @@ export function cardStateText(card: ConnectorCard): string {
   switch (card.state) {
     case "pending": return card.reconnect ? plain("card.expiredAuth") : card.needs === "key" ? plain("card.needsKey") : card.needs === "own_server" ? plain("store.needsOwnServer") : card.needs === "own_app" ? plain("card.needsOwnApp") : card.needs === "own_google" ? plain("card.googleLead") : "";
     case "authorizing": return plain("card.authorizing");
-    case "connected": return card.needs === "own_google" && card.account ? t("card.googleConnectedAs", { p0: card.account, p1: card.tool_count ?? 0 }) : t(card.reconnect ? "card.reconnected" : "card.connected", { p0: card.tool_count ?? 0 });
+    case "connected": return card.needs === "own_google" && card.account ? t(card.tool_count === 1 ? "card.googleConnectedAsOne" : "card.googleConnectedAs", { p0: card.account, p1: card.tool_count ?? 0 })
+      : t(card.tool_count === 1 ? (card.reconnect ? "card.reconnectedOne" : "card.connectedOne") : card.reconnect ? "card.reconnected" : "card.connected", { p0: card.tool_count ?? 0 });
     case "cancelled": return plain("card.cancelled");
     case "expired": return plain("card.expired");
     default:

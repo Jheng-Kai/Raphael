@@ -169,7 +169,7 @@ function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
   const result = models ? v.result : v.formResult;
   if (models && v.testing) return `<p class="pv-test-status note" role="status">${esc(t("providers.connecting"))}</p>`;
   if (!result && !v.error) return "";
-  if (result?.ok && !v.error) return `<p class="pv-test-status note is-ok" role="status">${esc(t("providers.modelCount", { p0: result.models }))}</p>`;
+  if (result?.ok && !v.error) return `<p class="pv-test-status note is-ok" role="status">${esc(t(result.models === 1 ? "providers.modelCountOne" : "providers.modelCount", { p0: result.models }))}</p>`;
   const credential = credentialField(kind);
   const errorKey = result?.kind === "auth" ? (credential === "service_account" ? "providers.authAccount" : "providers.auth") :
     result?.kind === "offline" ? "providers.offline" : "providers.error";
@@ -197,7 +197,7 @@ function modelListHTML(v: ProvidersView): string {
 
 function statusNote(provider: ModelProvider): string {
   if (!provider.enabled) return t("providers.off");
-  if (provider.status === "ok") return t("providers.count", { p0: provider.models });
+  if (provider.status === "ok") return t(provider.models === 1 ? "providers.countOne" : "providers.count", { p0: provider.models });
   return t(provider.status === "auth" ? "providers.auth" : provider.status === "offline" ? "providers.offline" : "providers.unknown");
 }
 

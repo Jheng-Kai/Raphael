@@ -103,7 +103,7 @@ export function heatmapSVG(grid: Grid): string {
           const y = d * PITCH;
           const cls = typeof c.state === "number" ? `h${c.state}` : c.state;
           const tip =
-            c.state === "future" ? "" : c.state === "nodata" ? t("heatmap.011", { p0: longDate(c.date) }) : t("heatmap.012", { p0: longDate(c.date), p1: formatCount(c.words) });
+            c.state === "future" ? "" : c.state === "nodata" ? t("heatmap.011", { p0: longDate(c.date) }) : t(c.words === 1 ? "heatmap.012One" : "heatmap.012", { p0: longDate(c.date), p1: formatCount(c.words) });
           return `<rect class="${cls}" x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="3" data-date="${c.date}"${tip ? ` data-tip="${esc(tip)}"` : ""}></rect>`;
         })
         .join(""),

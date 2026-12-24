@@ -2,7 +2,7 @@ import { proactiveVi } from "./proactive-catalogs";
 import { rewindVi } from "./rewind-catalogs";
 import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
-import { analysisVi } from "./analysis-catalogs";
+import { analysisVi, countVi } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const vi = {
@@ -295,7 +295,7 @@ export const vi = {
   "work.read": "Đã đọc tệp",
   "work.write": "Đã ghi tệp",
   "work.edit": "Đã sửa tệp",
-  "work.tools": "Đã dùng {p0} công cụ",
+  "work.tools": "Đã dùng 1 công cụ",
   "work.appUse": "Đã dùng {p0}",
   "work.appView": "Đã kiểm tra {p0}",
   "work.appCreate": "Đã tạo trong {p0}",
@@ -2270,5 +2270,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...permissionVi,
+  ...tourVi, ...analysisVi, ...countVi, ...proactiveVi, ...rewindVi, ...permissionVi,
 } satisfies Messages;

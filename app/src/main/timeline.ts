@@ -418,7 +418,7 @@ function stepsBodyHTML(turn: AgentTurn, state: TimelineState, open: boolean): st
 function stepsLineHTML(turn: AgentTurn, state: TimelineState): string {
   const open = stepsOpen(turn, state);
   const { lead, time, failed } = summaryText(turn, state.nowMs);
-  const bad = failed ? t("agent.stepsFailed", { p0: failed }) : "";
+  const bad = failed ? t(failed === 1 ? "agent.stepsFailedOne" : "agent.stepsFailed", { p0: failed }) : "";
   const words = [lead, time, bad].filter(Boolean).join(" · ");
   const summary = btn(
     `<span class="steps-chev">${ico("right")}</span><span>${esc(lead)}</span>` +
@@ -435,7 +435,7 @@ function taskCardHTML(turn: AgentTurn, state: TimelineState): string {
   const live = isLive(task);
   const open = stepsOpen(turn, state);
   const { lead, time, failed } = summaryText(turn, state.nowMs);
-  const bad = failed ? t("agent.stepsFailed", { p0: failed }) : "";
+  const bad = failed ? t(failed === 1 ? "agent.stepsFailedOne" : "agent.stepsFailed", { p0: failed }) : "";
   const words = [lead, live ? "" : time, bad].filter(Boolean).join(" · ");
   const ended = state.ended.has(task.id);
   const waiting = task.state === "waiting";
@@ -1046,7 +1046,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     if (group.lines.length < 2) return [group.seq, group.lines.join("")];
     const people = [...group.names.values()].slice(0, 3);
     const slots = people.map((_, index) => `\u0000${index}\u0000`);
-    if (group.names.size > 3) slots.push(t("event.groupOthers", {p0: group.names.size - 3}));
+    if (group.names.size > 3) slots.push(t(group.names.size === 4 ? "event.groupOthersOne" : "event.groupOthers", {p0: group.names.size - 3}));
     const names = new Intl.ListFormat(getLocale(), {style: "long", type: "conjunction"}).format(slots);
     return [group.seq, `<details class="handoff-event event-group" data-event-group="${turn.id}:${group.seq}"><summary>${eventPeopleHTML(t("event.group", {p0: group.lines.length, p1: names}), people)}</summary><div class="handoff-detail">${group.lines.join("")}</div></details>`];
   }));

@@ -2,7 +2,7 @@ import { proactivePtBR } from "./proactive-catalogs";
 import { rewindPtBR } from "./rewind-catalogs";
 import { permissionPtBR } from "./permission-catalogs";
 import { tourPtBR } from "./tour-catalogs";
-import { analysisPtBR } from "./analysis-catalogs";
+import { analysisPtBR, countPtBR } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ptBR = {
@@ -295,7 +295,7 @@ export const ptBR = {
   "work.read": "Arquivo lido",
   "work.write": "Arquivo gravado",
   "work.edit": "Arquivo editado",
-  "work.tools": "{p0} ferramentas usadas",
+  "work.tools": "1 ferramenta usada",
   "work.appUse": "Usou {p0}",
   "work.appView": "Verificou {p0}",
   "work.appCreate": "Criou em {p0}",
@@ -1122,7 +1122,7 @@ export const ptBR = {
   "heatmap.006": "Qui",
   "heatmap.007": "Sex",
   "heatmap.008": "Sáb",
-  "heatmap.009": "De {p0} a {p1}: {p2} dias de ditado, {p3} palavras",
+  "heatmap.009": "De {p0} a {p1}: dias com ditado {p2}, palavras {p3}",
   "heatmap.010": "Sem dados",
   "heatmap.011": "{p0}: sem atividade",
   "heatmap.012": "{p0}: {p1} palavras",
@@ -1268,7 +1268,7 @@ export const ptBR = {
   "dictionary.024": "Não foi possível excluir: {p0}",
   "dictionary.025": "Importar",
   "members.profile.import": "Importar",
-  "dictionary.026": "Importar {p0} termos? ({p1} já existentes serão ignorados)",
+  "dictionary.026": "Importar {p0} termos? (já existentes, ignorados: {p1})",
   "dictionary.027": "Importar {p0} termos?",
   "dictionary.029": "O arquivo é grande demais: máximo 5.000 linhas e 1 MB.",
   "dictionary.030": "Não foi possível ler o arquivo. Use .csv ou .txt em UTF-8 ou Big5.",
@@ -2270,5 +2270,5 @@ export const ptBR = {
   "report.allWellNoLimit": "《Aviso. Tudo certo.》",
   "usage.weeklyOpus": "Limite semanal · Opus",
   "usage.weeklySonnet": "Limite semanal · Sonnet",
-  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...permissionPtBR,
+  ...tourPtBR, ...analysisPtBR, ...countPtBR, ...proactivePtBR, ...rewindPtBR, ...permissionPtBR,
 } satisfies Messages;

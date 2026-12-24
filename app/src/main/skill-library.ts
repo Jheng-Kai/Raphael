@@ -93,7 +93,7 @@ const descriptionOf = (p: LibraryPackage): string =>
 
 function packageHTML(p: LibraryPackage, v: SkillLibraryView): string {
   const plugin = isPlugin(p);
-  const count = plugin ? '<span class="skl-count">' + esc(t("skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
+  const count = plugin ? '<span class="skl-count">' + esc(t(p.skills.length === 1 ? "skillLib.countOne" : "skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
   const words = libraryLabelHTML(p.name, descriptionOf(p), count);
   const name = plugin
     ? '<button type="button" class="btn skl-open" data-skl="open" data-key="' + esc(p.key) + '">' + words + '</button>'
@@ -158,7 +158,7 @@ function skippedHTML(v: SkillLibraryView, key?: string): string {
   const skipped = v.skipped;
   if (!skipped?.items.length || (key !== undefined && skipped.key !== key)) return "";
   const items = skipped.items.map(item => `<li>${esc(item.held_by ? t("skillLib.leftOutIn", { p0: item.name, p1: item.held_by }) : item.name)}</li>`).join("");
-  return `<div class="skl-skipped" role="status"><p>${esc(t("skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
+  return `<div class="skl-skipped" role="status"><p>${esc(t(skipped.items.length === 1 ? "skillLib.leftOutOne" : "skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
 }
 
 function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, notice: string): string {

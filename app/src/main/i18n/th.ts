@@ -2,7 +2,7 @@ import { proactiveTh } from "./proactive-catalogs";
 import { rewindTh } from "./rewind-catalogs";
 import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
-import { analysisTh } from "./analysis-catalogs";
+import { analysisTh, countTh } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const th = {
@@ -295,7 +295,7 @@ export const th = {
   "work.read": "อ่านไฟล์แล้ว",
   "work.write": "เขียนไฟล์แล้ว",
   "work.edit": "แก้ไขไฟล์แล้ว",
-  "work.tools": "ใช้ {p0} เครื่องมือแล้ว",
+  "work.tools": "ใช้ 1 เครื่องมือแล้ว",
   "work.appUse": "ใช้ {p0} แล้ว",
   "work.appView": "ตรวจสอบ {p0} แล้ว",
   "work.appCreate": "สร้างใน {p0} แล้ว",
@@ -2270,5 +2270,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...permissionTh,
+  ...tourTh, ...analysisTh, ...countTh, ...proactiveTh, ...rewindTh, ...permissionTh,
 } satisfies Messages;

@@ -2,7 +2,7 @@ import { proactiveZh } from "./proactive-catalogs";
 import { rewindZh } from "./rewind-catalogs";
 import { permissionZh } from "./permission-catalogs";
 import { tourZh } from "./tour-catalogs";
-import { analysisZh } from "./analysis-catalogs";
+import { analysisZh, countZh } from "./count-catalogs";
 import { navZh } from "./nav-catalogs";
 import { homeZh } from "./home-catalogs";
 import { reviewZh } from "./review-catalogs";
@@ -268,7 +268,7 @@ export const zhTW = {
   "work.read": "讀取了檔案",
   "work.write": "寫入了檔案",
   "work.edit": "修改了檔案",
-  "work.tools": "使用了 {p0} 個工具",
+  "work.tools": "使用了 1 個工具",
   "work.appUse": "使用了 {p0}",
   "work.appView": "查看了 {p0}",
   "work.appCreate": "在 {p0} 建立了項目",
@@ -2077,7 +2077,7 @@ export const zhTW = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每週額度 · Opus",
   "usage.weeklySonnet": "每週額度 · Sonnet",
-  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...permissionZh,
+  ...tourZh, ...analysisZh, ...countZh, ...proactiveZh, ...rewindZh, ...permissionZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

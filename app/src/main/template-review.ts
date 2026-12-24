@@ -56,7 +56,7 @@ export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: Re
   const parts = fields.map(([label]) => label);
   if (skills.length) parts.push(t("template.review.skills"));
   const routines = template.routines.length === 0 ? "" : template.routines.length === 1 ? template.routines[0]!.title
-    : t("template.review.routinesMore", { p0: template.routines[0]!.title, p1: template.routines.length - 1 });
+    : t(template.routines.length === 2 ? "template.review.routinesMoreOne" : "template.review.routinesMore", { p0: template.routines[0]!.title, p1: template.routines.length - 1 });
   const about = (template.description || template.role || "").trim();
   const notes = (o.notes ?? []).length ? `<div class="tpl-alert${o.notes!.some((note) => note.risk) ? " is-risk" : ""}" role="status">${ico("shield")}<div>${o.notes!.map((note) => `<p>${esc(note.text)}</p>`).join("")}</div></div>` : "";
   return { title: t("store.review"), body: `<div class="tpr-hero">${o.face ? `<span class="tpr-face" aria-hidden="true">${o.face}</span>` : ""}<b>${esc(template.name)}</b>` +

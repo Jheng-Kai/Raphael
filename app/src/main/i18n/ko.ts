@@ -2,7 +2,7 @@ import { proactiveKo } from "./proactive-catalogs";
 import { rewindKo } from "./rewind-catalogs";
 import { permissionKo } from "./permission-catalogs";
 import { tourKo } from "./tour-catalogs";
-import { analysisKo } from "./analysis-catalogs";
+import { analysisKo, countKo } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ko = {
@@ -295,7 +295,7 @@ export const ko = {
   "work.read": "파일 읽음",
   "work.write": "파일 작성함",
   "work.edit": "파일 수정함",
-  "work.tools": "도구 {p0}개 사용함",
+  "work.tools": "도구 1개 사용함",
   "work.appUse": "{p0} 사용함",
   "work.appView": "{p0} 확인함",
   "work.appCreate": "{p0}에서 생성함",
@@ -2270,5 +2270,5 @@ export const ko = {
   "report.allWellNoLimit": "《알림. 모두 정상입니다.》",
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
-  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...permissionKo,
+  ...tourKo, ...analysisKo, ...countKo, ...proactiveKo, ...rewindKo, ...permissionKo,
 } satisfies Messages;

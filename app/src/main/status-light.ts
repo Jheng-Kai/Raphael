@@ -75,10 +75,11 @@ export function mountStatusLight(button: HTMLElement, o: {
     const done = distinct(people.filter(entry => entry.kind === "done"));
     const level: StatusLevel = needs.length ? "needs" : busy.length ? "busy" : done.length ? "done" : "idle";
     const say = (list: Shown[], one: "status.needsOne" | "status.busyOne" | "status.doneOne",
+                 two: "status.needsAnother" | "status.busyAnother" | "status.doneAnother",
                  many: "status.needsMany" | "status.busyMany" | "status.doneMany"): string =>
-      list.length === 1 ? t(one, { p0: list[0]!.member.name }) : t(many, { p0: list[0]!.member.name, p1: list.length - 1 });
-    const label = level === "idle" ? t("status.idle") : level === "needs" ? say(needs, "status.needsOne", "status.needsMany")
-      : level === "busy" ? say(busy, "status.busyOne", "status.busyMany") : say(done, "status.doneOne", "status.doneMany");
+      list.length === 1 ? t(one, { p0: list[0]!.member.name }) : t(list.length === 2 ? two : many, { p0: list[0]!.member.name, p1: list.length - 1 });
+    const label = level === "idle" ? t("status.idle") : level === "needs" ? say(needs, "status.needsOne", "status.needsAnother", "status.needsMany")
+      : level === "busy" ? say(busy, "status.busyOne", "status.busyAnother", "status.busyMany") : say(done, "status.doneOne", "status.doneAnother", "status.doneMany");
     if (button.dataset.level !== level) button.dataset.level = level;
     if (button.getAttribute("aria-label") !== label) { button.setAttribute("aria-label", label); button.title = label; }
   }

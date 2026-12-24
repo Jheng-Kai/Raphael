@@ -171,7 +171,7 @@ export function createDictionary(app: AppContext): DictionaryPage {
     if (!staged) return;
     bindNavLayer(importBox, cancelImport, { step: () => true });
     const fresh = staged.words.length - staged.known;
-    importMessage.textContent = staged.known > 0 ? t("dictionary.026", { p0: fresh, p1: staged.known }) : t("dictionary.027", { p0: fresh });
+    importMessage.textContent = staged.known > 0 ? t(fresh === 1 ? "dictionary.026One" : "dictionary.026", { p0: fresh, p1: staged.known }) : t(fresh === 1 ? "dictionary.027One" : "dictionary.027", { p0: fresh });
   }
 
   function importError(err: unknown): string {

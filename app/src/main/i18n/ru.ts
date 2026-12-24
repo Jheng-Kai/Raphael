@@ -2,7 +2,7 @@ import { proactiveRu } from "./proactive-catalogs";
 import { rewindRu } from "./rewind-catalogs";
 import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
-import { analysisRu } from "./analysis-catalogs";
+import { analysisRu, countRu } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const ru = {
@@ -295,7 +295,7 @@ export const ru = {
   "work.read": "Файл прочитан",
   "work.write": "Файл записан",
   "work.edit": "Файл изменён",
-  "work.tools": "Использовано инструментов: {p0}",
+  "work.tools": "Использован 1 инструмент",
   "work.appUse": "Использовано: {p0}",
   "work.appView": "Проверено: {p0}",
   "work.appCreate": "Создано в {p0}",
@@ -1268,8 +1268,8 @@ export const ru = {
   "dictionary.024": "Не удалось удалить: {p0}",
   "dictionary.025": "Импорт",
   "members.profile.import": "Импорт",
-  "dictionary.026": "Импортировать {p0} терминов? ({p1} уже в словаре будут пропущены)",
-  "dictionary.027": "Импортировать {p0} терминов?",
+  "dictionary.026": "Импортировать термины: {p0}? (уже в словаре, будут пропущены: {p1})",
+  "dictionary.027": "Импортировать термины: {p0}?",
   "dictionary.029": "Файл слишком большой: не более 5000 строк и 1 MB.",
   "dictionary.030": "Не удалось прочесть файл. Используйте .csv или .txt в UTF-8 или Big5.",
   "dictionary.031": "В файле нет терминов.",
@@ -1606,8 +1606,8 @@ export const ru = {
   "settings.keyTaken": "Эта клавиша уже используется для {p0}",
   "home.activeDays": "Активных дней: {p0}",
   "home.estimated": "Включает примерно {p0} слов по данным использования после удаления истории диктовки.",
-  "home.streak": "{p0} дней подряд",
-  "home.longest": "Рекорд: {p0} дней подряд",
+  "home.streak": "Дней подряд: {p0}",
+  "home.longest": "Рекорд подряд, дней: {p0}",
   "home.less": "Меньше",
   "home.more": "Больше",
   "report.noKey": "《Уведомление. Пока нет модели, которая приводит диктовку в порядок. Пока диктовка вставляет исходный текст.》",
@@ -2257,7 +2257,7 @@ export const ru = {
   "usage.noSpend": "За этот период расходов нет.",
  
   "usage.splitNote": "Оплачено по API {p0}, эквивалент подписки {p1}: часть подписки — это использование по текущим ценам API, отдельно она не оплачивается",
-  "usage.unpriced": "{p0} запросов использовали модель без известной цены и не учтены",
+  "usage.unpriced": "Запросов с моделью без известной цены (не учтены): {p0}",
  
  
   "usage.failed": "Не удалось прочитать данные за этот период. Откройте снова чуть позже.",
@@ -2270,5 +2270,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...permissionRu,
+  ...tourRu, ...analysisRu, ...countRu, ...proactiveRu, ...rewindRu, ...permissionRu,
 } satisfies Messages;

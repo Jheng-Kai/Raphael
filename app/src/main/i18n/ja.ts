@@ -2,7 +2,7 @@ import { proactiveJa } from "./proactive-catalogs";
 import { rewindJa } from "./rewind-catalogs";
 import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
-import { analysisJa } from "./analysis-catalogs";
+import { analysisJa, countJa } from "./count-catalogs";
 import { navJa } from "./nav-catalogs";
 import { homeJa } from "./home-catalogs";
 import { reviewJa } from "./review-catalogs";
@@ -270,7 +270,7 @@ export const ja = {
   "work.read": "ファイルを読みました",
   "work.write": "ファイルを書きました",
   "work.edit": "ファイルを編集しました",
-  "work.tools": "{p0} 個のツールを使いました",
+  "work.tools": "1 個のツールを使いました",
   "work.appUse": "{p0} を使いました",
   "work.appView": "{p0} を確認しました",
   "work.appCreate": "{p0} で作成しました",
@@ -2079,5 +2079,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...permissionJa,
+  ...tourJa, ...analysisJa, ...countJa, ...proactiveJa, ...rewindJa, ...permissionJa,
 } satisfies Messages;

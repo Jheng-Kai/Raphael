@@ -2,7 +2,7 @@ import { proactiveTr } from "./proactive-catalogs";
 import { rewindTr } from "./rewind-catalogs";
 import { permissionTr } from "./permission-catalogs";
 import { tourTr } from "./tour-catalogs";
-import { analysisTr } from "./analysis-catalogs";
+import { analysisTr, countTr } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const tr = {
@@ -295,7 +295,7 @@ export const tr = {
   "work.read": "Dosya okundu",
   "work.write": "Dosya yazıldı",
   "work.edit": "Dosya düzenlendi",
-  "work.tools": "{p0} araç kullanıldı",
+  "work.tools": "1 araç kullanıldı",
   "work.appUse": "{p0} kullanıldı",
   "work.appView": "{p0} denetlendi",
   "work.appCreate": "{p0} içinde oluşturuldu",
@@ -2270,5 +2270,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...permissionTr,
+  ...tourTr, ...analysisTr, ...countTr, ...proactiveTr, ...rewindTr, ...permissionTr,
 } satisfies Messages;

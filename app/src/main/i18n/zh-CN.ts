@@ -2,7 +2,7 @@ import { proactiveZhCN } from "./proactive-catalogs";
 import { rewindZhCN } from "./rewind-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
-import { analysisZhCN } from "./analysis-catalogs";
+import { analysisZhCN, countZhCN } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const zhCN = {
@@ -295,7 +295,7 @@ export const zhCN = {
   "work.read": "读取了文件",
   "work.write": "写入了文件",
   "work.edit": "修改了文件",
-  "work.tools": "使用了 {p0} 个工具",
+  "work.tools": "使用了 1 个工具",
   "work.appUse": "使用了 {p0}",
   "work.appView": "查看了 {p0}",
   "work.appCreate": "在 {p0} 创建了项目",
@@ -2270,5 +2270,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...permissionZhCN,
+  ...tourZhCN, ...analysisZhCN, ...countZhCN, ...proactiveZhCN, ...rewindZhCN, ...permissionZhCN,
 } satisfies Messages;

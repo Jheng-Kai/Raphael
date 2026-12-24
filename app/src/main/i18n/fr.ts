@@ -2,7 +2,7 @@ import { proactiveFr } from "./proactive-catalogs";
 import { rewindFr } from "./rewind-catalogs";
 import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
-import { analysisFr } from "./analysis-catalogs";
+import { analysisFr, countFr } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const fr = {
@@ -295,7 +295,7 @@ export const fr = {
   "work.read": "Fichier lu",
   "work.write": "Fichier écrit",
   "work.edit": "Fichier modifié",
-  "work.tools": "{p0} outils utilisés",
+  "work.tools": "1 outil utilisé",
   "work.appUse": "{p0} utilisé",
   "work.appView": "{p0} vérifié",
   "work.appCreate": "Créé dans {p0}",
@@ -1122,7 +1122,7 @@ export const fr = {
   "heatmap.006": "Je",
   "heatmap.007": "Ve",
   "heatmap.008": "Sa",
-  "heatmap.009": "Du {p0} au {p1} : {p2} jours de dictée, {p3} mots",
+  "heatmap.009": "Du {p0} au {p1} : jours avec dictée {p2}, mots {p3}",
   "heatmap.010": "Aucune donnée",
   "heatmap.011": "{p0} : aucune activité",
   "heatmap.012": "{p0} : {p1} mots",
@@ -1268,7 +1268,7 @@ export const fr = {
   "dictionary.024": "Suppression impossible : {p0}",
   "dictionary.025": "Importer",
   "members.profile.import": "Importer",
-  "dictionary.026": "Importer {p0} termes ? ({p1} déjà présents seront ignorés)",
+  "dictionary.026": "Importer {p0} termes ? (déjà présents, ignorés : {p1})",
   "dictionary.027": "Importer {p0} termes ?",
   "dictionary.029": "Le fichier est trop volumineux : 5 000 lignes et 1 MB maximum.",
   "dictionary.030": "Impossible de lire le fichier. Utilisez .csv ou .txt en UTF-8 ou Big5.",
@@ -2270,5 +2270,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...permissionFr,
+  ...tourFr, ...analysisFr, ...countFr, ...proactiveFr, ...rewindFr, ...permissionFr,
 } satisfies Messages;

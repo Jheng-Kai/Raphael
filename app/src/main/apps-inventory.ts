@@ -17,7 +17,7 @@ export function countText(inventory: InventoryView): string {
 
 export function entryLabel(inventory: InventoryView): string {
   const count = connectedCount(inventory);
-  if (count !== null) return t("nav.appsCount", { p0: count });
+  if (count !== null) return t(count === 1 ? "nav.appsCountOne" : "nav.appsCount", { p0: count });
   return countUnknown(inventory) ? t("nav.appsUnknown") : t("nav.apps");
 }
 

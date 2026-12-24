@@ -33,7 +33,7 @@ function pairingCardHTML(card: PairingCard): string {
 function templateCardHTML(card: TemplateCard): string {
   const blocked = card.findings.some((finding) => finding.kind === "secret");
   const on = (act: string): string => ` data-act="${act}" data-template-card="${esc(card.id)}"`;
-  const facts = [t("cards.templateSkills", { p0: card.skills }),
+  const facts = [t(card.skills === 1 ? "cards.templateSkillsOne" : "cards.templateSkills", { p0: card.skills }),
     card.connections.length ? t("cards.templateNeeds", { p0: card.connections.join("、") }) : ""].filter(Boolean);
   const row = (icon: "repeat" | "minus", name: string, line: string): string =>
     `<div class="tpl-row">${ico(icon)}<div class="tpl-row-t"><b>${esc(name)}</b><span>${esc(line)}</span></div></div>`;

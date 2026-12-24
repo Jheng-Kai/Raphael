@@ -2,7 +2,7 @@ import { proactiveEn } from "./proactive-catalogs";
 import { rewindEn } from "./rewind-catalogs";
 import { permissionEn } from "./permission-catalogs";
 import { tourEn } from "./tour-catalogs";
-import { analysisEn } from "./analysis-catalogs";
+import { analysisEn, countEn } from "./count-catalogs";
 import { navEn } from "./nav-catalogs";
 import { homeEn } from "./home-catalogs";
 import { reviewEn } from "./review-catalogs";
@@ -270,7 +270,7 @@ export const en = {
   "work.read": "Read a file",
   "work.write": "Wrote a file",
   "work.edit": "Edited a file",
-  "work.tools": "Used {p0} tools",
+  "work.tools": "Used 1 tool",
   "work.appUse": "Used {p0}",
   "work.appView": "Checked {p0}",
   "work.appCreate": "Created in {p0}",
@@ -828,7 +828,7 @@ export const en = {
   "heatmap.006": "Th",
   "heatmap.007": "Fr",
   "heatmap.008": "Sa",
-  "heatmap.009": "{p0} to {p1}: {p2} days of dictation, {p3} words",
+  "heatmap.009": "{p0} to {p1}: days with dictation {p2}, words {p3}",
   "heatmap.010": "No data",
   "heatmap.011": "{p0}: no activity",
   "heatmap.012": "{p0}: {p1} words",
@@ -980,7 +980,7 @@ export const en = {
   "dictionary.021": "Could not add: {p0}",
   "dictionary.024": "Could not delete: {p0}",
   "dictionary.025": "Import",
-  "dictionary.026": "Import {p0} terms? ({p1} already in the dictionary will be skipped)",
+  "dictionary.026": "Import {p0} terms? (already in the dictionary, skipped: {p1})",
   "dictionary.027": "Import {p0} terms?",
   "dictionary.029": "The file is too big: 5,000 lines and 1 MB at most.",
   "dictionary.030": "Could not read this file. Use a .csv or .txt in UTF-8 or Big5.",
@@ -2079,5 +2079,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...permissionEn,
+  ...tourEn, ...analysisEn, ...countEn, ...proactiveEn, ...rewindEn, ...permissionEn,
 } satisfies Messages;

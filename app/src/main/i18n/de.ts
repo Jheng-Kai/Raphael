@@ -2,7 +2,7 @@ import { proactiveDe } from "./proactive-catalogs";
 import { rewindDe } from "./rewind-catalogs";
 import { permissionDe } from "./permission-catalogs";
 import { tourDe } from "./tour-catalogs";
-import { analysisDe } from "./analysis-catalogs";
+import { analysisDe, countDe } from "./count-catalogs";
 import type { Messages } from "./zh-TW";
 
 export const de = {
@@ -295,7 +295,7 @@ export const de = {
   "work.read": "Datei gelesen",
   "work.write": "Datei geschrieben",
   "work.edit": "Datei bearbeitet",
-  "work.tools": "{p0} Werkzeuge verwendet",
+  "work.tools": "1 Werkzeug verwendet",
   "work.appUse": "{p0} verwendet",
   "work.appView": "{p0} geprüft",
   "work.appCreate": "In {p0} erstellt",
@@ -1122,7 +1122,7 @@ export const de = {
   "heatmap.006": "Do",
   "heatmap.007": "Fr",
   "heatmap.008": "Sa",
-  "heatmap.009": "{p0} bis {p1}: {p2} Diktattage, {p3} Wörter",
+  "heatmap.009": "{p0} bis {p1}: Tage mit Diktat {p2}, Wörter {p3}",
   "heatmap.010": "Keine Daten",
   "heatmap.011": "{p0}: keine Aktivität",
   "heatmap.012": "{p0}: {p1} Wörter",
@@ -1268,7 +1268,7 @@ export const de = {
   "dictionary.024": "Löschen fehlgeschlagen: {p0}",
   "dictionary.025": "Importieren",
   "members.profile.import": "Importieren",
-  "dictionary.026": "{p0} Begriffe importieren? ({p1} vorhandene werden übersprungen)",
+  "dictionary.026": "{p0} Begriffe importieren? (Schon vorhanden, übersprungen: {p1})",
   "dictionary.027": "{p0} Begriffe importieren?",
   "dictionary.029": "Datei zu groß: höchstens 5.000 Zeilen und 1 MB.",
   "dictionary.030": "Datei nicht lesbar. .csv oder .txt in UTF-8 oder Big5 verwenden.",
@@ -2270,5 +2270,5 @@ export const de = {
   "report.allWellNoLimit": "《Hinweis. Alles in Ordnung.》",
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
-  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...permissionDe,
+  ...tourDe, ...analysisDe, ...countDe, ...proactiveDe, ...rewindDe, ...permissionDe,
 } satisfies Messages;
