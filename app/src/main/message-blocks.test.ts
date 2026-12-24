@@ -235,3 +235,10 @@ test("a checklist inside a reply reads as any other list, at the words' size and
   expect(rich).toContain(".ans .message-text .message-tasks .message-task { align-items: flex-start; min-height: 0; padding: 0; }");
   expect(rich).toContain(".ans .message-text .message-tasks .message-task + .message-task { margin-block-start: var(--sp-2); box-shadow: none; }");
 });
+
+test("a hit of Find along a long line of code stops clear of the faded right edge", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  const pre = /\n\.ans \.message-text \.message-code:not\(\.message-diagram\) > pre \{([^}]*)\}/.exec(rich)![1]!;
+  const fade = /calc\(100% - (var\(--sp-\d\))\)/.exec(pre)![1]!;
+  expect(pre).toContain(`scroll-padding-inline-end: ${fade};`);
+});
