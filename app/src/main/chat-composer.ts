@@ -1,3 +1,4 @@
+import { closeHistory, isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
 import { cardFailure, cardHTML } from "./card";
 import * as api from "./api";
 import { cancelGesture } from "../shared/cancel-gesture";
@@ -53,7 +54,26 @@ export function bindComposerPrediction(input: HTMLTextAreaElement) {
 export function bindPageComposer(input: HTMLTextAreaElement) {
   const composer = input.closest<HTMLFormElement>(".composer")!;
   const note = composer.querySelector<HTMLElement>(".cmp-page-note")!;
+  const { editor, view } = richFieldOf(input)!;
   let pageId: string | undefined;
+  const pageChanges = new Map<number, { before?: string; after: string }>();
+  editor.on("beforeTransaction", ({ transaction, nextState }) => {
+    if (!pageChanges.size || !transaction.docChanged) return;
+    const before = undoDepth(editor.state), after = undoDepth(nextState);
+    if (isHistoryTransaction(transaction)) {
+      const change = pageChanges.get(Math.max(before, after));
+      if (change) pageId = after < before ? change.before : change.after;
+      return;
+    }
+    if (redoDepth(editor.state)) for (const at of pageChanges.keys()) if (at > before) pageChanges.delete(at);
+    if (after < before) {
+      const dropped = before + 1 - after;
+      for (const [at, change] of [...pageChanges]) {
+        pageChanges.delete(at);
+        if (at > dropped) pageChanges.set(at - dropped, change);
+      }
+    }
+  });
   const draw = (): void => {
     if (!input.value.trim()) pageId = undefined;
     if (note.hidden === !!pageId) note.hidden = !pageId;
@@ -64,20 +84,23 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
     note.title = label;
   };
   input.addEventListener("input", draw);
-  input.addEventListener("composer-draft-restored", () => { pageId = undefined; draw(); });
+  input.addEventListener("composer-draft-restored", () => { pageChanges.clear(); pageId = undefined; draw(); });
   const dispose = onLocaleChange(translate);
   translate();
   return {
     dispose,
     get pageId() { return input.value.trim() ? pageId : undefined; },
-    restore(id?: string) { pageId = id; draw(); },
+    restore(id?: string) { pageChanges.clear(); pageId = id; draw(); },
     place(id: string, text: string): boolean {
       if (!input.isConnected || input.disabled || input.readOnly || composer.closest("[hidden]")) return false;
-      input.value += (input.value && !input.value.endsWith("\n") ? "\n" : "") + text;
+      const words = input.value, end = words.length;
+      view.dispatch(closeHistory(view.state.tr));
+      input.setRangeText((words && !words.endsWith("\n") ? "\n" : "") + text, end, end, "end");
+      view.dispatch(closeHistory(view.state.tr));
+      pageChanges.set(undoDepth(view.state), { before: pageId, after: id });
       pageId = id;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
       return true;
     },
   };
@@ -393,7 +416,11 @@ export function createChatComposer(options: { placeholder(): string; history?():
     speaking.handed = options.handOver();
     draw();
   };
-  const say = (text: string): void => { input.value += (input.value ? " " : "") + text; learning.seed(input.value, text); };
+  const say = (text: string): void => {
+    const end = input.value.length;
+    input.setRangeText((end ? " " : "") + text, end, end, "end");
+    learning.seed(input.value, text);
+  };
   voice.addEventListener("click",()=>{
     if(transcribing)return;
     if(taskState!=="idle"){if(stoppingTask)return;stoppingTask=true;draw();void options.stopTask?.().catch(error=>toaster.info(describeError(error))).finally(()=>{stoppingTask=false;draw();});return;}

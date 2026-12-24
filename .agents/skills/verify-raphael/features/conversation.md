@@ -3735,7 +3735,7 @@ parts, presence hovers and handovers when changing this shared style boundary.
 R-CARD-11 / R-SEC-05: a sure page gesture never sends an owner message or answers
 a waiting question. Both generated HTML send and MCP ui/message append bounded
 plain text on a new line in that conversation's composer, preserving existing
-words, files and quotes. Focus moves to the field. The shared one-line hint reads
+words, files and quotes. Each append is a separate undo step, including the page that supplied it. Focus moves to the field. The shared one-line hint reads
 `page.composerNote` ("This text came from a page. Review it before sending.") in zh-TW, with English/Japanese translations. It
 uses the existing hint typography/color and spacing tokens below the controls;
 no success toast or second send button appears. The draft keeps page provenance

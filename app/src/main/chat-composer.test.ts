@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
+import { richFieldOf } from "./composer-rich-field";
 import { watchChipRows } from "./chip-scroll";
 import { setLocale } from "./i18n";
 import { ico } from "./ui";
@@ -28,6 +29,32 @@ test("page provenance follows its draft across restoration, localization and fai
  view.el.requestSubmit();await flush();expect(note.hidden).toBe(true);
  expect(send).toHaveBeenCalledTimes(2);
  view.el.hidden=true;expect(view.placePageText("p2","Stale page")).toBe(false);
+});
+
+test("each page append undoes and redoes with its page and leaves adjacent typing separate", () => {
+  const { view, send } = mount();
+  const { editor } = richFieldOf(view.input)!;
+  const edit = (text: string) => editor.view.dispatch(editor.state.tr.insertText(text));
+  edit("Typed");
+  const heard = vi.fn();
+  view.input.addEventListener("input", heard);
+  view.placePageText("one", "First");
+  view.placePageText("two", "Second");
+  expect(heard).toHaveBeenCalledTimes(2);
+  edit("!");
+  for (const [text, page] of [["Typed\nFirst\nSecond", "two"], ["Typed\nFirst", "one"], ["Typed", undefined], ["", undefined]]) {
+    expect(editor.commands.undo()).toBe(true);
+    expect(view.input.value).toBe(text);
+    expect(view.snapshot().pageId).toBe(page);
+  }
+  expect(view.el.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(true);
+  for (const page of [undefined, "one", "two", "two"]) {
+    expect(editor.commands.redo()).toBe(true);
+    expect(view.snapshot().pageId).toBe(page);
+  }
+  expect(view.input.value).toBe("Typed\nFirst\nSecond!");
+  expect(send).not.toHaveBeenCalled();
+  view.dispose();
 });
 
 test("a page's pending question is answered only after the owner submits the composer", () => {
