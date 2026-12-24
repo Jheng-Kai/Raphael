@@ -3,7 +3,7 @@ import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
-import { t } from "./i18n";
+import { onLocaleChange, t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { mountRichContent, preserveRichScroll } from "./message-rich";
 import { mountStageDrop } from "./attachments";
@@ -39,9 +39,10 @@ function giveBack(thread: number, back: SideDraft): void {
   else if (back.text || back.files.length) waiting.set(thread, { pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed });
 }
 
-export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void): Promise<() => void> {
+export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void, signal?: AbortSignal): Promise<() => void> {
   const opener = document.activeElement;
   const { thread_id: side } = await api.core<{ thread_id: number }>("rooms.thread_open", { room_id: roomId, message_id: messageId });
+  if (signal?.aborted) return () => {};
   const pane = document.createElement("aside"); pane.className = "room-side-thread"; pane.setAttribute("aria-label", t("rooms.thread"));
   pane.innerHTML = `<header data-window-drag><b role="heading" aria-level="2">${esc(t("rooms.thread"))}</b>${headerCloseButton(t("common.close"), ' data-thread-close')}</header><div class="room-side-scroll"><div class="room-thread-origin"></div><ol class="thread"></ol></div><div class="room-thread-dock"></div>`;
   host.append(pane); host.classList.add("has-side-thread");
@@ -171,18 +172,27 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true, undefined, false, scope), messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error), composer.el));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
+  const stopLocale = onLocaleChange(() => {
+    pane.setAttribute("aria-label", t("rooms.thread"));
+    pane.querySelector("header > b")!.textContent = t("rooms.thread");
+    const close = pane.querySelector<HTMLElement>("[data-thread-close]")!;
+    close.title = t("common.close");
+    close.setAttribute("aria-label", close.title);
+    drawMessages();
+  });
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const close = (): void => {
     if (!alive) return;
     alive = false; generation++;
-    drop.reset();
-    for (const event of ["dragend", "drop", "blur"]) window.removeEventListener(event, drop.reset);
-    unsubscribe(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
+    signal?.removeEventListener("abort", close);
+    drop.dispose();
+    unsubscribe(); stopLocale(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
     questions.dispose(); pagesHost.dispose();
     composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot());
     composer.dispose(); media.reset(); stopReplySpeech(pane);
     pane.remove(); host.classList.remove("has-side-thread"); changed();
   };
+  signal?.addEventListener("abort", close, { once: true });
   bindNavLayer(pane, () => {
     if (questions.questions().length || questionWaits(messages.flatMap(message => message.turn ? [message.turn] : []))) return;
     const draft = composer.snapshot();
@@ -197,6 +207,6 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (reopen) rememberLayerBack(leave, reopen); else leave();
   });
   pane.querySelector("[data-thread-close]")!.addEventListener("click", close);
-  try { await refresh(); if (alive) composer.input.focus(); } catch (error) { close(); throw error; }
+  try { await refresh(); if (alive && !document.activeElement?.closest(".ra-find")) composer.input.focus(); } catch (error) { close(); throw error; }
   return close;
 }

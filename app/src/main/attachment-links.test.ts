@@ -152,7 +152,8 @@ test("a turn's drawing changes with the files its words link to, and only those"
   const linking = turn({ messages: [reply(`[x](attachment:${ID})`)] });
   const quiet = turn({ id: 6, messages: [reply("No link here")] });
   expect(fileLinks(linking, undefined)).toBe("");
-  expect(fileLinks(linking, files)).toBe(ID);
+  expect(fileLinks(linking, files)).toContain(ID);
+  expect(fileLinks(linking, files)).not.toBe(fileLinks(linking, new Map([[ID, { name: "renamed.md" }]])));
   expect(fileLinks(linking, new Map([[OTHER, { name: "o" }]]))).toBe("");
   expect(fileLinks(quiet, files)).toBe("");
 });

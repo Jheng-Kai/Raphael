@@ -100,7 +100,7 @@ export function replyMessages(text: string): string[] {
   for (let depth = 0; depth < 4; depth++) {
     try {
       const value = JSON.parse(body);
-      if (!value || Array.isArray(value) || typeof value !== "object" || !("text" in value || "messages" in value)) return [body];
+      if (!value || Array.isArray(value) || typeof value !== "object" || "type" in value || !("text" in value || "messages" in value)) return [body];
       const messages = Array.isArray(value.messages) ? value.messages.filter((item: unknown) => typeof item === "string" && item.trim()) : [];
       if (messages.length) return messages.map(replyBreaks);
       const words = typeof value.text === "string" ? value.text : "";

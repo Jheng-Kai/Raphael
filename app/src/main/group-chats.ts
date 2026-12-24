@@ -9,7 +9,7 @@ import { carryInlineSetup } from "./connection-setup";
 import { patchThread } from "./thread-diff";
 import { sameWire, ThreadRenderCache } from "./thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "./transcript-window";
-import { findTexts } from "./conversation-find-text";
+import { FindRecords } from "./find-records";
 import { mountConversationFind } from "./conversation-find";
 import { mountCardFloat } from "./card-float";
 import * as api from "./api";
@@ -293,7 +293,8 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     return memberOf(list, id) ?? { id };
   } });
   let roomId: number | undefined;
-  let closeSideThread: (() => void) | undefined;
+  let side: AbortController | undefined;
+  const uncoverRoom = (): void => { if (!el.closest(".main.can-split-thread")) side?.abort(); };
   let sideOpening = false;
   let pendingQuestions: { room: number; questions: import("./types").OwnerQuestion[] } | undefined;
   const deliveries = new Map<number, Promise<void>>();
@@ -339,7 +340,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   }
   window.addEventListener("pagehide", saveRoomDraft);
   const expandedMessages = new Set<number>();
-  const renderedMessages = new ThreadRenderCache();
+  const renderedMessages = new ThreadRenderCache(), findRecords = new FindRecords();
   const roomWindow = new TranscriptWindow();
   const windowMount = mountTranscriptWindow(scroll, thread, roomWindow, { draw, older: loadRoomEarlier, canOlder: () => canOlder && !loadingOlder });
   mountConversationScroll(scroll);
@@ -383,14 +384,10 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   messageResize?.observe(thread);
   const finder = mountConversationFind({bar:el.querySelector('.ra-find')!,thread,scroll,
+    changed: open => { if (open) uncoverRoom(); },
     records: () => {
       if (!roomWindow.before && !roomWindow.after) return;
-      const mentions = mentionTargets(list);
-      return messages.filter(message => !message.report).map(message => ({
-        key: `message:${message.id}`,
-        texts: findTexts(message.member_id === null ? `<div class="message-text">${ownerMessageHTML(message.text, "", mentions)}</div>`
-          : roomMessageParts(message).map(part => replyContentHTML(part, "", undefined, undefined, "", "", mentions)).join("")),
-      }));
+      return findRecords.room(messages, mentionTargets(list));
     },
     reveal: key => { releaseRichScroll(scroll); if (roomWindow.focus(key)) draw(); }, load:async current=>{
     const id=roomId;if(!id)return;
@@ -459,7 +456,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const mentions = bindComposerMentions(composer.input, () => ({ list, allowed: room?.member_ids, connect: () => _app.go("settings", "connections") }));
   composer.input.addEventListener("input", () => { clearTimeout(draftTimer); draftTimer=setTimeout(saveRoomDraft,300); });
   composer.input.id="room-message";el.querySelector('.ra-dock')!.append(composer.el);
-  const drop = mountStageDrop(el.querySelector<HTMLElement>('.ra-stage')!, () => composer.el, list => composer.addFiles(list));
+  let drop: ReturnType<typeof mountStageDrop> | undefined;
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
   composer.el.querySelector('.cmp-quote')!.addEventListener('click',e=>{if((e.target as Element).closest('[data-room-act="cancel-reply"]')){replyTo=undefined;draw();composer.input.focus();}});
   const status=document.createElement('div');status.className="au-room-controls";el.querySelector('.ra-dock')!.prepend(status);
@@ -607,6 +604,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const first=page[0] ? roomArrival(page[0]) : Infinity;
       const refreshed=new Set(page.map(message=>message.id));
       messages=[...messages.filter(message=>roomArrival(message)<first&&!refreshed.has(message.id)),...page];
+      findRecords.retain(new Set(messages.map(message => message.id)));
       const next = roomStamp();
       if (!sameWire(next, snapshot)) { snapshot = next; draw(); }
     }catch(error){
@@ -627,7 +625,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }
-  function close():void{if(!opened)return;reading.cancel();stopReplySpeech(el);closeSideThread?.();closeSideThread=undefined;if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  function close():void{if(!opened)return;reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop?.dispose();drop=undefined;attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
   const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
   heading.tabIndex = 0;
   heading.setAttribute("role", "group");
@@ -649,8 +647,11 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       measureAllMessages();
     }
     else if(act==="stop"&&room&&!stopping){stopping=true;const id=room.id;draw();void api.roomStop(id).then(()=>refresh()).catch(error=>toaster.info(describeError(error))).finally(()=>{stopping=false;if(opened)draw();});}
-    else if(act==="thread") openSideThread(Number(target.dataset.message));
-    else if(act==="reply"){replyTo=messages.find(m=>m.id===Number(target.dataset.message));draw();composer.input.focus();}
+    else if (act === "thread") {
+      target.focus({ preventScroll: true });
+      openSideThread(Number(target.dataset.message));
+    }
+    else if(act==="reply"){uncoverRoom();replyTo=messages.find(m=>m.id===Number(target.dataset.message));draw();composer.input.focus();}
     else if(act==="jump-reply") void (async () => {
       const id = Number(target.dataset.message), current = roomId;
       while (!messages.some(message => message.id === id) && canOlder && !loadingOlder) {
@@ -689,15 +690,16 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     else if(act==="older") void loadRoomEarlier().then(() => { if (messages[0] && roomWindow.focus(`message:${messages[0].id}`)) draw(); });
   });
   function openSideThread(message: number): void {
-    if (!roomId || sideOpening) return;
+    if (!roomId || (sideOpening && !side?.signal.aborted)) return;
     sideOpening = true;
     const current = roomId;
-    closeSideThread?.(); closeSideThread = undefined;
+    side?.abort();
+    const currentSide = side = new AbortController();
     void openRoomThread(el, _app, current, message, list, () => { if (opened) void refresh(); }, () => {
       if (opened && current === roomId) openSideThread(message);
-    }).then(close => {
-      if (!opened || current !== roomId) close(); else closeSideThread = close;
-    }).catch(error => toaster.info(describeError(error))).finally(() => { sideOpening = false; });
+    }, currentSide.signal).catch(error => {
+      if (!currentSide.signal.aborted) toaster.info(describeError(error));
+    }).finally(() => { if (side === currentSide) sideOpening = false; });
   }
   window.addEventListener("room-deleted",event=>{forgetRoomDraft((event as CustomEvent<number>).detail);});
   const listener=(event?: MainEvent):void=>{
@@ -723,7 +725,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     find:()=>finder.open(),
     async open(id:number){
     reading.cancel();
-    closeSideThread?.(); closeSideThread = undefined;
+    drop?.dispose();
+    drop = mountStageDrop(el.querySelector<HTMLElement>(".ra-stage")!, () => composer.el, list => composer.addFiles(list));
+    side?.abort();
     if (meetingPanel?.isConnected) closeMenu();
     meetingRow.hidden = true;
     decisions = [];
@@ -731,7 +735,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     finder.close(false);
     saveRoomDraft(); composer.stopVoice();
     attachmentMedia.reset();questions.reset();
-    roomWindow.reset(); renderedMessages.clear();
+    roomWindow.reset(); renderedMessages.clear(); findRecords.clear();
     opened=true;generation++;rosterDirty=true;snapshot="";newestMessage=0;drewOnce=false;roomId=id;room=undefined;messages=[];handoffs=[];exchange=undefined;replyTo=undefined;stopping=false;canOlder=false;
     el.querySelector('.au-room-heading')!.replaceChildren();thread.replaceChildren();older.replaceChildren();status.replaceChildren();
     composer.setTaskState("idle");const draft=waitingDraft(id);replyTo=draft?.quote;composer.setDraft(draft?.text??"",draft?.files??[],draft?.pageId,draft?.failed);el.hidden=false;

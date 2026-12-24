@@ -5,6 +5,8 @@ import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
 import { esc, ico, iconButton } from "./ui";
 
+const surfaces = ".bubble, .ans, .conversation-card, .media-card, .me-file, .attachment-file, .team-file, .rich-block, .message-quote, .pg-card";
+
 export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElement; thread: HTMLElement; scroll: HTMLElement; load(current: () => boolean): Promise<void>; changed?(open: boolean): void;
   records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void;
 }) {
@@ -13,6 +15,10 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   let marks: HTMLElement[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   let results: { key: string; occurrence: number }[] | undefined, resultIndex = -1, mounting = false;
   let painted: {query: string; text: string | null; clear(): void} | undefined;
+  let opening: { before: number; after: number } | undefined;
+  o.scroll.addEventListener("scroll", () => {
+    if (opening && o.scroll.scrollTop !== opening.after) opening = undefined;
+  }, { passive: true, signal });
   const restore = new Map<HTMLElement, () => void>();
   o.bar.className = "ra-find";
   o.bar.hidden = true;
@@ -79,7 +85,10 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
         }
       }
       message?.classList.add("is-search-expanded");
-      if (scroll) mark.scrollIntoView?.({ block: "center", inline: "nearest" });
+      if (scroll) {
+        opening = undefined;
+        mark.scrollIntoView?.({ block: "center", inline: "nearest" });
+      }
     }
   }
   function refresh(newest = false): void {
@@ -126,21 +135,51 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   }
   function inView(): HTMLElement | undefined {
     const viewport = o.scroll.getBoundingClientRect();
-    return [...o.thread.querySelectorAll<HTMLElement>('.chat-message, .message-text')].find(el => {
+    return [...o.thread.querySelectorAll<HTMLElement>(`.chat-message, .message-text, ${surfaces}`)].find(el => {
       const box = el.getBoundingClientRect(); return box.bottom > viewport.top && box.top < viewport.bottom;
     });
   }
   function open(): void {
     if (signal.aborted) return;
-    bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); held(inView(), () => { o.bar.hidden = false; }); o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true});
+    const alreadyOpen = opened;
+    opened = true;
+    o.changed?.(true);
+    if (!alreadyOpen) {
+      bindNavLayer(o.bar, close, { restore: () => () => open() });
+      const before = o.scroll.scrollTop, anchor = inView(), top = anchor?.getBoundingClientRect().top;
+      o.bar.hidden = false;
+      if (anchor && top !== undefined) {
+        const added = anchor.getBoundingClientRect().top - top;
+        const find = o.bar.getBoundingClientRect();
+        let move = 0;
+        if (added > 0 && find.width && find.height) {
+          for (const node of o.thread.querySelectorAll<HTMLElement>(surfaces)) {
+            const box = node.getBoundingClientRect();
+            if (box.width && box.height && box.left < find.right && box.right > find.left &&
+                box.bottom - added > find.top && box.top - added < find.bottom) {
+              move = Math.max(move, Math.min(added, find.bottom - (box.top - added)));
+              if (move === added) break;
+            }
+          }
+        }
+        o.scroll.scrollTop += added - move;
+        if (move) o.scroll.dispatchEvent(new CustomEvent("conversation-hold"));
+      }
+      opening = { before, after: o.scroll.scrollTop };
+      o.button?.setAttribute("aria-expanded", "true");
+    }
+    input.focus({ preventScroll: true });
   }
   function close(focus = true): void {
+    const back = opening && opening.after === o.scroll.scrollTop ? opening.before : undefined;
+    opening = undefined;
     const anchor = inView() ?? marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? undefined;
     held(anchor, () => {
       epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear(); restoreFolds();
       o.changed?.(false);
       o.bar.hidden = true; o.button?.setAttribute('aria-expanded', 'false');
     });
+    if (back !== undefined) o.scroll.scrollTop = back;
     if (focus) o.button?.focus({preventScroll:true});
   }
   function revealResult(delta: number, scroll: boolean): void {

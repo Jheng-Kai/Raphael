@@ -186,11 +186,12 @@ test("disposing Find releases the opener and stops the previous bar from handlin
 
 test("find floats over the conversation as one box and makes room above the oldest message", () => {
   const css = (name: string): string => readFileSync(`src/main/${name}`, "utf8").replace(/\r\n/g, "\n");
+  expect([...css("members.css").matchAll(/--row-hang: ([^;]+);/g)].map(match => match[1])).toEqual(["0px"]);
   const agent = css("agent.css");
-  expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: var\(--pa-top\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
+  expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: calc\(var\(--pa-top\) \+ var\(--row-hang\)\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
   expect(agent).toContain(".thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }");
   expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
-  expect(css("conversations.css")).toContain(".mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: max(0px, calc(var(--pa-top) + var(--h-ctl-lg) + var(--sp-2) - var(--row-lead))); }");
+  expect(css("conversations.css")).toContain(".mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: calc(var(--h-ctl-lg) + var(--sp-2)); }");
   document.body.innerHTML = '<aside></aside><main></main>';
   mountConversationFind({ bar: document.querySelector("aside")!, thread: document.querySelector("main")!, scroll: document.querySelector("main")!, load: async () => {} });
   expect([...document.querySelector(".ra-find")!.children].map(child => child.getAttribute("class")!.split(" ")[0])).toEqual(["ra-find-ic", "ra-find-input", "ra-find-count", "ra-find-sep", "btn", "btn", "btn"]);
@@ -303,4 +304,35 @@ test("Find reveals matching diagram source only for the duration of the search",
   expect(pre.hidden).toBe(true);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   find.dispose();
+});
+
+test("Find moves only the surfaces it would cover and undoes that move on an untouched close", () => {
+  for (const [kind, left, top, shift] of [
+    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 17.5], ["me-file", 300, 20, 44],
+    ["conversation-card", 300, 97, 0], ["media-card", 320, 67, 29], ["attachment-file", 300, 10, 0],
+  ] as const) {
+    document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind}"></div></li></ol></main>`;
+    const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!;
+    scroll.scrollTop = 200;
+    scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+    bar.getBoundingClientRect = () => new DOMRect(273, 60, 315, 36);
+    const y = () => top + (bar.hidden ? 0 : 44) + 200 - scroll.scrollTop;
+    scroll.querySelector("li")!.getBoundingClientRect = () => new DOMRect(0, y(), 600, 100);
+    const surface = scroll.querySelector("div")!;
+    surface.getBoundingClientRect = () => new DOMRect(left, y(), 120, 48);
+    const find = mountConversationFind({ bar, thread: scroll.querySelector("ol")!, scroll, load: async () => {} });
+    find.open();
+    scroll.dispatchEvent(new Event("scroll"));
+    find.open();
+    expect(y(), kind).toBe(top + shift);
+    find.close();
+    expect(y(), kind).toBe(top);
+    find.open();
+    scroll.scrollTop += 60;
+    scroll.dispatchEvent(new Event("scroll"));
+    const place = y();
+    find.close();
+    expect(y(), kind).toBe(place);
+    find.dispose();
+  }
 });

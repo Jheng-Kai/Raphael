@@ -19,6 +19,8 @@ const focusOn = (element: Element): void => {
 };
 const pointerAt = (x: number, y: number): void => { window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y })); };
 
+const mounted = new Set<ReturnType<typeof mountPages>>();
+
 function mount(cards: PageCard[] = [card]) {
   const pane = document.createElement("section");
   pane.className = "mb-chat";
@@ -32,6 +34,7 @@ function mount(cards: PageCard[] = [card]) {
   const place = vi.fn(() => true);
   const shell = { fold: vi.fn(), unfold: vi.fn() };
   const pages = mountPages(thread, { place, shell });
+  mounted.add(pages);
   pages.sync();
   const frame = thread.querySelector("iframe")!;
   Object.defineProperty(frame, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
@@ -61,7 +64,7 @@ beforeEach(() => {
   setActivation(true);
 });
 
-afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; Reflect.deleteProperty(document, "activeElement"); });
+afterEach(() => { mounted.forEach(pages => pages.dispose()); mounted.clear(); vi.restoreAllMocks(); document.body.innerHTML = ""; Reflect.deleteProperty(document, "activeElement"); });
 
 test("a card escapes its words and holds no frame of its own in its html", () => {
   const html = pageCardsHTML(turn([card]));
@@ -1138,4 +1141,47 @@ test("an undrawn replacement times out without taking the visible page or its re
     pages.sync();
     expect(api.pagesOpen).toHaveBeenCalledTimes(3);
   } finally { pages.dispose(); vi.useRealTimers(); }
+});
+
+test("an unready page remembers each failed revision and theme until Retry or a new target", async () => {
+  vi.useFakeTimers();
+  const { thread, pages } = mount();
+  const root = document.documentElement, theme = root.dataset.theme;
+  const node = thread.querySelector<HTMLElement>(".pg-card")!;
+  const failed = async (calls: number) => {
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) {
+      pages.sync();
+      expect(node.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(false);
+    }
+    expect(api.pagesOpen).toHaveBeenCalledTimes(calls);
+  };
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(api.pagesOpen).mockRejectedValue(new Error("Unavailable"));
+    node.dataset.pageRev = "1";
+    pages.sync();
+    await failed(2);
+    node.dataset.pageRev = "2";
+    pages.sync();
+    await failed(3);
+    root.dataset.theme = "dark";
+    pages.sync();
+    await failed(4);
+    expect(api.pagesOpen).toHaveBeenLastCalledWith("p1", "dark");
+    vi.mocked(api.pagesOpen).mockResolvedValue({ ...opened, rev: 2 });
+    node.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
+    await vi.advanceTimersByTimeAsync(15000);
+    await failed(5);
+    node.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    loaded(node.querySelector("iframe")!);
+    pages.sync();
+    expect(node.querySelector<HTMLElement>(".pg-body")!.dataset.state).toBe("ready");
+    expect(api.pagesOpen).toHaveBeenCalledTimes(6);
+  } finally {
+    pages.dispose();
+    if (theme === undefined) delete root.dataset.theme; else root.dataset.theme = theme;
+    vi.useRealTimers();
+  }
 });

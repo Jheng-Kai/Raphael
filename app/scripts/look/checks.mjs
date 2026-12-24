@@ -1534,7 +1534,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'room-thread-chip') require(document.querySelector('.room-thread-chip')?.textContent.includes('2 則回覆'), 'only a compact reply count under the root');
     if (name === 'room-thread-open') {
-      require(visible(document.querySelector('.room-side-thread')), 'the side thread opens beside the room');
+      require(visible(document.querySelector('.room-side-thread')) && (document.querySelector('.au-room-pane > .ra-stage').getBoundingClientRect().right <= document.querySelector('.room-side-thread').getBoundingClientRect().left + 1) === !!document.querySelector('.main.can-split-thread'), 'the side thread stands beside the room only when both fit');
       require(document.querySelectorAll('.room-side-thread [data-side-message]').length===3, 'root and two replies are in the side thread');
       require(document.querySelector('.room-side-thread [data-side-message="8203"] .me .owner-message .bubble'), 'side replies retain the shared owner bubble');
       require(document.querySelectorAll('.au-room-thread [data-room-message]').length===1, 'side replies are absent from the main room');
@@ -4030,7 +4030,7 @@ export function checkRendered(name, context = {}) {
       require(pair.every(button => square(button, 36) && button.parentElement === header && parseFloat(getComputedStyle(button).borderRadius) >= 18 && getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(button).borderTopColor === 'rgba(0, 0, 0, 0)'), 'search and plus are 36px soft round buttons with no frame');
       require(Math.abs(pair[0].getBoundingClientRect().top - pair[1].getBoundingClientRect().top) < 1 && pair[1].getBoundingClientRect().right > pair[0].getBoundingClientRect().right, 'search and plus stand side by side');
     }
-    require(nav.querySelector('.sidebar-foot-row > .sidebar-apps[data-connect-apps]')&&nav.querySelector('.sidebar-foot-row > .sidebar-account[aria-haspopup="menu"]')&&!nav.querySelector('[data-go]'),'the foot is the face (it opens the account menu) and the Connect apps pill, and the sidebar holds no page buttons');
+    require(nav.querySelector(rail ? '.sidebar-foot-row > .sidebar-apps[data-connect-apps] + .sidebar-account[aria-haspopup="menu"]' : '.sidebar-foot-row > .sidebar-account[aria-haspopup="menu"] + .sidebar-apps[data-connect-apps]')&&!nav.querySelector('[data-go]'),'Tab follows the visible order of the account and Connections controls, and the sidebar holds no page buttons');
     for(const button of nav.querySelectorAll('.btn.icon:not([data-col])'))if(visible(button)&&!visible(button.querySelector('.nav-t'))){const box=button.getBoundingClientRect(),corner=parseFloat(getComputedStyle(button).borderRadius);require(corner>0&&corner<Math.min(box.width,box.height)/2,`row and folder buttons are rounded squares (${button.className})`);}
     require(square(nav.querySelector('.sidebar-account .owner-face'),36)&&square(nav.querySelector('.sidebar-account'),rail?54:36)&&nav.querySelector('.sidebar-account').getAttribute('aria-label'),'a 36px account face has its own accessible name and a 54px target on the rail');
     require(!nav.querySelector('.sidebar-account > svg.i')&&visible(nav.querySelector('.sidebar-account .owner-face'))&&!nav.querySelector('.sidebar-account-name')&&nav.querySelector('.sidebar-account').textContent.trim()==='','the account is its face alone, without a gear or a name beside it');
@@ -7511,7 +7511,7 @@ export function checkRendered(name, context = {}) {
       const chat = stage.parentElement, thread = stage.querySelector(':scope > .ra-scroll > .ra-col');
       const find = chat.querySelector(':scope > .ra-find'), peer = chat.querySelector(':scope > .peer-chat .peer-thread');
       if (shown(thread)) align("the thread", composer, thread);
-      if (shown(find)) { const at = find.getBoundingClientRect(), pane = chat.getBoundingClientRect(); require(at.width <= 316 && at.left >= pane.left && at.right <= pane.right, `the search box floats inside the conversation: ${round(at.left)}-${round(at.right)} against ${round(pane.left)}-${round(pane.right)}`); }
+      if (shown(find) && !stage.classList.contains("room-side-thread")) { const at = find.getBoundingClientRect(), pane = (chat.classList.contains("au-room-pane") ? stage : chat).getBoundingClientRect(); require(Math.abs(at.width - Math.min(315, pane.width - 24)) <= 1 && Math.abs(at.height - 36) <= 1 && at.left >= pane.left && Math.abs(at.right - pane.right + 12) <= 1 && at.top >= (chat.querySelector(".rz-tabs:not([hidden])")?.getBoundingClientRect().bottom ?? 0), `the search box floats inside the conversation: ${round(at.left)}-${round(at.right)} against ${round(pane.left)}-${round(pane.right)}`); }
       if (shown(peer)) align("the members' conversation", composer, peer);
     }
     for (const pane of document.querySelectorAll('.room-side-thread')) {
@@ -11547,7 +11547,7 @@ export function checkRendered(name, context = {}) {
     for (const button of tools) { const b = box(button); require(b.right <= page.right + 1, "a tool stays inside its pane"); }
     const at = (x, y) => document.elementFromPoint(x, y);
     const dimmed = (pane.closest(".page-agent")?.dataset.det === "open" && !pane.classList.contains("au-room-pane") && innerWidth < 1120)
-      || (pane.classList.contains("has-side-thread") && innerWidth < 1100);
+      || (pane.classList.contains("has-side-thread") && !pane.closest(".main.can-split-thread"));
     require(head.hasAttribute("data-window-drag"), "the header's empty stretch moves the window");
     if (dimmed && !pane.classList.contains("au-room-pane")) {
       const rowBox = box(pane.closest(".page-agent").querySelector(".mb-det-scrim-row")), grab = at(Math.round(page.left + 40), 14);

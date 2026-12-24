@@ -674,6 +674,7 @@ it.each([false, true])("measures the list, faces and controls in the open list a
   if (rail) {
     get("[data-col=search]").hidden = true;
     get(".side-foot").prepend(get("[data-col=add]"));
+    get(".sidebar-account").before(get(".sidebar-apps"));
   }
   const sizes = { "#nav": rail ? 88 : 300, ".av": rail ? 36 : 60, ".room-avatar": 36, ".owner-face": 36,
     ".sidebar-account": rail ? 54 : 36, "[data-col=add]": rail ? 28 : 36, ".sidebar-apps": rail ? 28 : 36, ".side-edge": 6 };
@@ -704,6 +705,8 @@ it.each([false, true])("measures the list, faces and controls in the open list a
       expect(check, selector).toThrow();
       sizes[selector] = right;
     }
+    get(".sidebar-foot-row").append(get(".sidebar-foot-row").firstElementChild);
+    expect(check).toThrow(/Tab follows/);
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

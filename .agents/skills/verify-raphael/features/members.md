@@ -22,7 +22,7 @@ In member-maker and member-template-preview, hold a save open. The name can be r
 
 ## Store navigation and preview origins
 
-In store-home, go Back during loading and Forward after the reply. Entries appear without another read. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
+In store-home, go Back during loading, resize the list and go Forward after the reply. Entries appear without another read, with the store starting at the list's new edge. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
 
 ## Reading a routine or a template
 
@@ -269,7 +269,7 @@ while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 76
 under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
 and the owner's 36 px face on a 54 px button (the account menu). The plus, Connections and update buttons are 28 px circles. Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
-(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip.
+(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip. Tab follows the row from the face to Connections. On the rail it visits any update first, then the plus, Connections and the face.
 `sidebar-metrics` records the numbers (width, pitch, highlight, type, foot, rows that fit), `sidebar-air` asserts them (and the rail's),
 `sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the conversation keeps at least 424 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
 
@@ -1262,7 +1262,7 @@ A template card's `cards.templateView` ("View contents") and the export review s
 first page of the face, the name and what it is for, then one
 tinted card of rows `template.review.content` ("Content"; role, instructions, personality, reply style, skills), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
 back arrow and its title in the head; a skill page is its description and text (no front matter) and its files, a routine page
-its content and its trigger in words with "starts paused". The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
+its content and its trigger in words with "starts paused". Back returns to the opening row on the previous page. Forward reopens each page in turn. The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
 R-COLLEAGUE-01 and R-STORE-04: the review shows every field of a raphael-member and no other: a template
 carries no memory (so there is no memory row), no last-updated line, and a routine holds only its title, prompt and trigger (no
 description, fires_on or ask: an importer is asked nothing). `template-contract.test.ts` reads

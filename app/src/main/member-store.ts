@@ -19,11 +19,15 @@ const categoryKeys = {engineering:"store.engineering",sales:"store.sales",market
 
 export function openMemberStore(o: { groupId: number | null; create(member: NewMember): Promise<Member | null> }): Dialog {
   const previews = templateRequests();
-  const dialog = openDialog({ onDetach: previews.cancel, onResume: () => resume(), title: t("store.title"), cls: "store-dialog", body: `<section class="member-store"></section>`, actions: {}, onAct() {} });
+  const dialog = openDialog({
+    onDetach: () => { previews.cancel(); release(); },
+    onResume: () => { release = useLive("--side-live", scrim); resume(); },
+    title: t("store.title"), cls: "store-dialog", body: `<section class="member-store"></section>`, actions: {}, onAct() {},
+  });
   const scrim = dialog.el.closest<HTMLElement>(".mb-scrim")!;
   scrim.classList.add("store-scrim");
   dialog.el.querySelector(".mb-dlg-head")!.setAttribute("data-window-drag", "");
-  useLive("--side-live", scrim);
+  let release = useLive("--side-live", scrim);
   const resume = mountMemberStore(dialog.el.querySelector<HTMLElement>(".member-store")!, o.create, o.groupId, () => dialog.close(), previews);
   dialog.el.querySelector<HTMLElement>("[data-store-search]")!.focus({ preventScroll: true });
   return dialog;

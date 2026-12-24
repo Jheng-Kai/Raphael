@@ -1305,3 +1305,85 @@ test("a room and a side thread retry their own page answers above the visible co
     expect(api.roomSend).not.toHaveBeenCalled();
   } finally { api.roomMessages.mockReset(); view.close(); }
 });
+
+test("room Find keeps a neighbouring thread and uncovers the room when the thread overlaps", async () => {
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text: "Parent", created: 1, status: "done" }] });
+  const view = await pane();
+  const main = document.createElement("main");
+  main.className = "main can-split-thread";
+  document.body.append(main);
+  main.append(view.el);
+  const open = async () => {
+    api.core.mockResolvedValueOnce({ thread_id: 82 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await flush();
+    return view.el.querySelector<HTMLTextAreaElement>(".room-side-thread .cmp-input")!;
+  };
+  try {
+    const input = await open();
+    input.value = "Unsent";
+    input.dispatchEvent(new Event("input"));
+    view.find();
+    const field = view.el.querySelector<HTMLInputElement>(".ra-find input")!;
+    expect(document.activeElement).toBe(field);
+    field.value = "Parent";
+    main.classList.remove("can-split-thread");
+    expect(input.isConnected).toBe(true);
+    main.classList.add("can-split-thread");
+    expect(input.value).toBe("Unsent");
+    main.classList.remove("can-split-thread");
+    input.focus();
+    view.find();
+    expect(input.isConnected).toBe(false);
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("Parent");
+    const reopened = await open();
+    expect(reopened.value).toBe("Unsent");
+    expect(reopened.closest(".room-side-thread")!.contains(document.activeElement)).toBe(true);
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="reply"]')!.click();
+    expect(reopened.isConnected).toBe(false);
+    expect(view.el.querySelector(".ra-dock")!.contains(document.activeElement)).toBe(true);
+  } finally { view.close(); }
+});
+
+test("a side thread still opening cannot take focus back from room Find", async () => {
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text: "Parent", created: 1, status: "done" }] });
+  const view = await pane();
+  try {
+    api.core.mockResolvedValueOnce({ thread_id: 83 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    view.find();
+    await flush();
+    expect(view.el.querySelector(".room-side-thread")).toBeNull();
+    expect(document.activeElement).toBe(view.el.querySelector(".ra-find input"));
+    const main = document.createElement("main");
+    main.className = "main can-split-thread";
+    document.body.append(main);
+    main.append(view.el);
+    api.core.mockResolvedValueOnce({ thread_id: 84 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    view.find();
+    await flush();
+    expect(view.el.querySelector(".room-side-thread")).not.toBeNull();
+    expect(document.activeElement).toBe(view.el.querySelector(".ra-find input"));
+  } finally { view.close(); }
+});
+
+test("closing and reopening a room leaves only its current file drop target", async () => {
+  const view = await pane();
+  const stage = view.el.querySelector<HTMLElement>(".ra-stage")!;
+  const enter = () => {
+    const event = new Event("dragenter", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"] } });
+    stage.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(enter()).toBe(true);
+  view.close();
+  expect(stage.querySelector(".attachment-drop")).toBeNull();
+  expect(enter()).toBe(false);
+  await view.open(1);
+  expect(stage.querySelectorAll(".attachment-drop")).toHaveLength(1);
+  expect(enter()).toBe(true);
+  view.close();
+});

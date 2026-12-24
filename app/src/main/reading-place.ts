@@ -17,6 +17,7 @@ export function repaintView(scroller: HTMLElement): () => void {
 
 export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4, repaint = IS_MAC) {
   const column = scroller.querySelector<HTMLElement>(":scope > .ra-col") ?? scroller;
+  const rows = items === ".thread > *" || items === ".thread > li" ? column.querySelector<HTMLElement>(".thread")?.children : undefined;
   const lineWidth = (): number => scroller.clientWidth && column.clientWidth;
   let width = lineWidth();
   let anchor: HTMLElement | null = null, offset = 0, bottom = true, seen = 0;
@@ -26,13 +27,37 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     nudge = holdPixel(scroller, column === scroller ? null : column, line, scroller.getBoundingClientRect().top + y, nudge);
     rested = scroller.scrollTop;
   };
-  const take = (): void => {
+  let rest = 0;
+  const clearRest = (): void => { clearTimeout(rest); rest = 0; };
+  const settled = (): void => {
+    if (!rest || drag) return;
+    clearRest();
+    take(true);
+  };
+  const afterRest = (): void => {
+    clearRest();
+    rest = window.setTimeout(settled, SETTLE_MS);
+  };
+  const take = (exact = false): void => {
     if (!scroller.clientWidth || !scroller.clientHeight) return;
     seen = scroller.scrollTop;
     bottom = scroller.scrollHeight - scroller.clientHeight - seen <= slack;
     anchor = null;
-    saved = bottom ? null : readLine(scroller, items, (item, top) => { anchor = item; offset = top; });
-    want = wantOf(saved);
+    saved = null;
+    clearRest();
+    if (bottom) return;
+    if (exact) {
+      saved = readLine(scroller, items, (item, top) => { anchor = item; offset = top; });
+      want = wantOf(saved);
+      return;
+    }
+    const view = readingArea(scroller), turns = rows ?? scroller.querySelectorAll<HTMLElement>(items);
+    const turn = turns[firstTurn(turns, view.top)] as HTMLElement | undefined, top = turn?.getBoundingClientRect().top;
+    if (turn && top !== undefined && top < view.bottom) {
+      anchor = turn;
+      offset = top - view.top;
+    }
+    afterRest();
   };
   let frame = 0, settle = 0, cancelNudge = (): void => {};
   const paint = (): void => { cancelNudge(); cancelNudge = repaintView(scroller); };
@@ -71,13 +96,21 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     if (drag) { drag.scroll?.(); return; }
     if (nudge && Math.abs(scroller.scrollTop - rested) > 1) unnudge();
     const now = lineWidth();
-    if (now && now !== width) resized(); else if (scroller.scrollTop !== seen || !saved && !bottom) take();
+    if (now && now !== width) resized();
+    else if (scroller.scrollTop !== seen || !anchor && !bottom) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      take();
+    }
   };
   scroller.addEventListener("scroll", scrolled, { passive: true });
+  scroller.addEventListener("scrollend", settled);
+  const changes = new MutationObserver(() => { if (!drag && !hidden()) afterRest(); });
+  changes.observe(column, { childList: true, subtree: true, characterData: true });
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resized) : null;
   observer?.observe(scroller);
   if (column !== scroller) observer?.observe(column);
-  take();
+  take(true);
 
   const cancel = (): void => {
     const active = drag;
@@ -85,6 +118,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     active?.clear();
     cancelAnimationFrame(frame);
     clearTimeout(settle);
+    clearRest();
     cancelNudge();
     unnudge();
     anchor = saved = null;
@@ -101,6 +135,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     drag?.stop();
     cancelAnimationFrame(frame);
     clearTimeout(settle);
+    clearRest();
     cancelNudge();
     const visibility = new MutationObserver(leave);
     for (let parent: HTMLElement | null = scroller; parent; parent = parent.parentElement) {
@@ -136,7 +171,11 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       scroller.dispatchEvent(new CustomEvent("conversation-measure", { detail: scope }));
     };
     const place = (): void => {
-      if (!own.line) { if (followEnd) scroller.scrollTop = scroller.scrollHeight; return; }
+      if (!own.line) {
+        if (followEnd) scroller.scrollTop = scroller.scrollHeight;
+        else if (anchor?.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - readingArea(scroller).top - offset;
+        return;
+      }
       if (!resolveLine(own.line)) {
         const current = readLine(scroller, items);
         if (!current) return;
@@ -170,9 +209,9 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     let left = 0;
     const reread = (): void => {
       if (scroller.scrollTop === left && (!own.line || resolveLine(own.line))) return;
-      followEnd = atEnd();
-      own.line = followEnd ? null : readLine(scroller, items);
-      own.want = wantOf(own.line);
+      take();
+      followEnd = bottom;
+      own.line = null;
     };
     const acted = (event: Event): void => {
       if (!(event.target instanceof Element && event.target.closest(".side-edge, .det-edge"))) own.flush?.();
@@ -201,7 +240,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       drag = null;
       rested = scroller.scrollTop;
       width = lineWidth() || width;
-      take();
+      take(!!own.line);
       if (repaint) { clearTimeout(settle); settle = window.setTimeout(paint, SETTLE_MS); }
     };
     const restore = (turns: HTMLElement[]): void => {
@@ -271,6 +310,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     keepers.delete(keeper);
     cancel();
     scroller.removeEventListener("scroll", scrolled);
+    scroller.removeEventListener("scrollend", settled);
+    changes.disconnect();
     observer?.disconnect();
   }, { cancel });
 }

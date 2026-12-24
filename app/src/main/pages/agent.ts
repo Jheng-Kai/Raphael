@@ -13,6 +13,8 @@ import { eventRead } from '../event-read';
 import { cancelGesture } from "../../shared/cancel-gesture";
 import { openActions } from "../member-column";
 import { modelMissingHTML } from "../models-notice";
+import { publicEventText } from "../public-event";
+import { FindRecords } from "../find-records";
 import { mountConversationFind } from "../conversation-find";
 import { mountStatusLight } from "../status-light";
 import { liveStates } from "../slime";
@@ -105,7 +107,7 @@ import {
   safeMediaSrc,
   signinOf,
   stepsOpen,
-  turnFindTexts, turnHTML,
+  turnHTML,
   wantsRefresh,
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
@@ -535,7 +537,7 @@ export function createAgent(app: AppContext, places?: {
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
-    if (visible) { members.show(); desktop.show(); proactive.draw(); }
+    if (visible) { showDrop(); members.show(); desktop.show(); proactive.draw(); }
   }, () => { if (visible) attachmentMedia.sync(); });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
@@ -547,7 +549,7 @@ export function createAgent(app: AppContext, places?: {
     reading.cancel();
     if (!roomPane.active) input.value = input.value;
     desktop.hide(true);
-    el.classList.add("is-room"); memberChat.hidden = true;
+    hideDrop(); el.classList.add("is-room"); memberChat.hidden = true;
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
     void members.load();
@@ -759,8 +761,10 @@ export function createAgent(app: AppContext, places?: {
   let attachmentEpoch = 0;
   let attaching = 0;
   let attachQueue: Promise<void> = Promise.resolve();
-  const { measure: measureDrop, reset: resetDrop } = mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
-  const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureDrop) : null;
+  let drop: ReturnType<typeof mountStageDrop> | undefined;
+  const showDrop = () => drop ??= mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
+  const hideDrop = () => { drop?.dispose(); drop = undefined; };
+  const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(() => drop?.measure()) : null;
   const fileChips = new Map<number, HTMLElement>();
   let question: AgentQuestion | null = null;
   const questions = new Map<string, { prompt: AgentQuestion; owner: number }>();
@@ -1041,7 +1045,7 @@ export function createAgent(app: AppContext, places?: {
 
   const editable = (turn: AgentTurn): boolean => ownerEditable(turn, lastOwnerId() === turn.id);
 
-  const renderedTurns = new ThreadRenderCache();
+  const renderedTurns = new ThreadRenderCache(), findRecords = new FindRecords();
   let presentationVersion = 0;
   const answeredNextSteps = new Map<string, number>();
   function lines(): { key: string; html: string; turnId?: number }[] {
@@ -1171,6 +1175,7 @@ export function createAgent(app: AppContext, places?: {
   }
   function historyStamp(items: AgentTurn[]): string {
     const ids = new Set(items.map(turn => turn.id));
+    findRecords.retain(ids);
     for (const id of historyVersions.keys()) if (!ids.has(id)) historyVersions.delete(id);
     return items.map(turn => {
       let revision = historyRevisions.get(turn);
@@ -1878,8 +1883,7 @@ export function createAgent(app: AppContext, places?: {
   const finder = mountConversationFind({ bar: find, thread, scroll: scroller,
     records: () => {
       if (!turnWindow.before && !turnWindow.after) return;
-      const shape = look();
-      return startedTurns(turns).filter(visibleTurn).map(turn => ({ key: `turn:${turn.id}`, texts: turnFindTexts(shownTurn(turn), state, shape) }));
+      return findRecords.turns(startedTurns(turns).filter(visibleTurn).map(shownTurn), state, look());
     },
     reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
     changed: open => {
@@ -1911,11 +1915,7 @@ export function createAgent(app: AppContext, places?: {
     if (!visible) return;
     const action = (event as CustomEvent<string>).detail;
     if (action === "find") {
-      if (roomPane.active) {
-        const input = roomPane.el.querySelector<HTMLInputElement>('.ra-find:not([hidden]) input');
-        if (input) input.focus();
-        else roomPane.find();
-      }
+      if (roomPane.active) roomPane.find();
       else finder.open();
       return;
     }
@@ -1930,6 +1930,7 @@ export function createAgent(app: AppContext, places?: {
   function forgetTurns(): void {
     pacing.flush();
     turns = [];
+    findRecords.clear();
     state.stopping.clear();
     state.sendingNow.clear();
     forgetReruns(state, turns);
@@ -1987,7 +1988,7 @@ export function createAgent(app: AppContext, places?: {
     predictionNotices.clear();
     predictionTurn = 0;
     stopReplySpeech(el);
-    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); renderedThread = [];
+    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
     unreadCaptured = true;
     openingThread = true;
@@ -2005,7 +2006,7 @@ export function createAgent(app: AppContext, places?: {
     loads++;
     attachmentEpoch++;
     attachmentMedia.reset();
-    resetDrop();
+    drop?.reset();
     const known = targetTurn === undefined ? remembered.get(threadKey()) : undefined;
     shownThread = known ? threadKey() : "";
     turns = known?.turns ?? [];
@@ -2126,6 +2127,7 @@ export function createAgent(app: AppContext, places?: {
     if (key === "question") return { turn, key, text: turn.question, markdown: false };
     const message = turn.messages?.find(item => String(item.seq) === key);
     if (key !== "reply" && !message) return null;
+    if (message?.kind === "event") return { turn, key, text: publicEventText(message), markdown: false };
     if (message?.kind === "media") {
       const picture = mediaPicture(message.text);
       if (picture) return { turn, key, text: pictureQuote(picture), markdown: false, picture };
@@ -3277,10 +3279,8 @@ export function createAgent(app: AppContext, places?: {
       if (!roomPane.active) desktop.show();
       else void roomPane.refresh();
       messageResize?.observe(scroller);
-      dropResize?.observe(stage);
-      dropResize?.observe(composer);
-      dropResize?.observe(askCard);
-      dropResize?.observe(draftPanel.el);
+      if (!roomPane.active) showDrop();
+      for (const target of [stage, composer, askCard, draftPanel.el]) dropResize?.observe(target);
       if (!wasVisible) void members.load();
       if (!wasVisible) void proactive.load();
       if (settingsFor === null && (!wasVisible || leavingSettings)) {
@@ -3320,7 +3320,7 @@ export function createAgent(app: AppContext, places?: {
       fileSend.cancel();
       cancelGesture().sync();
       closeMediaLightbox();
-      resetDrop();
+      hideDrop();
       attachmentMedia.reset();
       previews.pause();
       messageResize?.disconnect();

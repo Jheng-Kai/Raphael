@@ -6,7 +6,6 @@ import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
 import { alignPlacePins, answerFormText, parseAnswerForm, type AnswerForm } from "../shared/answer-forms";
-import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
 import { BLOCK_HTML, MARKDOWN_FENCE, bareUrl, decodeEntities, entityAt, fenceClose, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, markdownCodeEnd, mathEnd, messageLinkUrl, messageUrl, tableCells, type HtmlElement } from "./markdown-text";
 import { mathHTML } from "./math-html";
@@ -60,7 +59,7 @@ export function fileLinkStamp(text: string, files: KnownFiles | undefined): stri
   if (!files?.size || !text.includes("attachment")) return "";
   const ids = new Set<string>();
   for (const found of text.matchAll(/[a-f0-9]{32}\.[a-z0-9]{1,12}/g)) if (files.has(found[0])) ids.add(found[0]);
-  return [...ids].sort().join(",");
+  return ids.size ? JSON.stringify([...ids].sort().map(id => [id, files.get(id)!.name])) : "";
 }
 const isAttachmentLink = (target: string): boolean => attachmentTarget(target) !== null || /^attachments?:/i.test(target.trim());
 function attachmentLinkHTML(target: string, label: string, files: KnownFiles | undefined, query: string): string {
@@ -644,13 +643,18 @@ const standsAlone = (block: MessageBlock): boolean => block.type === "diagram" |
 
 const roomBlocks = new Map<string, MessageBlock[]>();
 
+function replyBlocks(text: string): MessageBlock[] {
+  const words = composioText(text);
+  const known = roomBlocks.get(words);
+  if (known) return known;
+  const blocks = parseMessageBlocks(words);
+  if (roomBlocks.size >= 100) roomBlocks.delete(roomBlocks.keys().next().value!);
+  roomBlocks.set(words, blocks);
+  return blocks;
+}
+
 export function replyBubbleEdges(text: string): { first: boolean; last: boolean } {
-  let blocks = roomBlocks.get(text);
-  if (!blocks) {
-    blocks = parseMessageBlocks(composioText(text));
-    if (roomBlocks.size >= 100) roomBlocks.delete(roomBlocks.keys().next().value!);
-    roomBlocks.set(text, blocks);
-  }
+  const blocks = replyBlocks(text);
   const first = blocks[0], last = blocks[blocks.length - 1];
   return { first: !!first && !standsAlone(first), last: !!last && !standsAlone(last) };
 }
@@ -663,7 +667,7 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
       if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
-    for (const block of roomBlocks.get(text) ?? parseMessageBlocks(composioText(text))) {
+    for (const block of replyBlocks(text)) {
       const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), files, 0, undefined, mentions);
       if (standsAlone(block)) { flush(); html += drawn; }
       else words += drawn;
@@ -717,7 +721,6 @@ function setTaskStates(el: Element, states?: Iterator<boolean>): void {
 }
 
 export function messagePlainText(text: string, markdown = false, action?: string, spoken = false, scope?: Element | null): string {
-  text = publicEventText(text);
   if (!markdown) return text;
   const states = taskStates(scope), blocks = parseMessageBlocks(composioText(text, action));
   const words = blocks.map(block => {
@@ -794,7 +797,7 @@ export function plainElement(el: HTMLElement, spoken = false, tabs = false): str
 const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 
 export function messageClipboardHTML(text: string, scope?: Element | null): string {
-  return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
+  return clipboardHTML(parseMessageBlocks(composioText(text)).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
     const form = formOf(block);
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;

@@ -86,9 +86,18 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
     expect(() => checkRendered('thread-edges')).toThrow(/the side thread spans/);
     measure($('.room-thread-dock .composer'), 744, 1136);
     $('.ra-find').removeAttribute('hidden');
-    measure($('.mb-chat'), 0, 720); measure($('.ra-find'), 393, 800);
+    $('.mb-chat').classList.add("au-room-pane", "has-side-thread");
+    measure($('.mb-chat'), 0, 1160);
+    $('.ra-find').getBoundingClientRect = () => ({ top: 104, bottom: 140, height: 36, left: 833, right: 1148, width: 315 });
     expect(() => checkRendered('thread-edges')).toThrow(/the search box floats inside the conversation/);
-    measure($('.ra-find'), 393, 708);
+    $('.ra-find').getBoundingClientRect = () => ({ top: 60, bottom: 96, height: 36, left: 393, right: 708, width: 315 });
+    $('.mb-chat').classList.remove("au-room-pane", "has-side-thread");
+    measure($('.mb-chat'), 0, 720);
+    measure($('.ra-stage'), 12, 708);
+    $('.mb-chat').insertAdjacentHTML("afterbegin", '<div class="rz-tabs"></div>');
+    $('.rz-tabs').getBoundingClientRect = () => ({ bottom: 88 });
+    expect(() => checkRendered('thread-edges')).toThrow(/the search box floats inside/);
+    $('.ra-find').getBoundingClientRect = () => ({ top: 104, bottom: 140, height: 36, left: 393, right: 708, width: 315 });
     expect(checkRendered('thread-edges').edges.map(edge => [edge.where, edge.owner, edge.replies])).toEqual([["the thread", 1, 1], ["the members' conversation", 0, 1], ["the side thread", 0, 1]]);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

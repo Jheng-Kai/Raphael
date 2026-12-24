@@ -81,10 +81,10 @@
 .page-agent .btn.status-light[data-dot="needs"]::after { background: var(--warn); }
 .page-agent .btn.status-light[data-dot="failed"]::after { background: var(--err); }
 
-.ra-find { position: absolute; z-index: 3; top: var(--pa-top); right: var(--sp-3); box-sizing: border-box; display: flex; align-items: center; width: min(315px, calc(100% - 2 * var(--sp-3))); height: var(--h-ctl-lg); padding: 0 5px 0 10.5px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-md); background: var(--float); box-shadow: var(--shadow-soft); }
+.ra-find { position: absolute; z-index: 3; top: calc(var(--pa-top) + var(--row-hang)); right: var(--sp-3); box-sizing: border-box; display: flex; align-items: center; width: min(315px, calc(100% - 2 * var(--sp-3))); height: var(--h-ctl-lg); padding: 0 5px 0 10.5px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-md); background: var(--float); box-shadow: var(--shadow-soft); }
 .ra-find[hidden] { display: none; }
-:where(.main.is-snug) .mb-chat > .ra-find { top: calc(var(--pa-top) + var(--row-hang)); }
-@media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-find { right: calc(440px + var(--sp-3)); } }
+:where(.main.can-split-thread) .au-room-pane.has-side-thread > .ra-find { right: calc(var(--side-thread-width) + var(--sp-3)); }
+:where(.main:not(.can-split-thread)) .au-room-pane.has-side-thread > .ra-find { visibility: hidden; }
 .ra-find-ic { flex: none; display: inline-grid; place-items: center; width: var(--sp-4); margin-right: 9px; color: var(--text-3); }
 .ra-find-ic .i { width: 14px; height: 14px; }
 .ra-find-input { flex: 1; min-width: 0; height: var(--h-ctl); padding: 0; border: 0; outline: 0; appearance: none; background: transparent; color: var(--text); font-size: var(--fs-sm); }
@@ -719,14 +719,14 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .emoji-foot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn.room-thread-chip { color: var(--text-2); margin-top: var(--sp-1); border-radius: var(--r-pill); }
 .au-room-pane.has-side-thread { position: relative; }
-.room-side-thread { position: absolute; z-index: 12; inset: 0 0 0 auto; width: min(440px, 100%); display: flex; flex-direction: column; background: var(--content); border-left: 1px solid var(--edge); padding-top: 0; --side-lead: calc(var(--sp-3) + 24px + var(--sp-1)); }
+.room-side-thread { position: absolute; z-index: 12; inset: 0 0 0 auto; width: min(var(--side-thread-width), 100%); display: flex; flex-direction: column; background: var(--content); border-left: 1px solid var(--edge); padding-top: 0; --side-lead: calc(var(--sp-3) + 24px + var(--sp-1)); }
 .room-side-thread > header { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 calc(var(--pa-top-start) + var(--sp-5)); }
 .room-side-scroll { --side-fade: 46px; flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-5) var(--side-fade) var(--side-lead); scroll-padding-block: var(--sp-4) var(--side-fade); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--side-fade)), transparent); }
 .room-thread-origin { border-bottom: 1px solid var(--edge); margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); }
 .room-side-thread .thread { list-style: none; padding: 0; margin: 0; }
 .room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }
 .room-side-thread .chat-message { max-width: 100%; }
-@media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-stage, .au-room-pane.has-side-thread > .page-head { margin-right: 440px; } }
+:where(.main.can-split-thread) .au-room-pane.has-side-thread > .ra-stage:not(.room-side-thread) { margin-right: var(--side-thread-width); }
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 @supports (margin-left: round(down, 1px, 1px)) {
   .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px))); }
