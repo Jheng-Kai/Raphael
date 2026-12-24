@@ -6,6 +6,7 @@ import { describeError } from "./format";
 import { t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
+import { mountStageDrop } from "./attachments";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
 import { hasConversationCards, conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
@@ -115,6 +116,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   if (held) composer.setDraft(held.text, held.files, undefined, held.failed);
   openThreads.set(side, back => composer.giveBack(back.text, back.files, undefined, !!back.failed));
   pane.querySelector(".room-thread-dock")!.append(composer.el);
+  const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
   const pagesHost = mountPages(pane.querySelector<HTMLElement>(".room-side-scroll")!, { place: (id, text) => composer.placePageText(id, text),
     people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
@@ -150,6 +152,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const close = (): void => {
     if (!alive) return;
     alive = false; generation++;
+    drop.reset();
+    for (const event of ["dragend", "drop", "blur"]) window.removeEventListener(event, drop.reset);
     unsubscribe(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
     questions.dispose(); pagesHost.dispose();
     composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot());

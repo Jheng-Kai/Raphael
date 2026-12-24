@@ -71,3 +71,35 @@ test("disposing a page host ends a pending card wait and removes the window mess
   expect((message?.[2] as AddEventListenerOptions).signal?.aborted).toBe(true);
   expect(host.shown()).toBeNull();
 });
+
+test("dropping files on a side thread adds them only there and closing releases the drop target", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  host.innerHTML = '<div class="ra-stage"><form class="composer"></form></div>';
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 72 } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ messages: [] });
+  const app = { onEvent: () => vi.fn() } as unknown as AppContext;
+  const added = vi.spyOn(window, "addEventListener"), removed = vi.spyOn(window, "removeEventListener");
+  const close = await openRoomThread(host, app, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  const pane = host.querySelector<HTMLElement>(".room-side-thread")!, target = pane.querySelector(".room-side-scroll")!;
+  const drag = (type: string, file?: File) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { files: file ? [file] : [], types: [file ? "Files" : "text/plain"] } });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const file = new File(["Draft"], "thread.txt", { type: "text/plain" });
+  expect(drag("dragenter")).toBe(false);
+  expect(drag("dragenter", file)).toBe(true);
+  expect(pane.querySelector<HTMLElement>(".attachment-drop")!.hidden).toBe(false);
+  window.dispatchEvent(new Event("blur"));
+  expect(pane.querySelector<HTMLElement>(".attachment-drop")!.hidden).toBe(true);
+  expect(drag("drop", file)).toBe(true);
+  expect(pane.querySelector(".cmp-chip-t")?.textContent).toBe("thread.txt");
+  expect(host.querySelector(".ra-stage .cmp-chip")).toBeNull();
+  await vi.waitFor(() => expect(pane.querySelector('.cmp-chip[aria-busy="true"]')).toBeNull());
+  const reset = added.mock.calls.find(([type]) => type === "dragend")![1];
+  close();
+  for (const event of ["dragend", "blur", "drop"]) expect(removed).toHaveBeenCalledWith(event, reset);
+  drag("drop", file);
+  expect(pane.querySelectorAll(".cmp-chip").length).toBeLessThanOrEqual(1);
+});
