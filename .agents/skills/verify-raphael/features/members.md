@@ -33,10 +33,9 @@ The panel keeps Details / Library / Computer and its bots (Settings › `models.
 context: [Usage](usage.md), R-USE-04); its head is the gear on the left and the
 close on the right, apart. The gear opens `member-settings.ts` over the conversation (the panel folds
 away at every width while the page is open, and comes back as it was when the page is left
-for the conversation; member-settings and member-settings-back check both); the arrow just left of the
-member's name (a view's title in a skill or a command), a bare icon as the page's others and never on the
-cover's picture (the member-settings checks place it), and Escape go back to the conversation
-(a skill or a command first back to the page), and
+for the conversation; member-settings and member-settings-back check both); the page's × at the top right
+and Escape go back to the conversation (from a skill or a command the arrow at the top left and Escape
+step back to the page first), and
 the page is a place of the navigation history (`Place.member`, `member-settings:<id>`). Memory, skills, commands, voice, the edit dialog, hide and share are
 not inside the panel: share belongs to the conversation's header, hide to the sidebar's menu.
   What is being written there when the page is left (a skill, a command, a source to import, words that could not be saved) stands there again when it is opened (R-WORDS-03).
@@ -332,9 +331,9 @@ npm run look -- sidebar-lights sidebar-lights-rail sidebar-lights-pinned sidebar
 Select a member, then click the stacked header title for details.
 At compact width press a member's face in the rail to select a member first. The same title
 closes the panel; its close button updates the same remembered session state. Details holds the face (a press shows
-every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, Raphael's conversations, `settings.paneMessaging` ("Messaging"; each Telegram, Slack and
-Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one shows its pairing rows in the same card) and the member settings: rows for skills and memory with their counts and the member settings for the rest
-(commands, voice, personality, instructions, group, hiding), each opening its page in the panel with a way back. A bot's
+every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, for Raphael its proactive settings, and `settings.paneMessaging` ("Messaging"; each Telegram, Slack and
+Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one shows its pairing rows in the same card). The member's other settings (computer, tools, skills and commands, personality and instructions, notifications)
+are on its own page behind the gear, not in the panel. A bot's
 `members.setUp` and the header's share send the typed words into that member's conversation with an `intent` (chat-ask.ts): the
 member sets it up there, with a card for a token, and share answers with a template card. Settings holds no bot. Scenes: details, raphael-details,
 member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned, telegram-disconnect-ask, telegram-disconnected. The sidebar plus is the member creation entry; verify the
