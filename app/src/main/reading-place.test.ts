@@ -618,7 +618,7 @@ test("a key or a press elsewhere lays every turn out at once, and a press on an 
     const edge = document.createElement("div");
     edge.className = "det-edge";
     document.body.append(edge);
-    edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
     expect(clean(run.at), act).toBe(false);
     document.body.dispatchEvent(new Event(act, { bubbles: true }));
     expect(clean(run.at), act).toBe(true);
@@ -987,4 +987,22 @@ test("the held margin stays in CSS pixels when the display scale changes during 
     layout();
     expect(Math.round(at.topOf(60) * scale) + 0).toBe(0);
   } finally { stop(); scroll.remove(); setPixelGrid(1); vi.restoreAllMocks(); }
+});
+
+test.each(["side-edge", "det-edge"])("keyboard changes on the %s restore all turns before resizing", edgeName => {
+  for (const key of ["ArrowLeft", "ArrowRight", "Enter", " "]) {
+    const run = settling();
+    run.letGo();
+    const edge = document.body.appendChild(document.createElement("div"));
+    edge.className = edgeName;
+    edge.tabIndex = 0;
+    edge.focus();
+    let ready = false;
+    edge.addEventListener("keydown", () => { ready = clean(run.at) && !run.frames.length; });
+    try {
+      expect(clean(run.at)).toBe(false);
+      edge.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      expect(ready, key).toBe(true);
+    } finally { run.dispose(); edge.remove(); run.at.pane.remove(); vi.restoreAllMocks(); }
+  }
 });

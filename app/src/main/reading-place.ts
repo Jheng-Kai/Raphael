@@ -306,7 +306,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       own.line = null;
     };
     const acted = (event: Event): void => {
-      if (!(event.target instanceof Element && event.target.closest(".side-edge, .det-edge"))) own.flush?.();
+      if (event instanceof PointerEvent && event.button === 0 && event.target instanceof Element && event.target.closest(".side-edge, .det-edge")) return;
+      own.flush?.();
     };
     own.stop = () => {
       if (follow) follow.holdReply = undefined;
