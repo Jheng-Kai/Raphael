@@ -235,7 +235,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .foot { margin: var(--sp-2) 0 0; font-size: var(--fs-xs); color: var(--text-3); max-width: 70ch; text-wrap: pretty; }
 .row { position: relative; display: flex; align-items: center; gap: var(--sp-4); min-height: var(--h-row); padding: var(--sp-2) 0; }
 .list, .slist, .cs-list, .hist-top, .group.day { width: 100%; max-width: var(--layout-reading-max); }
-.cs-card, .page-overview .icard, .page-overview .keys-card { max-width: var(--layout-card-max); }
+.cs-card { max-width: var(--layout-card-max); }
 .list > .row::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--line); }
 .row .lbl { flex: 1; min-width: 0; }
 .row .t { font-size: var(--fs-sm); line-height: 20px; }
