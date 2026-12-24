@@ -123,6 +123,10 @@
 .ans .message-text .message-code:not(.message-diagram) > pre { line-height: 20px; mask-image: linear-gradient(to right, var(--text) calc(100% - var(--sp-5)), transparent); }
 .ans .message-text .message-code:not(.message-diagram) > pre > code { display: inline-block; padding-inline-end: var(--sp-5); }
 .ans .message-text .message-tasks > ul { margin: 0; padding: 0; }
+.ans .message-text .rich-block.message-tasks { font: inherit; }
+.ans .message-text .message-tasks .message-task { align-items: flex-start; min-height: 0; padding: 0; }
+.ans .message-text .message-tasks .message-task + .message-task { margin-block-start: var(--sp-2); box-shadow: none; }
+.ans .message-text .message-tasks .message-task > input { margin-block-start: calc(var(--sp-1) / 2); }
 .ans .message-text .message-details { font: inherit; }
 .ans .message-text .message-details > summary { padding: 0; }
 .ans .message-text .message-details > .details-body { padding: var(--sp-2) 0 0; }

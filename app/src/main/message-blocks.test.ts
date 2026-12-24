@@ -228,3 +228,10 @@ test("one speaker's run of messages stands close, with small corners between and
   expect(agent).toContain(".chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }");
   expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + [data-seq] > .chat-message:first-child");
 });
+
+test("a checklist inside a reply reads as any other list, at the words' size and line with items 8 px apart and no lines between", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  expect(rich).toContain(".ans .message-text .rich-block.message-tasks { font: inherit; }");
+  expect(rich).toContain(".ans .message-text .message-tasks .message-task { align-items: flex-start; min-height: 0; padding: 0; }");
+  expect(rich).toContain(".ans .message-text .message-tasks .message-task + .message-task { margin-block-start: var(--sp-2); box-shadow: none; }");
+});
