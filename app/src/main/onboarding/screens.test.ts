@@ -269,3 +269,20 @@ test("in the fixed first-run window the card fills it, so the language menu stan
   expect(styles).toMatch(/^:root\[data-window-fixed\] \.ob-card \{ width: 100%; height: 100%; /m);
   expect(styles).toMatch(/^\.ob-lang \{ position: absolute; top: var\(--sp-4\); left: var\(--sp-4\); /m);
 });
+
+test("the first run keeps its measured sizes", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+  for (const sized of [
+    /^\.ob-card \{[^}]*width: min\(1080px, 100%\); height: min\(720px, 100%\);/m,
+    /^\.ob-col \{[^}]*width: min\(100%, 640px\);/m,
+    /^\.ob\[data-step="welcome"\] \.ob-col \{[^}]*width: min\(100%, 440px\);/m,
+    /^\.ob\[data-step="slime"\] \.ob-col \{ width: min\(100%, 520px\); \}/m,
+    /^\.ob\[data-step="abilities"\] \.ob-col \{ width: min\(100%, 560px\); \}/m,
+    /^\.ob:is\(\[data-step="tools"\], \[data-step="services"\]\) \.ob-col \{ width: min\(100%, 900px\); \}/m,
+    /^\.ob-grid \{[^}]*minmax\(256px, 1fr\)\); gap: var\(--sp-2\); \}/m,
+    /^\.ob-tile \{[^}]*grid-template-columns: 36px minmax\(0, 1fr\) auto;[^}]*min-height: 60px;/m,
+    /^\.ob-ic \{[^}]*width: 36px; height: 36px;/m,
+    /^\.ob-foot \.ob-actions \{[^}]*width: min\(100%, 360px\); \}/m,
+    /^\.ob-foot \.ob-pair \{ --ob-round: 48px;/m,
+  ]) expect(styles).toMatch(sized);
+});

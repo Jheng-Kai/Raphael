@@ -65,6 +65,14 @@ describe("a right click is the ⋯ of its row", () => {
     expect(overflowAt(bar)?.button).toBe(bar.querySelector('[data-desktop="menu"]'));
     expect(uncoveredOverflows(bar)).toHaveLength(0);
   });
+  test("a right click on a server's own name and mark is the ⋯ of its page", () => {
+    const page = document.createElement("div"); page.className = "cs-page";
+    page.innerHTML = `<div class="cs-app"><h2>Sample server</h2>${iconButton("more", "More", ' data-conn="server-menu"')}</div><p>text</p>`;
+    document.body.append(page);
+    expect(overflowAt(page.querySelector("h2"))?.button).toBe(page.querySelector('[data-conn="server-menu"]'));
+    expect(overflowAt(page.querySelector("p"))).toBeNull();
+    expect(uncoveredOverflows(page)).toHaveLength(0);
+  });
   test("a right click anywhere on a row opens the menu of its ⋯, the same one a click on the ⋯ opens", () => {
     for (const target of [document.getElementById("open-a")!, document.querySelector("#a [data-member-more]")!, document.getElementById("a")!]) {
       closeMenu();
