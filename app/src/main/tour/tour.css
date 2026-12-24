@@ -38,8 +38,8 @@
   --hover: var(--float-hover); --pressed: var(--float-pressed); --edge: var(--float-edge); --line: var(--float-edge);
   --panel: var(--float); --surface-2: var(--float-ctl); --rise: var(--float-rise); --field: var(--float-rise);
 }
-.tour-bubble { position: absolute; box-sizing: border-box; width: max-content; max-width: min(300px, calc(100% - 136px)); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-md); background: var(--float); color: var(--text); box-shadow: var(--pop); font-size: var(--fs-sm); line-height: 1.5; pointer-events: auto; }
-.tour-title { margin: 0 0 var(--sp-1); font-size: var(--fs-md); }
+.tour-bubble { position: absolute; box-sizing: border-box; width: max-content; max-width: min(300px, calc(100% - 136px)); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-card); background: var(--float); color: var(--text); box-shadow: var(--pop); font-size: var(--fs-sm); line-height: 20px; pointer-events: auto; }
+.tour-title { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--weight-medium); }
 .tour-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-1); }
 .tour-head .tour-title { margin: 0; }
 .tour-text { margin: 0; word-break: normal; line-break: strict; overflow-wrap: break-word; text-wrap: pretty; }
