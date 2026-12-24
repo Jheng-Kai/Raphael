@@ -173,6 +173,7 @@ test("in a group chat a slime stands level with the last line of its last bubble
   expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent);");
   for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], [":where(.main.is-snug) .au-room-pane { --actions-under: var(--actions-row); }", room],
     ["@media (hover: none) {\n  .au-room-pane.has-side-thread .ans-line:has(> .shared-actions), ", rich], [":where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) { flex-direction: column; align-items: flex-start; }", rich]] as const) expect(where).toContain(scope);
+  expect(rich).toContain(":where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) > .message-actions.shared-actions { margin-inline-start: 0; }");
 });
 
 test("a side thread beside a room ends its composer and starts its first message where the room does", () => {
