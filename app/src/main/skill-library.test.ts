@@ -1064,6 +1064,12 @@ test("the first heading stands as close to its card as every other, its button t
   expect(readFileSync(join(__dirname, "skill-library.css"), "utf8")).not.toMatch(/data-heading[^{}]*\{[^}]*margin-bottom/);
 });
 
+test("the list on a package's page is the outline card an app's page has", () => {
+  const sheet = (file: string) => readFileSync(join(__dirname, file), "utf8");
+  expect(sheet("skill-library.css")).toMatch(/^\.modal-body \.skl-page \.skl-skills \{ --r-card: var\(--r-md\); border-color: var\(--fill\); background: transparent; \}/m);
+  expect(sheet("connections.css")).toMatch(/^\.cs-box \{[^}]*border: var\(--hair\) solid var\(--fill\); border-radius: var\(--r-md\); \}/m);
+});
+
 test("the skills pages keep their measured sizes", () => {
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
   for (const sized of [
