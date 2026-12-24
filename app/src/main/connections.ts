@@ -368,7 +368,7 @@ function keyDialogHTML(v: ConnectionsView): string {
     `<div class="cs-dlg-body cs-key-form"><p class="dlg-sub">${esc(t("missing.composioGuide"))}</p><div class="fld"><label class="flabel" for="conn-key">${esc(t("plugins.keyPrompt"))}</label>` +
     `<span class="field"><input type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>${revealButton()}</span>` +
     (v.keyError ? `<p id="conn-key-error" role="alert">${esc(keyErrorMessage(v.keyError))}</p>` : "") + `</div>` + dialogNoticeHTML(v) + `</div>` +
-    actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ` data-conn="save-key"${v.keyBusy ? " disabled" : ""}` } }) + `</div></div>`;
+    actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ' data-conn="save-key" disabled' } }) + `</div></div>`;
 }
 
 export function bodyHTML(v: ConnectionsView): string {
@@ -1029,12 +1029,19 @@ export function createConnections(host: ConnectionsHost): Connections {
     }
   }
 
+  function syncKeySave(field: HTMLInputElement): void {
+    found('[data-conn="save-key"]')?.toggleAttribute("disabled", keyBusy || !field.value.trim());
+  }
+
   async function saveKey(): Promise<void> {
     const input = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
     if (!input?.value.trim() || keyBusy) return;
     const mine = ++keySaves;
     let key = input.value.trim();
-    const keep = (): void => { const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key"); if (field) field.value = key; };
+    const keep = (): void => {
+      const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
+      if (field) { field.value = key; syncKeySave(field); }
+    };
     const replacing = configured === true;
     keyBusy = true; keyError = ""; redraw(); keep();
     try {
@@ -1184,17 +1191,23 @@ export function createConnections(host: ConnectionsHost): Connections {
   function nameAccount(id: string, account: { id?: string; label?: string }): void {
     if (!account.id) return;
     const dialog = openMemberDialog({title: t("account.label"), body: `<label class="mp-label">${esc(t("account.labelHelp"))}<input class="mb-fin" data-account-name maxlength="100" value="${esc(account.label || "")}" autocomplete="off"></label><p role="alert" hidden></p>`,
-      actions: {secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: {label: esc(t("members.save")), attrs: ' data-dlg="save"'}},
+      actions: {secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: {label: esc(t("members.save")), attrs: ` data-dlg="save"${account.label?.trim() ? "" : " disabled"}`}},
       onAct(action, button) {
         if (action === "cancel") return dialog.close();
-        const label = dialog.el.querySelector<HTMLInputElement>("[data-account-name]")!.value.trim();
-        if (!label) return;
+        const label = field?.value.trim();
+        if (!field || field.disabled || !label) return;
+        field.disabled = true;
         button.setAttribute("disabled", "");
         void api.core("connectors.label", {id, account_id: account.id, label}).then(() => {dialog.close(); return load();}).catch(error => {
-          const notice = dialog.el.querySelector<HTMLElement>('[role="alert"]')!; notice.textContent = describeError(error); notice.hidden = false; button.removeAttribute("disabled");
+          const notice = dialog.el.querySelector<HTMLElement>('[role="alert"]')!; notice.textContent = describeError(error); notice.hidden = false;
+          field.disabled = false;
+          syncSave();
         });
       }});
-    dialog.el.querySelector<HTMLInputElement>("[data-account-name]")?.focus();
+    const field = dialog.el.querySelector<HTMLInputElement>("[data-account-name]");
+    const syncSave = () => dialog.el.querySelector('[data-dlg="save"]')?.toggleAttribute("disabled", !field?.value.trim() || field.disabled);
+    field?.addEventListener("input", syncSave);
+    field?.focus();
   }
 
   async function stopLogin(): Promise<void> {
@@ -1578,7 +1591,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       repaintBody(true, searching !== (search.trim() !== ""));
       return true;
     }
-    if (el.id === "conn-key") return true;
+    if (el.id === "conn-key") { syncKeySave(el); return true; }
     if (!form || !el.id.startsWith("conn-")) return false;
     switch (el.id) {
       case "conn-pairs": form.pairLines = el.value; break;

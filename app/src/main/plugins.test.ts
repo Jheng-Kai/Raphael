@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   connectorsTools: vi.fn(), connectorsSetTools: vi.fn(), connectorsConnect: vi.fn(),
   connectorsGoogleConnect: vi.fn(), connectorsDisconnect: vi.fn(), connectorsSetKey: vi.fn(),
   integrationsInventory: vi.fn(), membersList: vi.fn(), membersSkillsList: vi.fn(),
-  connectorsToolkit: vi.fn(), openExternalUrl: vi.fn(),
+  connectorsToolkit: vi.fn(), openExternalUrl: vi.fn(), core: vi.fn(),
 }));
 vi.mock("./api", () => api);
 vi.mock("./ui", async original => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
@@ -448,5 +448,62 @@ test("a refresh with old tools visible disables the switches and shows progress 
   await settle();
   expect(controls()).toHaveLength(6);
   expect(controls().every(control => !control.disabled)).toBe(true);
+  c.reset();
+});
+
+test("key Save requires a nonblank value and follows the restored value on failure", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
+  api.connectorsSetKey.mockRejectedValueOnce(new Error("auth"));
+  const { root, c, click } = setup();
+  await c.load();
+  click("configure-composio");
+  const save = () => root.querySelector<HTMLButtonElement>('[data-conn="save-key"]')!;
+  const edit = (value: string) => {
+    const field = root.querySelector<HTMLInputElement>("#conn-key")!;
+    field.value = value;
+    c.input(field);
+  };
+  expect(save().disabled).toBe(true);
+  edit("  ");
+  expect(save().disabled).toBe(true);
+  edit(" example ");
+  expect(save().disabled).toBe(false);
+  c.click(save());
+  expect(save().disabled).toBe(true);
+  await settle();
+  expect(api.connectorsSetKey).toHaveBeenCalledExactlyOnceWith("example");
+  expect(save().disabled).toBe(false);
+  edit("");
+  expect(save().disabled).toBe(true);
+  c.reset();
+});
+
+test("account Save follows the initial label, edits and a failed write", async () => {
+  connectors[0]!.accounts = [{ id: "work", status: "ACTIVE", label: "Work" }, { id: "new", status: "ACTIVE" }];
+  api.core.mockRejectedValueOnce(new Error("offline"));
+  const { c, click, root } = setup();
+  await c.load();
+  click("open", "composio:notion");
+  await settle();
+  for (const account of ["work", "new"]) {
+    c.click(root.querySelector(`[data-conn="account-menu"][data-account="${account}"]`)!);
+    document.querySelector<HTMLButtonElement>('[data-conn="account-label"]')!.click();
+    const field = document.querySelector<HTMLInputElement>("[data-account-name]")!;
+    const save = document.querySelector<HTMLButtonElement>('[data-dlg="save"]')!;
+    const edit = (value: string) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
+    expect(save.disabled).toBe(account === "new");
+    edit("   ");
+    expect(save.disabled).toBe(true);
+    edit(" Team ");
+    expect(save.disabled).toBe(false);
+    if (account === "work") {
+      save.click();
+      expect(save.disabled && field.disabled).toBe(true);
+      await settle();
+      expect(api.core).toHaveBeenCalledExactlyOnceWith("connectors.label", { id: "composio:notion", account_id: "work", label: "Team" });
+      expect(save.disabled || field.disabled).toBe(false);
+    }
+    document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+  }
   c.reset();
 });

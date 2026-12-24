@@ -217,6 +217,8 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
   and then `account.remove` ("Remove"). A row that is not connected (`conn.acct.waiting`, `conn.acct.expired`, `conn.acct.revoked`, `conn.acct.failed`, or not enabled) is removed at once; a connected one asks the app's
   delete question first (`account.removeConfirm`, "Remove <name>?", one sentence, `conn.cancel` and a red primary `account.remove`); the last connected account is the app, so its `account.remove` is the app's own
   disconnect (the red dialog asks `confirm.disconnectTitle` ("Disconnect Gmail?") with `conn.cancel` and a red primary `conn.disconnect` ("Disconnect"); no menu changes its words). `account.add` ("Add another account") stays as it is.
+- Check Save in the Composio key and account name dialogs (R-CONNECT-21) with an empty field, spaces alone,
+  a restored or existing value and a failed save. Only a nonblank value enables Save, and it stays disabled during a write.
 - For R-ACCT-05, sign in to two Gmail accounts, open the Gmail page from Connect apps and check that each account row
   shows Gmail and its provider address. Use the first row's menu to remove it and check that the second remains connected.
   In a member turn, `connections_list` and the Composio execution tool identify both active accounts by their IDs and
