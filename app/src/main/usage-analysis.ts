@@ -335,6 +335,11 @@ export function bindUsageReadings(root: HTMLElement): void {
   root.append(tip);
   let chart: HTMLElement | null = null;
   let at = -1;
+  let floor = 0;
+  function underBar(target: HTMLElement): number {
+    const bar = target.closest(".modal")?.querySelector(":scope > .modal-bar");
+    return bar ? bar.getBoundingClientRect().bottom + 8 : 0;
+  }
   function unmark(): void {
     if (!chart) return;
     chart.classList.remove("is-reading");
@@ -377,7 +382,7 @@ export function bindUsageReadings(root: HTMLElement): void {
     const size = tip.getBoundingClientRect();
     const right = to + 10, left = from - 10 - size.width;
     tip.style.left = `${Math.max(8, right + size.width <= window.innerWidth - 8 ? right : left)}px`;
-    tip.style.top = `${Math.max(8, Math.min(window.innerHeight - size.height - 8, top))}px`;
+    tip.style.top = `${Math.max(8, floor, Math.min(window.innerHeight - size.height - 8, top))}px`;
   }
   function placeOnSlice(target: HTMLElement, i: number, item: Element | null): void {
     if (item) { const box = item.getBoundingClientRect(); placeBeside(box.left, box.right, box.top); return; }
@@ -409,6 +414,7 @@ export function bindUsageReadings(root: HTMLElement): void {
     tip.setAttribute("aria-live", keys ? "polite" : "off");
     target.setAttribute("aria-describedby", tip.id);
     tip.hidden = false;
+    floor = underBar(target);
     if (target.dataset.uaRead === "parts") placeOnSlice(target, i, item);
     else place(target, i);
   }
