@@ -82,7 +82,9 @@
 .mb-det .mb-card-wait > .missing-note { justify-content: center; margin: 0; color: inherit; font-size: inherit; line-height: inherit; }
 .mb-tab-body:has(> .lib-filters) { gap: calc(var(--sp-3) + 2px); }
 .lib-filters { display: flex; min-width: 0; }
-.lib-filters .tabs .tab:is([aria-pressed="true"], [aria-pressed="true"]:hover) { background: var(--accent); color: var(--on-accent); }
+@media not (forced-colors: active) {
+  .lib-filters .tabs .tab:is([aria-pressed="true"], [aria-pressed="true"]:hover) { background: var(--accent); color: var(--on-accent); }
+}
 .mb-det .lib-group + .lib-group { margin-top: calc(var(--sp-2) + 2px); }
 .mb-det .lib-card.mb-card { padding: var(--sp-1); }
 .lib-row.btn { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; cursor: pointer; }

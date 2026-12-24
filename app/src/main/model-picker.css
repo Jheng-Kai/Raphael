@@ -140,6 +140,10 @@
 .mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }
 .mc-dot[data-dot=""] { opacity: 0.35; }
 .mc-dot[data-on="true"] { visibility: hidden; }
+@media (forced-colors: active) {
+  .mc-dot { background: none; }
+  .mc-dot::after { content: ""; display: block; width: 0; height: 0; margin: 8px; border: 2px solid CanvasText; border-radius: var(--r-pill); }
+}
 .mc-stops { display: flex; grid-column: 1; justify-content: center; min-height: 1lh; }
 .mc-stop { display: none; padding: 0; color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-semibold); }
 .mc-stop[data-on="true"] { display: block; }

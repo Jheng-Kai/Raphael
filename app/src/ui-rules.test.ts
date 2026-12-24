@@ -882,6 +882,36 @@ test("with forced colours a switch, the chosen tab and the chosen model's dot ke
   expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
   expect(shared).toContain(".tg::after { background: Canvas; }");
   expect(shared).toContain('.tg[aria-checked="true"]::after { background: HighlightText; }');
-  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]), .cs-chips .cs-chip[aria-pressed="true"]:not(:disabled), .store-categories > .btn.sm[aria-pressed="true"]:not(:disabled) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n { color: HighlightText; }');
+  expect(shared).toContain(":where(:root[data-keys]) .tabs .tab:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }");
+  expect(read(join(MAIN, "services.css"))).toContain("@media (forced-colors: active) { :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }");
+  expect(read(join(MAIN, "model-picker.css"))).toMatch(/@media \(forced-colors: active\) \{\s*\.mc-dot \{ background: none; \}\s*\.mc-dot::after \{[^}]*border: 2px solid CanvasText;/);
   expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
+});
+
+test("every custom colour of a switch, a tab and a chip stays out of forced colours", () => {
+  const painted = readdirSync(MAIN).filter(name => name.endsWith(".css")).flatMap((name) => {
+    const css = read(join(MAIN, name)).replace(/\r\n/g, "\n").replace(/@media (?:not )?\(forced-colors: active\) \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => /\.tg\b|\.tab\b|\.cs-chip\b|\.store-categories\b|\.pm-switch\b/.test(selector!) && /(?:^|;)\s*(?:background(?:-color)?|color|border-color)\s*:/.test(body!))
+      .map(([, selector]) => `${name}: ${selector!.trim()}`);
+  });
+  expect(painted.sort()).toEqual([
+    "connections.css: .cs-chip.btn, .cs-chip.sel",
+    "connections.css: .cs-chip.sel .i",
+    "connections.css: .cs-chip:active:not(:disabled)",
+    'connections.css: .cs-chip:is(:hover, [aria-expanded="true"]):not(:disabled)',
+    "member-store.css: .store-categories > .btn.sm",
+    "member-store.css: .store-categories > .btn.sm:active:not(:disabled)",
+    "member-store.css: .store-categories > .btn.sm:hover:not(:disabled)",
+    'member-store.css: .store-categories > .btn.sm[aria-pressed="true"], .store-categories > .btn.sm[aria-pressed="true"]:is(:hover, :active):not(:disabled)',
+    "styles.css: .tabs .tab",
+    "styles.css: .tabs .tab:hover",
+    'styles.css: .tabs .tab:is([aria-selected="true"], [aria-pressed="true"])',
+    'styles.css: .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n',
+    "styles.css: .tg",
+    "styles.css: .tg::after",
+    'styles.css: .tg[aria-checked="true"]',
+  ].sort());
 });
