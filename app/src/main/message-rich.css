@@ -144,6 +144,8 @@
 .message-text blockquote { margin: .6em 0; padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--edge); color: var(--text-2); }
 .message-text hr { border: 0; border-top: var(--hair) solid var(--edge); margin: var(--sp-3) 0; }
 .message-task { list-style: none; }
+.message-text li.goes-on { list-style: none; }
+:is(.ans, .message-details) .message-text li.goes-on.is-done > span { color: var(--text-2); }
 .message-task input { appearance: none; display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; margin: 0; font: inherit; border: 1.5px solid var(--text-3); border-radius: var(--r-pill); background: transparent; }
 .message-task input:checked { border-color: transparent; background: var(--ok); }
 .message-task input:not(:disabled) { cursor: pointer; }

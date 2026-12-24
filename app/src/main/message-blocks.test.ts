@@ -6,7 +6,7 @@ import { chartSVG } from "./message-forms";
 import { continuesRoomMessage } from "./room-message";
 import type { AgentTurn, RoomMessage } from "./types";
 import { emptyTimelineState, pendingTurnHTML, turnHTML, type TurnLook } from "./timeline";
-import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
+import { messageClipboardHTML, messageHTML, messagePlainText, messageUrls, parseMessageBlocks, replyTextParts, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
 test("typed replies preserve order: words, tables and code run on in one bubble, and a diagram and a picture stand between bubbles", () => {
@@ -414,4 +414,27 @@ test("a formula that ends a quote, a list item or a toggle's part stays inside i
   const formulas = [...el.querySelectorAll(".math-display:last-child")];
   expect(formulas).toHaveLength(4);
   expect(formulas.map(formula => formula.parentElement!.matches(holds))).toEqual([true, true, true, true]);
+});
+
+test("words after a picture or a diagram in a list item go on in that item, under no marker of their own", () => {
+  const source = "1. look ![view](https://example.com/a.png) then decide\n2. ship\n\n- [x] done ![view](https://example.com/b.png) afterwards\n\n> - quoted\n>\n>   ```mermaid\n>   graph TD; A-->B\n>   ```\n>\n>   more";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  const items = [...el.querySelectorAll("li")];
+  expect(items.map(item => [item.textContent!.trim(), item.classList.contains("goes-on")])).toEqual([["look", false], ["then decide", true], ["ship", false], ["done", false], ["afterwards", true], ["quoted", false], ["more", true]]);
+  expect(el.querySelectorAll("ol")[1]!.getAttribute("start")).toBe("1");
+  expect(items[4]!.className).toContain("message-task");
+  expect(items[4]!.classList.contains("is-done")).toBe(true);
+  expect(el.querySelectorAll("input")).toHaveLength(1);
+  expect(sheet("message-rich.css")).toContain(".message-text li.goes-on { list-style: none; }");
+  expect(replyTextParts(source)[1]).toBe("then decide\n2. ship\n\n- [x] done");
+  const found = document.createElement("div"); found.innerHTML = replyContentHTML(source, "afterwards");
+  expect([...found.querySelectorAll("li.goes-on mark")].map(mark => mark.textContent)).toEqual(["afterwards"]);
+});
+
+test("a list item split by a picture is copied as one item, as words and as formatted text", () => {
+  const source = "1. look ![view](https://example.com/a.png) then decide\n2. ship\n\n> - quoted\n>\n>   ![view](https://example.com/b.png)\n>\n>   more";
+  const rich = document.createElement("div"); rich.innerHTML = messageClipboardHTML(source);
+  expect([...rich.querySelectorAll("li")].map(item => item.textContent)).toEqual(["lookviewthen decide", "ship", "quotedviewmore"]);
+  expect(rich.querySelectorAll("ol, ul")).toHaveLength(2);
+  expect(messagePlainText(source, true).split("\n").filter(line => /^(\d+\.|-) /.test(line))).toEqual(["1. look", "2. ship", "- quoted"]);
 });

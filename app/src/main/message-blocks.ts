@@ -103,6 +103,7 @@ const QUOTE = /^\s*> ?/;
 interface ListItem {
   apart: boolean;
   task?: { done: boolean; words: string };
+  goesOn?: { done?: boolean };
   blocks: MessageBlock[];
 }
 
@@ -118,7 +119,7 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
   const flush = (original?: string): void => {
     if (!items.length) return;
     const source = original ?? items.map((item, index) => {
-      const marker = ordered ? `${from + index}. ` : "- ";
+      const marker = item.goesOn ? "" : ordered ? `${from + index}. ` : "- ";
       const task = item.task ? item.task.done ? "[x] " : "[ ] " : "";
       const words = item.blocks.map(block => block.type === "code" ? fenced(block) : block.source).join("\n\n");
       return (item.apart ? "\n" : "") + marker + task + words.replace(/\n/g, "\n" + " ".repeat(marker.length));
@@ -145,18 +146,37 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
     if (i === lines.length && end + 1 < i) while (++end < i) body.push("");
     const children = parseMessageBlocks(body.join("\n"), depth + 1, true);
     let item: ListItem = { apart: apart && !!items.length, blocks: [], task: task ? { done: task[1] !== " ", words: task[2] } : undefined };
+    const goesOn = { done: item.task?.done };
+    let shown = false;
     for (const child of children) {
       if (!standsAlone(child)) { item.blocks.push(child); continue; }
+      shown ||= !!item.blocks.length;
       add(item);
       flush();
       blocks.push(child);
-      item = { apart: false, blocks: [] };
+      item = { apart: false, blocks: [], goesOn: shown ? goesOn : undefined };
     }
     add(item);
     apart = i > end + 1;
   }
   flush(blocks.length ? undefined : lines.slice(start, i).join("\n").trimEnd());
   return { blocks, end: i - 1 };
+}
+
+export function wholeItems(blocks: readonly MessageBlock[]): MessageBlock[] {
+  const whole: MessageBlock[] = [];
+  for (const block of blocks) {
+    if (block.type === "quote") { whole.push({ ...block, blocks: wholeItems(block.blocks) }); continue; }
+    if (block.type !== "list") { whole.push(block); continue; }
+    let at = whole.length - 1;
+    while (at >= 0 && standsAlone(whole[at]!)) at--;
+    const before = whole[at], [head, ...rest] = block.items;
+    if (head?.goesOn && before?.type === "list") {
+      const cards = whole.splice(at + 1), last = before.items[before.items.length - 1]!;
+      whole[at] = { ...before, items: [...before.items.slice(0, -1), { ...last, blocks: wholeItems([...last.blocks, ...cards, ...head.blocks]) }, ...rest] };
+    } else whole.push({ ...block, items: block.items.map(item => ({ ...item, blocks: wholeItems(item.blocks) })) });
+  }
+  return whole;
 }
 
 export function hardBreakText(line: string): string {
