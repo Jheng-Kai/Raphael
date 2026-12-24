@@ -9585,7 +9585,7 @@ export function checkRendered(name, context = {}) {
     if (name === "page-dashboard-lines") {
       const chart = root.querySelector('[data-report-chart="6"]');
       require(chart.querySelectorAll(".rc-line").length === 4 && chart.querySelectorAll(".rc-dot:not(.rc-hover)").length === 3, "three lines, one of them in two stretches around its gap, each with its last point");
-      require(chart.querySelector(".rc-cross") && chart.querySelectorAll(".rc-hover").length >= 2, "a hairline down the plot and each line's point there");
+      require(chart.querySelector(".rc-cross") && chart.querySelectorAll(".rc-hover").length >= 2 && !root.querySelector('[data-report-chart]:not([data-report-chart="6"]) :is(.is-on,.rc-cross,.rc-hover,.rc-tip)'), "only the current plot has a hairline, highlighted points and values");
       const tip = chart.querySelector(".rc-tip");
       require(tip && visible(tip) && tip.querySelectorAll(".rc-tr").length === 3, "the box names each line with its value");
       return { check: name };

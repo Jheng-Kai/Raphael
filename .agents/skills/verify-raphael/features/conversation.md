@@ -3991,7 +3991,7 @@ secret check passes two ordinary links on it (a weather forecast address and a p
   Single-series columns write every value and draw no axis; otherwise at most five round ticks.
 - **Pointing.** `mountChartHover` (report view): `.rc-tip` in the app's float, crosshair and points
   on lines, the column on columns, the row on bars, the part on a pie; arrow keys on the focused
-  plot (`role="img"`, named with every value) do the same.
+  plot (`role="img"`, named with every value) do the same. Move directly from the project columns to the lines and back. Only the active chart keeps its marks and values.
 - **The secret check.** (R-SECRET-01) Nothing is a key for how it looks:
   `memory/scan.py` `find_secret` finds credentials and payment secrets only (see "Only credentials are secret"
   below); card numbers begin with 2–6. `agent/pages.py` `_readings`: embedded binary

@@ -279,19 +279,20 @@ function tipHTML(chart: ReportChart, index: number, people: ChartPeople): string
 
 export function mountChartHover(root: HTMLElement, chartOf: (index: number) => ReportChart | null, people: () => ChartPeople): void {
   let tip: HTMLElement | null = null;
-  const hide = (figureEl?: Element | null): void => {
+  const hide = (): void => {
+    const owner = tip?.parentElement;
+    shownAt = null;
     releaseTip(hide);
     moved = null;
     tip?.remove();
     tip = null;
-    (figureEl ?? root).querySelectorAll(".is-on").forEach(item => item.classList.remove("is-on"));
-    (figureEl ?? root).querySelectorAll(".rc-cross, .rc-hover").forEach(item => item.remove());
+    owner?.querySelectorAll(".is-on").forEach(item => item.classList.remove("is-on"));
+    owner?.querySelectorAll(".rc-cross, .rc-hover").forEach(item => item.remove());
   };
 
   function show(box: HTMLElement, chart: ReportChart, index: number, near: { x: number; y: number } | null): void {
     const plot = box.querySelector<HTMLElement>(".rc-plot")!;
-    shownAt = null;
-    hide(box);
+    hide();
     if (!claimTip(hide)) return;
     if (chart.type === "line" || chart.type === "area") {
       const left = pct(lineX(index, chart.labels.length));
@@ -349,9 +350,9 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     moved = null;
     if (!move) return;
     const found = chartIn(move.target);
-    if (!found || !move.target.closest(".rc-plot")) { shownAt = null; if (tip) hide(); return; }
+    if (!found || !move.target.closest(".rc-plot")) { if (tip) hide(); return; }
     const index = indexAt(found.box, found.chart, move.target, move.x);
-    if (index === null) { shownAt = null; hide(found.box); return; }
+    if (index === null) { hide(); return; }
     current.set(found.box, index);
     if (tip && shownAt?.box === found.box && shownAt.index === index) {
       const left = Math.max(0, Math.min(tipSize.box.width - tipSize.w, move.x - tipSize.box.left + 14)), anchorY = move.y - tipSize.box.top;
@@ -368,7 +369,7 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     if (!frame) frame = requestAnimationFrame(follow);
     if (moved.target.closest(".rc-plot") && !claimTip(hide)) moved = null;
   });
-  root.addEventListener("pointerleave", () => { moved = null; shownAt = null; hide(); });
+  root.addEventListener("pointerleave", hide);
   root.addEventListener("focusin", event => {
     const found = chartIn(event.target);
     if (found && (event.target as Element).matches(".rc-plot")) show(found.box, found.chart, current.get(found.box) ?? 0, null);
