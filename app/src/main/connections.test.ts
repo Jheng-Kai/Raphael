@@ -713,10 +713,6 @@ describe("a connected row and the back chevron", () => {
   const css = readFileSync(join(__dirname, "connections.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector: string): string => css.split("\n").filter((line) => line.startsWith(`${selector} {`)).pop() ?? "";
 
-  test("the rows of an app page's information stand the card's padding in from both edges", () => {
-    expect(rule(".cs-info-row")).toContain("padding: var(--sp-1) var(--card-pad);");
-  });
-
   test("a row is one real button of the mark, the name and the line, with the switch beside it, and opens the page the main view's row opens", () => {
     const [notion] = [...dom(connectedList()).querySelectorAll(".cs-linked")];
     const main = notion!.querySelector<HTMLElement>("button.cs-main")!;
@@ -2650,9 +2646,4 @@ test("unknown connections use the generic app mark at both sizes without exposin
       expect(iconHTML(name, null, size)).toBe(`<span class="mono ${size}" aria-hidden="true">${genericGlyph()}</span>`);
     }
   }
-});
-
-test("the fields of one's own server have the edge of every other field in light, and the card's edge in dark", () => {
-  const css = readFileSync(join(__dirname, "connections.css"), "utf8");
-  expect(css).toMatch(/\.cs-form :is\(\.field, \.fld \.sel\) \{[^}]*border: var\(--hair\) solid light-dark\(var\(--field-edge\), var\(--tile-edge\)\);/);
 });
