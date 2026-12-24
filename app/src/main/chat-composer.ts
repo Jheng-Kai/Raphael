@@ -123,15 +123,31 @@ export function drawTaskSlot(el: HTMLElement, state: ComposerTaskState, stopping
 }
 
 export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: number }, file: WireAttachment & { pending?: boolean }, remove: () => void): void {
-  const anchor = chip.querySelector<HTMLElement>(".cmp-pic") ?? chip, ready = !file.pending && !!(file.data || file.stored_id);
+  const anchor = chip.querySelector<HTMLButtonElement>("button")!, ready = !file.pending && !!(file.data || file.stored_id);
   const composer = chip.closest<HTMLElement>(".composer") ?? undefined;
+  const id = chip.querySelector<HTMLElement>("[data-file]")?.dataset.file;
+  const chips = () => [...composer?.querySelectorAll<HTMLElement>(".cmp-file .cmp-chip") ?? []];
+  const start = chips().indexOf(chip);
+  const index = () => {
+    const at = chips().findIndex(item => item.querySelector<HTMLElement>("[data-file]")?.dataset.file === id);
+    return at < 0 ? start : at;
+  };
+  const target = (at: number) => {
+    const items = chips();
+    return items[Math.min(at, items.length - 1)]?.querySelector("button") ?? composer?.querySelector<HTMLElement>(".cmp-input");
+  };
   const items: (ActionItem | typeof SEP)[] = [];
   if (ready && fileKind(file.mime) === "image") items.push({ id: "copy", label: t("chat.copyImage"), icon: "copy" });
   if (ready) items.push({ id: "save", label: t("chat.saveFileAs"), icon: "download" }, SEP);
   items.push({ id: "remove", label: t("agent.unattach"), icon: "x" });
-  pointMenu(anchor, at);
+  pointMenu(anchor, { ...at, returnTo: () => anchor.isConnected ? anchor : target(index()) });
   openActions(anchor, items, pick => {
-    if (pick === "remove") { remove(); return; }
+    if (pick === "remove") {
+      const at = index();
+      remove();
+      target(at)?.focus();
+      return;
+    }
     const done = pick === "copy"
       ? file.data ? copyPicture(async () => ({ mime: file.mime, data: file.data })) : copyStoredPicture(file.stored_id!, file.name)
       : file.data ? api.savePicture(file.name, Uint8Array.from(atob(file.data), c => c.charCodeAt(0))) : api.saveAttachment(file.stored_id!, file.name);

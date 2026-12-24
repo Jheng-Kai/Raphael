@@ -422,7 +422,7 @@ export function releaseTip(hide: () => void): void {
   if (activeTip === hide) activeTip = null;
 }
 
-interface PointerAt { x: number; y: number; until: number; invoker?: HTMLElement }
+interface PointerAt { x: number; y: number; until: number; invoker?: HTMLElement; returnTo?: () => HTMLElement | undefined }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
 const POINTED_GRACE_MS = 1500;
 
@@ -831,7 +831,7 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
 function menuRootAnchor(): HTMLElement | undefined {
   let root = menu;
   while (root?.parent) root = root.parent;
-  return root?.invoker?.isConnected ? root.invoker : root?.anchor;
+  return root?.invoker?.isConnected ? root.invoker : root?.at?.returnTo?.() ?? root?.anchor;
 }
 
 export function closeMenuAndFocus(anchor: HTMLElement): void {
