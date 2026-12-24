@@ -700,8 +700,9 @@ npm run look -- composer-pictures-strip owner-pictures-four owner-pictures-twelv
 `composer-pictures-strip` drops twelve numbered pictures on the composer (`file-drop` with `fill` and `label`), checks one row inside the
 composer, wider than it, at its start with only the right arrow (`composer-pictures-start`), turns a real wheel over it and checks the row
 at its end with only the left arrow, the twelfth picture and its × whole and pressable, and the page and the thread unmoved
-(`composer-pictures-end`). In the 1920 px window the twelve fit the 960 px composer: the checks then require every picture whole, no
-arrow or fade, and a wheel that moves nothing (narrower windows must overflow). `owner-pictures-four`, `-twelve` and `-mixed` (three and a PDF) are the sent message (`ownerPictures`,
+(`composer-pictures-end`). The composer's box is at most 768 px wide. In a window of 1400 px or more the checks accept a row that holds all
+twelve, and then require every picture whole, no arrow or fade, and a wheel that moves nothing (narrower windows must
+overflow). `owner-pictures-four`, `-twelve` and `-mixed` (three and a PDF) are the sent message (`ownerPictures`,
 `ownerFile` in the mock); `owner-pictures-pending` pastes three and presses Enter; `room-files-sent` is a group room's. Each runs
 `owner-pictures-row`: 96 px squares, full rows first, as many side by side as the column holds, no taller than its rows, every row at the
 bubble's right edge and the bubble under them; and `owner-picture-bubble` (the bubble keeps its own width). `owner-pictures-open` presses

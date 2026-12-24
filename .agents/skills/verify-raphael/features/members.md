@@ -282,7 +282,7 @@ corners, 12 px in from the list's edges and 58 px from the next. A 36 px face si
 the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
-under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
+under the pinned faces or the first member and between folders (Raphael's face stands in the row at the top), the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
 and the owner's 36 px face on a 54 px button (the account menu). The plus, Connections and update buttons are 28 px circles. Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
 (an open hidden folder takes no room on the rail and draws no line, and is open again when the list opens)
