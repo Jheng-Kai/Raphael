@@ -1017,6 +1017,15 @@ describe("the page of a connected app", () => {
     expect(groupPage("ab12", { groups: [{ ...managed, status: "error", error: "auth" }] })).toContain("需要重新登入");
   });
 
+  test("「已連結」 stands beside the switch only while the app is switched on and its connection works", () => {
+    const word = (over: Partial<ConnectionGroup>) => dom(groupPage("ab12", { groups: [{ ...notes, ...over }] })).querySelector(".cs-join .cs-state")?.textContent ?? "";
+    expect(word({})).toBe("已連結");
+    expect(word({ status: "error", error: "auth" })).toBe("");
+    expect(word({ status: "error", error: "timeout" })).toBe("");
+    expect(word({ enabled: false, status: "disabled" })).toBe("");
+    expect(word({ status: "unchecked" })).toBe("");
+  });
+
   test("a login error is told on the page of the app it belongs to", () => {
     const html = groupPage("ab12", { loginError: { target: "ab12", kind: "denied" } });
     expect(html).toContain("你在瀏覽器上拒絕了，所以沒有加入。");

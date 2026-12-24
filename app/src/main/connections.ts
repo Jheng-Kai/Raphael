@@ -306,10 +306,11 @@ function layoutOf(v: ConnectionsView): AppsLayout {
 const tileHTML = (mark: string, size: "" | "lg" = ""): string => `<span class="cs-tile${size ? ` ${size}` : ""}" aria-hidden="true">${mark}</span>`;
 
 const connectedHTML = (): string => `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>`;
+const connectedWordHTML = (g: ConnectionGroup | undefined): string => !g || g.enabled && g.status === "ready" ? connectedHTML() : "";
 
 function joinControl(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  if (s.server_id) return connectedHTML();
+  if (s.server_id) return connectedWordHTML(Array.isArray(v.groups) ? v.groups.find((g) => g.id === s.server_id) : undefined);
   if (here) return btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"');
   return btn(esc(t("conn.connect")), "cs-connect", ` data-conn="join" data-id="${esc(s.id)}" aria-label="${esc(t("conn.connectAria", { p0: s.name }))}"`);
 }
@@ -676,7 +677,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const id = ` data-id="${esc(g?.id ?? "")}"`;
   const mark = g ? groupIcon(g, v, "xl") : entryIcon(s!, "xl");
   const action = g
-    ? connectedHTML() +
+    ? connectedWordHTML(g) +
       iconButton("more", t("mcp.actions"), ` data-conn="server-menu"${id} aria-haspopup="menu"${busy ? " disabled" : ""}`) +
       serviceSwitch(g, ` data-conn="enable"${id} data-k="cs-dlg-enable"${busy ? " disabled" : ""}`)
     : loggingIn
