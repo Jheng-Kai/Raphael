@@ -3359,7 +3359,7 @@ export function checkRendered(name, context = {}) {
       require(document.activeElement === document.querySelector('#pv-dialog [data-pv="replace"]'), 'provider repair focuses its credential action');
     } else if (name === 'missing-card-repair') {
       require(visible(document.querySelector('#conn-key')), 'the shared card opens the existing Composio key field');
-      require(document.querySelector('.cs-key-form .note')?.textContent.includes('Project Settings › API Keys'), 'the form says where to obtain the project key before typing it');
+      require(document.querySelector('.cs-key-form .dlg-sub')?.textContent.includes('Project Settings › API Keys'), 'the form says where to obtain the project key before typing it');
     } else if (name.endsWith('-repair')) {
       const field = document.querySelector('#svc-url');
       require(visible(field), 'repair reaches the existing exact field');

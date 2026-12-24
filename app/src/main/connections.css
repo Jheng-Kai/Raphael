@@ -97,13 +97,13 @@
 .cs-app .btn.cs-connect { min-width: 100px; min-height: var(--h-ctl-lg); padding: 0 calc(var(--sp-4) - 1px); font-size: var(--fs-sm); line-height: var(--h-field); }
 .cs-wait { font-size: var(--fs-xs); color: var(--text-2); }
 .cs-desc { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); line-height: 21px; color: var(--text-2); text-wrap: pretty; }
-:is(.cs-page, .skl-page) :is(.cs-desc, .cs-needs) { margin: var(--sp-3) var(--card-pad) 0; font-size: var(--fs-sm); line-height: 21px; color: var(--text-2); text-wrap: pretty; }
+:is(.cs-page, .skl-page) .cs-desc { margin: var(--sp-3) var(--card-pad) 0; font-size: var(--fs-sm); line-height: 21px; color: var(--text-2); text-wrap: pretty; }
 .cs-page .page-bar .btn.cs-connect { line-height: calc(var(--h-ctl-sm) - 2px); }
 .cs .note { margin-top: var(--sp-3); }
 .cs-page > .note { margin-inline: var(--card-pad); }
 .cs .cs-box > .note.cs-tools-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--card-pad); color: var(--err); }
 .cs-page .cs-sec { margin-top: var(--sp-5); }
-.cs-page :is(.cs-desc, .cs-needs) + .cs-sec { margin-top: calc(var(--sp-6) - 1px); }
+.cs-page .cs-desc + .cs-sec { margin-top: calc(var(--sp-6) - 1px); }
 .cs-page h3 { margin: 0 var(--card-pad) calc(var(--sp-1) + 2px); }
 .cs-box { padding-block: var(--sp-2); border: var(--hair) solid var(--fill); border-radius: var(--r-md); }
 .cs-box + .cs-box, .cs-sec + .cs-box { margin-top: var(--sp-5); }

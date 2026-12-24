@@ -246,17 +246,15 @@ rendered checks enforce this on `.ob-tile`: one row of at most 64 px (a wrapping
 the 36 px mark square, the line on one line and the control on the right of the name, centred (the
 `.ob-item` hook of audit.mjs matches no element of the guide).
 R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the dialogs of the abilities keep
-their own size) and a primary action that fills what the back arrow leaves of the action row (`.ob-actions`, 360px
-wide with the arrow, a circle as tall as the pill, at its left; R-UI-16 lets this one icon button keep the
-grey surface of the shared pill).
-`onboarding`, `onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the
-rendered check of the same name (`onboarding-welcome` for the welcome): the expected tiles in three
-columns, the control inside its tile, whole names, a headline, the floating slimes clear of the
-title, the arrow and the pill on one centred row as wide as the welcome's pill (the foot one control
-tall plus its padding, the content ending above it) and no purpose line. Vitest
-(`onboarding/mount.test.ts`): a step with a way back draws the arrow, which has no text and the name
-`onboarding.back` and goes back, then the pill and nothing else; the welcome draws the pill alone on a first run and
-on a rerun, and the way back from the first step returns to it.
+their own size). The welcome's one action is a wide pill (`.ob-actions`, 360px); every later step
+has the two round buttons together in the middle, the way back on a quiet grey and the way on in the
+solid accent (R-UI-16 lets the way back keep that grey).
+`onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the rendered check of the
+same name (`onboarding-welcome` for the welcome): the expected tiles in three columns, the control
+inside its tile, whole names, a headline, the floating slimes clear of the title, the pair centred
+(the foot one control tall plus its padding, the content ending above it) and no purpose line. Vitest
+(`onboarding/mount.test.ts`): the welcome draws the pill alone, and every later step a pair of round
+buttons, the way back before the way on, each named for assistive tech; the way back goes back one step.
 
 UI hand-off also runs these named scenes at 1920x1080 in both themes, as required by the shared
 guardian hand-off gate.
