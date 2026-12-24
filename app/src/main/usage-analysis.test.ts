@@ -69,6 +69,15 @@ describe("the one card of spend", () => {
     expect(sheet()).toMatch(/^\.ua-share > i \{[^}]*min-width: 4px;/m);
   });
 
+  test("the bar is filled when the period cost less than a dollar", () => {
+    for (const values of [[0.22, 0.06, 0.02], [0.0079, 0.0022, 0.001]]) {
+      const data = { ...WEEK, cost_by: { ...WEEK.cost_by, purpose: breakdown(...values.map((value, i) => line(["agent", "cleanup", "image"][i]!, [value, 0, 0, 0, 0, 0, 0]))) } };
+      const grows = [...draw({ data }).querySelectorAll<HTMLElement>(".ua-share > i")].map((piece) => Number(piece.style.flexGrow));
+      expect(grows.reduce((sum, grow) => sum + grow, 0)).toBeCloseTo(1, 4);
+      expect(grows[0]! / grows[1]!).toBeCloseTo(values[0]! / values[1]!, 4);
+    }
+  });
+
   test("the legend's cents add up to the total, and less than a cent stays itself", () => {
     expect(inCents([1.005, 1.005, 0.99], 3)).toEqual([1.01, 1, 0.99]);
     expect(inCents([0.004, 0.996], 1)).toEqual([0.004, 1]);
