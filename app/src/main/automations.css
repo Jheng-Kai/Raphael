@@ -28,6 +28,7 @@
 .au-room-author { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .room-quote.is-missing { cursor: default; }
 .au-room-thread { padding: var(--sp-1) 0 0; }
+.au-room-thread > .tn:first-child:has(.chat-message:first-of-type .message-reactions):not(:has(.message-quote)) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
 .room-intent-blocked > .sys b { color: var(--text); }
 :is(.page-agent, body) .room-side-thread .tn > .ra { --pa-ra-face: 24px; position: relative; grid-template-columns: minmax(0, 1fr); align-items: end; }
 .room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }

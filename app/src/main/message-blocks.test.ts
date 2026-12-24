@@ -375,3 +375,20 @@ test("a clipped button of a wrapped row is shown, with its whole row, while the 
   expect(rich).toContain(`${row}:has(:focus-visible) { z-index: 1; clip-path: none; }`);
   expect(rich).toContain(`${row}:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }`);
 });
+
+test("a reaction on a group's first message stands below the fade at the top of the thread, and no other row moves", () => {
+  const css = sheet("automations.css");
+  const rule = css.split("\n").find(line => line.startsWith(".au-room-thread > .tn:first-child:has("))!;
+  expect(rule.endsWith(" { margin-top: calc(var(--sp-5) - var(--sp-1)); }")).toBe(true);
+  const row = (inside: string): string => `<li class="tn"><div class="me"><span></span><div class="chat-message">${inside}</div></div></li>`;
+  const reacted = '<div class="bubble"><div class="message-reactions"></div></div>';
+  const member = '<li class="tn"><div class="ra"><div class="ra-body"><b></b><div class="chat-message"><div class="ans-line"><div class="ans"><div class="message-reactions"></div></div></div></div></div></div></li>';
+  const hits = (...rows: string[]): number => {
+    const host = document.createElement("div");
+    host.innerHTML = `<ol class="thread au-room-thread">${rows.join("")}</ol>`;
+    return host.querySelectorAll(rule.split(" {")[0]!).length;
+  };
+  expect(hits(row(reacted))).toBe(1);
+  expect(hits(member)).toBe(1);
+  expect(hits(row('<span class="message-quote"></span>' + reacted))).toBe(0);
+});
