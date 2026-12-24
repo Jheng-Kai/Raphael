@@ -318,6 +318,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cc-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .event-line > .mono { width: 16px; height: 16px; }
 .btn.team-file { display: inline-flex; align-items: center; gap: var(--sp-1); height: auto; min-height: 0; margin: 0 2px; padding: 1px var(--sp-2); vertical-align: bottom; max-width: 26ch; border: 1px solid var(--edge); border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; font-weight: 500; }
+.btn.team-file.is-leading { margin-inline-start: 0; }
+.room-report-files > .btn.team-file { margin: 0; }
 .btn.team-file:hover { background: var(--hover); }
 .btn.team-file svg { flex: none; }
 .btn.team-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

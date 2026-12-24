@@ -18,6 +18,7 @@ export function fileChipHTML(label: string, attrs: string, title = t("agent.open
   return `<button type="button" class="btn team-file"${attrs} title="${esc(title)}">${ico("file")}<span>${label}</span></button>`;
 }
 const LOCAL_PATH = /^(?:\/(?!\/)|[A-Za-z]:[\\/])/;
+const LEADING_CHIP = /(^|<br>)<button type="button" class="btn team-file"/g;
 const drivePath = (path: string): string => !IS_MAC && /^\/?[A-Za-z]:[\\/]/.test(path)
   ? path.replace(/^\/(?=[A-Za-z]:)/, "").replace(/\//g, "\\") : path;
 
@@ -304,7 +305,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     }
     plain += text[at++];
   }
-  flush(); return out;
+  flush(); return depth ? out : out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"');
 }
 
 export type MessageBlock =

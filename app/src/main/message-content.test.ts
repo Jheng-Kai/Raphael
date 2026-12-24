@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { messageClipboardHTML, messageHTML, messagePlainText, messageUrls, ownerMessageHTML, ownerTextHTML, partOfReply, replyContentHTML, replyTextParts, shortUrl } from "./message-content";
+import { inlineMarkdownHTML, messageClipboardHTML, messageHTML, messagePlainText, messageUrls, ownerMessageHTML, ownerTextHTML, partOfReply, replyContentHTML, replyTextParts, shortUrl } from "./message-content";
 import { peerChatHTML } from "./peer-chat";
 import type { HandoffView } from "./types";
 import { mountMessagePaths } from "./message-paths";
@@ -533,4 +533,12 @@ test("reply HTML links share Markdown chips and refuse other destinations", () =
     expect(el.textContent, href).toBe("See https://example.com/");
   }
   expect(messageUrls("[Mail](mailto:help@example.com)")).toEqual([]);
+});
+
+test("a file chip that opens its line stands on the words' line, and one among words keeps its space", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.btn.team-file.is-leading { margin-inline-start: 0; }\n.room-report-files > .btn.team-file { margin: 0; }\n");
+  const host = document.createElement("div");
+  host.innerHTML = inlineMarkdownHTML("`/home/cua/team/a.pdf` then `/home/cua/team/b.pdf`");
+  expect([...host.querySelectorAll(".team-file")].map(chip => chip.classList.contains("is-leading"))).toEqual([true, false]);
 });
