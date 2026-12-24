@@ -12367,7 +12367,7 @@ export function checkRendered(name, context = {}) {
   if (name === "routine-view") {
     const dialog = document.querySelector(".mb-dialog.rv-dialog");
     require(visible(dialog) && dialog.querySelector("h2").textContent.trim(), "the routine opens with its name");
-    require(visible(dialog.querySelector(".rv-when p")) && visible(dialog.querySelector(".rv-prompt")), "when it runs and its instructions are there to read");
+    require(visible(dialog.querySelector(".rv-when .routine-sentence")) && visible(dialog.querySelector(".rv-prompt")), "when it runs and its instructions are there to read");
     require(!dialog.querySelector('input, textarea, select, [role="switch"], .mb-dlg-act, [data-dlg="save"], [data-dlg="delete"]'), "nothing in it is a field, a switch or a button but its ×");
     const box = dialog.getBoundingClientRect();
     require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "the dialog stays in the window");

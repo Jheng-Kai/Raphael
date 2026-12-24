@@ -78,7 +78,7 @@ describe("what is read can be selected and what is pressed cannot", () => {
 
   test("a routine's name, time and instructions, not its close button", () => {
     openRoutineView(ROUTINE, [MEMBER]);
-    for (const selector of [".rv-dialog h2", ".rv-when p", ".rv-who > span:last-child", ".rv-prompt"]) read(selector);
+    for (const selector of [".rv-dialog h2", ".rv-when .routine-sentence", ".rv-who .ctl > span:last-child", ".rv-prompt"]) read(selector);
     pressed('[data-dlg="close"]');
   });
 

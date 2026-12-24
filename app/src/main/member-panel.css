@@ -38,14 +38,14 @@
 .mb-det .mb-routine-row > .mb-rt.btn:is(:hover, :active):not(:disabled) { background: transparent; }
 .mb-routine-row .mb-rt-main span { white-space: normal; overflow-wrap: anywhere; }
 
-.mb-dialog.rv-dialog { width: min(560px, calc(100vw - 32px)); overflow-y: auto; }
-.rv { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
-.rv-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; }
-.rv-part > h3 { margin: 0; font-size: var(--fs-xs); font-weight: var(--weight-medium); color: var(--text-3); }
-.rv-part > p { margin: 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
-.rv-part > p.rv-status { font-size: var(--fs-xs); color: var(--text-3); }
-.rv-who { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.rv-part > p.rv-prompt { padding: var(--sp-3); border-radius: var(--r-lg); background: color-mix(in srgb, var(--text) 5%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mb-dialog.rv-dialog { width: min(563px, 100%); max-height: min(704px, 100%); }
+.rv-dialog .mb-dlg-body { mask-image: linear-gradient(black calc(100% - var(--sp-5)), transparent); }
+.rv-dialog .row > .lbl { flex: 0 1 auto; min-width: 0; }
+.rv-dialog .row > .ctl { flex: 1 1 0; overflow-wrap: anywhere; }
+.rv-dialog .routine-sentence { justify-content: flex-end; }
+.rv-status { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.rv-dialog p { margin: 0; }
+.rv-prompt { padding-block: var(--card-pad); font-size: var(--fs-sm); line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .mb-panel-preference { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3); font-size: var(--fs-sm); line-height: 1.4; }
 .mb-panel-preference + .mb-panel-row.btn { border-top: 1px solid var(--line); }
