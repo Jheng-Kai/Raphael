@@ -62,10 +62,10 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     clearRest();
     rest = window.setTimeout(settled, SETTLE_MS);
   };
-  const take = (exact = false): void => {
+  const take = (exact = false, end = slack): void => {
     if (!scroller.clientWidth || !scroller.clientHeight) return;
     seen = scroller.scrollTop;
-    bottom = scroller.scrollHeight - scroller.clientHeight - seen <= slack;
+    bottom = scroller.scrollHeight - scroller.clientHeight - seen <= end;
     anchor = null;
     saved = null;
     clearRest();
@@ -153,8 +153,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   const leave = (): void => { if (hidden()) cancel(); };
   const press = (onCancel?: () => void): (() => void) | null => {
     if (!scroller.isConnected || (drag && !drag.settling) || hidden() || !scroller.clientWidth || !scroller.clientHeight) return null;
-    take(true);
     const follow = following.get(scroller);
+    take(true, follow && !follow.follows ? 1 : slack);
     const line = saved;
     drag?.stop();
     cancelAnimationFrame(frame);
@@ -240,7 +240,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
         own.want = want;
       }
       if (!own.line) {
-        if (!follow && bottom) scroller.scrollTop = scroller.scrollHeight;
+        if (bottom) scroller.scrollTop = scroller.scrollHeight;
         else if (anchor?.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - readingArea(scroller).top - offset;
         return;
       }
@@ -390,6 +390,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     return () => {
       if (drag !== own || own.settling) return;
       own.observer?.disconnect();
+      keep();
       own.scroll?.();
       if (patches.takeRecords().length) track();
       waiting = new Set(held.filter(turn => turn.hasAttribute("data-far")));

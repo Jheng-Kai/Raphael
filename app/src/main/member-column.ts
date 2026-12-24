@@ -261,7 +261,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     const row = rowOf();
     if (!row) return;
     const box = row.getBoundingClientRect(), view = nav.getBoundingClientRect();
-    if (box.top >= view.top && box.bottom <= view.bottom) return;
+    if (!box.height || box.top >= view.top && box.bottom <= view.bottom) return;
     nav.scrollTop += box.top + box.height / 2 - (view.top + view.height / 2);
   }
 

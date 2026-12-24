@@ -15,7 +15,7 @@ const PIXEL_TRIES = 4;
 function* words(item: HTMLElement): Generator<Text> {
   const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
-    if (!text.data.length || text.parentElement?.closest("[hidden], [aria-hidden='true'], svg, textarea, button")) continue;
+    if (!text.data.length || text.parentElement?.closest("[aria-hidden='true'], svg, textarea, button")) continue;
     yield text;
   }
 }
@@ -165,7 +165,7 @@ export function readLine(scroller: HTMLElement, items: string | HTMLCollection, 
     for (const text of words(item)) {
       const before = position;
       position += text.length;
-      if (!text.data.trim() || skip?.(text.parentElement!)) continue;
+      if (!text.data.trim() || text.parentElement!.closest("[hidden]") || skip?.(text.parentElement!)) continue;
       const offset = visibleCharacter(range, text, item, view, known);
       if (offset !== null) return { text, offset, turn: item, key: item.dataset.key, thread: item.parentElement!, position: before + offset };
     }
