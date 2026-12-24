@@ -1484,3 +1484,30 @@ test.each(["away", "back"])("an accepted page answer leaves a later picture when
   expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
   expect($(".cmp-page-note").hidden).toBe(true);
 });
+
+test.each(["away", "back"])("a member keeps a file that finishes reading while the owner is %s", async where => {
+  mount(); await flush();
+  const picker = $<HTMLInputElement>(".cmp-picker");
+  let finish!: () => void;
+  const file = new File([PICTURE], "later.png", { type: "image/png" });
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise(resolve => { finish = () => resolve(PICTURE.buffer); }) });
+  Object.defineProperty(picker, "files", { value: [file] });
+  picker.dispatchEvent(new Event("change"));
+  await flush();
+  $<HTMLFormElement>(".composer").requestSubmit();
+  await choose(3);
+  expect(document.querySelector(".cmp-chip")).toBeNull();
+  expect($(".composer").hasAttribute("aria-busy")).toBe(false);
+  if (where === "back") await choose(0);
+  const chip = document.querySelector(".cmp-chip");
+  if (where === "back") expect(chip?.getAttribute("aria-busy")).toBe("true");
+  finish(); await flush();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  if (where === "away") {
+    expect(document.querySelector(".cmp-chip")).toBeNull();
+    await choose(0);
+  } else expect($(".cmp-chip")).toBe(chip);
+  expect($(".cmp-chip").hasAttribute("aria-busy")).toBe(false);
+  $<HTMLFormElement>(".composer").requestSubmit(); await flush();
+  expect(api.agentAskText.mock.calls[0][1]).toEqual([{ name: "later.png", mime: "image/png", data: expect.any(String) }]);
+});

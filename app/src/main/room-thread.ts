@@ -1,3 +1,4 @@
+import { keepFileReads } from "./composer-files";
 import * as api from "./api";
 import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { createChatComposer } from "./chat-composer";
@@ -40,9 +41,11 @@ function giveBack(thread: number, back: SideDraft): void {
   else if (back.text || back.files.length || back.answer) {
     const draft = { ...held, ...back, pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed };
     waiting.set(thread, draft);
-    keepPageAnswer(draft, () => {
-      if (!draft.text && !draft.files.length && waiting.get(thread) === draft) waiting.delete(thread);
-    });
+    const dropEmpty = () => {
+      if (!draft.text && !draft.files.length && !draft.answer && waiting.get(thread) === draft) waiting.delete(thread);
+    };
+    keepPageAnswer(draft, dropEmpty);
+    keepFileReads(draft, dropEmpty);
   }
 }
 

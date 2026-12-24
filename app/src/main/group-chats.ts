@@ -1,3 +1,4 @@
+import { keepFileReads } from "./composer-files";
 import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { continuesRoomMessage, roomMessageParts } from "./room-message";
 import { openRoomThread } from "./room-thread";
@@ -311,7 +312,11 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   function keepRoomDraft(id: number, draft?: RoomDraft): void {
     if (draft && (draft.text || draft.files.length || draft.quote || draft.answer)) drafts.set(id, draft); else drafts.delete(id);
-    if (draft) keepPageAnswer(draft, () => { if (drafts.get(id) === draft) keepRoomDraft(id, draft); });
+    if (draft) {
+      const save = () => { if (drafts.get(id) === draft) keepRoomDraft(id, draft); };
+      keepPageAnswer(draft, save);
+      keepFileReads(draft, save);
+    }
     const quote = draft?.quote;
     writeDraftWords(`room:${id}`, draft && {text:wholeLinks(draft.text), pageId:draft.pageId, quote:quote ? {id:quote.id,member_id:quote.member_id,text:quote.text} : undefined});
   }

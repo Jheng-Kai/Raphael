@@ -197,7 +197,7 @@ test("a room offers Send while its file is busy and waits for its bytes",async()
  const button = view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
  view.setTaskState("running");
  expect(button.disabled).toBe(false);
- expect(view.snapshot().files).toEqual([]);
+ expect(view.snapshot().files).toMatchObject([{ name: "notes.txt", pending: true }]);
  button.click(); view.el.requestSubmit(); await flush();
  expect(button.disabled).toBe(false);
  expect(button.getAttribute("aria-busy")).toBe("true");

@@ -8,8 +8,8 @@ import "../shared/task-action.css";
 import { bindComposerHistory } from "./composer-history";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { bindComposerLearning, learnComposerCorrections } from "./composer-learning";
-import { chooseFiles } from "./composer-files";
-import { readComposerFile, base64Of, bindFilePaste, draftFileHTML, fileKind } from "./attachments";
+import { cancelFile, composerFiles, filePreview, filesReady, type DraftAttachment } from "./composer-files";
+import { base64Of, bindFilePaste, draftFileHTML, fileKind } from "./attachments";
 import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
@@ -302,11 +302,16 @@ export function createChatComposer(options: { placeholder(): string; history?():
   let speaking: { handed?(speech: string): void } = {};
   let revision=0, taskState: ComposerTaskState = "idle", stoppingTask = false;
   el.addEventListener("click",e=>e.stopPropagation());
-  type DraftFile = { id: number; wire: WireAttachment; pending?: true; preview?: string };
+  type DraftFile = { id: number; wire: DraftAttachment; readonly pending?: boolean };
   let fileId = 0;
-  const identify = (file: WireAttachment): DraftFile => ({ wire: file, id: ++fileId });
-  const readyFiles = (): WireAttachment[] => files.filter(file => !file.pending).map(file => file.wire);
-  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
+  const identify = (wire: DraftAttachment): DraftFile => ({ wire, id: ++fileId, get pending() { return wire.pending; } });
+  const attachments = () => files.map(file => file.wire);
+  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
+  const reads = composerFiles(el, (wire, failed) => {
+    if (failed) files = files.filter(file => file.wire !== wire);
+    drawnFiles = null;
+    draw();
+  });
   const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), draftPage: pageDraft.pageId, openPage: options.pages?.opened() }));
   const syncSend = (): void => {
     const disabled = busy || !!answers?.pending || recording || starting || (!input.value.trim() && !files.length);
@@ -314,59 +319,52 @@ export function createChatComposer(options: { placeholder(): string; history?():
     pending.sync();
   };
   const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);syncSend();if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
+  const fileChips = new Map<number, HTMLElement>();
+  const releaseChip = (id: number, chip: HTMLElement): void => {
+    if (chip.dataset.preview) URL.revokeObjectURL(chip.dataset.preview);
+    chip.remove();
+    fileChips.delete(id);
+  };
   const drawFiles = (): void => {
     if (drawnFiles === files) return;
     drawnFiles = files;
+    reads.watch(attachments());
     const chips = el.querySelector<HTMLElement>(".cmp-file")!;
     chips.hidden = !files.length;
-    chips.replaceChildren(...files.map(({ id, wire, pending, preview }) => {
-      const chip = document.createElement("span");
-      chip.className = "cmp-chip";
-      if (pending) chip.setAttribute("aria-busy", "true");
-      chip.innerHTML = draftFileHTML({ ...wire, size: wire.size ?? Math.round(wire.data.length * 0.75) }, `data-file="${id}" aria-label="${esc(t("agent.unattach"))}"`);
-      const thumb = chip.querySelector<HTMLImageElement>(".cmp-thumb");
-      if (thumb) {
-        if (preview) thumb.src = preview;
-        else if (wire.stored_id) void api.attachmentSource(wire.stored_id).then(url => { if (thumb.isConnected) thumb.src = url; }).catch(() => {});
-        else thumb.src = `data:${wire.mime};base64,${wire.data}`;
+    for (const [id, chip] of fileChips) if (!files.some(file => file.id === id)) releaseChip(id, chip);
+    for (const { id, wire, pending } of files) {
+      let chip = fileChips.get(id);
+      if (!chip) {
+        chip = document.createElement("span");
+        chip.className = "cmp-chip";
+        chip.innerHTML = draftFileHTML({ ...wire, size: wire.size ?? Math.round(wire.data.length * 0.75) }, `data-file="${id}" aria-label="${esc(t("agent.unattach"))}"`);
+        const thumb = chip.querySelector<HTMLImageElement>(".cmp-thumb");
+        if (thumb) {
+          const preview = filePreview(wire);
+          if (preview) { thumb.src = preview; chip.dataset.preview = preview; }
+          else if (wire.stored_id) void api.attachmentSource(wire.stored_id).then(url => { if (thumb.isConnected) thumb.src = url; }).catch(() => {});
+          else thumb.src = `data:${wire.mime};base64,${wire.data}`;
+        }
+        fileChips.set(id, chip);
+        chips.append(chip);
       }
-      return chip;
-    }));
-  };
-  const addFiles = (list: readonly File[]): void => {
-    const mine = revision, placed: { draft: DraftFile; file: File; failed(): void }[] = [];
-    const choice = chooseFiles(list, files.map(f => f.wire), el);
-    for (const { file, name, mime, failed } of choice.accepted) {
-      const draft: DraftFile = { ...identify({ name, mime, data: "", size: file.size }), pending: true };
-      if (fileKind(mime) === "image") draft.preview = URL.createObjectURL(file);
-      files = [...files, draft];
-      placed.push({ draft, file, failed });
-    }
-    if (!placed.length) return;
-    draw();
-    attachQueue = attachQueue.then(async () => {
-      for (const { draft, file, failed } of placed) {
-        const { id, wire: { name, mime } } = draft;
-        const kept = (): boolean => mine === revision && files.some(f => f.id === id);
-        try {
-          if (!kept()) continue;
-          const attached = await readComposerFile(file, mime, kept);
-          if (kept()) {
-            files = files.map(f => f.id === id ? { id, wire: { ...attached, name, mime } } : f);
-            draw();
-          }
-        } catch {
-          if (kept()) {
-            files = files.filter(f => f.id !== id);
-            draw();
-            failed();
-          }
-        } finally {
-          if (draft.preview) URL.revokeObjectURL(draft.preview);
+      if (pending) chip.setAttribute("aria-busy", "true");
+      else {
+        chip.removeAttribute("aria-busy");
+        if (chip.dataset.preview && wire.data) {
+          chip.querySelector<HTMLImageElement>(".cmp-thumb")!.src = `data:${wire.mime};base64,${wire.data}`;
+          URL.revokeObjectURL(chip.dataset.preview);
+          delete chip.dataset.preview;
         }
       }
-      if (mine === revision) choice.report();
-    });
+      chip.querySelector(".chip-x")!.setAttribute("aria-label", t("agent.unattach"));
+    }
+  };
+  const addFiles = (list: readonly File[]): void => {
+    const added = reads.add(list, attachments(), file => file);
+    if (!added.length) return;
+    files = [...files, ...added.map(identify)];
+    draw();
   };
   const fit=():void=>{draw();};
   const settleFailure = (): void => { answers?.dismiss(); el.querySelector(".composer-failure")?.remove(); };
@@ -392,9 +390,9 @@ export function createChatComposer(options: { placeholder(): string; history?():
   });
   el.addEventListener("submit", e => {
     e.preventDefault();
-    if (disposed || send.disabled || pending.defer(attachQueue, () => el.requestSubmit())) return;
+    if (disposed || send.disabled || pending.defer(filesReady(attachments()), () => el.requestSubmit())) return;
     settleFailure();
-    const text = input.value, snapshot = readyFiles(), submitted = revision;
+    const text = input.value, snapshot = attachments(), submitted = revision;
     const sourcePage = pageDraft.pageId, page = answerPage();
     if (page && !snapshot.length && !options.quoteId?.() && answers?.send(page, wholeLinks(text).trim())) return;
     const dictation = learning.snapshot(), corrections = learning.take(text);
@@ -415,7 +413,12 @@ export function createChatComposer(options: { placeholder(): string; history?():
   el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});
   const stopMode = bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!), stopRow = bindComposerRow(el);
   const chips = el.querySelector<HTMLElement>(".cmp-file")!;
-  const removeFile = (id: number): void => { files = files.filter(file => file.id !== id); draw(); };
+  const removeFile = (id: number): void => {
+    const removed = files.find(file => file.id === id);
+    if (removed) cancelFile(removed.wire);
+    files = files.filter(file => file.id !== id);
+    draw();
+  };
   chips.addEventListener("click", event => {
     const target = event.target as Element;
     const picture = target.closest<HTMLElement>(".cmp-pic");
@@ -494,12 +497,14 @@ export function createChatComposer(options: { placeholder(): string; history?():
     disposed = true;
     pending.cancel();
     leaveVoice(); answers?.restore(); revision++;
+    reads.watch([]);
+    for (const [id, chip] of fileChips) releaseChip(id, chip);
     stopCancel(); stopLocale(); stopRow(); stopMode(); pageDraft.dispose();
     richFieldOf(input)?.destroy();
   };
   function snapshot() {
     return {
-      text: input.value, files: readyFiles(),
+      text: input.value, files: attachments(),
       ...(pageDraft.pageId ? { pageId: pageDraft.pageId } : {}),
       ...(answers?.sent ? { answer: answers.sent } : {}),
       ...(el.querySelector(".composer-failure") ? { failed: true } : {}),
@@ -528,6 +533,10 @@ export function createChatComposer(options: { placeholder(): string; history?():
       draw();
     },
     stopVoice: leaveVoice, pageChanged: pending.sync,
-    leave() { leaveVoice(); answers?.restore(); pending.cancel(); },
+    leave() {
+      leaveVoice(); answers?.restore(); pending.cancel(); reads.watch([]);
+      files = [];
+      drawFiles();
+    },
   };
 }

@@ -1571,3 +1571,82 @@ test("a closed page question refreshes the thread and keeps its draft without Re
     expect(api.roomSend).not.toHaveBeenCalled();
   } finally { view.close(); }
 });
+
+test.each([
+  ["thread cross", true, false], ["room", false, false], ["room before completion", false, true],
+  ["narrow Find", true, true], ["group", true, true],
+] as const)("a file still being read stays with its draft through %s", async (how, side, reopen) => {
+  const { view, open } = await questionPane(side, 97);
+  const main = document.createElement("main");
+  main.className = "main";
+  document.body.append(main);
+  main.append(view.el);
+  const revoke = vi.spyOn(URL, "revokeObjectURL");
+  try {
+    const first = await open();
+    const read = slowFile(first.form, "cover.png");
+    await flush();
+    first.form.requestSubmit();
+    const url = first.form.querySelector<HTMLImageElement>(".cmp-thumb")!.src;
+    expect(url).toMatch(/^blob:/);
+    if (how === "narrow Find") view.find();
+    else if (how === "group") view.close();
+    else first.close();
+    expect(revoke.mock.calls.filter(([value]) => value === url)).toHaveLength(1);
+    const next = reopen ? await open() : undefined;
+    const chip = next?.form.querySelector(".cmp-chip");
+    if (next) {
+      expect(chip?.getAttribute("aria-busy")).toBe("true");
+      expect(next.form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+      next.form.requestSubmit();
+      expect(api.roomSend).not.toHaveBeenCalled();
+    }
+    read.finish(); await flush();
+    if (!next) {
+      expect(api.roomSend).not.toHaveBeenCalled();
+      const back = await open();
+      expect(back.form.querySelector(".cmp-chip")?.hasAttribute("aria-busy")).toBe(false);
+      back.form.requestSubmit(); await flush();
+    }
+    expect(api.roomSend).toHaveBeenCalledTimes(1);
+    expect(api.roomSend.mock.calls[0][4]).toEqual([{ name: "cover.png", mime: "image/png", data: btoa("notes") }]);
+    expect(api.roomSend.mock.calls[0][6]).toBe(side ? 97 : undefined);
+    expect(new Set(revoke.mock.calls.map(([url]) => url)).size).toBe(revoke.mock.calls.length);
+    expect(revoke).toHaveBeenCalledTimes(reopen ? 2 : 1);
+  } finally { view.close(); revoke.mockRestore(); main.remove(); }
+});
+
+test("a failed read in a closed thread tells the owner in the room and drops only that chip", async () => {
+  const { view, open } = await questionPane(true, 98);
+  try {
+    const first = await open();
+    first.type("Keep me");
+    const read = slowFile(first.form, "unreadable.txt");
+    await flush();
+    first.close();
+    read.fail(); await flush();
+    expect(document.querySelector(".toast:not([hidden])")?.textContent).toContain("unreadable.txt");
+    const next = await open();
+    expect(next.input.value).toBe("Keep me");
+    expect(next.form.querySelector(".cmp-chip")).toBeNull();
+    expect(api.roomSend).not.toHaveBeenCalled();
+  } finally { view.close(); }
+});
+
+test("a file removed after reopening a thread stays removed when its read finishes", async () => {
+  const { view, open } = await questionPane(true, 99);
+  try {
+    const first = await open();
+    const read = slowFile(first.form);
+    await flush();
+    first.close();
+    const next = await open();
+    next.form.querySelector<HTMLButtonElement>(".chip-x")!.click();
+    next.close();
+    read.finish(); await flush();
+    const last = await open();
+    expect(last.form.querySelector(".cmp-chip")).toBeNull();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(document.querySelector(".toast")).toBeNull();
+  } finally { view.close(); }
+});

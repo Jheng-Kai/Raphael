@@ -51,7 +51,6 @@ export interface ComposerFile extends WireAttachment {
   id: number;
   size?: number;
   pending?: boolean;
-  preview?: string;
 }
 
 export interface ComposerDraft {
