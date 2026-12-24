@@ -575,6 +575,8 @@ test("scrolling during release finishes every newly visible turn before paint an
   const run = settling(100);
   const { turns, scroller } = run.at;
   run.letGo();
+  const ranges = vi.mocked(document.createRange);
+  ranges.mockClear();
   expect(turns[99].hasAttribute("data-far")).toBe(true);
   for (const index of [80, 6]) {
     run.at.move(-index * 300 - 20);
@@ -588,6 +590,7 @@ test("scrolling during release finishes every newly visible turn before paint an
     expect(turns[index - 1].hasAttribute("data-far")).toBe(false);
     expect(turns[index + 3].hasAttribute("data-far")).toBe(false);
     expect(turns[99].hasAttribute("data-far")).toBe(true);
+    expect(ranges).not.toHaveBeenCalled();
   }
   run.dispose();
   run.at.pane.remove();
@@ -734,4 +737,85 @@ test("a list standing in the thread's place is not sent to its end when the widt
   notify();
   expect(scroller.scrollTop).toBe(800);
   page.remove();
+});
+
+test("scroll events keep only the turn until rest, then a resize holds the new character", () => {
+  vi.useFakeTimers();
+  const frames: (() => void)[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const scroll = document.createElement("div"), at = textIn(scroll, 17000);
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  const reads = vi.mocked(document.createRange);
+  reads.mockClear();
+  try {
+    for (let i = 1; i <= 100; i++) {
+      scroll.scrollTop = i * 20;
+      scroll.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(16);
+    }
+    at.model.base += 35;
+    at.model.perLine = 15;
+    at.model.col = 450;
+    at.fire();
+    frame(frames);
+    expect(scroll.scrollTop).toBe(2035);
+    expect(reads).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(reads).toHaveBeenCalledTimes(2);
+    const position = 95 * 15;
+    const top = at.topOf(position);
+    at.model.col = 360;
+    at.model.perLine = 12;
+    at.fire();
+    frame(frames);
+    expect(at.topOf(position)).toBe(top);
+    reads.mockClear();
+    scroll.scrollTop += 500;
+    scroll.dispatchEvent(new Event("scroll"));
+    scroll.dispatchEvent(new Event("scrollend"));
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(reads).toHaveBeenCalledTimes(2);
+    reads.mockClear();
+    scroll.scrollTop += 40;
+    scroll.dispatchEvent(new Event("scroll"));
+    stop();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(reads).not.toHaveBeenCalled();
+  } finally { stop(); scroll.remove(); vi.restoreAllMocks(); }
+});
+
+test("an edge pressed during a scroll reads its own line before the scroll rests", () => {
+  vi.useFakeTimers();
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  scroll.scrollTop = 760;
+  scroll.dispatchEvent(new Event("scroll"));
+  const release = followLines();
+  at.model.perLine = 13;
+  at.model.col = 390;
+  at.fire();
+  expect(at.topOf(660)).toBe(0);
+  release();
+  stop();
+  scroll.remove();
+  vi.restoreAllMocks();
+});
+
+test("a reply or a new search mark at the same scroll position refreshes the rested line", async () => {
+  vi.useFakeTimers();
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  scroll.scrollTop = 500;
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  at.model.base += 100;
+  at.column.querySelector(".item")!.append(document.createElement("mark"));
+  await Promise.resolve();
+  vi.advanceTimersByTime(SETTLE_MS);
+  at.model.perLine = 12;
+  at.model.col = 360;
+  at.fire();
+  expect(at.topOf(300)).toBe(0);
+  stop();
+  scroll.remove();
+  vi.restoreAllMocks();
 });

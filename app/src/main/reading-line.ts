@@ -71,7 +71,7 @@ export function lineTop(line: Line): number | null {
   return box.height > 0 ? box.top : null;
 }
 
-export function firstTurn(turns: ArrayLike<HTMLElement>, top: number): number {
+export function firstTurn(turns: ArrayLike<Element>, top: number): number {
   let first = 0, end = turns.length;
   while (first < end) {
     const middle = (first + end) >> 1;

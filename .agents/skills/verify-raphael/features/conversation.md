@@ -131,7 +131,7 @@ waiting question leave it to the stick and write no `scrollTop = scrollHeight` w
 frame held with the newest reply's top, or the owner's message above it, at that line as standing right.
 
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
-`reading-place.ts`). The window and both edges use the same character in the first complete readable line. Let the reply grow or change its markup during a drag. The same turn key and text offset keep that line still, and new turns join the hold. Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
+`reading-place.ts`). Scroll events keep only the first visible turn and its offset. A resize uses that turn until scroll end or 150 ms of rest, when the window records the first complete readable line. Both edges read their own character on press even during a scroll. Let the reply grow or change its markup during a drag. The same turn key and text offset keep that line still, and new turns join the hold. Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
 was last read is the app's own (an opening at the newest message or the new-messages line, the latest button), and it stays, even when
 its scroll is reported after the width changed (R-FOLLOW-02). On a Mac it then repaints the view once the width has stayed the same
 for 150 ms (R-FOLLOW-03): WebKit can leave part of a thread whose place was set while its width changed unpainted, a hard cut over the
