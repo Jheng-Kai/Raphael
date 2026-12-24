@@ -238,3 +238,10 @@ test("a notice's words are 13 px on a 20 px line, and a link's card names its si
   expect(agent).toContain(".preview-title { font: 500 var(--fs-sm)/1.6 var(--ui); color: var(--text); }");
   expect(agent).toContain(".preview-description { font: var(--fs-xs)/1.6 var(--ui); color: var(--text-2); }");
 });
+
+test("Raphael's chosen tab keeps a mark with forced colours, as the shared tabs do", () => {
+  const css = readFileSync("src/main/proactive.css", "utf8").replace(/\r\n/g, "\n");
+  const forced = css.slice(css.indexOf("@media (forced-colors: active) {"));
+  expect(forced).toContain('.rz-tab[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(forced).toContain(':where(:root[data-keys]) .rz-tab[aria-selected="true"]:focus-visible { outline-color: HighlightText; }');
+});
