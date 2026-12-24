@@ -84,8 +84,8 @@ export function vaultHTML(v: VaultView): string {
     `<p>${esc(t("vault.rejected", { count: v.preview.rejected }))}</p><div class="vault-preview" role="group" aria-label="${esc(word("preview"))}">` + v.preview.entries.map(row =>
       pickRow("", `<strong>${esc(row.label)}</strong><small>${esc(row.origin)}</small>`, v.preview!.selected.has(row.id), ` data-vault-import="${row.id}" data-k="vault-import-${row.id}"`)).join("") +
     `</div><div class="vault-actions">${action("cancel")}${action("confirm", "import", "pri")}</div></div>` : "";
-  return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><h2>${esc(word("title"))}</h2><div class="vault-actions">${action("import")}${action("new")}</div></div>` +
-    `<p class="dim">${esc(word("about"))}</p><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
+  return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><div class="vault-words"><h2>${esc(word("title"))}</h2><p class="dim">${esc(word("about"))}</p></div>` +
+    `<div class="vault-actions">${action("import")}${action("new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
     tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"` })), v.filter, { kind: "filter", label: word("title"), plain: true }) +
     `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;

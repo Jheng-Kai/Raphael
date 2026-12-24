@@ -57,6 +57,16 @@ it("the list stands as far below its filter pills as Settings' usage cards stand
   expect(gap("src/main/vault.css", /\.vault-list \{ margin-top: (var\(--sp-\d\)); \}/)).toBe(gap("src/main/usage-analysis.css", /\.usage-page \{[^}]*gap: (var\(--sp-\d\));/));
 });
 
+it("gives the heading and its sentence one column beside the two buttons, so the sentence wraps there", async () => {
+  const { root } = await setup();
+  const head = root.querySelector(".vault-heading")!;
+  expect([...head.children].map(child => child.className)).toEqual(["vault-words", "vault-actions"]);
+  expect([...head.firstElementChild!.children].map(child => child.tagName)).toEqual(["H2", "P"]);
+  const css = readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.vault-heading \{ align-items: flex-start; flex-wrap: wrap; gap: var\(--sp-4\); margin-bottom: var\(--sp-3\); \}$/m);
+  expect(css).toMatch(/^\.vault-words \{ flex: 1 1 14em; min-width: 0; \}$/m);
+});
+
 it("says it holds nothing on one quiet card", async () => {
   api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
   api.core.mockResolvedValue({ entries: [] });
