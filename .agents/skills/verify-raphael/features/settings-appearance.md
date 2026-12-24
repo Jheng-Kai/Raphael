@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-FIELD-ERROR-01. Refuse both a new and an edited safety rule. Correct one and check that only its alert and red edge disappear. Repeat with a refused messaging token.
+
 ## Keeping a place in the model chooser (R-CHOOSER-01)
 
 Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, both controls still let the owner clear the filters. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.

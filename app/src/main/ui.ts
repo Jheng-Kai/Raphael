@@ -294,6 +294,17 @@ export interface FieldOptions {
   max?: number;
 }
 
+export function clearFieldError(field: HTMLElement, notice?: Element | null | string): void {
+  if (typeof notice === "string") {
+    const next = field.closest(notice)?.nextElementSibling;
+    notice = next?.matches(".note[role=alert]") ? next : null;
+  }
+  field.removeAttribute("aria-invalid");
+  field.closest(".field")?.removeAttribute("data-invalid");
+  if (notice?.id) describeTip(field, notice.id, false);
+  notice?.remove();
+}
+
 export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {}): string {
   return (
     `<label class="field${o.icon === "search" ? " search" : ""}"${o.w ? ` style="width:${o.w}px"` : ""}${o.invalid ? " data-invalid" : ""}>` +

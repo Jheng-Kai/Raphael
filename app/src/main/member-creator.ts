@@ -7,7 +7,7 @@ import { cleanName, isMemberNameTaken } from "./members";
 import { newMemberSlime, pickSlime, slimeFaceHTML } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML } from "./slime-tabs";
 import type { Member, NewMember } from "./types";
-import { btn, esc, centrePlaceholder, toaster } from "./ui";
+import { clearFieldError, btn, esc, centrePlaceholder, toaster } from "./ui";
 
 const FACE_SIZE = 96, ARRIVING_MS = 700;
 
@@ -64,7 +64,7 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
 
   function nameChanged(): void {
     start.disabled = busy || !cleanName(name.value);
-    name.removeAttribute("aria-invalid");
+    clearFieldError(name);
     refusal.hidden = true;
   }
 

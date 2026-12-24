@@ -11,7 +11,7 @@ import { slimeFaceHTML } from "./slime";
 import { cleanName, connectionName, routineSentenceHTML } from "./members";
 import type { Member, NewMember, Routine } from "./types";
 import { appMarkHTML } from "./connector-card";
-import { btn, esc, ico, toaster } from "./ui";
+import { clearFieldError, btn, esc, ico, toaster } from "./ui";
 
 export interface TemplateSkill { text: string; files?: Record<string, string> }
 export interface TemplateRoutine { title: string; prompt: string; schedule: Routine["schedule"]; when: Exclude<Routine["when"], undefined> }
@@ -230,8 +230,7 @@ export async function previewTemplate(raw: unknown, avatar: string, create: (mem
     const connections = [...dialog.el.querySelectorAll<HTMLButtonElement>('[data-dlg="connect"]')];
     const field = dialog.el.querySelector<HTMLInputElement>("[data-template-name]")!;
     field.addEventListener("input", () => {
-      field.removeAttribute("aria-invalid");
-      dialog.el.querySelector(".field-error")?.remove();
+      clearFieldError(field, dialog.el.querySelector(".field-error"));
     });
   } catch (error) {
     if (!request.current || request.current()) toaster.info(templateErrorText(error, catalogId ? "store" : "file"));

@@ -22,7 +22,7 @@ import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../member
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
-import { actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
+import { clearFieldError, actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
 import { SERVICES_WAIT_MS, mergeServices, within } from "./helpers";
 import { type FlowState, initialState, isLast, reduce } from "./flow";
 import {
@@ -754,6 +754,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       toolsQuery = e.target.value;
       const list = root.querySelector<HTMLElement>("[data-ob-tools]");
       if (list) list.innerHTML = toolsListHTML(accounts.view(), providers.view(), toolsQuery);
+    }
+    if (flow.step === "services" && e.target.matches("#ob-server-url, #ob-composio-input")) {
+      if (e.target.id === "ob-server-url") serverError = null;
+      else composioError = null;
+      clearFieldError(e.target, e.target.closest(".ob-tile")?.querySelector(".ob-err"));
     }
     if (flow.step === "services" && e.target.id === "ob-find") {
       query = e.target.value;

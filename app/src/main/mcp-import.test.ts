@@ -107,7 +107,7 @@ it("preview and write failures reveal an error until an edit and only a write lo
   const alert = () => document.querySelector('[role="alert"] .st.err');
   action("preview").click();
   await vi.waitFor(() => expect(alert()).toBeTruthy());
-  expect(reveal.mock.contexts.at(-1)).toBe(alert()!.parentElement);
+  expect(reveal.mock.contexts[reveal.mock.contexts.length - 1]).toBe(alert()!.parentElement);
   document.querySelector("[data-mcp-json]")!.dispatchEvent(new Event("input"));
   expect(alert()).toBeNull();
   action("preview").click();
@@ -116,7 +116,7 @@ it("preview and write failures reveal an error until an edit and only a write lo
   expect(action("close").disabled).toBe(true);
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await vi.waitFor(() => expect(alert()).toBeTruthy());
-  expect(reveal.mock.contexts.at(-1)).toBe(alert()!.parentElement);
+  expect(reveal.mock.contexts[reveal.mock.contexts.length - 1]).toBe(alert()!.parentElement);
   expect(action("close").disabled).toBe(false);
   document.querySelector<HTMLInputElement>("[data-mcp-candidate]")!.click();
   expect(alert()).toBeNull();

@@ -19,7 +19,7 @@ import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AppState, AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
-import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
+import { clearFieldError, type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
@@ -1671,7 +1671,12 @@ export function createConnections(host: ConnectionsHost): Connections {
       repaintBody(true, searching !== (search.trim() !== ""));
       return true;
     }
-    if (el.id === "conn-key") { syncKeySave(el); return true; }
+    if (el.id === "conn-key") {
+      keyError = "";
+      clearFieldError(el, found("#conn-key-error"));
+      syncKeySave(el);
+      return true;
+    }
     if (!form || !el.id.startsWith("conn-")) return false;
     switch (el.id) {
       case "conn-pairs": form.pairLines = el.value; break;
