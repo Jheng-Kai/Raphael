@@ -711,3 +711,23 @@ it("checks the count is visible only on a folded folder at rest", () => {
     browser.happyDOM.abort();
   }
 });
+
+it("the MCP test result must appear inside the form without a manual scroll", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = '<div class="modal"><div class="cs-form"><div class="cs-form-body"><textarea id="conn-pairs"></textarea><p data-conn-report>Result</p></div><footer class="cs-foot"></footer></div></div>';
+  const place = (selector, top, bottom) => { document.querySelector(selector).getBoundingClientRect = () => ({ top, bottom }); };
+  place(".cs-form-body", 40, 300);
+  place(".cs-foot", 300, 380);
+  vi.stubGlobal("document", document);
+  try {
+    const check = () => checkRendered("connections-form-result");
+    place("[data-conn-report]", 260, 300);
+    expect(check).not.toThrow();
+    place("[data-conn-report]", 310, 350);
+    expect(check).toThrow("the test result appears above the foot");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});

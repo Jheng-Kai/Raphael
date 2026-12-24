@@ -398,6 +398,9 @@ name, one-line description, switch and detail chevron. Managed bridge
 servers are not duplicate rows. Tool switches are grouped by write/read in the
 detail. Disconnect (a custom server: delete) lives in the detail overflow and asks in the red dialog (`connections-delete`, `connector-uninstalled`).
 Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reachable.
+In `connections-test`, the result comes into view without scrolling by hand. Start at a fractional scroll offset,
+keep a field focused, and check that the field and caret stay visible. Change any input during or after Test. The result
+must disappear until a new test of those values. Test and Save send the same fields and argument list (R-CONNECT-20).
 In `connections-paste-preview`, edit the JSON during or after Preview. The choices disappear and Import stays disabled
 until another preview has checked candidates. In `connections-discover`, deselect one server and fail the import.
 The choices remain, with the error beside them. Try again and check that only the checked IDs are sent (R-CONNECT-19).

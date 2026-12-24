@@ -5,6 +5,8 @@ import * as api from "./api";
 import { type InventoryView, appOf, connectedCount, isConnected, whyNot } from "./apps-inventory";
 import { confirmDelete, openDialog as openMemberDialog } from "./member-dialogs";
 import { managedGroup, pluginTool, storePlugin, type ManagedConnector } from "./plugins-data";
+import { type ConnectionForm, draftRequest, revealReport } from "./connection-draft";
+export { type ConnectionForm, type PairDraft, parseMcpPairs } from "./connection-draft";
 import { openMcpImport } from "./mcp-import";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { dayLabel, describeError, formatClock, formatShortDateTime } from "./format";
@@ -16,7 +18,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
-import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
+import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
 import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
@@ -46,33 +48,6 @@ export interface OpenApp {
   id: string;
 }
 export type ToolKind = ConnectionTool["kind"];
-
-export interface PairDraft {
-  name: string;
-  value: string;
-}
-
-export function parseMcpPairs(text: string): PairDraft[] {
-  return text.split(/\r?\n/).filter(line => line.trim()).map(line => {
-    const at = line.indexOf("=");
-    if (at < 1) throw new Error(t("mcp.badPair"));
-    return { name: line.slice(0, at).trim(), value: line.slice(at + 1) };
-  });
-}
-
-export interface ConnectionForm {
-  id?: string;
-  pairLines?: string;
-  testReport?: string;
-  type: "stdio" | "http";
-  name: string;
-  command: string;
-  args: string;
-  url: string;
-  urlHint?: string;
-  busy: boolean;
-  error: (() => string) | null;
-}
 
 export interface Login {
   target: string;
@@ -740,6 +715,9 @@ function pairsHTML(f: ConnectionForm): string {
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
 }
 
+const reportHTML = (f: ConnectionForm): string => f.testReport
+  ? `<p data-conn-report role="${f.testReport.ok ? "status" : "alert"}">${esc(f.testReport.text)}</p>` : "";
+
 function formHTML(f: ConnectionForm, mark: string): string {
   const off = f.busy;
   const disabled = off ? " disabled" : "";
@@ -754,7 +732,7 @@ function formHTML(f: ConnectionForm, mark: string): string {
   const trust = `<div class="trust">${ico("shield")}<span><b>${esc(t("conn.form.trustTitle"))}</b> ${esc(t("conn.form.trustBody"))}</span></div>`;
   const typeSel = sel(typeChoices(), f.type, t("conn.form.type"), ` data-k="conn-type"${disabled}`);
   const icon = mark && f.id
-    ? `<button type="button" class="btn conn-icon" data-conn="icon-menu" data-id="${esc(f.id)}" aria-haspopup="menu" aria-label="${esc(t("mcp.icon"))}"${disabled}><span class="cs-tile">${mark}</span></button>`
+    ? `<button type="button" class="btn conn-icon" data-conn="icon-menu" data-id="${esc(f.id)}" aria-haspopup="menu" aria-label="${esc(t("mcp.icon"))}"${off || f.testing ? " disabled" : ""}><span class="cs-tile">${mark}</span></button>`
     : "";
   return (
     pageBar(backButton(t("conn.back"), ' data-conn="form-back"'), `<h2 id="set-title" tabindex="-1">${esc(t(f.id ? "mcp.edit" : "mcp.add"))}</h2>`) +
@@ -763,12 +741,12 @@ function formHTML(f: ConnectionForm, mark: string): string {
     fld(t("conn.form.type"), typeSel) +
     fields +
     pairsHTML(f) +
-    (f.testReport ? `<p role="status">${esc(f.testReport)}</p>` : "") +
+    reportHTML(f) +
     `</div></div><footer class="cs-foot">${error}${trust}` +
     actionRow({
       cls: "add-acts",
-      secondary: btn(t("mcp.test"), "", ` data-conn="test-draft"${off ? " disabled" : ""}`) + btn(esc(t("conn.form.cancel")), "", ` data-conn="form-cancel"${off ? " disabled" : ""}`),
-      primary: { label: esc(off ? t("conn.form.connecting") : t("mcp.save")), attrs: ` data-conn="connect"${off ? " disabled" : ""}` },
+      secondary: btn(t(f.testing ? "mcp.testing" : "mcp.test"), "", ` data-conn="test-draft"${off || f.testing ? " disabled" : ""}`) + btn(esc(t("conn.form.cancel")), "", ` data-conn="form-cancel"${off ? " disabled" : ""}`),
+      primary: { label: esc(off ? t("conn.form.connecting") : t("mcp.save")), attrs: ` data-conn="connect"${off || f.testing ? " disabled" : ""}` },
     }) + `</footer>`
   );
 }
@@ -875,6 +853,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   let formParent: OpenApp | null = null;
   let form: ConnectionForm | null = null;
   let originalForm = "";
+  let draftRevision = 0;
   let loads = 0;
   let stopOutside: (() => void) | null = null;
 
@@ -896,7 +875,12 @@ export function createConnections(host: ConnectionsHost): Connections {
       const key = navView(), from = seen, area = from !== null && from !== key ? pane() : null;
       if (area) places.set(from!, area.scrollTop);
       seen = key;
+      const formScroll = form ? found(".cs-form-body")?.scrollTop : undefined;
       host.redraw();
+      if (formScroll !== undefined) {
+        const body = found(".cs-form-body");
+        if (body) body.scrollTop = formScroll;
+      }
       if (area) area.scrollTop = depth(key) < depth(from!) ? places.get(key) ?? 0 : 0;
     }
     if (keyOpen && !stopOutside && typeof document !== "undefined") {
@@ -1275,30 +1259,13 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   async function connectCustom(): Promise<void> {
     const f = form;
-    if (!f || f.busy) return;
-    const missing = !f.name.trim()
-      ? "conn.form.needName"
-      : f.type === "stdio" && !f.command.trim()
-        ? "conn.form.needCommand"
-        : f.type === "http" && !f.url.trim()
-          ? "conn.form.needUrl"
-          : null;
-    if (missing) {
-      f.error = () => t(missing);
-      redraw();
-      return;
-    }
-    const pairs: { name: string; value: string }[] = [];
-    const request: NewConnection =
-      f.type === "stdio"
-        ? { name: f.name.trim(), transport: "stdio", command: f.command.trim(), args: f.args.split(/\r?\n/).map(line => line.trim()).filter(Boolean), env: pairs }
-        : { name: f.name.trim(), transport: "http", url: f.url.trim(), headers: pairs };
+    if (!f || f.busy || f.testing) return;
+    const request = draftRequest(f);
+    if (!request) { redraw(); return; }
     f.busy = true;
     f.error = null;
     redraw();
     try {
-      request.env = f.type === "stdio" ? parseMcpPairs(f.pairLines ?? "") : undefined;
-      request.headers = f.type === "http" ? parseMcpPairs(f.pairLines ?? "") : undefined;
       if (f.id) await api.integrationsUpdate(f.id, request);
       else await api.integrationsAdd(request);
       form = null;
@@ -1314,17 +1281,49 @@ export function createConnections(host: ConnectionsHost): Connections {
     redraw();
   }
 
+  function clearDraftResult(f: ConnectionForm): void {
+    draftRevision++;
+    f.testReport = undefined;
+    f.error = null;
+    found("[data-conn-report]")?.remove();
+    found(".cs-foot > .note")?.remove();
+  }
+
+  function paintTest(f: ConnectionForm): void {
+    const grid = found(".cs-form-body .add-grid");
+    if (!grid) return;
+    const test = found('[data-conn="test-draft"]');
+    if (test) test.textContent = t(f.testing ? "mcp.testing" : "mcp.test");
+    for (const action of ["test-draft", "connect", "icon-menu"]) {
+      found(`.cs-form [data-conn="${action}"]`)?.toggleAttribute("disabled", !!f.testing);
+    }
+    if (f.testReport) {
+      grid.insertAdjacentHTML("beforeend", reportHTML(f));
+      revealReport(grid.querySelector<HTMLElement>("[data-conn-report]")!);
+    }
+    drawn = connectionsHTML(view());
+  }
+
   async function testDraft(): Promise<void> {
     const f = form;
-    if (!f || f.busy) return;
-    f.busy = true; f.error = null; redraw();
+    if (!f || f.busy || f.testing) return;
+    clearDraftResult(f);
+    const request = draftRequest(f);
+    if (!request) { redraw(); return; }
+    const mine = draftRevision;
+    f.testing = true;
+    paintTest(f);
     try {
-      const values = parseMcpPairs(f.pairLines ?? "");
-      const result = await api.integrationsTest({ ...(f.id ? { id: f.id } : {}), name: f.name.trim(), transport: f.type, command: f.command.trim(), args: f.args.split(/\r?\n/).filter(Boolean), url: f.url.trim(),
-        env: f.type === "stdio" ? values : undefined, headers: f.type === "http" ? values : undefined });
-      f.testReport = result.ok ? `${t("mcp.testOk")} (${result.tools.length}): ${result.tools.join(", ")}` : `${t("mcp.testFailed")}: ${result.error ?? ""}`;
-    } catch (error) { const message = describeError(error); f.error = () => message; }
-    f.busy = false; redraw();
+      const result = await api.integrationsTest(request);
+      if (mine === draftRevision) f.testReport = { ok: result.ok, text: result.ok
+        ? `${t("mcp.testOk")} (${result.tools.length}): ${result.tools.join(", ")}`
+        : `${t("mcp.testFailed")}: ${result.error ?? ""}` };
+    } catch (error) {
+      if (mine === draftRevision) f.testReport = { ok: false, text: describeError(error) };
+    } finally {
+      f.testing = false;
+      if (form === f) paintTest(f);
+    }
   }
 
   async function setIcon(id: string, image: string | null): Promise<void> {
@@ -1595,6 +1594,7 @@ export function createConnections(host: ConnectionsHost): Connections {
       default:
         return false;
     }
+    clearDraftResult(form);
     return true;
   }
 
@@ -1676,7 +1676,7 @@ export function createConnections(host: ConnectionsHost): Connections {
                 if (form && (value === "stdio" || value === "http") && value !== form.type) {
                   form.type = value;
                   form.pairLines = "";
-                  form.testReport = undefined;
+                  clearDraftResult(form);
                   redraw();
                 }
               },
