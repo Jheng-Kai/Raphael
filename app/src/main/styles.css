@@ -474,7 +474,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mb-scrim, .cs-scrim { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--window-controls-height) var(--sp-5); background: var(--scrim); }
 .mb-dialog, .cs-dialog { --dialog: var(--float); --content: var(--float); position: relative; display: flex; flex-direction: column; width: min(442px, 100%); max-height: 100%; overflow: hidden; border: var(--hair) solid var(--dialog-edge); border-radius: var(--r-dialog); background: var(--dialog); box-shadow: var(--pop); }
 .mb-dialog:focus, .cs-dialog:focus { outline: none; }
-.mb-dlg-head, .cs-dlg-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: calc(var(--sp-5) - 1px) 56px 0 var(--sp-5); }
+.mb-dlg-head, .cs-dlg-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: calc(var(--sp-5) - 3px) 56px 1px var(--sp-5); }
 .mb-dlg-head > h2, .cs-dlg-head > h2 { min-width: 0; margin: 0; font: 400 var(--fs-lg)/22px var(--display); overflow-wrap: anywhere; }
 .mb-dlg-head > .close-button, .cs-dlg-head > .close-button { position: absolute; z-index: 5; top: 14px; right: 14px; }
 .mb-dlg-body, .cs-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-height: 0; padding: var(--sp-4) var(--sp-5) 0; overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--sp-4); }
