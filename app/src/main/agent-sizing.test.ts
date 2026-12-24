@@ -213,3 +213,10 @@ test("with a side thread open or in a narrow room the hidden action row takes no
   expect(rich).toContain(".au-room-pane.has-side-thread .chat-message:has(> .ans-line):not(:has(> .rich-block)):is(:hover, :focus-within) > .message-actions { pointer-events: auto; }");
   expect(room).toContain("@media (hover: none) {\n.au-room-pane.has-side-thread { --actions-under: var(--actions-row); }");
 });
+
+test("the message box's buttons stand the same 8 px from its outer edge whatever the edge's width", () => {
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".composer { --cmp-edge: 1px; width: 100%;");
+  expect(css).toContain("border: var(--cmp-edge) solid var(--composer-edge); border-radius: var(--pa-cmp-r); padding: calc(var(--pa-cmp-p) - var(--cmp-edge));");
+  expect(css).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
+});

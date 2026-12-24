@@ -119,9 +119,9 @@ describe("focus rings follow the keyboard only", () => {
 
   test("the composer and the controls inside it stand on a hairline at rest, half a pixel on a dense screen: the line brightens under the pointer and while the owner is in it, the attach is a rimmed round, the mode, folder and model words rimmed pills, and the button at the right one filled round (R-UI-118, R-UI-16)", () => {
     const body = (file: string, selector: string): string => rules.filter((rule) => rule.file === file && rule.selectors.includes(selector)).map((rule) => rule.body).join(";");
-    expect(body("main/agent.css", ".composer")).toMatch(/border: 1px solid var\(--composer-edge\)/);
+    expect(body("main/agent.css", ".composer")).toMatch(/--cmp-edge: 1px;.*border: var\(--cmp-edge\) solid var\(--composer-edge\)/);
     expect(body("main/agent.css", ".composer:hover")).toMatch(/border-color: var\(--line-lit\)/);
-    expect(readFileSync(join(SRC, "main", "agent.css"), "utf8")).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { border-width: 0.5px; } }");
+    expect(readFileSync(join(SRC, "main", "agent.css"), "utf8")).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
     expect(body("main/agent.css", ".composer[data-engaged]")).toMatch(/border-color: var\(--line-lit\)/);
     for (const selector of [".composer .btn.cmp-work", ".composer .btn.cmp-mode", ".cmp-model .sel.mp-trigger"]) expect(body("main/agent.css", selector), selector).toMatch(/border-color: var\(--key-edge\); border-radius: var\(--r-pill\)/);
     expect(body("main/styles.css", ".page-agent .cmp-bar .btn.cmp-attach")).toMatch(/border: var\(--hair\) solid var\(--float-edge\); background: var\(--float-ctl\); box-shadow: none/);
