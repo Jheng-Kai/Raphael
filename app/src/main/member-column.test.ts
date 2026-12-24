@@ -7,7 +7,8 @@ import { installContextMenus } from "./context-menu";
 import { setLocale, t } from "./i18n";
 import { writeDraftWords } from "./composer-drafts";
 import { railCard } from "./rail-card";
-import { closeMenu } from "./ui";
+import { closeMenu, openMenu } from "./ui";
+import { core } from "./api";
 vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), core: vi.fn(async () => ({ turns: [] })) }));
 vi.mock("./group-chats", () => ({ createRoomsSection: () => document.createElement("section"), openNewGroupChat: vi.fn() }));
 import type { Member, MembersList } from "./types";
@@ -338,6 +339,50 @@ describe("the column, used", () => {
     column.el.querySelector<HTMLElement>('[data-col="add"]')!.click();
     document.querySelector<HTMLElement>('#app-popover [data-pick="group-chat"]')!.click();
     expect(openNewGroupChat).toHaveBeenCalled();
+  });
+
+  test("a redrawn member keeps the menu and its submenu linked until close", () => {
+    const column = mount(), trigger = column.el.querySelector<HTMLElement>('[data-member-more="1"]')!;
+    trigger.click();
+    const move = document.querySelector<HTMLElement>('#app-popover [data-pick="move"]')!;
+    openMenu(move, [{ value: "other", label: "Other" }], "", vi.fn(), undefined, [], { placement: "beside" });
+    writeDraftWords("member:1:main", { text: "New preview" });
+    column.draw();
+    expect(column.el.querySelector('[data-member="1"] .mb-row-p')?.textContent).toContain("New preview");
+    expect(column.el.querySelector('[data-member-more="1"]')).toBe(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-controls")).toBe("app-popover");
+    expect(move.getAttribute("aria-controls")).toBe("app-submenu");
+    host.view = () => ({ ...view(), list: { ...LIST, members: LIST.members.map(m => m.id === 1 ? { ...m, group_id: 20 } : m) } });
+    column.draw();
+    const moved = column.el.querySelector<HTMLElement>('[data-group="20"] [data-member-more="1"]')!;
+    expect(moved.getAttribute("aria-expanded")).toBe("true");
+    expect(moved.getAttribute("aria-controls")).toBe("app-popover");
+    closeMenu();
+    expect(moved.getAttribute("aria-expanded")).toBe("false");
+    expect(moved.hasAttribute("aria-controls")).toBe(false);
+  });
+
+  test("arrows keep the focused member as messages arrive and then reach the message", async () => {
+    const column = mount();
+    vi.mocked(core).mockResolvedValue({ turns: [{ id: 8, member_id: 1, question: "Raphael", text: "", created_at_ms: 1 }] });
+    column.el.querySelector<HTMLElement>('[data-col="search"]')!.click();
+    const card = document.querySelector<HTMLElement>("#app-popover")!, input = card.querySelector("input")!;
+    input.value = "Raphael";
+    input.dispatchEvent(new Event("input"));
+    const chosen = card.querySelector<HTMLElement>('[data-member="1"]')!;
+    const down = () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    Object.defineProperty(chosen, "offsetParent", { value: card });
+    down();
+    expect(document.activeElement).toBe(chosen);
+    await vi.waitFor(() => expect(card.querySelector("[data-message-result]")).not.toBeNull());
+    expect(document.activeElement).toBe(chosen);
+    const message = card.querySelector<HTMLElement>('[data-message-result="8"]')!;
+    Object.defineProperty(message, "offsetParent", { value: card });
+    down();
+    expect(document.activeElement).toBe(message);
+    vi.mocked(core).mockResolvedValue({ turns: [] });
+    closeMenu();
   });
 
   test("a row's menu is grouped into sections, ending with 刪除, and a right click gives the same", () => {
