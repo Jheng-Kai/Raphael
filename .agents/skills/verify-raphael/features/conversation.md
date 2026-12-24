@@ -807,8 +807,8 @@ npm run look -- chat shortcut-find-member room-thread-open peer-chat --theme bot
 npm run look -- page-room-draft owner-card-room-page room-text --theme both --width 1120,720,1920x1080
 ```
 
-The question card in page-room-draft (R-UI-17): its `ownerQuestion.submit` ("Submit answer") button is as tall as the 30 px field, not 22 px. A card's text buttons, the answer's included, stand at the field height (`--h-field`) and the answer
-field and its button share one height; `card-shell` asserts both.
+The question card in page-room-draft (R-UI-17): its answer field is `--h-field` tall (32 px, 33 with its hairline box) and its
+24 px `ownerQuestion.submit` button stands inside it, at its right end. A card's other text buttons are `--h-field` tall (`card-shell`).
 
 ## Finding by name forgives typos (R-FIND-01)
 
@@ -3779,7 +3779,7 @@ What the member answers to a message written under the page shows under the page
 its opening words across bubbles, skipping tables and code at any depth and hiding an empty line (page-inplace-answered). The whole reply is in the thread, one press of the arrow away. The window tells the core which page is open before it
 sends (`pages.viewing`, answered `{viewing}`; the look fixture records them in `window.__look.viewing`), and the core's context says "the page the owner is looking at now: page_id=…" so "here" means it.
 Checks: page-inplace (also under the names page-expanded, page-opened-whole and page-library-open) measures the place, the one frame, the absence of any dialog, scrim or ×, the arrow's size, place, name and
-surface, the folded panel, the page's pill (and that the member's gave way; a room keeps its heading), Share leading the tools at 36 px level with the arrow, the area against the pane and the sidebar, the page's frame against the view's left and right edges (within 1 px, to the window's right edge) and (R-PAGE-11) the area's bottom and the frame's bottom at the window's foot with the composer standing over it on its own surface, no band in its row (the dock transparent and taking no pointer), nothing painted behind the page (no `::before`, no `--pgv-bg`) and only a measuring `.pgv-foot` in the area, (R-PAGE-15) the composer one line (the +, the permission, the folder and branch and the model are `display: none`, the words and the send or voice button stand in one row; the look checks the pill's 52 px height within 2 px, its 660 px maximum width and its 14 px bottom gap within 1 px) and, at rest, no frame (no corner, edge or clip), the area not scrolling; page-inplace-before/-kept the thread's place, the same frame and no reload; page-inplace-escaped the draft and that nothing was sent or stopped.
+surface, the folded panel, the page's pill (and that the member's gave way; a room keeps its heading), Share leading the tools at 36 px level with the arrow, the area against the pane and the sidebar, the page's frame against the view's left and right edges (within 1 px, to the window's right edge) and (R-PAGE-11) the area's bottom and the frame's bottom at the window's foot with the composer standing over it on its own surface, no band in its row (the dock transparent and taking no pointer), nothing painted behind the page (no `::before`, no `--pgv-bg`) and only a measuring `.pgv-foot` in the area, (R-PAGE-15) the composer one line (the permission, the folder and branch and the model are `display: none`; the +, the words and the send or voice button stand in one row; the look checks the pill's 52 px height within 2 px, its 660 px maximum width and its 14 px bottom gap within 1 px) and, at rest, no frame (no corner, edge or clip), the area not scrolling; page-inplace-before/-kept the thread's place, the same frame and no reload; page-inplace-escaped the draft and that nothing was sent or stopped.
 
 A page opened from the member's Library (R-PAGE-08) opens the page itself, with its share button, and not the thread at its reply: the press folds the panel, stands the view with the page's title at once and takes the page's place when its card has read it (`pagesHost.show`, `agent.ts openLibraryPage`);
 a page of an older conversation opens that conversation quietly (no turn marked) and the arrow brings back the one that was open, the thread where it was (`TranscriptWindow.snapshot` / `restore`, the scroll) and the panel on its Library tab (`members.foldForPage` / `unfoldAfterPage`, which every open page uses, so a press on the card folds the panel too).
@@ -3881,7 +3881,7 @@ The core stamps `as_of` (ISO text, never 13 digits of milliseconds, which can pa
   matching continuation when a visible credential may extend farther (R-PERF-31).
   The page says it states recorded facts only; the tool says to write only these.
 - **Link card.** In the reply, after the member's words: the same `.btn.attachment-file` card as a
-  file a member made (56 px, `--surface-2`), the Lucide `file-chart-column` icon (`report`), the
+  file a member made (73 px high, at most 356 px wide, on a ground 3% of the text colour over `--rise`), the Lucide `file-chart-column` icon (`report`), the
   title and `page.kind` ("Page"). No frame, no expand control.
 - **Open.** The card opens the report in the thread's place (`.ra-stage.is-report`): the thread
   stays laid out and hidden under it, so its scroll is kept; the composer floats over the page and the

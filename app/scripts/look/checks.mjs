@@ -3538,14 +3538,13 @@ export function checkRendered(name, context = {}) {
         }
       }
       const fieldHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue?.('--h-field')) || 30;
-      for (const button of [...card.querySelectorAll('.card-actions .btn:not(.icon),.question-submit .btn:not(.icon)')].filter(visible))
+      for (const button of [...card.querySelectorAll('.card-actions .btn:not(.icon)')].filter(visible))
         require(button.getBoundingClientRect().height >= fieldHeight - 0.5, `a card's text button stands at the field height: ${button.textContent.trim()} is ${button.getBoundingClientRect().height} px against ${fieldHeight}`);
       for (const row of [...card.querySelectorAll('.question-submit')].filter(visible)) {
-        const field = row.querySelector('input,textarea'), button = row.querySelector('button');
-        if (!field || !button || !visible(button)) continue;
-        const a = field.getBoundingClientRect(), b = button.getBoundingClientRect();
-        if (a.height <= parseFloat(getComputedStyle(document.documentElement).getPropertyValue?.('--h-field') || 30) + 1) require(Math.abs(a.height - b.height) <= 2 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 2, `the answer field and its button share one height and centre: ${a.height} px at ${Math.round(a.top)} against ${b.height} px at ${Math.round(b.top)}`);
-        else require(Math.abs(a.bottom - b.bottom) <= 8, `a longer answer keeps its button at the foot of the field`);
+        const button = row.querySelector('button');
+        if (!button || !visible(button)) continue;
+        const a = row.getBoundingClientRect(), b = button.getBoundingClientRect();
+        require(b.top >= a.top && b.bottom <= a.bottom && b.right <= a.right, `the answer button stands inside its field: ${b.height} px in a field of ${a.height} px`);
       }
       require(card.scrollWidth <= card.clientWidth + 1, 'card never scrolls sideways');
     }

@@ -107,23 +107,21 @@ it("a card's buttons stand at the card's right padding, not only at the end of t
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
-it("a question's answer button stands at the field height and shares the field's row (R-UI-17)", () => {
+it("a question's answer button stands inside its field (R-UI-17)", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="conversation-card" data-owner-question="q" data-card-state="asked"><header class="card-head"><h3>Question</h3><button data-owner-answer="cancel"></button></header>' +
     '<div class="question-submit"><input class="mb-fin"><button class="btn sm pri">Send</button></div></section>';
-  const places = { INPUT: { top: 0, bottom: 30, height: 30 }, BUTTON: { top: 0, bottom: 22, height: 22 } };
+  let button = { left: 440, right: 472, width: 32, top: 4, bottom: 28, height: 24 };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({ left: 0, right: 480, width: 480, top: 0, bottom: 50, height: 50, ...(element.matches('.question-submit *') ? places[element.tagName] : {}) });
+    element.getBoundingClientRect = () => element.matches('.question-submit > button') ? button : { left: 0, right: 480, width: 480, top: 0, bottom: 33, height: 33 };
   }
   vi.stubGlobal('document', doc);
-  vi.stubGlobal('getComputedStyle', () => ({ paddingRight: '0', borderRightWidth: '0', overflowY: 'visible', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '30px' }));
+  vi.stubGlobal('getComputedStyle', () => ({ paddingRight: '0', borderRightWidth: '0', overflowY: 'visible', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '32px' }));
   try {
-    expect(() => checkRendered('card-shell')).toThrow(/a card's text button stands at the field height: Send is 22 px against 30/);
-    places.BUTTON = { top: 0, bottom: 30, height: 30 };
     expect(() => checkRendered('card-shell')).not.toThrow();
-    places.BUTTON = { top: 4, bottom: 36, height: 32 };
-    expect(() => checkRendered('card-shell')).toThrow(/share one height and centre/);
+    button = { ...button, top: 20, bottom: 44 };
+    expect(() => checkRendered('card-shell')).toThrow('the answer button stands inside its field');
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
