@@ -41,7 +41,6 @@
 .trip-terms, .trip-rules { grid-column: 1 / -1; }
 .trip-rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); padding-block: var(--sp-2); border-top: 1px solid var(--line); }
 .trip-fare { grid-column: -2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; text-align: end; }
-.trip-flight:has(.trip-rules:not([hidden])) .trip-fare { grid-row: auto; grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: var(--sp-2); }
 @container (max-width: 34rem) {
   .trip-flight { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .trip-route { grid-column: 1 / -1; }
