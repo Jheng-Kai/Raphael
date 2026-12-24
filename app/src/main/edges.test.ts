@@ -133,6 +133,9 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side-edge::after")).toContain("border-right: 0.5px solid var(--wash)");
   expect(rule(sidebar, ":root[data-keys] .side-edge:focus-visible")).toContain("outline-offset: -2px");
+  expect(rule(sidebar, ".side-edge")).not.toContain("outline");
+  expect(rule(read("members.css"), ".det-edge")).not.toContain("outline");
+  expect(rule(read("members.css"), ":root[data-keys] .det-edge:focus-visible")).toContain("outline-offset: -2px");
   expect(rule(sidebar, ":root[data-sidebar-narrow] .side")).toContain("border-right: 0.5px solid var(--wash)");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-top")).toContain("min-height: 52px");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned")).toContain("gap: 4px; padding: 0");

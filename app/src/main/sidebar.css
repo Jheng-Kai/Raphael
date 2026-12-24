@@ -1,5 +1,5 @@
 .side { --side-row: 54px; --side-face: 36px; --side-fade: 48px; position: relative; overflow: hidden; padding: var(--sp-2) var(--sp-3); gap: 0; }
-.side-edge { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
+.side-edge { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; }
 .side-edge::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 0; border-right: 0.5px solid var(--wash); transition: border-color 0.16s ease; }
 .side-edge:hover::after, :root[data-keys] .side-edge:focus-visible::after, .side-edge.is-dragging::after { border-right-color: var(--line-lit); }
 :root[data-keys] .side-edge:focus-visible { outline-offset: -2px; }

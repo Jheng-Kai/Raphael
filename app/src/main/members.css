@@ -91,7 +91,7 @@
 .sys b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); color: var(--text-2); }
 
 .mb-det { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--content); border-left: 0; padding-top: 0; }
-.det-edge { position: absolute; top: 0; left: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
+.det-edge { position: absolute; top: 0; left: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; }
 .det-edge::after { content: ""; position: absolute; top: 0; left: 0; bottom: 0; width: 0; border-left: var(--hair) solid var(--fill); transition: border-color 0.16s ease; }
 .det-edge:hover::after, :root[data-keys] .det-edge:focus-visible::after, .det-edge.is-dragging::after { border-left-color: var(--line-lit); }
 :root[data-keys] .det-edge:focus-visible { outline-offset: -2px; }
