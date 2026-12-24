@@ -899,7 +899,7 @@ export function checkRendered(name, context = {}) {
       require(!dlg.querySelector('.mb-dlg-act, .action-row, hr, .rule, .menu, [aria-haspopup]'), 'no footer, no rule line, no menu: nothing at the foot');
       require(visible(field) && field.tagName === 'INPUT' && field.type === 'text' && field.placeholder === '或貼上網址' && panel.querySelectorAll('textarea, input').length === 1, 'one single-line field says 或貼上網址');
       const go = panel.querySelector('[data-skl="import-go"]');
-      require(visible(go) && go.classList.contains('icon') && go.getAttribute('aria-label') === '匯入' && go.disabled === !field.value.trim(), 'a small inline action beside it waits for something to send');
+      require(visible(go) && go.classList.contains('icon') && go.getAttribute('aria-label') === '匯入' && go.closest('.field') === field.closest('.field') && go.disabled === !field.value.trim(), 'a round button inside the field at its end waits for something to send');
       require(!/拉斐爾/.test(panel.textContent), 'no permanent link to Raphael');
       require(!/\.zip|SKILL\.md|GitHub|skills\.sh|Git/.test(panel.textContent), 'no format is named');
       const wide = dlg.getBoundingClientRect(), z = zone.getBoundingClientRect(), box = field.closest('.skl-url').getBoundingClientRect();

@@ -560,7 +560,22 @@ test("Esc and the × close the idle importer, one step back, and what was typed 
   expect(document.querySelector(".skl-dlg")).toBeNull();
 });
 
-test("an address goes to the core as it is, by Enter or by its small arrow, and the new package opens", async () => {
+test("the import button sits inside the address field after the line, waits for an address and sends it once a press", async () => {
+  await setupBox();
+  const go = () => document.querySelector<HTMLButtonElement>('[data-skl="import-go"]')!;
+  expect(go().parentElement?.matches("label.field")).toBe(true);
+  expect(go().previousElementSibling).toBe(line());
+  expect(go().classList.contains("field-go")).toBe(true);
+  expect(go().disabled).toBe(true);
+  typeLine("owner/slides");
+  expect(go().disabled).toBe(false);
+  go().click();
+  await settle(); await settle();
+  expect(api.core.mock.calls.filter(call => call[0] === "skills.library.import")).toHaveLength(1);
+  imported({ text: "owner/slides" });
+});
+
+test("an address goes to the core as it is, by Enter or by its round button, and the new package opens", async () => {
   const { root, info } = await setupBox();
   typeLine("owner/slides");
   press(root, '[data-skl="import-go"]');

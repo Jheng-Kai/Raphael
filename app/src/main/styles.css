@@ -330,6 +330,12 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .field.search > .i { width: 14px; height: 14px; color: color-mix(in srgb, var(--text) 48%, transparent); }
 .field:has(> .field-eye) { padding-right: var(--sp-1); }
 .field .field-eye { flex: none; width: 28px; height: 28px; min-height: 28px; }
+.field:has(> .field-go) { padding-right: calc(var(--sp-1) - var(--hair)); }
+.field .btn.icon.field-go { flex: none; width: var(--h-ctl-sm); height: var(--h-ctl-sm); min-height: var(--h-ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); }
+.field .btn.icon.field-go:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+.field .btn.icon.field-go:active:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); filter: brightness(0.9); }
+.field .btn.icon.field-go:disabled { opacity: 1; background: var(--fill); color: var(--text-3); }
+.field .btn.icon.field-go .i { width: 16px; height: 16px; }
 .field .pre { color: var(--text-3); }
 .bar { position: relative; height: 6px; border-radius: var(--r-sm); background: var(--track); }
 .bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-sm); background: var(--accent); }

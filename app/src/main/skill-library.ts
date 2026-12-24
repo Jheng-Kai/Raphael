@@ -222,8 +222,8 @@ function importBodyHTML(v: SkillLibraryView): string {
     `<div class="skl-zone"><span class="skl-zone-icon" aria-hidden="true">${ico("upload")}</span>` +
     `<p class="skl-zone-words">${esc(t("skillLib.dropWords"))}</p>` +
     btn(esc(t("skillLib.choose")), "sm", ' data-skl="pick"') + `</div>` +
-    `<div class="skl-url">${fieldHTML(address, v.draft, { id: "skl-input", icon: "link", label: address })}` +
-    iconBtn("arrowRight", t("skillLib.import"), ` data-skl="import-go"${v.draft.trim() ? "" : " disabled"}`) + `</div>` +
+    `<div class="skl-url">${fieldHTML(address, v.draft, { id: "skl-input", icon: "link", label: address,
+      end: iconBtn("arrowRight", t("skillLib.import"), ` data-skl="import-go"${v.draft.trim() ? "" : " disabled"}`, "field-go") })}</div>` +
     (v.error ? `<p class="skl-error" role="alert">${esc(v.error)}</p>` : "") +
     (v.error && v.alone ? btn(esc(t("skillLib.alone")), "sm skl-alone", ' data-skl="import-alone"') : "") +
     `</div>`;

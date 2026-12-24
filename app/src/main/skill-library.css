@@ -5,7 +5,7 @@
 .skl-zone-icon { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: var(--h-ctl-lg); height: var(--h-ctl-lg); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-pill); color: var(--text-2); }
 .skl-zone-icon .i { width: 20px; height: 20px; }
 .skl-zone-words { margin: 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
-.skl-url { display: flex; align-items: center; gap: var(--sp-1); }
+.skl-url { display: flex; }
 .skl-url > .field { flex: 1 1 auto; min-width: 0; }
 .skl-error { margin: 0; color: var(--err); font-size: var(--fs-xs); line-height: 18px; }
 .skl-import > .skl-alone { justify-self: start; }

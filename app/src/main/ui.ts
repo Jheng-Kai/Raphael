@@ -309,6 +309,7 @@ export interface FieldOptions {
   invalid?: boolean;
   disabled?: boolean;
   max?: number;
+  end?: string;
 }
 
 export function clearFieldError(field: HTMLElement, notice?: Element | null | string): void {
@@ -329,7 +330,7 @@ export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {})
     (o.pre ? `<span class="pre">${esc(o.pre)}</span>` : "") +
     `<input ${o.id ? `id="${o.id}" ` : ""}type="${o.type ?? "text"}" value="${esc(value)}" placeholder="${esc(placeholder)}" ` +
     `aria-label="${esc(o.label ?? placeholder)}"${o.num ? ' inputmode="decimal"' : ""}${o.invalid ? ' aria-invalid="true"' : ""} ` +
-    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton(o.disabled) : ""}</label>`
+    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton(o.disabled) : ""}${o.end ?? ""}</label>`
   );
 }
 
