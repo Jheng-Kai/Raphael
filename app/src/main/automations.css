@@ -12,11 +12,13 @@
 .routine-run-link.btn { white-space: normal; height: auto; text-align: left; }
 .au-room-members { max-height: 280px; overflow-y: auto; overflow-x: hidden; }
 .au-group-dialog .mb-dlg-body { display: flex; flex-direction: column; gap: var(--sp-3); }
-.au-group-dialog .room-list { flex: none; overflow: clip; padding: 0; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
-.au-group-dialog :is(.btn.room-row, .room-row) { position: relative; min-height: var(--h-row); padding-inline: var(--card-pad); border-radius: 0; }
-.au-group-dialog .room-row + .room-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: var(--hair) solid var(--row-line); }
-.au-group-dialog .room-row:first-child { border-start-start-radius: calc(var(--r-card) - var(--hair)); border-start-end-radius: calc(var(--r-card) - var(--hair)); }
-.au-group-dialog .room-row:last-child { border-end-start-radius: calc(var(--r-card) - var(--hair)); border-end-end-radius: calc(var(--r-card) - var(--hair)); }
+.au-group-dialog .room-list { flex: none; overflow: clip; padding: var(--sp-1); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
+.au-group-dialog :is(.btn.room-row, .room-row) { position: relative; min-height: var(--h-row); padding-inline: calc(var(--card-pad) - var(--sp-1)); border-radius: var(--r-md); }
+.au-group-dialog .room-row + .room-row::before { content: ""; position: absolute; top: 0; inset-inline: calc(var(--card-pad) - var(--sp-1) + 28px + var(--sp-3)) calc(var(--card-pad) - var(--sp-1)); border-top: var(--hair) solid var(--row-line); }
+.au-group-dialog .btn.room-row[aria-pressed="true"]:not(:hover) { background: transparent; }
+.au-group-dialog .btn.room-row[aria-pressed="true"]:disabled { background: transparent; }
+.au-group-dialog .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); }
+.au-group-dialog .btn.room-row[aria-pressed="true"] .room-row-mark { background: var(--tg-on); }
 :root[data-keys] .au-group-dialog .btn.room-row:focus-visible { outline-offset: -2px; }
 .au-room-pane.mb-chat { grid-template-rows: auto auto minmax(0, 1fr); }
 .au-room-pane.mb-chat > .ra-stage { grid-row: 3; }

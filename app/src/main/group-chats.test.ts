@@ -1230,6 +1230,12 @@ test("a chosen row is filled with the selected fill, at rest and under the point
   expect(css).toContain('\n.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }\n');
 });
 
+test("in the group dialog a chosen row has no fill of its own and its circle wears the switch's colour", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('\n.au-group-dialog .btn.room-row[aria-pressed="true"]:not(:hover) { background: transparent; }\n');
+  expect(css).toContain('\n.au-group-dialog .btn.room-row[aria-pressed="true"] .room-row-mark { background: var(--tg-on); }\n');
+});
+
 test("group saves hold every choice and Cancel until a failure restores the draft", async () => {
   for (const kind of ["create", "members", "roles"]) {
     if (kind === "create") {
