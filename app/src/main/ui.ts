@@ -377,8 +377,8 @@ export function dismissTip(): void {
   activeTip?.();
 }
 
-export function claimTip(hide: () => void, owner: Element | null = null): boolean {
-  if (toaster.visible || (menu?.el.isConnected && !insideMenus(owner))) return false;
+export function claimTip(hide: () => void, owner: Element | null = null, replace = true): boolean {
+  if ((!replace && activeTip) || toaster.visible || (menu?.el.isConnected && !insideMenus(owner))) return false;
   if (activeTip !== hide) { dismissTip(); activeTip = hide; }
   return true;
 }

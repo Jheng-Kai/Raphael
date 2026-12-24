@@ -333,21 +333,11 @@ function appRowHTML(s: StoreService, v: ConnectionsView): string {
     btn(
       `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${line}</span>${state}`,
       "cs-main",
-      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
+      ` data-conn="open-store" data-cut-tip data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
     ) +
     `${state ? "" : joinControl(s, v)}</div>`
   );
 }
-
-function tipCutLine(event: Event): void {
-  const main = (event.target as Element).closest?.<HTMLElement>(".cs-card > .cs-main");
-  const line = main?.querySelector<HTMLElement>(".ds");
-  if (!main || !line) return;
-  if (line.scrollWidth > line.clientWidth) main.title = line.textContent ?? "";
-  else main.removeAttribute("title");
-}
-
-const tipped = new WeakSet<HTMLElement>();
 
 function appRowsHTML(apps: StoreService[], v: ConnectionsView): string {
   return apps.map(s => {
@@ -1725,10 +1715,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     });
     const row = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("[data-cs-chips]") : null;
     if (row) fitChips(row);
-    if (panel && !tipped.has(panel)) {
-      tipped.add(panel);
-      panel.addEventListener("pointerover", tipCutLine);
-    }
   }
 
   function scrolled(target: Element): void {
