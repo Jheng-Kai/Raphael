@@ -533,3 +533,28 @@ it("an unreadable stored picture stays named and actionable in the thread", () =
     expect(() => checkRendered("generated-image-failed")).toThrow("name");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("a service status sits at the right edge of its column or wraps to the name's left edge", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section class="conversation-card service-card"><header class="card-head"><div class="card-heading"><b class="card-title">Service</b></div><span class="card-status">Approval needed</span></header></section>';
+  const box = (left, top, width) => ({ left, top, right: left + width, bottom: top + 20, width, height: 20 });
+  for (const element of doc.querySelectorAll("*")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => box(0, 0, 520);
+  }
+  doc.querySelector(".card-head").getBoundingClientRect = () => box(70, 16, 320);
+  doc.querySelector(".card-title").getBoundingClientRect = () => box(70, 16, 180);
+  const placeStatus = (left, top) => { doc.querySelector(".card-status").getBoundingClientRect = () => box(left, top, 120); };
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({ paddingRight: "16", borderRightWidth: "1", overflowY: "visible" }));
+  try {
+    placeStatus(270, 16);
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    placeStatus(70, 40);
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    placeStatus(270, 40);
+    expect(() => checkRendered("card-shell")).toThrow("under the title");
+    placeStatus(260, 16);
+    expect(() => checkRendered("card-shell")).toThrow("right padding");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

@@ -144,13 +144,20 @@
 .service-card .card-heading > .card-status { max-width: 100%; margin-block: -1px; }
 .service-card .card-title { font-size: var(--fs-sm); font-weight: var(--weight-medium); line-height: 20px; }
 .service-card > .card-head + .card-body { grid-area: 2 / 1; margin: 0; }
-.service-card > .card-head > .card-status { grid-area: 1 / 2 / 3 / 3; align-self: center; max-width: none; }
+.service-card > .card-head:has(> .card-status) { display: flex; grid-area: 1 / 1; align-self: end; align-items: center; flex-wrap: wrap; row-gap: var(--sp-1); }
+.service-card:not(:has(> .card-body)) > .card-head:has(> .card-status) { grid-row: 1 / 3; align-self: center; }
+.service-card:is(.has-form, :not(:has(> .card-actions))) > .card-head:has(> .card-status) { grid-column: 1 / -1; }
+.service-card > .card-head:has(> .card-status) > .card-heading { flex: 1 1 auto; align-self: center; }
+.service-card > .card-head > .card-status { max-width: 100%; overflow-wrap: anywhere; }
 .service-card > .card-head > .card-close { grid-area: 1 / 3 / 3 / 4; align-self: center; margin-block: 0; }
 .service-card > .card-actions { grid-area: 1 / 2 / 3 / 3; align-self: center; }
 .service-card > :not(.card-head, .card-head + .card-body, .card-actions) { grid-column: 1 / -1; margin-block-start: var(--card-gap); margin-inline-start: -54px; }
 .service-card > .card-shield:not(.card-head) { margin-block-start: var(--sp-2); }
 .service-card.has-form > .card-actions { grid-area: auto / 1 / auto / -1; align-self: auto; margin-block-start: var(--card-gap); margin-inline-start: -54px; }
-@container (max-width: 600px) { .service-card > .card-actions { grid-area: auto / 1 / auto / -1; align-self: auto; margin-block-start: var(--card-gap); margin-inline-start: -54px; } }
+@container (max-width: 600px) {
+  .service-card > .card-head:has(> .card-status) { grid-column: 1 / -1; }
+  .service-card > .card-actions { grid-area: auto / 1 / auto / -1; align-self: auto; margin-block-start: var(--card-gap); margin-inline-start: -54px; }
+}
 
 .card-computer-screen { position: relative; width: 100%; aspect-ratio: 16/9; padding: 0; box-shadow: inset 0 0 0 1px var(--edge); border-radius: var(--r-md); background: var(--content); overflow: clip; }
 .card-computer-screen > button { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; z-index: 1; }

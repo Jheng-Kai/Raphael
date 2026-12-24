@@ -3498,9 +3498,9 @@ export function checkRendered(name, context = {}) {
         require(pill && pill.textContent.trim(), 'status always has a word');
         const close = card.querySelector(':scope > .card-head > .card-close');
         if (close) require(visible(close), "a × in the card's head is shown");
-        const end = close ?? pill;
-        require(Math.abs((close?.querySelector('svg') ?? end).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'the head ends at the right padding');
-        if (end !== pill) require(pill.getBoundingClientRect().right <= end.getBoundingClientRect().left + 1, 'the status stands just before the ×');
+        const end = (close?.querySelector('svg') ?? close ?? pill).getBoundingClientRect(), title = card.querySelector('.card-title')?.getBoundingClientRect();
+        require(!close && title && end.top >= title.bottom ? Math.abs(end.left - title.left) <= 1 : Math.abs(end.right - (!close && card.matches('.service-card') ? pill.parentElement.getBoundingClientRect().right : box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'the head ends at the right padding or the status wraps under the title');
+        if (close) require(pill.getBoundingClientRect().right <= close.getBoundingClientRect().left + 1, 'the status stands just before the ×');
       }
       require(![...card.querySelectorAll('.av,.slime,.ask-face,.bgq-face,.draft-face')].some(face => !face.closest('[data-card-desktop-screen] .desktop-boot-face, [data-card-screen] .desktop-boot-face')), 'no face is inside a card outside its computer screen');
       require(!card.querySelector('select'), 'no native select is inside a card');
