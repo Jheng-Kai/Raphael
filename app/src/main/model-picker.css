@@ -18,7 +18,7 @@
 
 .mc-rail { grid-area: 1 / 1 / 4 / 2; display: flex; flex-direction: column; min-height: 0; padding: var(--sp-3); background: transparent; border-right: var(--hair) solid var(--row-line); }
 .mc-source-list { flex: 1; min-height: 0; padding: var(--sp-2) 0 var(--fade); overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--fade); mask-image: var(--ends); }
-.mc-rail section { display: flex; flex-direction: column; gap: 2px; }
+.mc-rail section { display: flex; flex-direction: column; --hit-gap: 2px; gap: var(--hit-gap); }
 .mc-rail section + section { margin-top: var(--sp-4); }
 .mc-inherit + .mc-source-list { margin-top: var(--sp-2); }
 .mc-source-list:first-child { margin-top: calc(var(--sp-1) - var(--sp-2)); }
@@ -48,7 +48,7 @@
 .mc-tools .field { flex: 1 1 200px; min-width: 0; }
 .mc-tools .sel { flex: 0 1 auto; min-width: 0; max-width: 150px; }
 .mc-scroll { flex: 1; min-height: 0; padding: var(--sp-2) calc(var(--in) - 8px) var(--fade) var(--in); overflow-x: hidden; overflow-y: scroll; scroll-padding-block: var(--fade); mask-image: var(--ends); }
-.mc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.mc-list { display: grid; grid-template-columns: minmax(0, 1fr); --hit-gap: 1px; gap: var(--hit-gap); }
 .mc-unread { flex-direction: column; gap: var(--sp-2); text-align: center; }
 .mc-list h4 { margin: 0; padding: var(--sp-4) var(--card-pad) var(--sp-1); color: var(--text-2); font: 400 var(--fs-xs)/18px var(--ui); }
 .mc-list h4:first-child { padding-top: var(--sp-1); }

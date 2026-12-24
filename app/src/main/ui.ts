@@ -1,3 +1,4 @@
+import { pointerMoved } from "./focus-keys";
 import { composerEdge, heldWithin } from "./composer-edge";
 import { dialogStops } from "./dialog-focus";
 import { onLocaleChange, t, translatedMessage } from "./i18n";
@@ -808,6 +809,9 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
   if (o.label) el.setAttribute("aria-label", o.label);
   el.innerHTML = html;
   document.body.append(el);
+  el.addEventListener("pointermove", event => {
+    if (pointerMoved(event) && (event.target as Element).closest("button")) el.dataset.pointed = "";
+  });
   if (at) at.until = Infinity;
   const dismiss = parent
     ? () => {
