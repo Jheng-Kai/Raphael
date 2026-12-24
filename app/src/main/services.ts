@@ -245,8 +245,15 @@ function keyRowHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOptio
   }
   return settingRow(label,
     fieldHTML("", "", { id: keyInputId(option.id), type: "password", label: t("services.keyLabel", { p0: name }), disabled: !!off }) +
-    btn(esc(t("services.save")), "", ` data-svc="save" data-service="${esc(option.id)}"${off}`) +
+    btn(esc(t("services.save")), "", ` data-svc="save" data-service="${esc(option.id)}" disabled`) +
     (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"') : ""), attrs);
+}
+
+export function syncServiceSaves(root: ParentNode): void {
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-svc="save"], [data-svc="url"]')) {
+    const field = button.closest("[data-svc-line]")?.querySelector("input");
+    if (field) button.disabled = field.disabled || !field.value.trim();
+  }
 }
 
 function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string {
@@ -254,7 +261,7 @@ function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string
   const off = v.busy === option.id ? " disabled" : "";
   return settingRow(t("services.url", { p0: name }),
     fieldHTML("https://…", url, { id: URL_INPUT_ID, label: t("services.url", { p0: name }), disabled: v.busy === option.id }) +
-    btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${off}`), ` data-svc-line="${esc(option.id)}"`);
+    btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${url.trim() ? off : " disabled"}`), ` data-svc-line="${esc(option.id)}"`);
 }
 
 function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
@@ -426,8 +433,11 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let speechTest: ServicesView["speechTest"] = null;
 
   const redraw = (): void => {
-    if (host.visible()) host.redraw();
+    if (!host.visible()) return;
+    host.redraw();
+    if (host.root) syncServiceSaves(host.root);
   };
+  host.root?.addEventListener("input", () => syncServiceSaves(host.root!));
   const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 
@@ -594,7 +604,12 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (!input) return;
     const key = input.value.trim();
     if (key === "") return;
-    const keep = (): void => { const field = document.getElementById(keyInputId(service)) as HTMLInputElement | null; if (field) field.value = key; };
+    const keep = (): void => {
+      const field = document.getElementById(keyInputId(service)) as HTMLInputElement | null;
+      if (!field) return;
+      field.value = key;
+      syncServiceSaves(field.closest("[data-svc-line]")!.parentElement!);
+    };
     busy = service;
     redraw();
     keep();

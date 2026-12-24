@@ -556,6 +556,10 @@ describe("what the section does", () => {
     return { host, panel, brain, changeSetting: change };
   }
   const press = (host: HTMLElement, selector: string): void => host.querySelector<HTMLElement>(selector)!.click();
+  const typed = (field: HTMLInputElement, value: string): void => {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   const dlg = (host: HTMLElement): HTMLElement | null => host.querySelector("#svc-dialog");
   const titleOf = (host: HTMLElement): string => host.querySelector("#svc-dlg-title")?.textContent ?? "";
   async function opened(kind: Capability, over: Over = {}, settings: Partial<BrainSettings> = {}) {
@@ -845,7 +849,7 @@ describe("what the section does", () => {
     let answer!: (value: { ok: boolean }) => void;
     api.servicesSetKey.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const field = host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!;
-    field.value = "  BSA-typed-key  ";
+    typed(field, "  BSA-typed-key  ");
     press(host, '[data-svc="save"][data-service="brave"]');
     expect(api.servicesSetKey).toHaveBeenCalledWith("brave", "BSA-typed-key");
     expect(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value).toBe("BSA-typed-key");
@@ -858,6 +862,28 @@ describe("what the section does", () => {
     expect(host.innerHTML).not.toContain("BSA-typed-key");
     expect(toaster.info).not.toHaveBeenCalled();
     expect(titleOf(host)).toBe("Brave");
+  });
+
+  test("「儲存」 waits, disabled, until something is typed, for a key and for an address", async () => {
+    const { host } = await opened("search");
+    press(host, '[data-k="svc-svc:brave"]');
+    const save = (): HTMLButtonElement => host.querySelector<HTMLButtonElement>('[data-svc="save"]')!;
+    const field = host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!;
+    expect(save().disabled).toBe(true);
+    typed(field, "   ");
+    expect(save().disabled).toBe(true);
+    typed(field, "BSA-1");
+    expect(save().disabled).toBe(false);
+    typed(field, "");
+    expect(save().disabled).toBe(true);
+    const address = await opened("search", { search: "searxng" });
+    press(address.host, '[data-k="svc-svc:searxng"]');
+    const url = address.host.querySelector<HTMLInputElement>("#svc-url")!;
+    const saveUrl = (): HTMLButtonElement => address.host.querySelector<HTMLButtonElement>('[data-svc="url"]')!;
+    typed(url, "");
+    expect(saveUrl().disabled).toBe(true);
+    typed(url, "http://searx.local");
+    expect(saveUrl().disabled).toBe(false);
   });
 
   test("Enter in the field sends it too; nothing typed sends nothing, and a key of any length is sent", async () => {
@@ -877,7 +903,7 @@ describe("what the section does", () => {
     const { host } = await opened("search");
     press(host, '[data-k="svc-svc:brave"]');
     api.servicesSetKey.mockRejectedValue("the key is too long");
-    host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!.value = "BSA-bad";
+    typed(host.querySelector<HTMLInputElement>(`#${keyInputId("brave")}`)!, "BSA-bad");
     press(host, '[data-svc="save"]');
     await flush();
     expect(toaster.info).toHaveBeenCalled();
@@ -986,12 +1012,12 @@ describe("what the section does", () => {
     const { host, changeSetting } = await opened("search", { search: "searxng" });
     press(host, '[data-k="svc-svc:searxng"]');
     const field = host.querySelector<HTMLInputElement>("#svc-url")!;
-    field.value = "ftp://searx.local";
+    typed(field, "ftp://searx.local");
     press(host, '[data-svc="url"]');
     await flush();
     expect(changeSetting).not.toHaveBeenCalled();
     expect(toaster.info).toHaveBeenCalledWith("網址要以 http:// 或 https:// 開頭");
-    host.querySelector<HTMLInputElement>("#svc-url")!.value = " http://192.168.1.5:8080 ";
+    typed(host.querySelector<HTMLInputElement>("#svc-url")!, " http://192.168.1.5:8080 ");
     press(host, '[data-svc="url"]');
     await flush();
     expect(changeSetting).toHaveBeenCalledWith("searxng_url", "http://192.168.1.5:8080");
