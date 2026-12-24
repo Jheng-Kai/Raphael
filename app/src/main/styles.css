@@ -672,7 +672,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .window-chrome[data-conversation-details] ~ .toasts { right: calc(var(--pa-det) + 20px); }
 .window-chrome[data-conversation-details] ~ .toasts .toast { max-width: min(480px, calc(100vw - var(--pa-det) - 40px)); }
 .toasts[style*="--toast-max"] .toast { max-width: min(480px, var(--toast-max)); }
-.toast { position: relative; overflow: hidden; pointer-events: auto; display: flex; align-items: center; gap: var(--sp-3); min-height: var(--h-field); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-pill); background: var(--float); color: var(--text); font-size: var(--fs-sm); box-shadow: var(--pop); max-width: min(480px, calc(100vw - 40px)); animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.toast { position: relative; overflow: hidden; pointer-events: auto; display: flex; align-items: center; gap: var(--sp-3); min-height: var(--h-field); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); border: 1px solid var(--float-edge); border-radius: calc(var(--h-field) / 2 + 1px); background: var(--float); color: var(--text); font-size: var(--fs-xs); line-height: 20px; box-shadow: var(--pop); max-width: min(480px, calc(100vw - 40px)); animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .toast:not(:has(.btn)) { padding-right: var(--sp-4); }
 .toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--float-ctl-raised); transform-origin: left; animation: toast-count linear forwards; }
 .toast .btn { border-radius: var(--r-pill); }

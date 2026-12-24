@@ -230,3 +230,11 @@ test("a long list counts an entry with a source under its description at the hei
 test("a member's menus are at most 322 px wide", () => {
   expect(readFileSync("src/main/members.css", "utf8").replace(/\r\n/g, "\n")).toContain(".menu.mb-avpop, .menu.mb-menu { max-width: min(322px, calc(100vw - 16px)); }");
 });
+
+test("a notice's words are 13 px on a 20 px line, and a link's card names its site quietly at 13 px under a 14 px title", () => {
+  const styles = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n"), agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(styles).toMatch(/\n\.toast \{[^}]*border-radius: calc\(var\(--h-field\) \/ 2 \+ 1px\);[^}]*font-size: var\(--fs-xs\); line-height: 20px;/);
+  expect(agent).toContain(".preview-site { font: var(--fs-xs)/1.5 var(--ui); color: var(--text-2); }");
+  expect(agent).toContain(".preview-title { font: 500 var(--fs-sm)/1.6 var(--ui); color: var(--text); }");
+  expect(agent).toContain(".preview-description { font: var(--fs-xs)/1.6 var(--ui); color: var(--text-2); }");
+});

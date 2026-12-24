@@ -274,8 +274,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .link-hover { position: fixed; z-index: 130; display: flex; align-items: center; gap: var(--sp-3); width: min(400px, calc(100vw - 16px)); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); pointer-events: none; }
 .preview-image { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: var(--r-sm); }
 .preview-meta { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); flex: 1; }
-.preview-site { font: var(--fs-2xs)/1.5 var(--ui); color: var(--accent-text); }
-.preview-title { font: 500 var(--fs-md)/1.6 var(--ui); color: var(--text); }
+.preview-site { font: var(--fs-xs)/1.5 var(--ui); color: var(--text-2); }
+.preview-title { font: 500 var(--fs-sm)/1.6 var(--ui); color: var(--text); }
 .preview-description { font: var(--fs-xs)/1.6 var(--ui); color: var(--text-2); }
 .preview-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: none) { .message-actions { opacity: 1; } }
