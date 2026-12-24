@@ -61,6 +61,10 @@ describe("keyboard focus and the window controls", () => {
     for (const scrim of [".mb-scrim", ".cs-scrim", ".modal-scrim"]) expect(lastOf(scrim, "padding"), scrim).toBe("var(--window-controls-height) var(--sp-5)");
   });
 
+  test("a dialog opened over Settings dims the whole window, not only Settings", () => {
+    for (const scrim of [".ob .cs-scrim", ".modal .cs-scrim"]) expect(lastOf(scrim, "position"), scrim).toBe("fixed");
+  });
+
   test("the page scrolls a focused element to below the window controls that cover its top", () => {
     const top = lastOf(".main", "scroll-padding", "scroll-padding-block", "scroll-padding-block-start", "scroll-padding-top");
     expect(top).toBeDefined();
