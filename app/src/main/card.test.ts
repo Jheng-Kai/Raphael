@@ -184,3 +184,8 @@ test("the bare fields of a mail card and a member draft show their focus and the
   expect(css).toContain('.draft-group-pill:has([aria-invalid="true"]) { border-color: var(--err); }');
   for (const rule of css.match(/^\.conversation-card [^{\n]*\.(?:mail-in|mail-body|draft-name)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border: 0/);
 });
+
+test("a long option or note without spaces breaks inside its question card", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.question-words \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere; \}/m);
+});
