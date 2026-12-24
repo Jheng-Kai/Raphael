@@ -60,3 +60,25 @@ test("a menu where one is chosen puts its check at the right end, its rows stand
   expect(sheet).toContain(".lang-list > * + * { margin-top: var(--menu-gap); }");
   expect(sheet).toContain(":where(:root[data-keys]) .lang-search:focus-within { border-bottom-color: var(--focus); }");
 });
+
+test("timezone menus reuse each offset within an hour and refresh it at the hour boundary", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const reads = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+  const anchor = document.body.appendChild(document.createElement("button"));
+  try {
+    vi.setSystemTime(new Date("2024-03-10T06:59:00Z"));
+    const open = () => openTimezoneMenu(anchor, "America/New_York", vi.fn(), "New_York");
+    const label = () => document.querySelector('[data-choice="America/New_York"] .mzone')?.textContent;
+    open();
+    expect(label()).toBe("GMT-05:00");
+    const count = reads.mock.calls.length;
+    expect(count).toBe(new Set(["UTC", "America/New_York", Intl.DateTimeFormat().resolvedOptions().timeZone, ...Intl.supportedValuesOf("timeZone")]).size);
+    vi.setSystemTime(new Date("2024-03-10T06:59:59Z"));
+    open();
+    expect(reads).toHaveBeenCalledTimes(count);
+    vi.setSystemTime(new Date("2024-03-10T07:00:00Z"));
+    open();
+    expect(reads).toHaveBeenCalledTimes(count * 2);
+    expect(label()).toBe("GMT-04:00");
+  } finally { reads.mockRestore(); vi.useRealTimers(); }
+});

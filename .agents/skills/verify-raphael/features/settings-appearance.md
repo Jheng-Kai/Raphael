@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-UI-61. Open and refresh the time zone menu twice in one hour. Check the automatic offset against the detected zone, then check a daylight transition at the next hour.
+
 R-INPUT-METHOD-01. Select backwards in a replacement field and model search. Refresh and extend with Shift and an arrow. The active end stays the same.
 
 R-CHOOSER-01. Compare twelve and thirteen models and one, two and three makers. Search and refresh. A query never adds a maker control. A selected maker remains clearable.
