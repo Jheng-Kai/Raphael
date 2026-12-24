@@ -8,7 +8,7 @@ import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText } from "../shared/answer-forms";
 import { composioText } from "./composio-result";
 import { bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
-import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, type MessageBlock, type TableCell } from "./message-blocks";
+import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, wholeItems, RULE_LINE, type MessageBlock, type TableCell } from "./message-blocks";
 import { mathHTML } from "./math-html";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 
@@ -315,7 +315,7 @@ function textHTML(text: string, words: (line: string) => string, tight = false):
     const line = lines[i];
     const heading = /^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?$/.exec(line);
     if (heading) { flush(); out += `<h${heading[1].length}>${words(heading[2])}</h${heading[1].length}>`; }
-    else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
+    else if (RULE_LINE.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
     else if (!line.trim()) flush();
     else paragraph.push(words(lines[i + 1]?.trim() ? hardBreakText(line) : line));
   }
@@ -346,12 +346,13 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
   if (block.type === "quote") return `<blockquote>${block.blocks.map(draw).join("")}</blockquote>`;
   if (block.type === "list") {
     const tag = block.start === null ? "ul" : "ol";
-    const items = block.items.map(({ task, apart, blocks }) => {
+    const items = block.items.map(({ task, apart, goesOn, blocks }) => {
       const first = blocks[0];
       const tight = first && singleParagraph(first) && blocks.slice(1).every(child => child.type === "list");
-      const classes = [task && "message-task", apart && "is-apart", !tight && "has-blocks"].filter(Boolean).join(" ");
+      const ticked = goesOn?.done !== undefined;
+      const classes = [(task || ticked) && "message-task", apart && "is-apart", !tight && "has-blocks", goesOn && "goes-on", goesOn?.done && "is-done"].filter(Boolean).join(" ");
       const box = task ? `<input type="checkbox" disabled${task.done ? " checked" : ""} aria-label="${esc(task.words)}">` : "";
-      const line = (source: string): string => task ? `<span>${textHTML(source, words, true)}</span>` : textHTML(source, words, true);
+      const line = (source: string): string => task || ticked ? `<span>${textHTML(source, words, true)}</span>` : textHTML(source, words, true);
       const body = blocks.map(child => tight && child === first ? line(first.source) : draw(child)).join("");
       return `<li${classes ? ` class="${classes}"` : ""}>${box}${body}</li>`;
     });
@@ -398,7 +399,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
   if (block.type === "details") {
     if (depth >= 24) return `<p>${highlightHTML(block.source, query)}</p>`;
     const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-    const body = parseMessageBlocks(block.body).map(inner => ["text", "html", "quote", "list", "math"].includes(inner.type)
+    const parsed = parseMessageBlocks(block.body);
+    const body = (copying ? wholeItems(parsed) : parsed).map(inner => ["text", "html", "quote", "list", "math"].includes(inner.type)
       ? `<div class="message-text">${draw(inner)}</div>` : draw(inner)).join("");
     return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, mentions, files, owner)}</summary><div class="details-body">${body}</div></details>`;
   }
@@ -516,7 +518,7 @@ function setTaskStates(el: Element, states?: Iterator<boolean>): void {
 
 export function messagePlainText(text: string, markdown = false, action?: string, spoken = false, scope?: Element | null): string {
   if (!markdown) return text;
-  const states = taskStates(scope), blocks = parseMessageBlocks(composioText(text, action));
+  const states = taskStates(scope), blocks = wholeItems(parseMessageBlocks(composioText(text, action)));
   const words = blocks.map(block => {
     if (!standsAlone(block) && block.type !== "code" && (block.type !== "table" || block.htmlRows)) return plainTextBlock(block, spoken, states);
     if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(source => plainTextBlock({ type: "text", source }, true)).join(", ")).join("\n");
@@ -598,7 +600,7 @@ function copyBlockHTML(block: MessageBlock): string {
 }
 
 export function messageClipboardHTML(text: string, scope?: Element | null): string {
-  return clipboardHTML(parseMessageBlocks(composioText(text)).map(copyBlockHTML).join(""), scope);
+  return clipboardHTML(wholeItems(parseMessageBlocks(composioText(text))).map(copyBlockHTML).join(""), scope);
 }
 
 export function clipboardHTML(html: string, scope?: Element | null): string {

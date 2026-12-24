@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
 vi.mock("./api", () => api);
 
 import { BOT_SETUP_URLS, chatCardAction, chatCardsHTML } from "./chat-cards";
+import { carryCardFailures } from "./card";
 import { secretCardHTML } from "./secret-card";
 import type { AgentTurn, PairingCard, SecretCard, TemplateCard } from "./types";
 import { t } from "./i18n";
@@ -148,4 +149,28 @@ describe("cards a member shows in its conversation for the panel's buttons", () 
     const refused = dom(secretCardHTML({ ...card, state: "failed", error: "invalid" }));
     expect(refused.querySelector("input[data-secret-input]")).not.toBeNull();
   });
+});
+
+test.each([
+  ["pairing", turn({ pairings: [pairing()] }), "pairing-allow"],
+  ["template", turn({ templates: [template()] }), "template-save"],
+])("a failed %s card keeps its reason and Retry when its line is drawn again", async (_, shown, act) => {
+  const html = `<li data-key="turn:1">${chatCardsHTML(shown)}</li>`;
+  const thread = dom("").appendChild(document.createElement("ol"));
+  thread.className = "thread";
+  thread.innerHTML = html;
+  const redraw = (): void => { thread.innerHTML = html; carryCardFailures(thread); };
+  let refuse!: (error: Error) => void;
+  api.core.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+  chatCardAction(thread.querySelector<HTMLElement>(`[data-act="${act}"]`)!);
+  redraw();
+  refuse(new Error("Unavailable"));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(thread.querySelector(".card-failure")).not.toBeNull();
+  redraw();
+  expect(thread.querySelector(".card-failure [data-card-retry]")).not.toBeNull();
+  const pressed = vi.fn();
+  thread.addEventListener("click", event => { if ((event.target as Element).closest(`[data-act="${act}"]`)) pressed(); });
+  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(pressed).toHaveBeenCalledOnce();
 });

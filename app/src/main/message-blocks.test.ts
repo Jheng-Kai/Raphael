@@ -6,7 +6,7 @@ import { chartSVG } from "./message-forms";
 import { continuesRoomMessage } from "./room-message";
 import type { AgentTurn, RoomMessage } from "./types";
 import { emptyTimelineState, pendingTurnHTML, turnHTML, type TurnLook } from "./timeline";
-import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
+import { messageClipboardHTML, messageHTML, messagePlainText, messageUrls, parseMessageBlocks, replyTextParts, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
 test("typed replies preserve order: words, tables and code run on in one bubble, and a diagram and a picture stand between bubbles", () => {
@@ -403,4 +403,69 @@ test("a checklist with levels has the circle, the colours and the space of a fla
   const el = document.createElement("div");
   el.innerHTML = messageHTML("- [x] a\n  - [ ] b\n- [ ] c", "", true);
   expect([...el.querySelectorAll(".message-task")].map(item => item.querySelector(":scope > input + span")?.textContent)).toEqual(["a", "b", "c"]);
+});
+
+test("a formula that ends a quote, a list item or a toggle's part stays inside it", () => {
+  const rule = sheet("message-rich.css").split("\n").find(line => line.endsWith('::after { content: ""; display: table; }'));
+  expect(rule).toBeDefined();
+  const holds = rule!.slice(0, rule!.indexOf("::after"));
+  const source = "> a\n> $$\n> x\n> $$\n\n> > b\n> > $$\n> > y\n> > $$\n\n- c\n\n  $$\n  z\n  $$\n- d\n\n<details>\n<summary>more</summary>\n\n$$\nw\n$$\n</details>";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  const formulas = [...el.querySelectorAll(".math-display:last-child")];
+  expect(formulas).toHaveLength(4);
+  expect(formulas.map(formula => formula.parentElement!.matches(holds))).toEqual([true, true, true, true]);
+});
+
+test("words after a picture or a diagram in a list item go on in that item, under no marker of their own", () => {
+  const source = "1. look ![view](https://example.com/a.png) then decide\n2. ship\n\n- [x] done ![view](https://example.com/b.png) afterwards\n\n> - quoted\n>\n>   ```mermaid\n>   graph TD; A-->B\n>   ```\n>\n>   more";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  const items = [...el.querySelectorAll("li")];
+  expect(items.map(item => [item.textContent!.trim(), item.classList.contains("goes-on")])).toEqual([["look", false], ["then decide", true], ["ship", false], ["done", false], ["afterwards", true], ["quoted", false], ["more", true]]);
+  expect(el.querySelectorAll("ol")[1]!.getAttribute("start")).toBe("1");
+  expect(items[4]!.className).toContain("message-task");
+  expect(items[4]!.classList.contains("is-done")).toBe(true);
+  expect(el.querySelectorAll("input")).toHaveLength(1);
+  expect(sheet("message-rich.css")).toContain(".message-text li.goes-on { list-style: none; }");
+  expect(replyTextParts(source)[1]).toBe("then decide\n2. ship\n\n- [x] done");
+  const found = document.createElement("div"); found.innerHTML = replyContentHTML(source, "afterwards");
+  expect([...found.querySelectorAll("li.goes-on mark")].map(mark => mark.textContent)).toEqual(["afterwards"]);
+});
+
+test("a list item split by a picture is copied as one item, as words and as formatted text", () => {
+  const source = "1. look ![view](https://example.com/a.png) then decide\n2. ship\n\n> - quoted\n>\n>   ![view](https://example.com/b.png)\n>\n>   more";
+  const rich = document.createElement("div"); rich.innerHTML = messageClipboardHTML(source);
+  expect([...rich.querySelectorAll("li")].map(item => item.textContent)).toEqual(["lookviewthen decide", "ship", "quotedviewmore"]);
+  expect(rich.querySelectorAll("ol, ul")).toHaveLength(2);
+  expect(messagePlainText(source, true).split("\n").filter(line => /^(\d+\.|-) /.test(line))).toEqual(["1. look", "2. ship", "- quoted"]);
+});
+
+test("two dollar signs open a formula only when a closing pair follows", () => {
+  const types = (source: string) => parseMessageBlocks(source).map(block => block.type);
+  expect(types("price\n$$\nstill words\n\n- still a list")).toEqual(["text", "list"]);
+  expect(messagePlainText("price\n$$\nstill words", true)).toBe("price\n$$\nstill words");
+  expect(types("$$ 5 off\n\nwords\n$$\ny\n$$")).toEqual(["text", "math"]);
+  expect(types("$$\nx\n```\n$$\n```")).toEqual(["text", "code"]);
+  const open = parseMessageBlocks("$$ a + b\n= c\n$$\n\nafter");
+  expect(open.map(block => block.type)).toEqual(["math", "text"]);
+  expect(open[0]).toMatchObject({ latex: "a + b\n= c", source: "$$ a + b\n= c\n$$" });
+  expect(parseMessageBlocks("$$\n\ny\n$$")[0]).toMatchObject({ type: "math", latex: "y" });
+});
+
+test("items all written with the first number count on across blank lines, and a new count starts a new list", () => {
+  const starts = (source: string) => parseMessageBlocks(source).map(block => block.type === "list" ? [block.start, block.items.length] : block.type);
+  expect(starts("1. a\n\n1. b\n\n1. c")).toEqual([[1, 3]]);
+  expect(starts("5. a\n\n5. b")).toEqual([[5, 2]]);
+  expect(starts("1. a\n2. b\n\n1. c\n2. d")).toEqual([[1, 2], [1, 2]]);
+  expect(starts("1. a\n2. b\n\n1. c")).toEqual([[1, 2], [1, 1]]);
+  expect(starts("1. a\n\n3. b")).toEqual([[1, 1], [3, 1]]);
+});
+
+test("a rule written with spaces is a horizontal rule, never nested bullets, and it ends a list", () => {
+  for (const rule of ["* * *", "- - -", "_ _ _", " *  *  *", "---", "- - - -"]) {
+    const el = document.createElement("div"); el.innerHTML = replyContentHTML(`- one\n${rule}\n- two\n\n${rule}`);
+    expect([...el.querySelectorAll(".message-text > *")].map(node => node.tagName), rule).toEqual(["UL", "HR", "UL", "HR"]);
+    expect(el.querySelectorAll("li"), rule).toHaveLength(2);
+  }
+  expect(parseMessageBlocks("- - one").map(block => block.type)).toEqual(["list"]);
+  expect(parseMessageBlocks("* *").map(block => block.type)).toEqual(["list"]);
 });

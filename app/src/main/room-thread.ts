@@ -23,6 +23,7 @@ import { createBackgroundQuestions } from "./background-questions";
 import { carryTyped } from "./secret-card";
 import { carryMoved } from "./typed-carry";
 import { carryMail } from "./mail-card";
+import { carryInlineSetup } from "./connection-setup";
 import { faceHTML } from "./members";
 import { memberColor } from "./owner-bubble";
 import { mountPages } from "./page-card";
@@ -62,8 +63,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const thread = scroll.querySelector<HTMLElement>("ol")!, origin = scroll.querySelector<HTMLElement>(".room-thread-origin")!;
   const drawn = new WeakMap<Element, string>();
   const carryTranscript = (before: Element, after: HTMLElement): (() => void) => {
-    const restorePages = pagesHost.carry(before, after), restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after);
-    return () => { before.before(after); restorePages(); before.remove(); restoreTyped(); restoreMail(); };
+    const restorePages = pagesHost.carry(before, after), restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after), restoreSetup = carryInlineSetup(before, after);
+    return () => { before.before(after); restorePages(); restoreSetup(); before.remove(); restoreTyped(); restoreMail(); };
   };
   const media = createAttachmentMedia(pane, id => api.core("attachments.get", { id }));
   const render = (message: RoomMessage, before?: RoomMessage): string => {

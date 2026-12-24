@@ -75,8 +75,9 @@ function htmlBlock(source: string, element: HtmlElement): MessageBlock {
 
 const TASK_LINE = /^\s{0,3}[-+*]\s+\[([ xX])\]\s+(\S.*)$/;
 const LIST_LINE = /^\s*(?:[-+*]|[0-9]+[.)])\s+\S/;
+export const RULE_LINE = /^\s{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 export function singleParagraph(block: MessageBlock): block is Extract<MessageBlock, { type: "text" }> {
-  return block.type === "text" && !/\n\s*\n|^\s*(?:#{1,6}\s|(?:-{3,}|\*{3,}|_{3,})\s*$)/m.test(block.source);
+  return block.type === "text" && !/\n\s*\n|^\s*#{1,6}\s/m.test(block.source) && !block.source.split("\n").some(line => RULE_LINE.test(line));
 }
 
 function taskRun(lines: readonly string[], start: number): { block: Extract<MessageBlock, { type: "tasks" }>; end: number } | null {
@@ -103,13 +104,14 @@ const QUOTE = /^\s*> ?/;
 interface ListItem {
   apart: boolean;
   task?: { done: boolean; words: string };
+  goesOn?: { done?: boolean };
   blocks: MessageBlock[];
 }
 
 function listRun(lines: string[], start: number, first: RegExpExecArray, depth: number): { blocks: MessageBlock[]; end: number } {
   const indent = first[1].length, ordered = !!first[3], blocks: MessageBlock[] = [];
   let items: ListItem[] = [], i = start, number = Number(first[3] ?? 1), apart = false;
-  let from = number;
+  let from = number, oneNumber = true;
   const add = (item: ListItem): void => {
     if (!item.blocks.length) return;
     if (!items.length) from = number;
@@ -118,7 +120,7 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
   const flush = (original?: string): void => {
     if (!items.length) return;
     const source = original ?? items.map((item, index) => {
-      const marker = ordered ? `${from + index}. ` : "- ";
+      const marker = item.goesOn ? "" : ordered ? `${from + index}. ` : "- ";
       const task = item.task ? item.task.done ? "[x] " : "[ ] " : "";
       const words = item.blocks.map(block => block.type === "code" ? fenced(block) : block.source).join("\n\n");
       return (item.apart ? "\n" : "") + marker + task + words.replace(/\n/g, "\n" + " ".repeat(marker.length));
@@ -127,8 +129,10 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
     items = [];
   };
   for (let match: RegExpExecArray | null = first; match; match = LIST_ITEM.exec(lines[i] ?? "")) {
-    if (match[1].length !== indent || !!match[3] !== ordered) break;
-    if (apart && ((ordered && Number(match[3]) !== number + 1) || taskRun(lines, i))) break;
+    if (match[1].length !== indent || !!match[3] !== ordered || RULE_LINE.test(match.input)) break;
+    const repeated: boolean = oneNumber && Number(match[3]) === Number(first[3]);
+    if (apart && ((ordered && !repeated && Number(match[3]) !== number + 1) || taskRun(lines, i))) break;
+    oneNumber = repeated;
     if (i > start) number++;
     const width = lines[i].length - match[4].length;
     const task = /^\[([ xX])\]\s+(.*)$/.exec(match[4]);
@@ -138,25 +142,52 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
       const line = lines[i];
       if (!line.trim()) continue;
       const spaces = line.search(/\S/);
-      if (spaces <= indent || (spaces < indent + 2 && !LIST_LINE.test(line) && line[indent] !== "\t")) break;
+      if (spaces <= indent || (spaces < indent + 2 && (!LIST_LINE.test(line) || RULE_LINE.test(line)) && line[indent] !== "\t")) break;
       while (++end < i) body.push("");
       body.push(line.slice(Math.min(width, spaces)));
     }
     if (i === lines.length && end + 1 < i) while (++end < i) body.push("");
     const children = parseMessageBlocks(body.join("\n"), depth + 1, true);
     let item: ListItem = { apart: apart && !!items.length, blocks: [], task: task ? { done: task[1] !== " ", words: task[2] } : undefined };
+    const goesOn = { done: item.task?.done };
+    let shown = false;
     for (const child of children) {
       if (!standsAlone(child)) { item.blocks.push(child); continue; }
+      shown ||= !!item.blocks.length;
       add(item);
       flush();
       blocks.push(child);
-      item = { apart: false, blocks: [] };
+      item = { apart: false, blocks: [], goesOn: shown ? goesOn : undefined };
     }
     add(item);
     apart = i > end + 1;
   }
   flush(blocks.length ? undefined : lines.slice(start, i).join("\n").trimEnd());
   return { blocks, end: i - 1 };
+}
+
+function formulaEnd(lines: readonly string[], from: number, mayHoldBlankLines: boolean): number {
+  for (let i = from + 1; i < lines.length; i++) {
+    if (/^\s*\$\$\s*$/.test(lines[i])) return i;
+    if (MARKDOWN_FENCE.test(lines[i]) || (!mayHoldBlankLines && (!lines[i].trim() || /^\s*\$\$/.test(lines[i])))) return -1;
+  }
+  return -1;
+}
+
+export function wholeItems(blocks: readonly MessageBlock[]): MessageBlock[] {
+  const whole: MessageBlock[] = [];
+  for (const block of blocks) {
+    if (block.type === "quote") { whole.push({ ...block, blocks: wholeItems(block.blocks) }); continue; }
+    if (block.type !== "list") { whole.push(block); continue; }
+    let at = whole.length - 1;
+    while (at >= 0 && standsAlone(whole[at]!)) at--;
+    const before = whole[at], [head, ...rest] = block.items;
+    if (head?.goesOn && before?.type === "list") {
+      const cards = whole.splice(at + 1), last = before.items[before.items.length - 1]!;
+      whole[at] = { ...before, items: [...before.items.slice(0, -1), { ...last, blocks: wholeItems([...last.blocks, ...cards, ...head.blocks]) }, ...rest] };
+    } else whole.push({ ...block, items: block.items.map(item => ({ ...item, blocks: wholeItems(item.blocks) })) });
+  }
+  return whole;
 }
 
 export function hardBreakText(line: string): string {
@@ -205,7 +236,7 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
       blocks.push({ type: "quote", source: lines.slice(start, i + 1).join("\n"), blocks: parseMessageBlocks(body.join("\n"), depth + 1) });
       continue;
     }
-    const item = depth < 8 && LIST_ITEM.exec(lines[i]);
+    const item = depth < 8 && !RULE_LINE.test(lines[i]) && LIST_ITEM.exec(lines[i]);
     if (item) {
       flush();
       const list = listRun(lines, i, item, depth);
@@ -214,16 +245,16 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
       continue;
     }
     const display = /^\s*\$\$(.*)$/.exec(lines[i]);
-    if (display && (!display[1].trim() || /^.+\$\$\s*$/.test(display[1]))) {
-      flush();
-      const start = i;
-      let latex = display[1].replace(/\$\$\s*$/, "").trim();
-      if (!latex) {
-        while (++i < lines.length && !/^\s*\$\$\s*$/.test(lines[i])) {}
-        latex = lines.slice(start + 1, i).join("\n").trim();
+    if (display) {
+      const head = display[1].trim(), oneLine = /^.+\$\$\s*$/.test(display[1]);
+      const end = oneLine ? i : head.includes("$$") ? -1 : formulaEnd(lines, i, !head);
+      if (end >= 0) {
+        flush();
+        const latex = (oneLine ? display[1].replace(/\$\$\s*$/, "") : [head, ...lines.slice(i + 1, end)].join("\n")).trim();
+        blocks.push({ type: "math", source: lines.slice(i, end + 1).join("\n"), latex });
+        i = end;
+        continue;
       }
-      blocks.push({ type: "math", source: lines.slice(start, i + 1).join("\n"), latex });
-      continue;
     }
     const separators = lines[i].includes("|") && i + 1 < lines.length ? tableCells(lines[i + 1]) : [];
     const headers = separators.length ? tableCells(lines[i]) : [];

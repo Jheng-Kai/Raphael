@@ -8,6 +8,7 @@ import { mountStageDrop } from "./attachments";
 import { t } from "./i18n";
 import { replyContentHTML } from "./message-content";
 import { mountPages, pageCardsHTML } from "./page-card";
+import { carryCardFailures } from "./card";
 import type { AgentTurn, PageCard } from "./types";
 
 const card: PageCard = { id: "p1", title: "藍色背包 <b>", rev: 0, height: 400, source: "html", server: null, fallback: "背包 1,200 元" };
@@ -1300,4 +1301,28 @@ test.each([false, true])("files dragged onto a page's own frame raise the conver
   drop.dispose();
   pages.dispose();
   expect(readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\r\n/g, "\n")).toContain(".attachment-drop[data-framed] { pointer-events: auto; }");
+});
+
+test("a link that fails after its card's line is drawn again shows on the card in sight and retries", async () => {
+  let refuse!: (error: Error) => void;
+  const openLink = vi.spyOn(api, "openExternalUrl").mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; })).mockResolvedValue();
+  const { thread, frame, pages } = mount();
+  const line = `<li data-key="turn:1">${pageCardsHTML(turn([card]))}</li>`;
+  thread.querySelector(".pg-card")!.closest("li")?.setAttribute("data-key", "turn:1");
+  const redraw = (): void => { thread.innerHTML = line; pages.sync(); carryCardFailures(thread); };
+  thread.classList.add("thread");
+  redraw();
+  await flush();
+  const shown = thread.querySelector("iframe") ?? frame;
+  Object.defineProperty(shown, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
+  focusOn(shown);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+  fromFrame(shown, { raphaelPage: 1, type: "open", url: "https://example.invalid/guide" });
+  await vi.waitFor(() => expect(openLink).toHaveBeenCalledTimes(1));
+  redraw();
+  refuse(new Error("Unavailable"));
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure")).not.toBeNull());
+  redraw();
+  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  await vi.waitFor(() => expect(openLink).toHaveBeenCalledTimes(2));
 });

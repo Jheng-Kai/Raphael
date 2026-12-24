@@ -1,6 +1,6 @@
 import "./page-card.css";
 import { FRAME_DRAG } from "./attachments";
-import { cardFailure, cardFailureReason, cardHTML, cardStatusHTML, failedClose } from "./card";
+import { cardFailure, cardFailureReason, cardHTML, cardStatusHTML, failedClose, cardAttempt } from "./card";
 import * as api from "./api";
 import { pageIcon } from "./attachments";
 import { describeError } from "./format";
@@ -407,7 +407,13 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     let safe: URL;
     try { safe = new URL(url); } catch { return; }
     if (safe.protocol !== "https:") return;
-    const open = (): void => { void api.openExternalUrl(safe.href).catch(error => { if (live.expanded) toaster.show(t("cards.failed")); else cardFailure(cardOf(live), open, undefined, cardFailureReason(error)); }); };
+    const open = (): void => {
+      const pressed = cardOf(live), failed = pressed && cardAttempt(thread, pressed, open);
+      void api.openExternalUrl(safe.href).catch(error => {
+        if (live.expanded) toaster.show(t("cards.failed"));
+        else if (!failed?.(cardFailureReason(error))) cardFailure(cardOf(live), open, undefined, cardFailureReason(error));
+      });
+    };
     whenPressed(live, "page.askOpen", safe.href, open);
   }
 

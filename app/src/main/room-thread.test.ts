@@ -9,7 +9,7 @@ import * as avatar from "./avatar";
 import { cancelGesture } from "../shared/cancel-gesture";
 import type { AppContext, MembersList } from "./types";
 
-const api = vi.hoisted(() => ({ core: vi.fn(), roomMessages: vi.fn() }));
+const api = vi.hoisted(() => ({ core: vi.fn(), roomMessages: vi.fn(), connectorsToolkit: vi.fn() }));
 vi.mock("./api", () => api);
 afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
 
@@ -213,5 +213,29 @@ test("only completed member messages in the reply list count as new side replies
   try {
     const replies = [...host.querySelectorAll('[data-reply="true"]')];
     expect(replies.map(reply => reply.closest<HTMLElement>(".tn")!.dataset.sideMessage)).toEqual(["5"]);
+  } finally { close(); }
+});
+
+test("a side thread drawn again keeps the words typed into a connection form", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  let refresh!: () => void;
+  const app = { onEvent: (listen: (event: unknown) => void) => {
+    refresh = () => listen({ type: "RoomsChanged", room_id: 3 });
+    return vi.fn();
+  } } as unknown as AppContext;
+  const card = { id: "setup-1", app: "notes", name: "Notes", state: "pending", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false, needs: "key", toolkit: "notes" };
+  const reply = { id: 5, member_id: 1, text: "Connect it", created: 1, status: "done", turn: { id: 9, member_id: 1, status: "done", steps: [], connectors: [card] } };
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 17 } : { questions: [] });
+  api.connectorsToolkit.mockResolvedValue({ slug: "notes", name: "Notes", needs: "key", scheme: "api_key", redirect_url: null, guide_url: null, app_url: null,
+    fields: [{ name: "token", label: "Token", description: "", required: true, secret: true, default: null }] });
+  api.roomMessages.mockResolvedValue({ parent: { ...reply, id: 4, text: "Start", turn: undefined }, messages: [reply] });
+  const close = await openRoomThread(host, app, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  try {
+    await vi.waitFor(() => expect(host.querySelector("[data-setup-field]")).not.toBeNull());
+    host.querySelector<HTMLInputElement>("[data-setup-field]")!.value = "typed-words";
+    api.roomMessages.mockResolvedValue({ parent: { ...reply, id: 4, text: "Start", turn: undefined }, messages: [{ ...reply, text: "Connect it now" }] });
+    refresh();
+    await vi.waitFor(() => expect(host.textContent).toContain("Connect it now"));
+    expect(host.querySelector<HTMLInputElement>("[data-setup-field]")?.value).toBe("typed-words");
   } finally { close(); }
 });
