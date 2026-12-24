@@ -1,6 +1,7 @@
 import { clipboardHTML, plainElement } from "./message-content";
 
-const OMIT = "[hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .diagram-view, .table-chart, .message-quote, .reaction-row, button, svg";
+const DRAWINGS = ".diagram-view, .table-chart, .message-chart";
+const OMIT = `${DRAWINGS}, [hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .message-quote, .reaction-row, button, svg`;
 
 function coversWords(message: Element, range: Range): boolean {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
@@ -70,7 +71,10 @@ export function messageSelection(message: HTMLElement | null) {
   if (!message.contains(range.startContainer)) range.setStart(message, 0);
   if (!message.contains(range.endContainer)) range.setEnd(message, message.childNodes.length);
   if (message.matches(".owner-message")) {
-    const text = contained ? selection.toString() : range.toString();
+    const drawing = [...message.querySelectorAll(DRAWINGS)].some(node => range.intersectsNode(node));
+    const selected = drawing ? selectedHTML(range, message) : undefined;
+    if (drawing && !selected) return;
+    const text = selected ? plainElement(selected.holder, true) : contained ? selection.toString() : range.toString();
     return text ? { text, html: "", structured: false, partial: !coversReply(message, range) } : undefined;
   }
   const start = range.startContainer;
@@ -82,7 +86,7 @@ export function messageSelection(message: HTMLElement | null) {
   const html = clipboardHTML(holder.innerHTML);
   const structured = filtered || !!holder.querySelector("input, table, ol, [data-math]");
   const text = structured ? plainElement(holder) : contained ? selection.toString() : range.toString();
-  if (text) return { text, html, structured, partial: !coversReply(message, range) };
+  if (text && (!filtered || text.trim())) return { text, html, structured, partial: !coversReply(message, range) };
 }
 
 export function copyMessageSelection(event: ClipboardEvent): void {
@@ -92,7 +96,7 @@ export function copyMessageSelection(event: ClipboardEvent): void {
   const message = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(".chat-message");
   if (!message || message.matches("[data-msg-editor]")) return;
   const owner = message.matches(".owner-message");
-  if (!owner && !message.querySelector(".message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]")) return;
+  if (!owner && !message.querySelector(`${DRAWINGS}, .message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]`)) return;
   const copied = messageSelection(message);
   if (!copied) { event.preventDefault(); return; }
   if (!owner && !copied.structured) return;

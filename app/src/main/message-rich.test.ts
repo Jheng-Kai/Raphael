@@ -167,12 +167,16 @@ test("a press that moved, or that selected words of the chart, does not open the
   vi.mocked(openDialog).mockClear();
   press(words, [40, 40], [90, 42]);
   expect(opened()).toBe(0);
-  getSelection()!.selectAllChildren(words);
+  root.querySelector<HTMLButtonElement>('[data-rich-act="view-source"]')!.click();
+  getSelection()!.selectAllChildren(root.querySelector("pre")!);
   press(words, [40, 40]);
   expect(opened()).toBe(0);
+  getSelection()!.selectAllChildren(words);
+  press(words, [40, 40]);
+  expect(opened()).toBe(1);
   getSelection()!.removeAllRanges();
   press(words, [40, 40], [42, 41]);
-  expect(opened()).toBe(1);
+  expect(opened()).toBe(2);
 });
 
 test("Enter or Space on the focused chart opens the diagram larger, and other keys do not", async () => {

@@ -72,3 +72,37 @@ test("a room menu has the full height beside a pointer and ignores a right drag"
   key(document.activeElement!, "Escape");
   expect(document.activeElement).toBe(target.closest(".ans-line")!.querySelector("button"));
 });
+
+test("room and side thread Copy take a selection across a chart and ignore a drawing alone", async () => {
+  const writeText = vi.fn(async () => {});
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  try {
+    for (const message of document.querySelectorAll(".chat-message")) {
+      const bubble = message.querySelector(".ans")!;
+      bubble.innerHTML = '<div class="message-text"><p>Start here</p><section class="message-chart">Legend</section><p>finish there</p></div>';
+      const [start, end] = bubble.querySelectorAll("p");
+      const range = document.createRange();
+      range.setStart(start!.firstChild!, 6);
+      range.setEnd(end!.firstChild!, 6);
+      const selected = getSelection()!;
+      selected.removeAllRanges(); selected.addRange(range);
+      start!.dispatchEvent(new MouseEvent("contextmenu", { button: 2, cancelable: true, bubbles: true }));
+      menu().querySelector("button")!.click();
+      await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith("here\nfinish"));
+      writeText.mockClear();
+      selected.selectAllChildren(bubble.querySelector(".message-chart")!);
+      const button = bubble.closest(".ans-line")!.querySelector("button")!;
+      const ownCopy = vi.fn();
+      button.addEventListener("click", ownCopy);
+      start!.dispatchEvent(new MouseEvent("contextmenu", { button: 2, cancelable: true, bubbles: true }));
+      menu().querySelector("button")!.click();
+      expect(ownCopy).toHaveBeenCalledOnce();
+      expect(writeText).not.toHaveBeenCalled();
+    }
+  } finally {
+    getSelection()!.removeAllRanges();
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else delete (navigator as { clipboard?: unknown }).clipboard;
+  }
+});

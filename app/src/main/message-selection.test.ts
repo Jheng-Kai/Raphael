@@ -199,3 +199,37 @@ test("successive block formulas stay separate when pasted as formatted text", ()
   expect(selected.html).toBe("<p>$$x^2$$</p><p>$$y^3$$</p>");
   expect(selected.text).toBe("$$\nx^2\n$$\n$$\ny^3\n$$");
 });
+
+test("chart and diagram labels alone count as no selection in replies and owner messages", () => {
+  for (const drawing of ["table-chart", "message-chart", "diagram-view"]) {
+    for (const owner of [false, true]) {
+      const { message, select } = mount("Before");
+      message.classList.toggle("owner-message", owner);
+      message.innerHTML = `<div class="message-text"><section class="${drawing}"><span>Label</span><svg><text>Value</text></svg></section></div>`;
+      const stop = mountRichContent(message);
+      const label = message.querySelector("span")!;
+      expect(select(label)).toBeUndefined();
+      const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+      Object.defineProperty(copy, "clipboardData", { value: { setData } });
+      label.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(setData).not.toHaveBeenCalled();
+      stop();
+    }
+  }
+});
+
+test("a single selection across drawings copies the words on both sides and no hidden rows", () => {
+  const { message, range } = mount("Start here\n\n| Key | Cost |\n| --- | --- |\n| A | 80 |\n| B | 120 |\n\nfinish there");
+  message.querySelector<HTMLElement>(".rich-scroll")!.hidden = true;
+  message.querySelector<HTMLElement>(".table-chart")!.hidden = false;
+  const [start, end] = message.querySelectorAll("p");
+  end!.insertAdjacentHTML("beforebegin", '<section class="message-chart"><span>Legend</span></section><div class="diagram-view">Drawing</div>');
+  range.setStart(start!.firstChild!, 6);
+  range.setEnd(end!.firstChild!, 6);
+  getSelection()!.addRange(range);
+  const selected = messageSelection(message)!;
+  expect(selected.text).toBe("here\nfinish");
+  expect(selected.html).toBe("<p>here</p><p>finish</p>");
+  expect(selected.partial).toBe(true);
+});

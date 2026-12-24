@@ -2507,7 +2507,7 @@ export function checkRendered(name, context = {}) {
       }
       if (name === "form-table-chart") {
         const chart = table.querySelector('.table-chart');
-        require(visible(chart) && !visible(table.querySelector('.rich-scroll')), 'the chart takes the table\'s place');
+        require(visible(chart) && getComputedStyle(chart).userSelect === 'none' && !visible(table.querySelector('.rich-scroll')), 'the unselectable chart takes the table\'s place');
         require(chart.querySelectorAll('rect.chart-series-0').length === 3 && !chart.querySelector('rect.chart-series-1'), 'one bar a row, for one column of numbers');
         require(chart.querySelector('rect[data-point="健身房 B"]') && [...chart.querySelectorAll('.chart-key')].map(key => key.textContent).join() === '月費', 'each bar is named by its row, the key by the column');
         require(table.querySelector('[data-rich-act="table-chart"]').getAttribute('aria-pressed') === 'true', 'the switch shows it is on');
@@ -2562,7 +2562,7 @@ export function checkRendered(name, context = {}) {
           require(card.scrollWidth <= card.clientWidth + 1, "travel rows fit inside the card");
         }
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
-        if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');
+        if (card.matches('.message-chart')) require(getComputedStyle(card).userSelect === 'none' && card.querySelectorAll('circle title,rect title').length >= 6, 'a chart prevents selection and every plotted value has readable hover text');
         if (card.matches('.message-chart')) {
           const bars = card.querySelector('rect.chart-series-0'), swatch = card.querySelector('.chart-key-0');
           if (bars) {
@@ -3806,7 +3806,7 @@ export function checkRendered(name, context = {}) {
     if (name === "rich-diagram-hover") {
       const view = diagram.querySelector('.diagram-view');
       require(view.matches(':hover'), "the pointer is over the chart");
-      require(getComputedStyle(view).cursor === 'pointer', `the chart shows the pointer of something to press: ${getComputedStyle(view).cursor}`);
+      require(getComputedStyle(view).userSelect === 'none' && getComputedStyle(view).cursor === 'pointer', `the chart prevents selection and shows the pointer of something to press: ${getComputedStyle(view).cursor}`);
       const veil = getComputedStyle(view, '::after');
       require(veil.content !== 'none' && veil.backgroundColor !== 'rgba(0, 0, 0, 0)' && veil.pointerEvents === 'none', "one grey step lies over the whole chart under the pointer, and takes no press");
       const card = view.getBoundingClientRect(), step = { left: parseFloat(veil.left), right: parseFloat(veil.right), top: parseFloat(veil.top), bottom: parseFloat(veil.bottom) };

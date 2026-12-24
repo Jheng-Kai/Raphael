@@ -507,7 +507,7 @@ export function mountRichContent(root: HTMLElement): () => void {
       case "open-diagram": {
         const moved = pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > PRESS_SLOP_PX;
         const selection = getSelection();
-        const selecting = !!selection && !selection.isCollapsed && !!selection.anchorNode && block.contains(selection.anchorNode);
+        const selecting = !!selection && !selection.isCollapsed && !!selection.anchorNode && block.contains(selection.anchorNode) && !target.contains(selection.anchorNode);
         pressed = null;
         if (!moved && !selecting) showDiagram(target.innerHTML, colorsOf(block).panel);
         break;

@@ -260,7 +260,7 @@ card headers, buttons and diagram views removed, wrappers unwrapped, every attri
 math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
 table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
 block copy their exact text only. The menu keeps the original owner text available beside a selection or even one code block. Owner selections use plain text alone, including skill names. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
-In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep even one list number, separate formula blocks, open disclosure lines and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source.
+In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep even one list number, separate formula blocks, open disclosure lines and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source. A drag across a diagram or chart takes just the surrounding text. A drawing alone counts as no selection in every menu and keyboard Copy leaves the clipboard alone.
 
 ## Words meant for the model stay out of what the owner reads
 
@@ -2511,7 +2511,7 @@ affected rich reply scenes at both themes and all three widths.
 
 A diagram opens larger from its whole chart, not only the header's expand icon (R-UI-173): the drawn chart under the header is
 one control (`role="button"`, `chat.diagramOpen` "Expand diagram", one Tab stop once drawn) that a press, Enter or Space opens; the header's copy,
-source and expand keep their own actions, and a press that moved or selected words opens nothing (message-rich.ts). Under the
+source and expand keep their own actions, and a drag opens nothing. The diagram is unselectable and a press still opens it (message-rich.ts). Under the
 pointer the chart shows the pointer and one grey step laid over it (a `::after` veil of `--text` at 5%, so the nodes keep
 their contrast). The larger view (`showDiagram`, diagram-zoom.ts) is the shared dialog with `.diagram-dialog`: −, + and reset
 are head icon buttons before the × (`tools` of `openDialog`), the stage's ground is the reply's surface the chart was

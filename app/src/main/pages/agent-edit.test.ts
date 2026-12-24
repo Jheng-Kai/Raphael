@@ -672,6 +672,29 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
   });
 
+  test("a private menu uses the words around a chart and treats the drawing alone as no selection", async () => {
+    const stop = installContextMenus(document), writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const text = "Start here\n\n| Key | Cost |\n| --- | --- |\n| A | 80 |\n| B | 120 |\n\nfinish there";
+    const agent = mount([turn(8, { text })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      reply.querySelector<HTMLElement>('[data-rich-act="table-chart"]')!.click();
+      const [start, end] = reply.querySelectorAll(".message-text > p");
+      const chart = reply.querySelector(".table-chart .chart-key")!;
+      const range = document.createRange();
+      range.setStart(start!.firstChild!, 6); range.setEnd(end!.firstChild!, 6);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(chart)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("here\nfinish");
+      getSelection()!.selectAllChildren(chart);
+      const actions = await rightClick(start!);
+      expect(actions.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      actions.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(text);
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
   test("a partial selection in one ordinary reply offers the whole reply and a full selection does not", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});

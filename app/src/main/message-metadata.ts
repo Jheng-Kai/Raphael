@@ -2,7 +2,8 @@ import { openReactionBar, quickReactionsHTML } from "./emoji-picker";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { TEXT_ENTRY } from "./dismissals";
 import { t } from "./i18n";
-import { closeMenu, esc, iconButton, openMenu, pointMenu } from "./ui";
+import { messageSelection } from "./message-selection";
+import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, pointMenu } from "./ui";
 
 export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-expanded="false"').replace(" title=", " data-tooltip=");
 export const ownReaction = (reactions: readonly string[] | undefined): readonly string[] => (reactions ?? []).slice(-1);
@@ -58,9 +59,15 @@ export function mountRowMenu(host: HTMLElement): void {
     const origin = keyboard && focused && parts.contains(focused) ? focused : target;
     const line = origin.closest(".ans-line") ?? (keyboard ? [...parts.querySelectorAll(".ans-line")].pop() : null);
     const rows = [line?.querySelector(":scope > .message-actions"), shared];
+    const selected = messageSelection(message);
     const actions = rows.flatMap(row => [...(row?.querySelectorAll<HTMLButtonElement>("button:not([hidden])") ?? [])]).flatMap(button => {
       const icon = ROW_ICONS[(button.dataset.act ?? button.dataset.roomAct) as keyof typeof ROW_ICONS];
-      return icon ? [{ label: button.getAttribute("aria-label")!, icon, run() { closeMenu(); button.click(); } }] : [];
+      return icon ? [{ label: button.getAttribute("aria-label")!, icon, run() {
+        closeMenu();
+        if (selected && button.dataset.act === "copy-message") {
+          void copyButton(button, selected.html ? () => copyRich(selected.text, selected.html) : selected.text);
+        } else button.click();
+      } }] : [];
     });
     if (!actions.length) return;
     event.preventDefault();

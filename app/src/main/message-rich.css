@@ -67,6 +67,8 @@
 .message-table .align-right { text-align: right; }
 .message-table code { font-size: var(--fs-xs); background: var(--surface-2); border-radius: var(--r-sm); }
 .message-table > [hidden] { display: none; }
+:is(.table-chart, .message-chart, .diagram-view) { -webkit-user-select: none; user-select: none; }
+:is(.table-chart, .message-chart, .diagram-view)::selection, :is(.table-chart, .message-chart, .diagram-view) *::selection { background: transparent; color: currentColor; }
 .table-chart { padding: var(--sp-2) 0 0; }
 .rich-block.message-code { margin: 0; }
 .rich-block.message-code pre { margin: 0; padding: 0; border-radius: 0; overflow-x: auto; background: transparent; white-space: pre; overflow-wrap: normal; font: var(--fs-xs)/1.7 var(--mono); }
