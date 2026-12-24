@@ -4304,10 +4304,10 @@ export function checkRendered(name, context = {}) {
     }
     const foot=nav.querySelector('.side-foot'),account=foot.querySelector('.sidebar-account'),pill=foot.querySelector('.sidebar-apps'),words=pill.querySelector('.nav-t');
     const middle=el=>box(el).top+box(el).height/2,fill=getComputedStyle(pill).backgroundColor,surface=(()=>{const probe=document.createElement('span');probe.style.backgroundColor='var(--rise)';document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value;})();
-    near(box(account).width,32,"the face is 32px");near(box(account).height,32,"the face is 32px");
+    near(box(account).width,36,"the face is 36px");near(box(account).height,36,"the face is 36px");
     near(box(pill).height,36,'the pill is 36px tall');
     require(parseFloat(getComputedStyle(pill).borderTopLeftRadius)>=18&&getComputedStyle(pill).borderTopWidth==='0px'&&fill===surface,`the pill is fully round, unframed, on --rise (${fill} / ${surface})`);
-    require(Math.abs(box(account).left-n.left-12)<=1&&Math.abs(box(pill).left-box(account).right-8)<=1&&Math.abs(n.right-12-box(pill).right)<=1,'the face, 8px, then the pill to the foot\'s right edge, 12px in from the list');
+    require(Math.abs(box(account).left-n.left-20)<=1&&Math.abs(box(pill).left-box(account).right-8)<=1&&Math.abs(n.right-20-box(pill).right)<=1,'the face, 8px, then the pill, both ends 20px in from the list');
     near(middle(account),middle(pill),"the face and the pill share one row, centred on each other");
     require(foot.querySelectorAll('.sidebar-foot-row').length===1&&[...foot.querySelectorAll('.sidebar-foot-row > *')].length===2,'the row holds only the face and the pill');
     require(visible(words)&&words.scrollWidth<=words.clientWidth+1&&box(words).height<parseFloat(getComputedStyle(words).lineHeight)*1.5,"the pill's words stand whole on one line, never cut");

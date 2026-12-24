@@ -66,7 +66,7 @@ test("of a plain row of tabs only the chosen one has a fill, a dialog's title is
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
-  expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 4px 8px 8px");
+  expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 var(--sp-2) 8px");
 });
 
 test("the header's name and its round buttons are centred in the first row's height, so a second row beneath it never moves them", () => {
@@ -123,13 +123,13 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(sidebar).toContain('.mb-sec[data-open="true"]:has(.mb-item) ~ .mb-sec[data-open="true"]:has(.mb-item)');
   expect(sidebar).toContain("height: 0; border-top: 0.5px solid color-mix(in srgb, var(--text) 10%, transparent)");
   expect(sidebar).toContain(':root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], :not(:has(.mb-item)))');
-  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned::after")).toContain("margin: 6px auto 12px");
-  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-sec::before")).toContain("margin: 6px auto 16px");
+  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned::after")).toContain("margin: 11px auto 12px");
+  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-sec::before")).toContain("margin: 11px auto 16px");
   const foot = ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)';
   expect(rule(sidebar, foot)).toContain("width: 28px; min-height: 28px; height: 28px; padding: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; color: color-mix(in srgb, var(--text) 64%, transparent)");
   expect(rule(sidebar, foot + ":is(:hover, :active):not(:disabled)")).toBe(" background: var(--wash-soft); color: var(--icon-ink); ");
-  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot")).toContain("gap: 6px; padding: 0");
-  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("width: var(--side-row); min-height: 0; height: var(--side-row)");
+  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot")).toContain("gap: var(--sp-3); padding: 0");
+  expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("margin-top: calc(-1 * var(--sp-1)); width: var(--side-row); min-height: 0; height: var(--side-row)");
 });
 
 test("a folder has 12 px of air above it and tells how many it holds only while it is folded", () => {
