@@ -80,6 +80,7 @@
 .card-detail pre { white-space: pre-wrap; overflow: visible; margin: 0; padding: var(--sp-2) var(--sp-3); }
 .card-detail > .card-body { margin: 0; color: var(--text-2); }
 .card-failure { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); }
+.card-failure:empty { display: none; }
 .composer-failure { margin: 0 0 var(--sp-1); }
 .composer-failure > .conversation-card.connector-card { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); width: 100%; min-height: 44px; padding: 6px var(--sp-2) 6px var(--sp-3); border-color: var(--wash-soft); border-radius: var(--r-md); background: var(--wash); box-shadow: none; }
 .composer-failure :is(.card-head, .card-failure) { display: contents; }

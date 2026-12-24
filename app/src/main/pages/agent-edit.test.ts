@@ -172,7 +172,7 @@ test("a group opened from Tasks has its own thread, waiting pill and way down, t
   agent.hide();
 });
 
-test("a refused key save keeps the field and lets Retry submit the same key once", async () => {
+test("a refused key save keeps the field and lets Save submit the same key once", async () => {
   const key = { id: "key-8", name: "Notes", secret: "NOTES_KEY", key: true, state: "pending" as const, error: null, expires_at_ms: 0, resumed: false };
   const agent = mount([turn(8, { status: "confirm", secrets: [key] })]);
   await flush(); await pickMember(3);
@@ -185,11 +185,13 @@ test("a refused key save keeps the field and lets Retry submit the same key once
   expect(save.disabled).toBe(true);
   await flush();
   expect([input.value, save.disabled]).toEqual(["sample", false]);
-  $("[data-card-retry]").click(); await flush();
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  $('[data-act="card-save"]').click(); await flush();
   expect(api.cardSave.mock.calls).toEqual([["key-8", "sample"], ["key-8", "sample"]]);
   expect([input.value, save.disabled]).toEqual(["sample", false]);
   expect($(".card-failure-note").textContent).toBe(t("card.keyInvalid"));
-  $("[data-card-retry]").click(); await flush();
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  $('[data-act="card-save"]').click(); await flush();
   expect(api.cardSave).toHaveBeenCalledTimes(3);
   expect([input.value, save.disabled]).toEqual(["", true]);
   expect(document.querySelector("[data-card-retry]")).toBeNull();

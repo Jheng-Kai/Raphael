@@ -119,7 +119,8 @@ export function carryCardFailures(root: Element): void {
   const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [identity(card), card]));
   for (const [key, failure] of pending) {
     const card = cards.get(key);
-    if (!card || card.matches(".mail-done") || !currentControl(card, failure)) {
+    const pressed = card && currentControl(card, failure);
+    if (!card || card.matches(".mail-done") || !pressed) {
       pending.delete(key);
       continue;
     }
@@ -133,7 +134,7 @@ export function carryCardFailures(root: Element): void {
       if (!control) return;
       if (failure.retry) failure.retry(control);
       else control.click();
-    }, forget, failure.message);
+    }, forget, failure.message, pressed === card ? undefined : pressed);
   }
 }
 
@@ -172,13 +173,14 @@ export function nameCardClose(button: HTMLElement, action: "collapse" | "dismiss
 
 const clearFailures = new WeakMap<Element, () => void>();
 
-export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null): boolean {
+export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null, control?: Element): boolean {
   if (!card) return false;
   clearFailures.get(card)?.();
   let failure = card.querySelector<HTMLElement>(":scope > .card-failure");
   if (!failure) { failure = document.createElement("div"); failure.className = "card-failure"; card.append(failure); }
   const original = [...card.querySelectorAll<HTMLElement>(":scope > .card-actions:not([hidden])")];
   original.forEach(footer => { footer.hidden = true; });
+  const inPlace = !!control && card.contains(control) && !control.closest(".card-close") && !control.parentElement?.closest("[hidden]");
   const status = card.querySelector(".card-status");
   const prior = status?.outerHTML;
   failure.toggleAttribute("data-waiting", !!status?.classList.contains("is-waiting"));
@@ -200,7 +202,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   let moved: Element | null = null;
   const clear = (): void => {
     clearFailures.delete(card);
-    retryButton.removeEventListener("click", onRetry);
+    retryButton?.removeEventListener("click", onRetry);
     dismissButton?.removeEventListener("click", onDismiss);
     if (previous) note?.replaceWith(previous); else note?.remove();
     failure.remove();
@@ -215,7 +217,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   const onDismiss = (event: Event): void => { event.stopPropagation(); clear(); dismiss?.(); };
   clearFailures.set(card, clear);
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
-  failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
+  failure.innerHTML = inPlace ? "" : `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
   if (head && !dismissButton) {
     head.insertAdjacentHTML("beforeend", headerCloseButton(t("common.close"), " data-card-dismiss", "card-close"));
     dismissButton = head.querySelector<HTMLElement>("[data-card-dismiss]");
@@ -223,7 +225,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     if (moved) head.querySelector(":scope > .card-heading")!.append(moved);
   }
   const retryButton = failure.querySelector("[data-card-retry]")!;
-  retryButton.addEventListener("click", onRetry);
+  retryButton?.addEventListener("click", onRetry);
   dismissButton?.addEventListener("click", onDismiss);
   return true;
 }
