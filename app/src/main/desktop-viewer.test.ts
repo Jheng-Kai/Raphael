@@ -1591,15 +1591,18 @@ test("the large screen keeps its size as each kind of note appears and disappear
     expect(notes.tabIndex).toBe(0);
     expect(getComputedStyle(notes).overflowY).toBe("auto");
     expect(style.textContent).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900)");
+    const screen = shell.querySelector<HTMLElement>(".desktop-screen")!;
+    const footBox = shell.querySelector<HTMLElement>(".desktop-foot")!;
     const size = () => {
       const reserve = getComputedStyle(shell).getPropertyValue("--desktop-foot");
       const parts = /^calc\(calc\(2 \* ([\d.]+)px \* ([\d.]+) \+ ([\d.]+)px\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
       expect(parts, reserve).toBeTruthy();
       const [, font, leading, gap, controls, space] = parts!.map(Number);
       const foot = 2 * font * leading + gap + controls + 2 * space;
+      const toolbar = parseFloat(shell.style.getPropertyValue("--host-browser-toolbar-height")) || 0;
       return [[1371, 771], [1470, 923], [700, 400]].map(([w, h]) => {
-        const height = Math.min((w - 64) * 900 / 1280, h - 68 - foot);
-        return [height * 1280 / 900, height];
+        const height = Math.min((w - 64) * 900 / 1280, h - 68 - foot - toolbar);
+        return [height * 1280 / 900, height + toolbar];
       });
     };
     const before = size();
@@ -1617,6 +1620,18 @@ test("the large screen keeps its size as each kind of note appears and disappear
       for (const line of lines) line.hidden = true;
       expect(size()).toEqual(before);
     }
+    screen.setAttribute("data-host-browser", "");
+    shell.style.setProperty("--host-browser-toolbar-height", "85px");
+    const host = size();
+    const sheet = style.textContent!.match(/([^{}]+)\{[^{}]*width: [^;]+var\(--host-browser-toolbar-height,[^;]+;/)!;
+    expect(screen.matches(sheet[1])).toBe(true);
+    expect(footBox.matches(sheet[1])).toBe(true);
+    const caption = notes.querySelector<HTMLElement>(".desktop-caption")!;
+    caption.textContent = "x".repeat(300);
+    caption.hidden = false;
+    expect(size()).toEqual(host);
+    caption.hidden = true;
+    expect(size()).toEqual(host);
   } finally { style.remove(); }
 });
 

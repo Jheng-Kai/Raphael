@@ -135,7 +135,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 :root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review, .desktop-foot) { width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900); min-width: 0; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review) { grid-area: 1 / 1; height: auto; min-height: 0; aspect-ratio: 1280 / 900; }
-.desktop-panel[data-expanded] .desktop-screen[data-host-browser] {
+.desktop-panel[data-expanded] .desktop-shell:has(.desktop-screen[data-host-browser]) :is(.desktop-screen, .desktop-foot) {
   width: min(100cqw, max(0px, (100cqh - var(--desktop-foot) - var(--host-browser-toolbar-height, 0px)) * 1280 / 900));
   aspect-ratio: auto;
 }

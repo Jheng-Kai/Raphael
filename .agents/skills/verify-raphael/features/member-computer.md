@@ -832,9 +832,9 @@ R-PANEL-08. After a failed demonstration the red line, `teach.discard` ("Discard
 not over it or in a far corner, and there is no file-changes view
 (R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
 review (`.desktop-review`) and one foot (`.desktop-foot`)
-share one width: `min(100cqw, (100cqh - --desktop-foot) * 1280 / 900)` of the shell, a size container.
-The foot holds `.desktop-notes` (request, failure, privacy line, missing-computer note, the trial input),
-centred and wrapping, then `.desktop-bar`: three columns with the pill (`.desktop-dock`) in the middle on
+share one width. Fit the 1280 × 900 picture after reserving the foot and, when present, the browser toolbar.
+The 88.6 px foot follows an 8 px gap. Tab into the 44.6 px notes to scroll a long request, caption or warning,
+then check the 36 px controls after another 8 px gap. The bar scrolls sideways if needed. The pill (`.desktop-dock`) sits on
 the screen's centre line and the demonstration's pill (`.desktop-actions`: Discard quiet, review or Stop
 recording filled) right beside it. The review takes the screen's place in a box of its
 size that scrolls on its own.
