@@ -6,6 +6,7 @@ import { routineSentence } from "./members";
 import { APP_COMMANDS } from "./app-commands";
 import { modelDisplayName } from "./model-picker";
 import { onboardingAbilitiesHTML, type ServicesView } from "./services";
+import { bindingLabels } from "./keys";
 import { missingHTML } from "./missing";
 import { accessText } from "./skill-library";
 import { openRouterBlock } from "./usage-blocks";
@@ -160,6 +161,12 @@ test("first-run setup names the model that reads images as every other place doe
   const html = onboardingAbilitiesHTML({ status, busy: null, open: null } as unknown as ServicesView, "", null, id => modelDisplayName(null, id, []));
   expect(html).toContain("GPT-6 Sol");
   expect(html).not.toContain("gpt-6-sol<");
+});
+
+test.each([["de", "Leertaste"], ["fr", "Espace"], ["zh-TW", "空白鍵"], ["ja", "スペース"], ["en", "Space"]] as const)("the space bar is called what %s calls it", (locale, name) => {
+  setLocale(locale);
+  expect(bindingLabels("AltRight+Space")[1]).toBe(name);
+  expect(bindingLabels("Escape")).toEqual(["Esc"]);
 });
 
 test("a share that is used is written by the language and named with one word", () => {

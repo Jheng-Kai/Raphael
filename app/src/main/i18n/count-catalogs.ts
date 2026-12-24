@@ -38,6 +38,7 @@ export const countZh = {
   "usage.unpricedOne": "1 次請求的模型查不到價格，沒有算進去",
   "members.inZone": "{p0}（{p1}）",
   "rooms.everyoneResponds": "所有人",
+  "keys.space": "空白鍵",
 } as const;
 export const countEn: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 hr ago",
@@ -77,6 +78,7 @@ export const countEn: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 request used a model with no known price and is not counted",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Everyone",
+  "keys.space": "Space",
 };
 export const countJa: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 時間前",
@@ -116,6 +118,7 @@ export const countJa: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 件のリクエストはモデルの価格が不明なため含まれていません",
   "members.inZone": "{p0}（{p1}）",
   "rooms.everyoneResponds": "全員",
+  "keys.space": "スペース",
 };
 export const countZhCN: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 小时前",
@@ -155,6 +158,7 @@ export const countZhCN: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 次请求的模型查不到价格，没有计入",
   "members.inZone": "{p0}（{p1}）",
   "rooms.everyoneResponds": "所有人",
+  "keys.space": "空格键",
 };
 export const countKo: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1시간 전",
@@ -194,6 +198,7 @@ export const countKo: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1건의 요청은 모델 가격을 알 수 없어 포함되지 않았습니다",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "모두",
+  "keys.space": "스페이스",
 };
 export const countEs: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Hace 1 h",
@@ -233,6 +238,7 @@ export const countEs: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 solicitud usó un modelo sin precio conocido y no se cuenta",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Todos",
+  "keys.space": "Espacio",
 };
 export const countFr: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Il y a 1 h",
@@ -272,6 +278,7 @@ export const countFr: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 requête a utilisé un modèle sans prix connu et n’est pas comptée",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Tout le monde",
+  "keys.space": "Espace",
 };
 export const countDe: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Vor 1 Std.",
@@ -311,6 +318,7 @@ export const countDe: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 Anfrage nutzte ein Modell ohne bekannten Preis und ist nicht enthalten",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Alle",
+  "keys.space": "Leertaste",
 };
 export const countPtBR: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Há 1 h",
@@ -350,6 +358,7 @@ export const countPtBR: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 solicitação usou um modelo sem preço conhecido e não foi contada",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Todos",
+  "keys.space": "Espaço",
 };
 export const countIt: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 ora fa",
@@ -389,6 +398,7 @@ export const countIt: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 richiesta ha usato un modello senza prezzo noto e non è conteggiata",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Tutti",
+  "keys.space": "Spazio",
 };
 export const countRu: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 ч назад",
@@ -428,6 +438,7 @@ export const countRu: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 запрос использовал модель без известной цены и не учтён",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Все",
+  "keys.space": "Пробел",
 };
 export const countVi: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 giờ trước",
@@ -467,6 +478,7 @@ export const countVi: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 yêu cầu dùng mô hình chưa có giá nên không được tính",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Mọi người",
+  "keys.space": "Phím cách",
 };
 export const countTh: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 ชั่วโมงที่แล้ว",
@@ -506,6 +518,7 @@ export const countTh: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "มี 1 คำขอที่ใช้โมเดลซึ่งไม่ทราบราคา จึงไม่ได้นับรวม",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "ทุกคน",
+  "keys.space": "เว้นวรรค",
 };
 export const countId: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 jam lalu",
@@ -545,6 +558,7 @@ export const countId: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 permintaan memakai model tanpa harga yang diketahui dan tidak dihitung",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Semua",
+  "keys.space": "Spasi",
 };
 export const countTr: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 sa önce",
@@ -584,4 +598,5 @@ export const countTr: Record<keyof typeof countZh, string> = {
   "usage.unpricedOne": "1 istek fiyatı bilinmeyen bir model kullandı ve sayılmadı",
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Herkes",
+  "keys.space": "Boşluk",
 };
