@@ -11,7 +11,7 @@ export default [
     click('[data-k="retention"]'), wait('.menu [data-value="7"]'), { action: "menu-settings-redraw" }, check("menu-settings-redraw")]),
   scene("menu-pointer-return", "A real press on a message's drawn ⋯ returns a menu a right click opened at the pointer to its own control", [rightClick('.chat-message[data-reply="true"] .message-text'),
     wait('#app-popover'), click('.chat-message[data-reply="true"] [data-act="more-message"]'), check("menu-anchor-return")]),
-  scene("menu-move-hover", "Hover opens beside the row and work redraws leave both menus still", [...hovered, { action: "menu-work-storm" }, check("submenu-placement")]),
+  scene("menu-move-hover", "Hover opens beside the row and work redraws leave both menus still", [...hovered, { action: "menu-work-storm" }, wait('.mb-item:has([data-member-more="2"][aria-expanded="true"][aria-controls="app-popover"]) > .mb-row'), check("submenu-placement")]),
   scene("menu-move-picked", "Choosing a group moves the member and closes both menus", [...hovered, click('#app-submenu [data-value="2"]'), waitGone('#app-submenu'), check("menu-move-picked")]),
   scene("menu-move-keyboard", "Right opens, Left and Escape return to the parent row", [...open, key("ArrowDown"), key("ArrowRight"), wait('#app-submenu'),
     check("submenu-placement"), key("ArrowLeft"), waitGone('#app-submenu'), key("ArrowRight"), wait('#app-submenu'), key("Escape"), waitGone('#app-submenu'),

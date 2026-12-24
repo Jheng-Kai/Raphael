@@ -274,7 +274,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const el=document.createElement("section");el.className="mb-chat au-room-pane";el.hidden=true;
   el.innerHTML=`<header class="page-head mb-head" data-window-drag><span class="room-picker"></span><div class="au-room-heading"></div><div class="ra-tools">${iconButton("more",t("members.more",{p0:t("rooms.title")}), ' data-room-menu')}</div></header><div class="ra-find" hidden></div><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><div class="ra-older"></div><ol class="thread au-room-thread"></ol></div></div><div class="ra-dock"></div></div>`;
   const thread=el.querySelector<HTMLElement>(".thread")!,scroll=el.querySelector<HTMLElement>(".ra-scroll")!,older=el.querySelector<HTMLElement>(".ra-older")!;
-  keepReadingPlace(scroll, ".thread > *");
+  const reading = keepReadingPlace(scroll, ".thread > *");
   let room:Room|undefined,list:MembersList={members:[],groups:[]},messages:RoomMessage[]=[],generation=0,opened=false,canOlder=false,loadingOlder=false;
   const cardFloat = mountCardFloat({ stage: el.querySelector<HTMLElement>(".ra-stage")!, scroller: scroll, thread, memberOfCard(card) {
     const messageId = Number(card.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage);
@@ -377,10 +377,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   mountConversationCardActions(thread, () => _app.go("settings", "connections"));
   const pagesHost = mountPages(thread, { place: (id, text) => composer.placePageText(id, text),
     people: () => ({ nameOf: id => memberOf(list, id)?.name ?? "", colorOf: id => memberColor(memberOf(list, id) ?? { id }) }) });
-  const measureAllMessages = messagePreviewMeasure(thread);
-  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
+  const measureAllMessages = messagePreviewMeasure(thread, scroll);
+  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   messageResize?.observe(thread);
-  scroll.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   const finder = mountConversationFind({bar:el.querySelector('.ra-find')!,thread,scroll,
     records: () => roomWindow.before || roomWindow.after ? messages.map(message => ({ key: `message:${message.id}`, texts: message.member_id === null ? [messagePlainText(message.text)] : plainReplies(replyMessages(message.text)).map(text => messagePlainText(text, true, composioAction(message.turn))) })) : undefined,
     reveal: key => { releaseRichScroll(scroll); if (roomWindow.focus(key)) draw(); }, load:async current=>{
@@ -610,7 +609,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }
-  function close():void{if(!opened)return;stopReplySpeech(el);closeSideThread?.();closeSideThread=undefined;if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  function close():void{if(!opened)return;reading.cancel();stopReplySpeech(el);closeSideThread?.();closeSideThread=undefined;if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
   const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
   heading.tabIndex = 0;
   heading.setAttribute("role", "group");
@@ -695,7 +694,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   };listeners.add(listener);onLocaleChange(()=>{if(opened)draw();});
   onReplySpeechChanged(() => { if (opened) draw(); });
   onAvatarChange(()=>{if(opened && el.isConnected)draw();});
-  return {el,close,refresh,
+  return {el,close,refresh,cancelReading:reading.cancel,
     keepNavigationPlace(): boolean {
       if (questionWaits(messages.flatMap(message => message.turn ? [message.turn] : []),
         pendingQuestions?.room === roomId ? pendingQuestions?.questions ?? [] : [])) return true;
@@ -705,6 +704,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     },
     find:()=>finder.open(),
     async open(id:number){
+    reading.cancel();
     closeSideThread?.(); closeSideThread = undefined;
     if (meetingPanel?.isConnected) closeMenu();
     meetingRow.hidden = true;
@@ -744,7 +744,7 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
         const name = room.is_team ? t("rooms.team") : room.name;
         const unsent = plainLine(unsentWords("room", room.id));
         const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(replyBody(room.preview ?? "")));
-        return `<div class="au-room-row"><button type="button" class="nav mb-row" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id))}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
+        return `<div class="au-room-row" data-k="room:${room.id}"><button type="button" class="nav mb-row" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id))}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
   }
   let hiddenRows = "";
   function fillHidden(html = hiddenRows): void {

@@ -17,11 +17,22 @@ export async function resizeProbe(page, options, directory) {
   return result;
 }
 
-export const TIMING_LIMITS = new Set(["workMsMax", "workMsP95", "framesOver20", "framesOver25", "framesOver50"]);
+export const TIMING_LIMITS = new Set(["workMsMax", "workMsP95", "releaseMsP95", "framesOver20", "framesOver25", "framesOver50"]);
 
 export const overLimits = (result, limits) => Object.entries(limits).filter(([name, limit]) => result[name] > limit).map(([name]) => name);
 
 export const onlyTiming = missed => missed.length > 0 && missed.every(name => TIMING_LIMITS.has(name));
+
+export function releaseMsP95(work, marks) {
+  const after = work.slice(marks[1] ?? work.length).sort((a, b) => a - b);
+  return after[Math.floor(after.length * 0.95)] ?? 0;
+}
+
+export function readingPixels(rows) {
+  const pixels = rows.map(row => row.line == null ? null : Math.round(row.line * row.scale));
+  if (!pixels.length || pixels.includes(null)) return Infinity;
+  return Math.max(...pixels.map(at => Math.abs(at - pixels[0])));
+}
 
 export function wholePixelStep(distance, scale) {
   const pixels = distance * scale;
@@ -93,15 +104,16 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       let line = null;
       if (scroller) {
         const view = scroller.getBoundingClientRect(), bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 4;
+        const style = getComputedStyle(scroller), top = view.top + parseFloat(style.scrollPaddingTop), end = view.bottom - parseFloat(style.scrollPaddingBottom);
         seen.anchorMode = bottom ? "bottom" : "top";
         const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
         let best = null;
         for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-          if (!text.textContent.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea")) continue;
+          if (!text.textContent.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea, button")) continue;
           const range = document.createRange();
           range.selectNodeContents(text);
           for (const rect of range.getClientRects()) {
-            if (rect.width < 4 || rect.height < 6 || rect.top < view.top + 2 || rect.bottom > view.bottom - 2) continue;
+            if (rect.width <= 2 || rect.height <= 4 || rect.top < top - 0.5 || rect.bottom > end) continue;
             if (!best || (bottom ? rect.bottom > best.rect.bottom : rect.top < best.rect.top)) best = { text, rect };
           }
         }
@@ -184,6 +196,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       await page.evaluate(() => { window.__resize.marks.push(window.__resize.frames.length); window.__resize.pressed = false; });
       await page.mouse.up();
       await new Promise(resolve => setTimeout(resolve, 300));
+      await page.waitForFunction(() => !document.querySelector("[data-dragging] > .ra-stage > .ra-scroll"), { timeout: 5000, polling: "raf" });
     }
     const after = await read();
     let profile = null;
@@ -257,6 +270,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
     layoutMs: round(delta("LayoutDuration") * 1000), styleMs: round(delta("RecalcStyleDuration") * 1000), scriptMs: round(delta("ScriptDuration") * 1000), taskMs: round(delta("TaskDuration") * 1000),
     layoutMsPerFrame: round(delta("LayoutDuration") * 1000 / count, 2), styleMsPerFrame: round(delta("RecalcStyleDuration") * 1000 / count, 2),
     layoutObjectsPerFrame: Math.round(layoutObjects / count), paintMs: trace.paintMs,
+    releaseMsP95: round(releaseMsP95(timed.seen.work, timed.seen.marks), 2),
     workMsMax: round(Math.max(0, ...timed.seen.work.slice(1))), workMsP95: round([...timed.seen.work.slice(1)].sort((a, b) => a - b)[Math.floor(timed.seen.work.length * 0.95)] ?? 0, 2),
     workMsMedian: round([...timed.seen.work.slice(1)].sort((a, b) => a - b)[Math.floor(timed.seen.work.length * 0.5)] ?? 0, 2),
     framesOver20: frames.filter(gap => gap > 20).length, shots: shotFiles, ...(timed.profile ? { profile: timed.profile } : {}),
@@ -315,6 +329,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       const base = lines[0] ?? 0;
       Object.assign(result, {
         anchorMode: sampledPass.seen.anchorMode, anchorText: sampledPass.seen.anchorText, anchorSamples: lines.length,
+        readingPixels: sampledPass.seen.anchorMode === "bottom" ? 0 : readingPixels(rows),
         anchorDrift: sampledPass.seen.anchorMode === "bottom" ? round(Math.max(0, ...rows.filter(row => row.gap != null).map(row => Math.abs(row.gap))), 2) : round(Math.max(0, ...lines.map(value => Math.abs(value - base))), 2),
         overflowMax: round(Math.max(0, ...rows.map(row => row.over ?? 0)), 1), overflowFrames: rows.filter(row => (row.over ?? 0) > 1.5).length,
         overflowWho: [...new Set(rows.filter(row => (row.over ?? 0) > 1.5).map(row => row.overWho))].slice(0, 6),

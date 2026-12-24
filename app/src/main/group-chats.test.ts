@@ -717,6 +717,24 @@ test("room header members menu saves selected identities",async()=>{
  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="1"]')!.click();document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();await flush();expect(api.roomsUpdate).toHaveBeenCalledWith(1,{member_ids:[1,2],default_responder:"auto"});
 });
 
+test("a room menu stays marked on the same room when another row arrives above it", async () => {
+  const section = createRoomsSection();
+  document.body.append(section);
+  await flush();
+  const more = section.querySelector<HTMLElement>('[data-room-more="1"]')!;
+  more.click();
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, id: 2, name: "Planning" }, room] });
+  event({ type: "RoomsChanged", room_id: 2 });
+  await flush();
+  expect(section.querySelector("[data-room-more]")?.getAttribute("data-room-more")).toBe("2");
+  expect(section.querySelector('[data-room-more][aria-expanded="true"]')).toBe(more);
+  expect(more.getAttribute("data-room-more")).toBe("1");
+  expect(more.getAttribute("aria-controls")).toBe("app-popover");
+  ui.closeMenu();
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(more.hasAttribute("aria-controls")).toBe(false);
+});
+
 test("room rows expose rename, membership and confirmed deletion through more",async()=>{
  const section=createRoomsSection();document.body.append(section);await flush();
  expect(section.querySelector('[data-room-delete]')).toBeNull();

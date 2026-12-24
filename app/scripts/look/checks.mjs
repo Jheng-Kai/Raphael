@@ -5282,16 +5282,17 @@ export function checkRendered(name, context = {}) {
     });
     return { check: name, frames: samples.length, widths: new Set(samples.map(now => Math.round(now.col))).size };
   }
-  if (name === "reading-line-before" || name === "reading-line-kept") {
+  if (["reading-line-before", "reading-line-kept", "reading-place-before", "reading-place-kept"].includes(name)) {
     const scroller = [...document.querySelectorAll('.page-agent .ra-scroll')].find(visible), view = scroller.getBoundingClientRect(), one = document.createRange();
-    if (name === "reading-line-before") {
+    if (name.endsWith("-before")) {
+      const pad = getComputedStyle(scroller), top = view.top + parseFloat(pad.scrollPaddingTop), end = view.bottom - parseFloat(pad.scrollPaddingBottom);
       require(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 40, "the view is in the middle of the conversation");
       const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
       let best = null;
       for (let text = walker.nextNode(); text; text = walker.nextNode()) {
         if (!text.textContent.trim() || text.parentElement.closest('[hidden], [aria-hidden="true"], svg, textarea, button')) continue;
         one.selectNodeContents(text);
-        for (const rect of one.getClientRects()) if (rect.width > 4 && rect.top >= view.top && rect.bottom <= view.bottom && (!best || rect.top < best.rect.top)) best = { text, rect };
+        for (const rect of one.getClientRects()) if (rect.width > 2 && rect.height > 4 && rect.top >= top - 0.5 && rect.bottom <= end && (!best || rect.top < best.rect.top)) best = { text, rect };
       }
       require(best, "a line is whole in view");
       let at = 0;
@@ -5305,21 +5306,6 @@ export function checkRendered(name, context = {}) {
     one.setStart(was.text, was.at); one.setEnd(was.text, was.at + 1);
     const offset = one.getBoundingClientRect().top - view.top;
     require(Math.abs(offset - was.offset) <= 1.5, `the line read stays where it stood: ${Math.round(was.offset)} -> ${Math.round(offset)}`);
-    return { check: name, moved: Math.round(offset - was.offset) };
-  }
-  if (name === "reading-place-before" || name === "reading-place-kept") {
-    const scroller = [...document.querySelectorAll('.page-agent .ra-scroll')].find(visible);
-    const top = scroller.getBoundingClientRect().top, items = [...scroller.querySelectorAll('.thread > li')];
-    if (name === "reading-place-before") {
-      require(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 40, "the view is in the middle of the conversation");
-      const item = items.find(li => li.getBoundingClientRect().bottom > top);
-      window.__readingPlace = { index: items.indexOf(item), offset: item.getBoundingClientRect().top - top, width: scroller.clientWidth };
-      return { check: name };
-    }
-    const was = window.__readingPlace, panel = document.querySelector('.page-agent .mb-det:not([hidden])');
-    if (panel && getComputedStyle(panel).position !== 'absolute') require(scroller.clientWidth < was.width - 50, `the conversation got narrower: ${was.width} -> ${scroller.clientWidth}`);
-    const offset = items[was.index].getBoundingClientRect().top - top;
-    require(Math.abs(offset - was.offset) <= 2, `the message at the top stays where it was: ${Math.round(was.offset)} -> ${Math.round(offset)}`);
     return { check: name, moved: Math.round(offset - was.offset) };
   }
   if (name === "sidebar-rail-folded") {
@@ -11670,7 +11656,7 @@ export function checkRendered(name, context = {}) {
   if (["card-float-pill", "card-float-open", "card-float-back", "card-float-collapse", "card-float-raphael-pill", "card-float-raphael-open"].includes(name)) {
     const scroller = document.querySelector(".mb-chat .ra-scroll").getBoundingClientRect(), head = document.querySelector(".mb-chat .mb-head").getBoundingClientRect();
     const pill = document.querySelector(".mb-chat .card-float"), card = document.querySelector('[data-secret-card="card-key"]');
-    const inSight = box => box.bottom > scroller.top + head.height && box.top < scroller.bottom;
+    const pad = getComputedStyle(document.querySelector(".mb-chat .ra-scroll")), inSight = box => box.bottom > scroller.top + parseFloat(pad.scrollPaddingTop) && box.top < scroller.bottom - parseFloat(pad.scrollPaddingBottom);
     const close = card.querySelector(".card-head .card-close");
     if (name !== "card-float-back") {
       const style = getComputedStyle(pill);
@@ -11692,7 +11678,7 @@ export function checkRendered(name, context = {}) {
     if (name.endsWith("-open")) {
       const box = card.getBoundingClientRect(), place = card.previousElementSibling, column = card.closest(".ra-col").getBoundingClientRect();
       require(card.classList.contains("is-floating") && place?.classList.contains("card-float-place") && Math.abs(place.getBoundingClientRect().height - box.height) <= 2, "the card floats, and a spacer of its height keeps its place");
-      require(box.top >= pill.getBoundingClientRect().bottom && box.bottom <= innerHeight, `it stands under the pill, inside the window (${Math.round(box.top)}-${Math.round(box.bottom)})`);
+      require(Math.abs(box.top - pill.getBoundingClientRect().bottom - 8) <= 1 && parseFloat(getComputedStyle(card).marginTop) === 0 && box.bottom <= innerHeight, `it stands 8 px under the pill, inside the window (${Math.round(box.top)}-${Math.round(box.bottom)})`);
       const under = pill.getBoundingClientRect(), centre = (under.left + under.right) / 2;
       require(Math.abs((box.left + box.right) / 2 - centre) <= 2 && box.width <= column.width + 1, `centred under the pill, no wider than the thread's column (${Math.round((box.left + box.right) / 2)} against ${Math.round(centre)})`);
       require(document.elementFromPoint(box.left + box.width / 2, box.top + 12)?.closest('[data-secret-card="card-key"]') === card, "nothing covers it");

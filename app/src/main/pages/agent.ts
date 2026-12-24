@@ -223,7 +223,7 @@ export function createAgent(app: AppContext, places?: {
   reportSlot.className = "sr-slot";
   thread.after(reportSlot);
   let reportFrom = 0;
-  keepReadingPlace(scroller, ".thread > li");
+  const reading = keepReadingPlace(scroller, ".thread > li");
   const none = el.querySelector<HTMLElement>(".ra-none")!;
   const wait = el.querySelector<HTMLElement>(".ra-wait")!;
   const dock = el.querySelector<HTMLElement>(".ra-dock")!;
@@ -543,6 +543,7 @@ export function createAgent(app: AppContext, places?: {
     unreadFrom = null;
     unreadCaptured = false;
     openingThread = true;
+    reading.cancel();
     if (!roomPane.active) input.value = input.value;
     desktop.hide(true);
     el.classList.add("is-room"); memberChat.hidden = true;
@@ -673,10 +674,9 @@ export function createAgent(app: AppContext, places?: {
       void readSignin();
     },
   });
-  const measureAllMessages = messagePreviewMeasure(thread);
-  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
+  const measureAllMessages = messagePreviewMeasure(thread, scroller);
+  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   void document.fonts?.ready.then(measureAllMessages);
-  scroller.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
   let outgoing: Outgoing[] = [];
@@ -1168,12 +1168,8 @@ export function createAgent(app: AppContext, places?: {
     else previews.pause();
     desktop.sync();
     pagesHost.sync();
-    measureMessages();
-    updateLiveTimes(thread);
-  }
-
-  function measureMessages(): void {
     measureMessagePreviews(thread);
+    updateLiveTimes(thread);
   }
 
   const historyRevisions = new WeakMap<AgentTurn, number>();
@@ -1992,6 +1988,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function switchThread(): void {
+    reading.cancel();
     rememberThread();
     drawQuotas();
     prediction.clear();
@@ -3268,7 +3265,7 @@ export function createAgent(app: AppContext, places?: {
       if (!wasVisible) beginOpening();
       visible = true;
       if (!wasVisible) readPredictionSetting();
-      if (settingsFor !== null) prediction.clear();
+      if (settingsFor !== null) { reading.cancel(); prediction.clear(); }
       if (arg === "computer") { if (roomPane.active) roomPane.close(); members.computer(); }
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
       const draft = draftText(arg);
@@ -3313,6 +3310,8 @@ export function createAgent(app: AppContext, places?: {
       if (settingsFor !== null && settingsFor === members.current()) { if (roomPane.active) roomPane.close(); members.openSettings(); }
     },
     hide() {
+      reading.cancel();
+      roomPane.cancelReading();
       prediction.clear();
       predictionNotices.clear();
       stopReplySpeech(el);

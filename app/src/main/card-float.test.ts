@@ -11,9 +11,10 @@ import { memberColor, ownerBubble } from "./owner-bubble";
 vi.mock("./api", () => ({ core: vi.fn(async () => ({})) }));
 
 let watched: Element[] = [];
+let margin: string | undefined;
 let callback: ((entries: { isIntersecting: boolean; target: Element }[]) => void) | null = null;
 class FakeObserver {
-  constructor(fn: typeof callback) { callback = fn; }
+  constructor(fn: typeof callback, options: IntersectionObserverInit) { callback = fn; margin = options.rootMargin; }
   observe(target: Element) { watched.push(target); }
   unobserve(target: Element) { watched = watched.filter(other => other !== target); }
   disconnect() { watched = []; }
@@ -42,6 +43,28 @@ function mount(html: string, member = { id: 1, avatar: "slime:color:lime" }) {
   return { stage, thread, float, pill: stage.querySelector<HTMLElement>(".card-float")! };
 }
 
+test("the pill watches only the readable area as the header and dock change", async () => {
+  const { stage, float, pill } = mount(card("waiting"));
+  const scroll = stage.querySelector<HTMLElement>(".ra-scroll")!;
+  scroll.getBoundingClientRect = () => new DOMRect(0, 20, 600, 500);
+  scroll.style.scrollPaddingTop = "104px";
+  scroll.style.scrollPaddingBottom = "106px";
+  float.sync();
+  await frame();
+  expect(margin).toBe("-104px 0px -106px 0px");
+  const stale = callback;
+  scroll.style.scrollPaddingTop = "12px";
+  scroll.style.scrollPaddingBottom = "172px";
+  float.sync();
+  await frame();
+  expect(margin).toBe("-12px 0px -172px 0px");
+  sight(false);
+  stale?.(watched.map(target => ({ target, isIntersecting: true })));
+  expect(pill.hidden).toBe(false);
+  sight(true);
+  expect(pill.hidden).toBe(true);
+});
+
 test("a waiting card scrolled out of sight is named by a pill at the top, and a press stands the card itself over the thread", async () => {
   const { pill, thread } = mount(`<li>reply</li>${card("waiting")}<li>later</li>`);
   expect(pill.hidden).toBe(true);
@@ -59,6 +82,26 @@ test("a waiting card scrolled out of sight is named by a pill at the top, and a 
   open.click();
   expect(shown.classList.contains("is-floating")).toBe(false);
   expect(thread.querySelector(".card-float-place")).toBeNull();
+});
+
+test("lifting a card leaves its exact box and margins in the thread and none on the floating card", () => {
+  const { thread, pill } = mount(card("waiting"));
+  const shown = thread.querySelector<HTMLElement>(".conversation-card")!;
+  shown.style.marginTop = "8px";
+  shown.style.marginBottom = "3.5px";
+  shown.getBoundingClientRect = () => new DOMRect(56, -270, 420.75, 181.375);
+  pill.getBoundingClientRect = () => new DOMRect(200, 68, 120, 40.5);
+  sight(false);
+  const open = pill.querySelector<HTMLElement>(".card-float-open")!;
+  open.click();
+  const place = thread.querySelector<HTMLElement>(".card-float-place")!;
+  expect([place.style.height, place.style.width]).toEqual(["181.375px", "420.75px"]);
+  expect([place.style.marginTop, place.style.marginBottom]).toEqual(["8px", "3.5px"]);
+  expect([shown.style.marginTop, shown.style.marginBottom]).toEqual(["0px", "0px"]);
+  expect(shown.style.getPropertyValue("--float-top")).toBe("116.5px");
+  open.click();
+  expect([shown.style.marginTop, shown.style.marginBottom]).toEqual(["8px", "3.5px"]);
+  expect(shown.style.marginLeft).toBe("");
 });
 
 test.each([

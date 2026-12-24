@@ -15,6 +15,7 @@ import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
+import { readingArea } from "./reading-area";
 import { repaintView, SETTLE_MS } from "./reading-place";
 import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
@@ -133,9 +134,9 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
     return !!key && key.startsWith(reply.turn) && !reply.old.has(key);
   });
   if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
-  const lead = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+  const view = readingArea(root);
   const start = askedAbove(node, root.clientHeight / 2) ?? node;
-  const line = root.scrollTop + start.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
+  const line = root.scrollTop + start.getBoundingClientRect().top - view.top;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
   holdAt(root, state, node);
@@ -226,12 +227,13 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   if (state.held) state.held = later || gap > AT_BOTTOM_PX || (up > 0.5 && before - state.height < up - 0.5);
   state.follows = !state.held && !later && gap <= NEAR_BOTTOM_PX;
   if (state.follows) { state.node = undefined; state.position = undefined; return; }
-  const top = root.getBoundingClientRect().top + 2;
+  const view = readingArea(root), top = view.top;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
   const turn = firstBelow([...thread.children] as HTMLElement[], top);
   const parts = anchorNodes(turn ?? thread);
-  state.node = firstBelow(parts, top) ?? turn ?? parts[0];
+  state.node = firstBelow(parts, top) ?? turn;
   state.position = state.node?.getBoundingClientRect().top;
+  if (state.position !== undefined && state.position >= view.bottom) state.node = state.position = undefined;
   nameAnchor(state, parts);
 }
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
@@ -278,7 +280,7 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
   });
 }
 function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
-  if (!root.isConnected || root.closest("[data-rz-view]")) return;
+  if (!root.isConnected || root.closest("[data-rz-view], [data-dragging]")) return;
   if (state.follows) { toLatest(root, state); return; }
   let anchor = state.node;
   if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
