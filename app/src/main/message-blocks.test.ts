@@ -438,3 +438,15 @@ test("a list item split by a picture is copied as one item, as words and as form
   expect(rich.querySelectorAll("ol, ul")).toHaveLength(2);
   expect(messagePlainText(source, true).split("\n").filter(line => /^(\d+\.|-) /.test(line))).toEqual(["1. look", "2. ship", "- quoted"]);
 });
+
+test("two dollar signs open a formula only when a closing pair follows", () => {
+  const types = (source: string) => parseMessageBlocks(source).map(block => block.type);
+  expect(types("price\n$$\nstill words\n\n- still a list")).toEqual(["text", "list"]);
+  expect(messagePlainText("price\n$$\nstill words", true)).toBe("price\n$$\nstill words");
+  expect(types("$$ 5 off\n\nwords\n$$\ny\n$$")).toEqual(["text", "math"]);
+  expect(types("$$\nx\n```\n$$\n```")).toEqual(["text", "code"]);
+  const open = parseMessageBlocks("$$ a + b\n= c\n$$\n\nafter");
+  expect(open.map(block => block.type)).toEqual(["math", "text"]);
+  expect(open[0]).toMatchObject({ latex: "a + b\n= c", source: "$$ a + b\n= c\n$$" });
+  expect(parseMessageBlocks("$$\n\ny\n$$")[0]).toMatchObject({ type: "math", latex: "y" });
+});

@@ -163,6 +163,14 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
   return { blocks, end: i - 1 };
 }
 
+function formulaEnd(lines: readonly string[], from: number, mayHoldBlankLines: boolean): number {
+  for (let i = from + 1; i < lines.length; i++) {
+    if (/^\s*\$\$\s*$/.test(lines[i])) return i;
+    if (MARKDOWN_FENCE.test(lines[i]) || (!mayHoldBlankLines && (!lines[i].trim() || /^\s*\$\$/.test(lines[i])))) return -1;
+  }
+  return -1;
+}
+
 export function wholeItems(blocks: readonly MessageBlock[]): MessageBlock[] {
   const whole: MessageBlock[] = [];
   for (const block of blocks) {
@@ -234,16 +242,16 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
       continue;
     }
     const display = /^\s*\$\$(.*)$/.exec(lines[i]);
-    if (display && (!display[1].trim() || /^.+\$\$\s*$/.test(display[1]))) {
-      flush();
-      const start = i;
-      let latex = display[1].replace(/\$\$\s*$/, "").trim();
-      if (!latex) {
-        while (++i < lines.length && !/^\s*\$\$\s*$/.test(lines[i])) {}
-        latex = lines.slice(start + 1, i).join("\n").trim();
+    if (display) {
+      const head = display[1].trim(), oneLine = /^.+\$\$\s*$/.test(display[1]);
+      const end = oneLine ? i : head.includes("$$") ? -1 : formulaEnd(lines, i, !head);
+      if (end >= 0) {
+        flush();
+        const latex = (oneLine ? display[1].replace(/\$\$\s*$/, "") : [head, ...lines.slice(i + 1, end)].join("\n")).trim();
+        blocks.push({ type: "math", source: lines.slice(i, end + 1).join("\n"), latex });
+        i = end;
+        continue;
       }
-      blocks.push({ type: "math", source: lines.slice(start, i + 1).join("\n"), latex });
-      continue;
     }
     const separators = lines[i].includes("|") && i + 1 < lines.length ? tableCells(lines[i + 1]) : [];
     const headers = separators.length ? tableCells(lines[i]) : [];
