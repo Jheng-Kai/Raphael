@@ -552,3 +552,9 @@ describe("a choice whose connection is not connected", () => {
     expect(modelDisplayName(null, "cli:codex:gpt-6-luna", [])).toBe("GPT-6 Luna");
   });
 });
+
+test("the chooser's list never hyphenates: a word stays whole while a line holds it", () => {
+  const css = readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).not.toMatch(/^\.mc-rail[^{]*\{[^}]*hyphens/m);
+  expect(css).toMatch(/^\.mc-rail \.btn \{[^}]*overflow-wrap: anywhere; white-space: normal; \}$/m);
+});

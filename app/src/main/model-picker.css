@@ -24,7 +24,7 @@
 .mc-source-list:first-child { margin-top: calc(var(--sp-1) - var(--sp-2)); }
 .mc-rail h3 { margin: 0 10px var(--sp-1); color: var(--text-2); font: 400 var(--fs-xs)/18px var(--ui); }
 .mc-source-note { margin: var(--sp-1) 10px 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
-.mc-rail .btn { flex: none; justify-content: flex-start; gap: 10px; width: 100%; border: 0; border-radius: var(--r-sm); background: transparent; font-size: var(--fs-sm); line-height: 20px; text-align: left; overflow-wrap: anywhere; hyphens: auto; white-space: normal; }
+.mc-rail .btn { flex: none; justify-content: flex-start; gap: 10px; width: 100%; border: 0; border-radius: var(--r-sm); background: transparent; font-size: var(--fs-sm); line-height: 20px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
 .mc-rail .btn.mc-inherit, .mc-rail .btn.mc-source, .mc-rail .btn.mc-add { min-height: 36px; padding: var(--sp-1) 10px; }
 .mc-rail .btn:hover:not(:disabled) { background: var(--wash-soft); }
 .mc-rail .btn:active:not(:disabled) { background: var(--wash); }
