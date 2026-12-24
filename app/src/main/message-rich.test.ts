@@ -800,3 +800,42 @@ test("a side thread keeps its own reading place while the group edge is held and
     }
   } finally { stop(); }
 });
+
+test("a completed side reply stops with its question while the origin and running rows never take over", () => {
+  const thread = stickThread(), { root, view } = thread;
+  root.className = "room-side-scroll";
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn" data-side-message="7"><div class="me">Question</div></li>';
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, 1900 - view.top, 300, 60);
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("beforebegin", '<div class="room-thread-origin"><li class="tn" data-side-message="5"><div class="ra">Origin</div></li></div>');
+    list.insertAdjacentHTML("beforeend", '<li class="tn" data-side-message="8"><div class="ra">Thinking</div></li>');
+    view.height = 2600;
+  }, true);
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(root, () => {
+    const answer = list.querySelector<HTMLElement>(".ra")!;
+    answer.dataset.reply = "true";
+    answer.textContent = "A long answer";
+    answer.getBoundingClientRect = () => new DOMRect(0, 1960 - view.top, 300, 900);
+    view.height = 2900;
+  }, true);
+  expect(view.top).toBe(1900);
+  expect(richScrollFollows(root)).toBe(false);
+});
+
+test("a new group report replaces a short reply as the followed start", () => {
+  const thread = stickThread(), { root, view } = thread;
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn au-room-message" data-room-message="1"><div class="me">Question</div></li>';
+  arrive(thread, '<li class="tn au-room-message" data-room-message="2"><div class="ra">Short</div></li>', 1950);
+  thread.change({ height: 2200 });
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("beforeend", '<li class="tn" data-room-message="3"><section data-room-report="16">Report</section></li>');
+    list.querySelector("[data-room-report]")!.getBoundingClientRect = () => new DOMRect(0, 2200 - view.top, 400, 900);
+    view.height = 3200;
+  }, true);
+  expect(view.top).toBe(2200);
+  expect(richScrollFollows(root)).toBe(false);
+});

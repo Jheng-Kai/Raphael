@@ -116,7 +116,7 @@ still waiting for its frame showed as a moved place. One correction per frame ke
 
 A new reply is read from its start. A reply that grows past the view does not leave the owner at its last line, scrolling up to find where it
 began: `preserveRichScroll` arms the first reply that a draw adds after every reply already there (`[data-reply="true"]`, a room's
-`.au-room-message > .ra`), only while the thread follows and only when the thread already had a turn, so the replies drawn on opening, in an
+`.au-room-message > .ra`, a completed side reply or a room report, excluding the side thread origin, thinking rows and owner messages), only while the thread follows and only when the thread already had a turn, so the replies drawn on opening, in an
 older window or already there are never armed. It keeps the reply's turn and the replies that were there before, so a reply that streams
 as one text and ends as paced bubbles is still found, at its first bubble. A reply added in a later turn takes the arming over, so a
 reply that fit and was followed past is not held when a room member's message, a greeting or a report brings a taller one: the

@@ -102,10 +102,11 @@ function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | 
     if (nearest !== undefined) return parts[nearest];
   }
 }
-const REPLY = '[data-reply="true"], .au-room-message > .ra';
+const REPLY = '[data-reply="true"], .au-room-message > .ra, [data-room-message] > [data-room-report]';
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
-  const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
+  const id = turn?.dataset.sideMessage ? `side:${turn.dataset.sideMessage}`
+    : turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : turn?.dataset.id;
   return id && `${id}:${node.closest<HTMLElement>("[data-seq]")?.dataset.seq ?? ""}`;
 }
 function replyKeys(root: HTMLElement): string[] {
