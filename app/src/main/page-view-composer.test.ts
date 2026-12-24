@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { composerHTML } from "./chat-composer";
 import { mountPageView } from "./page-view";
 
-const css = readFileSync(join(__dirname, "page-view.css"), "utf8");
+const css = readFileSync(join(__dirname, "page-view.css"), "utf8").replace(/\r\n/g, "\n");
 const setUp = ["cmp-mode", "cmp-folder", "cmp-model"];
 const kept = ["cmp-attach", "cmp-field", "cmp-input", "cmp-pair", "cmp-send", "cmp-voice"];
 
@@ -45,4 +45,18 @@ test("the one-line composer is the page's alone: the rule names only a stage wit
   expect(rule).not.toBeNull();
   expect(rule![1]!.split(",").map(part => part.trim()).sort()).toEqual([".cmp-mode", ".cmp-model", ".cmp-work"]);
   expect(rule![1]).not.toMatch(/cmp-(attach|send|voice|pair|field|input|files|quote)/);
+});
+
+test("the page note moves above the message box only while a page is open", () => {
+  const { stage, view } = mount();
+  const note = stage.querySelector<HTMLElement>(".cmp-page-note")!;
+  const row = stage.querySelector<HTMLElement>(".cmp-row")!;
+  note.hidden = false;
+  const order = (el: HTMLElement) => Number(getComputedStyle(el).order || 0);
+  expect(row.nextElementSibling).toBe(note);
+  expect(order(note)).toBe(order(row));
+  view.open({ id: "p1", title: "Page", kind: "page", leave() { } });
+  expect(order(note)).toBeLessThan(order(row));
+  view.close();
+  expect(order(note)).toBe(order(row));
 });

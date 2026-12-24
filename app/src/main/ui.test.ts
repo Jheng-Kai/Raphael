@@ -11,7 +11,7 @@ test("trash icons use the ordinary icon style unless explicitly marked as high-i
   expect(iconButton("search", "Search")).not.toContain("danger");
 });
 
-test("a dot between two parts of a description stays with the word before it, so no line starts with one", () => {
+test("a middle dot stays with the following word in a description", () => {
   expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in ·\u00a0v2.1 ·\u00a0owner");
   expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in ·\u00a0v2.1</div>');
 });

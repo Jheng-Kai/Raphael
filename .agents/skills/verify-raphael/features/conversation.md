@@ -3736,8 +3736,8 @@ a waiting question. Both generated HTML send and MCP ui/message append bounded
 plain text on a new line in that conversation's composer, preserving existing
 words, files and quotes. Each append is a separate undo step, including the page that supplied it. Focus moves to the field. The shared one-line hint reads
 `page.composerNote` ("This text came from a page. Review it before sending.") in zh-TW, with English/Japanese translations. It
-uses the existing hint typography/color and spacing tokens below the controls;
-no success toast or second send button appears. The draft keeps page provenance
+sits above the message box over an open page (R-PAGE-18) and below the controls in the regular composer.
+No success toast or second send button appears. The draft keeps page provenance
 through navigation, restart and failed delivery. Clearing/sending it hides the note.
 
 MCP success is {status: "placed"}; generated pages receive
