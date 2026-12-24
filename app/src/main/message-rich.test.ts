@@ -747,6 +747,7 @@ test("an edge held at the bottom takes over the question when a tall reply arriv
   Object.defineProperty(root, "clientWidth", { value: 600 });
   const list = root.querySelector(".thread")!;
   list.innerHTML = TURN;
+  root.querySelector(".ra-col")!.getBoundingClientRect = () => new DOMRect(0, 0, 600, view.height);
   let question = 1900;
   list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, question - view.top, 300, 50);
   const stop = keepReadingPlace(root, ".thread > li", 4, false);

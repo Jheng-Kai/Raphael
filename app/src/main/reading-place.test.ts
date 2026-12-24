@@ -168,7 +168,7 @@ function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number
   });
   item.getBoundingClientRect = () => rect(model.base - model.top, Math.ceil(chars / model.perLine) * LINE);
   scroller.getBoundingClientRect = () => rect(0, model.client);
-  column.getBoundingClientRect = () => ({ ...rect(model.base - model.top, 400), left: model.colLeft, width: model.col } as DOMRect);
+  column.getBoundingClientRect = () => ({ ...rect(model.base - model.top, Math.ceil(chars / model.perLine) * LINE), left: model.colLeft, width: model.col } as DOMRect);
   Object.defineProperties(scroller, {
     scrollTop: { configurable: true, get: () => model.top, set: (value: number) => { model.top = Math.max(0, value); } },
     clientWidth: { configurable: true, get: () => 600 }, clientHeight: { configurable: true, get: () => model.client },
@@ -463,7 +463,7 @@ test("a dragged edge gives each turn the height it has, so turns out of view are
   pane.remove();
 });
 
-function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[]; pane: HTMLElement; scrollTo(first: number): void; move(first: number): void } {
+function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[]; pane: HTMLElement; resize(width: number): void; scrollTo(first: number): void; move(first: number): void } {
   const scroller = document.createElement("div");
   scroller.className = "ra-scroll";
   const at = textIn(scroller);
@@ -480,7 +480,7 @@ function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[
   scroller.getBoundingClientRect = () => ({ top: 0, bottom: 600, height: 600, width: 600 } as DOMRect);
   at.column.append(thread);
   at.model.top = 160;
-  return { scroller, turns, pane, scrollTo: first => { top = first; }, move: first => { top = first; at.model.col -= 1; at.fire(); } };
+  return { scroller, turns, pane, resize: width => { at.model.col = width; at.fire(); }, scrollTo: first => { top = first; }, move: first => { top = first; at.model.col -= 1; at.fire(); } };
 }
 
 const far = (turns: HTMLElement[]): number[] => turns.flatMap((turn, n) => turn.hasAttribute("data-far") ? [n] : []);
@@ -866,6 +866,7 @@ test("a picture filling the view keeps the visible turn at its distance and leav
   const pane = paneOf(at.scroller);
   at.scroller.innerHTML = '<div class="ra-col"><ol class="thread"><li><img></li><li></li></ol></div>';
   const [picture, below] = at.scroller.querySelectorAll("li");
+  at.scroller.firstElementChild!.getBoundingClientRect = () => new DOMRect(0, 0, at.view.width, at.view.height);
   let start = 900;
   picture.getBoundingClientRect = () => new DOMRect(0, start - at.view.top, 600, 1400);
   below.getBoundingClientRect = () => new DOMRect(0, start + 2000 - at.view.top, 600, 200);
@@ -876,6 +877,7 @@ test("a picture filling the view keeps the visible turn at its distance and leav
   try {
     expect(below.hasAttribute("data-far")).toBe(true);
     start += 90;
+    at.view.width -= 40;
     at.notify();
     expect(picture.getBoundingClientRect().top).toBe(-300);
     stop.cancel();
@@ -924,4 +926,34 @@ test("finding a line deep in a 17000 pixel reply reads only candidate characters
     expect(lines).not.toHaveBeenCalled();
     expect(styles.mock.calls.length).toBeLessThanOrEqual(2);
   } finally { at.column.parentElement!.remove(); vi.restoreAllMocks(); }
+});
+
+test.each([false, true])("forty movements across a hundred turns read only the changed neighbourhood when wrapping is %s", wraps => {
+  const at = longThread(100);
+  at.resize(768);
+  const stop = keepReadingPlace(at.scroller, ".item", 4, false);
+  const release = followLines();
+  let reads = 0, writes = 0, afterWrite = 0;
+  const count = () => { reads++; if (writes) afterWrite++; };
+  for (const turn of at.turns) {
+    const box = turn.getBoundingClientRect;
+    turn.getBoundingClientRect = () => { count(); return box(); };
+    const toggle = turn.toggleAttribute.bind(turn);
+    turn.toggleAttribute = (name, force) => { writes++; return toggle(name, force); };
+  }
+  const column = at.scroller.querySelector<HTMLElement>(".ra-col")!;
+  const box = column.getBoundingClientRect;
+  column.getBoundingClientRect = () => { if (writes) afterWrite++; return box(); };
+  const measure = vi.fn();
+  at.scroller.addEventListener("conversation-measure", measure);
+  try {
+    for (let step = 1; step <= 40; step++) {
+      writes = 0;
+      if (wraps) at.scrollTo(-5000 + step * 15);
+      at.resize(wraps ? 768 - step : 768);
+    }
+    expect(reads).toBeLessThanOrEqual(wraps ? 600 : 0);
+    expect(afterWrite).toBe(0);
+    expect(measure).toHaveBeenCalledTimes(wraps ? 40 : 0);
+  } finally { stop(); release(); at.pane.remove(); vi.restoreAllMocks(); }
 });

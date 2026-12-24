@@ -71,11 +71,12 @@ export function lineTop(line: Line): number | null {
   return box.height > 0 ? box.top : null;
 }
 
-export function firstTurn(turns: ArrayLike<Element>, top: number): number {
+export function firstTurn(turns: ArrayLike<Element>, top: number, touching = false): number {
   let first = 0, end = turns.length;
   while (first < end) {
     const middle = (first + end) >> 1;
-    if (turns[middle].getBoundingClientRect().bottom <= top) first = middle + 1;
+    const bottom = turns[middle].getBoundingClientRect().bottom;
+    if (touching ? bottom < top : bottom <= top) first = middle + 1;
     else end = middle;
   }
   return first;
