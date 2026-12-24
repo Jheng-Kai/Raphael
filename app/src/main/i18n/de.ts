@@ -269,6 +269,8 @@ export const de = {
   "desktop.neverSleep": "Nie in den Ruhezustand",
   "desktop.shared": "Alle teilen sich einen Computer",
   "desktop.perMember": "Jeder hat einen eigenen Computer",
+  "desktop.resetAskShared": "Erstellt einen neuen Computer; entfernt Arbeitsbereich, Anmeldungen und installierte Programme. Geteilte Dateien bleiben erhalten. Alle teilen sich einen Computer.",
+  "desktop.resetAskPerMember": "Erstellt einen neuen Computer; entfernt Arbeitsbereich, Anmeldungen und installierte Programme. Geteilte Dateien bleiben erhalten. Jeder hat einen eigenen Computer.",
   "rooms.boardCount": "Arbeiten {p0} · Entscheidungen {p1}",
   "rooms.board": "Arbeiten und Entscheidungen",
   "rooms.decisions": "Entscheidungen",

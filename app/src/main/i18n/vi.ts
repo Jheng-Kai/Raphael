@@ -269,6 +269,8 @@ export const vi = {
   "desktop.neverSleep": "Không bao giờ ngủ",
   "desktop.shared": "Mọi người dùng chung một máy tính",
   "desktop.perMember": "Mỗi người có một máy tính riêng",
+  "desktop.resetAskShared": "Tạo máy tính mới; xóa không gian làm việc, đăng nhập và chương trình đã cài. Giữ tệp dùng chung. Mọi người dùng chung một máy tính.",
+  "desktop.resetAskPerMember": "Tạo máy tính mới; xóa không gian làm việc, đăng nhập và chương trình đã cài. Giữ tệp dùng chung. Mỗi người có một máy tính riêng.",
   "rooms.boardCount": "Công việc {p0} · Quyết định {p1}",
   "rooms.board": "Công việc và quyết định",
   "rooms.decisions": "Quyết định",

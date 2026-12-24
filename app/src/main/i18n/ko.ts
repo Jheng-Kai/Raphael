@@ -269,6 +269,8 @@ export const ko = {
   "desktop.neverSleep": "절전 안 함",
   "desktop.shared": "모두 컴퓨터 한 대를 함께 사용",
   "desktop.perMember": "각자 자기 컴퓨터를 사용",
+  "desktop.resetAskShared": "새 컴퓨터를 만듭니다. 작업 공간, 로그인, 설치된 프로그램을 제거합니다. 공유 파일은 유지됩니다. 모두 컴퓨터 한 대를 함께 사용합니다.",
+  "desktop.resetAskPerMember": "새 컴퓨터를 만듭니다. 작업 공간, 로그인, 설치된 프로그램을 제거합니다. 공유 파일은 유지됩니다. 각자 자기 컴퓨터를 사용합니다.",
   "rooms.boardCount": "작업 {p0} · 결정 {p1}",
   "rooms.board": "작업과 결정",
   "rooms.decisions": "결정",

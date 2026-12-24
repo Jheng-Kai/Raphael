@@ -269,6 +269,8 @@ export const ptBR = {
   "desktop.neverSleep": "Nunca entrar em repouso",
   "desktop.shared": "Todos compartilham um computador",
   "desktop.perMember": "Cada um tem seu próprio computador",
+  "desktop.resetAskShared": "Cria um computador novo; remove espaço de trabalho, sessões e programas instalados. Arquivos compartilhados ficam. Todos compartilham um computador.",
+  "desktop.resetAskPerMember": "Cria um computador novo; remove espaço de trabalho, sessões e programas instalados. Arquivos compartilhados ficam. Cada um tem seu próprio computador.",
   "rooms.boardCount": "Trabalhos {p0} · Decisões {p1}",
   "rooms.board": "Trabalhos e decisões",
   "rooms.decisions": "Decisões",
