@@ -1661,7 +1661,7 @@ export const tr = {
   "conn.noMatch": "Eşleşme yok",
   "conn.toolSwitch": "{p0} aracını aç",
   "conn.customServer": "Özel sunucu",
-  "conn.noTools": "Henüz araç okunmadı. Araçları yeniden yükle’ye basın.",
+  "conn.noTools": "Henüz araç okunmadı. “Araçları yeniden yükle” düğmesine basın.",
   "conn.groupSwitch": "Tüm {p0} araçları",
   "conn.group.write": "Yazma",
   "conn.group.read": "Okuma",

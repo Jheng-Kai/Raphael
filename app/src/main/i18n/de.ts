@@ -1661,7 +1661,7 @@ export const de = {
   "conn.noMatch": "Keine Treffer",
   "conn.toolSwitch": "Werkzeug {p0} einschalten",
   "conn.customServer": "Benutzerdefinierter Server",
-  "conn.noTools": "Noch keine Werkzeuge gelesen. Werkzeuge neu laden drücken.",
+  "conn.noTools": "Noch keine Werkzeuge gelesen. „Werkzeuge neu laden“ drücken.",
   "conn.groupSwitch": "Alle {p0}-Werkzeuge",
   "conn.group.write": "Schreiben",
   "conn.group.read": "Lesen",

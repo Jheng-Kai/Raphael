@@ -1661,7 +1661,7 @@ export const fr = {
   "conn.noMatch": "Aucun résultat",
   "conn.toolSwitch": "Activer l’outil {p0}",
   "conn.customServer": "Serveur personnalisé",
-  "conn.noTools": "Aucun outil lu. Appuyez sur Recharger les outils.",
+  "conn.noTools": "Aucun outil lu. Appuyez sur « Recharger les outils ».",
   "conn.groupSwitch": "Tous les outils {p0}",
   "conn.group.write": "Écriture",
   "conn.group.read": "Lecture",

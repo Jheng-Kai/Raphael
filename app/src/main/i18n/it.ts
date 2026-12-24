@@ -1661,7 +1661,7 @@ export const it = {
   "conn.noMatch": "Nessuna corrispondenza",
   "conn.toolSwitch": "Attiva strumento {p0}",
   "conn.customServer": "Server personalizzato",
-  "conn.noTools": "Nessuno strumento letto. Premi Ricarica strumenti.",
+  "conn.noTools": "Nessuno strumento letto. Premi “Ricarica strumenti”.",
   "conn.groupSwitch": "Tutti gli strumenti {p0}",
   "conn.group.write": "Scrittura",
   "conn.group.read": "Lettura",

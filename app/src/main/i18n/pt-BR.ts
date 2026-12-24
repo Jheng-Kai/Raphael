@@ -1661,7 +1661,7 @@ export const ptBR = {
   "conn.noMatch": "Nada corresponde",
   "conn.toolSwitch": "Ativar ferramenta {p0}",
   "conn.customServer": "Servidor personalizado",
-  "conn.noTools": "Nenhuma ferramenta lida ainda. Pressione Recarregar ferramentas.",
+  "conn.noTools": "Nenhuma ferramenta lida ainda. Pressione “Recarregar ferramentas”.",
   "conn.groupSwitch": "Todas as ferramentas de {p0}",
   "conn.group.write": "Escrita",
   "conn.group.read": "Leitura",

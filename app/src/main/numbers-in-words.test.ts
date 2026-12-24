@@ -169,6 +169,13 @@ test.each([["de", "Leertaste"], ["fr", "Espace"], ["zh-TW", "空白鍵"], ["ja",
   expect(bindingLabels("Escape")).toEqual(["Esc"]);
 });
 
+test("the note on unread tools puts the button's own name between the language's quotation marks", () => {
+  for (const { id } of LOCALES) {
+    const words = catalogs[id] as Record<string, string>;
+    expect(words["conn.noTools"], id).toMatch(new RegExp(`[「“„«] ?${words["conn.refresh"]} ?[」”“»]`));
+  }
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {

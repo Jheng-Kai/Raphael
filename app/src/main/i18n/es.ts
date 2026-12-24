@@ -1661,7 +1661,7 @@ export const es = {
   "conn.noMatch": "Sin coincidencias",
   "conn.toolSwitch": "Activar herramienta {p0}",
   "conn.customServer": "Servidor personalizado",
-  "conn.noTools": "Aún no se leyeron herramientas. Pulsa Recargar herramientas.",
+  "conn.noTools": "Aún no se leyeron herramientas. Pulsa «Recargar herramientas».",
   "conn.groupSwitch": "Todas las herramientas de {p0}",
   "conn.group.write": "Escritura",
   "conn.group.read": "Lectura",

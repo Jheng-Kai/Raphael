@@ -1397,7 +1397,7 @@ export const en = {
   "conn.toolSwitch": "Turn on the tool {p0}",
   "conn.back": "Back",
   "conn.customServer": "Custom server",
-  "conn.noTools": "No tools read yet. Press Reload tools.",
+  "conn.noTools": "No tools read yet. Press “Reload tools”.",
   "conn.groupSwitch": "All {p0} tools",
   "conn.group.write": "Write",
   "conn.group.read": "Read",

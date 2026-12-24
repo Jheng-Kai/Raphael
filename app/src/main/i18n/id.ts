@@ -1661,7 +1661,7 @@ export const id = {
   "conn.noMatch": "Tidak ada yang cocok",
   "conn.toolSwitch": "Aktifkan alat {p0}",
   "conn.customServer": "Server khusus",
-  "conn.noTools": "Belum ada alat dibaca. Tekan Muat ulang alat.",
+  "conn.noTools": "Belum ada alat dibaca. Tekan “Muat ulang alat”.",
   "conn.groupSwitch": "Semua alat {p0}",
   "conn.group.write": "Tulis",
   "conn.group.read": "Baca",

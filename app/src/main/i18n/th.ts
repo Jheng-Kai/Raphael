@@ -1661,7 +1661,7 @@ export const th = {
   "conn.noMatch": "ไม่พบรายการตรงกัน",
   "conn.toolSwitch": "เปิดเครื่องมือ {p0}",
   "conn.customServer": "เซิร์ฟเวอร์กำหนดเอง",
-  "conn.noTools": "ยังไม่อ่านเครื่องมือ กด โหลดเครื่องมือใหม่",
+  "conn.noTools": "ยังไม่อ่านเครื่องมือ กด “โหลดเครื่องมือใหม่”",
   "conn.groupSwitch": "เครื่องมือ {p0} ทั้งหมด",
   "conn.group.write": "เขียน",
   "conn.group.read": "อ่าน",

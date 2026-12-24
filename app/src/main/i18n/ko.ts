@@ -1661,7 +1661,7 @@ export const ko = {
   "conn.noMatch": "일치하는 항목 없음",
   "conn.toolSwitch": "{p0} 도구 켜기",
   "conn.customServer": "사용자 지정 서버",
-  "conn.noTools": "아직 도구를 읽지 않았습니다. 도구 다시 불러오기를 누르세요.",
+  "conn.noTools": "아직 도구를 읽지 않았습니다. “도구 새로고침”을 누르세요.",
   "conn.groupSwitch": "{p0} 도구 전체",
   "conn.group.write": "쓰기",
   "conn.group.read": "읽기",

@@ -1661,7 +1661,7 @@ export const vi = {
   "conn.noMatch": "Không có kết quả",
   "conn.toolSwitch": "Bật công cụ {p0}",
   "conn.customServer": "Máy chủ tùy chỉnh",
-  "conn.noTools": "Chưa đọc công cụ. Nhấn Tải lại công cụ.",
+  "conn.noTools": "Chưa đọc công cụ. Nhấn “Tải lại công cụ”.",
   "conn.groupSwitch": "Tất cả công cụ {p0}",
   "conn.group.write": "Ghi",
   "conn.group.read": "Đọc",
