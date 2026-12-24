@@ -17,7 +17,7 @@ import { genericMark } from "./service-mark";
 import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
-import { btn, dotted, esc, ico, openMenu, patchHTML, row, sel } from "./ui";
+import { btn, dotted, esc, ico, openMenu, patchHTML, row, sel, setSelection } from "./ui";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
@@ -930,9 +930,7 @@ class MountedPicker implements ModelPicker {
       const choices = sorting || !source ? sortChoices() : this.makers(source);
       openMenu(dropdown, choices, sorting ? this.sort : this.maker, (value) => {
         if (sorting) this.sort = value as PickerSort; else this.maker = value;
-        const label = choices.find((choice) => choice.value === value)?.label ?? value;
-        dropdown.querySelector("span")!.textContent = label;
-        dropdown.title = label;
+        setSelection(dropdown, choices, value);
         this.paintRows();
       });
       return;

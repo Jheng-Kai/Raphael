@@ -55,7 +55,7 @@ import { openPeerChat, type PeerChatView } from "./peer-chat";
 import type { WireAttachment, HandoffView } from "./types";
 import { roomArrival, roomOrder } from "./room-order";
 import type { AppContext, MembersList, Room, RoomMessage, RoomExchange, MainEvent } from "./types";
-import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, toaster } from "./ui";
+import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, setSelection, toaster } from "./ui";
 import "./automations.css";
 import { raphaelName } from "./raphael";
 
@@ -140,8 +140,8 @@ export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = 
         if (act === "cancel") dialog.close();
         else if (act === "member") { const id=Number(target.dataset.member);if(id===primaryIdOf(list))return;if(selected.has(id))selected.delete(id);else selected.add(id);target.setAttribute("aria-pressed",String(selected.has(id)));target.querySelector("[data-check]")!.innerHTML=selected.has(id)?ico("check"):"";if(responder===`member:${id}`&&!selected.has(id))responder="auto";dialog.el.querySelector('[data-responder]')!.innerHTML=sel(responderChoices(list,selected),responder,t("rooms.responder"),' data-dlg="responder"');if(!nameEdited)nameInput.value=generatedRoomName(list, selected); }
         else if (act === "create") void save();
-        else if (act === "group") openMenu(target, choices, group, value => { group = value; target.querySelector("span")!.textContent = choices.find(c => c.value === value)!.label; });
-        else if (act === "responder") { const choices=responderChoices(list,selected);openMenu(target,choices,responder,value=>{responder=value;target.querySelector('span')!.textContent=choices.find(c=>c.value===value)!.label;}); }
+        else if (act === "group") openMenu(target, choices, group, value => { group = value; setSelection(target, choices, value); });
+        else if (act === "responder") { const choices=responderChoices(list,selected);openMenu(target,choices,responder,value=>{responder=value;setSelection(target, choices, value);}); }
       },
     });
     const nameInput=dialog.el.querySelector<HTMLInputElement>("#room-name")!;
@@ -195,7 +195,7 @@ async function editRoomMembers(room: Room, saved: () => void): Promise<void> {
           if(responder===`member:${id}`&&!selected.has(id))responder="auto";
           dialog.el.querySelector('[data-responder]')!.innerHTML=sel(responderChoices(list,selected),responder,t("rooms.responder"),' data-dlg="responder"');
         } else if (act === "responder") {
-          const choices=responderChoices(list,selected);openMenu(target,choices,responder,value=>{responder=value;target.querySelector('span')!.textContent=choices.find(c=>c.value===value)!.label;});
+          const choices=responderChoices(list,selected);openMenu(target,choices,responder,value=>{responder=value;setSelection(target, choices, value);});
         } else if (act === "save") {
           if (selected.size < 2) {
             toaster.info(t("rooms.memberCount"));
@@ -233,12 +233,12 @@ async function editRoomRoles(room: Room, saved: () => void): Promise<void> {
           if (value === "moderator") {
             for (const id of Object.keys(roles)) if (roles[id] === "moderator") {
               roles[id] = "participant";
-              const field = dialog.el.querySelector(`[data-member="${id}"] span`);
-              if (field) field.textContent = t("rooms.participant");
+              const field = dialog.el.querySelector<HTMLElement>(`[data-dlg="role"][data-member="${id}"]`);
+              if (field) setSelection(field, choices, "participant");
             }
           }
           roles[target.dataset.member!] = value;
-          target.querySelector("span")!.textContent = choices.find(c => c.value === value)!.label;
+          setSelection(target, choices, value);
         });
         else if (action === "save") {
           saving = true;

@@ -1387,3 +1387,39 @@ test("closing and reopening a room leaves only its current file drop target", as
   expect(enter()).toBe(true);
   view.close();
 });
+
+test("group, responder and role dropdowns keep the current tip and field name", async () => {
+  const pick = (selector: string, value: string, label: string) => {
+    const button = document.querySelector<HTMLButtonElement>(selector)!;
+    const field = button.getAttribute("aria-label");
+    button.click();
+    document.querySelector<HTMLElement>(`#app-popover [data-value="${value}"]`)!.click();
+    expect([button.querySelector("span")!.textContent, button.title, button.getAttribute("aria-label")]).toEqual([label, label, field]);
+    return button;
+  };
+  const list = await api.membersList();
+  api.membersList.mockResolvedValueOnce({...list, groups: [{id: 7, name: "Design"}]});
+  await openNewGroupChat();
+  pick('[data-dlg="group"]', "7", "Design");
+  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+  pick('[data-dlg="responder"]', "member:2", "Bob");
+  document.querySelector<HTMLElement>('[data-dlg="cancel"]')!.click();
+  await pane();
+  document.querySelector<HTMLElement>('[data-room-menu]')!.click();
+  document.querySelector<HTMLElement>('#app-popover [data-pick="roles"]')!.click();
+  await flush();
+  const first = pick('[data-dlg="role"][data-member="1"]', "moderator", t("rooms.moderator"));
+  pick('[data-dlg="role"][data-member="2"]', "moderator", t("rooms.moderator"));
+  expect(first.title).toBe(t("rooms.participant"));
+  expect(first.querySelector("span")!.textContent).toBe(first.title);
+});
+
+test("updating a dropdown matches a fresh selection with a short name and a full tip", () => {
+  const choices = [{value: "one", label: "First"}, {value: "two", label: "Second", short: "2", title: "Second choice"}];
+  document.body.innerHTML = ui.sel(choices, "one", "Option");
+  const button = document.querySelector("button")!;
+  ui.setSelection(button, choices, "two", "Choice");
+  const copy = document.createElement("div");
+  copy.innerHTML = ui.sel(choices, "two", "Choice");
+  expect(button.outerHTML).toBe(copy.firstElementChild!.outerHTML);
+});

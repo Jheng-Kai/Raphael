@@ -259,6 +259,10 @@ the thirds show only while the button is held; there is no slider. On a 160 px s
 
 Synthetic IPC does not establish native persistence, provider or design acceptance.
 
+## Group choices
+
+Change the group, responder and role. Compare each tip with the selected name. Assign a second moderator and check the first moderator's role and tip both return to participant.
+
 ## Folded room receipts
 
 R-UI-72 groups consecutive handoff rows using the same renderer as private turns. handoff-group-room places a message between two receipt runs and requires two groups; handoff-group-open keeps the line node and the open conversation between members through WorkerChanged delivery and arriving data. See conversation.md for the selected shared matrix. Room workflow checks read the request, result, files and reason in that conversation (peer-chat.ts).
