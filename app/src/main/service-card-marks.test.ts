@@ -20,7 +20,7 @@ test("a connection card's white tile takes the artwork and colours made for a li
     const style = browser.document.createElement("style");
     style.textContent = css("connections.css") + css("card.css");
     browser.document.head.append(style);
-    browser.document.body.innerHTML = connectorCardHTML({ id: "c1", app: "deepwiki", name: "DeepWiki", state: "pending", reconnect: false, tool_count: 0 });
+    browser.document.body.innerHTML = connectorCardHTML({ id: "c1", app: "deepwiki", name: "DeepWiki", state: "pending", reconnect: false, tool_count: 0, error: null, expires_at_ms: 0, resumed: false });
     const shown = (cls: string): boolean => browser.getComputedStyle(browser.document.querySelector(`.card-heading > .mono > .${cls}`)!).display !== "none";
     expect([shown("lg-l"), shown("lg-d")], theme).toEqual([true, false]);
     expect(browser.getComputedStyle(browser.document.querySelector(".card-heading > .mono")!).colorScheme, theme).toBe("light");
