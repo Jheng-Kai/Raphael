@@ -19,7 +19,8 @@
 .side .mb-row-t b:not(:only-child) { max-width: none; }
 .side .mb-row-p { min-height: 17px; }
 .side .nav.mb-row { grid-template-columns: var(--side-face) minmax(0, 1fr) auto; gap: 10px; min-height: var(--side-row); padding-block: 0; border-radius: var(--r-md); }
-.side .nav.mb-row:hover, .side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row { background: var(--wash); }
+.side .nav.mb-row:hover { background: var(--wash); }
+.side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row { background: var(--wash); }
 .side .nav.mb-row[aria-current="true"] { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .side .mb-row-main { gap: 0; }
 .side .mb-row-t b { font-size: var(--fs-sm); font-weight: var(--weight-medium); line-height: 20px; }

@@ -2419,7 +2419,7 @@ a restart or a real database; the core tests do.
 
 ## The composer's one button: send while speaking, Stop once sent
 
-The composer's right-hand slot is one real button (`.cmp-voice`, 32px, the same in every state, so a press never moves it): the
+The composer's right-hand slot is one real button (`.cmp-voice`, a 28 px round, the same in every state, so a press never moves it): the
 voice emblem at rest; while the owner speaks into the composer (`data-task-state="recording"`) the send glyph, labelled with the send
 label, because pressing it ends the recording and sends what was said (the question key goes down and up; nothing is cancelled,
 and Escape still cancels at once); the Stop square only once something has been sent (`ack`, `running`, `waiting`, including the

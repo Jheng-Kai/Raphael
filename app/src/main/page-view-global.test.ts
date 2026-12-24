@@ -57,8 +57,7 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(read("styles.css")).toMatch(/--pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \.composer \.cmp-row \{[^}]*min-height: var\(--pgv-pill-h\);[^}]*border-radius: calc\(var\(--pgv-pill-h\) \/ 2\);/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*padding-bottom: var\(--pgv-pill-gap\);/);
-  expect(view).toMatch(/\.cmp-attach, \.ra-stage\.is-page > \.ra-dock \.composer \.cmp-pair \.btn \{[^}]*width: 32px; height: 32px;[^}]*border-radius: var\(--r-pill\);/);
-  expect(view).toMatch(/:is\(\.cmp-attach, \.cmp-pair\) :is\(\.i, \.cmp-plane\) \{ width: 20px; height: 20px; \}/);
+  expect(view).toMatch(/\.cmp-attach, \.ra-stage\.is-page > \.ra-dock \.composer \.cmp-pair \.btn \{[^}]*width: var\(--pa-cmp-btn\); height: var\(--pa-cmp-btn\);[^}]*border-radius: var\(--r-pill\);/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*background: none; pointer-events: none;/);
   expect(view).not.toMatch(/pgv-ground/);
   expect(view).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*max-width: var\(--pgv-pill-max\);/);
