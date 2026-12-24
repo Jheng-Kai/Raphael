@@ -885,3 +885,43 @@ test("a picture filling the view keeps the visible turn at its distance and leav
     expect(cancel).toHaveBeenCalledOnce();
   } finally { stop(); pane.remove(); }
 });
+
+test.each(["hidden", "clip", "auto", "scroll"])("a line outside an ancestor with overflow %s cannot stand for the visible reply", overflow => {
+  const scroller = document.createElement("div");
+  scroller.innerHTML = '<li><div><span>Folded</span></div><pre>Sideways</pre><p>Reply</p></li>';
+  document.body.append(scroller);
+  const turn = scroller.querySelector("li")!;
+  const fold = turn.querySelector("div")!, code = turn.querySelector("pre")!;
+  scroller.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  turn.getBoundingClientRect = () => new DOMRect(0, -300, 600, 700);
+  fold.style.overflow = overflow;
+  code.style.overflowX = overflow;
+  fold.getBoundingClientRect = () => new DOMRect(0, -200, 600, 160);
+  code.getBoundingClientRect = () => new DOMRect(50, 0, 200, 60);
+  let text: Node, offset = 0, left = -100;
+  vi.spyOn(document, "createRange").mockReturnValue({
+    setStart(node: Node, at: number) { text = node; offset = at; }, setEnd() {},
+    getBoundingClientRect: () => text.parentElement === code ? new DOMRect(left + offset * 10, 24, 10, 20) : new DOMRect(0, text.parentElement === fold.firstChild ? 4 : 64, 10, 20),
+  } as unknown as Range);
+  try {
+    expect(readLine(scroller, "li")?.text.data).toBe("Reply");
+    left = 10;
+    expect(readLine(scroller, "li")).toMatchObject({ offset: 4, position: 10 });
+  } finally { scroller.remove(); vi.restoreAllMocks(); }
+});
+
+test("finding a line deep in a 17000 pixel reply reads only candidate characters and their clipping boxes", () => {
+  const scroll = document.createElement("div"), at = textIn(scroll, 17000);
+  scroll.scrollTop = 16000;
+  const range = document.createRange();
+  const boxes = vi.spyOn(range, "getBoundingClientRect");
+  const lines = vi.spyOn(range, "getClientRects");
+  vi.mocked(document.createRange).mockReturnValue(range);
+  const styles = vi.spyOn(window, "getComputedStyle");
+  try {
+    expect(readLine(scroll, ".item")?.offset).toBe(15900);
+    expect(boxes.mock.calls.length).toBeLessThanOrEqual(18);
+    expect(lines).not.toHaveBeenCalled();
+    expect(styles.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally { at.column.parentElement!.remove(); vi.restoreAllMocks(); }
+});

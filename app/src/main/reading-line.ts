@@ -81,16 +81,74 @@ export function firstTurn(turns: ArrayLike<Element>, top: number): number {
   return first;
 }
 
+interface Clip { top: number; bottom: number; left: number; right: number }
+
+function clippedTo(parent: HTMLElement, turn: HTMLElement, view: Clip, known: Map<HTMLElement, Clip>): Clip {
+  const cached = known.get(parent);
+  if (cached) return cached;
+  const outer = parent === turn ? view : clippedTo(parent.parentElement!, turn, view, known);
+  const style = getComputedStyle(parent);
+  const clips = (value: string) => /^(hidden|clip|scroll|auto)$/.test(value || style.overflow);
+  const x = clips(style.overflowX), y = clips(style.overflowY);
+  let clip = outer;
+  if (style.visibility === "hidden" || style.contentVisibility === "hidden") clip = { ...outer, bottom: -Infinity };
+  else if (x || y) {
+    const box = parent.getBoundingClientRect();
+    const left = box.left + parent.clientLeft, top = box.top + parent.clientTop;
+    clip = {
+      left: x ? Math.max(outer.left, left) : outer.left,
+      right: x ? Math.min(outer.right, parent.clientWidth ? left + parent.clientWidth : box.right) : outer.right,
+      top: y ? Math.max(outer.top, top) : outer.top,
+      bottom: y ? Math.min(outer.bottom, parent.clientHeight ? top + parent.clientHeight : box.bottom) : outer.bottom,
+    };
+  }
+  known.set(parent, clip);
+  return clip;
+}
+
+function visibleCharacter(range: Range, text: Text, turn: HTMLElement, view: Clip, known: Map<HTMLElement, Clip>): number | null {
+  const at = (offset: number): DOMRect => {
+    range.setStart(text, offset);
+    range.setEnd(text, offset + 1);
+    return range.getBoundingClientRect();
+  };
+  const first = at(0);
+  if (first.top >= view.bottom) return null;
+  if (first.top < view.top - 0.5 && at(text.length - 1).bottom < view.top) return null;
+  const clip = clippedTo(text.parentElement!, turn, view, known);
+  if (clip.bottom <= clip.top || clip.right <= clip.left) return null;
+  let low = 0, high = text.length;
+  if (first.top < clip.top - 0.5) {
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const box = at(mid);
+      if (box.height && box.top < clip.top - 0.5) low = mid + 1;
+      else high = mid;
+    }
+  }
+  while (low < text.length) {
+    const box = low ? at(low) : first;
+    if (box.bottom > clip.bottom || !box.height) return null;
+    if (box.height > 4 && box.width > 0 && box.top >= clip.top - 0.5 && box.right > clip.left && box.left < clip.right) return low;
+    if (!box.width) { low++; continue; }
+    const left = box.right <= clip.left;
+    high = text.length;
+    low++;
+    while (low < high) {
+      const mid = (low + high) >> 1, next = at(mid);
+      if (next.top > box.top + 0.5 || (left ? next.right > clip.left : next.left < clip.right)) high = mid;
+      else low = mid + 1;
+    }
+  }
+  return null;
+}
+
 export function readLine(scroller: HTMLElement, items: string, fallback?: (item: HTMLElement, top: number) => void): Line | null {
   const view = readingArea(scroller);
   const turns = scroller.querySelectorAll<HTMLElement>(items);
   const first = firstTurn(turns, view.top);
   const range = document.createRange();
-  const charTop = (text: Text, at: number): number | null => {
-    range.setStart(text, at); range.setEnd(text, at + 1);
-    const box = range.getBoundingClientRect();
-    return box.height > 0 ? box.top : null;
-  };
+  const known = new Map<HTMLElement, Clip>();
   for (let i = first; i < turns.length; i++) {
     const item = turns[i];
     const box = item.getBoundingClientRect();
@@ -102,17 +160,8 @@ export function readLine(scroller: HTMLElement, items: string, fallback?: (item:
       const before = position;
       position += text.length;
       if (!text.data.trim()) continue;
-      range.selectNodeContents(text);
-      const line = [...range.getClientRects()].find(rect => rect.width > 2 && rect.height > 4 && rect.top >= view.top - 0.5 && rect.bottom <= view.bottom);
-      if (!line) continue;
-      let low = 0, high = text.length - 1;
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        let probe = middle, top = charTop(text, probe);
-        while (top === null && probe < high) top = charTop(text, ++probe);
-        if (top === null || top >= line.top - 0.5) high = middle; else low = middle + 1;
-      }
-      if (charTop(text, low) !== null) return { text, offset: low, key: item.dataset.key, thread: item.parentElement!, position: before + low };
+      const offset = visibleCharacter(range, text, item, view, known);
+      if (offset !== null) return { text, offset, key: item.dataset.key, thread: item.parentElement!, position: before + offset };
     }
   }
   return null;

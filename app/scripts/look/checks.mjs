@@ -5260,17 +5260,9 @@ export function checkRendered(name, context = {}) {
     if (name.endsWith("-before")) {
       const pad = getComputedStyle(scroller), top = view.top + parseFloat(pad.scrollPaddingTop), end = view.bottom - parseFloat(pad.scrollPaddingBottom);
       require(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 40, "the view is in the middle of the conversation");
-      const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
-      let best = null;
-      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-        if (!text.textContent.trim() || text.parentElement.closest('[hidden], [aria-hidden="true"], svg, textarea, button')) continue;
-        one.selectNodeContents(text);
-        for (const rect of one.getClientRects()) if (rect.width > 2 && rect.height > 4 && rect.top >= top - 0.5 && rect.bottom <= end && (!best || rect.top < best.rect.top)) best = { text, rect };
-      }
+      const best = globalThis.__lookReadingLine(scroller, top, end);
       require(best, "a line is whole in view");
-      let at = 0;
-      for (; at < best.text.length; at++) { one.setStart(best.text, at); one.setEnd(best.text, at + 1); const box = one.getBoundingClientRect(); if (box.width > 0 && Math.abs(box.top - best.rect.top) < 2 && Math.abs(box.left - best.rect.left) < 2) break; }
-      window.__readingLine = { text: best.text, at, offset: best.rect.top - view.top, width: scroller.clientWidth };
+      window.__readingLine = { ...best, offset: best.top - view.top, width: scroller.clientWidth };
       return { check: name };
     }
     const was = window.__readingLine;
