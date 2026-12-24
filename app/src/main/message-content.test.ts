@@ -542,3 +542,32 @@ test("a file chip that opens its line stands on the words' line, and one among w
   host.innerHTML = inlineMarkdownHTML("`/home/cua/team/a.pdf` then `/home/cua/team/b.pdf`");
   expect([...host.querySelectorAll(".team-file")].map(chip => chip.classList.contains("is-leading"))).toEqual([true, false]);
 });
+
+test.each([
+  ["路徑：/var/log/a.txt", ["/var/log/a.txt"]],
+  ["好了，/tmp/out 在這裡", ["/tmp/out"]],
+  ["完成。/tmp/out", ["/tmp/out"]],
+  ["第一個：/Users/sample/a，第二個 /Users/sample/b", ["/Users/sample/a", "/Users/sample/b"]],
+  ["【/tmp/x】「/tmp/y」、/tmp/z！/tmp/w？/tmp/v；/tmp/u", ["/tmp/x", "/tmp/y", "/tmp/z", "/tmp/w", "/tmp/v", "/tmp/u"]],
+  ["放在:C:\\Temp", []],
+  ["放在：C:\\Temp", ["C:\\Temp"]],
+  ["💾/tmp/out", ["/tmp/out"]],
+  ["看 (/tmp/a) 和 \"/tmp/b\"", ["/tmp/a", "/tmp/b"]],
+  ["and/or", []],
+  ["和/或", []],
+  ["2026/12/24 與 12/24", []],
+  ["1/2 杯，３/４", []],
+  ["16:9 與 3:/4", []],
+  ["www.example.com/a/b", []],
+  ["mail@example.com/x", []],
+  ["相對的 ./src 或 ../src 或 ~/notes", []],
+  ["src/main/app.ts", []],
+  ["a_/b a-/b a%/b k=/v a&/b", []],
+  ["加減 +/- 與 C#/.NET、NT$/月、€/kg", []],
+  ["(s)/he、[1]/2、</div>、…/components", []],
+  ["ใน/tmp", []],
+])("a bare path begins after anything that no word or address joins to it: %s", (words, paths) => {
+  const el = document.createElement("div");
+  el.innerHTML = messageHTML(words, "", true);
+  expect([...el.querySelectorAll("code")].map(code => code.textContent)).toEqual(paths);
+});

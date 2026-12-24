@@ -47,8 +47,10 @@ function pathHTML(path: string, query: string, teamChip = true, name?: string, l
   return `<code${candidate ? ` data-message-path="${esc(shown)}"` : ""}${name || lines ? ` title="${esc(shown)}"` : ""}>${highlightHTML((name ?? shown) + lines, query)}</code>`;
 }
 
+const JOINS_A_PATH = /[\p{L}\p{N}\p{M}\p{Sc}/\\.\-_~@%=:&+#?*<)\]}…]$/u;
+
 function barePath(text: string, at: number): string {
-  if (at && !/[\s([{"'“‘（「『]/.test(text[at - 1])) return "";
+  if (at && JOINS_A_PATH.test(text.slice(Math.max(0, at - 2), at))) return "";
   const char = text[at];
   if (char !== "/" && text[at + 1] !== ":") return "";
   const path = /^(?:\/(?!\/)(?:[A-Za-z]:[\\/])?|[A-Za-z]:[\\/])[^\s<>"'`()[\]{}，。！？；：、）】」』]+/.exec(text.slice(at))?.[0];
