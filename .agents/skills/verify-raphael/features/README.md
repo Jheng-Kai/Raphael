@@ -505,7 +505,7 @@ R-UI-45: no page becomes a stripe at any window size.
 | --- | --- | --- |
 | `--layout-word-min/max` | 7 / 10 spaces = 224 / 320px | Dictionary auto-fill grid; a sparse grid keeps empty tracks |
 | `--layout-card-min/max` | 9 / 12 spaces = 288 / 384px | Short cards, totals and store cards |
-| `--layout-reading-max` | 20 spaces = 640px | History, shared lists, aligned settings panes, connected apps and routines |
+| `--layout-reading-max` | 20 spaces = 640px | The prerequisites under a turn, and a shared list outside a dialog and the dictation page |
 | `--layout-thread-max` | 24 spaces = 768px | Raphael/member/room threads and composers; outer sidebar group column |
 | `--layout-page-max` | 3 card maxima + 2 grid gaps + 2 page gutters = 1264px | Ordinary pages |
 
@@ -518,9 +518,10 @@ existing gutters set the ordinary page measure.
 Available width may shrink any measure.
 The 768px thread measure is 24 existing 32px spaces, adding room for conversation
 content while a reply's bubble keeps to 560px (R-FORM-05). The sidebar starts at 300 px and holds the chief, folders
-and group chats. Below 768 px the same list is an 88 px rail of faces. Settings retains its 1000px modal and uses one
-640px content measure for every pane header, toolbar, row and grid. Charts and
-heatmaps contain several data columns inside their capped containers.
+and group chats. Below 768 px the same list is an 88 px rail of faces. Inside Settings and Connect Apps (904px dialogs)
+the 640px measure is lifted: a pane fills the dialog up to its body margin (R-UI-45). The dictation page lifts it too, so
+its history is as wide as the page allows. Charts and heatmaps contain several data columns inside their capped
+containers.
 
 A conversation's column starts and ends where its composer does (measured before the fix: the
 messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The column is a box: the thread's
