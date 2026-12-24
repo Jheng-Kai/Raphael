@@ -26,7 +26,7 @@ In store-home, go Back during loading, resize the list and go Forward after the 
 
 ## Reading a routine or a template
 
-In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its controls and Escape returns to the opener (R-MEMBER-FOCUS-01).
+In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its first control, Shift+Tab its last and Escape returns to the opener (R-MEMBER-FOCUS-01).
 
 ## A member's colour on its switches
 

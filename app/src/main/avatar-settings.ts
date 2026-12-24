@@ -1,4 +1,4 @@
-import { dialogStops } from "./dialog-focus";
+import { trapDialogTab } from "./dialog-focus";
 import { onLocaleChange, t } from "./i18n";
 import { isTopLayer, registerDismissal } from "./dismissals";
 
@@ -76,7 +76,7 @@ export async function cropDialog(url: string, title: () => string = () => t("set
     scrim.className = "av-crop-scrim";
     const corners = (["nw", "ne", "sw", "se"] as const).map((corner) => `<span class="av-crop-corner" data-corner="${corner}"></span>`).join("");
     scrim.innerHTML =
-      `<div class="av-crop" role="dialog" aria-modal="true" aria-labelledby="av-crop-title" style="--stage:${STAGE_PX}px">` +
+      `<div class="av-crop" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="av-crop-title" style="--stage:${STAGE_PX}px">` +
       `<h2 id="av-crop-title">${esc(title())}</h2>` +
       `<div class="av-crop-view" tabindex="0" aria-label="${esc(t("settings.avatarFrame"))}">` +
       `<div class="av-crop-ring" hidden><span class="av-crop-grid"></span></div><div class="av-crop-frame" hidden>${corners}</div></div>` +
@@ -126,18 +126,7 @@ export async function cropDialog(url: string, title: () => string = () => t("set
         e.stopImmediatePropagation();
         close(null);
       } else if (e.key === "Tab") {
-        const stops = dialogStops(scrim);
-        if (stops.length === 0) { e.preventDefault(); return; }
-        const first = stops[0]!;
-        const last = stops[stops.length - 1]!;
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && (active === first || !active || !scrim.contains(active))) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && (active === last || !active || !scrim.contains(active))) {
-          e.preventDefault();
-          first.focus();
-        }
+        trapDialogTab(e, card);
       }
     };
     const local = (e: PointerEvent | WheelEvent): [number, number] => {

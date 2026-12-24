@@ -132,6 +132,7 @@ test("Tab stays inside a modal while all its controls are disabled", () => {
     for (const shiftKey of [false, true]) {
       const tab = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
       expect(document.body.dispatchEvent(tab)).toBe(false);
+      expect(document.activeElement).toBe(dialog.el);
     }
   } finally { dialog.close(); }
 });
@@ -146,4 +147,20 @@ test("a dialog with no field or footer takes focus by name and returns it on Esc
   expect(document.getElementById(el.getAttribute("aria-labelledby")!)?.textContent).toBe("Routine");
   el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(document.activeElement).toBe(opener);
+});
+
+test("Tab from the named dialog enters the first control and Shift+Tab the last", () => {
+  const dialog = openDialog({title: "Routine", body: '<a href="#">Read</a><button disabled>Busy</button>', actions: {}, onAct: vi.fn()});
+  try {
+    const first = dialog.el.querySelector('[data-dlg="close"]'), last = dialog.el.querySelector("a");
+    for (const shiftKey of [true, false]) {
+      dialog.el.focus();
+      const tab = () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey, bubbles: true, cancelable: true}));
+      expect(tab()).toBe(false);
+      expect(document.activeElement).toBe(shiftKey ? last : first);
+      ((shiftKey ? first : last) as HTMLElement).focus();
+      expect(tab()).toBe(false);
+      expect(document.activeElement).toBe(shiftKey ? last : first);
+    }
+  } finally { dialog.close(); }
 });

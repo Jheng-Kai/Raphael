@@ -8,6 +8,15 @@ export function dialogStops(root: HTMLElement, includeRoot = false): HTMLElement
     (!control.hasAttribute("tabindex") || control.tabIndex >= 0) && control.checkVisibility({ visibilityProperty: true }));
 }
 
+export function trapDialogTab(event: KeyboardEvent, root: HTMLElement): void {
+  const stops = dialogStops(root);
+  const first = stops[0], last = stops[stops.length - 1];
+  const active = root.ownerDocument.activeElement;
+  if (first && active !== root && root.contains(active) && active !== (event.shiftKey ? first : last)) return;
+  event.preventDefault();
+  ((event.shiftKey ? last : first) ?? root).focus();
+}
+
 export function nameSettingsDialog(frame: HTMLElement, body: HTMLElement): void {
   const title = body.querySelector<HTMLElement>(".cs-app > h2.big, .cs-connected > h2.big, #svc-dlg-title") ?? body.querySelector<HTMLElement>("#set-title");
   if (!title) return;

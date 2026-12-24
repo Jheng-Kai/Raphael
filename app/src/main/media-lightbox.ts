@@ -1,4 +1,4 @@
-import { dialogStops } from "./dialog-focus";
+import { trapDialogTab } from "./dialog-focus";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
@@ -61,11 +61,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
       ev.stopImmediatePropagation();
       close();
     } else if (ev.key === "Tab") {
-      const stops = dialogStops(card);
-      const active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
-      if (!first || !last) { ev.preventDefault(); return; }
-      if (ev.shiftKey && (active === first || !card.contains(active))) { ev.preventDefault(); last.focus(); }
-      else if (!ev.shiftKey && (active === last || !card.contains(active))) { ev.preventDefault(); first.focus(); }
+      trapDialogTab(ev, card);
     }
   };
   scrim.addEventListener("click", (ev) => {
