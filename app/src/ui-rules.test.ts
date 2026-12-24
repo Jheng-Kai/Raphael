@@ -734,12 +734,13 @@ describe("selection and arrival", () => {
 });
 
 test("a Settings section's title starts where its card's words start: every stylesheet insets it by the card's own padding", () => {
-  const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2|\.set-messaging\s*>\s*h2/;
+  expect(read(join(MAIN, "settings-polish.css"))).not.toMatch(/\.set-messaging\b/);
+  const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2/;
   const inset: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!selectors!.split(",").some((one) => TITLES.test(one) && /\.(?:modal-body|run-allowance|set-messaging|usage-content|models-page)\b/.test(one))) continue;
+      if (!selectors!.split(",").some((one) => TITLES.test(one) && /\.(?:modal-body|run-allowance|usage-content|models-page)\b/.test(one))) continue;
       for (const [, property, value] of body!.matchAll(/(margin(?:-left|-inline(?:-start)?)?|padding(?:-left|-inline(?:-start)?)?)\s*:\s*([^;]+)/g)) {
         const parts = value!.trim().split(/\s+/);
         const left = /-(?:left|inline-start)$/.test(property!) ? parts[0] : /-inline$/.test(property!) ? parts[0] : parts[parts.length === 4 ? 3 : parts.length >= 2 ? 1 : 0];
