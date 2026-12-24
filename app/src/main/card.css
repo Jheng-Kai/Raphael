@@ -54,6 +54,7 @@
 .local-command { margin: 0; color: var(--ok); font: var(--fs-xs)/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot-scopes { display: flex; flex-wrap: wrap; column-gap: var(--sp-3); font: var(--fs-xs)/18px var(--mono); }
 .conversation-card > .local-command { padding: var(--sp-2) var(--sp-3); border: var(--hair) solid var(--wash-soft); border-radius: var(--r-md); background: var(--wash); }
+.local-command > span { display: inline-block; max-width: 100%; vertical-align: top; }
 .card-well > .local-command + .card-body { color: var(--text-3); font: var(--fs-xs)/18px var(--mono); overflow-wrap: anywhere; }
 .card-well > .card-field { display: flex; gap: var(--sp-3); }
 .card-field > span:first-child { flex: 0 0 auto; align-self: flex-start; color: var(--text-2); white-space: nowrap; }
