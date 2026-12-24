@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke, convertFileSrc: (path: string) => path, Channel: class { onmessage = null; } }));
 
-import { evenWidth, followDisplay, setPixelGrid } from "./pixel-grid";
+import { evenWidth, followDisplay, followWindowScale, setPixelGrid } from "./pixel-grid";
 import { createSidebar } from "./sidebar";
 
 const ZOOMS = [...Array.from({ length: 26 }, (_, i) => (5 + i) / 10), 1.25, 1.75], SCALES = [1, 1.25, 1.5, 1.75, 2];
@@ -92,12 +92,38 @@ test("where the display carries the zoom, the unit follows the zoom and the disp
   expect(asked.map(([query]) => query)).toEqual(["(resolution: 1.25dppx)", "(resolution: 2dppx)"]);
 });
 
+test("where the page supplies zoom separately the grid keeps it while the window moves between displays", async () => {
+  const onScaleChanged = vi.fn<Parameters<typeof followWindowScale>[0]["onScaleChanged"]>().mockResolvedValue(() => {});
+  const zoom = followWindowScale({ scaleFactor: async () => 2, onScaleChanged });
+  await Promise.resolve();
+  vi.stubGlobal("devicePixelRatio", 2.8);
+  zoom(1.4);
+  expect(unit()).toBe(1 / 2.8);
+  const change = (scaleFactor: number): void => onScaleChanged.mock.calls[0][0]({ payload: { scaleFactor } } as never);
+  change(1);
+  expect(unit()).toBe(1 / 1.4);
+  zoom(1.25);
+  change(1.5);
+  expect(unit()).toBe(1 / 1.875);
+  expect(onScaleChanged).toHaveBeenCalledOnce();
+});
+
+test("a late reading from the first monitor cannot undo a move to the next one", async () => {
+  const onScaleChanged = vi.fn<Parameters<typeof followWindowScale>[0]["onScaleChanged"]>().mockResolvedValue(() => {});
+  const zoom = followWindowScale({ scaleFactor: async () => 1, onScaleChanged });
+  onScaleChanged.mock.calls[0][0]({ payload: { scaleFactor: 2 } } as never);
+  zoom(1.4);
+  await Promise.resolve();
+  expect(unit()).toBe(1 / 2.8);
+});
+
 test("a size that says nothing changes nothing, and the window starts at one pixel to the point", () => {
   setPixelGrid(1.4);
   for (const pixels of [0, -1, Number.NaN, Infinity]) setPixelGrid(pixels);
   expect(unit()).toBe(1 / 1.4);
   const styles = readFileSync("src/main/styles.css", "utf8"), main = readFileSync("src/main/main.ts", "utf8");
   expect(styles).toContain("--px: 1px;");
-  expect(main).toContain("if (IS_MAC) { setPageZoom(factor); setPixelGrid(factor); }");
-  expect(main).toContain("if (!IS_MAC) followDisplay();");
+  expect(main).toContain("const gridZoom = IS_MAC ? followWindowScale(getCurrentWindow()) : null;");
+  expect(main).toContain("if (!gridZoom) followDisplay();");
+  expect(main).toMatch(/await webview\.setZoom\(factor\);\s+if \(gridZoom\) \{ setPageZoom\(factor\); gridZoom\(factor\); \}/);
 });

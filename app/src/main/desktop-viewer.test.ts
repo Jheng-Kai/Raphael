@@ -1473,7 +1473,7 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   expect(css("card.css")).toContain(".card-computer-screen > iframe { height: calc(100% * var(--frame-zoom, 1)); }");
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
-  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (IS_MAC) { setPageZoom(factor); setPixelGrid(factor); }");
+  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");
 });
 
 test("a live screen is measured when it connects, comes back into view or the window's size or zoom changes, and only its own answer counts", async () => {

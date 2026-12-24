@@ -1,3 +1,5 @@
+import type { Window as TauriWindow } from "@tauri-apps/api/window";
+
 let perPx = 1;
 
 export function setPixelGrid(pixels: number): void {
@@ -8,8 +10,29 @@ export function setPixelGrid(pixels: number): void {
 }
 
 export function followDisplay(view: Window = window): void {
-  setPixelGrid(view.devicePixelRatio);
-  view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`).addEventListener("change", () => followDisplay(view), { once: true });
+  const update = (): void => setPixelGrid(view.devicePixelRatio);
+  const watch = (): void => {
+    update();
+    view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`).addEventListener("change", watch, { once: true });
+  };
+  watch();
+  view.addEventListener?.("resize", update);
+}
+
+export function followWindowScale(host: Pick<TauriWindow, "scaleFactor" | "onScaleChanged">): (zoom: number) => void {
+  let scale = window.devicePixelRatio, zoom = 1, changed = false;
+  const update = (next: number): void => {
+    if (!Number.isFinite(next) || next <= 0) return;
+    scale = next;
+    setPixelGrid(scale * zoom);
+  };
+  update(scale);
+  void host.onScaleChanged(({ payload }) => {
+    changed = true;
+    update(payload.scaleFactor);
+  }).catch(() => window.addEventListener("resize", () => void host.scaleFactor().then(update).catch(() => {})));
+  void host.scaleFactor().then(initial => { if (!changed) update(initial); }).catch(() => {});
+  return factor => { zoom = factor; update(scale); };
 }
 
 export function evenWidth(width: number, direction: "up" | "down" | "nearest" = "nearest"): number {

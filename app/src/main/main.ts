@@ -63,7 +63,7 @@ import { setVideoBase } from "./timeline";
 import { sizeFieldsByScript } from "../shared/field-sizing";
 import { installWindowZoom } from "./window-zoom";
 import { setPageZoom } from "./frame-zoom";
-import { followDisplay, setPixelGrid } from "./pixel-grid";
+import { followDisplay, followWindowScale } from "./pixel-grid";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
@@ -145,10 +145,11 @@ function mountWindowChrome(): void {
   }
   try {
     const webview = getCurrentWebview();
-    if (!IS_MAC) followDisplay();
-    installWindowZoom(window, (factor) => {
-      if (IS_MAC) { setPageZoom(factor); setPixelGrid(factor); }
-      return webview.setZoom(factor);
+    const gridZoom = IS_MAC ? followWindowScale(getCurrentWindow()) : null;
+    if (!gridZoom) followDisplay();
+    installWindowZoom(window, async factor => {
+      await webview.setZoom(factor);
+      if (gridZoom) { setPageZoom(factor); gridZoom(factor); }
     });
   } catch (error) {
     console.warn("main: window zoom is unavailable outside Tauri", error);
