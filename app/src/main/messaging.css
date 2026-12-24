@@ -21,8 +21,6 @@
 .msg-code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-answers { display: inline-flex; align-self: flex-end; gap: var(--sp-2); }
 .msg .msg-answers > .btn { border-radius: var(--r-pill); }
-.msg .msg-disconnect .btn.danger:not(:hover, :focus-visible) { --text-2: inherit; background: transparent; color: var(--text-2); }
-.msg .msg-disconnect .btn.danger:not(:hover) { border-color: transparent; }
 .msg-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .msg-mins { display: inline-flex; flex: none; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .msg-avatar { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font: 500 var(--fs-2xs)/1 var(--display); }

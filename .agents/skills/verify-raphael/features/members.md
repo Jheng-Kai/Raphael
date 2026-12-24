@@ -392,8 +392,7 @@ including a long unbroken code, and checks that each row offers a copy action fo
 Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
 Each person has a monogram and name. A pairing request is a row with the platform's logo, who asks and the minutes
 left, under it the code on one line with its copy button and the `cards.pairAllow` and `cards.pairDeny` pills. The last
-row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word quiet until the
-pointer is on it). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
+row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word red). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
 platform to its setup row.
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
@@ -839,8 +838,7 @@ owner tells the member in the conversation and the member corrects its own file 
 kinds are `settings.paneTools` ("Tools"), `members.profile.skills` ("Skills & commands"), `members.profile.soul` ("Personality & instructions") and `memberSettings.notify` ("Notifications"); Settings' tabs are `settings.paneGeneral` ("General"), `providers.title` ("Models"), `models.usage` ("Usage"), `settings.paneTools`, `settings.paneSkills` ("Team skills"), `settings.paneDictation` ("Dictation & shortcuts"), `settings.paneSafety` ("Safety") and `common.about` ("About"); a link to a removed memory tab
 lands on `settings.paneGeneral`. There is no `memory-view.ts`, no style or scene for a memory view.
 
-A command's or skill's own view titles itself at the page title's size; its fields wear the field edge, its trash is quiet
-until the pointer or the keys are on it, and its save ends at the right of the last field.
+A command's or skill's own view titles itself at the page title's size; its fields wear the field edge, its trash is red, and its save ends at the right of the last field.
 
 ```powershell
 npm run verify -- --contract

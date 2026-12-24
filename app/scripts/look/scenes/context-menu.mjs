@@ -20,7 +20,7 @@ export default [
   ])),
   scene("context-menu-message", "A right click on Raphael's answer opens the menu of its ⋯", rightClicked(".ra .chat-message[data-reply]")),
   scene("context-menu-key", "Shift+F10 on a focused member row opens the menu of its ⋯ under that button", [column, ...keyed, check("context-menu-key"), ...keyed]),
-  scene("messaging-paired-aligned", "Telegram shows aligned rows and one quiet disconnect row; right-clicking either row opens no menu", [
+  scene("messaging-paired-aligned", "Telegram shows aligned rows and one disconnect row; right-clicking either row opens no menu", [
     ...pairedUser, rightClick(`${telegram} .msg-bot`), check("telegram-no-context-menu"),
     rightClick(`${telegram} .msg-who`), check("telegram-no-context-menu"), rightClick(disconnect), check("telegram-no-context-menu"),
   ], paired),

@@ -52,4 +52,3 @@
 .svc-acts { margin-top: var(--sp-2); }
 .svc-inuse { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-field); font-size: var(--fs-sm); color: var(--text-2); }
 .svc-inuse .i { color: var(--accent-text); }
-.svc-remove.danger:not(:hover, :focus-visible) { --text-2: inherit; color: var(--text-2); }

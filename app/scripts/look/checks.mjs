@@ -4194,7 +4194,7 @@ export function checkRendered(name, context = {}) {
     const disconnect = last.querySelector('button[data-msg="disconnect"]');
     require(visible(mark) && visible(bot.querySelector(".msg-bot")) && visible(bot.querySelector(".dot.ok")) && visible(toggle), "the bot has its mark, name, status and switch");
     require(visible(face) && visible(person.querySelector(".msg-who")), "the person has a monogram and name");
-    require(visible(disconnect) && disconnect.matches(".danger") && getComputedStyle(disconnect).color !== tokenColour(disconnect, "--err"), "the disconnect word is quiet until the pointer is on it");
+    require(visible(disconnect) && disconnect.matches(".danger") && getComputedStyle(disconnect).color === tokenColour(disconnect, "--err"), "the disconnect word is painted with the destructive colour");
     require(disconnect.getAttribute("aria-label")?.includes("Telegram"), "the disconnect control names Telegram");
     require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow]'), "one disconnect, no expand control or overflow in the list");
     const left = mark.getBoundingClientRect().left;
