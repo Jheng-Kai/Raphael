@@ -49,7 +49,7 @@
   --raphael-icon: #0a7cc4;
   --persistent: #6a3ad6;
   --meter: var(--raphael-color);
-  --reply-surface: #f4f4f4; --reply-foot: #ededed; --ans-edge: color-mix(in srgb, var(--text) 5%, transparent);
+  --reply-surface: #f4f4f4; --reply-foot: #ededed;
   --btn: var(--fill); --btn-hover: var(--fill-hover); --btn-pressed: var(--fill-press); --btn-edge: transparent; --field-edge: #d9d9d9; --key: #ededed; --key-edge: #dedede;
   --chip-edge: #d6d6d6; --row-line: #e8e8e8; --dialog-edge: #dedede; --tg-on: #1373da; --tg-off: color-mix(in srgb, var(--text) 18%, transparent); --tg-knob: #ffffff;
   --track: #e5e5e5; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.5);

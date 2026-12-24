@@ -24,7 +24,6 @@ const rule = (css: string, selector: string): string => {
 test("in both themes a pill's or a round button's rim is a shade off its fill, never the fill itself", () => {
   for (const body of [light, dark]) expect(token(body, "edge-rim")).not.toBe(token(body, "rise"));
   expect(token(dark, "edge-rim")).toBe("#2b2b2b");
-  for (const body of [light, dark]) expect(token(body, "ans-edge")).not.toBe(token(body, "panel"));
 });
 
 test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus is a lighter round with its own hairline", () => {

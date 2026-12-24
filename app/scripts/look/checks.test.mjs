@@ -840,3 +840,19 @@ it("checks that activity has one keyboard stop on the chart and none on its days
     browser.happyDOM.abort();
   }
 });
+
+it("asks the other find hits for a fill of their own", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-find"><span class="ra-find-count">1/1</span><button></button><button></button><button></button></div><ol class="thread"><li><mark data-find-match class="is-current">a</mark><mark data-find-match>a</mark></li></ol>';
+  for (const element of doc.querySelectorAll("*")) { element.checkVisibility = () => true; element.getBoundingClientRect = () => ({ width: 10, height: 10, top: 0, bottom: 10, left: 0, right: 10 }); }
+  browser.__polishSearch = { total: 1, wrap: true, stable: true, noMatch: true, closedInPlace: true };
+  let other = "rgb(246, 223, 182)";
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", element => ({ outlineStyle: "none", textDecorationLine: "none", textDecorationStyle: "solid", color: "rgb(0, 0, 0)", backgroundColor: element.matches("mark.is-current") ? "rgb(200, 120, 13)" : element.matches("mark") ? other : "rgb(255, 255, 255)" }));
+  try {
+    expect(() => checkRendered("polish-search")).not.toThrow();
+    other = "rgba(0, 0, 0, 0)";
+    expect(() => checkRendered("polish-search")).toThrow("their own fill");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

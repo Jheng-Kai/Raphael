@@ -54,10 +54,6 @@ export function quoteMatch<T>(turns: readonly T[], textsOf: (turn: T) => readonl
   return best;
 }
 
-export function quotedTurn<T>(turns: readonly T[], textsOf: (turn: T) => readonly string[], quote: string): T | undefined {
-  return quoteMatch(turns, textsOf, quote)?.turn;
-}
-
 export function selectionQuote(options: {
   host: HTMLElement; thread: HTMLElement; active: () => boolean;
   author: (message: HTMLElement) => string; onQuote: (quote: MessageQuote) => void;

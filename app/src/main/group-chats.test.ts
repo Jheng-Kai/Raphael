@@ -285,6 +285,28 @@ test("a member's message in a room and in its side thread has a Copy beside each
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
 });
 
+test("a right click on a message in a room or its side thread opens the menu of the buttons beside it", async () => {
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: "Words", created: 1, status: "done" }, messages: [] }
+    : { messages: [{ id: 12, member_id: 1, text: "Words", created: 1, status: "done" }] });
+  const view = await pane(); await flush();
+  const press = (selector: string): string[] => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 5, clientY: 5 });
+    view.el.querySelector(selector)!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const labels = [...document.querySelectorAll('.menu.mb-menu [role="menuitem"]')].map(item => item.textContent!.trim());
+    ui.closeMenu();
+    return labels;
+  };
+  try {
+    expect(press('[data-room-message="12"] .ans')).toEqual([t("chat.copy"), t("speech.read"), t("chat.react"), t("rooms.thread"), t("rooms.reply")]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="12"]')).not.toBeNull());
+    expect(press('.room-side-thread [data-side-message="12"] .ans')).toEqual([t("chat.copy"), t("speech.read"), t("chat.react")]);
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
 test("a room Copy keeps only its bubble's current ticks in plain text and HTML", async () => {
   const text = "- [ ] First\n\n![Picture](https://images.example/a.png)\n\n- [ ] Second";
   api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text, created: 1, status: "done" }] });
@@ -1115,4 +1137,20 @@ test("grouping checks each adjacent pair once and never draws cards for a cached
     expect(render).not.toHaveBeenCalled();
     check.mockRestore();
   } finally { render.mockRestore(); view.close(); }
+});
+
+test("a face in a room and its thread is tied to the last bubble of words even when cards follow it", () => {
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  const tied = /\n {2}([^\n{]+) \{ anchor-name: --speaker-line; \}/.exec(css)![1]!;
+  const lastWords = ".ra-body > .chat-message:not(:has(~ .chat-message > :is(.ans, .ans-line, .rich-block))) > .ans-line:not(:has(~ .rich-block)) > .message-actions";
+  expect(tied).toContain(`.au-room-thread .tn > .ra > ${lastWords}`);
+  expect(tied).toContain(`.room-side-thread .tn > .ra > ${lastWords}`);
+  expect(tied).not.toContain(".chat-message:last-child");
+});
+
+test("a room's thread starts and ends at a private conversation's distances from the header and the message box", () => {
+  const room = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n"), agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(agent).toContain(".thread > .day:first-child { margin-top: var(--sp-1); }");
+  expect(room).toContain(".au-room-thread { padding: var(--sp-1) 0 0; }");
+  expect(agent).toContain(".ra-older:empty { display: none; }");
 });

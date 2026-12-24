@@ -101,6 +101,7 @@
 .thread-window-sentinel { height: 1px; pointer-events: none; }
 .ra-col { max-width: var(--pa-colw); margin: 0 auto; }
 .ra-older { display: flex; justify-content: center; padding: var(--sp-1) 0 var(--sp-1); }
+.ra-older:empty { display: none; }
 .ra-wait { flex: 1; min-height: 0; overflow: hidden; padding: var(--sp-5) var(--pa-dock-x) 0; }
 .ra-wait > .page-loading { max-width: var(--pa-colw); margin-inline: auto; }
 .ra-none { margin: var(--sp-5) 0; text-align: center; color: var(--text-2); font-size: var(--pa-dfs); line-height: 1.6; overflow-wrap: anywhere; }
@@ -641,9 +642,6 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
   .page-agent .btn.ra-tool .i { width: 20px; height: 20px; }
 }
 
-:where(.main.is-narrow) .bubble { max-width: 86%; }
-:where(.main.is-narrow) .owner-message { max-width: 86%; }
-:where(.main.is-narrow) .ra { max-width: 100%; }
 
 @media (max-height: 700px) {
   .ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }
@@ -670,18 +668,19 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:disabled { opacity: .6; }
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-voice .i { fill: currentColor; stroke: none; }
 .thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }
-.thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); }
+.thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }
+@media (forced-colors: active) { .thread mark[data-find-match] { outline: 1px solid CanvasText; } .thread mark.is-current { forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: Highlight; } }
 .chat-message.is-search-expanded .message-text { max-height: none; -webkit-line-clamp: unset; mask-image: none; }
 :is(.ans, .bubble) { position: relative; }
 .message-reactions { display: flex; gap: 2px; position: absolute; z-index: 1; top: -21px; inset-inline-end: -15px; user-select: none; }
-:is(.tn.is-continued > * > * > .chat-message, .tn.is-continued > .me > .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + :is(.chat-message, [data-seq] > .chat-message:first-child)):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
+:is(.tn.is-continued > * > * > .chat-message, .tn.is-continued > .me > .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + [data-seq] > .chat-message:first-child):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
 .chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }
 .owner-message .message-reactions { inset-inline: -15px auto; }
 .ans-line:has(> .ans > .message-reactions) > .message-actions { margin-inline-start: calc(15px - var(--sp-1)); }
 .owner-message:has(.bubble > .message-reactions) > .message-actions { margin-inline-end: calc(15px - var(--sp-1)); }
 .chat-message > .message-reactions { grid-column: 1; grid-row: 1; }
 .chat-message:has(> .message-reactions) { anchor-scope: --first-file; }
-.chat-message:has(> .message-reactions) .me-files > :first-child { anchor-name: --first-file; }
+.chat-message:has(> .message-reactions) .me-files > :first-child:not(.attachment-grid:not(.is-multiple), .attachment-thumbs), .chat-message:has(> .message-reactions) .me-files > :is(.attachment-grid:not(.is-multiple), .attachment-thumbs):first-child > :first-child { anchor-name: --first-file; }
 .chat-message:has(.me-files) > .message-reactions { grid-area: auto; position-anchor: --first-file; top: calc(anchor(top) - 21px); right: calc(anchor(right) - 15px); }
 .owner-message:has(.me-files) > .message-reactions { right: auto; left: calc(anchor(left) - 15px); }
 .chat-message:not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: var(--sp-2); }
@@ -724,8 +723,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }
 .room-side-thread .chat-message { max-width: 100%; }
 @media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-stage, .au-room-pane.has-side-thread > .page-head { margin-right: 440px; } }
-[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
-[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }
+[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 @supports (margin-left: round(down, 1px, 1px)) {
   .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px))); }
   .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ra-bgq, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread { margin-inline: var(--col-lead) 0; }
@@ -734,4 +732,5 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
   .bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px) + var(--px-slack), var(--px)); }
 }
 .thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }
+.au-room-pane .thread > li[data-far] .ra-body > .chat-message > .ans-line > .ans { max-width: var(--pa-bw); }
 .thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }

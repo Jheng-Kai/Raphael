@@ -407,7 +407,7 @@ What stands on the page by itself is one step lighter than the page, in both the
 pill, the round header buttons, the sidebar's search and plus, the page, peer and task pills, the Connections pill in the list (bare on the
 rail), the cards of the right panel and of Raphael's ideas and tasks, and the composer (`--composer-edge`). The pills over a conversation
 have the composer's soft shadow. The right panel stands on the conversation's own colour. A fill inside another surface wears none, but for
-the composer's rounds (`--float-ctl` with `--key-edge`), and a member's reply keeps the faintest hairline (`--ans-edge`). Menus, dialogs,
+the composer's rounds (`--float-ctl` with `--key-edge`), and a member's reply keeps the faintest hairline (`--wash-soft`). Menus, dialogs,
 cards and buttons have their own edges (R-FLOAT-01, `--edge`, `--btn-edge`); rows, tabs, chips and status pills have none, and of a plain
 row of tabs only the chosen one has a fill (R-UI-202).
 `edges.test.ts` holds the tokens and the rules; `chat`, `conversation-share`, `details`, `sidebar`, `sidebar-rail` and `composer` show them.

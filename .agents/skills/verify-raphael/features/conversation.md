@@ -152,7 +152,7 @@ column at an old width or an old place, so no word is covered by the list or the
 taken: each conversation finds the line its owner reads (`readLine`: the first line whole in view, by its text position, or the bottom for a
 thread at its bottom) and makes one ResizeObserver, told after the page's own, that puts that line back where it stood in the frame of each
 change. A thread read in the middle is told to hold its place (`conversation-hold`); the page's message folds are measured in the same frame
-(`conversation-measure`), so a fold never lags the width by a frame. The column, the composer and the draft stay centred in their pane by their own rule while the edge is held (`--col-lead`, on whole pixels), so they move half a pixel for each pixel of the pane's change and wrap again once the pane is narrower than the column's measure; the line read does not move, and letting go moves nothing. While the edge is held (`data-dragging` on the conversation's pane) each turn keeps the height it had at the press and is not laid out again when out of view (`content-visibility: auto` on `.thread > li` under `data-dragging`; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go lays the turns out once, with the line read put back. Letting go measures once more and gives the page its own anchor back.
+(`conversation-measure`), so a fold never lags the width by a frame. The column, the composer and the draft stay centred in their pane by their own rule while the edge is held (`--col-lead`, on whole pixels), so they move half a pixel for each pixel of the pane's change and wrap again once the pane is narrower than the column's measure; the line read does not move, and letting go moves nothing. While the edge is held (`data-dragging` on the conversation's pane) each turn keeps the height it had at the press and is not laid out again when far from view (`content-visibility: auto` on `.thread > li[data-far]` under `data-dragging`, the turns more than a view away; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go lays the turns out once, with the line read put back. Letting go measures once more and gives the page its own anchor back.
 
 ```powershell
 npm run look -- follow-reply-bottom follow-reply-reading follow-reply-near follow-open-pictures chat send-prompt busy-team-follow busy-team-anchor generated-image picture-message picture-message-menu picture-message-reply page-composer-grows member-settings-back-bottom member-settings-back-kept conversation-member-up conversation-member-bottom conversation-room-up conversation-room-bottom owner-question-brought owner-question-pending-page owner-question-pending-room --theme both --width 1120,720,1920x1080
@@ -792,9 +792,9 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 ## One column with the composer
 
 R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
-starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
-over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
+starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread and the members'
+conversation laid over it take the composer's sides (`--pa-dock-x`); the search box floats at the top right, at most
+315 px wide and 36 px high; a group's side thread aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
@@ -1408,7 +1408,7 @@ the reactions above `chat.reply` and `chat.copy` on every sent message (the owne
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
 the last is not drawn again. The room's reactions, thread and reply controls follow Copy and Read aloud beside the last bubble
-in a wide window and take a row of their own under it otherwise (see [Team and rooms](team-and-rooms.md)).
+at every width under a pointer (see [Team and rooms](team-and-rooms.md)).
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
@@ -2988,8 +2988,8 @@ npm run look -- form-flights form-hotels form-cars form-events --theme both --wi
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
-conversation cards use (R-FORM-05): a 1 px edge, the bubbles' own corner (16 px outside a
-conversation) and the reply's surface; a head row with the form's own name (the forecast's place,
+conversation cards use (R-FORM-05): in a message a hairline edge, 24 px corners, 16 px of padding, a raised surface and
+a soft shadow (outside a message a 1 px edge and 16 px corners); a head row with the form's own name (the forecast's place,
 a chart's or a map's title) at the start and its controls at the end; rows parted by hairlines; no
 copy button, since the message menu's `chat.copy` over a form copies its source. The widest bubble
 and each card share the right edge defined by R-FORM-05. Copy and

@@ -68,7 +68,7 @@ test("a table in a reply stands plain in its bubble: column names in the words' 
   expect(css).toContain(".message-table th { color: var(--text); font-weight: var(--weight-medium); }");
   expect(css).toContain(".message-table td { color: var(--text-2); }");
   expect(css).toMatch(/\.ans \.message-text \.rich-block:is\(\.message-table, [^{]*\{ padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; \}/);
-  expect(css).toContain(".message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }");
+  expect(css).toContain(".message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: var(--hair) solid var(--line); }");
   expect(css).not.toContain("border-inline-end: 1px solid var(--line)");
 });
 

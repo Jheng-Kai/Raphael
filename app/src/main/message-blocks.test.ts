@@ -36,7 +36,7 @@ test("a table column of short words keeps them on one line, counted as shown, an
   }
 });
 
-test("a finished reply drawn again follows the language and the search, and a reply still arriving is never kept", () => {
+test("a finished reply drawn again follows the language and the search, and recalls its addresses", () => {
   const source = `Sample word\n\n${table}`;
   setLocale("en");
   const english = replyContentHTML(source), found = replyContentHTML(source, "Sample");
@@ -226,5 +226,31 @@ test("one speaker's run of messages stands close, with small corners between and
   expect(agent).toContain(".thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }");
   expect(agent).toContain(".thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }");
   expect(agent).toContain(".chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }");
-  expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + :is(.chat-message, [data-seq] > .chat-message:first-child)");
+  expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + [data-seq] > .chat-message:first-child");
+});
+
+test("a checklist inside a reply reads as any other list, at the words' size and line with items 8 px apart and no lines between", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  expect(rich).toContain(".ans .message-text .rich-block.message-tasks { font: inherit; }");
+  expect(rich).toContain(".ans .message-text .message-tasks .message-task { align-items: flex-start; min-height: 0; padding: 0; }");
+  expect(rich).toContain(".ans .message-text .message-tasks .message-task + .message-task { margin-block-start: var(--sp-2); box-shadow: none; }");
+});
+
+test("a hit of Find along a long line of code stops clear of the faded right edge", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  const pre = /\n\.ans \.message-text \.message-code:not\(\.message-diagram\) > pre \{([^}]*)\}/.exec(rich)![1]!;
+  const fade = /calc\(100% - (var\(--sp-\d\))\)/.exec(pre)![1]!;
+  expect(pre).toContain(`scroll-padding-inline-end: ${fade};`);
+});
+
+test("a reply's headings have the words' size and are only bolder, except the first two levels", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  const sizes = [...rich.matchAll(/\n([^\n{]*\.message-text[^\n{]*\bh[1-6]\b[^\n{]*) \{[^}]*font-size: ([^;]+);/g)].map(([, selector, size]) => [/h1, \.message-text h2/.test(selector!) ? "every level" : selector!.split(" ").pop(), size]);
+  expect(sizes).toEqual([["every level", "inherit"], ["h1", "var(--fs-h1)"], ["h2", "var(--fs-lg)"]]);
+});
+
+test("the current hit of Find is the strongest mark in both themes and takes the system's highlight pair with forced colours", () => {
+  const agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
+  expect(agent).toContain("@media (forced-colors: active) { .thread mark[data-find-match] { outline: 1px solid CanvasText; } .thread mark.is-current { forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: Highlight; } }");
 });

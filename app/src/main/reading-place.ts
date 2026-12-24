@@ -85,7 +85,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       held = [...column.querySelectorAll<HTMLElement>(".thread > li")];
       const view = scroller.getBoundingClientRect(), boxes = held.map(turn => turn.getBoundingClientRect());
       held.forEach((turn, at) => {
-        turn.removeAttribute("data-settled");
         if (boxes[at].height > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${boxes[at].height}px`);
       });
       markFar(held, view, boxes);
@@ -128,7 +127,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       for (const turn of held) {
         turn.style.removeProperty("contain-intrinsic-size");
         turn.removeAttribute("data-far");
-        turn.removeAttribute("data-settled");
       }
     };
     const finish = (): void => {
@@ -148,7 +146,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       if (!held.some(turn => turn.isConnected)) waiting.length = 0;
       while (waiting.length && performance.now() - start < SETTLE_BUDGET_MS) {
         reread();
-        for (const turn of waiting.splice(-SETTLE_BATCH)) { turn.removeAttribute("data-far"); turn.setAttribute("data-settled", ""); }
+        for (const turn of waiting.splice(-SETTLE_BATCH)) turn.removeAttribute("data-far");
         own.lines = -1;
         keep();
         left = scroller.scrollTop;

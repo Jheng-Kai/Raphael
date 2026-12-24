@@ -1,5 +1,5 @@
 import { openRoomThread } from "./room-thread";
-import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
+import { mountMessageMetadata, mountRowMenu, reactionControlHTML, withReactions } from "./message-metadata";
 import { roomBoardHTML, roomReportHTML } from "./room-meeting";
 import { openMemberThread } from "./team-navigation";
 import { wholeLinks } from "./composer-links";
@@ -343,6 +343,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   mountConversationScroll(scroll);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-head")!, scroll.parentElement!);
   mountRichContent(scroll);
+  mountRowMenu(el);
   mountMessageMetadata(thread, control => {
     const message = messages.find(item => item.id === Number(control.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
     return message && roomId ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;

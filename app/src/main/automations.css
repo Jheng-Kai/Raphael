@@ -27,7 +27,7 @@
 .au-room-rest { align-self: center; margin-left: var(--sp-1); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .au-room-author { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .room-quote.is-missing { cursor: default; }
-.au-room-thread { padding: var(--sp-3) 0; }
+.au-room-thread { padding: var(--sp-1) 0 0; }
 .room-intent-blocked > .sys b { color: var(--text); }
 :is(.page-agent, body) .room-side-thread .tn > .ra { --pa-ra-face: 24px; position: relative; grid-template-columns: minmax(0, 1fr); align-items: end; }
 .room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }
@@ -54,7 +54,7 @@
 .au-room-thread .tn > .me > .owner-face { position: absolute; width: var(--room-face); height: var(--room-face); margin: 0 calc(-1 * var(--room-gutter)) calc(var(--pa-br) - var(--room-face) / 2) 0; }
 @supports (anchor-name: --line) {
   .au-room-thread .tn > :is(.ra, .me), .room-side-thread .tn > .ra { position: relative; anchor-scope: --speaker-line; }
-  .au-room-thread .tn > .ra > .ra-body > .chat-message:last-child > .ans-line:not(:has(~ .rich-block)) > .message-actions, .room-side-thread .tn > .ra > .ra-body > .chat-message:last-child > .ans-line:not(:has(~ .rich-block)) > .message-actions, .au-room-thread .tn > .me > .owner-message:not(:has(.me-files + .bubble)) > .message-actions { anchor-name: --speaker-line; }
+  .au-room-thread .tn > .ra > .ra-body > .chat-message:not(:has(~ .chat-message > :is(.ans, .ans-line, .rich-block))) > .ans-line:not(:has(~ .rich-block)) > .message-actions, .room-side-thread .tn > .ra > .ra-body > .chat-message:not(:has(~ .chat-message > :is(.ans, .ans-line, .rich-block))) > .ans-line:not(:has(~ .rich-block)) > .message-actions, .au-room-thread .tn > .me > .owner-message:not(:has(.me-files + .bubble)) > .message-actions { anchor-name: --speaker-line; }
   .au-room-thread .tn > .me > .owner-message .me-files + .bubble { anchor-name: --owner-bubble, --speaker-line; }
   .au-room-thread .tn > .ra > .ra-face, .room-side-thread .tn > .ra > .ra-face { position: absolute; margin: 0; bottom: anchor(--speaker-line center, calc(var(--face-foot) + var(--pa-ra-face) / 2)); translate: 0 50%; }
   .au-room-thread .tn > .me > .owner-face { margin-block: 0; bottom: anchor(--speaker-line center, var(--pa-br)); translate: 0 50%; }
