@@ -1,21 +1,20 @@
 .pg-ask-words { margin: 0; overflow-wrap: anywhere; color: var(--text); }
-.pg-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: start; width: min(560px, 100%); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--content); }
-.pg-body { position: relative; height: var(--h-page-peek); overflow: hidden; border-radius: var(--r-sm); background: var(--panel); cursor: pointer; }
-.pg-body[data-state="loading"] { background: var(--surface-2); animation: pg-loading 1.6s ease-in-out infinite; }
+.pg-body { position: relative; height: var(--h-page-peek); overflow: hidden; border-radius: var(--r-md); background: var(--wash); cursor: pointer; }
+.pg-body[data-state="loading"] { animation: pg-loading 1.6s ease-in-out infinite; }
 .pg-body:not([data-state="ready"]) { cursor: default; }
 .pg-card:has(.pg-body[data-state="ready"]) > .card-head { cursor: pointer; user-select: none; }
 .pg-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .pg-body > .pg-frame { position: absolute; top: 0; left: 0; height: var(--pg-h, 320px); pointer-events: none; }
 .pg-body[data-state="loading"] .pg-frame { visibility: hidden; }
-.pg-body[data-state="ready"]::after { content: ""; position: absolute; inset: auto 0 0 0; z-index: 1; height: var(--peek-fade, 56px); background: linear-gradient(to bottom, transparent, var(--reply-foot)); pointer-events: none; }
-.pg-more { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: 2; display: none; color: var(--text-3); pointer-events: none; }
+.pg-body[data-state="ready"]::after { content: ""; position: absolute; inset: auto 0 0 0; z-index: 1; height: var(--peek-fade, 56px); background: linear-gradient(to bottom, transparent, var(--rise)); pointer-events: none; }
+.pg-more { position: absolute; right: var(--sp-1); bottom: var(--sp-1); z-index: 2; display: none; color: var(--text-3); pointer-events: none; }
 .pg-body[data-state="ready"] > .pg-more { display: block; }
 .pg-more .i { display: block; width: 16px; height: 16px; }
-.pg-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); height: var(--h-page-peek); padding: 0 var(--sp-3); border-radius: var(--r-sm); background: var(--panel); text-align: center; }
+.pg-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); height: var(--h-page-peek); padding: 0 var(--sp-4); border: var(--hair) solid var(--wash-soft); border-radius: var(--r-md); background: var(--wash); text-align: center; }
 .pg-failed[hidden], .pg-body[hidden] { display: none; }
 .pg-failed > .card-body { max-width: 100%; }
-.pg-card .pg-failed > .card-actions { justify-content: center; }
-.pg-fallback { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--text); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.pg-card .pg-failed > .card-actions { justify-content: center; margin-top: var(--sp-3); }
+.pg-fallback { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
 @keyframes pg-loading { 50% { opacity: 0.6; } }
 
 @media (prefers-reduced-motion: reduce) {

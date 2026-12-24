@@ -465,12 +465,13 @@ describe("type weight", () => {
   const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const sheets = (): [string, string][] => mainFiles.filter((f) => f.endsWith(".css")).map((f) => [rel(f), stripComments(read(f))]);
 
-  test("weights come from the tokens, and only headings and bold words of a message or the composer are heavier than medium", () => {
+  test("weights come from the tokens, and only a card's title and the headings and bold words of a message or the composer are heavier than medium", () => {
     const bad: string[] = [];
     for (const [file, css] of sheets()) {
       for (const m of css.matchAll(/([^{}]*)\{[^{}]*?font-weight:\s*([^;}\s]+)/g)) {
         if (m[1].trim() === "@font-face") continue;
-        const inWords = m[2] === "var(--weight-bold)" && /^\.(message-text|cmp-input) :is\(h1, h2, h3, h4, h5, h6, b, strong\)$/.test(m[1].trim());
+        const inWords = m[2] === "var(--weight-bold)" &&
+          (/^\.(message-text|cmp-input) :is\(h1, h2, h3, h4, h5, h6, b, strong\)$/.test(m[1].trim()) || [".card-title", ".conversation-card.next-step p"].includes(m[1].trim()));
         if (!inWords && !/^(var\(--weight-(regular|medium|semibold)\)|400|500|inherit|100)$/.test(m[2])) bad.push(`${file}: ${m[1].trim()} ${m[2]}`);
       }
       for (const m of css.matchAll(/\bfont:\s*(\d{3}|bold)\b/g)) if (!/^(400|500)$/.test(m[1])) bad.push(`${file}: ${m[0]}`);

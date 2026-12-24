@@ -180,7 +180,7 @@ test("settled permission pills are short and the full decision remains in detail
 
 test("everything in a card's well keeps its distance from the well's edges", () => {
   const css = readFileSync("src/main/card.css", "utf8");
-  expect(css).toContain(".card-well.card-body, .card-well > :is(.card-body, .local-command) { margin: 0; padding: 10px 12px; }");
+  expect(css).toContain(".card-well.card-body, .card-well > :is(.card-body, .card-field, .local-command) { margin: 0; padding: var(--sp-2) var(--sp-3); }");
   const command = card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", always: false });
   for (const shown of [command, { ...command, explain: "看看哪個程式最吃 CPU" }, card({ message: { to: "#planning", body: "Plan" } }), card({ state: "denied" })]) {
     const { document } = new Window();
@@ -200,7 +200,7 @@ test("a connected message shows its exact recipient, subject and body at once wh
   expect(html).toContain('<p class="card-body">Please review the sample plan.</p>');
   expect(html).not.toContain("data-card-disclosure");
   const css = readFileSync("src/main/card.css", "utf8");
-  expect(css).toContain(".card-well > .card-field { display: flex; gap: 12px; padding: 10px 12px; }");
+  expect(css).toContain(".card-well > .card-field { display: flex; gap: var(--sp-3); }");
   expect(css).toContain(".permission-card:not(.owner-question) > .card-well { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }");
   expect(permissionCardHTML(card({ state: "allowed", message: { to: "#planning", body: "<sample>" } }))).toContain("&lt;sample&gt;");
 });
@@ -299,9 +299,10 @@ describe("a permission card", () => {
 });
 
 test("a long question to the owner wraps whole in its card title instead of ending in an ellipsis", () => {
-  const css = readFileSync("src/main/agent.css", "utf8");
-  expect(css).toMatch(/\.cc-name \{[^}]*white-space: nowrap;/);
-  expect(css).toContain(".permission-card .card-title.cc-name { white-space: normal; overflow: visible; }");
+  const sheets = ["agent.css", "card.css", "members.css"].map(file => readFileSync(`src/main/${file}`, "utf8")).join("\n");
+  const titles = [...sheets.matchAll(/([^{}]*\.(?:card-title|cc-name)[^{}]*)\{([^{}]*)\}/g)];
+  expect(titles.some(([, selector, body]) => selector!.trim() === ".card-title" && body!.includes("overflow-wrap: anywhere;"))).toBe(true);
+  expect(titles.filter(([, , body]) => /nowrap|ellipsis|line-clamp|overflow:\s*hidden/.test(body!)).map(([, selector]) => selector!.trim())).toEqual([]);
 });
 
 

@@ -1,3 +1,4 @@
+import { pageIcon } from "./attachments";
 import { backgroundQuestionHTML } from "./background-questions";
 import { cardHTML, waitingCloseHTML } from "./card";
 import { t } from "./i18n";
@@ -122,7 +123,7 @@ export interface ProposalStands { away?: ProposalAway; start?: string; makes?: s
 export type ProposalOf = (proposalId: number) => ProposalStands;
 
 const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = ""): string =>
-  `<button type="button" class="btn attachment-file rz-link"${attrs}>${ico(icon)}` +
+  `<button type="button" class="btn attachment-file rz-link"${attrs}>${pageIcon(icon)}` +
   `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(plainLine(reason))}</small>` : ""}</span></button>`;
 
 const proposalStands = (event: FeedEvent, proposalOf?: ProposalOf): ProposalStands | undefined =>

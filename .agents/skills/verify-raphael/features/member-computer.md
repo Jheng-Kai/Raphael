@@ -880,7 +880,7 @@ npm run look -- desktop-takeover desktop-takeover-owner desktop-takeover-done de
 
 `computer-takeover` asserts the card fills its column, its screen is 1280 / 900 and the stream fills it;
 `computer-takeover-owner` asserts the larger view holds the frame, the pill reads `desktop.operating` ("You are in control") with `desktop.done` ("I'm done") and
-synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from 520 px.
+synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from the 560 px limit.
 
 ## Image layer 6: the desktop's picture, its keys, a lost X server
 

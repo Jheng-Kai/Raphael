@@ -87,7 +87,7 @@ test("a page that cannot open says so, then what it knows, and offers to try aga
   expect(failed.hidden).toBe(false);
   expect(failed.firstElementChild!.matches('.card-body[role="alert"]')).toBe(true);
   expect(failed.firstElementChild!.textContent).toBe(t("page.failed"));
-  expect(failed.querySelector(".card-well")!.textContent).toBe("背包 1,200 元");
+  expect(failed.querySelector(".pg-fallback")!.textContent).toBe("背包 1,200 元");
   expect(thread.querySelector<HTMLElement>(".pg-body")!.hidden).toBe(true);
   thread.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
   await flush();
@@ -927,7 +927,7 @@ test("a page is a card of one fixed height: its title row and a preview, no expa
 test("the preview shows only the top of the page: the frame keeps the page's height behind the clip, takes no pointer and fades into the card", () => {
   expect(pageRule(".pg-body > .pg-frame")).toContain("height: var(--pg-h, 320px); pointer-events: none;");
   expect(pageRule(".pg-body")).toContain("overflow: hidden;");
-  expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--reply-foot))");
+  expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--rise))");
 });
 
 test("a page in a card is inert: it cannot be pressed, focused or scrolled, and works again only when it stands in the conversation's place", async () => {

@@ -98,7 +98,7 @@ describe("the page's responsive sizes", () => {
     const important = [...both.matchAll(/([^;{}]+!important)/g)].map((m) => m[1].trim());
     const strays = important.filter((d) => !/^--av: var\(--pa-[\w-]+\) !important$/.test(d) && !/^animation: none !important$/.test(d) && !/^transition: none !important$/.test(d));
     expect(strays).toEqual([]);
-    for (const selector of [".nav.mb-row > .av", ".conversation-trigger .mb-pill .av", ".page-agent .btn.mb-avbtn .av", ".ra-face .av", ".ask-face .av"]) {
+    for (const selector of [".nav.mb-row > .av", ".conversation-trigger .mb-pill .av", ".page-agent .btn.mb-avbtn .av", ".ra-face .av"]) {
       expect(both, selector).toContain(`${selector} { --av: var(--pa-`);
     }
   });

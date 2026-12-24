@@ -123,12 +123,13 @@
 .rz-ask .card-well .card-field > span:first-child { flex: 0 0 auto; min-width: 5em; color: var(--text-3); white-space: nowrap; }
 .rz-ask .card-well .card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rz-stuck .card-actions .btn small { margin-left: 6px; font-size: var(--fs-2xs); color: var(--text-3); }
-.rz-link .i { flex: none; }
-.rz-offer { display: flex; align-items: center; width: min(420px, 100%); border-radius: var(--r-md); background: var(--surface-2); }
-.rz-offer:has(> .rz-link:hover) { background: var(--hover); }
-.rz-offer > .btn.rz-link { --btn-hover: transparent; --btn-pressed: transparent; flex: 1; width: auto; min-width: 0; border-color: transparent; background: transparent; }
-.rz-offer > .btn.pri { flex: none; margin-inline-end: var(--sp-3); }
-.rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.rz-offer { display: flex; align-items: center; width: var(--reply-width, 100%); max-width: 100%; border: var(--hair) solid var(--edge-rim); border-radius: var(--sp-5); background: var(--rise); box-shadow: var(--card-shadow); }
+.rz-offer:has(> .rz-link:hover) { background: color-mix(in srgb, var(--text) 4%, var(--rise)); }
+.rz-offer > .btn.attachment-file, .rz-offer > .btn.attachment-file:is(:hover, :active):not(:disabled) { flex: 1; gap: 10px; width: auto; min-width: 0; padding: calc(var(--sp-4) - 1px) var(--sp-4); border-color: transparent; background: transparent; box-shadow: none; }
+.rz-offer .attachment-icon { align-self: flex-start; width: 44px; height: 44px; border: 0; border-radius: var(--r-md); background: var(--float-ctl); box-shadow: none; }
+.rz-offer .attachment-icon > .i { width: 20px; height: 20px; }
+.rz-offer > .btn.pri { flex: none; min-height: var(--h-field); margin-inline-end: var(--sp-4); font-size: var(--fs-sm); }
+.rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .rz-link[data-rz-state="needs"] .rz-link-kind { color: var(--wait); }
 .rz-link[data-rz-state="review"] .rz-link-kind { color: var(--text); }
 .rz-preview .mb-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

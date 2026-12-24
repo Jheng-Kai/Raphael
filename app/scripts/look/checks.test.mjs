@@ -403,7 +403,7 @@ it("measures a task's waiting card against the reply above it and rejects any ot
     expect(check).toThrow("(0.6 px)");
     lay(300); place("#reply > p", 288, 420);
     expect(check).toThrow("the card's frame starts on the left edge of the reply above it: 300 against 288 (12 px)");
-    lay(300, 522);
+    lay(300, 562);
     expect(check).toThrow("at the shared card width");
     lay(300);
     document.querySelector("#card").innerHTML = `<div class="card-well"><div class="card-field" id="field"><span id="word">Name</span><span id="value">Sample</span></div></div>`;

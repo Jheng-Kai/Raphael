@@ -84,16 +84,6 @@
 .sel.mb-pick { display: none; max-width: 180px; }
 .sel.mb-pick .mb-dot { margin-left: -2px; }
 
-.ask-card.is-member { border-color: var(--edge); background: var(--panel); box-shadow: none; animation: none; }
-.ask-card.is-member .ask-q { color: var(--text); }
-.page-agent .ask-card.is-member .btn { border-color: var(--edge); color: var(--text); background: var(--surface-2); }
-.page-agent .ask-card.is-member .btn:hover:not(:disabled) { background: var(--hover); }
-.page-agent .ask-card.is-member .btn:active:not(:disabled) { background: var(--pressed); }
-.bgq-card.is-member { border-color: var(--edge); background: var(--panel); box-shadow: none; animation: none; }
-.bgq-card.is-member .bgq-q, .bgq-card.is-member .bgq-name { color: var(--text); }
-.bgq-card.is-member .btn { border-color: var(--edge); color: var(--text); background: var(--surface-2); }
-.bgq-card.is-member .btn:hover:not(:disabled) { background: var(--hover); }
-.bgq-card.is-member .btn:active:not(:disabled) { background: var(--pressed); }
 .sys { align-self: center; display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; font-size: var(--pa-sys); color: var(--text-3); }
 .sys .av { --av: var(--pa-sys-face) !important; }
 .sys b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); color: var(--text-2); }

@@ -132,6 +132,12 @@ export function questionAnswerText(question: OwnerQuestion): string | null {
   return answer ? answer.replace(/\s*\n\s*/g, " ") : t("ownerQuestion.answered");
 }
 
+function answerMark(question: OwnerQuestion): string {
+  const answer = question.result?.answer, chosen = Array.isArray(answer) && answer.length === 1 ? answer[0] : answer;
+  const index = question.result?.skipped ? (question.skip ? question.options.length : -1) : typeof chosen === "string" ? question.options.indexOf(chosen) : -1;
+  return `<span data-choice-letter>${index < 0 ? ico("check") : `<span>${letter(index)}</span>`}</span>`;
+}
+
 function waitingForm(question: OwnerQuestion, id: string, multiple: boolean): string {
   const rows = question.options.map((option, index) => choiceRow(index, option, question.descriptions?.[index],
     ` data-owner-option="${esc(option)}"${multiple ? ' role="checkbox" aria-checked="false"' : ""}`, multiple)).join("") +
@@ -140,7 +146,7 @@ function waitingForm(question: OwnerQuestion, id: string, multiple: boolean): st
     (multiple ? "" : btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="text" hidden disabled')) + `</div>` : "";
   return `<div class="owner-question-form">` +
     (question.kind === "show_page" ? `<div class="card-actions">${btn(esc(t("desktop.done")), "sm pri", ` data-owner-option="${esc(t("desktop.done"))}"`)}</div>` : "") +
-    (rows || own ? `<div class="card-well question-choices">${rows}${own}</div>` : "") +
+    (rows || own ? `<div class="question-choices">${rows}${own}</div>` : "") +
     `<div role="alert" hidden></div></div>`;
 }
 
@@ -158,7 +164,7 @@ export function ownerQuestionHTML(question: OwnerQuestion, stopped = false): str
     hideStatus: (waiting && cardPromptText("question") === undefined) || (!waiting && line !== null) || (stopped && question.state === "cancelled"),
     body: waiting ? question.subtitle || (multiple ? t("ownerQuestion.many") : undefined) : undefined,
     content: waiting ? waitingForm(question, id, multiple) : line !== null
-      ? `<div class="card-well question-answer">${btn(`<span class="question-answer-text">${esc(line)}</span>${ico("check")}`, "question-answer-line", ' data-owner-line aria-expanded="false"')}</div>` : "",
+      ? `<div class="question-answer">${btn(`${answerMark(question)}<span class="question-answer-text">${esc(line)}</span>`, "question-answer-line", ' data-owner-line aria-expanded="false"')}</div>` : "",
     actions: waiting && multiple ? btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="choices" disabled') : "",
     close: waiting ? waitingCloseHTML(' data-owner-answer="cancel"', t("common.close")) : "", cls: "permission-card owner-question",
     attrs: ` data-owner-question="${id}" data-owner-turn="${question.turn_id}" data-owner-kind="${esc(question.kind)}" data-owner-page="${esc(question.kind === "show_page" ? question.card_id : "")}" data-card-state="${question.state}"${multiple ? ' data-owner-multiple="true"' : ""} tabindex="0"`,

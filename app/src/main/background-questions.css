@@ -1,22 +1,5 @@
 .bgq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-1); }
 .bgq-list[hidden] { display: none; }
 .ra-stage.is-page > .ra-dock > .ra-bgq { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
-.bgq-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--rg-edge); border-radius: var(--r-lg); background: var(--rg-bg); box-shadow: 0 0 0 3px var(--rg-glow); }
-.bgq-q { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; font: 500 var(--fs-sm)/1.6 var(--voice); color: var(--rg-ink); overflow-wrap: anywhere; }
-.bgq-face { flex: none; display: block; width: 22px; height: 22px; margin-top: var(--sp-1); }
-.bgq-t { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-.bgq-name { font: 500 var(--fs-2xs)/1.4 var(--ui); color: var(--rg-ink); opacity: 0.8; }
-.bgq-name + .bgq-line { font-weight: 500; }
-.bgq-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
-.btn.bgq-yes { min-height: var(--h-ctl); padding: 3px var(--sp-4); border-color: var(--rg-btn); background: var(--rg-btn); color: var(--rg-on); font-weight: var(--weight-semibold); }
-.btn.bgq-yes:hover:not(:disabled) { background: var(--rg-btn); border-color: var(--rg-btn); filter: brightness(1.05); }
-.btn.bgq-yes:active:not(:disabled) { background: color-mix(in srgb, var(--rg-btn) 85%, var(--text)); filter: none; }
-@keyframes bgq-glow { 50% { opacity: 1; } }
-.bgq-card { position: relative; }
-.bgq-card::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 5px var(--rg-glow), 0 8px 24px var(--rg-glow); opacity: 0; }
-.bgq-card.is-member::before { display: none; }
 @keyframes bgq-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: no-preference) {
-  .bgq-card { animation: bgq-in 0.18s ease-out; }
-  .bgq-card::before { animation: bgq-glow 2.4s ease-in-out 0.18s infinite; }
-}
+@media (prefers-reduced-motion: no-preference) { .conversation-card.connector-card.bgq-card { animation: bgq-in 0.18s ease-out; } }

@@ -131,10 +131,10 @@ it("holds a background question to the size of every other card, at its composer
   vi.stubGlobal("document", doc);
   vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
   try {
-    expect(() => checkRendered("card-shell")).toThrow(/at most 520px/);
-    for (const element of [card, ...card.children]) measure(element, 522);
-    expect(() => checkRendered("card-shell")).toThrow(/at most 520px/);
-    for (const element of [card, ...card.children]) measure(element, 520);
+    expect(() => checkRendered("card-shell")).toThrow(/at most 560px/);
+    for (const element of [card, ...card.children]) measure(element, 562);
+    expect(() => checkRendered("card-shell")).toThrow(/at most 560px/);
+    for (const element of [card, ...card.children]) measure(element, 560);
     expect(checkRendered("card-shell").cards).toBe(1);
     expect(() => checkRendered("content-width")).not.toThrow();
     measure(doc.querySelector("form"), 460);

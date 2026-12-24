@@ -1022,7 +1022,7 @@ layout above it within one pixel.
 
 The shared private/room MCP proposal card edits the name, command or URL, arguments and secret names. Secret values use SecretCards and the vault. Test initializes and discovers tools while disabled, groups read/write tools, then enables the tested revision and continues the original request. Stdio uses the existing local-command decisions. Edits invalidate discovery; cancellation settles secret cards too. Saving public fields has the shared stable-click check and the card has no inner scroll panel or JSON editor.
 
-The proposal keeps the connector-card mark, metadata and button styles. Its public URL/command form uses shared field controls and a 520px maximum width so local-command choices fit; it reflows within the same conversation column. Secret entry remains the original narrower SecretCard.
+The proposal keeps the connector-card mark, metadata and button styles. Its public URL/command form uses shared field controls and the shared card width (at most 560 px) so local-command choices fit; it reflows within the same conversation column. Secret entry remains the original narrower SecretCard.
 
 connections_list/manage_connection share Settings' existing backend services. API, CLI tools/list and running background offers refresh at the next model step; execution still checks the current grant. Managed tool slugs remain subject to the existing envelope and draft-only policy.
 

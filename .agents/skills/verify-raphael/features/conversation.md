@@ -648,7 +648,7 @@ words at 420 px and cut a long text with `chat.showAll` ("Show all") far earlier
 and the message is as wide as the wider of the picture and the bubble, both at its right edge: the bubble is as wide as the same words without a picture.
 The group room's messages and threads draw the same markup and follow.
 
-One picture keeps its own shape and size within 420 by 420 px (or the column), never enlarged, at the column's right
+One picture keeps its own shape and size within 420 by 200 px (or the column), never enlarged, at the column's right
 (`.attachment-grid:not(.is-multiple)`): a phone's screenshot is not a narrow strip in a 420 by 300 box (100% wide,
 at most 300 px high, `object-fit: contain`) small enough to read as blurred, and the box shows no grey under the pointer (the
 button's hover fill); a small picture is not enlarged to 420 px wide. The picture's button is the picture's own size and keeps no
@@ -2299,7 +2299,7 @@ as updated (R-SKILL-43).
 
 ## Acceptance fixes
 
-Conversation approval cards use the shared 520px card width, independently of the
+Conversation approval cards use the shared card width (at most 560 px), independently of the
 composer and the thread. The selected matrix covers admin-approval,
 admin-approval-batch, admin-approval-long, admin-delete-approval, admin-approved
 and admin-denied, plus chat as the neighbouring ordinary composer consumer.
@@ -2622,7 +2622,7 @@ Raphael's flows use one form of choices for set-up and for everyday work
   is not drawn (`ownerQuestionHTML` returns nothing), and the member's reply that repeated its question is a bubble again.
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
-  a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
+  a several-choice card's checks and one submit. Answered, one row under the title, a letter badge (or a check) before its words; the typed words on one line with an ellipsis, a press shows them whole.
   Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row. What is typed or ticked on a waiting card is kept by the question in memory (`typed-answers.ts`) and put back on every new drawing of its card; a card that moves to another line takes everything typed into it along (`patchThread`'s `moved`, `typed-carry.ts`), R-WORDS-01.
 - A question of several lines (R-CARD-25): its first line is the title, drawn with inline Markdown (`inlineMarkdownHTML`), and the
   rest is a `.message-text.question-text` block right under the head (`cardHTML`'s `lead`), drawn as a reply's Markdown is (lists,
@@ -2857,7 +2857,7 @@ selection `composer-rich-toolbar.ts`, Markdown `composer-rich-markdown.ts`, past
 after the words changed), so drafts, history, dictation, the @ and / menus, the attachments and the send are unchanged. The owner's
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
-(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 (`ui-rules.test.ts`).
+(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`).
 
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.

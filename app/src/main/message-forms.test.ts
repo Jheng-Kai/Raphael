@@ -305,11 +305,12 @@ test("a form's own name stands quietly in its card's head row: the forecast's pl
 
 test("reply cards share one frame, spacing and the text bubble's limit and corner, and a block inside a bubble has no frame of its own", () => {
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8"), agent = readFileSync(join(__dirname, "agent.css"), "utf8");
-  const frame = "border: 1px solid var(--edge); border-radius: var(--pa-br, var(--sp-4)); background: var(--panel);";
-  expect(css).toContain(`.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; ${frame}`);
-  expect(cards).toContain(frame);
-  expect(cards).toContain("width: min(520px, 100%); max-width: 520px;");
-  expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
+  const frame = "border: var(--hair) solid var(--edge-rim); border-radius: var(--sp-5); background: var(--rise); box-shadow: var(--card-shadow);";
+  expect(cards).toContain(`.chat-message > .rich-block { padding: var(--sp-4); ${frame} }`);
+  expect(cards).toMatch(/\.conversation-card\.connector-card \{[^}]*padding: var\(--sp-4\);/);
+  expect(cards.split(".conversation-card.connector-card {")[1]!.split("}")[0]).toContain(frame);
+  expect(cards).toContain("width: var(--reply-width, min(560px, 100%)); max-width: 100%;");
+  expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); justify-self: start; box-sizing: border-box; width: min(440px, 100%); padding: var(--sp-4); ${frame}`);
   expect(css).not.toContain("480px");
   expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
   expect(css).toMatch(/\.wx-hours \{[^}]*display: flex;[^}]*overflow-x: auto;/);
@@ -320,7 +321,7 @@ test("reply cards share one frame, spacing and the text bubble's limit and corne
   const frameless = [...css.matchAll(/([^{}]+)\{[^}]*border: 0; border-radius: 0; background: transparent/g)].map(([, selector]) => selector!.trim());
   expect(frameless).toEqual([".ans .message-text .rich-block:is(.message-table, .message-tasks, .message-details, .message-code:not(.message-diagram))"]);
   expect(css).toContain(".rich-block .btn:not(.icon) { border-radius: var(--r-pill); }");
-  expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
+  expect(cards).toContain("min-height: var(--h-field); padding: 0 calc(var(--sp-3) - 1px); border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: calc(var(--h-field) - 2px); }");
 });
 
 test("the words inside a toggle wear the type of the bubble around it", () => {
@@ -332,13 +333,18 @@ test("the words inside a toggle wear the type of the bubble around it", () => {
   expect(classes(inBubble)).toBeGreaterThan(classes(own));
 });
 
-test("a bubble, a block, a link card and a waiting card in a conversation are one surface, their fills and hairlines mixed from it", () => {
-  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), parts = ".page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card)";
-  const rule = css.slice(css.indexOf(`\n${parts} {`)).split("}")[0]!;
-  expect(rule).toContain("--panel: var(--reply-surface);");
-  for (const token of ["surface-2", "hover", "pressed", "line"]) expect(rule, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--reply-surface\\)\\);`));
-  expect(rule).toContain("--edge: var(--line); border-color: var(--ans-edge);");
-  expect(css).toContain(`:root[data-theme="dark"] ${parts} { --btn: color-mix(`);
+test("a block, a link card and a waiting card are one raised surface, their fills and hairlines mixed from it, and a bubble keeps its own", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8");
+  const rule = cards.slice(cards.indexOf(":is(.chat-message > .rich-block, .media-card, .conversation-card) {")).split("}")[0]!;
+  expect(rule).toContain("--panel: var(--rise);");
+  expect(rule).toContain("--surface-2: var(--rise-wash);");
+  for (const token of ["hover", "pressed"]) expect(rule, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--rise\\)\\);`));
+  expect(rule).toContain("--line: var(--row-line); --edge: var(--row-line); --field: var(--well);");
+  const bubble = css.slice(css.indexOf("\n.page-agent .ans {")).split("}")[0]!;
+  expect(bubble).toContain("--panel: var(--reply-surface);");
+  for (const token of ["surface-2", "hover", "pressed", "line"]) expect(bubble, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--reply-surface\\)\\);`));
+  expect(bubble).toContain("--edge: var(--line); border-color: var(--ans-edge);");
+  expect(css).toContain(':root[data-theme="dark"] .page-agent .ans { --btn: color-mix(');
 });
 
 test("forecasts and picture rows use the bubble width before their contents scroll", () => {

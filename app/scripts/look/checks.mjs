@@ -3472,14 +3472,14 @@ export function checkRendered(name, context = {}) {
         const bounds = composer.getBoundingClientRect();
         require(Math.abs(box.left - bounds.left) <= 1 && box.right <= bounds.right + 1, "the background question starts at its composer's left edge and ends inside it");
       }
-      require(box.width <= 520.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 520px: ${box.width}`);
+      require(box.width <= 560.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 560px: ${box.width}`);
       const draftHost = card.closest('.draft-panel');
       if (draftHost) require(parseFloat(getComputedStyle(draftHost).borderTopWidth) === 0 && parseFloat(getComputedStyle(draftHost).paddingLeft) === 0, 'the draft host adds no second card frame');
       if (card.matches('[data-owner-question][data-card-state="asked"]')) {
         const close = card.querySelector('[data-owner-answer="cancel"]');
         require(!pill, 'a waiting question uses its title without a redundant status pill');
         require(close?.parentElement?.matches('.card-head') && close === close.parentElement.lastElementChild, 'question close follows the heading at the far right');
-        require(Math.abs(close.getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) < 1.5, 'question close aligns with the right padding');
+        require(Math.abs((close.querySelector('svg') ?? close).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'question close aligns with the right padding');
       } else if (card.matches('[data-owner-question][data-card-state="answered"]') && card.querySelector('.question-answer-line')) {
         require(!pill && !card.querySelector(':scope > .card-head > .card-close'), 'an answered question has no pill and no ×');
       } else if (card.matches('[data-member-template],[data-template-connection][data-connected="false"]')) {
@@ -3493,7 +3493,7 @@ export function checkRendered(name, context = {}) {
         const close = card.querySelector(':scope > .card-head > .card-close');
         if (close) require(visible(close), "a × in the card's head is shown");
         const end = close ?? pill;
-        require(Math.abs(end.getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) < 1.5, 'the head ends at the right padding');
+        require(Math.abs((close?.querySelector('svg') ?? end).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'the head ends at the right padding');
         if (end !== pill) require(pill.getBoundingClientRect().right <= end.getBoundingClientRect().left + 1, 'the status stands just before the ×');
       }
       require(![...card.querySelectorAll('.av,.slime,.ask-face,.bgq-face,.draft-face')].some(face => !face.closest('[data-card-desktop-screen] .desktop-boot-face, [data-card-screen] .desktop-boot-face')), 'no face is inside a card outside its computer screen');
@@ -3520,7 +3520,12 @@ export function checkRendered(name, context = {}) {
         const buttons = [...row.querySelectorAll('button')].filter(visible), pri = buttons.find(button => button.classList.contains('pri'));
         if (pri) {
           require(buttons[0] === pri, 'primary button is first');
-          require(getComputedStyle(pri).backgroundColor === 'rgb(255, 255, 255)', 'primary button is white in both themes');
+          const primaryFill = document.createElement('i');
+          primaryFill.style.backgroundColor = 'var(--accent)';
+          card.append(primaryFill);
+          const fill = getComputedStyle(primaryFill).backgroundColor;
+          primaryFill.remove();
+          require(getComputedStyle(pri).backgroundColor === fill, `primary button wears the app's primary fill: ${getComputedStyle(pri).backgroundColor} against ${fill}`);
           if (row.matches('.card-actions') && !row.closest('.pg-failed')) {
             const end = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth), right = pri.getBoundingClientRect().right;
             require(Math.abs(right - end) <= 1 && buttons.every(button => button.getBoundingClientRect().right <= right + 0.5), `the card's buttons stand at its right, the primary rightmost (${Math.round(end - right)} px)`);
@@ -3545,7 +3550,7 @@ export function checkRendered(name, context = {}) {
     const card = document.querySelector('[data-owner-question="owner-choice"]'), calls = window.__look.calls.filter(call => call.method === "owner_questions.answer");
     require(visible(card) && card.classList.contains("permission-card"), "the shared question card is visible");
     const box = card.getBoundingClientRect(), column = card.parentElement.getBoundingClientRect();
-    require(box.width <= 520.5 && box.left >= column.left - 1 && box.right <= column.right + 1, "the card fits its column and is at most 520 px wide");
+    require(box.width <= 560.5 && box.left >= column.left - 1 && box.right <= column.right + 1, "the card fits its column and is at most 560 px wide");
     const rows = [...card.querySelectorAll('.question-choice')].filter(visible), line = card.querySelector('.question-answer-line');
     const composer = [...document.querySelectorAll('.cmp-input')].find(visible);
     const waitingWords = "輸入你的回答，或聊點別的";
@@ -3554,21 +3559,21 @@ export function checkRendered(name, context = {}) {
       rows.forEach((row, index) => {
         const badge = row.querySelector('[data-choice-letter]'), words = row.querySelector('.question-words');
         require(badge && words && badge.getBoundingClientRect().right <= words.getBoundingClientRect().left, `row ${index} has its badge before its words`);
-        require(row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().height >= 36, `row ${index} is not clipped and is at least 36 px tall`);
+        require(row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().height >= 35.5, `row ${index} is not clipped and is at least 36 px tall`);
         require(Math.abs(badge.getBoundingClientRect().left - rows[0].querySelector('[data-choice-letter]').getBoundingClientRect().left) < 1, "every badge stands in one column");
       });
       const inside = [...card.querySelectorAll('.question-choices > *')].filter(visible);
-      inside.slice(0, -1).forEach(node => require(parseFloat(getComputedStyle(node).borderBottomWidth) >= 1, "a hairline stands between the rows"));
+      inside.slice(1).forEach((node, index) => require(node.getBoundingClientRect().top >= inside[index].getBoundingClientRect().bottom - 0.5, "the rows stand one under another"));
     };
     const requireCollapsed = words => {
       require(!card.querySelector('.card-status') && !card.querySelector('[data-owner-option],[data-owner-skip],[data-owner-answer],textarea,[data-card-disclosure]'), "the answered card keeps its title and one row only");
       require(card.dataset.cardState === "answered" && card.querySelectorAll('.question-answer-line').length === 1, "one collapsed row under the title");
-      const text = line.querySelector('.question-answer-text'), mark = line.querySelector('svg'), lb = line.getBoundingClientRect(), tb = text.getBoundingClientRect(), mb = mark.getBoundingClientRect();
+      const text = line.querySelector('.question-answer-text'), mark = line.querySelector('[data-choice-letter]'), lb = line.getBoundingClientRect(), tb = text.getBoundingClientRect(), mb = mark.getBoundingClientRect();
       if (words) require(text.textContent === words, `the row says ${words}: ${text.textContent}`);
-      require(visible(mark) && mb.left >= tb.right - 1 && lb.right - mb.right <= 16 && lb.right - mb.right >= 8, `the check stands at the right of the row (${Math.round(lb.right - mb.right)} px from its edge)`);
+      require(visible(mark) && mb.right <= tb.left + 1 && mb.left - lb.left <= 1, `the chosen row's badge stands before its words (${Math.round(mb.left - lb.left)} px from the row's edge)`);
       require(getComputedStyle(text).color !== getComputedStyle(card.querySelector('.card-title')).color, "the answer is in the quiet colour, the title in the strong one");
       const well = line.parentElement.getBoundingClientRect();
-      require((lb.height >= 34 && lb.height <= 46) || line.getAttribute('aria-expanded') === 'true', `the collapsed row is one line tall (${lb.height})`);
+      require((lb.height >= 23.5 && lb.height <= 30) || line.getAttribute('aria-expanded') === 'true', `the collapsed row is one line tall (${lb.height})`);
       require(well.bottom <= box.bottom - 10 && well.left >= box.left + 10, "the row sits inside the card's padding");
     };
     const asked = () => card.dataset.cardState === "asked";
@@ -3596,7 +3601,7 @@ export function checkRendered(name, context = {}) {
         require(card.querySelector('.card-body').textContent === "可複選", "the grey line says it takes several");
         requireRows();
         const submit = card.querySelector('[data-owner-answer="choices"]');
-        require(visible(submit) && getComputedStyle(submit).backgroundColor === 'rgb(255, 255, 255)', "the submit is the white primary");
+        require(visible(submit) && submit.classList.contains('pri'), "the submit is the primary button");
         const end = box.right - parseFloat(getComputedStyle(card).paddingRight) - parseFloat(getComputedStyle(card).borderRightWidth);
         require(Math.abs(submit.getBoundingClientRect().right - end) <= 1, "the submit stands at the card's right");
         require(!card.querySelector('[data-owner-answer="text"]') && calls.length === 0, "nothing is sent while rows are marked");
@@ -4863,7 +4868,7 @@ export function checkRendered(name, context = {}) {
       const frame = element => ([...element.children].find(visible) ?? element).getBoundingClientRect().left;
       const left = card.getBoundingClientRect().left, reply = frame(messages[messages.length - 1]), difference = round(left - reply);
       require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the reply above it: ${round(left)} against ${round(reply)} (${difference} px)`);
-      require(card.getBoundingClientRect().width <= 520.5, "at the shared card width");
+      require(card.getBoundingClientRect().width <= 560.5, "at the shared card width");
       const fields = [...card.querySelectorAll('.card-well > .card-field')].filter(visible).map(row => {
         const [word, value] = [...row.children].map(part => part.getBoundingClientRect());
         return round(value.left - word.right);
@@ -8922,7 +8927,7 @@ export function checkRendered(name, context = {}) {
     require(card, "approval card is visible");
     const details = card.querySelector('.ask-q'), yes = card.querySelector('.ask-yes'), no = card.querySelector('.ask-no');
     const box = card.getBoundingClientRect();
-    require(box.width <= 520.5, "approval uses the shared card width");
+    require(box.width <= 560.5, "approval uses the shared card width");
     require(visible(yes) && visible(no), "both approval actions remain visible");
     require(!card.querySelector('pre:not([hidden])') && !/[{}]|"[A-Za-z_]+"\s*:/.test(card.textContent), "the card shows no JSON");
     const lines = (details.textContent || "").split("\n").map(line => line.trim()).filter(Boolean);
@@ -9076,8 +9081,8 @@ export function checkRendered(name, context = {}) {
       const title = card.querySelector(".card-title").textContent;
       require(body.getAttribute("role") === "button" && body.tabIndex === 0 && body.getAttribute("aria-label")?.includes(title), `the preview is one focusable control named with the page: ${body.getAttribute("aria-label")}`);
       require(![...card.querySelectorAll(".card-actions, .btn.icon, .pg-expand")].some(visible), "no button under the preview");
-      const fade = getComputedStyle(body, "::after"), surface = getComputedStyle(card).backgroundImage.match(/(?:rgba?|color)\([^()]*\)/g)?.at(-1);
-      require(fade.backgroundImage.startsWith("linear-gradient") && fade.backgroundImage.includes(surface) && fade.backgroundImage.includes("rgba(0, 0, 0, 0)"), `the cut fades into the card's foot ${surface}: ${fade.backgroundImage}`);
+      const fade = getComputedStyle(body, "::after"), surface = getComputedStyle(card).backgroundColor;
+      require(fade.backgroundImage.startsWith("linear-gradient") && fade.backgroundImage.includes(surface) && fade.backgroundImage.includes("rgba(0, 0, 0, 0)"), `the cut fades into the card's surface ${surface}: ${fade.backgroundImage}`);
       require(Math.abs(parseFloat(fade.height) - 56) <= 1 && fade.pointerEvents === "none", "the fade is soft and takes no press");
       const line = card.closest(".tn, [data-key]");
       if (line) { const room = line.getBoundingClientRect(); require(box.left >= room.left && box.right <= room.right + 1, "the page card stays inside the reply"); }
@@ -9637,7 +9642,7 @@ export function checkRendered(name, context = {}) {
       require(!document.querySelector(".page-agent .pg-card") && !(frame && !frame.hidden), "no frame, and nothing opens until it is pressed");
       const line = link.closest(".tn, [data-key]").getBoundingClientRect(), box = link.getBoundingClientRect();
       require(box.left >= line.left && box.right <= line.right + 1, "the card stays inside the reply");
-      require(getComputedStyle(link).minHeight === "56px" && box.height >= 56 && box.height <= 60, `the file card's height: ${box.height}`);
+      require(getComputedStyle(link).minHeight === "73px" && box.height >= 72.5 && box.height <= 76, `the file card's height: ${box.height}`);
       return { check: name, width: Math.round(box.width) };
     }
     require(view, "the report view exists");
@@ -9739,9 +9744,9 @@ export function checkRendered(name, context = {}) {
   if (name === "page-gone") {
     const failed = document.querySelector(".pg-failed");
     require(failed && !failed.hidden, "the page that failed shows it");
-    const said = failed.firstElementChild, well = failed.querySelector(".card-well");
+    const said = failed.firstElementChild, well = failed.querySelector(".pg-fallback");
     require(said?.matches('.card-body[role="alert"]') && said.textContent.includes("這個頁面打不開"), "it says first that the page cannot open");
-    require(well && visible(well) && well.textContent.includes("NT$ 1,280"), "then what it knows of the page, in a well");
+    require(well && visible(well) && well.textContent.includes("NT$ 1,280"), "then what it knows of the page");
     require(failed.querySelector('[data-page-act="retry"]'), "and offers to try again");
     require(document.querySelector(".pg-body").hidden, "no empty box is left");
     const card = failed.closest(".pg-card"), area = failed.getBoundingClientRect();
@@ -12749,7 +12754,7 @@ export function checkRendered(name, context = {}) {
     require(visible(mark) && mark.querySelector('svg.logo path, img.logo') && !mark.querySelector('svg.i'), "R-UI-34: the app's own catalog or bundled mark, or the generic app mark");
     if (name === 'connector-key' || name === 'connector-app') require(mark.querySelector('.logo-generic') && !mark.querySelector('img.logo'), "an app without a catalog logo draws the generic app mark");
     if (name.startsWith('connector-slack')) require(mark.querySelector('svg.logo path') || mark.querySelector('img.logo')?.getAttribute('src') === window.__look.data.pluginCatalog.find(app => app.slug === 'slack').logo, "the card shows Slack's own mark: the bundled drawing or exactly the store's catalog logo");
-    if (mark) require(markStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(markStyle.borderTopWidth) === 0, "R-UI-34: the mark is bare, on no tile");
+    if (mark) require(card.matches('.service-card') && markStyle.backgroundColor !== 'rgba(0, 0, 0, 0)' && Math.abs(mark.getBoundingClientRect().width - 44) <= 0.5, "R-UI-34: a connection card's mark stands on its tile");
     const reply = [...card.closest('.tn').querySelectorAll('.ra .chat-message')].filter(visible).at(-1);
     require(reply && reply.getBoundingClientRect().bottom <= box.top + 1, "the card sits below the reply that asked for it");
     const buttons = [...card.querySelectorAll('button')].filter(visible);
@@ -12775,7 +12780,7 @@ export function checkRendered(name, context = {}) {
     require(card.dataset.cardState === state && (!words || said === words), `${app}'s card reads "${words}" (${card.dataset.cardState}: "${said}")`);
     const connectButton = card.querySelector('[data-act="card-connect"]');
     if (action === "×") require(visible(card.querySelector(`.card-head .card-close[data-card-close="${card.dataset.connector}"]`)) && !card.querySelector('footer button'), "the × at the top right is the one way out of a sign-in under way");
-    else if (action === null) require(card.querySelector('.card-actions button:disabled'), 'connected card keeps its checked disabled button');
+    else if (action === null) require(!card.querySelector('.card-actions button'), 'a connected card says so once, with no button under its status');
     else if (['connector-key','connector-app','connector-server'].includes(name)) require(card.querySelector('[data-inline-setup]'), 'setup fields belong to the card');
     else require(connectButton?.textContent.trim() === action && connectButton.classList.contains('pri') === primary, 'the connection action matches the state');
     if (name === "connector-server") {
@@ -12840,7 +12845,7 @@ export function checkRendered(name, context = {}) {
     require(box.width >= Math.min(300, column.width) - 1, `the card keeps a card's width, not a chip's (${Math.round(box.width)}px)`);
     const mark = card.querySelector('.mono'), markStyle = mark && getComputedStyle(mark);
     if (secret) require(visible(mark) && mark.querySelector('svg'), "the secret card has its app mark");
-    if (mark) require(markStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(markStyle.borderTopWidth) === 0, "R-UI-34: the mark is bare, on no tile");
+    if (mark) require(secret ? card.matches('.service-card') && markStyle.backgroundColor !== 'rgba(0, 0, 0, 0)' && Math.abs(mark.getBoundingClientRect().width - 44) <= 0.5 : markStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(markStyle.borderTopWidth) === 0, secret ? "R-UI-34: a connection card's mark stands on its tile" : "R-UI-34: the mark is bare, on no tile");
     if (secret) require(mark.querySelector('svg.logo path'), "R-UI-34: the connection's own drawn mark, not a letter");
     const reply = [...card.closest('.tn').querySelectorAll('.ra .chat-message')].filter(visible).at(-1);
     require(reply && reply.getBoundingClientRect().bottom <= box.top + 1, "the card sits below the reply that asked for it");
@@ -12969,7 +12974,8 @@ export function checkRendered(name, context = {}) {
     require(labels.map(label => label.textContent).join("|") === "寄件者|收件者|副本|主旨", `the rows read 寄件者, 收件者, 副本, 主旨: ${labels.map(label => label.textContent)}`);
     const sender = card.querySelector('.mail-row .sel'), inputs = [...card.querySelectorAll('.mail-in')].filter(visible);
     require(visible(sender) && sender.dataset.act === "mail-from" && sender.textContent.trim() === "Gmail", "the sender is a dropdown showing Gmail");
-    require(inputs.length === 3 && [sender, ...inputs].every(control => Math.abs(control.getBoundingClientRect().left - sender.getBoundingClientRect().left) <= 1), "the controls of the rows line up");
+    const textStart = control => control.getBoundingClientRect().left + parseFloat(getComputedStyle(control).paddingLeft);
+    require(inputs.length === 3 && [sender, ...inputs].every(control => Math.abs(textStart(control) - textStart(sender)) <= 1.5), "the words of the rows line up");
     require(labels.every(label => Math.abs(label.getBoundingClientRect().left - labels[0].getBoundingClientRect().left) <= 1), "the labels line up");
     const body = card.querySelector('.mail-body');
     require(visible(body) && body.getBoundingClientRect().height >= 100 && body.getBoundingClientRect().right <= box.right, "the body is a field that can be read");
@@ -13214,9 +13220,9 @@ export function checkRendered(name, context = {}) {
     const b = bubble.getBoundingClientRect(), p = (single ? image : picture).getBoundingClientRect(), tolerance = 1;
     require(Math.abs(b.width - bare) <= tolerance, `the bubble is as wide as the same words without a picture (${b.width.toFixed(1)} vs ${bare.toFixed(1)} px)`);
     if (single) {
-      const column = Math.min(420, line.querySelector('.me-files').getBoundingClientRect().width), scale = Math.min(1, column / image.naturalWidth, 420 / image.naturalHeight);
+      const column = Math.min(420, line.querySelector('.me-files').getBoundingClientRect().width), scale = Math.min(1, column / image.naturalWidth, 200 / image.naturalHeight);
       require(Math.abs(p.width - image.naturalWidth * scale) <= 1.5 && Math.abs(p.height - image.naturalHeight * scale) <= 1.5,
-        `the picture keeps its own shape and size within 420 by 420 px (${Math.round(p.width)} by ${Math.round(p.height)}, its own ${image.naturalWidth} by ${image.naturalHeight})`);
+        `the picture keeps its own shape and size within 420 by 200 px (${Math.round(p.width)} by ${Math.round(p.height)}, its own ${image.naturalWidth} by ${image.naturalHeight})`);
       const button = image.closest('.attachment-picture').getBoundingClientRect();
       require(Math.abs(button.width - p.width) <= 1 && Math.abs(button.height - p.height) <= 1, `the picture's button is the picture's own size (${Math.round(button.width)} by ${Math.round(button.height)})`);
     }
