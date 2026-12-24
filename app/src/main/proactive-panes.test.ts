@@ -61,8 +61,9 @@ describe("the proposals", () => {
       expect(said(...ids)).toContain(`<span class="rz-row-by">${words}</span>`);
     }
     expect(said(0)).toContain('data-face="0"');
-    expect(said(1, 2, 3, 4, 0).match(/data-face=/g)).toHaveLength(3);
-    expect([...html.matchAll(/data-face="(\d+)" data-size="20"/g)].map(match => match[1])).toEqual(["3", "4", "0"]);
+    expect(said(1, 2, 3, 4, 0).match(/data-face=/g)).toHaveLength(4);
+    expect([...html.matchAll(/data-face="(\d+)" data-size="32"/g)].map(match => match[1])).toEqual(["3", "4", "0"]);
+    expect([...html.matchAll(/data-idea="\d"><span class="(room-avatar|rz-tag|rz-new)"/g)].map(match => match[1])).toEqual(["room-avatar", "rz-tag", "rz-new"]);
     expect([...html.matchAll(/role="button" tabindex="0" data-rz="idea" data-idea="(\d)"/g)].map(match => match[1])).toEqual(["1", "2", "3"]);
     expect([...html.matchAll(/<button[^>]*data-rz="([^"]+)" data-idea="(\d)"/g)].map(match => `${match[1]}:${match[2]}`)).toEqual(["idea-more:1", "idea-more:2", "idea-more:3"]);
     expect(html).not.toMatch(/data-rz="dismiss"/);
@@ -107,8 +108,7 @@ describe("the tasks", () => {
       .match(/<span class="room-avatar" data-faces="(\d)" style="--av:32px" aria-hidden="true">(.*?)<\/span>/)!);
     expect(marks.map(([, count, faces]) => [count, [...faces!.matchAll(/data-face="(\d+)"/g)].map(match => match[1]).join()])).toEqual([["1", "0"], ["1", "1"], ["4", "1,2,3,4"], ["4", "1,2,3,4"]]);
     const crowd = (size: number): string => paneHTML("ideas", data({ overview: overview({ proposals: [idea(1, { steps: people(size).map(person => work(person.id, person.name)) })] }) }));
-    const faces = (html: string): [number, string | undefined] => [html.split("data-face=").length - 1, html.match(/<small>(\+\d+)<\/small>/)?.[1]];
-    expect([1, 4, 5, 12].map(size => faces(crowd(size)))).toEqual([[1, undefined], [4, undefined], [3, "+2"], [3, "+9"]]);
+    expect([1, 4, 5, 12].map(size => crowd(size).split("data-face=").length - 1)).toEqual([1, 4, 4, 4]);
   });
 
   test("what a report or a reason was written in never shows in its row: only its words do", () => {
