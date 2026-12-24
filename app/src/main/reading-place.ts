@@ -390,6 +390,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     return () => {
       if (drag !== own || own.settling) return;
       own.observer?.disconnect();
+      keep();
       own.scroll?.();
       if (patches.takeRecords().length) track();
       waiting = new Set(held.filter(turn => turn.hasAttribute("data-far")));

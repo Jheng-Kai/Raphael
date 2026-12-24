@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import ts from "typescript-6";
-import { followLines, keepReadingPlace, readLine, SETTLE_MS } from "./reading-place";
+import { connectReadingFollow, followLines, keepReadingPlace, readLine, SETTLE_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -287,6 +287,41 @@ test("a replacement turn keeps its text position and an arriving turn joins the 
   stop();
   expect(clean({ pane, turns: [first, replacement, added] })).toBe(true);
   pane.remove();
+});
+
+test.each([".item", ".thread > li"])("letting go before the last width was placed puts the line read in %s back, and only a scroll of the owner's counts as theirs", items => {
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
+  for (const scrolledTo of [null, 1300]) {
+    const scroller = document.createElement("div");
+    scroller.className = "ra-scroll";
+    const at = textIn(scroller), pane = paneOf(scroller);
+    if (items !== ".item") {
+      const turn = at.column.firstElementChild!, thread = document.createElement("ol"), row = document.createElement("li");
+      thread.className = "thread";
+      row.append(...turn.childNodes);
+      row.getBoundingClientRect = turn.getBoundingClientRect.bind(turn);
+      thread.append(row);
+      at.column.replaceChildren(thread);
+    }
+    const height = (): number => at.model.base + Math.ceil(2000 / at.model.perLine) * LINE + 40;
+    at.model.top = height() - at.model.client - 160;
+    keepReadingPlace(scroller, items, 4, false);
+    const latest: string[] = [];
+    scroller.addEventListener("conversation-latest", () => latest.push("latest"));
+    const stop = new AbortController();
+    connectReadingFollow(scroller, { follows: false, latest: () => {} }, stop.signal);
+    const letGo = followLines();
+    if (scrolledTo !== null) { at.model.top = scrolledTo; scroller.dispatchEvent(new Event("scroll")); }
+    const line = [...Array(2000).keys()].find(index => at.topOf(index) >= 0)!, stood = at.topOf(line);
+    at.model.perLine = 25;
+    at.model.col = 750;
+    at.model.top = Math.min(at.model.top, height() - at.model.client);
+    letGo();
+    expect(Math.abs(at.topOf(line) - stood), `${scrolledTo}`).toBeLessThan(LINE);
+    expect(latest, `${scrolledTo}`).toEqual([]);
+    stop.abort();
+    pane.remove();
+  }
 });
 
 test("the line read stays on the same device pixel although the window scrolls by whole CSS pixels only", () => {
