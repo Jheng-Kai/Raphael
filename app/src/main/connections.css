@@ -23,6 +23,10 @@
 .cs-find .field { width: 100%; }
 .cs-bar[data-near] { padding-right: calc(var(--sp-4) + 2px); }
 .cs-bar[data-near] .field { height: var(--h-tab); padding-inline: calc(var(--sp-2) + 2px); }
+@media (prefers-reduced-motion: no-preference) {
+  .cs-bar, .cs-bar .field { transition: padding 0.14s ease, height 0.14s ease; }
+}
+.cs-bar[data-under], .cs-bar[data-under] .field { transition: none; }
 .sel.cs-add { flex: none; gap: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise); }
 .sel.cs-add:is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 8%, var(--rise)); }
 .cs-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); overflow: hidden; }
