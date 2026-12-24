@@ -36,7 +36,7 @@
 :root[data-sidebar-collapsed] { --sidebar-width: 88px; }
 :root[data-sidebar-collapsed] .side { --side-fade: 24px; padding-inline: 0; }
 :root[data-sidebar-collapsed] .side .mb-top { flex-direction: column; min-height: 52px; padding-inline: 0; gap: var(--sp-1); }
-:root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], :not(:has(.mb-item))), :root[data-sidebar-collapsed] .side .mb-ghead, :root[data-sidebar-collapsed] .side .mb-item .btn.mb-more, :root[data-sidebar-collapsed] .side .au-room-row .btn.au-room-more { display: none; }
+:root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], .mb-hidden, :not(:has(.mb-item))), :root[data-sidebar-collapsed] .side .mb-ghead, :root[data-sidebar-collapsed] .side .mb-item .btn.mb-more, :root[data-sidebar-collapsed] .side .au-room-row .btn.au-room-more { display: none; }
 :root[data-sidebar-collapsed] .side .mb-pinned { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; }
 :root[data-sidebar-collapsed] .side .mb-sec { margin-top: 0; }
 :root[data-sidebar-collapsed] .side :is(.mb-pinned, .mb-list > .mb-item:has(> .mb-chief))::after, :root[data-sidebar-collapsed] .side :is(.mb-list > .mb-sec[data-open="true"]:has(.mb-item) ~ .mb-sec[data-open="true"]:has(.mb-item), .au-rooms-section:has(.au-room-row))::before { content: ""; display: block; width: var(--side-row); height: 0; border-top: 0.5px solid color-mix(in srgb, var(--text) 10%, transparent); }
