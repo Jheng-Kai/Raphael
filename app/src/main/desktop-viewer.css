@@ -106,7 +106,8 @@
 iframe[data-desktop-stream][hidden] { display: block !important; position: absolute; inset: 0; visibility: hidden; }
 .desktop-recording { margin: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .desktop-try { display: flex; gap: var(--sp-2); }
-.desktop-try input { min-width: 0; flex: 1; }
+.desktop-try .btn:focus-visible { outline-offset: -2px; }
+.desktop-try input { min-width: 0; height: var(--h-field); flex: 1; }
 .desktop-review { min-width: 0; }
 .desktop-placeholder { position: relative; min-height: 100%; pointer-events: none; }
 .desktop-panel:not([data-expanded]) .desktop-screen:not([data-host-browser]):has(.desktop-placeholder:not([hidden])) { display: flex; align-items: stretch; }
@@ -128,7 +129,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] { display: flex; flex-direction: column; flex: 1; width: 100%; min-height: 0; height: 100%; margin: 0; gap: 0; }
 .desktop-panel[data-expanded] .desktop-shell {
   --desktop-leading: 1.45;
-  --desktop-lines: calc(2 * var(--fs-sm) * var(--desktop-leading) + var(--sp-1));
+  --desktop-lines: calc(var(--fs-sm) * var(--desktop-leading) + var(--sp-1) + var(--h-field));
   --desktop-controls: var(--h-ctl-lg);
   --desktop-foot: calc(var(--desktop-lines) + var(--desktop-controls) + 2 * var(--sp-2));
   flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: safe center; justify-items: center; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-6); }

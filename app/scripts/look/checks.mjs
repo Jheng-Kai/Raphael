@@ -3226,7 +3226,7 @@ export function checkRendered(name, context = {}) {
     const foot = panel.querySelector('.desktop-foot'), lines = foot.querySelector('.desktop-notes'), bar = foot.querySelector('.desktop-bar');
     const items = [lines, bar].filter(visible), b = bar.getBoundingClientRect(), box = foot.getBoundingClientRect();
     require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - controls) <= 1 && bar.scrollWidth <= bar.clientWidth, 'the controls keep their reserved rows under the screen with none out of sight');
-    require(Math.abs(box.height - controls - 52.6) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves two lines and its rows of controls below the screen');
+    require(Math.abs(box.height - controls - 64.3) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves a line with the row to try a skill and its rows of controls below the screen');
     require(Math.abs(box.width - s.width) <= 1 && b.left >= 0 && b.right <= innerWidth + 1, 'the foot follows the screen width and the controls stay in the window');
     if (visible(lines)) {
       require(lines.getBoundingClientRect().bottom <= b.top && lines.scrollWidth <= lines.clientWidth + 1, 'the notes wrap above the controls');

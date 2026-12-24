@@ -833,7 +833,7 @@ not over it or in a far corner, and there is no file-changes view
 (R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
 review (`.desktop-review`) and one foot (`.desktop-foot`)
 share one width. Fit the 1280 × 900 picture after reserving the foot and, when present, the browser toolbar.
-The 88.6 px foot follows an 8 px gap. Tab into the 44.6 px notes to scroll a long request, caption or warning,
+The 100.3 px foot follows an 8 px gap. Tab into the 56.3 px notes (one line and the row that tries a saved skill) to scroll a long request, caption or warning,
 then check the 36 px controls after another 8 px gap. The bar never scrolls (`desktop-foot.ts` measures): what
 does not fit moves into ⋯ (discard first), then the watching label keeps only its mark, and a window too narrow for
 the language's longest set of controls reserves a second row, with the demonstration's pill under the other. The pill (`.desktop-dock`) sits on
@@ -858,7 +858,7 @@ npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft
 ```
 
 In a Mac window the review's Back starts 80 screen points plus 12 CSS px from the left, or 12 CSS px in full screen.
-The fixed reserve includes two 20.3 px lines, a 4 px gap, the controls and two 8 px gaps.
+The fixed reserve includes one 20.3 px line, a 4 px gap, the 32 px row that tries a skill, the controls and two 8 px gaps.
 Compare the screen with no note, each note and a 300-character request at the same window size.
 The real failure behind it (the draft step after a
 recording) is a core question; this section covers only where it is said.
