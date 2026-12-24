@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { core } from "./api";
 import { cardCloseHTML, cardHTML } from "./card";
 import { mountCardFloat, waitingCard } from "./card-float";
 import { setLocale } from "./i18n";
-import { cardFloatInk, memberColor } from "./owner-bubble";
+import { memberColor, ownerBubble } from "./owner-bubble";
 
 vi.mock("./api", () => ({ core: vi.fn(async () => ({})) }));
 
@@ -33,10 +35,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
-function mount(html: string, member = { id: 1, avatar: "slime:color:lime" }, raphaelColor = "#1f9fe8") {
+function mount(html: string, member = { id: 1, avatar: "slime:color:lime" }) {
   document.body.innerHTML = `<div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread">${html}</ol></div></div></div>`;
   const stage = document.querySelector<HTMLElement>(".ra-stage")!, thread = document.querySelector<HTMLElement>(".thread")!;
-  stage.style.setProperty("--raphael-color", raphaelColor);
   const float = mountCardFloat({ stage, scroller: document.querySelector<HTMLElement>(".ra-scroll")!, thread, memberOfCard: () => member });
   return { stage, thread, float, pill: stage.querySelector<HTMLElement>(".card-float")! };
 }
@@ -60,35 +61,31 @@ test("a waiting card scrolled out of sight is named by a pill at the top, and a 
   expect(thread.querySelector(".card-float-place")).toBeNull();
 });
 
-test("the pill wears the member's slime colour with one ink and no warning dot", () => {
-  const member = { id: 1, avatar: "slime:color:gold" };
+test.each([
+  { id: 1, avatar: "slime:color:gold" },
+  { id: 2, avatar: "slime:violet-plain" },
+  { id: 0, avatar: "slime:color:yellow" },
+])("the pill wears the fill and the words of that member's own bubbles, with no warning dot: member %j", member => {
   const { pill } = mount(card("waiting"), member);
   sight(false);
-  expect(pill.style.getPropertyValue("--card-float-fill")).toBe(memberColor(member));
-  expect(pill.style.getPropertyValue("--card-float-ink")).toBe("#000000");
+  const bubble = ownerBubble(memberColor(member));
+  expect(pill.style.getPropertyValue("--card-float-fill")).toBe(bubble.fill);
+  expect(pill.dataset.words).toBe(bubble.words);
   expect(pill.querySelector(".card-float-dot")).toBeNull();
 });
 
-test.each(["#1f9fe8", "#5cc4ff"])("Raphael's pill uses the theme's Raphael colour %s", color => {
-  const { pill } = mount(card("waiting"), { id: 0, avatar: "slime:color:yellow" }, color);
-  sight(false);
-  expect(pill.style.getPropertyValue("--card-float-fill")).toBe("var(--raphael-color)");
-  expect(pill.style.getPropertyValue("--card-float-ink")).toBe("#000000");
+test("the pill's words are the owner bubble's white or near black, and a press shades away from them", () => {
+  const css = readFileSync(join(__dirname, "card.css"), "utf8");
+  expect(css).toMatch(/\.card-float \{[^}]*--card-float-ink: var\(--on-tint-light\); --card-float-shade: var\(--on-tint-dark\); \}/);
+  expect(css).toMatch(/\.card-float\[data-words="dark"\] \{ --card-float-ink: var\(--on-tint-dark\); --card-float-shade: var\(--on-tint-light\); \}/);
+  expect(css).toMatch(/\.card-float \.btn:hover:not\(:disabled\) \{ background: color-mix\(in srgb, var\(--card-float-shade\) 16%, transparent\); \}/);
+  expect(css).toMatch(/\.card-float \.btn:active:not\(:disabled\) \{ background: color-mix\(in srgb, var\(--card-float-shade\) 24%, transparent\); \}/);
 });
 
-test("the pill chooses dark ink on light colours and white on dark colours at a contrast of at least 4.5 to 1", () => {
-  const linear = (value: number) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  const luminance = (hex: string) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) =>
-    sum + weight * linear(Number.parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255), 0);
-  for (const [fill, expected] of [["#fff375", "#000000"], ["#18233b", "#ffffff"], ["#757575", "#ffffff"], ["#767676", "#000000"]] as const) {
-    const { ink, maxMix } = cardFloatInk(fill);
-    expect(ink).toBe(expected);
-    const inkLight = luminance(ink), fillLight = luminance(fill);
-    for (const mix of [0, maxMix]) {
-      const mixedLight = fillLight + (inkLight - fillLight) * mix;
-      expect((Math.max(mixedLight, inkLight) + 0.05) / (Math.min(mixedLight, inkLight) + 0.05)).toBeGreaterThanOrEqual(4.5);
-    }
-  }
+test("the pill stands one gap below whatever hangs over the thread: the top row, Raphael's tabs, the search box", () => {
+  const css = readFileSync(join(__dirname, "card.css"), "utf8");
+  expect(css).toMatch(/\.card-float \{[^}]*top: calc\(var\(--row-lead, var\(--pa-top\)\) \+ var\(--find-room, 0px\) \+ var\(--sp-2\)\)/);
+  expect(readFileSync(join(__dirname, "members.css"), "utf8")).toMatch(/\.mb-chat \{[^}]*--row-lead: calc\(var\(--pa-top\) \+ var\(--row-hang\)\)/);
 });
 
 const cancellableCard = () => `<li>${cardHTML({ title: "Save a key", status: "waiting", close: cardCloseHTML("key") })}</li>`;
@@ -190,6 +187,22 @@ test("an answered card takes its pill away, and a card that waits for nothing ne
   expect(done.pill.hidden).toBe(true);
 });
 
+test("a waiting question leaves no pill, since its own row names it, while the waiting card before it keeps one", async () => {
+  const question = `<li><section class="conversation-card" data-owner-question="q1" data-owner-kind="ask_owner" data-card-state="asked"><header class="card-head"><b class="card-title">要哪一天？</b><span class="card-status is-waiting"></span></header></section></li>`;
+  const only = mount(question);
+  sight(false);
+  expect(only.pill.hidden).toBe(true);
+  const { pill, thread, float } = mount(`${card("waiting")}${question}`);
+  sight(false);
+  expect(pill.hidden).toBe(false);
+  expect(pill.querySelector(".card-float-title")!.textContent).toBe("儲存金鑰");
+  thread.querySelector("[data-owner-kind]")!.setAttribute("data-owner-kind", "show_page");
+  float.sync();
+  await frame();
+  sight(false);
+  expect(pill.querySelector(".card-float-title")!.textContent).toBe("要哪一天？");
+});
+
 test("the floating card stands centred under the pill, as wide as it was, and never past the conversation's edge", () => {
   const { pill, stage, thread } = mount(`<li>reply</li>${card("waiting")}<li>later</li>`);
   sight(false);
@@ -207,4 +220,21 @@ test("the floating card stands centred under the pill, as wide as it was, and ne
   };
   expect(at(670)).toEqual(["540px", "420px"]);
   expect(at(1020)).toEqual(["772px", "420px"]);
+});
+
+test("an animation that only says where it starts never fills past its end, so no turn holds a floating card", () => {
+  const sheets = (readdirSync(__dirname, { recursive: true }) as string[])
+    .filter(name => name.endsWith(".css")).map(name => [name, readFileSync(join(__dirname, name), "utf8")] as const);
+  const startOnly = new Set<string>();
+  for (const [, css] of sheets) {
+    for (const [, name, body] of css.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)) {
+      if (/^\s*from \{[^{}]*\}\s*$/.test(body!)) startOnly.add(name!);
+    }
+  }
+  expect([...startOnly]).toEqual(expect.arrayContaining(["ra-turn-in", "ra-step-in", "peer-in"]));
+  const filling = sheets.flatMap(([file, css]) => [...css.matchAll(/animation:([^;}]*)/g)]
+    .flatMap(([, value]) => value!.split(/,(?![^(]*\))/))
+    .filter(one => /\b(both|forwards)\b/.test(one) && one.trim().split(/\s+/).some(word => startOnly.has(word)))
+    .map(one => `${file}: ${one.trim()}`));
+  expect(filling).toEqual([]);
 });

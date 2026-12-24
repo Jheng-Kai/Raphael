@@ -97,8 +97,8 @@ test("a task's line stands beneath Raphael's own name without moving it, and its
 });
 
 test("a waiting effect appears only once a read has taken 0.4 s, and with reduced motion it stands still", () => {
-  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 200ms ease-out 400ms both; ");
-  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 200ms ease-out 400ms both");
+  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 200ms ease-out 400ms backwards; ");
+  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 200ms ease-out 400ms backwards");
   expect(styles).toContain("@keyframes wait-shown { from { opacity: 0; } }");
   expect(styles).toContain("*, *::before, *::after { transition: none !important; animation: none !important; }");
 });

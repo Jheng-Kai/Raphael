@@ -4,12 +4,15 @@
 .data-total, .stock-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); padding-block: var(--sp-1) var(--sp-3); color: var(--text-2); }
 .data-total b, .stock-price b { font-size: calc(1.5 * var(--fs-h1)); font-weight: var(--weight-semibold); line-height: 1.2; color: var(--text); }
 .stock-price span { color: var(--text); font-weight: var(--weight-semibold); }
-.data-row, .data-item { border-top: 1px solid var(--line); }
 .data-row, .data-summary, .data-toggle { display: flex; gap: var(--sp-3); align-items: center; justify-content: space-between; min-width: 0; }
 .data-row, .data-toggle { padding: var(--sp-2); }
 .stock-price[data-point] { padding: var(--sp-1) var(--sp-2) var(--sp-3); }
 .data-row, .data-toggle, .data-quote, .stock-price[data-point], .data-pills .btn, [data-rich-act="card-more"] { user-select: none; }
 .data-row:hover, .data-toggle:hover, .stock-price[data-point]:hover { background: var(--hover); }
+.rich-form .data-summary > .btn.data-toggle { padding-inline: calc(var(--sp-2) - var(--hair)); border-radius: var(--r-item); }
+.stock-price[data-point] { border-radius: var(--r-item); }
+.data-item > .card-detail { padding-inline: var(--sp-2); }
+.rich-form :is([data-rich-act="card-more"], .trip-more):not([hidden]) { display: flex; width: max-content; margin: var(--sp-2) 0 0 calc(-1 * var(--sp-2)); padding-inline: calc(var(--sp-2) - var(--hair)); }
 .btn.data-toggle { flex: 1; text-align: start; font: inherit; color: inherit; background: transparent; border-color: transparent; white-space: normal; justify-content: space-between; gap: var(--sp-3); }
 .data-toggle .i { flex: none; color: var(--text-2); }
 .data-toggle[aria-expanded=true] .i { transform: rotate(180deg); }

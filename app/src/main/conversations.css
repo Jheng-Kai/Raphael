@@ -36,7 +36,7 @@
 .mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .pending-questions { margin-top: 0; }
 .mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .card-float { top: calc(var(--row-lead) + var(--find-room, 0px) + var(--pq-row) + var(--sp-2)); }
 .mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .ra-scroll { --row-lead: var(--sp-3); --find-room: 0px; --ra-lead-fade: var(--sp-3); }
-.mb-chat > .peer-chat { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding-block: 0; padding-inline: inherit; background: var(--content); animation: peer-in 160ms ease both; }
+.mb-chat > .peer-chat { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding-block: 0; padding-inline: inherit; background: var(--content); animation: peer-in 160ms ease backwards; }
 .peer-head { display: flex; align-items: center; justify-content: center; min-width: 0; height: var(--pa-top); padding: 0 var(--sp-3); }
 .peer-pill { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: min(480px, 100%); height: 40px; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--r-pill); background: var(--rise); box-shadow: inset 0 0 0 1px var(--edge-rim), var(--composer-shadow); font-size: var(--pa-pill-fs); font-weight: var(--weight-semibold); line-height: 1.5; }
 .peer-person { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }

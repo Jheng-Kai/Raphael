@@ -40,6 +40,24 @@ test("the card shows the catalog's guide link and, word for word, the steps its 
   controller.disconnect();
 });
 
+test("a card that asks for one value puts its field and button in one row with a lock only on the note", async () => {
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "API Key", secret: true, required: true }], guide_url: null, app_url: null, redirect_url: null });
+  const thread = document.createElement("div"); document.body.append(thread);
+  thread.innerHTML = sampleCard();
+  const controller = mountInlineConnectionSetup(thread, vi.fn());
+  await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
+  const slot = thread.querySelector("[data-inline-setup]")!;
+  expect(slot.classList.contains("is-row")).toBe(true);
+  expect(slot.querySelector("[data-setup-field]")!.getAttribute("placeholder")).toBe("API Key");
+  expect(slot.querySelector(".cn-label")!.textContent).toBe("API Key");
+  expect(slot.querySelectorAll(".field > svg")).toHaveLength(0);
+  const {readFileSync}=await import("node:fs"), {resolve}=await import("node:path");
+  const css=readFileSync(resolve(import.meta.dirname,"card.css"),"utf8");
+  expect(css).toMatch(/\.conversation-card \.inline-connection-setup\.is-row \{ display: flex; flex-wrap: wrap; align-items: flex-end;/);
+  expect(css).toMatch(/\.inline-connection-setup\.is-row > \.card-actions \{ flex: 0 0 auto; margin-inline-start: auto; \}/);
+  controller.disconnect();
+});
+
 test("steps without an https source are not shown", async () => {
   api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }], guide_url: null, app_url: null, redirect_url: null });
   const thread = document.createElement("div"); document.body.append(thread);

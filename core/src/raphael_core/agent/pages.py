@@ -223,7 +223,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     if (root.image || body.image) return null;
     const clear = list => !list || (list.length > 3 && list[3] === 0);
     const own = !clear(root.numbers) ? root.numbers : !clear(body.numbers) ? body.numbers : null;
-    if (!own) return getComputedStyle(document.documentElement).colorScheme === 'dark' ? [10, 10, 10] : [255, 255, 255];
+    if (!own) return getComputedStyle(document.documentElement).colorScheme === 'dark' ? [18, 18, 18] : [252, 252, 252];
     const colour = own.slice(0, 3);
     return (own.length > 3 && own[3] !== 1) || colour.length < 3 || colour.some(Number.isNaN) ? null : colour.map(Math.round);
   };

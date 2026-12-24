@@ -174,3 +174,20 @@ describe("Raphael's entry in the sidebar", () => {
     expect(entryLight(overview({ counts: { proposals: 0, active: 1, waiting: 1 } }), raphael(), true, false)).toBe("waiting");
   });
 });
+
+test("an idea's more button takes room only under the pointer, the keyboard or a finger", () => {
+  const css = readFileSync("src/main/proactive.css", "utf8");
+  expect(css).toMatch(/\.rz-row \.btn\.rz-more \{[^}]*width: 0;[^}]*opacity: 0; \}/);
+  expect(css).toContain('.rz-row:is(:hover, :focus-within) .btn.rz-more, .rz-row .btn.rz-more[aria-expanded="true"] { width: var(--h-ctl); margin-inline-start: 0; opacity: 1; }');
+});
+
+test("the done fold reads as the headings above it, on their line", () => {
+  const css = readFileSync("src/main/proactive.css", "utf8");
+  expect(css).toMatch(/\.btn\.rz-fold \{[^}]*margin: var\(--sp-1\) var\(--card-pad\) 0; padding: 0;[^}]*font-size: var\(--fs-xs\); font-weight: var\(--weight-regular\); color: var\(--text-2\); \}/);
+});
+
+test("a preview's step names read over their quiet notes", () => {
+  const css = readFileSync("src/main/proactive.css", "utf8");
+  expect(css).toMatch(/\.rz-preview-goal b \{[^}]*color: var\(--text\);/);
+  expect(css).toMatch(/\.rz-preview-goal small \{[^}]*color: var\(--text-3\);/);
+});

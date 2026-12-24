@@ -1119,7 +1119,7 @@ test("a failed typed send restores the exact draft and clears the failure on suc
  expect(input.value).toBe("Please review the note"); expect(document.querySelector(".composer-failure [data-card-retry]")).not.toBeNull();
  const failed = $(".composer-failure");
  expect(failed.getAttribute("role")).toBe("alert"); expect(failed.querySelector(".card-title")!.textContent).toBe("你的訊息");
- expect(failed.querySelector(".card-status.is-failed")!.textContent).toBe("未能傳送"); expect(failed.querySelector(".card-failure p")).toBeNull();
+ expect(failed.querySelector(".card-status.is-failed")!.textContent).toBe("未能傳送"); expect(failed.querySelector(".card-failure-note")).toBeNull();
  input.dispatchEvent(new Event("input", {bubbles:true}));
  $(".cmp-send").click(); await flush();
  expect(api.agentAskText).toHaveBeenCalledTimes(2); expect(document.querySelector(".composer-failure")).toBeNull();
@@ -1139,7 +1139,7 @@ test("a message the core did not take comes back with its files and the reason, 
  refuse("[-32602] Invalid params: attachment is unavailable"); await flush();
  expect(input.value).toBe("Typed meanwhile\n\nPlease review the note");
  expect($(".cmp-file").textContent).toContain("note.txt");
- expect($(".composer-failure .card-failure p").textContent).toBe("附加的檔案無法讀取");
+ expect($(".composer-failure .card-failure-note").textContent).toBe("附加的檔案無法讀取");
  expect(document.querySelector(".owner-message")).toBeNull();
 });
 
@@ -1174,7 +1174,7 @@ test("a message refused while another conversation is open waits in its own with
  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe(""); expect(document.querySelector(".composer-failure")).toBeNull();
  await choose(0);
  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Please review the note");
- expect($(".composer-failure .card-failure p").textContent).toBe("附加的檔案無法讀取");
+ expect($(".composer-failure .card-failure-note").textContent).toBe("附加的檔案無法讀取");
  await choose(3, 31); expect(document.querySelector(".composer-failure")).toBeNull();
  window.dispatchEvent(new Event("pagehide")); agent.el.remove(); mount(); await flush();
  await choose(3, 31); await choose(0);

@@ -2146,7 +2146,7 @@ export function checkRendered(name, context = {}) {
       require(row.getBoundingClientRect().bottom < host.querySelector('.composer').getBoundingClientRect().top, "the floating row never covers the composer");
       const press = row.querySelector('button').getBoundingClientRect(), hit = document.elementFromPoint(press.left + press.width / 2, press.top + press.height / 2);
       const pill = host.querySelector('.card-float');
-      require(!pill || !visible(pill) || pill.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 || pill.getBoundingClientRect().bottom <= row.getBoundingClientRect().top + 1, 'no floating pill stands on the question row');
+      require(!pill || !visible(pill), 'a question its row names leaves no pill');
       const crowded = [...host.querySelectorAll(':scope > .page-head button, :scope > .page-head h1')].filter(visible).filter(item => { const box = item.getBoundingClientRect(); return box.bottom > press.top && box.top < press.bottom && box.right > press.left && box.left < press.right; });
       require(!crowded.length && row.contains(hit), `the row stands below the top row, so a press on it lands on it (under it: ${crowded.map(item => item.className || item.localName).join(', ') || 'nothing'}; hit ${hit?.className || hit?.localName})`);
       const composer = host.querySelector('.composer').getBoundingClientRect();
@@ -3420,7 +3420,7 @@ export function checkRendered(name, context = {}) {
       if (name.endsWith('failed')) {
         require(document.querySelector('.cmp-input').value==='Please review the project note.' && visible(document.querySelector('.composer-failure [data-card-retry]')), 'failure keeps the draft and retry beside the composer');
         const failed=document.querySelector('.composer-failure'), card=failed.querySelector('.conversation-card'), field=document.querySelector('.cmp-field')??document.querySelector('.cmp-input');
-        require(failed.querySelectorAll('.card-status.is-failed').length===1 && !failed.querySelector('.card-failure p'), 'the failure is said once, in the status: no sentence repeats it');
+        require(failed.querySelectorAll('.card-status.is-failed').length===1 && !failed.querySelector('.card-failure-note'), 'the failure is said once, in the status: no sentence repeats it');
         const box=card.getBoundingClientRect(), row=field.getBoundingClientRect();
         require(Math.abs(box.left-row.left)<=8, `the failed card starts where the field starts, never centred between gutters (card ${Math.round(box.left)}, field ${Math.round(row.left)})`);
       }
@@ -9339,12 +9339,12 @@ export function checkRendered(name, context = {}) {
     const view = stage.querySelector(":scope > .pgv"), status = view.querySelector(".pgv-status"), dock = stage.querySelector(":scope > .ra-dock"), box = view.querySelector(".pgv-page") ?? view.querySelector(".pgv-frame-box");
     require(stage.classList.contains("is-page") && !view.hidden, "the page stays open while the member answers");
     require(visible(status) && !status.hidden, "something shows under the page");
-    const line = status.firstElementChild.getBoundingClientRect(), column = dock.querySelector(".composer .cmp-row").getBoundingClientRect();
+    const line = status.querySelector(".pgv-strip").getBoundingClientRect(), column = dock.querySelector(".composer .cmp-row").getBoundingClientRect(), join = status.firstElementChild.getBoundingClientRect();
     const { areaBox } = pageUnderComposer(stage, box);
-    require(line.bottom <= column.top - 2 && column.top - line.bottom <= 24 && line.top >= areaBox.top && line.bottom <= areaBox.bottom, `it stands just over the composer, over the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}`);
+    require(line.bottom <= column.top + 1 && column.top - line.bottom <= 24 && line.top >= areaBox.top && line.bottom <= areaBox.bottom, `it stands just over the composer, over the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}`);
     const card = getComputedStyle(status.firstElementChild);
-    require(/^rgb\(/.test(card.backgroundColor) && parseFloat(card.borderTopWidth) >= 1 && getComputedStyle(status).pointerEvents === "none", `on its own surface, taking no pointer from the page: ${card.backgroundColor}`);
-    require(line.left >= column.left - 1 && line.right <= column.right + 1 && line.height <= 40, `one line in the column: ${Math.round(line.height)} px`);
+    require(/^rgb\(/.test(card.backgroundColor) && parseFloat(card.borderTopWidth) > 0 && getComputedStyle(status).pointerEvents === "none", `on its own surface, taking no pointer from the page: ${card.backgroundColor}`);
+    require(join.left <= column.left - 4 && join.right >= column.right + 4 && join.bottom >= column.bottom + 4 && line.height <= 43, `one line joined around the composer: ${Math.round(line.height)} px`);
     require(!view.querySelector("button, .btn"), "no button for it, no sentence that explains it");
     if (name === "page-inplace-working") {
       const live = status.querySelector(".live-presence .live-action");
@@ -9479,7 +9479,7 @@ export function checkRendered(name, context = {}) {
       const values = [...menu.querySelectorAll(".menu-choice")].map(item => item.dataset.value);
       require(values.length === 9 && values[0] === "" && values.includes("原宿"), `全部 and the eight areas: ${values}`);
       const at = menu.getBoundingClientRect(), from = dropdown.getBoundingClientRect();
-      require(at.left >= 0 && at.right <= innerWidth && at.bottom <= innerHeight + 1 && Math.abs(at.left - from.left) <= 8, "the menu hangs from the dropdown and is whole on screen");
+      require(at.left >= 0 && at.right <= innerWidth && at.bottom <= innerHeight + 1 && Math.abs(at.left - from.left) <= 1, "the menu hangs from the dropdown's left edge and is whole on screen");
       return { check: name, values: values.length };
     }
     if (name === "page-document-filter") {
@@ -11680,15 +11680,13 @@ export function checkRendered(name, context = {}) {
     const close = card.querySelector(".card-head .card-close");
     if (name !== "card-float-back") {
       const style = getComputedStyle(pill);
-      const fill = name.startsWith("card-float-raphael-") ? style.getPropertyValue("--raphael-color").trim() : "#905afb";
+      const fill = getComputedStyle(document.querySelector(".mb-chat")).getPropertyValue("--member-bubble").trim();
       const rgb = [1, 3, 5].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16));
-      require(style.backgroundColor === `rgb(${rgb.join(", ")})` && style.borderTopWidth === "0px", "the pill wears the slime's colour without an edge");
+      require(style.backgroundColor === `rgb(${rgb.join(", ")})` && style.borderTopWidth === "0px", "the pill wears the fill of the member's own bubbles without an edge");
       const [title, chevron, back] = [".card-float-title", ".card-float-chev .i", ".card-float-back .i"].map(selector => getComputedStyle(pill.querySelector(selector)).color);
       require(title === chevron && title === back && !pill.querySelector(".card-float-dot"), "the title and arrows share one ink and there is no dot");
-      const light = channels => channels.map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
-      const a = light(rgb), b = light(title.match(/\d+/g).map(Number));
-      require((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "the pill ink has at least 4.5:1 contrast");
+      const words = document.querySelector(".mb-chat .owner-message .bubble");
+      require(!words || title === getComputedStyle(words).color, "the pill's words are the colour of the member's own bubbles");
     }
     if (name.endsWith("-pill")) {
       require(visible(pill) && pill.querySelector(".card-float-title").textContent.trim() === card.querySelector(".card-title").textContent.trim(), "the pill names the waiting card by its own title");

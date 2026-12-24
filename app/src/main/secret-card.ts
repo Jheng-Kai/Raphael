@@ -48,9 +48,9 @@ function actionHTML(card: SecretCard): string {
   if (secretNeedsInput(card)) {
     const label = card.platform ? `${card.name} ${t("msg.tg.token")}` : card.key ? card.name : `${card.name} ${card.secret}`;
     if (card.login) return `<div class="sc-form sc-login"><label><span>${esc(t("card.loginUser"))}</span><span class="field sc-field"><input data-login-user="${esc(card.id)}" autocomplete="off" spellcheck="false"></span></label>` +
-      `<label><span>${esc(t("card.loginPassword"))}</span><span class="field sc-field">${ico("lock")}<input type="password" data-secret-input="${esc(card.id)}" autocomplete="off" spellcheck="false" autocapitalize="off">${revealButton()}</span></label>` +
+      `<label><span>${esc(t("card.loginPassword"))}</span><span class="field sc-field"><input type="password" data-secret-input="${esc(card.id)}" autocomplete="off" spellcheck="false" autocapitalize="off">${revealButton()}</span></label>` +
       btn(esc(t("card.keySave")), "sm pri", `${on("card-save")} disabled`) + `</div>`;
-    return `<div class="sc-form"><label class="field sc-field">${card.key ? "" : ico("lock")}` +
+    return `<div class="sc-form"><label class="field sc-field">` +
       `<input type="password" data-secret-input="${esc(card.id)}" placeholder="${esc(card.login ? t("card.loginPassword") : card.platform ? t("msg.tg.tokenHint") : t("card.keyField"))}" aria-label="${esc(label)}" ` +
       `autocomplete="off" spellcheck="false" autocapitalize="off">${revealButton()}</label>` +
       btn(esc(t("card.keySave")), "sm pri", `${on("card-save")} disabled`) + `</div>`;

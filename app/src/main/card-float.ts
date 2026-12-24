@@ -1,11 +1,12 @@
 import { t } from "./i18n";
 import { releaseRichScroll } from "./message-rich";
 import { bindNavLayer } from "./nav-layers";
-import { cardFloatInk, memberColor } from "./owner-bubble";
+import { memberColor, ownerBubble } from "./owner-bubble";
 import { ico } from "./ui";
 
 export const waitingCard = (card: HTMLElement): boolean =>
-  card.dataset.cardState === "asked" || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card;
+  card.dataset.ownerKind !== "ask_owner" &&
+  (card.dataset.cardState === "asked" || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card);
 
 const FLASH_MS = 1200;
 const CLOSE = ":scope > .card-head .card-close";
@@ -60,13 +61,9 @@ export function mountCardFloat(o: {
   }
 
   function tint(current: HTMLElement): void {
-    const member = o.memberOfCard(current);
-    const isRaphael = member.id === 0;
-    const color = (isRaphael ? getComputedStyle(o.stage).getPropertyValue("--raphael-color").trim() : "") || memberColor(member);
-    const { ink, maxMix } = cardFloatInk(color);
-    pill.style.setProperty("--card-float-fill", isRaphael ? "var(--raphael-color)" : color);
-    pill.style.setProperty("--card-float-ink", ink);
-    pill.style.setProperty("--card-float-mix", `${maxMix * 100}%`);
+    const { fill, words } = ownerBubble(memberColor(o.memberOfCard(current)));
+    pill.style.setProperty("--card-float-fill", fill);
+    pill.dataset.words = words;
   }
 
   function popOnce(current: HTMLElement): void {
@@ -187,7 +184,6 @@ export function mountCardFloat(o: {
     requestAnimationFrame(() => { queued = false; sync(); });
   };
   new MutationObserver(later).observe(o.thread, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-card-state", "class"] });
-  new MutationObserver(() => { if (!pill.hidden) later(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   sync();
   return { sync: later };
 }

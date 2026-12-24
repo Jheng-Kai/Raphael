@@ -12,7 +12,7 @@ import { setAvatar } from './avatar';
 import { installContextMenus } from "./context-menu";
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
-import { memberColor } from "./owner-bubble";
+import { memberColor, ownerBubble } from "./owner-bubble";
 import { roomOrder } from "./room-order";
 import { setReplySpeechEnabled } from "./reply-speech";
 
@@ -43,7 +43,7 @@ const pane=async()=>{const view=createRoomPane(app,vi.fn());document.body.append
 const draft=(text:string)=>{const input=document.querySelector<HTMLTextAreaElement>("#room-message")!;input.value=text;input.dispatchEvent(new Event("input"));return input;};
 
 test.each([
-  ["owner question", 2, { owner_questions: [{ id: "date", member_id: 2, kind: "ask_owner", state: "asked", question: "Choose a date", options: [], free_text: true }] }],
+  ["page question", 2, { owner_questions: [{ id: "date", member_id: 2, kind: "show_page", state: "asked", question: "Choose a date", options: [], free_text: true }] }],
   ["pairing", 2, { pairings: [{ id: "pair", member_id: 2, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] }],
   ["key request", 1, { secrets: [{ id: "room-key", name: "Notes", secret: "NOTES_KEY", state: "pending" }] }],
 ])("a room pill uses the card's speaker or asking member for a %s", async (_kind, memberId, turn) => {
@@ -64,7 +64,7 @@ test.each([
     await vi.waitFor(() => expect(callbacks.has(card)).toBe(true));
     callbacks.get(card)!([{ target: card, isIntersecting: false }]);
     const { members } = await api.membersList();
-    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(memberColor(members.find((m: Member) => m.id === memberId)));
+    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(ownerBubble(memberColor(members.find((m: Member) => m.id === memberId)!)).fill);
   } finally {
     view?.close();
     vi.unstubAllGlobals();

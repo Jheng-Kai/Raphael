@@ -8,7 +8,7 @@ import { t } from "./i18n";
 import { mountPageView } from "./page-view";
 import { FILE_POLICY, fileStyle, halves, layoutTeam, mountReportView, reportFile, reportHTML, themeWords, type TeamLayout } from "./report-page";
 import type { AgentTurn, PageCard, Report, ReportEdge, ReportNode, ReportSection } from "./types";
-import { ico } from "./ui";
+import { ico, placeMenu } from "./ui";
 
 const people = { nameOf: (id: number) => ({ 0: "拉斐爾", 1: "小晴", 2: "小森" } as Record<number, string>)[id] ?? "", colorOf: (id: number) => `var(--m${id})` };
 const report: Report = {
@@ -150,7 +150,12 @@ test("a dropdown over a column shows only the rows of the value chosen, with the
   expect(button.getAttribute("aria-label")).toBe("區域");
   expect(button.textContent).toBe("全部");
   const rows = (): boolean[] => [...view.querySelectorAll<HTMLTableRowElement>(".rp-table tbody tr:not(.rp-none)")].map(row => row.hidden === true);
+  button.getBoundingClientRect = () => new DOMRect(200, 100, 60, 32);
   button.click();
+  const at = document.querySelector<HTMLElement>(".menu")!;
+  Object.defineProperty(at, "offsetWidth", { value: 280 });
+  placeMenu();
+  expect(at.style.left).toBe("200px");
   const choices = [...document.querySelectorAll<HTMLButtonElement>(".menu .menu-choice")];
   expect(choices.map(choice => choice.dataset.value)).toEqual(["", "淺草", "押上", "原宿"]);
   choices[3]!.click();

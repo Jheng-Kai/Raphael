@@ -153,3 +153,9 @@ test("the sound set in full screen is the thread player's sound after it, as the
   void other.media.play();
   expect(other.media.volume).toBeCloseTo(0.25);
 });
+
+test("black covers the whole window behind a video in full screen, with light window buttons", () => {
+  const css = readFileSync("src/main/agent.css", "utf8");
+  expect(css).toMatch(/:has\(> \.lb-video\) \{[^}]*background: var\(--photo-ground\); \}/);
+  expect(css).toContain(":root:has(.media-lightbox > .lb-video) .window-chrome .window-button { color: var(--caption-ink-on-dark); }");
+});

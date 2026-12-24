@@ -120,7 +120,7 @@ test("a member's conversation and a room press the same row, and nothing else ca
 test("the pill of a waiting card stands under the row of a waiting question, in the stylesheet that places both", () => {
   const css = readFileSync(join(__dirname, "conversations.css"), "utf8").replace(/\r\n/g, "\n");
   const cardCss = readFileSync(join(__dirname, "card.css"), "utf8");
-  expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--pa-top\) \+ var\(--sp-2\)\)/);
+  expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--row-lead, var\(--pa-top\)\) \+ var\(--find-room, 0px\) \+ var\(--sp-2\)\)/);
   expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--find-room, 0px\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
   expect(css).toMatch(/--pq-row: calc\(var\(--h-tab\) \+ var\(--sp-2\)\)/);
   expect(css).toMatch(/\.pending-questions \{[^}]*padding: var\(--sp-2\)/);

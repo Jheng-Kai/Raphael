@@ -367,6 +367,8 @@ async def test_declining_the_new_member_creates_nobody_and_the_task_waits_for_th
                                                            "approved": False})
     assert answer["status"] == "denied" and answer["task"]["state"] == "needs" and answer["task"]["waiting"]["kind"] == "stuck"
     assert answer["task"]["steps"][0]["result"] == "You declined" and answer["task"]["steps"][1]["state"] == "todo"
+    waiting = answer["task"]["waiting"]
+    assert waiting["candidates"] == [] and waiting["text"].endswith("could not be finished: You declined.")
     assert desk.rig.service.find("Sample Counsel") is None and desk.work() == []
     again = await desk.rig.call("proactive.step_answer", {"task_id": task["id"], "step_id": task["steps"][0]["id"],
                                                           "approved": True})

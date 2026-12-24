@@ -4,9 +4,9 @@
 .rz-entry .av { --av: 24px !important; flex: none; }
 .rz-entry .mb-dot { position: static; flex: none; margin: 0 0 0 2px; }
 .rz-entry b { min-width: 0; font-weight: inherit; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rz-row .rz-more { flex: none; opacity: 0; }
-.rz-row:is(:hover, :focus-within) .rz-more, .rz-row .rz-more[aria-expanded="true"] { opacity: 1; }
-@media (hover: none) { .rz-row .rz-more { opacity: 1; } }
+.rz-row .btn.rz-more { flex: none; width: 0; min-width: 0; margin-inline-start: calc(-1 * var(--sp-3)); padding: 0; border-width: 0; overflow: hidden; opacity: 0; }
+.rz-row:is(:hover, :focus-within) .btn.rz-more, .rz-row .btn.rz-more[aria-expanded="true"] { width: var(--h-ctl); margin-inline-start: 0; opacity: 1; }
+@media (hover: none) { .rz-row .btn.rz-more { width: var(--h-ctl); margin-inline-start: 0; opacity: 1; } }
 :root[data-sidebar-collapsed] .side .mb-top .rz-entry { position: relative; justify-content: center; width: var(--side-row); height: 44px; min-height: 44px; margin: 0; padding: 0; }
 :root[data-sidebar-collapsed] .side .mb-top .rz-entry .av { --av: 28px !important; }
 :root[data-sidebar-collapsed] .side .mb-top .rz-entry b { display: none; }
@@ -44,9 +44,9 @@
 .rz-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 0 0 28px; }
 .rz-h { margin: var(--sp-3) var(--card-pad) 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .rz-pane > .rz-h:first-child { margin-top: 0; }
-.btn.rz-fold { justify-self: start; gap: 6px; min-height: var(--h-ctl-sm); margin: 4px 0 0; padding: 0 4px; border: 0; background: none; box-shadow: none; font-size: var(--fs-2xs); color: var(--text-2); }
+.btn.rz-fold { justify-self: start; gap: 6px; min-height: var(--h-ctl-sm); margin: var(--sp-1) var(--card-pad) 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: var(--fs-xs); font-weight: var(--weight-regular); color: var(--text-2); }
 .btn.rz-fold:hover:not(:disabled) { background: none; color: var(--text); }
-.rz-fold small { font-size: var(--fs-2xs); color: var(--text-3); }
+.rz-fold small { font-size: inherit; color: var(--text-3); }
 .rz-fold .i { width: 16px; height: 16px; transition: transform 0.18s ease; }
 .rz-fold[aria-expanded="false"] .i { transform: rotate(-90deg); }
 .rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--rise); }
@@ -134,11 +134,11 @@
 .rz-preview .mb-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .rz-preview-why { margin: 0; font-size: var(--fs-sm); line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
 .rz-preview-new { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
-.rz-preview-h { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
-.rz-preview-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: -6px 0 0; padding: 0; list-style: none; }
+.rz-preview-h { margin-top: var(--sp-3); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
+.rz-preview-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: -12px 0 0; padding: 0; list-style: none; }
 .rz-preview-steps li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; }
 .rz-preview-n { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 8%, transparent); font-size: var(--fs-2xs); color: var(--text-2); }
 .rz-preview-goal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; flex: 1; min-width: 0; }
-.rz-preview-goal b { font-size: var(--fs-sm); font-weight: var(--weight-regular); line-height: 20px; overflow-wrap: anywhere; }
-.rz-preview-goal small { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); overflow-wrap: anywhere; }
+.rz-preview-goal b { font-size: var(--fs-sm); font-weight: var(--weight-regular); line-height: 20px; color: var(--text); overflow-wrap: anywhere; }
+.rz-preview-goal small { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); overflow-wrap: anywhere; }
 .rz-preview-routine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--fs-sm); }

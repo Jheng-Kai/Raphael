@@ -223,3 +223,9 @@ test("events group movie showtimes by venue day and reveal only that day's extra
   expect(days[1].querySelectorAll("time")).toHaveLength(1);
   expect(days[1].querySelector(".trip-more")).toBeNull();
 });
+
+test("opening a flight's details leaves its price and link at the top right", () => {
+  const css = readFileSync("src/main/cards-travel.css", "utf8");
+  expect(css).toMatch(/\.trip-fare \{ grid-column: -2; grid-row: 1;/);
+  expect(css).not.toMatch(/:has\(\.trip-rules[^)]*\)\) \.trip-fare/);
+});

@@ -858,16 +858,16 @@ npm run look -- status-light-idle status-light-idle-open status-light-list statu
 ## A waiting card read out of sight
 
 A card that waits for the owner stays where it was born (card-float.ts, R-CARD-FLOAT-01). When the newest one is read
-out of sight, a pill at the top shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in one contrasting ink over the slime's colour.
-The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
+out of sight, a pill shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in the fill and words of that member's own
+bubbles. It stands one gap below the top row, Raphael's tabs or the search box, whichever hangs over the thread. The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
 fixed and centred under the pill, with its original width and a spacer in its place. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
 restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint.
-A waiting question read out of sight also has its own row at the top (R-OWNER-03), in the band the pill takes: while the
-row is shown the pill stands under it (R-CARD-FLOAT-02), so nothing stands on the row. The `owner-question-pending*`
-scenes (member, room, room row) fail when a pill overlaps the row or a press on the row would land on the pill.
+A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
+is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
+(member, room, room row) fail when a question shows both.
 
 ```powershell
 npm run look -- card-float-pill card-float-open card-float-collapse card-float-back card-float-raphael-pill card-float-raphael-open computer-key-card --theme both --width 1120,720,1920x1080

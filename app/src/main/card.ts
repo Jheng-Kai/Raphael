@@ -91,9 +91,20 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   let dismissButton = head?.querySelector<HTMLElement>(".card-close") ?? null;
   const added = !dismissButton;
-  const clear = (): void => { failure!.remove(); if (added) dismissButton?.remove(); original.forEach(footer => { footer.hidden = false; }); if (prior) { const pill = card.querySelector(".card-status"); if (pill) pill.outerHTML = prior; } };
+  card.querySelector(":scope > .card-failure-note")?.remove();
+  let note: HTMLElement | null = null;
+  if (message !== null) {
+    note = document.createElement("p");
+    note.className = "card-body cc-state card-failure-note";
+    note.setAttribute("role", "alert");
+    note.textContent = message;
+    const above = card.querySelectorAll(":scope > :is(.card-head, .card-head + .card-body)");
+    if (above.length) above[above.length - 1]!.after(note);
+    else card.prepend(note);
+  }
+  const clear = (): void => { note?.remove(); failure!.remove(); if (added) dismissButton?.remove(); original.forEach(footer => { footer.hidden = false; }); if (prior) { const pill = card.querySelector(".card-status"); if (pill) pill.outerHTML = prior; } };
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
-  failure.innerHTML = `${message === null ? "" : `<p role="alert">${esc(message)}</p>`}<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
+  failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
   if (head && !dismissButton) {
     head.insertAdjacentHTML("beforeend", headerCloseButton(t("common.close"), " data-card-dismiss", "card-close"));
     dismissButton = head.querySelector<HTMLElement>("[data-card-dismiss]");
