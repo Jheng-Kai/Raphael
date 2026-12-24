@@ -192,7 +192,8 @@ describe("step 2: the services", () => {
     expect(entering.querySelector('#ob-composio-input[type="password"]')!.getAttribute("aria-invalid")).toBe("true");
     expect(entering.querySelector('[data-ob="composio-paste"]')).not.toBeNull();
     expect(entering.querySelector('[data-ob="composio-cancel"]')).not.toBeNull();
-    expect(entering.querySelector('.ob-composio [role="alert"]')!.textContent).toBe("That key was refused");
+    expect(entering.querySelector('.ob-composio [data-item="composio"] .ob-ctl > .ob-err[role="alert"]')!.textContent).toBe("That key was refused");
+    expect(entering.querySelector(".ob-composio .dot, .ob-composio .ob-alert")).toBeNull();
     const busy = dom(servicesHTML(view({ composio: composio({ entering: true, busy: true }) })));
     expect(busy.querySelector<HTMLButtonElement>('[data-ob="composio-paste"]')!.disabled).toBe(true);
     const set = dom(servicesHTML(view({ composio: composio({ configured: true }) })));
@@ -216,7 +217,8 @@ describe("step 2: the services", () => {
     expect(open.querySelector('#ob-server-token[type="password"]')).not.toBeNull();
     expect(open.querySelector('[data-ob="server-add"]')).not.toBeNull();
     expect(open.querySelector('[data-ob="server-cancel"]')).not.toBeNull();
-    expect(open.querySelector('[role="alert"]')!.textContent).toBe("Enter an address");
+    expect(open.querySelector('[data-item="n8n"] .ob-ctl > .ob-err[role="alert"]')!.textContent).toBe("Enter an address");
+    expect(open.querySelector(".dot, .ob-alert")).toBeNull();
   });
 
   test("while one login is open it can be cancelled and the others wait", () => {
