@@ -4,10 +4,12 @@ import { fileSize } from "./attachments";
 import { chatCardsHTML } from "./chat-cards";
 import { routineSentence } from "./members";
 import { APP_COMMANDS } from "./app-commands";
+import { modelDisplayName } from "./model-picker";
+import { onboardingAbilitiesHTML, type ServicesView } from "./services";
 import { missingHTML } from "./missing";
 import { accessText } from "./skill-library";
 import { openRouterBlock } from "./usage-blocks";
-import type { AgentTurn } from "./types";
+import type { AgentTurn, ServicesStatus } from "./types";
 import { shopHTML } from "./cards-shop";
 import { travelHTML } from "./cards-travel";
 import { formatAmount, formatBytes, formatDay, formatPercent, formatUsd, listText } from "./format";
@@ -150,6 +152,14 @@ test("a group is called a group where its roles and leavers are named, and one w
   expect([t("rooms.roles"), t("rooms.blockedRevoked")]).toEqual(["群組角色", "已不在群組"]);
   setLocale("en");
   expect(t("rooms.roles")).toBe("Group roles");
+});
+
+test("first-run setup names the model that reads images as every other place does", () => {
+  setLocale("en");
+  const status = { vision: { model: "openai/gpt-6-sol", resolved_model: "openai/gpt-6-sol" }, search: {}, read: {}, pdf: {} } as unknown as ServicesStatus;
+  const html = onboardingAbilitiesHTML({ status, busy: null, open: null } as unknown as ServicesView, "", null, id => modelDisplayName(null, id, []));
+  expect(html).toContain("GPT-6 Sol");
+  expect(html).not.toContain("gpt-6-sol<");
 });
 
 test("a share that is used is written by the language and named with one word", () => {
