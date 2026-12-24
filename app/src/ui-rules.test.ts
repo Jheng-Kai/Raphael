@@ -186,7 +186,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "messaging.ts: danger for iconButton(\"trash\", t(\"msg.tg.removeUser\", { p0: name }), ` data-msg=\"user-remove\" data-user=\"${u.user_id}\"${off}`, \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"skill-delete\"', \"\", { danger: true }) = true",
-    'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     "pages/dictionary.ts: danger for iconBtn(\"trash\", t(\"dictionary.006\", { p0: entry.word }), ' data-act=\"word-delete\"', \"\", { danger: true }) = true",
     "pages/history.ts: danger for iconBtn(\"trash\", t(\"history.004\"), ' data-act=\"history-delete\"', \"\", { danger: true }) = true",
     "proactive-panes.ts: danger for iconButton(\"trash\", t(\"members.delete\"), ` data-rz=\"task-delete\" data-task=\"${task.id}\" data-k=\"task-delete:${task.id}\"`, \"rz-del\", { danger: true }) = true",

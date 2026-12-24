@@ -390,9 +390,11 @@ complete flow for creation changes.
 including a long unbroken code, and checks that each row offers a copy action for the whole code (R-PANEL-12).
 
 Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
-Each person has a monogram and name. The last person's row ends with the shared red unplug icon. Before pairing,
-the unplug is beside the bot switch. It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184)
-and returns the platform to its setup row. The icon uses `msg.tg.disconnectTitle` for its tooltip and accessible name.
+Each person has a monogram and name. A pairing request is a row with the platform's logo, who asks and the minutes
+left, under it the code on one line with its copy button and the `cards.pairAllow` and `cards.pairDeny` pills. The last
+row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word quiet until the
+pointer is on it). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
+platform to its setup row.
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
@@ -667,7 +669,7 @@ a project folder and a skill or command all ask in that dialog. A clear of data 
 
 The audit of every look scene (`R-UI-56`) fails a button named for clearing, deleting or removing, in any of the three languages, unless it stands in a menu, in a
 dialog about that one thing (`.mb-dialog`, `.cs-dialog`), or in what is being composed (`.composer`, `.draft-panel`); a question that replaces a row in its own place is rejected. The Settings window is a page: it is
-not excepted. Telegram's unplug is a direct action like the subscription account unplug: both open the same red
+not excepted. A chat platform's disconnect word is a direct action like the subscription account unplug: both open the same red
 confirmation. The Telegram journey checks that cancellation keeps the pairing and confirmation sends the disconnect once.
 
 ```powershell

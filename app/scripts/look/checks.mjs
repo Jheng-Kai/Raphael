@@ -2781,7 +2781,7 @@ export function checkRendered(name, context = {}) {
         const code = row?.querySelector('.msg-code');
         require(visible(code) && code.textContent === expected && approve.dataset.code === expected, `${kind} shows its own pairing code`);
         const cardBox = section.closest('.member-msg').getBoundingClientRect();
-        const labelBox = code.closest('.lbl').getBoundingClientRect();
+        const labelBox = code.closest('.ctl').getBoundingClientRect();
         const codeBox = code.getBoundingClientRect();
         const range = document.createRange();
         range.selectNodeContents(code);
@@ -4188,21 +4188,18 @@ export function checkRendered(name, context = {}) {
   if (name === "messaging-paired-aligned") {
     const card = document.querySelector('.member-msg section[data-msg-kind="telegram"]');
     const rows = [...(card?.querySelectorAll(":scope > .slist > .row") ?? [])];
-    require(rows.length === 2 && rows[0].matches(".msg-head") && rows[1].matches(".msg-person"), `Telegram has two sibling rows, bot then person (${rows.length} found)`);
-    const [bot, person] = rows;
+    require(rows.length === 3 && rows[0].matches(".msg-head") && rows[1].matches(".msg-person") && rows[2].matches(".msg-disconnect"), `Telegram has bot, person and disconnect rows (${rows.length} found)`);
+    const [bot, person, last] = rows;
     const mark = bot.querySelector(".msg-mark"), toggle = bot.querySelector('[role="switch"]'), face = person.querySelector(".msg-avatar");
-    const unplug = person.querySelector(':scope > .ctl > button[data-msg="disconnect"]:last-child');
+    const disconnect = last.querySelector('button[data-msg="disconnect"]');
     require(visible(mark) && visible(bot.querySelector(".msg-bot")) && visible(bot.querySelector(".dot.ok")) && visible(toggle), "the bot has its mark, name, status and switch");
     require(visible(face) && visible(person.querySelector(".msg-who")), "the person has a monogram and name");
-    require(visible(unplug) && unplug.matches(".btn.icon.danger") && unplug.querySelector('svg path[d="m19 5 3-3"]'), "the person's trailing action is the shared unplug icon");
-    require(getComputedStyle(unplug).color === tokenColour(unplug, "--err"), "the unplug is painted with the destructive colour");
-    const label = unplug.getAttribute("aria-label");
-    require(label?.includes("Telegram") && unplug.title === label, "the unplug names Telegram in its tooltip and accessible label");
-    require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow], .row > .lbl > .d') && !card.textContent.includes(label), "one unplug, no expand control, overflow or disconnect copy in the list");
-    const left = mark.getBoundingClientRect().left, right = unplug.getBoundingClientRect().right;
+    require(visible(disconnect) && disconnect.matches(".danger") && getComputedStyle(disconnect).color !== tokenColour(disconnect, "--err"), "the disconnect word is quiet until the pointer is on it");
+    require(disconnect.getAttribute("aria-label")?.includes("Telegram"), "the disconnect control names Telegram");
+    require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow]'), "one disconnect, no expand control or overflow in the list");
+    const left = mark.getBoundingClientRect().left;
     require(Math.abs(face.getBoundingClientRect().left - left) < 1, "the person's avatar aligns with the Telegram mark");
-    require(Math.abs(toggle.getBoundingClientRect().right - unplug.querySelector("svg").getBoundingClientRect().right) <= 2, "the unplug's icon ends where the switch ends, at the right edge");
-    return { check: name, rows: rows.length, left, right };
+    return { check: name, rows: rows.length, left };
   }
   if (name === "telegram-no-context-menu") {
     const { x, y } = window.__look.pointer;

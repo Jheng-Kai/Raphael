@@ -79,33 +79,27 @@ function setupRows(v: MessagingView, kind: MessagingKind): string[] {
   ];
 }
 
-const telegramDisconnect = (busy: boolean): string =>
-  iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true });
-
 function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): string[] {
   const off = v.busy ? " disabled" : "";
   const pending = s.pending.map((p) => {
     const who = p.name || t("msg.tg.someone");
     const minutes = Math.max(1, Math.ceil(p.expires_in_s / 60));
     const codeData = ` data-code="${esc(p.code)}"`;
-    const copy = kind === "telegram" ? "" : iconButton("copy", t("setup.copy"), ` data-msg="copy-code"${codeData}`);
     return row(
-      `<span class="msg-pair"><span class="code msg-code">${esc(p.code)}</span><span class="msg-who">${esc(who)}</span>` +
-        `<span class="msg-mins num" title="${esc(t("msg.tg.pendingLead", { p0: who, p1: minutes }))}">${ico("clock")}${esc(t("msg.tg.minutes", { p0: minutes }))}</span></span>`,
-      "",
-      copy + iconButton("x", t("msg.tg.rejectCode", { p0: p.code }), ` data-msg="reject"${codeData}${off}`) +
-        iconButton("check", t("msg.tg.approveCode", { p0: p.code }), ` data-msg="approve"${codeData}${off}`, "pri"),
-      { cls: kind === "telegram" ? "msg-sub" : "msg-sub msg-pending" },
+      `<span class="msg-pair">${mark(kind)}<span class="msg-who">${esc(who)}</span></span>`,
+      `<span class="msg-mins num" title="${esc(t("msg.tg.pendingLead", { p0: who, p1: minutes }))}">${ico("clock")}${esc(t("msg.tg.minutes", { p0: minutes }))}</span>`,
+      `<span class="msg-code-line"><span class="code msg-code">${esc(p.code)}</span>${iconButton("copy", t("setup.copy"), ` data-msg="copy-code"${codeData}`)}</span>` +
+        `<span class="msg-answers">${btn(esc(t("cards.pairAllow")), "sm pri", ` data-msg="approve"${codeData} aria-label="${esc(t("msg.tg.approveCode", { p0: p.code }))}"${off}`)}` +
+        `${btn(esc(t("cards.pairDeny")), "sm", ` data-msg="reject"${codeData} aria-label="${esc(t("msg.tg.rejectCode", { p0: p.code }))}"${off}`)}</span>`,
+      { cls: "msg-sub msg-pending" },
     );
   });
-  const people = s.allowed.map((u, index) => {
+  const people = s.allowed.map((u) => {
     const name = u.name || String(u.user_id);
     return row(
       `<span class="msg-pair"><span class="msg-avatar" aria-hidden="true">${monogram(name)}</span><span class="msg-who" title="${esc(String(u.user_id))}">${esc(name)}</span></span>`,
       "",
-      kind === "telegram"
-        ? (index === s.allowed.length - 1 ? telegramDisconnect(v.busy) : "")
-        : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${u.user_id}"${off}`, "", { danger: true }),
+      kind === "telegram" ? "" : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${u.user_id}"${off}`, "", { danger: true }),
       { cls: "msg-sub msg-person" },
     );
   });
@@ -137,16 +131,16 @@ export function messagingHTML(v: MessagingView): string {
   const head = row(
     telegram ? name : `<button type="button" class="btn msg-open" data-msg="expand" aria-expanded="${open}">${name}</button>`,
     "",
-    (telegram && !s.allowed.length ? telegramDisconnect(v.busy) : "") + toggle,
+    toggle,
     { cls: "msg-head" },
   );
-  const disconnect = telegram ? [] : [row(
+  const disconnect = row(
     esc(words("msg.tg.disconnectTitle", kind)),
     esc(t("msg.tg.disconnectAbout")),
-    actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect"${v.busy ? " disabled" : ""}` } }),
-    {},
-  )];
-  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), ...disconnect] : [])];
+    actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect" aria-label="${esc(words("msg.tg.disconnectTitle", kind))}"${v.busy ? " disabled" : ""}` } }),
+    { cls: "msg-disconnect" },
+  );
+  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), disconnect] : [])];
   const waiting = open && !s.pending.length && !s.allowed.length ? `<p class="foot">${esc(t("msg.tg.waitingLead", { p0: bot }).split("Telegram").join(title(kind)))}</p>` : "";
   return group(rows, waiting);
 }
