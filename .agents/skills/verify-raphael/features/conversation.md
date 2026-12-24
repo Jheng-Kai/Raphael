@@ -922,7 +922,7 @@ thread_id carry the replies, with only the root plus that thread in member conte
 No sibling or main-room discussion joins the side context.
 Side-thread Stop cancels only its exchange and worker trees. Room permission queries
 default to the main thread, with explicit thread_id for a side thread; legacy null
-thread tasks belong to the main thread. Side replies use the shared conversation cards. What waits in a group's or a side thread's composer belongs to it (R-WORDS-02): `group-chats.ts` keeps one draft per room (`keepRoomDraft`), `room-thread.ts` one per thread in memory, `room-outbox.ts` sends in order with one id per message, and a composer left while speech is being written out hands it over (`createChatComposer`'s `handOver`).
+thread tasks belong to the main thread. Side replies use the shared conversation cards. Plain questions and permissions name the asking member. The approval list scrolls above the composer, with its own backing and a 50vh limit when a page is open. What waits in a group's or a side thread's composer belongs to it (R-WORDS-02): `group-chats.ts` keeps one draft per room (`keepRoomDraft`), `room-thread.ts` one per thread in memory, `room-outbox.ts` sends in order with one id per message, and a composer left while speech is being written out hands it over (`createChatComposer`'s `handOver`).
 
 Slack drafts reuse the email store, digests, owner edits, conditional send claim,
 safety screening and existing permission modes. The slack_draft tool is private-chat

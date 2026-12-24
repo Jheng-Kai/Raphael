@@ -1,9 +1,12 @@
 .bgq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; padding: 0 var(--sp-3) var(--sp-2); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--text) var(--fade-head, 0px), var(--text) calc(100% - var(--fade-foot, 0px)), transparent); }
 .bgq-list[data-above] { --fade-head: var(--sp-5); }
 .bgq-list[data-below] { --fade-foot: var(--sp-5); }
+.room-thread-dock:has(> .ra-bgq > .bgq-list:not([hidden])),
 .ra-dock:has(> .ra-bgq > .bgq-list:not([hidden])) { display: flex; flex-direction: column; max-height: calc(100% - var(--row-lead, var(--pa-top)) - var(--pa-dock-bottom) - var(--sp-2)); }
-.ra-dock:has(> .ra-bgq > .bgq-list:not([hidden])) > * { flex: none; box-sizing: border-box; width: calc(100% - var(--col-lead, 0px)); }
-.ra-dock:has(> .ra-bgq > .bgq-list:not([hidden])) > .ra-bgq { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+:is(.ra-dock, .room-thread-dock):has(> .ra-bgq > .bgq-list:not([hidden])) > * { flex: none; box-sizing: border-box; width: calc(100% - var(--col-lead, 0px)); }
+:is(.ra-dock, .room-thread-dock):has(> .ra-bgq > .bgq-list:not([hidden])) > .ra-bgq { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.room-thread-dock { --col-lead: 0px; }
+.room-side-thread.ra-stage.is-page > .room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }
 .ra-bgq > .bgq-list { min-height: 0; }
 .ra-stage:has(> .ra-dock > .ra-bgq > .bgq-list:not([hidden])) { overflow: clip; }
 .bgq-list[hidden] { display: none; }

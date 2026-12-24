@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { openRoomThread } from "./room-thread";
 import { richFieldOf } from "./composer-rich-field";
@@ -164,4 +165,32 @@ test("an open side thread redraws a grouped result in the new language without l
     expect(input.value).toBe("Keep this");
     expect(input.isConnected).toBe(true);
   } finally { close(); locale.setLocale(original); }
+});
+
+test("a side thread names both askers and keeps approvals scrollable above its composer with or without a page", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const app = { onEvent: () => vi.fn() } as unknown as AppContext;
+  const people = { members: [{ id: 1, name: "Pat" }, { id: 2, name: "Sam" }], groups: [] } as unknown as MembersList;
+  const questions = [{ id: "q", task_id: 1, member_id: 1, text: "Allow?" },
+    { id: "p", task_id: 2, member_id: 2, permission: { id: "p", kind: "tool", source: "background", tool: "write", service: "Notes", summary: "Write", state: "pending" } }];
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 15 } : { questions });
+  api.roomMessages.mockResolvedValue({ messages: [] });
+  const close = await openRoomThread(host, app, 3, 4, people, vi.fn());
+  const pane = host.querySelector<HTMLElement>(".room-side-thread")!, dock = pane.querySelector<HTMLElement>(".room-thread-dock")!;
+  const slot = dock.querySelector<HTMLElement>(":scope > .ra-bgq")!, list = slot.querySelector<HTMLElement>(":scope > .bgq-list")!;
+  expect(slot.nextElementSibling?.matches(".composer")).toBe(true);
+  expect(list.querySelector(".bgq-card .card-title")?.textContent).toContain("Pat");
+  expect(list.querySelector(".permission-card .card-title")?.textContent).toContain("Sam");
+  const css = readFileSync("src/main/background-questions.css", "utf8").replace(/\r\n/g, "\n");
+  const applied = (node: Element) => [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].filter(match =>
+    !match[1]!.includes("@") && node.matches(match[1]!.trim())).map(match => match[2]).join(" ");
+  expect(applied(dock)).toContain("max-height: calc(100% - var(--row-lead");
+  expect(applied(slot)).toContain("flex: 0 1 auto");
+  expect(applied(list)).toContain("overflow-y: auto");
+  pane.classList.add("ra-stage", "is-page");
+  dock.classList.add("ra-dock");
+  expect(applied(list)).toContain("max-height: 50vh");
+  expect(applied(slot)).toContain("isolation: isolate");
+  expect(applied(dock)).toContain("var(--pa-dock-bottom) var(--side-lead)");
+  close();
 });
