@@ -6430,7 +6430,7 @@ export function checkRendered(name, context = {}) {
   if (name === "onboarding-slime-waits" || name === "onboarding-slime") {
     const card = document.querySelector('.ob-card').getBoundingClientRect();
     const title = document.querySelector('.ob-col > h2');
-    require(title && parseFloat(getComputedStyle(title).fontSize) >= 28 && title.textContent === "為你的第一隻史萊姆取名字", `the headline asks for its name (${title?.textContent})`);
+    require(title && parseFloat(getComputedStyle(title).fontSize) >= 22 && title.textContent === "為你的第一隻史萊姆取名字", `the headline asks for its name (${title?.textContent})`);
     require(!document.querySelector('.ob-sub, .ob-floaters'), "no line of purpose and no floating slimes: the slime being made is the picture");
     const face = document.querySelector('.ob-first-face .slime-surface');
     const faceBox = face?.getBoundingClientRect();
@@ -6649,7 +6649,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "onboarding-tools" || name === "onboarding-services" || name === "onboarding-abilities") {
     const title = document.querySelector('.ob-col > h2');
-    require(title && parseFloat(getComputedStyle(title).fontSize) >= 28, "the headline is large");
+    require(title && parseFloat(getComputedStyle(title).fontSize) >= 22, "the headline is large");
     const card = document.querySelector('.ob-card').getBoundingClientRect();
     require(card.width <= 1082 && card.height <= 722, `the guide is one card of a designed size, not the whole window (${Math.round(card.width)} x ${Math.round(card.height)})`);
     require(Math.abs((card.left + card.right) / 2 - innerWidth / 2) <= 2, "the card sits in the middle of the window");

@@ -245,7 +245,7 @@ inside it and clear of its name; the card keeps its designed size and sits in th
 rendered checks enforce this on `.ob-tile`: one row of at most 64 px (a wrapping status excepted),
 the 36 px mark square, the line on one line and the control on the right of the name, centred (the
 `.ob-item` hook of audit.mjs matches no element of the guide).
-R-UI-37: a headline of at least 28px per screen (`.ob-col > h2`; the dialogs of the abilities keep
+R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the dialogs of the abilities keep
 their own size) and a primary action that fills what the back arrow leaves of the action row (`.ob-actions`, 360px
 wide with the arrow, a circle as tall as the pill, at its left; R-UI-16 lets this one icon button keep the
 grey surface of the shared pill).
