@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   providersList: vi.fn(), brainsCli: vi.fn(), roomsList: vi.fn(), roomMessages: vi.fn(), membersCommandsList: vi.fn(), agentVoice: vi.fn(), agentStop: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(),
 }));
 vi.mock("../api", () => api);
+import { openGroupChat } from "../group-chats";
 import { createAgent } from "./agent";
 import { Cleared } from "../cleared";
 import { closeMenu } from "../ui";
@@ -176,13 +177,24 @@ test("Raphael's entry is the open one only while its own conversation is on scre
   api.roomsList.mockResolvedValue({ rooms: [{ id: 7, name: "Planning room", member_ids: [0] }] });
   api.roomMessages.mockResolvedValue({ messages: [] });
   await flush();
+  const current = () => [...page.sidebar.querySelectorAll('[aria-current="true"]')];
   const entry = $(".mb-col .rz-entry");
-  expect(entry.getAttribute("aria-current")).toBe("true");
-  window.dispatchEvent(new CustomEvent("raphael:open-room", { detail: { roomId: 7 } })); await flush();
+  expect(current()).toEqual([entry]);
+  await openGroupChat(7); await flush();
   expect($(".au-room-pane").hidden).toBe(false);
-  expect(entry.getAttribute("aria-current")).toBe("false");
+  expect(current()).toEqual([$('.mb-col [data-room="7"]')]);
+  page.hide(); await flush();
+  expect(current()).toEqual([]);
+  page.show(); await flush();
+  expect(current()).toEqual([$('.mb-col [data-room="7"]')]);
   page.show("raphael"); await flush();
   expect($(".au-room-pane").hidden).toBe(true);
-  expect(entry.getAttribute("aria-current")).toBe("true");
+  expect(current()).toEqual([entry]);
+  page.hide();
+  expect(current()).toEqual([]);
+  await flush();
+  expect(current()).toEqual([]);
+  page.show();
+  expect(current()).toEqual([entry]);
   page.hide();
 });

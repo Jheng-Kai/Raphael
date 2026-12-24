@@ -471,8 +471,8 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
 it("checks the sidebar's top left corner: beside Raphael's entry, or on a Mac over it, where the window's own buttons stand, it moves the window", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
-    <button class="rz-entry"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
+  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+    <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
   const boxes = { ".rz-entry": [12, 108, 12, 52], '[data-col="search"]': [182, 218, 12, 48], ".mb-scroll": [12, 268, 108, 700] };
   const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
   for (const element of document.querySelectorAll("body *")) {
@@ -581,6 +581,34 @@ it("checks that a narrow conversation keeps the header's left button clear of Ra
     boxes[".rz-tabs"] = [60, 400, 60, 88];
     document.querySelector(".rz-tab").setAttribute("hidden", "");
     expect(check).toThrow("the three tabs stay inside the conversation");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks the sole current conversation including Raphael and clears it away from chat", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = `<main class="page-agent" data-rz-mode="nav"></main><nav id="nav">
+    <button class="rz-entry" aria-current="true"></button><button class="nav mb-row" data-room="7"></button></nav>`;
+  vi.stubGlobal("document", document);
+  const check = () => checkRendered("sidebar-selection").selected;
+  const entry = document.querySelector(".rz-entry"), room = document.querySelector("[data-room]"), page = document.querySelector("main");
+  try {
+    expect(check()).toBe("raphael");
+    room.setAttribute("aria-current", "true");
+    expect(check).toThrow("found 2");
+    entry.removeAttribute("aria-current");
+    page.classList.add("is-room");
+    expect(check()).toBe("7");
+    room.removeAttribute("aria-current");
+    expect(check).toThrow("found 0");
+    entry.setAttribute("aria-current", "true");
+    expect(check).toThrow("group");
+    page.hidden = true;
+    expect(check).toThrow("found 1");
+    entry.removeAttribute("aria-current");
+    expect(check()).toBeNull();
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

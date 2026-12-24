@@ -3942,11 +3942,12 @@ export function checkRendered(name, context = {}) {
     return { check:name, cards:cards.length, diagram:diagram?.dataset.diagramState ?? null };
   }
   const selection = () => {
-    const rows = [...document.querySelectorAll('#nav .nav[aria-current="true"]')];
-    const chat = !document.querySelector('.page-agent').hidden;
-    require(rows.length <= (chat ? 1 : 0), `only the open conversation is selected (none away from it), found ${rows.length}`);
-    if (chat && rows.length) require(rows[0].matches('[data-member], [data-room]'), "chat selects only its conversation");
-    return chat && rows.length ? rows[0].getAttribute('data-member') ?? rows[0].getAttribute('data-room') : null;
+    const rows = [...document.querySelectorAll('#nav :is(.nav, .rz-entry)[aria-current="true"]')], page = document.querySelector('.page-agent');
+    require(rows.length === (page.hidden ? 0 : 1), `only the open conversation is selected (none away from it), found ${rows.length}`);
+    if (page.hidden) return null;
+    const group = page.classList.contains('is-room'), raphael = !!page.dataset.rzMode;
+    require(rows[0].matches(group ? '[data-room]' : raphael ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
+    return rows[0].dataset.member ?? rows[0].dataset.room ?? "raphael";
   };
   if (name === "sidebar-metrics") {
     const nav = document.getElementById("nav"), scroll = nav.querySelector(".mb-scroll"), foot = nav.querySelector(".side-foot"), top = nav.querySelector(".mb-top");

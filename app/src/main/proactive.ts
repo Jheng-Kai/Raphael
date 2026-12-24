@@ -48,6 +48,7 @@ export interface Proactive {
   view(): ProactiveView;
   go(view: ProactiveView): void;
   draw(): void;
+  drawEntry(): void;
   load(): Promise<void>;
   follow(event: MainEvent): void;
   overview(): ProactiveOverview | null;
@@ -358,7 +359,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   window.addEventListener(DRAFT_EVENT, event => { if (String((event as CustomEvent).detail).startsWith(`member:${RAPHAEL_ID}:`)) drawEntry(); });
 
   return {
-    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,
+    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,
     answering: key => busy.has(key),
     stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {

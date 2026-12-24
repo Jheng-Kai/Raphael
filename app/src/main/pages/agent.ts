@@ -3303,7 +3303,7 @@ export function createAgent(app: AppContext, places?: {
         refocus();
       });
       if (slashStale) { slashStale = false; void slashMenu.refresh(); }
-      if (!wasVisible) members.show();
+      if (!wasVisible) { members.show(); proactive.drawEntry(); }
       if (!roomPane.active) desktop.show();
       else void roomPane.refresh();
       messageResize?.observe(scroller);
@@ -3352,7 +3352,7 @@ export function createAgent(app: AppContext, places?: {
       previews.pause();
       messageResize?.disconnect();
       dropResize?.disconnect();
-      members.hide();
+      members.hide(); proactive.drawEntry();
       input.dispatchEvent(new Event("blur"));
       clearTimeout(holdTimer);
       scroller.classList.remove("is-opening");
