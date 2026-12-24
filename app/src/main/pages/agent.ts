@@ -13,6 +13,7 @@ import { eventRead } from '../event-read';
 import { cancelGesture } from "../../shared/cancel-gesture";
 import { openActions } from "../member-column";
 import { modelMissingHTML } from "../models-notice";
+import { publicEventText } from "../public-event";
 import { FindRecords } from "../find-records";
 import { mountConversationFind } from "../conversation-find";
 import { mountStatusLight } from "../status-light";
@@ -2126,6 +2127,7 @@ export function createAgent(app: AppContext, places?: {
     if (key === "question") return { turn, key, text: turn.question, markdown: false };
     const message = turn.messages?.find(item => String(item.seq) === key);
     if (key !== "reply" && !message) return null;
+    if (message?.kind === "event") return { turn, key, text: publicEventText(message), markdown: false };
     if (message?.kind === "media") {
       const picture = mediaPicture(message.text);
       if (picture) return { turn, key, text: pictureQuote(picture), markdown: false, picture };

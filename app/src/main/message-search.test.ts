@@ -91,3 +91,14 @@ test.each(["data-member", "data-search-new"])("late messages keep the chosen %s 
   expect(host.querySelector<HTMLElement>("button:nth-of-type(2)")?.dataset.messageResult).toBe("9");
   host.remove();
 });
+
+test("a reply in search keeps event-shaped words while an event hides its fields", async () => {
+  const text = JSON.stringify({ type: "action", text: "orchard" });
+  vi.mocked(api.core).mockResolvedValue({ turns: [{
+    id: 1, member_id: 2, conversation_id: 3, question: "", text: "", created_at_ms: 1000,
+    messages: [{ kind: "event", text: JSON.stringify({ type: "action", text: "orchard event" }) }, { kind: "reply", text }],
+  }] });
+  const host = document.createElement("div");
+  createMessageSearch(host, { face: () => "", name: () => "Sample", open: vi.fn() }).draw("action", "");
+  await vi.waitFor(() => expect(host.querySelector(".side-search-main > b")?.textContent).toBe(text));
+});

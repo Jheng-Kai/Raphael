@@ -202,11 +202,10 @@ const fold = (text: string): string => text.normalize("NFKC").toLocaleLowerCase(
 export function turnMatches(turn: AgentTurn, query: string): boolean {
   const q = fold(query.trim());
   if (q === "") return true;
-  return [turn.question, turn.text, turn.detail ?? "", ...(turn.messages ?? []).map((message) => message.kind === "event" ? publicEventText(message.text) : message.text)].some((text) => fold(text).includes(q));
+  return [turn.question, turn.text, turn.detail ?? "", ...(turn.messages ?? []).map(publicEventText)].some((text) => fold(text).includes(q));
 }
 
 export function highlightHTML(text: string, query: string): string {
-  text = publicEventText(text);
   const q = fold(query.trim());
   if (q === "") return esc(text);
   const folded = fold(text);

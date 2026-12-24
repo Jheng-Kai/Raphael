@@ -6,7 +6,6 @@ import { esc, ico, iconBtn } from "./ui";
 import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
 import { alignPlacePins, answerFormText, parseAnswerForm, type AnswerForm } from "../shared/answer-forms";
-import { publicEventText } from "./public-event";
 import { composioText } from "./composio-result";
 import { BLOCK_HTML, MARKDOWN_FENCE, bareUrl, decodeEntities, entityAt, fenceClose, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, markdownCodeEnd, mathEnd, messageLinkUrl, messageUrl, tableCells, type HtmlElement } from "./markdown-text";
 import { mathHTML } from "./math-html";
@@ -717,7 +716,6 @@ function setTaskStates(el: Element, states?: Iterator<boolean>): void {
 }
 
 export function messagePlainText(text: string, markdown = false, action?: string, spoken = false, scope?: Element | null): string {
-  text = publicEventText(text);
   if (!markdown) return text;
   const states = taskStates(scope), blocks = parseMessageBlocks(composioText(text, action));
   const words = blocks.map(block => {
@@ -794,7 +792,7 @@ export function plainElement(el: HTMLElement, spoken = false, tabs = false): str
 const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 
 export function messageClipboardHTML(text: string, scope?: Element | null): string {
-  return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
+  return clipboardHTML(parseMessageBlocks(composioText(text)).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
     const form = formOf(block);
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;

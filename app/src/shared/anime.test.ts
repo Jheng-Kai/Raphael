@@ -80,3 +80,10 @@ describe("userLine", () => {
     expect(userLine("  what time is it ")).toBe("「what time is it」");
   });
 });
+
+test("a typed object inside an authored reply is not another reply envelope", () => {
+  const sample = JSON.stringify({ type: "context_compacted", messages: 1200, text: "Example" });
+  expect(replyMessages(sample)).toEqual([sample]);
+  expect(plainReplies([JSON.stringify({ text: sample })])).toEqual([sample]);
+  expect(replyMessages(JSON.stringify({ text: "Reply" }))).toEqual(["Reply"]);
+});

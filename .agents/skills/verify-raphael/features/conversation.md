@@ -3355,7 +3355,7 @@ npm run look -- event-routine-spacing --theme both --width 1120,720,1920x1080
 
 centred-system-events retains handoff receipt states; historical and meeting receipts live in reply detail.
 Private ordered event containers live inside collapsed reply detail
-while reply bubbles retain their reading-width limit.
+while reply bubbles retain their reading-width limit. Only messages marked as events supply receipt words. Owner and member text shaped like an event stays intact on screen, in search and on the clipboard.
 
 
 Review regression coverage (R-UI-79): test_event_readers.py exercises both search
