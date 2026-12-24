@@ -140,7 +140,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
       return;
     }
     const said = message && message.member_id !== null ? pressedPart(button, message.text) ?? message.text : message?.text;
-    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true), messageClipboardHTML(said))).catch(error => toaster.info(describeError(error)));
+    const scope = button.closest(".ans-line") ?? button.closest(".chat-message");
+    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true, undefined, false, scope), messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error)));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });

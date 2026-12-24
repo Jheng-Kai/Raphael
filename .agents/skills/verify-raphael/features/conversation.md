@@ -3096,7 +3096,7 @@ sign, grouped thousands, a decimal point or a percent; anything with a unit is w
 the first such column as a bar chart (two columns of different units would hide the smaller),
 labelled by the first column of words, in the table's order, and back; each table keeps its own
 chart by version, segment, message and table position. Find reveals the matching cell and folded row, leaving the chart unmarked. `chat.copyTable`
-copies the rows as written, never the chart. A `- [ ]` item in a reply or in a room's side thread
+copies rows in order. Reply copies keep check marks and separate tables in both formats. A `- [ ]` item in a reply or in a room's side thread
 can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the newest 500, keyed by turn,
 message part and item) and put back when the reply is drawn again; the owner's own lists stay
 read-only. `form-table` reads the rows in the written order and that no column name can be pressed;

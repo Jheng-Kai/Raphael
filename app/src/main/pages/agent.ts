@@ -2175,11 +2175,11 @@ export function createAgent(app: AppContext, places?: {
     const source = messageSource(control);
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
-    const picture = source?.picture;
+    const picture = source?.picture, scope = control.closest(whole ? ".chat-message" : ".ans-line");
     const part = whole || !source?.markdown ? undefined : pressedPart(control, composioText(source.text, composioAction(source.turn)));
-    const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
+    const words = part !== undefined ? messagePlainText(part, true, undefined, false, scope) : source ? messagePlainText(source.text, source.markdown, undefined, false, scope) : pending!.text;
     const rich = part ?? (source?.markdown ? source.text : undefined);
-    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich))); }
+    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich, scope))); }
     catch (err) { toaster.info(describeError(err)); }
   }
 

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test } from "vitest";
+import { messageClipboardHTML, messagePlainText, replyContentHTML } from "./message-content";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 
 let host: HTMLElement, input: HTMLTextAreaElement;
@@ -120,4 +121,37 @@ describe("what the page keeps for itself", () => {
     expect(input.value).toBe("");
     expect(richFieldOf(host)).toBeDefined();
   });
+});
+
+test("a wrapped checklist and a formatted copy paste with the current check marks", () => {
+  const text = "- [x] Done\n- [ ] Next";
+  const reply = document.createElement("div");
+  reply.innerHTML = replyContentHTML(text);
+  paste({ html: reply.querySelector(".message-tasks")!.outerHTML });
+  expect(input.value).toBe(text);
+  input.value = "";
+  const boxes = reply.querySelectorAll<HTMLInputElement>("input");
+  boxes[0]!.checked = false; boxes[1]!.checked = true;
+  const html = messageClipboardHTML(text, reply), plain = messagePlainText(text, true, undefined, false, reply);
+  expect(plain).toBe("- [ ] Done\n- [x] Next");
+  expect(html).not.toMatch(/class=|data-|aria-label/);
+  paste({ html, text: plain });
+  expect(input.value).toBe(plain);
+  input.value = "";
+  paste({ text: plain });
+  expect(input.value).toBe(plain);
+});
+
+test("two tables and a following line with a pipe keep their boundaries on both clipboards", () => {
+  const table = "| Name | Fee |\n| --- | --- |\n| Item | 40 |";
+  const words = [table, table, "Read a | b here"].join("\n\n");
+  const plain = messagePlainText(words, true);
+  expect(plain).toBe(words);
+  for (const html of [messageClipboardHTML(words), undefined]) {
+    input.value = "";
+    paste({ html, text: plain });
+    expect(host.querySelectorAll("table")).toHaveLength(2);
+    expect(host.querySelectorAll("tr")).toHaveLength(4);
+    expect(host.querySelector("p")?.textContent).toBe("Read a | b here");
+  }
 });

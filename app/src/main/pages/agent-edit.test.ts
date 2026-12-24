@@ -542,11 +542,11 @@ describe("only the most used actions stand beside a message; the rest wait in it
       copies[0].click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第一段");
       copies[1].click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n\n| 欄 |\n| --- |\n| 格 |");
       const picks = await rightClick(bubbles[1].querySelector(".message-text")!);
       expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       picks.find(item => item.dataset.pick === "copy")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n\n| 欄 |\n| --- |\n| 格 |");
       (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("欄\n格");
       (await rightClick(bubbles[0].querySelector(".message-text")!)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
@@ -573,11 +573,11 @@ describe("only the most used actions stand beside a message; the rest wait in it
       const fromWords = await rightClick(reply.querySelector(".message-text > p, .message-text > :first-child")!);
       expect(fromWords.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
       fromWords.find(item => item.dataset.pick === "copy")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("前言\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("前言\n\n| 欄 |\n| --- |\n| 格 |");
       const fromTable = await rightClick(reply.querySelector(".message-table td")!);
       expect(fromTable.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       fromTable.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("前言\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("前言\n\n| 欄 |\n| --- |\n| 格 |");
       (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("欄\n格");
     } finally { agent.hide(); stop(); }
