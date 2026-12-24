@@ -294,7 +294,7 @@ function serviceTile(s: StoreService, v: ServicesState): string {
     `<button type="button" class="btn ob-tile pick" data-item="${esc(s.id)}" data-ob="conn-login" data-id="${esc(s.id)}" data-service="${esc(s.id)}"` +
     ` aria-label="${esc(`${t("onboarding.connLogin")} ${s.name}`)}"${v.waiting ? " disabled" : ""}>` +
     `<span class="ob-ic">${mark}</span><span class="ob-tx"><span class="nm">${esc(s.name)}</span><span class="ds">${esc(summaryOf(s))}</span></span>` +
-    `<span class="ob-ctl"><span class="ob-get" aria-hidden="true">${esc(t("onboarding.connLogin"))}</span></span></button>`
+    `<span class="ob-ctl"><span class="btn sm ob-get" aria-hidden="true">${esc(t("onboarding.connLogin"))}</span></span></button>`
   );
 }
 

@@ -253,6 +253,15 @@ describe("step 2: the services", () => {
     expect(why("needs_secret")).toBe("A saved key is missing. “Sign in again” sets it up again.");
   });
 
+  test("a tile's sign-in is drawn as the small button of a faulty tile beside it", () => {
+    const services = [service("gmail", "Gmail"), service("notion", "Notion", { server_id: "n1", needs: "sign_in" })];
+    const apps = [{ ...notion, state: "needs_sign_in" as const, connected: false }];
+    const host = dom(serviceTilesHTML(view({ services, inventory: { state: "complete", count: 0, apps } })));
+    expect([...host.querySelectorAll(".ob-ctl > *")].map((control) => ["btn", "sm"].every((name) => control.classList.contains(name)))).toEqual([true, true]);
+    const own = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(own).toContain(".ob-get { white-space: nowrap; }");
+  });
+
   test("without Composio its card comes first, with its key typed in it; with it, or before the core has said, there is none", () => {
     const composio = (over: Partial<ComposioView>): ComposioView => ({ ...emptyComposioView(), configured: false, ...over });
     const host = dom(servicesHTML(view({ composio: composio({}) })));
