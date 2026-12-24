@@ -182,7 +182,7 @@
 .mb-addrow { display: flex; gap: var(--sp-2); }
 .mb-addrow .mb-fin { flex: 1; }
 
-.menu.mb-avpop, .menu.mb-menu { max-width: min(360px, calc(100vw - 16px)); }
+.menu.mb-avpop, .menu.mb-menu { max-width: min(322px, calc(100vw - 16px)); }
 
 .menu.mb-avpop { min-width: 200px; }
 .mb-presets { display: grid; grid-template-columns: repeat(4, var(--pa-preset)); gap: 6px; padding: 6px; }

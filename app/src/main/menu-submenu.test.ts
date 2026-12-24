@@ -226,3 +226,7 @@ test("a long list counts an entry with a source under its description at the hei
   expect(css).toContain(".menu .mtd > .msource { font-size: var(--fs-xs); line-height: 18px; }");
   expect(css).toContain(".menu button > .mt ~ .msource { flex: none; max-width: 60%;");
 });
+
+test("a member's menus are at most 322 px wide", () => {
+  expect(readFileSync("src/main/members.css", "utf8").replace(/\r\n/g, "\n")).toContain(".menu.mb-avpop, .menu.mb-menu { max-width: min(322px, calc(100vw - 16px)); }");
+});
