@@ -96,12 +96,14 @@ test("a page that cannot open says so, then what it knows, and offers to try aga
 });
 
 test("a page with no words of its own only says it cannot open", async () => {
-  vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
-  const { thread } = mount([{ ...card, fallback: "" }]);
-  await flush();
-  const failed = thread.querySelector<HTMLElement>(".pg-failed")!;
-  expect(failed.textContent).toContain(t("page.failed"));
-  expect(failed.querySelector(".card-well")).toBeNull();
+  for (const fallback of ["", ` ${card.title} `]) {
+    vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
+    const { thread } = mount([{ ...card, fallback }]);
+    await flush();
+    const failed = thread.querySelector<HTMLElement>(".pg-failed")!;
+    expect(failed.textContent).toContain(t("page.failed"));
+    expect(failed.querySelector(".pg-fallback, .card-well")).toBeNull();
+  }
 });
 
 test("a page carries its × only while it failed, so a link that fails keeps its own ×", async () => {
