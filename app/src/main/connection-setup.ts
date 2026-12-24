@@ -38,8 +38,9 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
   const loaded = new WeakSet<Element>();
   const plans = new WeakMap<Element, ToolkitPlan>();
   let active = true;
-  const act = (slot: HTMLElement, action: () => Promise<unknown>): void => {
-    void Promise.resolve(action()).catch(error => cardFailure(slot.closest(".conversation-card"), () => act(slot, action), undefined, cardFailureReason(error)));
+  const act = (button: HTMLElement, action: () => Promise<unknown>): void => {
+    const failed = cardAttempt(thread, button);
+    void Promise.resolve(action()).catch(error => failed(cardFailureReason(error)));
   };
   const serverPlan = (slot: HTMLElement): ToolkitPlan | null => {
     if (slot.dataset.needs !== "own_server" && slot.dataset.needs !== "own_google") return null;
@@ -89,7 +90,8 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       const url = direct ?? plan?.guide_url;
       if (url && /^https:\/\//.test(url)) {
         slot.innerHTML = btn(`${ico("external")}${esc(t("setup.guideOpen", { p0: plan?.name ?? name }))}`, "sm", " data-secret-guide-open");
-        slot.querySelector("button")!.addEventListener("click", () => act(slot, () => api.openExternalUrl(url)));
+        const button = slot.querySelector("button")!;
+        button.addEventListener("click", () => act(button, () => api.openExternalUrl(url)));
       }
     } catch { }
   };
@@ -104,9 +106,9 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     if (!button || !slot || !plan || button.disabled) return;
     if (!button.hasAttribute("data-inline-submit")) {
       const url = button.dataset.dlg === "guide" ? plan.guide_url : button.dataset.dlg === "source" ? guideOf(slot)?.source : null;
-      if (url && /^https:\/\//.test(url)) act(slot, () => api.openExternalUrl(url));
+      if (url && /^https:\/\//.test(url)) act(button, () => api.openExternalUrl(url));
       const text = button.dataset.dlg === "copy" ? button.dataset.copy ?? plan.redirect_url : null;
-      if (text) act(slot, () => copyButton(button, text));
+      if (text) act(button, () => copyButton(button, text));
       return;
     }
     const inputs = [...slot.querySelectorAll<HTMLInputElement>("[data-setup-field]")];

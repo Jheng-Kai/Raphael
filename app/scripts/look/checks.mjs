@@ -9111,14 +9111,14 @@ export function checkRendered(name, context = {}) {
     const pillHeight = tokenPx("--pgv-pill-h"), pillMax = tokenPx("--pgv-pill-max"), pillGap = tokenPx("--pgv-pill-gap");
     require(pillHeight === 52 && pillMax === 660 && pillGap === 14, `the pill's tokens are 52, 660 and 14 px: ${pillHeight}, ${pillMax}, ${pillGap}`);
     require(grown ? composerBox.height > pillHeight + 2 : Math.abs(composerBox.height - pillHeight) <= 2, grown ? `words that wrap grow the pill upward: ${composerBox.height} px against ${pillHeight}` : `the pill is as tall as its token: ${composerBox.height} px against ${pillHeight}`);
-    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 32) / 2 + 1, `the + and the button stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
+    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 28) / 2 + 1, `the + and the button stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
     require(composerBox.width <= pillMax, `the composer is a small pill, not the full-width bar: ${Math.round(composerBox.width)} px of at most ${pillMax}`);
     require(Math.abs((innerHeight - composerBox.bottom) - pillGap) <= 1, `its foot stands ${pillGap} px above the window's foot: ${Math.round((innerHeight - composerBox.bottom) * 10) / 10}`);
     require(Math.abs((composerBox.left + composerBox.right) / 2 - (areaBox.left + areaBox.right) / 2) <= 4, `and it is centred over the page: ${Math.round((composerBox.left + composerBox.right) / 2)} against ${Math.round((areaBox.left + areaBox.right) / 2)}`);
     require(parseFloat(surface.borderTopLeftRadius) >= pillHeight / 2 - 1 && parseFloat(surface.borderTopWidth) === 1, `fully rounded, with a 1 px hairline: ${surface.borderTopLeftRadius}, ${surface.borderTopWidth}`);
     for (const button of [attach, ...pair.querySelectorAll(".btn")].filter(visible)) {
       const at = button.getBoundingClientRect(), icon = button.querySelector("svg");
-      require(Math.abs(at.width - 32) <= 1 && Math.abs(at.height - 32) <= 1 && parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 16, `${button.className} is a 32 px round button: ${Math.round(at.width)} x ${Math.round(at.height)}`);
+      require(Math.abs(at.width - 28) <= 1 && Math.abs(at.height - 28) <= 1 && parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 14, `${button.className} is a 28 px round button: ${Math.round(at.width)} x ${Math.round(at.height)}`);
       require(!icon || (Math.abs(icon.getBoundingClientRect().width - 20) <= 1 && at.top >= composerBox.top && at.bottom <= composerBox.bottom), `its icon is 20 px and it fits the pill: ${icon ? Math.round(icon.getBoundingClientRect().width) : 0}`);
     }
     return { areaBox, dockBox, composerBox, pill: { height: Math.round(composerBox.height * 10) / 10, width: Math.round(composerBox.width), gap: Math.round((innerHeight - composerBox.bottom) * 10) / 10 } };

@@ -170,6 +170,11 @@ export async function saveSecret(thread: HTMLElement, button: HTMLElement): Prom
 }
 
 export function carryTyped(before: Element, after: Element, active = document.activeElement): () => void {
+  for (const guide of before.querySelectorAll<HTMLElement>("[data-secret-guide]:has([data-secret-guide-open])")) {
+    const id = guide.closest<HTMLElement>("[data-secret-card]")?.dataset.secretCard;
+    const next = id && after.querySelector<HTMLElement>(`[data-secret-card="${CSS.escape(id)}"] [data-secret-guide]`);
+    if (next && next.dataset.secretGuide === guide.dataset.secretGuide) next.replaceWith(guide);
+  }
   for (const old of before.querySelectorAll<HTMLButtonElement>("[data-card-disclosure][aria-expanded=true]")) {
     const fresh = [...after.querySelectorAll<HTMLButtonElement>("[data-card-disclosure]")].find(button => button.getAttribute("aria-controls") === old.getAttribute("aria-controls"));
     const detail = fresh?.parentElement?.querySelector<HTMLElement>(".card-detail");

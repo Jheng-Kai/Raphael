@@ -44,6 +44,22 @@ for (const room of [false, true]) {
   }
 }
 
+test("the round buttons over an open page resolve to 28 px in both directions", () => {
+  document.head.insertAdjacentHTML("beforeend", `<style>${read("agent.css")}</style>`);
+  const { pane, stage, pages } = mount(false);
+  pane.classList.add("page-agent");
+  pages.open({ id: "p1", title: "Report", kind: "report", leave() { } });
+  for (const selector of [".cmp-attach", ".cmp-pair .btn"]) {
+    const controls = stage.querySelectorAll(selector);
+    expect(controls.length).toBeGreaterThan(0);
+    for (const button of controls) {
+      const style = getComputedStyle(button);
+      expect([style.width, style.height, style.minHeight]).toEqual(["28px", "28px", "28px"]);
+    }
+  }
+  pages.close();
+});
+
 test("no rule of the page view, the report or the thread is keyed to the kind of page: every kind gets the same full window and the same pill", () => {
   for (const name of ["page-view.css", "report-page.css", "agent.css", "automations.css", "members.css", "conversations.css", "styles.css"]) {
     expect(strip(read(name)), `${name} must not name the page's kind`).not.toMatch(/data-page-kind|pageKind/);

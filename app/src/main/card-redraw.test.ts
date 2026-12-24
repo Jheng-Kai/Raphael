@@ -61,6 +61,8 @@ test.each(cases)("a failed $name action follows its current control through thre
   expect(thread.querySelectorAll(".card-failure-note")).toHaveLength(1);
   expect(thread.querySelectorAll("[data-card-retry]")).toHaveLength(1);
   draw("Again");
+  const replacement = one(action);
+  replacement.replaceWith(replacement.cloneNode(true));
   one("[data-card-retry]").click();
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
   expect(send.mock.calls[2]).toEqual(send.mock.calls[0]);

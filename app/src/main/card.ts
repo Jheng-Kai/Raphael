@@ -89,7 +89,7 @@ export function cardFailureReason(error: unknown): string | undefined {
 }
 
 const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "pairingCard", "templateCardId"] as const;
-const CONTROL_KEYS = ["act", "ownerOption", "ownerSkip", "ownerAnswer", "mcpOperation", "mcpChoice", "rz", "member", "bgq", "inlineSubmit", "dlg"] as const;
+const CONTROL_KEYS = ["act", "ownerOption", "ownerSkip", "ownerAnswer", "mcpOperation", "mcpChoice", "rz", "member", "bgq", "inlineSubmit", "dlg", "secretGuideOpen"] as const;
 
 function identity(card: HTMLElement): string | undefined {
   const step = card.closest<HTMLElement>("[data-rz-key]")?.dataset.rzKey;
@@ -107,15 +107,19 @@ interface Failure {
 const failures = new WeakMap<Element, Map<string, Failure>>();
 const displayed = new WeakMap<Element, Failure>();
 
+function currentControl(card: HTMLElement, failure: Failure): HTMLElement | undefined {
+  if (!failure.control.length) return card;
+  return [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+    failure.control.every(([name, value]) => button.dataset[name] === value));
+}
+
 export function carryCardFailures(root: Element): void {
   const pending = failures.get(root);
   if (!pending?.size) return;
   const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [identity(card), card]));
   for (const [key, failure] of pending) {
     const card = cards.get(key);
-    const control = failure.control.length ? [...card?.querySelectorAll<HTMLElement>("button") ?? []].find(button =>
-      failure.control.every(([name, value]) => button.dataset[name] === value)) : card;
-    if (!card || !control || card.matches(".mail-done")) {
+    if (!card || card.matches(".mail-done") || !currentControl(card, failure)) {
       pending.delete(key);
       continue;
     }
@@ -123,8 +127,10 @@ export function carryCardFailures(root: Element): void {
     displayed.set(card, failure);
     const forget = (): void => { if (pending.get(key) === failure) pending.delete(key); };
     cardFailure(card, () => {
-      if (pending.get(key) !== failure || !root.contains(control)) return;
+      if (pending.get(key) !== failure || !root.contains(card)) return;
+      const control = currentControl(card, failure);
       forget();
+      if (!control) return;
       if (failure.retry) failure.retry(control);
       else control.click();
     }, forget, failure.message);
@@ -136,7 +142,7 @@ export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure[
   const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
   const key = card && identity(card);
   const control: Failure["control"] = CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
-  if (key && failures.get(root)?.delete(key)) clearFailures.get(card!)?.();
+  if (card && key && failures.get(root)?.delete(key)) clearFailures.get(card)?.();
   return message => {
     if (!key) return false;
     const pending = failures.get(root) ?? new Map<string, Failure>();
