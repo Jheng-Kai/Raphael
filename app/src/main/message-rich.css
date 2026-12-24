@@ -271,3 +271,4 @@
 .message-text > :first-child, :is(.ans, .owner-message, .message-details) .message-text > :first-child { margin-top: 0; }
 .message-text > :last-child, :is(.ans, .owner-message, .message-details) .message-text > :last-child { margin-bottom: 0; }
 .ans .message-text .math-display:last-child { margin-bottom: calc(-2 * var(--sp-2)); }
+.ans .message-text :has(> .math-display:last-child)::after { content: ""; display: table; }

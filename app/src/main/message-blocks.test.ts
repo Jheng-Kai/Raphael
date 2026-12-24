@@ -404,3 +404,14 @@ test("a checklist with levels has the circle, the colours and the space of a fla
   el.innerHTML = messageHTML("- [x] a\n  - [ ] b\n- [ ] c", "", true);
   expect([...el.querySelectorAll(".message-task")].map(item => item.querySelector(":scope > input + span")?.textContent)).toEqual(["a", "b", "c"]);
 });
+
+test("a formula that ends a quote, a list item or a toggle's part stays inside it", () => {
+  const rule = sheet("message-rich.css").split("\n").find(line => line.endsWith('::after { content: ""; display: table; }'));
+  expect(rule).toBeDefined();
+  const holds = rule!.slice(0, rule!.indexOf("::after"));
+  const source = "> a\n> $$\n> x\n> $$\n\n> > b\n> > $$\n> > y\n> > $$\n\n- c\n\n  $$\n  z\n  $$\n- d\n\n<details>\n<summary>more</summary>\n\n$$\nw\n$$\n</details>";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  const formulas = [...el.querySelectorAll(".math-display:last-child")];
+  expect(formulas).toHaveLength(4);
+  expect(formulas.map(formula => formula.parentElement!.matches(holds))).toEqual([true, true, true, true]);
+});
