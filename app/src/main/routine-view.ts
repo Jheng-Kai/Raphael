@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { openDialog, type Dialog } from "./member-dialogs";
-import { faceHTML, routineSentenceHTML, routineStatus } from "./members";
+import { faceHTML, routineSentenceHTML, routineStatusHTML } from "./members";
 import { linkedText } from "./message-content";
 import type { Member, Routine } from "./types";
 import { esc, row, st } from "./ui";
@@ -9,12 +9,12 @@ type Shown = Pick<Routine, "title" | "prompt" | "schedule"> & Partial<Routine>;
 
 export function routineViewHTML(routine: Shown, members: readonly Member[]): string {
   const member = members.find(item => item.id === routine.member_id);
-  const status = routine.when || routine.last_error ? routineStatus(routine) : "";
+  const status = routine.when || routine.last_error ? routineStatusHTML(routine) : "";
   const failed = !!(routine.last_failed && routine.last_error);
   return `<div class="slist">` +
     row(esc(t("auto.when")), "", routineSentenceHTML(routine), { cls: "rv-when" }) +
     (member ? row(esc(t("completion.kindMember")), "", `${faceHTML(member, 20)}<span>${esc(member.name)}</span>`, { cls: "rv-who" }) : "") +
-    (status ? `<div class="row rv-status${failed ? " is-failed" : ""}">${failed ? st("err", status) : `<p>${esc(status)}</p>`}</div>` : "") + `</div>` +
+    (status ? `<div class="row rv-status${failed ? " is-failed" : ""}">${failed ? st("err", "").replace("</span></span>", () => `</span>${status}</span>`) : `<p>${status}</p>`}</div>` : "") + `</div>` +
     `<section class="sgroup"><h3>${esc(t("members.instructions"))}</h3><div class="slist"><p class="rv-prompt">${linkedText(routine.prompt)}</p></div></section>`;
 }
 

@@ -191,9 +191,13 @@ export function routineSentence(routine: RoutineTrigger, showWindow = true): Ret
   return zone ? {...sentence, object:`${sentence.object}（${zoneLabel(zone)}）`} : sentence;
 }
 
+const unbroken = (text: string): string => `<span class="routine-stamp">${esc(text)}</span>`;
+
 export function routineSentenceHTML(routine: RoutineTrigger): string {
-  const sentence = routineSentence(routine);
-  return `<span class="routine-sentence">${ico(sentence.icon)}<strong>${esc(sentence.verb)}</strong> <span class="routine-object">${esc(dotted(sentence.object))}</span></span>`;
+  const sentence = routineSentence(routine), kind = routine.schedule?.kind;
+  const stamp = !routine.when && (kind === "once" || kind === "monthly") ? triggerSentence(routine).object : "";
+  const object = esc(dotted(sentence.object));
+  return `<span class="routine-sentence">${ico(sentence.icon)}<strong>${esc(sentence.verb)}</strong> <span class="routine-object">${stamp ? object.replace(esc(stamp), unbroken(stamp)) : object}</span></span>`;
 }
 
 export function routineText(routine: RoutineTrigger): string {
@@ -201,9 +205,16 @@ export function routineText(routine: RoutineTrigger): string {
   return `${sentence.verb} ${sentence.object}`.trim();
 }
 
+const dateTime = (value: number): string => `${formatDate(value)} ${formatClock(value)}`;
+
+export function routineStatusHTML(routine: Parameters<typeof routineStatus>[0]): string {
+  const stamps = new Set([routine.last_checked, routine.last_run].flatMap(value => value ? [dateTime(value)] : []));
+  return [...stamps].reduce((html, stamp) => html.split(esc(stamp)).join(unbroken(stamp)), esc(routineStatus(routine)));
+}
+
 export function routineStatus(routine: Pick<Routine, "when" | "last_error"> & Partial<Routine>): string {
   if (!routine.when || routine.when.webhook) return routine.last_error ?? "";
-  const date = (value: number | null | undefined): string => value ? `${formatDate(value)} ${formatClock(value)}` : t("auto.notYet");
+  const date = (value: number | null | undefined): string => value ? dateTime(value) : t("auto.notYet");
   return t("auto.triggerStatus", { p0: date(routine.last_checked), p1: date(routine.last_run) }) + (routine.last_error ? `\n${routine.last_error}` : "");
 }
 
