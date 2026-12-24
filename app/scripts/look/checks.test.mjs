@@ -478,8 +478,8 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
 it("checks the sidebar's top left corner: it moves the window, and Raphael's button stands just before search", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
-    <button class="rz-entry"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
+  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+    <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
   const boxes = { ".rz-entry": [136, 172, 12, 48], '[data-col="search"]': [182, 218, 12, 48] };
   const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
   for (const element of document.querySelectorAll("body *")) {
@@ -677,7 +677,7 @@ it.each([false, true])("measures the list, faces and controls in the open list a
   }
   const sizes = { "#nav": rail ? 88 : 300, ".av": rail ? 36 : 60, ".room-avatar": 36, ".owner-face": 36,
     ".sidebar-account": rail ? 54 : 36, "[data-col=add]": rail ? 28 : 36, ".sidebar-apps": rail ? 28 : 36, ".side-edge": 6 };
-  const offsets = { "#main": sizes["#nav"], ".side-edge": 294, "[data-col=search]": 202, "[data-col=add]": 246 };
+  const offsets = { "#main": sizes["#nav"], ".side-edge": 294, ".rz-entry": 156, "[data-col=search]": 202, "[data-col=add]": 246 };
   for (const element of document.querySelectorAll("body *")) {
     const value = (values, fallback) => values[Object.keys(values).find(selector => element.matches(selector))] ?? fallback;
     element.checkVisibility = () => !element.hidden;
