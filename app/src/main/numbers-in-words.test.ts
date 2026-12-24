@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from "vitest";
 import { fileSize } from "./attachments";
 import { chatCardsHTML } from "./chat-cards";
+import { routineSentence } from "./members";
 import { missingHTML } from "./missing";
 import { accessText } from "./skill-library";
 import { openRouterBlock } from "./usage-blocks";
@@ -113,6 +114,11 @@ test("the month's spend names the service and the month as one phrase of the lan
   setLocale("de");
   const block = openRouterBlock({ openrouter: { state: "ok", usage: { monthly: 1 } } } as unknown as Parameters<typeof openRouterBlock>[0])!;
   expect(block.name).toBe("OpenRouter diesen Monat");
+});
+
+test.each([["de", "08:00 ("], ["en", "08:00 ("], ["zh-TW", "08:00（"], ["ja", "08:00（"]] as const)("a routine's time zone stands in %s's brackets", (locale, opening) => {
+  setLocale(locale);
+  expect(routineSentence({ schedule: { kind: "daily", time: "08:00", timezone: "Asia/Taipei" } }).object).toContain(opening);
 });
 
 test("a share that is used is written by the language and named with one word", () => {

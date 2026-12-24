@@ -188,7 +188,7 @@ function triggerSentence(routine: RoutineTrigger, showWindow = true): { icon: "r
 export function routineSentence(routine: RoutineTrigger, showWindow = true): ReturnType<typeof triggerSentence> {
   const sentence = triggerSentence(routine, showWindow);
   const zone = routine.schedule?.timezone;
-  return zone ? {...sentence, object:`${sentence.object}（${zoneLabel(zone)}）`} : sentence;
+  return zone ? {...sentence, object:t("members.inZone", {p0:sentence.object, p1:zoneLabel(zone)})} : sentence;
 }
 
 const unbroken = (text: string): string => `<span class="routine-stamp">${esc(text)}</span>`;
