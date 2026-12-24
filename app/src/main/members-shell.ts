@@ -510,15 +510,15 @@ export function createMembers(host: MembersHost): MembersShell {
       { id: "search", group, label: t("chat.searchAll"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
       { id: "sidebar", group, label: t("shortcuts.sidebar"), face: searchIconHTML("sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
       { id: "settings", group, label: t("nav.settings"), face: searchIconHTML("gear"), run: () => host.app.go("settings", "general") },
-      ...orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, group: team, label: member.name, face: faceHTML(member, 32), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) })),
     ];
+    const people: Command[] = orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, group: team, label: member.name, face: faceHTML(member, 32), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) }));
     if (host.visible()) commands.unshift(
       { id: "find", group, label: t("agent.search"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
       { id: "previous", group, label: t("shortcuts.previous"), face: searchIconHTML("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
       { id: "next", group, label: t("shortcuts.next"), face: searchIconHTML("arrowDown"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
       { id: "new", group, label: t("members.newMember"), face: searchIconHTML("plus"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
     );
-    openCommandPalette(picker, commands);
+    openCommandPalette(picker, [...people, ...commands]);
   });
   let lastActivity = 0;
   const ownerActivity = (): void => {

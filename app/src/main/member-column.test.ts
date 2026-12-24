@@ -301,6 +301,12 @@ describe("the column, used", () => {
     input.value = "沒有這個人"; input.dispatchEvent(new Event("input"));
     expect(rows()).toEqual([]);
     await vi.waitFor(() => expect(card.querySelector(".mb-none:only-child")?.textContent).toBe("沒有相符項目"));
+    input.value = ""; input.dispatchEvent(new Event("input"));
+    const lit = () => [...card.querySelectorAll<HTMLElement>(".side-search-row[data-lit]")].map(row => row.dataset.member ?? "new");
+    expect(lit()).toEqual(["1"]);
+    card.querySelector('[data-member="2"]')!.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { movementX: 2, movementY: 0 }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(lit()).toEqual(["3"]);
     input.value = "老師"; input.dispatchEvent(new Event("input"));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(host.select).toHaveBeenCalledWith(3);

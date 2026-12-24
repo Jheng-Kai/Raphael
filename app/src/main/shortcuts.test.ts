@@ -175,3 +175,67 @@ test("a shortcut is written as the system writes it", () => {
   expect(shortcutText(["Alt", "↓"], false)).toBe("Alt+↓");
   expect(shortcutText(["Primary", "1"], false)).toBe("Ctrl+1");
 });
+
+const litCommand = (): (string | undefined)[] => [...document.querySelectorAll<HTMLElement>(".side-search-rows > button[data-lit]")].map(row => row.dataset.command);
+const moveOnto = (target: EventTarget, movementY: number): void => {
+  target.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { movementX: 0, movementY }));
+};
+const type = (input: HTMLInputElement, words: string): void => { input.value = words; input.dispatchEvent(new Event("input")); };
+const keyOn = (target: EventTarget, key: string): void => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
+
+function threeRows(): { input: HTMLInputElement; row: (id: string) => HTMLElement; runs: Record<string, ReturnType<typeof vi.fn>> } {
+  const anchor = document.createElement("button"); document.body.append(anchor); anchor.focus();
+  const runs = { a: vi.fn(), b: vi.fn(), c: vi.fn() };
+  openCommandPalette(anchor, Object.entries(runs).map(([id, run]) => ({ id, label: "Row " + id, run })));
+  return { input: document.querySelector<HTMLInputElement>("[data-command-palette] input")!, row: id => document.querySelector<HTMLElement>(`[data-command="${id}"]`)!, runs };
+}
+
+test("the light stays on the last row when the pointer leaves, and a still pointer takes none", () => {
+  const { row } = threeRows();
+  expect(litCommand()).toEqual(["a"]);
+  moveOnto(row("c"), 0);
+  expect(litCommand()).toEqual(["a"]);
+  moveOnto(row("b"), 3);
+  expect(litCommand()).toEqual(["b"]);
+  row("b").dispatchEvent(new Event("pointerleave", { bubbles: true }));
+  moveOnto(document.body, 3);
+  expect(litCommand()).toEqual(["b"]);
+  closeMenu();
+});
+
+test("Enter in the field runs the lit row and not the first", () => {
+  const { input, row, runs } = threeRows();
+  moveOnto(row("c"), 3);
+  keyOn(input, "Enter");
+  expect(runs.c).toHaveBeenCalledTimes(1);
+  expect(runs.a).not.toHaveBeenCalled();
+});
+
+test("the arrows go on from the lit row, wherever the pointer put it", () => {
+  const { input, row, runs } = threeRows();
+  moveOnto(row("b"), 3);
+  keyOn(input, "ArrowDown");
+  expect(litCommand()).toEqual(["c"]);
+  expect(document.activeElement).toBe(row("c"));
+  moveOnto(row("a"), 3);
+  keyOn(row("c"), "ArrowDown");
+  expect(litCommand()).toEqual(["b"]);
+  keyOn(row("b"), "ArrowUp");
+  expect(litCommand()).toEqual(["a"]);
+  moveOnto(row("c"), 3);
+  keyOn(row("a"), "Enter");
+  expect(runs.c).toHaveBeenCalledTimes(1);
+  expect(runs.a).not.toHaveBeenCalled();
+});
+
+test("typing lights the first row again, and nothing found lights none and runs none", () => {
+  const { input, row, runs } = threeRows();
+  moveOnto(row("c"), 3);
+  type(input, "row");
+  expect(litCommand()).toEqual(["a"]);
+  type(input, "nothing");
+  expect(litCommand()).toEqual([]);
+  keyOn(input, "Enter");
+  expect(Object.values(runs).some(run => run.mock.calls.length)).toBe(false);
+  closeMenu();
+});

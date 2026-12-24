@@ -20,7 +20,7 @@ function snippet(hit: Hit, query: string): string {
   return (start ? "…" : "") + esc(text.slice(start, index)) + `<mark>${esc(text.slice(index, index + query.length))}</mark>` + esc(text.slice(index + query.length, end)) + (end < text.length ? "…" : "");
 }
 
-export function createMessageSearch(host: HTMLElement, options: { face(member: number): string; name(member: number): string; open(member: number, conversation: number, turn: number): void }): { draw(query: string, rowsHTML: string, lastHTML?: string): void } {
+export function createMessageSearch(host: HTMLElement, options: { face(member: number): string; name(member: number): string; open(member: number, conversation: number, turn: number): void; drawn?(query: string): void }): { draw(query: string, rowsHTML: string, lastHTML?: string): void } {
   let query = "", rows = "", last = "", hits: Hit[] = [], error = "", waiting = false, epoch = 0, drawnRows = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hitHTML = (hit: Hit): string =>
@@ -48,6 +48,7 @@ export function createMessageSearch(host: HTMLElement, options: { face(member: n
       if (late && host.contains(document.activeElement)) document.activeElement?.scrollIntoView?.({ block: "nearest" });
     }
   }
+  const show = (late = false): void => { render(late); options.drawn?.(query); };
   host.addEventListener("click", event => {
     const id = (event.target as Element).closest<HTMLElement>("[data-message-result]")?.dataset.messageResult;
     const hit = hits.find(hit => String(hit.id) === id);
@@ -62,10 +63,10 @@ export function createMessageSearch(host: HTMLElement, options: { face(member: n
       clearTimeout(timer); hits = []; error = ""; waiting = !!query;
       if (query) timer = setTimeout(() => {
         void api.core<{ turns: Hit[] }>("messages.search", { query }).then(result => {
-          if (mine === epoch) { hits = result.turns; waiting = false; render(true); }
-        }).catch(reason => { if (mine === epoch) { error = describeError(reason); waiting = false; render(true); } });
+          if (mine === epoch) { hits = result.turns; waiting = false; show(true); }
+        }).catch(reason => { if (mine === epoch) { error = describeError(reason); waiting = false; show(true); } });
       }, 200);
     }
-    render();
+    show();
   } };
 }

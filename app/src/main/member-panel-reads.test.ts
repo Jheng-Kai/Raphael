@@ -266,3 +266,12 @@ test("choosing a Library chip keeps the arrow of a row that does not fit", async
   shell.details.querySelector<HTMLButtonElement>('[data-lib-filter="media"]')!.click();
   expect(shell.details.querySelector(".lib-filters")!.hasAttribute("data-more-after")).toBe(true);
 });
+
+test("the palette lists the people before the commands", async () => {
+  const {shell} = mount(1120);
+  await shell.load();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, metaKey: false, cancelable: true }));
+  const rows = [...document.querySelectorAll<HTMLElement>("#app-popover [data-command]")].map(row => row.dataset.command!);
+  expect(rows.slice(0, 3)).toEqual(["person:1", "person:2", "find"]);
+  expect([...document.querySelectorAll("#app-popover .side-search-label")].map(label => label.textContent)).toEqual(["團隊", "指令"]);
+});

@@ -3,6 +3,7 @@ import { DRAFT_EVENT, unsentWords } from "./composer-drafts";
 import { createRoomsSection, openNewGroupChat } from "./group-chats";
 import { t } from "./i18n";
 import { createMessageSearch } from "./message-search";
+import { litRows } from "./lit-row";
 import { findsName } from "./find-match";
 import { searchIconHTML, searchLabelHTML } from "./shortcuts";
 import { movedGroup, movedMember } from "./member-order";
@@ -423,16 +424,13 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       {
         className: "menu side-search", role: "dialog", label: t("chat.searchAll"),
         placement: "middle",
-        onKey: event => {
-          if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return false;
-          panel.querySelector<HTMLButtonElement>(".side-search-rows button")?.click();
-          return true;
-        },
+        onKey: event => lit.key(event),
       });
     const input = panel.querySelector<HTMLInputElement>("input")!;
     input.placeholder = t("chat.searchAll"); input.setAttribute("aria-label", t("chat.searchAll"));
     const rows = panel.querySelector<HTMLElement>(".side-search-rows")!;
     const leave = (): void => closeMenu();
+    const lit = litRows(rows);
     const lookup = createMessageSearch(rows, {
       name: id => memberOf(host.view().list, id)?.name ?? "",
       face: id => {
@@ -440,6 +438,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
         return member ? faceHTML(member, 32) : "";
       },
       open: (member, conversation, turn) => { leave(); host.openMessage?.(member, conversation, turn); },
+      drawn: query => lit.drawn(query),
     });
     const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value), searchNewHTML(input.value));
     searchOnCommit(input, redraw);
