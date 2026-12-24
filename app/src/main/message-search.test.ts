@@ -78,3 +78,16 @@ test("a found reply that marks a teammate with a member link shows the teammate'
   expect(host.textContent).toContain("Ask 工程師 about cobalt");
   expect(host.textContent).not.toContain("member:");
 });
+
+test.each(["data-member", "data-search-new"])("late messages keep the chosen %s result in place", async attr => {
+  vi.mocked(api.core).mockResolvedValue({ turns: [{ id: 9, member_id: 3, question: "cobalt", text: "", created_at_ms: 1 }] });
+  const host = document.body.appendChild(document.createElement("div"));
+  const lookup = createMessageSearch(host, { face: () => "", name: () => "Sample", open: vi.fn() });
+  lookup.draw("cobalt", '<button data-member="3">Member</button>', '<button data-search-new>New</button>');
+  const selected = host.querySelector<HTMLElement>(`[${attr}]`)!;
+  selected.focus();
+  await vi.waitFor(() => expect(host.querySelector("mark")).not.toBeNull());
+  expect(document.activeElement).toBe(selected);
+  expect(host.querySelector("button:nth-of-type(2)")?.dataset.messageResult).toBe("9");
+  host.remove();
+});

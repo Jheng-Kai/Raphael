@@ -104,13 +104,24 @@ test.each(["wheel", "touchmove", "PageDown", "PageUp", "Home", "End", "ArrowDown
   expect(document.querySelector("#app-popover, #app-submenu")).toBeNull();
 });
 
-test("scroll input inside either menu preserves both levels and programmatic scroll leaves them still", () => {
+test("scrolling the parent closes its child and scrolling the child keeps both open", () => {
   const { parent, row } = hoverMenu(); row.click(); const child = document.getElementById("app-submenu")!;
   const at = [parent.style.top, parent.style.left, child.style.top, child.style.left];
-  for (const panel of [parent, child]) for (const input of ["wheel", "touchmove", "scroll"]) panel.dispatchEvent(new Event(input, { bubbles: true }));
+  for (const panel of [parent, child]) for (const input of ["wheel", "touchmove"]) panel.dispatchEvent(new Event(input, { bubbles: true }));
+  child.dispatchEvent(new Event("scroll"));
   document.dispatchEvent(new Event("scroll"));
   expect(document.getElementById("app-popover")).toBe(parent); expect(document.getElementById("app-submenu")).toBe(child);
   expect([parent.style.top, parent.style.left, child.style.top, child.style.left]).toEqual(at);
+  child.querySelector<HTMLElement>("button")!.focus();
+  parent.dispatchEvent(new Event("scroll"));
+  expect(child.isConnected).toBe(false);
+  expect(document.activeElement).toBe(row);
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  vi.useFakeTimers();
+  pointer(row);
+  parent.dispatchEvent(new Event("scroll"));
+  vi.advanceTimersByTime(121);
+  expect(document.getElementById("app-submenu")).toBeNull();
 });
 
 test("resize closes both levels and live text completions still follow their caret", () => {

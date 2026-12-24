@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import type { AppContext, ChatGptStatus, Status } from "./types";
-import { closeMenu, esc, ico, openPopover, placeMenu } from "./ui";
+import { closeMenu, esc, ico, openPopover, placeMenu, refreshSubmenuHover } from "./ui";
 import type { CliAllowances } from "./usage-analytics-types";
 import { usageBlocks, type UsageBlock } from "./usage-blocks";
 
@@ -59,11 +59,23 @@ export function openAccountMenu(anchor: HTMLElement, host: AccountMenuHost, side
     if (!root.isConnected || document.getElementById("app-submenu")) return;
     const fresh = blocksNow();
     if (JSON.stringify(fresh) === JSON.stringify(shown)) return;
-    const at = [...root.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    const wasSubmenu = shown.length > 0;
     shown = fresh;
-    root.innerHTML = accountMenuHTML(fresh, host.dictationEnabled?.());
-    if (at >= 0) root.querySelectorAll("button")[at]?.focus({ preventScroll: true });
+    if (wasSubmenu === (fresh.length > 0)) return;
+    const row = root.querySelector<HTMLElement>("[data-account]")!;
+    if (fresh.length) {
+      row.dataset.account = "usage";
+      row.setAttribute("aria-haspopup", "menu");
+      row.setAttribute("aria-expanded", "false");
+      row.insertAdjacentHTML("beforeend", ico("right"));
+    } else {
+      row.dataset.account = "usage-settings";
+      row.removeAttribute("aria-haspopup");
+      row.removeAttribute("aria-expanded");
+      row.querySelector(":scope > svg")?.remove();
+    }
     placeMenu();
+    refreshSubmenuHover(root);
   };
   const read = <K extends keyof typeof known>(key: K, ask: (() => Promise<NonNullable<(typeof known)[K]>>) | undefined): void => {
     if (!ask) return;

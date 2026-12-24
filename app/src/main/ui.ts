@@ -342,6 +342,7 @@ interface MenuState {
   parent: MenuState | null; placement?: "beside" | "start" | "below" | "pointer" | "above" | "center" | "right" | "middle"; anchorRect?: () => DOMRect;
   at?: PointerAt;
   stopHover?: () => void;
+  refreshHover?: () => void;
   completion?: (choices: Choice[], pick: (value: string) => void, anchorRect?: () => DOMRect) => void;
   completionRect?: DOMRect;
 }
@@ -606,8 +607,12 @@ export function submenuCorridor(origin: MenuPoint, point: MenuPoint, box: Pick<D
     point.y <= origin.y + (box.bottom + 8 - origin.y) * ratio;
 }
 
+export function refreshSubmenuHover(root: HTMLElement): void {
+  if (menu?.el === root) menu.refreshHover?.();
+}
+
 function listenForSubmenus(state: MenuState): void {
-  if (!state.el.querySelector('[aria-haspopup="menu"]')) return;
+  if (state.el.getAttribute("role") !== "menu" && !state.el.querySelector('[aria-haspopup="menu"]')) return;
   let timer: ReturnType<typeof setTimeout> | undefined, pending: HTMLElement | null = null;
   let origin: MenuPoint | undefined;
   const cancel = (): void => { clearTimeout(timer); timer = undefined; pending = null; };
@@ -617,11 +622,10 @@ function listenForSubmenus(state: MenuState): void {
     return child;
   };
   const closeChild = (): void => { while (!heldMenu && menu && menu !== state && childOf()) closeMenuLevel(); };
-  const move = (event: PointerEvent): void => {
-    if (heldMenu || !(event.target instanceof Element) || !state.el.isConnected) return;
-    const child = childOf(), point = { x: event.clientX, y: event.clientY };
-    const inChild = child && child.el.contains(event.target);
-    const row = event.target.closest<HTMLElement>('button[role="menuitem"], button[role="menuitemradio"]');
+  const hover = (target: Element, point: MenuPoint): void => {
+    if (heldMenu || !state.el.isConnected) return;
+    const child = childOf(), inChild = child && child.el.contains(target);
+    const row = target.closest<HTMLElement>('button[role="menuitem"], button[role="menuitemradio"]');
     if (inChild) { cancel(); return; }
     if (row && state.el.contains(row)) {
       if (child?.anchor === row) { cancel(); origin = point; return; }
@@ -642,13 +646,33 @@ function listenForSubmenus(state: MenuState): void {
       if (switching) open(); else timer = setTimeout(open, 120);
       return;
     }
-    if (state.el.contains(event.target)) { cancel(); return; }
+    if (state.el.contains(target)) { cancel(); return; }
     if (timer && pending === null) return;
     cancel();
     if (child) timer = setTimeout(() => { closeChild(); cancel(); }, 250);
   };
-  document.addEventListener("pointermove", move);
-  state.stopHover = () => { cancel(); document.removeEventListener("pointermove", move); };
+  const clear = (): void => { state.refreshHover = undefined; cancel(); };
+  const move = (event: PointerEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element) || event.pointerType === "touch") { clear(); return; }
+    const point = { x: event.clientX, y: event.clientY };
+    state.refreshHover = state.el.contains(target) ? () => hover(target, point) : undefined;
+    hover(target, point);
+  };
+  const scroll = (event: Event): void => {
+    clear();
+    const child = childOf();
+    if (!child || !(event.target instanceof Element) || !event.target.contains(child.anchor)) return;
+    const restore = !state.el.contains(document.activeElement) && insideMenus(document.activeElement);
+    closeChild();
+    if (restore) child.anchor.focus({ preventScroll: true });
+  };
+  const lifetime = new AbortController(), { signal } = lifetime;
+  state.el.addEventListener("scroll", scroll, { capture: true, signal });
+  state.el.addEventListener("pointerleave", clear, { signal });
+  document.addEventListener("keydown", clear, { capture: true, signal });
+  document.addEventListener("pointermove", move, { signal });
+  state.stopHover = () => { clear(); lifetime.abort(); };
 }
 
 export interface PopoverOptions {
