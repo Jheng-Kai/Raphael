@@ -833,11 +833,9 @@ not over it or in a far corner, and there is no file-changes view
 (R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
 review (`.desktop-review`) and one foot (`.desktop-foot`)
 share one width. Fit the 1280 × 900 picture after reserving the foot and, when present, the browser toolbar.
-The 100.3 px foot follows an 8 px gap. The 56.3 px notes (one line and the row that tries a saved skill) are a tab stop only when a long request,
-caption or warning makes them scroll;
+The 100.3 px foot follows an 8 px gap. The 56.3 px notes (one line and the row that tries a saved skill) are a tab stop only when a long request, caption or warning makes them scroll;
 then check the 36 px controls after another 8 px gap. The bar never scrolls (`desktop-foot.ts` measures): what
-does not fit moves into ⋯ (discard first), then the watching label keeps only its mark, and a window too narrow for
-the language's longest set of controls reserves a second row, with the demonstration's pill under the other. The pill (`.desktop-dock`) sits on
+does not fit moves into ⋯ (discard first), then the watching label keeps only its mark, and a window too narrow for the language's longest set of controls reserves a second row, with the demonstration's pill under the other. The pill (`.desktop-dock`) sits on
 the screen's centre line and the demonstration's pill (`.desktop-actions`: Discard quiet, review or Stop
 recording filled) right beside it. The review takes the screen's place in a box of its
 size that scrolls on its own.
@@ -850,8 +848,7 @@ There is no file-changes entry or view (R-COMP-UNDO-01). A member undoes its fil
 with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly `teach.start` and `desktop.sendFile` (R-COMP-FILE-01), and no file-changes entry.
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
-proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard,
-including the sign-in caption. The controls have one 36 px row, two where reserved, and the bar's `scrollWidth`
+proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard, including the sign-in caption. The controls have one 36 px row, two where reserved, and the bar's `scrollWidth`
 is not larger than its `clientWidth`. With room the first pill is centred.
 
 ```powershell
