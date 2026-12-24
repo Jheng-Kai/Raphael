@@ -107,4 +107,8 @@ describe("the quiet lines about events", () => {
     expect(eventLineHTML(`學會了：${NAME}`, "", "a")).toContain('<span class="is-colon">學會了：</span>');
     expect(eventLineHTML(`Learned: ${NAME}`, "", "a")).not.toContain("is-colon");
   });
+
+  test("the note under a setup's connect card starts on the line of a bubble's words", () => {
+    expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toMatch(/\.setup-note \{[^}]*padding-inline: var\(--pa-bpx\);/);
+  });
 });

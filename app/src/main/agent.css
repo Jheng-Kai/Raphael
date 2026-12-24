@@ -656,7 +656,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 .ra:has(.draft-panel) { max-width: 100%; }
 .ra-dock > .draft-panel { max-width: var(--pa-colw); margin: 0 auto; }
-.setup-note { max-width: 480px; margin: var(--sp-2) 0 0; font-size: var(--pa-sys); color: var(--text-3); }
+.setup-note { max-width: 480px; margin: var(--sp-2) 0 0; padding-inline: var(--pa-bpx); font-size: var(--pa-sys); color: var(--text-3); }
 .bot-renamed { width: 100%; margin: 0; text-align: center; }
 .ra.is-system-result { display: block; }
 
