@@ -361,12 +361,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tools { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-5); flex-wrap: wrap; }
 .tools .field { flex: 1; min-width: 160px; max-width: 300px; margin-left: auto; }
 .tabs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
-.tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--h-tab); padding: 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: none; white-space: nowrap; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-2); }
-.tabs .tab:hover { background: var(--hover); color: var(--text); }
-.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--pressed); color: var(--text); }
-.tabs.plain .tab { background: transparent; }
-.tabs.plain .tab:hover { background: var(--wash); }
-.tabs.plain .tab[aria-selected="true"] { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--h-tab); padding: 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; white-space: nowrap; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-2); }
+.tabs .tab:hover { background: var(--wash); color: var(--text); }
+.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 .tabs .tab:focus-visible { outline: none; }
 :where(:root[data-keys]) .tabs .tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
 .tabs.seg .tab-label { display: grid; grid-template-columns: minmax(0, 1fr); }
