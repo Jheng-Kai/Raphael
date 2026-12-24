@@ -206,3 +206,10 @@ test("a member's conversation wears its colour on selected words in the owner's 
   expect(css).toContain('.mb-chat[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }');
   expect(read("pages/agent.ts")).toContain('memberChat.style.setProperty("--member-accent", memberAccent(color));');
 });
+
+test("with a side thread open or in a narrow room the hidden action row takes no room, and lies over the bubble's edge when it shows", () => {
+  const rich = read("message-rich.css"), room = read("automations.css");
+  expect(rich).toContain("margin-block: calc(-1 * var(--sp-3)) calc(var(--sp-3) - var(--h-message-action, 28px));");
+  expect(rich).toContain(".au-room-pane.has-side-thread .chat-message:has(> .ans-line):not(:has(> .rich-block)):is(:hover, :focus-within) > .message-actions { pointer-events: auto; }");
+  expect(room).toContain("@media (hover: none) {\n.au-room-pane.has-side-thread { --actions-under: var(--actions-row); }");
+});

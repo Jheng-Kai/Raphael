@@ -33,8 +33,10 @@
 @media (max-width: 899px) { .au-room-pane { --room-pad: var(--sp-4); --room-face: 20px; } }
 .au-room-pane .room-side-thread { --room-face: 24px; }
 .au-room-pane { --room-gutter: calc(var(--room-face) + var(--sp-1)); --actions-row: calc(var(--h-message-action, 28px) + var(--sp-1)); --actions-under: 0px; }
+@media (hover: none) {
 .au-room-pane.has-side-thread { --actions-under: var(--actions-row); }
 @container main (max-width: 819px) { .au-room-pane { --actions-under: var(--actions-row); } }
+}
 .au-room-pane .tn > .ra { --face-foot: var(--sp-1); }
 .au-room-pane .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) { --face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px)); }
 .au-room-pane .tn > .ra:has(> .ra-body > .chat-message:last-child > .rich-block) { --actions-under: var(--actions-row); }
