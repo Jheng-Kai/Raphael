@@ -6,7 +6,7 @@ import { loadingHTML } from "./loading";
 import { type Dialog, openDialog } from "./member-dialogs";
 import type { ToolkitPlan } from "./plugins-data";
 import type { AppNeeds, ConnectGuide } from "./types";
-import { btn, copyButton, copyLabel, esc, ico, revealButton, st, toaster } from "./ui";
+import { btn, copyButton, copyLabel, esc, ico, revealButton, setFieldDisabled, st, toaster } from "./ui";
 
 export interface SetupTarget {
   slug: string;
@@ -113,10 +113,10 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     const missing = inputs.find(input => plan.fields.find(field => field.name === input.dataset.setupField)?.required && !input.value.trim());
     if (missing) { missing.focus(); return; }
     const values = Object.fromEntries(inputs.map(input => [input.dataset.setupField!, input.value]));
-    inputs.forEach(input => { input.disabled = true; });
+    inputs.forEach(input => setFieldDisabled(input, true));
     button.disabled = true;
     const failed = (message?: string): void => {
-      inputs.forEach(input => { input.disabled = false; }); button.disabled = false;
+      inputs.forEach(input => setFieldDisabled(input, false)); button.disabled = false;
       cardFailure(slot.closest(".conversation-card"), () => { inputs.find(input => input.type === "password")?.focus(); }, undefined, message);
     };
     void connect(slot.dataset.inlineSetup!, values).then(result => {
@@ -236,7 +236,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
         inputs.find(input => input.dataset.setupField === empty.name)?.focus();
         return;
       }
-      for (const input of inputs) input.disabled = true;
+      for (const input of inputs) setFieldDisabled(input, true);
       busy = true;
       const own = plan.needs === "own_app";
       if (add(dialog)) { add(dialog)!.disabled = true; add(dialog)!.textContent = t("setup.adding"); }
@@ -255,7 +255,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
         return;
       }
       if (!dialog.el.isConnected) return;
-      for (const input of inputs) input.disabled = false;
+      for (const input of inputs) setFieldDisabled(input, false);
       if (add(dialog)) { add(dialog)!.disabled = false; add(dialog)!.textContent = t("conn.join"); }
       const kind = result.error ?? "error";
       const composio = (kind === "missing_key" || kind === "auth") && hooks.composioKey;

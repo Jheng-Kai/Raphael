@@ -232,7 +232,13 @@ export function actionRow(o: ActionRowOptions): string {
 export const iconButton = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string =>
   `<button type="button" class="btn icon${options.danger ? " danger" : ""}${cls ? " " + cls : ""}" aria-label="${esc(label)}" title="${esc(label)}"${attrs}${name === "more" ? " data-overflow" : ""}>${ico(name)}</button>`;
 
-export const revealButton = (): string => iconButton("eye", t("vault.showValue"), ' data-reveal aria-pressed="false"', "field-eye");
+export const revealButton = (disabled = false): string => iconButton("eye", t("vault.showValue"), ` data-reveal aria-pressed="false"${disabled ? " disabled" : ""}`, "field-eye");
+
+export function setFieldDisabled(input: HTMLInputElement, disabled: boolean): void {
+  input.disabled = disabled;
+  const reveal = input.parentElement?.querySelector<HTMLButtonElement>("[data-reveal]");
+  if (reveal) reveal.disabled = disabled;
+}
 
 if (typeof document !== "undefined") document.addEventListener("mousedown", event => {
   if (event.target instanceof Element && event.target.closest("[data-reveal]")) event.preventDefault();
@@ -241,7 +247,7 @@ if (typeof document !== "undefined") document.addEventListener("mousedown", even
 if (typeof document !== "undefined") document.addEventListener("click", event => {
   const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-reveal]") : null;
   const input = button?.parentElement?.querySelector("input");
-  if (!button || !input) return;
+  if (!button || !input || input.disabled || button.matches(":disabled")) return;
   const shown = input.type === "password", label = t(shown ? "vault.hideValue" : "vault.showValue");
   input.type = shown ? "text" : "password";
   button.setAttribute("aria-pressed", String(shown));
@@ -312,7 +318,7 @@ export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {})
     (o.pre ? `<span class="pre">${esc(o.pre)}</span>` : "") +
     `<input ${o.id ? `id="${o.id}" ` : ""}type="${o.type ?? "text"}" value="${esc(value)}" placeholder="${esc(placeholder)}" ` +
     `aria-label="${esc(o.label ?? placeholder)}"${o.num ? ' inputmode="decimal"' : ""}${o.invalid ? ' aria-invalid="true"' : ""} ` +
-    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton() : ""}</label>`
+    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton(o.disabled) : ""}</label>`
   );
 }
 

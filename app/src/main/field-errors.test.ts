@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import { fieldHTML, setFieldDisabled } from "./ui";
 import { createRules, rulesHTML } from "./safety-rules";
 import { createMessaging, messagingHTML } from "./messaging";
 
@@ -45,4 +46,23 @@ test("editing a refused token clears its alert, invalid field edge and accessibi
   expect(field("msg-token").closest(".msg")!.querySelector('[role="alert"]')).toBeNull();
   expect(root.querySelector('[data-msg-kind="slack"] [role="alert"]')).toBeTruthy();
   channel.reset();
+});
+
+test("a password can be revealed only while its field is enabled", () => {
+  document.body.append(root);
+  try {
+    root.innerHTML = fieldHTML("Key", "", { id: "password", type: "password", disabled: true });
+    const input = field("password"), button = root.querySelector<HTMLButtonElement>("[data-reveal]")!;
+    expect(button.disabled).toBe(true);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(input.type).toBe("password");
+    setFieldDisabled(input, false);
+    button.click();
+    expect(input.type).toBe("text");
+    setFieldDisabled(input, true);
+    expect(button.disabled).toBe(true);
+    setFieldDisabled(input, false);
+    button.click();
+    expect(input.type).toBe("password");
+  } finally { root.remove(); }
 });
