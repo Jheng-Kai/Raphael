@@ -1053,6 +1053,11 @@ test("every row of the library's lists is as tall as one with a description", ()
   expect(css).not.toMatch(/\.skl-entry:has\(\.skl-description\)/);
 });
 
+test("a description with no space in it breaks inside the page", () => {
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8");
+  expect(css).toMatch(/^:is\(\.cs-page, \.skl-page\) \.cs-desc \{[^}]*overflow-wrap: anywhere; \}/m);
+});
+
 test("the skills pages keep their measured sizes", () => {
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
   for (const sized of [
