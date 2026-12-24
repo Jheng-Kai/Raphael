@@ -195,6 +195,12 @@ export function carryTyped(before: Element, after: Element, active = document.ac
       if (old === active) focus.push({ field: fresh, start: old.selectionStart, end: old.selectionEnd });
     }
   }
+  for (const old of before.querySelectorAll<HTMLElement>('[data-owner-question] .question-choice[aria-current="true"]')) {
+    const id = old.closest<HTMLElement>("[data-owner-question]")!.dataset.ownerQuestion;
+    const fresh = [...after.querySelectorAll<HTMLElement>("[data-owner-question] .question-choice:not([role])")].find(row =>
+      row.dataset.ownerOption === old.dataset.ownerOption && row.dataset.ownerSkip === old.dataset.ownerSkip && row.closest<HTMLElement>("[data-owner-question]")!.dataset.ownerQuestion === id);
+    fresh?.setAttribute("aria-current", "true");
+  }
   for (const old of before.querySelectorAll<HTMLElement>('[data-owner-question][data-card-state=asked] [data-owner-option][aria-checked="true"]')) {
     const id = old.closest<HTMLElement>("[data-owner-question]")!.dataset.ownerQuestion;
     const fresh = [...after.querySelectorAll<HTMLElement>("[data-owner-question] [data-owner-option]")].find(row =>

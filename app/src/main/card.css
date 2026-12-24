@@ -101,9 +101,9 @@
 .question-choices > .btn.question-choice:active:not(:disabled) { background: var(--fill-hover); }
 [data-choice-letter] { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: 0 0 24px; border: var(--hair) solid var(--wash-soft); border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); font-size: var(--fs-xs); line-height: 1; }
 [data-choice-letter] > svg { width: 16px; height: 16px; }
-.owner-question :is([aria-checked="true"], .question-answer-line) > [data-choice-letter] { border-color: var(--fill); background: var(--member-bubble, var(--accent)); color: var(--member-ink, var(--on-accent)); }
-.owner-question .question-choice > [data-choice-letter] > svg, .owner-question [aria-checked="true"] > [data-choice-letter] > span { display: none; }
-.owner-question [aria-checked="true"] > [data-choice-letter] > svg { display: block; }
+.owner-question :is([aria-checked="true"], [aria-current="true"], .question-answer-line) > [data-choice-letter] { border-color: var(--fill); background: var(--member-bubble, var(--accent)); color: var(--member-ink, var(--on-accent)); }
+.owner-question .question-choice > [data-choice-letter] > svg, .owner-question :is([aria-checked="true"], [aria-current="true"]) > [data-choice-letter] > span { display: none; }
+.owner-question :is([aria-checked="true"], [aria-current="true"]) > [data-choice-letter] > svg { display: block; }
 .question-words { display: flex; flex-direction: column; flex: 1; min-width: 0; padding-block: 2px; overflow-wrap: anywhere; }
 .question-note { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .owner-question .question-own { display: flex; align-items: flex-end; gap: var(--sp-1); margin-block: 6px; padding: 0 4px 0 calc(var(--sp-2) + 2px); border: var(--hair) solid var(--field-edge); border-radius: var(--r-sm); background: var(--well); }

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerQuestionHTML } from "./permission-card";
 import { pageAnswerFor, mountOwnerQuestions } from "./owner-questions";
+import { carryCardFailures } from "./card";
 import { dropAnswer } from "./typed-answers";
 import type { OwnerQuestion } from "./types";
 
@@ -48,6 +49,38 @@ describe("owner question card", () => {
     expect(ownerQuestionAnswer).not.toHaveBeenCalled();
     close.click();
     expect(ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith(question.id, null);
+    dispose();
+  });
+
+  it.each(["[data-owner-option]", "[data-owner-skip]"])("marks the sent choice %s while it is sent and after it fails, moves the mark to another press and drops it with the failure", async selector => {
+    const api = await import("./api");
+    let fail!: () => void;
+    vi.mocked(api.ownerQuestionAnswer).mockImplementationOnce(() => new Promise((_done, reject) => { fail = () => reject(new Error("offline")); }))
+      .mockRejectedValueOnce(new Error("offline"));
+    const thread = document.createElement("div");
+    thread.className = "thread";
+    document.body.replaceChildren(thread);
+    const draw = (): void => { thread.innerHTML = ownerQuestionHTML({ ...question, skip: true }); };
+    draw();
+    const dispose = mountOwnerQuestions(thread, vi.fn());
+    const marked = () => [...thread.querySelectorAll<HTMLButtonElement>('.question-choice[aria-current="true"]')];
+    const first = () => thread.querySelector<HTMLButtonElement>(selector)!;
+    first().click();
+    expect(marked()).toEqual([first()]);
+    expect(first().getAttribute("aria-checked")).toBeNull();
+    fail();
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+    expect(marked()).toEqual([first()]);
+    draw();
+    carryCardFailures(thread);
+    expect(marked()).toEqual([first()]);
+    const other = () => thread.querySelectorAll<HTMLButtonElement>("[data-owner-option]")[2]!;
+    other().click();
+    expect(marked()).toEqual([other()]);
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+    thread.querySelector<HTMLButtonElement>('[data-owner-answer="cancel"]')!.click();
+    expect(thread.querySelector(".card-failure-note")).toBeNull();
+    expect(marked()).toEqual([]);
     dispose();
   });
 
