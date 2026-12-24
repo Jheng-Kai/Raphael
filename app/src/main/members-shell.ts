@@ -106,7 +106,7 @@ export function createMembers(host: MembersHost): MembersShell {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let panelOwned = false;
   let open = typeof innerWidth === "number" ? innerWidth >= DETAILS_COLUMN_MIN_PX : true;
-  let panelBeforePage: { member: number; open: boolean; owned: boolean; tab: DetailsTab } | null = null;
+  let panelBeforePage: { member: number; open: boolean; owned: boolean; tab: DetailsTab; top: number } | null = null;
   let stopLeaving: (() => void) | null = null;
   let panelFor: number | null = null;
   let saving = 0;
@@ -610,13 +610,16 @@ export function createMembers(host: MembersHost): MembersShell {
       syncPanel(true);
     },
     foldForPage() {
-      panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
+      panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details', top: details.el.querySelector(".mb-det-scroll")!.scrollTop };
       setDetails(false, false, true, true);
     },
     unfoldAfterPage() {
       const was = panelBeforePage;
       panelBeforePage = null;
-      if (was?.open && !open) { setDetails(true, false, was.owned); if (was.member === current) details.select(was.tab); }
+      if (was?.open && !open) {
+        setDetails(true, false, was.owned);
+        if (was.member === current) { details.select(was.tab); details.el.querySelector(".mb-det-scroll")!.scrollTop = was.top; }
+      }
     },
     computer() { setDetails(true); details.select('computer'); },
     picker,

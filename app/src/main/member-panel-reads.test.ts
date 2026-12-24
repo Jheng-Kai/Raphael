@@ -236,3 +236,20 @@ test("settings pause Library thumbnails and restore the same filter without a se
   expect(shell.details.querySelector('[data-lib-filter="media"]')?.getAttribute("aria-pressed")).toBe("true");
   expect(watched.size).toBe(1);
 });
+
+test("a panel folded away for a page comes back to the place its tab was read to", async () => {
+  const {shell} = mount(1600);
+  await shell.load();
+  shell.select(1);
+  shell.setDetails(true);
+  shell.details.querySelector<HTMLButtonElement>('[data-tab="library"]')!.click();
+  const scroll = shell.details.querySelector<HTMLElement>(".mb-det-scroll")!;
+  let top = 0;
+  Object.defineProperty(scroll, "scrollTop", { configurable: true, get: () => shell.details.hidden ? 0 : top, set: value => { if (!shell.details.hidden) top = value; } });
+  scroll.scrollTop = 125;
+  shell.foldForPage();
+  expect(scroll.scrollTop).toBe(0);
+  shell.unfoldAfterPage();
+  expect(shell.details.dataset.detailsTab).toBe("library");
+  expect(scroll.scrollTop).toBe(125);
+});
