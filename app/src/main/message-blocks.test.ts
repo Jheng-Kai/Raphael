@@ -202,7 +202,7 @@ test("one gap stands between the parts of a reply, more around a heading and a r
   expect(rich).toContain(":is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }");
   expect(rich).toContain(":is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }");
   expect(own.join("\n")).not.toMatch(/\d(?:\.\d+)?em/);
-  expect(rich).toContain(":is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) input { margin-inline: calc(-1 * var(--list-indent)) calc(var(--list-indent) - 1em); }");
+  expect(rich).toContain(".message-text .message-task:not(.message-tasks *) { position: relative; margin-inline-start: calc(-1 * var(--list-indent, 1.6em)); padding-inline-start: calc(18px + var(--sp-3)); }");
 });
 
 test("a code block's Copy keeps the end of its row on touch, and a table's last row draws no line under either kind of cell", () => {
@@ -391,4 +391,16 @@ test("a reaction on a group's first message stands below the fade at the top of 
   expect(hits(row(reacted))).toBe(1);
   expect(hits(member)).toBe(1);
   expect(hits(row('<span class="message-quote"></span>' + reacted))).toBe(0);
+});
+
+test("a checklist with levels has the circle, the colours and the space of a flat one (R-FORM-05)", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  expect(rich).toContain("width: 18px; height: 18px; margin: 0; font: inherit; border: 1.5px solid var(--text-3); border-radius: var(--r-pill);");
+  expect(rich).toContain(".message-task input:checked { border-color: transparent; background: var(--ok); }");
+  expect(rich).not.toMatch(/\.message-tasks \.message-task > input[^{]*\{[^}]*(?:width|height|background)/);
+  expect(rich).toContain(".message-text .message-task:not(.message-tasks *) > input { position: absolute; inset-inline-start: 0; top: calc((1lh - 18px) / 2); }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) > input:checked ~ :is(span, p) { color: var(--text-2); }");
+  const el = document.createElement("div");
+  el.innerHTML = messageHTML("- [x] a\n  - [ ] b\n- [ ] c", "", true);
+  expect([...el.querySelectorAll(".message-task")].map(item => item.querySelector(":scope > input + span")?.textContent)).toEqual(["a", "b", "c"]);
 });

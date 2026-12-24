@@ -351,7 +351,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
       const tight = first && singleParagraph(first) && blocks.slice(1).every(child => child.type === "list");
       const classes = [task && "message-task", apart && "is-apart", !tight && "has-blocks"].filter(Boolean).join(" ");
       const box = task ? `<input type="checkbox" disabled${task.done ? " checked" : ""} aria-label="${esc(task.words)}">` : "";
-      const body = blocks.map(child => tight && child === first ? textHTML(first.source, words, true) : draw(child)).join("");
+      const line = (source: string): string => task ? `<span>${textHTML(source, words, true)}</span>` : textHTML(source, words, true);
+      const body = blocks.map(child => tight && child === first ? line(first.source) : draw(child)).join("");
       return `<li${classes ? ` class="${classes}"` : ""}>${box}${body}</li>`;
     });
     return `<${tag}${block.start === null ? "" : ` start="${block.start}"`}>${items.join("")}</${tag}>`;
