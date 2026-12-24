@@ -2936,7 +2936,7 @@ export function createAgent(app: AppContext, places?: {
   cancelGesture().register(() => bubbleEditTarget(true));
   input.addEventListener("input", () => { fit(); clearTimeout(draftTimer); draftTimer = setTimeout(() => { if (el.isConnected) saveComposerDraft(); }, 300); });
   members.bindMentions(input);
-  bindComposerHistory(input, () => api.agentSent({ member_id: memberId() }));
+  bindComposerHistory(input, () => api.agentSent({ member_id: memberId() }), pageDraft);
   picker.addEventListener("change", () => {
     const chosen = Array.from(picker.files ?? []);
     if (chosen.length > 0) void attachAll(chosen);

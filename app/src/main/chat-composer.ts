@@ -90,6 +90,7 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
     note.title = label;
   };
   input.addEventListener("input", draw);
+  input.addEventListener("composer-history-reset", () => { pageChanges.clear(); draw(); });
   input.addEventListener("composer-draft-restored", () => { pageChanges.clear(); pageId = undefined; draw(); });
   const dispose = onLocaleChange(translate);
   translate();
@@ -291,8 +292,8 @@ interface ComposerPages {
 export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
   const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML();
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
-  const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
-  const pageDraft = bindPageComposer(input);
+  const learning = bindComposerLearning(input), pageDraft = bindPageComposer(input);
+  bindComposerHistory(input, () => options.history?.() ?? Promise.resolve([]), pageDraft);
   const answerPage = () => pageDraft.pageId ?? options.pages?.opened();
   let disposed = false;
   let taskRun=0, discardVoice=false, transcribing=false;

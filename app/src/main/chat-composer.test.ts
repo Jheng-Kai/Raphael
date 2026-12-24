@@ -580,3 +580,34 @@ test.each(["placed", "restored"])("undo and redo of an empty box restore and rem
   expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Monday");
   expect(send).not.toHaveBeenCalled();
 });
+
+test("a replacement history keeps the page on remaining words through unrelated edits", () => {
+  const { view } = mount();
+  view.placePageText("plan", "Check /re");
+  view.input.value = "Check /review ";
+  view.input.dispatchEvent(new Event("input"));
+  const { editor } = richFieldOf(view.input)!;
+  editor.view.dispatch(editor.state.tr.insertText("first"));
+  expect(editor.commands.undo()).toBe(true);
+  expect(view.input.value).toBe("Check /review ");
+  expect(view.snapshot().pageId).toBe("plan");
+  expect(editor.commands.redo()).toBe(true);
+  expect(view.snapshot().pageId).toBe("plan");
+  view.input.value = "";
+  expect(view.el.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText("Fresh"));
+  editor.commands.undo();
+  editor.commands.redo();
+  expect(view.snapshot().pageId).toBeUndefined();
+});
+
+test("arrow history leaves the page with its draft and brings them back together", async () => {
+  const view = compose({ placeholder: () => "Message", send: vi.fn(), history: async () => ["Earlier"] });
+  document.body.append(view.el);
+  view.placePageText("plan", "Today");
+  const press = (key: string) => view.input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  press("ArrowUp"); await flush();
+  expect(view.snapshot()).toEqual({ text: "Earlier", files: [] });
+  press("ArrowDown");
+  expect(view.snapshot()).toEqual({ text: "Today", pageId: "plan", files: [] });
+});

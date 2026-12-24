@@ -3738,7 +3738,7 @@ words, files and quotes. Each append is a separate undo step, including the page
 `page.composerNote` ("This text came from a page. Review it before sending.") in zh-TW, with English/Japanese translations. It
 uses the existing hint typography/color and spacing tokens below the controls;
 no success toast or second send button appears. The draft keeps page provenance
-through navigation, restart and failed delivery. Clearing or sending it hides the note. Undo a deletion of all the words to restore the note and the page they answer, then Redo to remove both.
+through navigation, restart and failed delivery. Clearing or sending it hides the note. Undo a deletion of all the words to restore the note and the page they answer, then Redo to remove both. Complete a slash command after page text, type and undo. The page note stays. Recall an earlier message with Up and the note goes away until Down restores the draft.
 
 MCP success is {status: "placed"}; generated pages receive
 {raphaelPage: 1, type: "result", status: "placed"}. Rejected placement is never
