@@ -1,5 +1,5 @@
 import { deferRepaint } from "../composition";
-import { dialogStops, nameSettingsDialog } from "../dialog-focus";
+import { dialogStops, nameSettingsDialog, trapDialogTab } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
@@ -1023,13 +1023,7 @@ export function createSettings(app: AppContext): SettingsPage {
       const active = document.activeElement as HTMLElement | null;
       const trap = el.querySelector<HTMLElement>("[data-trap]");
       if (trap) {
-        const inside = dialogStops(trap);
-        if (!active || !trap.contains(active)) {
-          e.preventDefault();
-          (inside[e.shiftKey ? inside.length - 1 : 0] ?? trap).focus();
-          return;
-        }
-        trapSettingsFocus(e, inside, active, trap);
+        trapDialogTab(e, trap);
         return;
       }
       const items = [...dialogStops(el), ...(chrome ? dialogStops(chrome) : [])];

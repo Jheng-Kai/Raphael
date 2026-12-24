@@ -14,6 +14,7 @@ export function trapDialogTab(event: KeyboardEvent, root: HTMLElement): void {
   const active = root.ownerDocument.activeElement;
   if (first && active !== root && root.contains(active) && active !== (event.shiftKey ? first : last)) return;
   event.preventDefault();
+  if (!first && !root.hasAttribute("tabindex")) root.tabIndex = -1;
   ((event.shiftKey ? last : first) ?? root).focus();
 }
 
