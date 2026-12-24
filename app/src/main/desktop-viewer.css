@@ -188,7 +188,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .window-chrome > .btn.icon[data-desktop="collapse"] > .i { width: 18px; height: 18px; }
 .window-chrome > .back-button { position: absolute; top: calc(var(--window-controls-height) + var(--sp-3)); left: var(--sp-3); }
 :root[data-platform="macos"] .window-chrome > :is(.back-button, .btn.icon[data-desktop="collapse"]) { top: var(--sp-3); }
-:root[data-platform="macos"] .window-chrome > .back-button { left: 92px; }
+:root[data-platform="macos"] .window-chrome > .back-button { left: var(--window-buttons-end, var(--sp-3)); }
 .desktop-dock { display: none; }
 .desktop-panel[data-expanded] .desktop-dock { grid-column: 2; display: flex; align-items: center; gap: var(--sp-2); }
 .desktop-mode, .desktop-panel[data-expanded] .desktop-actions { display: flex; align-items: center; gap: var(--sp-1); height: var(--h-ctl-lg); padding: 0 var(--sp-1) 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); }

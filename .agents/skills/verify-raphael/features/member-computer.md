@@ -855,6 +855,7 @@ The row uses the available width for a second pill, scrolling sideways if the tw
 npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft desktop-teach-saved desktop-teach-shared desktop-teach-discard desktop-teach-try computer-menu-teach-only takeover-bar takeover-menu desktop-watch desktop-viewer desktop-owner desktop-panel desktop-unavailable --theme both --width 1120,720,1920x1080
 ```
 
+In a Mac window the review's Back starts 80 screen points plus 12 CSS px from the left, or 12 CSS px in full screen.
 The fixed reserve includes two 20.3 px lines, a 4 px gap, the controls and two 8 px gaps.
 Compare the screen with no note, each note and a 300-character request at the same window size.
 The real failure behind it (the draft step after a

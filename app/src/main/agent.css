@@ -22,7 +22,7 @@
   --pa-ctl: 30px;
   --pa-top: 60px;
   --pa-top-end: calc(var(--window-controls-width) + var(--window-controls-gap));
-  --pa-top-start: 0px;
+  --pa-top-start: max(0px, var(--window-buttons-end, 0px) - var(--sidebar-width));
   --pa-pill-av: 24px;
   --pa-pill-fs: var(--fs-sm);
   --pa-gap: var(--sp-4);
