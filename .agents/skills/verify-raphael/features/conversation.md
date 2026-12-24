@@ -428,6 +428,9 @@ native shell opening the browser.
 npm run look -- urls-card urls-member-routine card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
 ```
 
+In a reply a link and its mark are in the link colour (`--link`, a service's own logo keeps its own) over a thin underline that grows
+full under the pointer. In the owner's own bubble it keeps the words' colour (R-UI-82, R-LINK-02).
+
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)
 
 A routine's message once ended with

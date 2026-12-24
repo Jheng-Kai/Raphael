@@ -268,8 +268,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .mb-chat[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:hover:not(:disabled) { background: color-mix(in srgb, black 16%, transparent); }
 .mb-chat[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:active:not(:disabled) { background: color-mix(in srgb, black 24%, transparent); }
 .link-chip { font-weight: var(--weight-medium); }
-.ans .message-link { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
-.ans .message-link:hover { text-decoration-color: currentColor; }
+:is(.ans, .message-details, .message-table) .message-link { color: var(--link); text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+:is(.ans, .message-details, .message-table) .message-link:hover { text-decoration-color: currentColor; }
 .link-chip .link-mark { display: inline-flex; vertical-align: -3px; margin-inline-end: var(--sp-1); color: inherit; }
 .link-chip .link-mark .i, .link-chip .link-mark .logo { display: block; width: 16px; height: 16px; }
 .link-chip .link-mark.logo-mono[style] { color: var(--brand); }
