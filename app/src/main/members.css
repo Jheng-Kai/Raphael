@@ -30,7 +30,8 @@
 .side-search-icon { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 32px; height: 32px; color: var(--text-2); }
 .side-search-icon .i { width: 16px; height: 16px; }
 .side-search-keys { flex: none; color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; }
-.side-search:has(.side-search-input:focus) .side-search-rows:not(:has(> button:hover)) > button:first-of-type { background: var(--hover); }
+.side-search:has(.side-search-input:focus) .side-search-rows:not(:has(> button:hover)) > button:first-of-type, :root:not([data-pointing]) .side-search:has(.side-search-input:focus) .side-search-rows > button:first-of-type { background: var(--hover); }
+:root:not([data-pointing]) .side-search:has(.side-search-input:focus) .side-search-rows > button:hover:not(:first-of-type), :root:not([data-pointing]) .side-search:has(.side-search-rows > button:focus) .side-search-rows > button:hover:not(:focus) { background: transparent; }
 .page-agent .btn.mb-tool { width: var(--pa-tool); min-height: var(--pa-tool); border-radius: var(--r-sm); }
 .mb-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 var(--pa-pad) 14px; }
 .mb-list { display: flex; flex-direction: column; gap: var(--sp-1); }
