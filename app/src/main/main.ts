@@ -260,7 +260,6 @@ watchChipRows(document.body);
   void refreshOwner();
   for (const page of Object.values(pages)) if (page !== settings) main.append(page.el);
   document.getElementById("window-chrome")!.before(settings.el);
-  document.querySelector(".wbody")!.append(overview.el.querySelector(".home-version")!);
 
   let current: MainPageId | null = null;
   let settingsOpen = false;

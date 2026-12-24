@@ -106,3 +106,11 @@ it("pads every card of the overview alike", () => {
   const padding = (selector: string): string | undefined => css.split("\n").find(line => line.startsWith(`${selector} {`))?.match(/padding: ([^;]+);/)?.[1];
   expect([padding(".page-overview .card"), padding(".page-overview .icard")]).toEqual(["var(--sp-5)", "var(--sp-5)"]);
 });
+
+it("ends the page with its version at the right, scrolled with the page at every width, with nothing fixed to the window", () => {
+  expect(overviewHTML()).toMatch(/<\/div><p class="ver num home-version" hidden><\/p>$/);
+  const css = readFileSync("src/main/dictation-overview.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.home-version \{ margin: var\(--sp-3\) 0 0; text-align: right;[^}]*\}$/m);
+  expect(css).not.toMatch(/position: fixed|home-version \{ display: none/);
+  expect(readFileSync("src/main/main.ts", "utf8")).not.toContain("home-version");
+});
