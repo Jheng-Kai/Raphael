@@ -95,7 +95,7 @@ async def test_upgrade_keeps_each_members_unread_messages_in_arrival_order(tmp_p
             assert json.loads(conn.execute("SELECT state FROM room_cli_sessions").fetchone()[0])["turn"] == mark
 
     with closing(db.connect(path)) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 134
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.LATEST_VERSION
     with closing(db.connect(path)) as conn:
         rig = Rig(conn, tmp_path)
         rooms = RoomsService(conn, members=rig.service, background=rig.background)

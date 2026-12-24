@@ -1047,7 +1047,8 @@ See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) fo
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
 same prefix; `delete` with `skill` removes one skill of a package, and an import of several skills
 leaves out those whose names are taken and lists them as `skipped`. Refresh replaces the source snapshot, preserves retained switches
-and removes obsolete files. Local import and refresh copy files without execution.
+and removes obsolete files. A deleted skill stays out of updates to that package or plugin (R-SKILL-46).
+Local import and refresh copy files without execution.
 A skill imported by its own link stays in Skills even when its repository is a plugin (R-SKILL-44).
 Press Update in Team skills to refresh an installed package; several update at once (R-SKILL-41). A member's request
 to refresh or reimport one needs the owner's approval in every permission mode,

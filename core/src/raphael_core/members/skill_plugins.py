@@ -569,11 +569,16 @@ class PluginSets:
         _, parts = plugin_parts(files, existing_names={key: row["name"].partition(":")[2] for key, row in old.items()})
         own = self.conn.execute("SELECT name FROM member_skills WHERE member_id=-1 AND (set_id IS NULL OR set_id IS NOT ?)", (previous["id"] if previous else None,))
         taken = {r[0].casefold() for r in own}
-        from .skill_packages import taken_by
+        from .skill_packages import SkillPackages, deleted_skills, taken_by
 
+        deleted_names, deleted_paths = deleted_skills(SkillPackages(self).row(f"set:{previous['id']}")) if previous else (set(), set())
         skipped, refused, left, gone = [], None, [], []
         for part in parts:
             name = stored_skill_name(part["name"], manifest["name"])
+            path = str(PurePosixPath(part["key"]).parent) if part["kind"] == "skill" else part["key"]
+            if folded_path(path) in deleted_paths or path not in old and name.casefold() in deleted_names:
+                gone.append(part)
+                continue
             if name.casefold() not in taken:
                 left.append(part)
                 continue
@@ -585,7 +590,7 @@ class PluginSets:
             gone.append(part)
         if not left and refused:
             raise refused
-        if skipped:
+        if gone:
             files = without_skipped(files, parts, gone)
             parts = left
         by_name = {row["name"].casefold(): row for row in old.values()}

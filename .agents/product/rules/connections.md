@@ -2,6 +2,12 @@
 
 Connected apps and accounts, the store, skills, shared templates and the cards that set them up. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## What stays when team skills update
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-SKILL-46 | 2026-12-24 | A skill deleted from a package or plugin stays out of later updates, including its files. The package remembers the source name and the component path when known. A fresh install or another member's private copy is independent. Deleting the last skill removes the package. Schema 135 starts each existing package with an empty list because earlier deletions left no record. | pytest | hard | core/tests/members/test_skill_deletions.py::test_a_skill_the_owner_deleted_stays_deleted_after_an_update; core/tests/members/test_skill_deletions.py::test_a_deleted_skill_stays_out_when_its_source_changes_the_name_or_folder; core/tests/members/test_skill_deletions.py::test_an_explicit_import_can_reuse_a_deleted_name_and_keep_its_own_access; core/tests/members/test_skill_packages_migration.py::test_upgrade_from_132_keeps_packages_and_plugin_access_and_remembers_only_later_deletions |
+
 ## Connected apps and the owner's Google account
 
 | ID | Date | Rule | Check | Severity | Evidence |

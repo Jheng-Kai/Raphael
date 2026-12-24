@@ -12,7 +12,7 @@ from ..bots.homes import atomic, redact_secrets
 from .capabilities import MAX_SKILL_BYTES, parse_skill, skill_metadata
 from .skill_errors import not_utf8, oversized_file
 from .skill_names import family, normalize_skill_name, unique_skill_name, with_name
-from .skill_library import SHARED, stage_files
+from .skill_library import MAX_SCAN_ENTRIES, SHARED, stage_files, walk
 from .skill_plugins import folded_path, inside_folder
 from .skill_sources import validate_files
 from .skill_updates import checked, unchanged
@@ -44,6 +44,28 @@ def selects_skill(source, skill_source):
     from .skill_github import selected_skill
 
     return selected_skill(source, skill_source) is not None
+
+
+def local_skill_folders(source, documents):
+    from .skill_sources import local_path
+
+    root = local_path(source)
+    if not root.is_dir() or (root / "SKILL.md").is_file():
+        return
+    folders = []
+    for folder, dirs, _ in walk(root, [MAX_SCAN_ENTRIES], hidden=True):
+        if os.path.lexists(folder / "SKILL.md"):
+            folders.append(folder)
+            dirs.clear()
+    if len(folders) != len(documents):
+        raise MemberError("source", "the skill folders changed during import")
+    for folder, (_, files) in zip(sorted(folders), documents):
+        files.folder = folder.relative_to(root).as_posix() + "/"
+
+
+def deleted_skills(row):
+    entries = json.loads(row["deleted_skills"])
+    return {entry["name"].casefold() for entry in entries}, {folded_path(entry["path"]) for entry in entries if entry["path"]}
 
 
 def restore_file(backup, path):
@@ -211,28 +233,32 @@ class SkillPackages:
                 for row in self.conn.execute(query, (value,))]
 
     async def install(self, member, documents, source, origin, label, *, expected=None, **options):
+        if member == SHARED and origin == "source" and source.startswith("local:") and not options.get("local") and (
+                len(documents) > 1 or options.get("key") is not None):
+            await asyncio.to_thread(local_skill_folders, source, documents)
         async with self.cap.writes:
             if expected is not None and self.state(options.get("key")) != expected:
                 raise MemberError("not_found", "the skill library changed during refresh")
             return await self._install(member, documents, source, origin, label, **options)
 
+    def _source_info(self, row):
+        path = self.cap.homes.home(SHARED) / "skills" / str(row["id"]) / "SKILL.md"
+        info = self.cap._package_info_at(path)
+        if not isinstance(info.get("upstream_name"), str) or not info["upstream_name"]:
+            info["renamed"] = False
+            try:
+                with self.cap.homes.safe(path).open(encoding="utf-8-sig") as document:
+                    info["upstream_name"] = skill_metadata(document.read(MAX_SKILL_BYTES))[0]
+            except (ValueError, OSError):
+                info["upstream_name"] = row["name"].rsplit(":", 1)[-1]
+        return info
+
     def _source_names(self, rows):
-        home = self.cap.homes.home(SHARED) / "skills"
         aliases = {}
         for row in rows:
-            path = home / str(row["id"]) / "SKILL.md"
-            info = self.cap._package_info_at(path)
+            info = self._source_info(row)
             plugin, _, slug = row["name"].rpartition(":")
-            upstream = info.get("upstream_name")
-            renamed = info.get("renamed", True)
-            if not isinstance(upstream, str) or not upstream:
-                renamed = False
-                try:
-                    with self.cap.homes.safe(path).open(encoding="utf-8-sig") as document:
-                        upstream = skill_metadata(document.read(MAX_SKILL_BYTES))[0]
-                except (ValueError, OSError):
-                    upstream = slug
-            aliases.setdefault((plugin.casefold(), upstream), []).append((slug, renamed))
+            aliases.setdefault((plugin.casefold(), info["upstream_name"]), []).append((slug, info.get("renamed", True)))
         return aliases
 
     async def _install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
@@ -243,9 +269,12 @@ class SkillPackages:
             self.validate_access(access)
         old = {}
         aliases = {}
+        deleted_names, deleted_paths = set(), set()
         incoming = name or (label if len(documents) > 1 else "")
         if key is not None:
-            incoming = self.row(key)["name"]
+            package = self.row(key)
+            incoming = package["name"]
+            deleted_names, deleted_paths = deleted_skills(package)
             old = {r["name"].casefold(): r for r in self.conn.execute(
                 "SELECT id,name FROM member_skills WHERE package_key=? ORDER BY id", (key,))}
             aliases = self._source_names(old.values())
@@ -265,7 +294,10 @@ class SkillPackages:
             skipped_links = getattr(files, "skipped_links", [])
             skipped_references = getattr(files, "skipped_references", [])
             revision = getattr(files, "revision", None)
-            shown = getattr(files, "folder", "") + "SKILL.md"
+            folder = getattr(files, "folder", "")
+            if folded_path(folder) in deleted_paths:
+                continue
+            shown = folder + "SKILL.md"
             files = validate_files(files)
             raw = files["SKILL.md"]
             if len(raw) > MAX_SKILL_BYTES:
@@ -279,6 +311,8 @@ class SkillPackages:
             fields = parse_skill(text, path=shown)
             upstream = fields.name
             plugin = skill_plugin(text, skill_source)
+            if stored_skill_name(upstream, plugin).casefold() in deleted_names:
+                continue
             matches = aliases.get((plugin.casefold(), upstream))
             previous_slug, renamed = matches.pop(0) if matches else (None, False)
             if renamed:
@@ -305,7 +339,7 @@ class SkillPackages:
             taken.add(stored.casefold())
             metadata = {"source": source, "origin": origin, "files": [p for p in files if p != "SKILL.md"]}
             if member == SHARED:
-                metadata.update(upstream_name=upstream, renamed=renamed)
+                metadata.update(upstream_name=upstream, renamed=renamed, source_folder=folder)
             if plugin_manifest:
                 metadata["plugin_manifest"] = True
             if local:
@@ -356,7 +390,7 @@ class SkillPackages:
         held = {}
         for row in self.conn.execute(
                 "SELECT s.name,p.key,p.origin FROM member_skills s JOIN skill_packages p ON p.key=s.package_key "
-                "WHERE s.member_id=? AND s.set_id IS NULL AND p.key NOT LIKE 'set:%' ORDER BY p.name COLLATE NOCASE,s.id", (SHARED,)):
+                "WHERE s.member_id=? AND s.set_id IS NULL AND p.key NOT LIKE 'set:%' AND p.deleted_skills='[]' ORDER BY p.name COLLATE NOCASE,s.id", (SHARED,)):
             held.setdefault((row["key"], row["origin"]), []).append(row["name"])
         for (package, kind), names in held.items():
             if (kind == "group" or len(names) == 1 and kind in ("source", "paste", "upload")) and any(family(n) == wanted for n in names):
@@ -538,6 +572,18 @@ class SkillPackages:
                    json.dumps({**info, "upstream_name": info.get("upstream_name") or skill_metadata(text)[0], "renamed": True}).encode())
         return self.view(key)
 
+    def _remember_deletion(self, key, skill_id):
+        row = self.conn.execute("SELECT id,name,set_key FROM member_skills WHERE id=? AND package_key=?", (skill_id, key)).fetchone()
+        name, path = row["name"], row["set_key"]
+        if path is None:
+            if self.row(key)["origin"] == "group":
+                return
+            info = self._source_info(row)
+            name = stored_skill_name(info["upstream_name"], name.rpartition(":")[0])
+            path = info.get("source_folder", "")
+        self.conn.execute("UPDATE skill_packages SET deleted_skills=json_insert(deleted_skills,'$[#]',json_object('name',?,'path',?)) "
+                          "WHERE key=?", (name, path, key))
+
     async def delete_skill_async(self, key, skill_id):
         root, folder, count, nested = self._skill_delete_inputs(key, skill_id)
         if count == 1:
@@ -550,6 +596,7 @@ class SkillPackages:
                 raise MemberError("not_found", "the skill library changed during removal")
             with ExitStack() as rollback:
                 with self.conn:
+                    self._remember_deletion(key, skill_id)
                     self._remove_own_files(folder, nested, temp, rollback)
                     self.conn.execute("DELETE FROM member_skills WHERE id=? AND package_key=?", (skill_id, key))
                 rollback.pop_all()
