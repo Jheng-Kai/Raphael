@@ -89,6 +89,16 @@ describe("what a task waits for", () => {
     expect(css).toContain(".rz-ask .card-well .card-field > span:first-child { color: var(--text-3); white-space: nowrap; }");
   });
 
+  test("a stuck step with nobody to pick has no state word and nothing to press", () => {
+    const stuck = (candidates: { id: number; name: string; tried: boolean }[]): string =>
+      waitingHTML(task({ state: "needs", waiting: { kind: "stuck", step_id: 12, step_kind: "create_member", text: "沒有建立", candidates } }), LOOK);
+    const nobody = stuck([]);
+    expect(nobody).not.toContain("card-status");
+    expect(nobody).not.toContain("<button");
+    expect(nobody).toContain("沒有建立");
+    expect(stuck([{ id: 4, name: "小森", tried: false }])).toMatch(new RegExp(`card-status is-waiting[\\s\\S]*${t("cards.needsYou")}`));
+  });
+
   test("a slime's tools are said in the language's own list", () => {
     const waiting = { kind: "create_member" as const, step_id: 12, text: "?", fields: { tools: ["search", "read", "write"] } };
     for (const locale of ["en", "zh-TW", "de"] as const) {
