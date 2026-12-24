@@ -132,7 +132,6 @@ export const ru = {
   "rooms.threadCount": "Ответов: {p0}",
   "rooms.threadReply": "Ответить в ветке",
   "slack.title": "Черновик Slack",
-  "slack.confirm": "Требуется ваше подтверждение",
   "slack.to": "Канал или человек",
   "slack.from": "Подключение",
   "slack.noSender": "Сначала подключите приложение Slack с правом отправки сообщений",

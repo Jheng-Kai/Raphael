@@ -120,7 +120,6 @@ export const zhTW = {
   "rooms.threadCount": "{p0} 則回覆",
   "rooms.threadReply": "在回覆串中回覆",
   "slack.title": "Slack 草稿",
-  "slack.confirm": "需要你確認",
   "slack.to": "頻道或對象",
   "slack.from": "連接",
   "slack.noSender": "請先連接可傳送訊息的 Slack 應用程式",

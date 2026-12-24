@@ -1518,7 +1518,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'slack-draft') {
       const card=document.querySelector('[data-draft-kind="slack"]');
-      require(visible(card) && card.textContent.includes('需要你確認'), 'Slack uses the shared approval draft card');
+      require(visible(card) && card.querySelector('.card-status')?.textContent.trim() === '可以傳送', 'Slack uses the shared approval draft card');
       require(card.querySelector('[data-mail-field="to"]')?.value==='#研究討論' && !card.querySelector('[data-mail-field="subject"]'), 'channel and body replace email-only fields');
       require(calls.some(call=>call.method==='integrations.draft_save' && call.params.body.includes('週五')), 'owner edits persist through the existing versioned draft boundary');
       require(!calls.some(call=>call.method==='integrations.draft_send'), 'editing never sends');

@@ -132,7 +132,6 @@ export const it = {
   "rooms.threadCount": "{p0} risposte",
   "rooms.threadReply": "Rispondi nella discussione",
   "slack.title": "Bozza Slack",
-  "slack.confirm": "Serve la tua conferma",
   "slack.to": "Canale o persona",
   "slack.from": "Connessione",
   "slack.noSender": "Collega prima un’app Slack che possa inviare messaggi",

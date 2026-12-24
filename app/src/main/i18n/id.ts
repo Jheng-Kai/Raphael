@@ -132,7 +132,6 @@ export const id = {
   "rooms.threadCount": "{p0} balasan",
   "rooms.threadReply": "Balas di utas",
   "slack.title": "Draf Slack",
-  "slack.confirm": "Perlu konfirmasi Anda",
   "slack.to": "Kanal atau orang",
   "slack.from": "Koneksi",
   "slack.noSender": "Hubungkan aplikasi Slack yang dapat mengirim pesan terlebih dahulu",

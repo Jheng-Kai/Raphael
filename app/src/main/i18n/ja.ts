@@ -122,7 +122,6 @@ export const ja = {
   "rooms.threadCount": "返信 {p0} 件",
   "rooms.threadReply": "スレッドに返信",
   "slack.title": "Slack 下書き",
-  "slack.confirm": "確認が必要です",
   "slack.to": "チャンネルまたは相手",
   "slack.from": "接続",
   "slack.noSender": "メッセージを送信できる Slack アプリを接続してください",

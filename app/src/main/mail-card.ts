@@ -81,8 +81,8 @@ function editableHTML(draft: MailDraftCard, connecting: boolean): string {
     (draft.cc ? fieldRow(draft, "cc", plain("mail.cc"), editable) : "") + (slack ? "" : fieldRow(draft, "subject", plain("mail.subject"), editable)) + `</div>` +
     `<textarea class="mb-fin mb-ta mail-body" data-mail-field="body" aria-label="${esc(plain("mail.body"))}" rows="5" maxlength="50000" spellcheck="false"${editable ? "" : " disabled"}>${esc(draft.body)}</textarea></div>`;
   return cardHTML({ title: slack ? t("slack.title") : plain("mail.title"), mark: senderMarkHTML(from?.name ?? draft.from.name), status: failed ? "failed" : sending ? "waiting" : "ready",
-    hideStatus: uncertain,
-    statusText: failed ? t("cards.sendFailed") : sending ? t("mail.sending") : slack ? t("slack.confirm") : cardPromptText("draft"),
+    hideStatus: uncertain || (draft.state === "draft" && !canSend),
+    statusText: failed ? t("cards.sendFailed") : sending ? t("mail.sending") : cardPromptText("draft"),
     failure: mailErrorText(draft), body: draft.author_name ? t("mail.handedBy", { p0: draft.author_name }) : undefined,
     content: well + (!from && !connecting ? noticeHTML(slack ? "slack" : "mail", "store") : ""),
     actions: sending ? "" : (uncertain ? "" : btn(esc(failed ? t("cards.retry") : plain("mail.send")), "sm pri", ` data-act="mail-send" data-mail="${esc(draft.id)}"${canSend ? "" : " disabled"}`)) +

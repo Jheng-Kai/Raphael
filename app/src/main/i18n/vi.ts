@@ -132,7 +132,6 @@ export const vi = {
   "rooms.threadCount": "{p0} phản hồi",
   "rooms.threadReply": "Trả lời trong chuỗi",
   "slack.title": "Bản nháp Slack",
-  "slack.confirm": "Cần bạn xác nhận",
   "slack.to": "Kênh hoặc người",
   "slack.from": "Kết nối",
   "slack.noSender": "Trước tiên kết nối ứng dụng Slack có thể gửi tin nhắn",
