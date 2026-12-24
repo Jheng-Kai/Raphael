@@ -1767,26 +1767,13 @@ asset folders through wallpaper.py --generate. The byte ceiling is 20,000, with
 the largest current SVG approximately 15,000 bytes. No embedded/external images,
 text, scripts, CSS or modern SVG features are shipped.
 
-Preparation keeps the running preview's aspect ratio and its picture (centred).
-The member's shared face has local working motion at 64px (96px expanded), with
-Raphael's emblem retained. The frame-token translucent pill holds only the
-current localized stage, a real percent when supplied and the first-build line
-while building. Existing stopped/error/install words and controls stay on small
-legible surfaces. The retained wallpaper remains behind the connected iframe;
-CSS fades the stream for 240ms only without reduced motion. patchHTML retains
-the working face and unchanged renewals touch nothing.
+Preparation keeps the running preview's aspect ratio and centred wallpaper. The screen stays bare
+through starting, building and preparing, including with a custom wallpaper. Check the localized
+state in computer settings. No face, progress, build output, recovery control or heading covers
+the wallpaper. The stream fades in over it for 240 ms when reduced motion is off (R-UI-93/94).
+The desktop-starting, desktop-building and desktop-preparing scenes check the screen in each state.
+The desktopHour fixture holds the local time steady for the preview and the synthetic display.
 
-The existing desktop-starting/building/preparing scenes retain the no-blank-stream
-and content-containment checks, replacing three numbered steps/indeterminate
-progress with the current stage and real-percent assertions. desktopHour fixes
-the local fixture date independently of the host time zone. The synthetic RFB
-uses that same parent date for its wallpaper. Desktop-viewer tests cover both
-data-card-desktop-screen and data-card-screen consumers.
-
-The shared card-shell look check retains its no-face contract everywhere except
-the computer screen's explicit desktop-preparation > desktop-boot-face (R-UI-93).
-The ordinary card.test.ts shell fixtures are face-free. The first-build pill does not overflow at 1120/720: the three-language build
-and first-build words are short and the pill spacing tight, so the 64px face and ratio hold.
 desktop-boot-card covers the tool-card data-card-screen consumer; desktop-boot-inline
 covers the timeline data-card-desktop-screen consumer. desktop-boot-connect changes
 only the mock native readiness, then waits for the real poll/iframe connection. It

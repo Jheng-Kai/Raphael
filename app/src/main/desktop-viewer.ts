@@ -15,7 +15,7 @@ import { askInChat } from "./chat-ask";
 import { mountComputerLocation } from "./computer-location";
 import { mountComputerLifecycle } from "./computer-lifecycle";
 import { screenMeasured } from "./frame-zoom";
-import { computerStateLabel, computerStateText, computerUpdateLine } from './computer-state';
+import { computerStateLabel, computerUpdateLine } from './computer-state';
 
 type ComputerTransport = "host" | "docker";
 
@@ -46,32 +46,13 @@ export function isAsleep(state: DesktopState | undefined): boolean {
   return !!state && !state.lifecycle && (state.state === 'stopped' || state.state === 'missing' && state.image !== false)
     && state.error !== 'docker_stopped' && state.error !== 'remote_unavailable';
 }
-const STATUS_KEY = { stopped: "desktop.stopped", unavailable: "desktop.unavailable", connecting: "desktop.connecting", starting: "desktop.starting", building: "desktop.building", preparing: "desktop.preparing", owner: "desktop.owner", member: "desktop.member" } as const;
 export function defaultWallpaper(at: number): string {
   const hour = new Date(at).getHours();
   return `/wallpapers/${hour >= 6 && hour < 18 ? "day" : "night"}.jpg`;
 }
 
-export function preparationHTML(state: DesktopState, face = ""): string {
-  const stages = ["starting", "building", "preparing"] as const;
-  const at = stages.indexOf(state.state as typeof stages[number]);
-  const percent = state.progress?.match(/\b(\d{1,3}(?:\.\d+)?)%/);
-  const value = percent ? Math.min(100, Number(percent[1])) : undefined;
-  const character = document.createElement('template');
-  character.innerHTML = face;
-  const identity = character.content.querySelector('[data-presence-member]')?.getAttribute('data-presence-member') ?? '';
-  for (const node of character.content.querySelectorAll<HTMLElement>('.av')) node.style.removeProperty('--av');
-  for (const node of character.content.querySelectorAll('[data-presence-member], [data-tooltip]')) { node.removeAttribute('data-presence-member'); node.removeAttribute('data-tooltip'); }
-  const label = esc(t(STATUS_KEY[stages[Math.max(0, at)]]));
-  return `<div class="desktop-preparation" role="status"><div class="desktop-boot-face" data-k="desktop-face-${esc(identity)}" aria-hidden="true">${character.innerHTML}</div>` +
-    `<p class="desktop-stage">${esc(computerStateText(state))}</p>` +
-    (value === undefined ? "" : `<progress aria-label="${label}" max="100" value="${value}"></progress>`) +
-    (state.state === "building" ? `<p class="desktop-first-build">${esc(t("desktop.firstBuild"))}</p>` : "") +
-    `</div>`;
-}
-
 export function mountDesktopViewer(host: HTMLElement, member: () => number,
-  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; face?(): string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; detailsOpen?(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
+  options: { timeline: HTMLElement; conversation: () => number | undefined; name: () => string; closePanel?(): void; openPanel(): void; panelVisible(): boolean; detailsOpen?(): boolean; status?(active: boolean): void; changed?(): void; stop?(turnId: number): Promise<unknown>; trySkill?(text: string): void; showConversation?(): void }): { show(): void; hide(closePreview?: boolean): void; refresh(): void; refreshStatus(): void; sync(): void; carry(before: Element): void; takeover(): void; watch(): void; expanded(): boolean; waitingForOwner(turnId: number): boolean; computerSettings: HTMLElement; settingsShown(): void } {
   const panel = document.createElement("section");
   panel.className = "desktop-panel"; panel.id = 'member-computer-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'member-tab-computer'); panel.hidden = true;
   panel.innerHTML = `<div class="desktop-takeover-bar" hidden>${roundBackButton(t("members.panelBack"), ' data-desktop="back" hidden')}${iconButton("shrink", t("desktop.collapse"), ' data-desktop="collapse" hidden')}</div><div class="desktop-shell">` +
@@ -290,9 +271,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
 
   function draw(): void {
     const inline = inlineScreen();
-    const face = inline || options.panelVisible() || panel.hasAttribute('data-expanded') ? options.face?.() ?? "" : "";
     const fallback = defaultWallpaper(Date.now());
-    const signature = JSON.stringify([visible, options.panelVisible(), member(), state, placing, location.alias(), location.ready(), connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), face.replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, ""), getLocale(), location.ready(), location.alias(), session, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
+    const signature = JSON.stringify([visible, options.panelVisible(), member(), state, placing, location.alias(), location.ready(), connected, painted, interactive, changing, watching, opening, stalled, suspended, demonstration, skillName, teachingBusy, drafting, !!skillEditor, review.hidden, panel.hasAttribute('data-expanded'), options.name(), getLocale(), location.ready(), location.alias(), session, lastFrames.get(member()), fallback, wallpaperKnown, !!ownWallpaper]);
     if (signature === drawn && inline === drawnInline) return;
     drawn = signature; drawnInline = inline ?? null;
     paint(panel, "hidden", !visible || !state);

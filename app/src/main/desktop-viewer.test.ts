@@ -5,10 +5,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const api = vi.hoisted(() => ({ core:vi.fn(), agentAskText:vi.fn(), settingsGet:vi.fn(), settingsSet:vi.fn(), desktopMaintain:vi.fn(), desktopWallpaper:vi.fn(), desktopTeach:vi.fn(), desktopStatus:vi.fn(), desktopOpen:vi.fn(), desktopRenew:vi.fn(), desktopControl:vi.fn(), desktopClose:vi.fn(), ownerClipboardText:vi.fn(), ownerClipboardSequence:vi.fn(), desktopClipboard:vi.fn(), desktopPutFile:vi.fn() }));
 vi.mock("./api", () => api);
-import { defaultWallpaper, mountDesktopViewer, preparationHTML, type DesktopState } from "./desktop-viewer";
+import { defaultWallpaper, mountDesktopViewer, type DesktopState } from "./desktop-viewer";
 import { setPageZoom } from "./frame-zoom";
 import { setLocale, t } from "./i18n";
-import { faceHTML } from "./members";
 import { computerStateText, computerUpdateLine } from './computer-state';
 import { resetAsks } from './chat-ask';
 const running: DesktopState = { state:"running", ready:true, control:"member" };
@@ -159,7 +158,7 @@ beforeEach(() => {
   api.desktopOpen.mockResolvedValue({session:'one',url:'http://127.0.0.1:5000/one/vnc.html'});
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
-  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
+  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
   host.append(mounted.computerSettings);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
@@ -948,14 +947,33 @@ test('a booting inline card waits for readiness and stays bare until the stream 
  expect(frame().hidden).toBe(false);
 });
 
-test.each(['zh-TW','en','ja'] as const)('%s uses the existing stage words and hides raw build output',locale=>{
- setLocale(locale);
- const stage=document.createElement('div'); stage.innerHTML=preparationHTML({state:'building',ready:false,control:'member',progress:'Synthetic step 37%'},faceHTML({id:1,name:'Sample'},22));
- expect(stage.querySelector('.desktop-stage')?.textContent).toBe(t('desktop.building'));
- expect(stage.querySelector('.desktop-first-build')?.textContent).toBe(t('desktop.firstBuild'));
- expect(stage.querySelector('progress')?.getAttribute('value')).toBe('37');
- expect(stage.textContent).not.toContain('Synthetic');
+test.each(['zh-TW','en','ja'] as const)('%s shows a localized status in settings and keeps build output off the screen', async locale => {
+  setLocale(locale);
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({state: 'building', ready: false, control: 'member', progress: 'Synthetic step 37%'});
+  mounted.show(); await flush();
+  expect(mounted.computerSettings.querySelector('[data-computer-state-text]')?.textContent).toBe(t('desktop.state.updating'));
+  expect(mounted.computerSettings.textContent).not.toContain('Synthetic');
+  expectBare();
 });
+
+test("computer styles refer to controls and surfaces the viewer can show", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({ state: "absent", control: "member", error: "docker_missing" });
+  mounted.show(); await flush();
+  const targets = new Set<string>();
+  for (const root of [host, mounted.computerSettings]) {
+    for (const node of root.querySelectorAll("[class], [data-desktop]")) {
+      for (const name of node.classList) targets.add("." + name);
+      if (node.hasAttribute("data-desktop")) targets.add(`[data-desktop="${node.getAttribute("data-desktop")}"]`);
+    }
+  }
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  const selectors = new Set(sheet.match(/\.desktop-[\w-]+|\[data-desktop="[^"]+"\]/g));
+  expect([...selectors].filter(selector => !targets.has(selector))).toEqual([]);
+  expect(sheet).not.toMatch(/\.desktop-placeholder\s+(?:>|\.)/);
+});
+
 test('absent Docker keeps the panel with its wallpaper alone: no reason, no download button, nothing started until the press',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue({...running,state:'absent'});mounted.show();await flush();expect(panel().hidden).toBe(false);expect(api.desktopOpen).not.toHaveBeenCalled();
   expect(panel().dataset.desktopState).toBe('unavailable');
