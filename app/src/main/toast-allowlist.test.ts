@@ -64,7 +64,7 @@ const forwarded: Record<string, readonly string[]> = {
   "composer-folder.ts": ["message", "switchFailure(message)"],
   "connections.ts": ["text", "failureText(result.error)"],
   "conversation-card-actions.ts": ["text"],
-  "members-shell.ts": ["failure"],
+  "members-shell.ts": ["failure"], "usage-cap.ts": ["why"],
   "member-templates.ts": ["templateErrorText(error)", 'templateErrorText(error, catalogId ? "store" : "file")'],
   "missing.ts": ["accessibilityNote(needed)"],
   "pages/agent.ts": ["words", "rewindRefusal(error)"],
