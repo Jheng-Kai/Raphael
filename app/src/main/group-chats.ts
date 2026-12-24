@@ -45,7 +45,7 @@ import { mountPages } from "./page-card";
 import { carryTyped } from "./secret-card";
 import { carryMoved } from "./typed-carry";
 import { carryMail } from "./mail-card";
-import { plainLine, chiefFirst, primaryIdOf, memberRole, faceHTML, groupFacesHTML, memberOf, RAPHAEL_ID } from "./members";
+import { GROUP_NAME_MAX, plainLine, chiefFirst, primaryIdOf, memberRole, faceHTML, groupFacesHTML, memberOf, RAPHAEL_ID } from "./members";
 import { NAME, eventLineHTML } from "./event-line";
 import { handoffRun, roomHandoffHTML } from "./handoff-line";
 import { memberColor, nameAccent } from "./owner-bubble";
@@ -104,6 +104,21 @@ export async function openRoomsMenu(anchor: HTMLElement): Promise<void> {
   } catch (error) { toaster.info(describeError(error)); }
 }
 
+function generatedRoomName(list: MembersList, selected: Set<number>): string {
+  const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  let name = "";
+  for (const member of list.members) {
+    if (!selected.has(member.id)) continue;
+    let join = name ? " · " : "";
+    for (const { segment } of characters.segment(member.name)) {
+      if (name.length + join.length + segment.length > GROUP_NAME_MAX) return name;
+      name += join + segment;
+      join = "";
+    }
+  }
+  return name;
+}
+
 export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = {}): Promise<void> {
   try {
     const list = await api.membersList(getLocale());
@@ -114,14 +129,14 @@ export async function openNewGroupChat(opts: { onCreated?(room: Room): void } = 
     const selected = new Set<number>([chief]);
     const choices = [{ value: "none", label: t("members.ungrouped") }, ...list.groups.map(g => ({ value: String(g.id), label: g.name }))];
     const dialog = openDialog({ title: t("rooms.new"), cls: "au-group-dialog", body:
-      `<label class="au-field"><span>${esc(t("rooms.name"))}</span><input id="room-name" class="mb-fin" maxlength="24" autocomplete="off" value="${esc(list.members.find(m=>m.id===chief)?.name??"")}" placeholder="${esc(t("rooms.namePlaceholder"))}" aria-label="${esc(t("rooms.name"))}"></label>` +
+      `<label class="au-field"><span>${esc(t("rooms.name"))}</span><input id="room-name" class="mb-fin" maxlength="${GROUP_NAME_MAX}" autocomplete="off" value="${esc(generatedRoomName(list, selected))}" placeholder="${esc(t("rooms.namePlaceholder"))}" aria-label="${esc(t("rooms.name"))}"></label>` +
       `<div class="au-field"><span>${esc(t("rooms.group"))}</span>${sel(choices, group, t("rooms.group"), ' data-dlg="group"')}</div>` +
       `<section class="au-field"><span>${esc(t("rooms.members"))}</span>${memberRowsHTML(list, selected)}</section>` + responderField(list,selected,responder),
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("rooms.create")), attrs: ' data-dlg="create"' } }, canClose: () => !saving,
       onEnter: () => void save(), onAct(act, target) {
         if (saving) return;
         if (act === "cancel") dialog.close();
-        else if (act === "member") { const id=Number(target.dataset.member);if(id===primaryIdOf(list))return;if(selected.has(id))selected.delete(id);else selected.add(id);target.setAttribute("aria-pressed",String(selected.has(id)));target.querySelector("[data-check]")!.innerHTML=selected.has(id)?ico("check"):"";if(responder===`member:${id}`&&!selected.has(id))responder="auto";dialog.el.querySelector('[data-responder]')!.innerHTML=sel(responderChoices(list,selected),responder,t("rooms.responder"),' data-dlg="responder"');if(!nameEdited)nameInput.value=list.members.filter(m=>selected.has(m.id)).map(m=>m.name).join(" · ").slice(0,24); }
+        else if (act === "member") { const id=Number(target.dataset.member);if(id===primaryIdOf(list))return;if(selected.has(id))selected.delete(id);else selected.add(id);target.setAttribute("aria-pressed",String(selected.has(id)));target.querySelector("[data-check]")!.innerHTML=selected.has(id)?ico("check"):"";if(responder===`member:${id}`&&!selected.has(id))responder="auto";dialog.el.querySelector('[data-responder]')!.innerHTML=sel(responderChoices(list,selected),responder,t("rooms.responder"),' data-dlg="responder"');if(!nameEdited)nameInput.value=generatedRoomName(list, selected); }
         else if (act === "create") void save();
         else if (act === "group") openMenu(target, choices, group, value => { group = value; target.querySelector("span")!.textContent = choices.find(c => c.value === value)!.label; });
         else if (act === "responder") { const choices=responderChoices(list,selected);openMenu(target,choices,responder,value=>{responder=value;target.querySelector('span')!.textContent=choices.find(c=>c.value===value)!.label;}); }

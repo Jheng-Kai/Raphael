@@ -1018,3 +1018,23 @@ test("group saves hold every choice and Cancel until a failure restores the draf
     document.body.replaceChildren();
   }
 });
+
+test("generated group names fit the field without splitting a visible character", async () => {
+  const list = await api.membersList();
+  const prefix = "a".repeat(23);
+  for (const character of ["😀", "a\u0301", "👩‍💻", "🇵🇹"]) {
+    for (const initial of [true, false]) {
+      const start = initial ? prefix : "a".repeat(20);
+      api.membersList.mockResolvedValueOnce({...list, members: [
+        {id: 1, name: initial ? start + character : start, avatar: ""},
+        {id: 2, name: character, avatar: ""},
+      ]});
+      await openNewGroupChat();
+      const name = document.querySelector<HTMLInputElement>("#room-name")!;
+      if (!initial) document.querySelector<HTMLButtonElement>('[data-dlg="member"][data-member="2"]')!.click();
+      expect(name.value).toBe(start);
+      expect(name.value.length).toBeLessThanOrEqual(name.maxLength);
+      document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    }
+  }
+});
