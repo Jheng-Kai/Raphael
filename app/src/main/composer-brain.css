@@ -49,7 +49,7 @@
 .menu .cb-fast, .menu .cb-persist { color: var(--text-3); }
 .menu .cb-fast:hover, .menu .cb-persist:hover { color: var(--text); }
 .menu .cb-fast .i, .menu .cb-persist .i { width: 18px; height: 18px; }
-.menu .cb-line button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; }
+.menu .cb-line button { width: var(--h-ctl-sm); min-width: var(--h-ctl-sm); height: var(--h-ctl-sm); min-height: var(--h-ctl-sm); }
 .menu .cb-src { justify-items: start; }
 .menu .cb-persist[aria-pressed="true"] { color: var(--persistent); }
 .cb-now[data-persistent] .cb-effort { color: var(--persistent); }
