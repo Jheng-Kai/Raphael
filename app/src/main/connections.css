@@ -97,6 +97,7 @@
 .cs-page .page-bar .btn.cs-connect { line-height: calc(var(--h-ctl-sm) - 2px); }
 .cs .note { margin-top: var(--sp-3); }
 .cs-page > .note { margin-inline: var(--card-pad); }
+.cs .cs-box > .note.cs-tools-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--card-pad); }
 .cs-page .cs-sec { margin-top: var(--sp-5); }
 .cs-page :is(.cs-desc, .cs-needs) + .cs-sec { margin-top: calc(var(--sp-6) - 1px); }
 .cs-page h3 { margin: 0 var(--card-pad) calc(var(--sp-1) + 2px); }

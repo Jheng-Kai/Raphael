@@ -891,7 +891,8 @@ describe("the page of a connected app", () => {
     expect(again.querySelector('[role="status"]')).toBeNull();
     expect(again.querySelectorAll('[data-conn="kind"]').length).toBeGreaterThan(0);
     const failed = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools_state: "failed" }, custom] }));
-    expect(failed.querySelector('.note[role="alert"] [data-conn="refresh"]')).not.toBeNull();
+    expect(failed.querySelector('.cs-sec > .cs-box > .note.cs-tools-failed[role="alert"] [data-conn="refresh"]')).not.toBeNull();
+    expect(failed.querySelector(".cs-tools-failed")!.closest(".cs-sec")!.querySelector("h3")!.textContent).toBe(t("conn.toolsHeading"));
     expect(failed.querySelector('[data-conn="kind"]')).toBeNull();
     expect(Object.keys(infoOf(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] })))).not.toContain(t("conn.toolsHeading"));
   });
