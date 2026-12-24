@@ -473,6 +473,25 @@ it("a failed vault read says so on one quiet card with Retry, and Retry brings t
   expect(root.querySelector('[role="alert"], [data-vault="retry"]')).toBeNull();
 });
 
+it("Retry keeps the keyboard's place: on Retry after another failed read, on Import after one that worked, and nowhere after a mouse press", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockRejectedValueOnce(new Error("unavailable")).mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  const press = (): void => { root.querySelector<HTMLElement>('[data-vault="retry"]')!.focus(); click(root, '[data-vault="retry"]'); };
+  press();
+  await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-vault="retry"]')));
+  press();
+  await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-vault="import"]')));
+  api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
+  await controller.load();
+  click(root, '[data-vault="retry"]');
+  await vi.waitFor(() => expect(root.querySelectorAll(".vault-row")).toHaveLength(3));
+  expect(document.activeElement).toBe(document.body);
+});
+
 it("preview and import lock every vault control immediately and return focus after failure", async () => {
   const { root } = await setup();
   const button = (name: string) => root.querySelector<HTMLButtonElement>(`[data-vault="${name}"]`)!;

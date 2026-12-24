@@ -120,6 +120,11 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     } catch { if (request === epoch) state.loadFailed = true; }
     if (request === epoch) redraw();
   };
+  const retry = async (button: HTMLElement): Promise<void> => {
+    const held = button === document.activeElement;
+    await load();
+    if (held && document.activeElement === document.body) root.querySelector<HTMLElement>(`[data-vault="${state.loadFailed ? "retry" : "import"}"]`)?.focus({ preventScroll: true });
+  };
   const close = (): void => {
     revealRequest++;
     root.querySelectorAll<HTMLInputElement>("[id^='vault-value-']").forEach(input => { input.value = ""; });
@@ -230,7 +235,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const target = (event.target as Element).closest<HTMLElement>("[data-vault]");
     if (!target || state.busy) return;
     const name = target.dataset.vault;
-    if (name === "retry") void load();
+    if (name === "retry") void retry(target);
     else if (name === "pick" && state.preview) {
       const id = Number(target.dataset.vaultImport), selected = state.preview.selected;
       const on = !selected.has(id);
