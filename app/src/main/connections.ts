@@ -371,11 +371,10 @@ function keyDialogHTML(v: ConnectionsView): string {
     actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ' data-conn="save-key" disabled' } }) + `</div></div>`;
 }
 
-export function bodyHTML(v: ConnectionsView): string {
+export function bodyHTML(v: ConnectionsView, layout = layoutOf(v)): string {
   const retry = (action: string): string => `<div class="alert core-note" role="alert">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="${action}"`)}</div>`;
   const loading = loadingHTML(t("conn.loading"));
   let html = v.catalog === "loading" ? loading : v.catalog === "failed" ? retry("retry-builtin-store") : "";
-  const layout = layoutOf(v);
   const own = layout.list && findsComposio(v.search) ? composioRowHTML(v) : "";
   if (layout.list) {
     const limit = Math.max(v.shown ?? LIST_STEP, LIST_STEP);
@@ -766,7 +765,7 @@ function openTarget(v: ConnectionsView): { entry?: StoreService; group?: Connect
 
 const quietHeading = (heading: string): string => (heading ? `<div class="cs-vh">${heading}</div>` : "");
 
-export function connectionsHTML(v: ConnectionsView, heading = ""): string {
+export function connectionsHTML(v: ConnectionsView, heading = "", results?: string): string {
   const key = v.keyOpen ? keyDialogHTML(v) : "";
   if (v.form) {
     const edited = v.form.id && Array.isArray(v.groups) ? v.groups.find((g) => g.id === v.form!.id) : undefined;
@@ -781,7 +780,7 @@ export function connectionsHTML(v: ConnectionsView, heading = ""): string {
   }
   const unread = v.groups === "failed" ? `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>` : "";
   return `<div class="cs cs-apps"><header class="cs-top">${heading}${haveChipHTML(v)}</header>${unread}${barHTML(v)}${chipsHTML(v)}` +
-    `<div class="cs-results" data-cs-scroll${v.held ? " data-held" : ""}><div class="cs-body" data-cs-body>${bodyHTML(v)}</div></div></div>` + key;
+    `<div class="cs-results" data-cs-scroll${v.held ? " data-held" : ""}><div class="cs-body" data-cs-body>${results ?? bodyHTML(v)}</div></div></div>` + key;
 }
 
 const focusOn = (selector: string): void => {
@@ -861,18 +860,29 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   const dialogOpen = (): boolean => keyOpen || open !== null;
 
-  let drawn: string | null = null;
+  let drawn: string | (() => string) | null = null;
+  let results: AppsLayout | undefined;
   let seen: string | null = null;
   const places = new Map<string, number>();
 
+  function snapshot(): string {
+    const current = view();
+    results = screen === "apps" && !open && !form ? layoutOf(current) : undefined;
+    return connectionsHTML(current, "", results && bodyHTML(current, results));
+  }
+
   const refresh = (): void => {
-    if (drawn === null || connectionsHTML(view()) !== drawn) redraw();
+    if (!host.visible()) { drawn = null; results = undefined; return; }
+    const before = typeof drawn === "function" ? drawn() : drawn;
+    const next = snapshot();
+    if (next !== before) redraw(next);
+    else drawn = next;
   };
 
   const depth = (key: string): number => (key ? key.split("/").length : 0);
 
-  const redraw = (): void => {
-    drawn = host.visible() ? connectionsHTML(view()) : null;
+  const redraw = (next?: string): void => {
+    drawn = host.visible() ? next ?? snapshot() : null;
     if (host.visible()) {
       const key = navView(), from = seen, area = from !== null && from !== key ? pane() : null;
       if (area) places.set(from!, area.scrollTop);
@@ -930,7 +940,10 @@ export function createConnections(host: ConnectionsHost): Connections {
         if (active?.conn === "store-group") next.querySelector<HTMLElement>(`[data-conn="store-group"][data-id="${active.id}"]`)?.focus({ preventScroll: true });
       }
     }
-    body.innerHTML = bodyHTML(current);
+    results = layoutOf(current);
+    const html = bodyHTML(current, results);
+    body.innerHTML = html;
+    drawn = connectionsHTML(current, "", html);
     if (top) toStart();
   }
 
@@ -1640,6 +1653,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function painted(): void {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(".cs") : null;
+    if (panel && drawn === null) drawn = snapshot();
     if (panel) bindNavLayer(panel, () => { if (form) backFromForm(); else back(); }, {
       active: () => !!form || !!open || screen === "connected",
       step: () => !!form?.busy,
@@ -1649,15 +1663,17 @@ export function createConnections(host: ConnectionsHost): Connections {
   }
 
   function scrolled(target: Element): void {
-    if (!(target instanceof HTMLElement) || target !== scroller() || screen !== "apps" || open) return;
+    const layout = results, list = layout?.list;
+    if (!list || shown >= list.length || screen !== "apps" || open || form) return;
+    if (!(target instanceof HTMLElement) || target !== scroller()) return;
     if (target.scrollTop + target.clientHeight < target.scrollHeight - 320) return;
     const from = shown;
-    const list = layoutOf(view()).list;
-    if (!list || list.length <= from) return;
-    shown = from + LIST_STEP;
+    shown += LIST_STEP;
     const grid = target.querySelector<HTMLElement>("[data-cs-body] > .cs-grid");
-    if (grid) grid.insertAdjacentHTML("beforeend", list.slice(from, shown).map((s) => appRowHTML(s, view())).join(""));
-    else repaintBody();
+    if (!grid) { repaintBody(); return; }
+    const current = view();
+    grid.insertAdjacentHTML("beforeend", list.slice(from, shown).map((s) => appRowHTML(s, current)).join(""));
+    drawn = () => connectionsHTML(current, "", bodyHTML(current, layout));
   }
 
   function menuFor(k: string): ConnectionMenu | null {
@@ -1719,7 +1735,7 @@ export function createConnections(host: ConnectionsHost): Connections {
     seen = null; places.clear();
     loginError = null;
     dialogNotice = null;
-    drawn = null;
+    drawn = null; results = undefined;
     loads++;
   }
 

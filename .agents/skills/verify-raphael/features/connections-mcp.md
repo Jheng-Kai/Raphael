@@ -137,7 +137,9 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   all on, no heading) is the fixture `OWNER_LIST` in `scenes/connect-apps.mjs`: `connected-owner-rows` presses the line, the name, the mark, the empty end and the top edge
   of all seven (real `page.mouse` presses, each must open that app's own page), `-loaded` after every app's tools were read and after a `ConnectionsChanged`, `-late` and
   `-failed` with the tools slow or failing (`toolsLate`, `toolsFail`), `-straddled` with the core's event arriving between the button going down and coming up
-  (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`).
+  (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`). Repeat after searching, choosing a category and scrolling
+  beyond the first 24 rows. An unchanged reading leaves the pressed row and focus in place. Scrolling through
+  cached results never repeats matching or ranking, and reaching the end stops even the scroll measurements.
 - The words `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
   On an app's own page it stays words: its destination would be the page itself.
 - An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark, the name and `conn.connect` once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
