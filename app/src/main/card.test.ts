@@ -170,3 +170,9 @@ test("a card's status stands beside its title while it has a ×, and closes the 
   expect(beside(card)).toBe(false);
   expect(card.querySelector(".card-head > .card-status")).not.toBeNull();
 });
+
+test("in the small failed card the sentence keeps its own distance under the title and 重試", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".composer-failure .conversation-card > .card-head + .card-failure-note { margin-top: var(--sp-1); }");
+  expect(css.indexOf(".composer-failure .conversation-card > .card-head + .card-failure-note")).toBeGreaterThan(css.indexOf(".conversation-card > .card-head + :is(.card-body, .key-context)"));
+});
