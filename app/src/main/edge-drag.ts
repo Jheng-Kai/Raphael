@@ -1,4 +1,4 @@
-import { pixelScale } from "./pixel-grid";
+import { pixelScale, withoutRoundoff } from "./pixel-grid";
 import { followLines } from "./reading-place";
 
 export interface EdgeOptions {
@@ -39,7 +39,7 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
     document.body.append(shield);
 
     const apply = (): boolean => {
-      const width = o.grow * ((x + grip) / pixelScale() - fixed);
+      const width = withoutRoundoff(o.grow * ((x + grip) / pixelScale() - fixed));
       if (width === last) return true;
       applied = true;
       last = width;

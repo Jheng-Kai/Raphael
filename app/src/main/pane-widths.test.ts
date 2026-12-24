@@ -190,9 +190,26 @@ test("the initial layout uses the fractional window width even before the grid i
 
 test("the list folds only below 150 and opens only above 170", () => {
   const { side } = mount(1120);
-  for (const [x, folded] of [[150, false], [149, true], [150, true], [170, true], [171, false], [170, false]] as const) {
-    drag(side, range(side)[1], x);
-    expect(document.documentElement.hasAttribute("data-sidebar-collapsed"), String(x)).toBe(folded);
-    expect(range(side)[1]).toBe(folded ? 88 : 240);
+  for (const [grid, grip] of [[1, 0], [0.8, 1], [0.8 * 1.5, 6], [1.4, 4]]) {
+    setPixelGrid(grid);
+    for (const [x, folded] of [[150, false], [149, true], [150, true], [170, true], [171, false], [170, false]] as const) {
+      const right = range(side)[1];
+      side.getBoundingClientRect = () => ({ width: 6, right }) as DOMRect;
+      drag(side, right - grip, x - grip);
+      expect(document.documentElement.hasAttribute("data-sidebar-collapsed"), `${x} at ${grid}`).toBe(folded);
+      expect(range(side)[1]).toBe(folded ? 88 : 240);
+    }
   }
+});
+
+test("a panel held off centre stays open at 240 and closes below it at fractional zoom", () => {
+  setPixelGrid(1.4);
+  const { shell, panel } = mount(1371);
+  panel.getBoundingClientRect = () => ({ width: 6, left: 1371 - range(panel)[1] }) as DOMRect;
+  drag(panel, 1371 - 320 + 4, 1371 - 240 + 4);
+  expect(shell.detailsOpen()).toBe(true);
+  expect(range(panel)[1]).toBe(300);
+  drag(panel, 1371 - 300 + 4, 1371 - 239 + 4);
+  expect(shell.detailsOpen()).toBe(false);
+  expect(document.querySelector(".edge-shield")).toBeNull();
 });

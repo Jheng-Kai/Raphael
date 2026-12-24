@@ -40,9 +40,13 @@ export function followWindowScale(host: Pick<TauriWindow, "scaleFactor" | "onSca
   return factor => { zoom = factor; update(scale); };
 }
 
+export function withoutRoundoff(value: number): number {
+  const whole = Math.round(value);
+  return Math.abs(value - whole) < 1e-9 ? whole : value;
+}
+
 export function evenWidth(width: number, direction: "up" | "down" | "nearest" = "nearest"): number {
-  const pairs = width * perPx / 2;
-  const snapped = direction === "down" ? Math.floor(pairs + 1e-9) : direction === "up" ? Math.ceil(pairs - 1e-9) : Math.round(pairs);
-  const result = 2 * snapped / perPx;
-  return Math.abs(result - Math.round(result)) < 1e-9 ? Math.round(result) : result;
+  const pairs = withoutRoundoff(width * perPx) / 2;
+  const snapped = direction === "down" ? Math.floor(pairs) : direction === "up" ? Math.ceil(pairs) : Math.round(pairs);
+  return withoutRoundoff(2 * snapped / perPx);
 }
