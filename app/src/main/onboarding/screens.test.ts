@@ -305,6 +305,8 @@ describe("step 2: the services", () => {
     const host = dom(servicesHTML(view({ waiting: "gmail" })));
     expect(host.querySelector('[data-item="gmail"] [data-ob="conn-cancel"]')).not.toBeNull();
     expect(host.querySelector('button.ob-tile[data-item="slack"]')!.hasAttribute("disabled")).toBe(true);
+    const line = host.querySelector('[data-item="gmail"] .ds.is-state')!;
+    expect(line.getAttribute("title")).toBe(line.textContent);
   });
 
   test("a managed app's tile can stop waiting too", () => {
