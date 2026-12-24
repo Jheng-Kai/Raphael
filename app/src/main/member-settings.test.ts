@@ -650,6 +650,17 @@ test("the page is one column of 859 px under a 125 px cover: a 26 px name, a row
 });
 
 describe("going back", () => {
+  test("a scrolled page fades out under the strip that drags the window", async () => {
+    await open();
+    const scroll = $<HTMLElement>(".ms-scroll"), pane = scroll.parentElement!;
+    expect(pane.hasAttribute("data-scrolled")).toBe(false);
+    scroll.scrollTop = 40;
+    scroll.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(pane.hasAttribute("data-scrolled")).toBe(true));
+    const css = readFileSync(join(__dirname, "member-settings.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain("\n.ms-pane[data-scrolled] > .ms-scroll { mask-image: linear-gradient(to bottom, transparent calc(var(--pa-top) - var(--sp-5)), var(--text) var(--pa-top)); }\n");
+  });
+
   test("the round × at the header's top right and Escape go back to the conversation, in a view the arrow and Escape step out to the page first", async () => {
     await open();
     const close = $('.ms-bar > .close-button[data-ms="close"]');
