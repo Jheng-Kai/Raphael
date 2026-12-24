@@ -45,7 +45,7 @@ import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { mountOwnerQuestions, questionWaits } from "./owner-questions";
 import { mountPendingQuestions } from "./pending-questions";
-import { composioAction } from "./composio-result";
+import { composioAction, composioText } from "./composio-result";
 import { mountPages } from "./page-card";
 import { carryTyped } from "./secret-card";
 import { carryMoved } from "./typed-carry";
@@ -512,7 +512,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     ]);
     const addressable=mentionTargets(list);
     const quoteWords = (message: RoomMessage): string => {
-      const text = message.member_id === null ? message.text : plainReplies(replyMessages(message.text)).join("\n");
+      const text = roomMessageParts(message).join("\n");
       return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>~|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
     };
     const replyQuoteHTML = (source: RoomMessage["reply_reference"]): string => {
@@ -775,10 +775,14 @@ export function createRoomsSection(
     patchHTML(el, html);
   };
   window.addEventListener(DRAFT_EVENT, event => { if (/^room:/.test(String((event as CustomEvent).detail)) && el.isConnected) draw(); });
+  function previewWords(room: Room): string {
+    const words = replyBody(room.preview ?? "");
+    return room.preview_member_id == null ? words : composioText(words);
+  }
   function rowOf(room: Room): string {
         const name = room.is_team ? t("rooms.team") : room.name;
         const unsent = plainLine(unsentWords("room", room.id));
-        const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(replyBody(room.preview ?? "")));
+        const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(previewWords(room)));
         return `<div class="au-room-row" data-k="room:${room.id}"><button type="button" class="nav mb-row" data-k="room-open:${room.id}" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id), !!room.waiting && !unsent)}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" data-k="room-more:${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
   }
   const load = async (fromEvent=false, readRooms=true): Promise<void> => {

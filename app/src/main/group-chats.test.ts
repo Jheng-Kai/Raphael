@@ -654,6 +654,28 @@ test("a reply quotes its source just above its bubble: who said it and its first
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
 });
 
+const RECEIPT = JSON.stringify({ tool_slug: "GMAIL_FETCH_EMAILS", successful: true, data: { subject: "Renewal notice" } });
+const RECEIPT_WORDS = "Gmail \u00b7 Completed: Renewal notice";
+
+test("a quote of a connected app's result holds the words that message shows", async () => {
+ api.roomMessages.mockResolvedValue({messages:[
+  {id:1,member_id:1,text:RECEIPT,created:0,status:'done'},
+  {id:2,member_id:2,text:'Noted',created:1,status:'done',reply_reference:{message_id:1,author_kind:'member',author_member_id:1}},
+ ]});await pane();
+ const shown=document.querySelector('[data-room-message="1"] .ans')!.textContent!.trim();
+ expect(shown).toContain('Renewal notice');
+ expect(shown).not.toContain('GMAIL_FETCH_EMAILS');
+ expect(document.querySelector('[data-room-message="2"] .quote-text')!.textContent).toBe(shown);
+});
+
+test("the list's last line shows a connected app's result as the message does", async () => {
+ api.roomsList.mockResolvedValue({rooms:[{...room,preview:RECEIPT,preview_member_id:1}]});
+ const section=createRoomsSection();document.body.append(section);await flush();
+ const line=section.querySelector('[data-room="1"] .mb-row-p')!.textContent!;
+ expect(line).toContain(RECEIPT_WORDS);
+ expect(line).not.toContain('tool_slug');
+});
+
 test("a quote of a message not loaded says it is an earlier one, and the name before it is never cut while there is room",async()=>{
  api.roomMessages.mockResolvedValue({messages:[{id:4,member_id:1,text:'Answer',created:1,status:'done',reply_reference:{message_id:3,author_kind:'owner',author_member_id:null}}]});await pane();
  const quote=document.querySelector<HTMLElement>('[data-room-message="4"] .room-quote')!;
