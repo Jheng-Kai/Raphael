@@ -324,6 +324,10 @@ function textHTML(text: string, words: (line: string) => string, tight = false):
 }
 
 const SHORT_CELL = 12;
+const NUMBER_AND_UNIT = /<[^>]*>|(?<![\d.,])[+\-−±]?\d(?:[\d.,]*\d)?[ \u00a0][\p{L}%‰°][\p{L}\p{N}%‰°/]{0,5}(?![\p{L}\p{N}])/gu;
+const CODE_AND_CLOSER = /<code\b[^>]*>[^<]{1,24}<\/code>(?:<\/a>)?[)）\]」』、。，,.:：;；!！?？]+/g;
+const keepUnits = (html: string): string => html.replace(NUMBER_AND_UNIT, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`)
+  .replace(CODE_AND_CLOSER, part => part.includes("</a>") && !part.startsWith("<a") ? part : `<span class="whole-word">${part}</span>`);
 let cellHost: HTMLTemplateElement | undefined;
 const shownWords = (html: string): string => {
   const host = cellHost ??= document.createElement("template");
@@ -385,7 +389,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : drawnWords(source);
-      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}">${content}</${tag}>`;
+      const brief = !short[i] && [...text(source)].length <= SHORT_CELL;
+      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}"${brief ? " data-brief" : ""}>${keepUnits(content)}</${tag}>`;
     };
     const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
     const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;

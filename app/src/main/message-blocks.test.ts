@@ -469,3 +469,19 @@ test("a rule written with spaces is a horizontal rule, never nested bullets, and
   expect(parseMessageBlocks("- - one").map(block => block.type)).toEqual(["list"]);
   expect(parseMessageBlocks("* *").map(block => block.type)).toEqual(["list"]);
 });
+
+test("a short cell stays on one line in any column, and a number never leaves its unit", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("| Item | Before | Part |\n| --- | --- | --- |\n| The main disk of this computer | 130.8 GB (121.8 GiB) | CAN 收發器 |\n| Share | −4.88 GB | +2.0 個百分點 |\n| Speed | about 18 km/h on the measured road | The long description of a part |");
+  const cell = (row: number, column: number) => el.querySelectorAll("tbody tr")[row]!.children[column] as HTMLElement;
+  const whole = (node: HTMLElement) => [...node.querySelectorAll(".whole-word")].map(span => span.textContent);
+  expect(cell(0, 2).hasAttribute("data-brief")).toBe(true);
+  expect(cell(1, 1).hasAttribute("data-brief")).toBe(true);
+  expect(cell(0, 1).hasAttribute("data-brief")).toBe(false);
+  expect(whole(cell(0, 1))).toEqual(["130.8 GB", "121.8 GiB"]);
+  expect(whole(cell(2, 1))).toEqual(["18 km/h"]);
+  expect(cell(0, 1).textContent).toBe("130.8 GB (121.8 GiB)");
+  el.innerHTML = replyContentHTML("| Item |\n| --- |\n| The virtual disk (`disk.raw`) of the computer |");
+  expect([...el.querySelectorAll("td .whole-word")].map(span => span.innerHTML.replace(/<code[^>]*>/, "<code>"))).toEqual(["<code>disk.raw</code>)"]);
+  expect(readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n")).toContain(".message-table :is(.short, [data-brief], .whole-word) { white-space: nowrap; }");
+});

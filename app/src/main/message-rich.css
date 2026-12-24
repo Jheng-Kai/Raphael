@@ -56,6 +56,7 @@
 .message-table :is(th, td):last-child { padding-inline-end: 0; }
 .message-table :is(th, td):not(.short) { min-width: 12em; }
 .message-table .short { word-break: keep-all; }
+.message-table :is(.short, [data-brief], .whole-word) { white-space: nowrap; }
 .message-table .short :is(a, code) { white-space: nowrap; }
 .message-table th { color: var(--text); font-weight: var(--weight-medium); }
 .message-table td { color: var(--text-2); }
