@@ -64,12 +64,9 @@ test("a day without words is filled as the empty step of the scale, and a day be
   expect(css("styles.css")).toContain("background: var(--tg-off);");
 });
 
-test("a chosen tile of the first run is filled as a chosen row is, in both themes, and wears no ring", () => {
+test("a chosen tile of the first run is told by its check alone, in both themes, and wears no fill or ring", () => {
   const styles = css("styles.css");
-  expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toEqual([
-    ".ob-tile.on { border-color: transparent; background: var(--fill); }",
-    "button.ob-tile.on:hover:not(:disabled) { background: var(--fill-hover); }",
-  ]);
+  expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toBeNull();
 });
 
 test("the keyboard ring of the details panel's edge handle stays inside the window", () => {

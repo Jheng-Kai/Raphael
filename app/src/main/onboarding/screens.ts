@@ -52,7 +52,7 @@ function tile(o: { id: string; mark: string; name: string; line?: string; lineHT
     `<span class="ob-ic">${o.mark}</span>` +
     `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why || o.short ? " is-state" : ""}"${o.why || o.short ? ` title="${esc(o.why || o.short!)}"` : ""}${o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
     `${o.why ? `<span class="ob-sr" id="ob-why-${esc(o.id)}">${esc(o.why)}</span>` : ""}</span>` +
-    `<span class="ob-ctl">${o.control ?? ""}${o.on && !o.wide && !o.entry ? tick(o.on) : ""}</span>` +
+    `<span class="ob-ctl">${o.control ?? ""}${o.on ? tick(o.on) : ""}</span>` +
     `</div>`
   );
 }

@@ -733,7 +733,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .ob-first { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-3); margin-top: var(--sp-4); }
 .ob-first-face { display: flex; align-items: center; justify-content: center; height: 112px; }
 .ob-find.ob-first-name { width: 100%; margin-bottom: 0; }
-.ob-first-name .field input { text-align: center; }
 input.field-centred:placeholder-shown { text-align: start; padding-inline-start: calc(50% - var(--ph-half, 0px)); }
 .ob .menu.mb-avpop.ob-first-picker:has(.mb-slime-tabs) { position: static; z-index: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .ob-lang { position: absolute; top: var(--sp-4); left: var(--sp-4); z-index: 2; }
@@ -773,11 +772,9 @@ input.field-centred:placeholder-shown { text-align: start; padding-inline-start:
 .ob-floaters { position: relative; height: 0; pointer-events: none; }
 .ob-fl { position: absolute; display: block; pointer-events: auto; }
 .ob-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: var(--sp-2); }
-.ob-tile { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-3); min-width: 0; min-height: 60px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: var(--hair) solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--text); font: inherit; text-align: left; }
-.ob-tile.on { border-color: transparent; background: var(--fill); }
+.ob-tile { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-3); min-width: 0; min-height: 60px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--rise); color: var(--text); font: inherit; text-align: left; }
 button.ob-tile { cursor: pointer; }
 button.ob-tile:hover:not(:disabled) { background: var(--hover); }
-button.ob-tile.on:hover:not(:disabled) { background: var(--fill-hover); }
 button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 .ob-tile.wide { grid-column: 1 / -1; }
 .ob-tick { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: var(--mark-radius); background: var(--accent); color: var(--on-accent); }
