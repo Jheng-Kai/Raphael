@@ -83,22 +83,22 @@ function sectionHTML(section: MemberSection, v: ColumnView, headed: boolean): st
 
 export const HIDDEN_SECTION = -1;
 
-function hiddenSectionHTML(hidden: readonly Member[], v: ColumnView): string {
+function hiddenSectionHTML(hidden: readonly Member[], v: ColumnView, rooms: readonly string[]): string {
   const open = v.unfolded?.has(HIDDEN_SECTION) === true, name = t("members.hiddenSection");
-  return `<section class="mb-sec mb-hidden" data-group="hidden" data-open="${open}"${hidden.length ? "" : " data-empty"}>` +
-    `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span><span class="mb-gcount">${hidden.length}</span>` +
+  return `<section class="mb-sec mb-hidden" data-group="hidden" data-open="${open}"${hidden.length || rooms.length ? "" : " data-empty"}>` +
+    `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span><span class="mb-gcount">${hidden.length + rooms.length}</span>` +
     iconButton("down", t("members.toggleGroup", { p0: name }), ` data-group-fold="${HIDDEN_SECTION}" aria-expanded="${open}" data-k="group-fold:hidden"`, "mb-fold") +
     `</div><div class="mb-gbody"${open ? "" : " inert"}><div class="mb-gclip">${hidden.map((member) => memberRowHTML(member, v)).join("")}` +
-    `<div class="mb-hidden-rooms" data-hidden-rooms></div></div></div></section>`;
+    `<div class="mb-hidden-rooms" data-hidden-rooms data-k="hidden-rooms">${rooms.join("")}</div></div></div></section>`;
 }
 
-export function columnHTML(v: ColumnView): string {
+export function columnHTML(v: ColumnView, rooms: readonly string[] = []): string {
   const chiefId = primaryIdOf(v.list), all = chiefFirst(v.list?.members ?? [], chiefId), top = all.find(m => m.id === chiefId);
   const pinned = all.filter(m => m.pinned && (m.id === chiefId || !m.hidden));
   const sections = memberSections({ members: all.filter(m => !m.pinned), groups: v.list?.groups ?? [] }, "", chiefId);
   const chief = top ? memberRowHTML(top, v).replace('class="nav mb-row"', 'class="nav mb-row mb-chief"') : "";
   const hidden = all.filter(m => m.hidden && m.id !== chiefId);
-  return (pinned.length ? `<div class="mb-pinned">${pinned.map(m => pinnedTileHTML(m, v, m.id === chiefId)).join("")}</div>` : "") + (top?.pinned ? "" : chief) + sections.map((section) => sectionHTML(section, v, section.group !== null || sections.length > 1)).join("") + hiddenSectionHTML(hidden, v);
+  return (pinned.length ? `<div class="mb-pinned">${pinned.map(m => pinnedTileHTML(m, v, m.id === chiefId)).join("")}</div>` : "") + (top?.pinned ? "" : chief) + sections.map((section) => sectionHTML(section, v, section.group !== null || sections.length > 1)).join("") + hiddenSectionHTML(hidden, v, rooms);
 }
 
 export interface ColumnHost {
@@ -199,12 +199,16 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     `<div class="mb-top" data-window-drag>${iconButton("search", t("chat.searchAll"), ' data-col="search" aria-haspopup="dialog"', "mb-tool")}` +
     `${iconButton("plus", t("members.add"), ' data-col="add" aria-haspopup="menu" aria-expanded="false"', "mb-tool")}</div>` +
     `<nav class="mb-scroll"><div class="mb-list"></div></nav>`;
-  const rooms = createRoomsSection(() => host.view().active !== false);
-  el.querySelector(".mb-scroll")!.append(rooms);
   const searchButton = el.querySelector<HTMLElement>('[data-col="search"]')!;
   const addButton = el.querySelector<HTMLElement>('[data-col="add"]')!;
   const list = el.querySelector<HTMLElement>(".mb-list")!;
   const nav = el.querySelector<HTMLElement>(".mb-scroll")!;
+  let hiddenRooms: string[] = [];
+  const rooms = createRoomsSection(() => host.view().active !== false, {
+    host: list,
+    draw(rows) { hiddenRooms = rows; drawList(); },
+  });
+  nav.append(rooms);
   const folded = new Set<number>();
   const unfolded = new Set<number>();
   try { for (const id of JSON.parse(localStorage.getItem("raphael.sidebar.folders") ?? "[]")) if (Number.isInteger(id) && id !== HIDDEN_SECTION) folded.add(id); } catch { }
@@ -224,10 +228,14 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     addButton.title = t("members.add");
     searchButton.setAttribute("aria-label", t("chat.searchAll"));
     searchButton.title = t("chat.searchAll");
+    for (const part of [el.querySelector(".mb-top")!, rooms]) part.dispatchEvent(new Event("sidebar-draw"));
+    drawList();
+  }
+
+  function drawList(): void {
     const focusKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-k]");
     const key = focusKey && list.contains(focusKey) ? focusKey.dataset.k : undefined;
-    search.draw("", columnHTML({ ...host.view(), folded, unfolded }));
-    for (const part of [el.querySelector(".mb-top")!, rooms]) part.dispatchEvent(new Event("sidebar-draw"));
+    search.draw("", columnHTML({ ...host.view(), folded, unfolded }, hiddenRooms));
     const focused = key ? list.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`) : null;
     if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
   }

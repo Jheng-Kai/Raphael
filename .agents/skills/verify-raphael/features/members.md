@@ -279,7 +279,7 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
 corners, 12 px in from the list's edges and 58 px from the next. A 36 px face sits in the middle vertically, 10 px from
-the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. Open a hidden room's menu in `sidebar-hidden-folder` and update another preview. The same row, faces, menu and focus remain in place. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
 under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,

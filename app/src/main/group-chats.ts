@@ -744,10 +744,13 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   },get active(){return opened;}};
 }
 
-export function createRoomsSection(active: () => boolean = () => true): HTMLElement {
+export function createRoomsSection(
+  active: () => boolean = () => true,
+  hidden?: { host: HTMLElement; draw(rows: string[]): void },
+): HTMLElement {
   const el = document.createElement("section"); el.className = "au-rooms-section";
   let rooms: Room[] = [], list: MembersList = { members: [], groups: [] }, generation = 0;
-  let drawnSelection: number | null = null, drawnRows = "";
+  let drawnSelection: number | null = null, drawnRows = "", drawnHidden = "";
   let rosterDirty = true, timer: ReturnType<typeof setTimeout> | undefined;
   let loaded = false, retry = 0;
   const retryDelays = [100, 250, 500, 1000, 2000];
@@ -755,7 +758,11 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     drawnSelection = active() ? selectedRoom : null;
     const shown = rooms.filter(room => (!room.is_team || room.last_at));
     const html = shown.filter(room => !room.hidden).map(rowOf).join("");
-    fillHidden(shown.filter(room => room.hidden).map(rowOf).join(""));
+    if (hidden) {
+      const rows = shown.filter(room => room.hidden).map(rowOf);
+      const next = rows.join("");
+      if (next !== drawnHidden) { drawnHidden = next; hidden.draw(rows); }
+    }
     const rows = html.replace(/--slime-(?:delay|since):-?[\d.]+ms;?| data-slime-mounted="[\d.]+"/g, "");
     if (rows === drawnRows) return;
     drawnRows = rows;
@@ -767,16 +774,6 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
         const unsent = plainLine(unsentWords("room", room.id));
         const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(replyBody(room.preview ?? "")));
         return `<div class="au-room-row" data-k="room:${room.id}"><button type="button" class="nav mb-row" data-k="room-open:${room.id}" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id))}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" data-k="room-more:${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
-  }
-  let hiddenRows = "";
-  function fillHidden(html = hiddenRows): void {
-    hiddenRows = html;
-    const slot = el.closest(".mb-scroll")?.querySelector<HTMLElement>("[data-hidden-rooms]");
-    if (!slot) return;
-    if (slot.innerHTML !== html) patchHTML(slot, html);
-    slot.onclick = onRoomClick;
-    const section = slot.closest(".mb-sec"), count = section?.querySelector(".mb-gcount");
-    if (count) count.textContent = String(section!.querySelectorAll(".mb-gclip > .mb-item, [data-hidden-rooms] > *").length);
   }
   const load = async (fromEvent=false, readRooms=true): Promise<void> => {
     clearTimeout(timer); timer = undefined;
@@ -803,7 +800,7 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     if (!event || event.type === "MembersChanged" || ["CoreReady"].includes(event.type)) rosterDirty = true;
     clearTimeout(timer); timer = undefined; void load(true,!event || event.type==='RoomsChanged' || ['CoreReady'].includes(event.type));
   }); onLocaleChange(() => { draw(); void load(); });
-  el.addEventListener("sidebar-draw", () => { if (drawnSelection !== (active() ? selectedRoom : null)) draw(); else fillHidden(); });
+  el.addEventListener("sidebar-draw", () => { if (drawnSelection !== (active() ? selectedRoom : null)) draw(); });
   onAvatarChange(()=>{if(el.isConnected)draw();});
   function onRoomClick(e: MouseEvent): void {
     const target = (e.target as Element).closest<HTMLElement>("[data-room], [data-room-new], [data-room-more]");
@@ -813,5 +810,6 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     else { const room = rooms.find(r => r.id === Number(target.dataset.roomMore)); if (room) roomActions(target,room); }
   }
   el.addEventListener("click", onRoomClick);
+  hidden?.host.addEventListener("click", onRoomClick);
   draw(); void load(); return el;
 }

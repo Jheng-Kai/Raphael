@@ -14,6 +14,7 @@ vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
 import { getLocale, setLocale, t } from "./i18n";
 import { setAvatar } from './avatar';
+import { createMemberColumn } from "./member-column";
 import { installContextMenus } from "./context-menu";
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
@@ -731,6 +732,52 @@ test("room header members menu saves selected identities",async()=>{
  await pane();document.querySelector<HTMLElement>('[data-room-menu]')!.click();document.querySelector<HTMLElement>('#app-popover [data-pick="members"]')!.click();
  await flush();
  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="1"]')!.click();document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();await flush();expect(api.roomsUpdate).toHaveBeenCalledWith(1,{member_ids:[1,2],default_responder:"auto"});
+});
+
+test("a hidden room keeps its face, focus and open menu through a member redraw", async () => {
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, hidden: true }] });
+  const list = await api.membersList(), previews = new Map<number, string>();
+  const column = createMemberColumn({
+    view: () => ({ list, current: 0, previews, fresh: new Set() }),
+    select: vi.fn(), newMember: vi.fn(), newGroup: vi.fn(), moveMember: vi.fn(), deleteMember: vi.fn(),
+    renameGroup: vi.fn(), editSources: vi.fn(), deleteGroup: vi.fn(),
+  });
+  const stop = installContextMenus();
+  document.body.append(column.el);
+  column.draw();
+  await flush();
+  try {
+    const folder = column.el.querySelector<HTMLElement>(".mb-hidden")!;
+    folder.querySelector<HTMLElement>("[data-group-fold]")!.click();
+    const row = folder.querySelector<HTMLElement>('[data-room="1"]')!;
+    const face = row.querySelector("svg.slime")!;
+    expect(face).not.toBeNull();
+    expect(folder.querySelector(".mb-gcount")!.textContent).toBe("1");
+    row.focus();
+    previews.set(1, "First update");
+    column.draw();
+    expect(document.activeElement).toBe(row);
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+    const menu = document.querySelector("#app-popover")!, focused = document.activeElement;
+    expect(menu.contains(focused)).toBe(true);
+    list.members[2].hidden = true;
+    previews.set(1, "Another update");
+    column.draw();
+    expect(folder.querySelector(".mb-gcount")!.textContent).toBe("2");
+    expect(folder.querySelector("[data-room]")).toBe(row);
+    expect(row.querySelector("svg.slime")).toBe(face);
+    expect(folder.querySelector("[data-room-more]")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(focused);
+    expect(menu.isConnected).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(row);
+    api.roomsList.mockResolvedValue({ rooms: [room] });
+    event({ type: "RoomsChanged", room_id: 1 });
+    await flush();
+    expect(folder.querySelector("[data-room]")).toBeNull();
+    expect(folder.querySelector(".mb-gcount")!.textContent).toBe("1");
+    expect(column.el.querySelectorAll("[data-room]")).toHaveLength(1);
+  } finally { stop(); ui.closeMenu(); column.el.remove(); }
 });
 
 test("Escape returns a room menu to the visible button after its row moves", async () => {
