@@ -1,5 +1,7 @@
 .ra-stage.is-page { --pgv-join: calc(var(--sp-1) + var(--hair)); --pgv-strip: 42px; --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
-.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock) { display: none; }
+.ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .attachment-drop) { display: none; }
+.ra-stage.is-page > .attachment-drop { pointer-events: auto; }
+.ra-stage.is-page > .attachment-drop::after { content: ""; position: absolute; inset: -14px -14px calc(-2px - var(--drop-foot, 12px)); }
 .au-room-pane > .room-side-thread.ra-stage.is-page { position: absolute; grid-row: auto; margin-right: 0; }
 .room-side-thread.ra-stage.is-page > header[data-window-drag] { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; gap: var(--sp-2); pointer-events: none; }
 .room-side-thread.ra-stage.is-page > header > button { pointer-events: auto; }
@@ -13,9 +15,9 @@
 .ra-stage.is-page > .ra-dock { grid-area: 2 / 1; position: relative; bottom: auto; z-index: 2; background: none; pointer-events: none; padding-top: 0; padding-bottom: var(--pgv-pill-gap); }
 .ra-stage.is-page > .ra-dock > * { pointer-events: auto; }
 .ra-stage.is-page > .ra-dock > :is(.composer, .ask-card, .draft-panel) { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
-.ra-stage.is-page > .ra-dock > .composer { padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }
+.ra-stage.is-page > .ra-dock > .composer { row-gap: var(--sp-2); padding: 0; border-width: 0; background: none; box-shadow: none; pointer-events: none; }
 .ra-stage.is-page > .ra-dock > .composer > * { pointer-events: auto; }
-.ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note, .quota-chips) { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
+.ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note, .quota-chips) { margin: 0; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
 .ra-stage.is-page > .ra-dock .composer > .cmp-page-note { order: -1; }
 .ra-stage.is-page > .ra-dock .composer .cmp-attach, .ra-stage.is-page > .ra-dock .composer .cmp-pair .btn { box-sizing: border-box; width: var(--pa-cmp-btn); height: var(--pa-cmp-btn); min-height: var(--pa-cmp-btn); border-radius: var(--r-pill); }
 .ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror) { min-height: 24px; max-height: calc(5 * 24px); margin-block: var(--sp-1); line-height: 24px; }

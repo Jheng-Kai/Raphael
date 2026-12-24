@@ -133,12 +133,15 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side-edge::after")).toContain("border-right: 0.5px solid var(--wash)");
   expect(rule(sidebar, ":root[data-keys] .side-edge:focus-visible")).toContain("outline-offset: -2px");
+  expect(rule(sidebar, ".side-edge")).not.toContain("outline");
+  expect(rule(read("members.css"), ".det-edge")).not.toContain("outline");
+  expect(rule(read("members.css"), ":root[data-keys] .det-edge:focus-visible")).toContain("outline-offset: -2px");
   expect(rule(sidebar, ":root[data-sidebar-narrow] .side")).toContain("border-right: 0.5px solid var(--wash)");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-top")).toContain("min-height: 52px");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned")).toContain("gap: 4px; padding: 0");
   expect(sidebar).toContain('.mb-sec[data-open="true"]:has(.mb-item) ~ .mb-sec[data-open="true"]:has(.mb-item)');
   expect(sidebar).toContain("height: 0; border-top: 0.5px solid color-mix(in srgb, var(--text) 10%, transparent)");
-  expect(sidebar).toContain(':root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], :not(:has(.mb-item)))');
+  expect(sidebar).toContain(':root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], .mb-hidden, :not(:has(.mb-item)))');
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned::after")).toContain("margin: 11px auto 12px");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-sec::before")).toContain("margin: 11px auto 16px");
   const foot = ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)';
@@ -202,4 +205,20 @@ test("the track of a switch that is off is a wash over its ground, so a hovered 
 test("in the dark theme the composer's edge and the jump button's edge are the measured greys", () => {
   expect([token(dark, "composer-edge"), token(dark, "line-lit"), token(dark, "float-edge")]).toEqual(["#393939", "#4a4a4a", "#393939"]);
   expect(rule(read("agent.css"), ".page-agent .btn.conversation-latest")).toContain("border: 1px solid var(--float-edge)");
+});
+
+test("the hidden folder takes no room on the rail, open or not", () => {
+  expect(read("sidebar.css")).toContain(':root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], .mb-hidden, :not(:has(.mb-item))), ');
+});
+
+test("a group's row is a member's row, chosen or not, and groups stand 58 px apart inside the hidden folder too", () => {
+  const sidebar = read("sidebar.css");
+  for (const name of ["sidebar.css", "automations.css", "members.css"]) expect(read(name), name).not.toMatch(/(au-room-row|\.mb-row)\s?\[aria-current="true"\](:active)? \{ background: var\(--/);
+  expect(rule(sidebar, '.side .nav.mb-row[aria-current="true"]')).toContain("color-mix(in srgb, var(--text) 8%, transparent)");
+  expect(rule(sidebar, ".mb-hidden-rooms")).not.toContain("gap");
+  expect(rule(sidebar, ".side .mb-hidden-rooms > .au-room-row:first-child")).toBe(" margin-top: 0; ");
+});
+
+test("no rule styles an element that a sidebar row or tile does not draw", () => {
+  for (const name of ["sidebar.css", "members.css"]) expect(read(name), name).not.toMatch(/\.mb-row-t i\b|\.mb-tile small\b/);
 });

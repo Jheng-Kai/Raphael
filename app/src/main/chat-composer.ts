@@ -14,7 +14,7 @@ import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import type { WireAttachment } from "./types";
-import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sendGlyph, toaster } from "./ui";
+import { CHECK, closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sendGlyph, toaster } from "./ui";
 import { SEP, openActions, type ActionItem } from "./member-column";
 import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
@@ -221,7 +221,7 @@ export function bindActionMode(button: HTMLElement): () => void {
       if (mine === revision) { mode = next; draw(); }
     } catch { }
   };
-  const check = () => `<span class="cb-check" aria-hidden="true">${ico("check")}</span>`;
+  const check = () => `<span class="cb-check" aria-hidden="true">${CHECK}</span>`;
   const rows = (): string => (Object.keys(MODES) as ActionMode[]).map(value =>
     `<button type="button" role="radio" class="cb-row" data-mode="${value}" aria-checked="${value === mode}">${ico(MODES[value].icon)}<span class="cb-name"><b>${esc(name(value))}</b><small>${esc(t(MODES[value].hint))}</small></span>` +
     `${value === mode ? check() : ""}</button>`).join("");

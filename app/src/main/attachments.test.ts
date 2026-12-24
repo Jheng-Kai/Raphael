@@ -77,3 +77,21 @@ test("disposing a file drop ends measurement and delivery and removes the overla
   expect(control).toHaveBeenCalledTimes(2);
   expect(add).toHaveBeenCalledTimes(1);
 });
+
+test("over an open page the drop surface stays in sight, takes the pointer over the frame and reaches the stage's edges", () => {
+  const stage = document.createElement("div");
+  document.body.append(stage);
+  stage.getBoundingClientRect = () => new DOMRect(0, 0, 900, 700);
+  const control = document.createElement("form");
+  control.getBoundingClientRect = () => new DOMRect(100, 600, 660, 86);
+  const drop = mountStageDrop(stage, () => control, () => {});
+  drop.measure();
+  const overlay = stage.querySelector<HTMLElement>(".attachment-drop")!;
+  expect([overlay.style.bottom, overlay.style.getPropertyValue("--drop-foot")]).toEqual(["112px", "112px"]);
+  drop.dispose();
+  stage.remove();
+  const css = readFileSync("src/main/page-view.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock, .attachment-drop) { display: none; }");
+  expect(css).toContain(".ra-stage.is-page > .attachment-drop { pointer-events: auto; }");
+  expect(css).toContain('.ra-stage.is-page > .attachment-drop::after { content: ""; position: absolute; inset: -14px -14px calc(-2px - var(--drop-foot, 12px)); }');
+});

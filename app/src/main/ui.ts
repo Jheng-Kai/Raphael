@@ -662,11 +662,11 @@ export function placeMenu(reuseCompletionAnchor = false): void {
     const headerBottom = token("--window-controls-height", 32);
     const pad = token("--menu-pad", 6), gap = token("--menu-gap", 2), row = token("--h-menu", 32);
     const cap = el.classList.contains("described") ? pad * 2 + (token("--h-row", 48) + gap) * 7 - gap : pad + (row + gap) * 7 + row / 2;
-    const height = Math.min(cap, el.scrollHeight);
-    const box = menuPlacement(r, { width: el.offsetWidth - edge * 2, height }, { width: innerWidth, height: innerHeight, headerBottom }, menu.placement === "start" ? "start" : "end");
-    el.style.maxHeight = `${Math.min(cap, box.maxHeight) + edge * 2}px`;
-    el.style.left = `${box.left - edge}px`;
-    el.style.top = `${box.top - edge}px`;
+    const height = Math.min(cap, el.scrollHeight) + edge * 2;
+    const box = menuPlacement(r, { width: el.offsetWidth, height }, { width: innerWidth, height: innerHeight, headerBottom }, menu.placement === "start" ? "start" : "end");
+    el.style.maxHeight = `${Math.min(cap + edge * 2, box.maxHeight)}px`;
+    el.style.left = `${box.left}px`;
+    el.style.top = `${box.top}px`;
     return;
   }
   const headerBottom = document.getElementById("window-chrome")?.getBoundingClientRect().bottom ?? 0;
@@ -918,7 +918,7 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
       if (index) offset += heads ? headGap : gap;
       offsets.push(offset);
       if (heads) offset += 26;
-      offset += option.desc ? described + (option.source ? 16 : 0) : row;
+      offset += option.desc ? described + (option.source ? 18 : 0) : row;
       ends.push(offset);
     });
   }

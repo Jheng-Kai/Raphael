@@ -12,7 +12,7 @@
 .cb-name b { overflow: hidden; color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-regular); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .cb-name small { overflow: hidden; color: var(--text-2); font-size: var(--fs-2xs); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .cb-check { display: inline-grid; grid-template-columns: minmax(0, 1fr); flex: none; place-items: center; width: 16px; height: 16px; margin-right: -2px; color: var(--text); }
-.cb-check .i { width: var(--menu-mark); height: var(--menu-mark); }
+.cb-check .tick { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .menu .cb-row:disabled { opacity: 0.5; cursor: default; }
 .cb-modes .cb-row > .i { flex: none; width: var(--menu-icon); height: var(--menu-icon); margin-inline: calc((16px - var(--menu-icon)) / 2); color: var(--text-2); }
 .cb-modes .cb-head { display: block; margin: 0; padding: var(--sp-1) var(--sp-2) 6px; }

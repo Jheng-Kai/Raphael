@@ -60,7 +60,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     `<iframe referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin" hidden></iframe>` +
     `<button type="button" class="btn desktop-open" data-desktop="enlarge" hidden><span class="desktop-open-pill">${ico("open")}<span></span></span></button></div>` +
     `<div class="desktop-under"><p class="desktop-docker-setup" hidden></p><p class="desktop-caption" role="status" hidden></p></div></div><div class="desktop-review" hidden></div>` +
-    `<div class="desktop-foot"><div class="desktop-notes" tabindex="0"><p class="desktop-request" role="status" hidden></p><p class="desktop-notice" role="status" hidden></p><p class="desktop-recording" role="status" hidden></p><div class="desktop-teach-missing" hidden></div><div class="desktop-try" hidden><input class="mb-fin" data-teach-input maxlength="4000">${btn("", "sm", ' data-desktop="try-teach"')}</div></div>` +
+    `<div class="desktop-foot"><div class="desktop-notes" role="group" tabindex="0"><p class="desktop-request" role="status" hidden></p><p class="desktop-notice" role="status" hidden></p><p class="desktop-recording" role="status" hidden></p><div class="desktop-teach-missing" hidden></div><div class="desktop-try" hidden><input class="mb-fin" data-teach-input maxlength="4000">${btn("", "sm", ' data-desktop="try-teach"')}</div></div>` +
     `<div class="desktop-bar" data-chip-scroll><div class="desktop-dock"><div class="desktop-mode"><span class="desktop-mode-label" role="status">${ico("eye")}<span></span></span>${btn("", "sm", ' data-desktop="take" hidden')}${btn("", "sm", ' data-desktop="return"')}</div>${iconButton("more", t("chat.more"), ' data-desktop="menu" aria-haspopup="menu" aria-expanded="false"')}</div>` +
     `<div class="desktop-actions">${btn("", "sm danger", ' data-desktop="discard-teach" hidden')}${btn("", "sm", ' data-desktop="teach"')}</div></div></div></div>`;
   const computerSettings = document.createElement("div");
@@ -290,6 +290,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     enlarge.toggleAttribute('data-asleep', command === "desktop.wake");
     paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t(command === "desktop.openLarger" ? "desktop.openShort" : command));
     panel.querySelector(".desktop-notes")!.toggleAttribute("data-pane-scroll", expanded);
+    attr(panel.querySelector<HTMLElement>(".desktop-notes")!, "aria-label", t("members.panelTab.computer"));
     if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(caption, notice);
     else if (!expanded && notice.parentElement !== under) under.append(caption, notice);
     const dockerMissing = actual() === "docker" && state?.error === "docker_missing";
