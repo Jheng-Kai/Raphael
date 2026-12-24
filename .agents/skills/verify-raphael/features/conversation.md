@@ -141,11 +141,12 @@ the screen moves, a held place stays held and a scroll of the person's own in th
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
-presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
-thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
+presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. Words keep their full strength down to the
+composer's top edge and pass under it: there is no fade at the lower end, and the scroll area is clipped `--pa-cmp-r` above its foot so
+nothing shows beside the composer's corners or in the strip under it. The scroll area's mask fades the thread in from the window's top
+to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
-with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
+with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, and Jump to latest (32 px) stands 5 px above it.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
@@ -867,7 +868,7 @@ fixed and centred 8 px under the pill, with its original width and no margins. T
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
-restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint. Check both fades while scrolling and growing the composer. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
+restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint. Check the fade at the head while scrolling, and words passing under the composer unfaded as it grows. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
 A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
 is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
 (member, room, room row) fail when a question shows both.

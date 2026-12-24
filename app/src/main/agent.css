@@ -94,7 +94,7 @@
 .page-agent .ra-find .btn.ra-tool .i { width: 18px; height: 18px; }
 
 .ra-stage { grid-row: 3; position: relative; display: flex; flex-direction: column; min-height: 0; }
-.ra-scroll { --ra-foot: 62px; --ra-fade: 46px; --ra-lead-fade: 0px; position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot)); scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--ra-fade)); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade), var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade)), transparent calc(100% - var(--ra-dock, 0px))); }
+.ra-scroll { --ra-foot: var(--sp-5); --ra-lead-fade: 0px; position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; overflow-anchor: none; margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot)); scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--sp-2)); clip-path: inset(0 0 var(--pa-cmp-r) 0); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade)); }
 .ra-scroll.is-opening { visibility: hidden; }
 .thread-window-sentinel { height: 1px; pointer-events: none; }
 .ra-col { max-width: var(--pa-colw); margin: 0 auto; }
@@ -666,7 +666,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 
 @media (max-height: 700px) {
-  .ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }
+  .ra-scroll { --ra-foot: var(--sp-3); }
   .ra-body { gap: var(--sp-1); }
   .ra-stage, .room-side-thread { --pa-dock-bottom: var(--sp-3); }
 }
@@ -739,7 +739,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .au-room-pane.has-side-thread { position: relative; }
 .room-side-thread { position: absolute; z-index: 12; inset: 0 0 0 auto; width: min(var(--side-thread-width), 100%); display: flex; flex-direction: column; background: var(--content); border-left: 1px solid var(--edge); padding-top: 0; --side-lead: calc(var(--sp-3) + 24px + var(--sp-1)); }
 .room-side-thread > header { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 calc(var(--pa-top-start) + var(--sp-5)); }
-.room-side-scroll { --side-fade: 46px; flex: 1; min-height: 0; overflow-y: auto; margin-top: calc(-1 * (var(--sp-4) + var(--sp-1))); padding: var(--sp-5) var(--sp-5) var(--side-fade) var(--side-lead); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent); }
+.room-side-scroll { flex: 1; min-height: 0; overflow-y: auto; margin-top: calc(-1 * (var(--sp-4) + var(--sp-1))); padding: var(--sp-5) var(--sp-5) var(--sp-5) var(--side-lead); scroll-padding-block: var(--sp-5) var(--sp-2); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2)); }
 .room-side-thread > header > .btn { position: relative; z-index: 1; }
 .room-thread-origin { border-bottom: 1px solid var(--edge); margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); }
 .room-side-thread .thread { list-style: none; padding: 0; margin: 0; }
