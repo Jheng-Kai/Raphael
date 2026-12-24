@@ -440,7 +440,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) .slist { --slist-pad: var(--card-pad); padding-inline: var(--slist-pad); border-radius: var(--r-card); border: var(--hair) solid var(--chip-edge); background: var(--panel); }
 :is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) .slist > .row { min-height: 56px; padding: var(--sp-3) 0; }
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
-:is(.set-content, .svc-page, .ms-pane) .slist:not(.about) > .row + .row::before { display: block; }
+:is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
 .modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
 .set-content { width: 100%; max-width: none; }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }

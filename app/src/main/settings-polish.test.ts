@@ -21,6 +21,12 @@ test("關於我 has no drag handle, is four lines at rest with the rest folded, 
   expect(readFileSync(path.resolve(import.meta.dirname, "pages/settings.ts"), "utf8")).toContain('e.target.dataset.owner === "owner_about") e.target.scrollTop = 0');
 });
 
+test("the About page's mark starts on the text line and its two row icons end on one line", () => {
+  expect(css("character.css")).toContain("width: 84px; height: 120px; object-fit: cover;");
+  expect(css("character.css")).toContain("width: 62px; height: 88px;");
+  expect(css("settings-polish.css")).toContain('.slist.about [data-act="help"] > .i { translate: calc(-1 * var(--sp-1)); }');
+});
+
 test("the app's mark and the about tab's name select nothing", () => {
   expect(css("styles.css")).toMatch(/\.app-icon \{[^}]*user-select:\s*none/);
   expect(rule("settings-polish.css", ".about-brand")).toMatch(/user-select:\s*none/);
