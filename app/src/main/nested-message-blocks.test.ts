@@ -107,3 +107,22 @@ test("an item with blocks uses the reply gap and a tight sublist keeps the list 
   expect(sheet).toMatch(/:where\(blockquote, [^\n]*li\.has-blocks[^\n]*margin-block-start: var\(--part-gap\)/);
   expect(sheet).toContain("li:where(:not(.has-blocks)) > :is(ul, ol, .rich-block):nth-child(n) { margin-block: var(--sp-2) 0; }");
 });
+
+test("nested tasks keep their levels and live checks while a flat run stays a checklist", () => {
+  const tasks = "- [ ] Pack\n  - [x] Shoes\n  - [ ] Coat\n    - [x] Keys\n- [x] Leave";
+  const root = dom(replyContentHTML(tasks));
+  expect(root.querySelector(".message-tasks")).toBeNull();
+  expect(root.querySelectorAll(".message-text > ul > li")).toHaveLength(2);
+  expect(root.querySelectorAll("li > ul > li")).toHaveLength(3);
+  expect(root.querySelector("ul ul ul > li")?.textContent).toBe("Keys");
+  const boxes = [...root.querySelectorAll("input")];
+  boxes[0]!.checked = true;
+  boxes[1]!.checked = false;
+  expect(messagePlainText(tasks, true, undefined, false, root)).toBe(tasks.replace("[ ] Pack", "[x] Pack").replace("[x] Shoes", "[ ] Shoes"));
+  const copy = dom(messageClipboardHTML(tasks, root));
+  expect(copy.querySelectorAll("li > ul > li")).toHaveLength(3);
+  expect([...copy.querySelectorAll("input")].map(box => box.checked)).toEqual([true, false, false, true, true]);
+  expect(dom(ownerMessageHTML("- [ ] First\n  - [x] Next", "", [])).querySelector("li > ul > li > input:checked:disabled")).toBeTruthy();
+  expect(dom(replyContentHTML("- [ ] First\n- [x] Next")).querySelectorAll(".message-tasks > ul > li")).toHaveLength(2);
+  expect(dom(replyContentHTML("- [ ] First\n- [x] Next\n\n  More")).querySelector("li:last-child > p + p")?.textContent).toBe("More");
+});

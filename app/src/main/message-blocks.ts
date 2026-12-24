@@ -77,10 +77,15 @@ const TASK_LINE = /^\s{0,3}[-+*]\s+\[([ xX])\]\s+(\S.*)$/;
 const LIST_LINE = /^\s*(?:[-+*]|[0-9]+[.)])\s+\S/;
 function taskRun(lines: readonly string[], start: number): { block: MessageBlock; end: number } | null {
   if (!TASK_LINE.test(lines[start]) || (start > 0 && LIST_LINE.test(lines[start - 1]))) return null;
+  const indent = lines[start].search(/\S/);
   let end = start;
-  while (end + 1 < lines.length && TASK_LINE.test(lines[end + 1])) end++;
-  const next = lines[end + 1];
-  if (end === start || (next !== undefined && (LIST_LINE.test(next) || /^\s+\S/.test(next)))) return null;
+  while (end + 1 < lines.length && TASK_LINE.test(lines[end + 1])) {
+    if (lines[++end].search(/\S/) !== indent) return null;
+  }
+  if (end === start || LIST_LINE.test(lines[end + 1] ?? "")) return null;
+  let next = end + 1;
+  while (next < lines.length && !lines[next].trim()) next++;
+  if (next < lines.length && lines[next].search(/\S/) > indent) return null;
   const run = lines.slice(start, end + 1);
   return { end, block: { type: "tasks", source: run.join("\n"), items: run.map(line => {
     const [, mark, words] = TASK_LINE.exec(line)!;
@@ -134,7 +139,7 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
       body.push(line.slice(Math.min(width, spaces)));
     }
     if (i === lines.length && end + 1 < i) while (++end < i) body.push("");
-    const children = parseMessageBlocks(body.join("\n"), depth + 1);
+    const children = parseMessageBlocks(body.join("\n"), depth + 1, true);
     let item: ListItem = { apart: apart && !!items.length, blocks: [], task: task ? { done: task[1] !== " ", words: task[2] } : undefined };
     for (const child of children) {
       if (!standsAlone(child)) { item.blocks.push(child); continue; }
@@ -167,7 +172,7 @@ export function previewSource(text: string): string {
   return parseMessageBlocks(text).map(words).join("\n");
 }
 
-export function parseMessageBlocks(text: string, depth = 0): MessageBlock[] {
+export function parseMessageBlocks(text: string, depth = 0, inItem = false): MessageBlock[] {
   const normalized = text.replace(/\r\n?/g, "\n"), lines = normalized.split("\n");
   let offset = 0;
   const offsets = lines.map(line => { const start = offset; offset += line.length + 1; return start; });
@@ -182,7 +187,7 @@ export function parseMessageBlocks(text: string, depth = 0): MessageBlock[] {
       const language = fence[3].toLowerCase();
       blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd() }); continue;
     }
-    const tasks = taskRun(lines, i);
+    const tasks = !inItem && taskRun(lines, i);
     if (tasks) { flush(); blocks.push(tasks.block); i = tasks.end; continue; }
     if (depth < 8 && QUOTE.test(lines[i])) {
       flush();

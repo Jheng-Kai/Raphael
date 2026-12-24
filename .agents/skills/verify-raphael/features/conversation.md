@@ -3012,7 +3012,7 @@ A card stands 12 px from the words around it, on one surface with them, and the 
 after it are bubbles of their own (R-UI-186, R-FORM-05). A reply that starts with a card keeps its
 menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
-(`mountRichContent`). A run of two or more `- [ ]` items is a checklist in the bubble (R-FORM-07).
+(`mountRichContent`). Two or more standalone `- [ ]` items at the same indent form a checklist. Nested tasks use ordinary list boxes and keep their levels in both copies (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns
