@@ -840,6 +840,6 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 .btn.icon:is(.back-button, .close-button) { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: var(--r-pill); color: var(--text-2); }
 .btn.icon:is(.back-button, .close-button):hover:not(:disabled) { background: var(--fill); color: var(--text); }
 .btn.icon:is(.back-button, .close-button):active:not(:disabled) { background: var(--fill-press); color: var(--text); }
-.btn.icon:is(.back-button, .close-button) .i { width: 20px; height: 20px; }
+.btn.icon:is(.back-button, .close-button) .i { width: 20px; height: 20px; stroke-width: 1.6; }
 :root[data-keys] .btn.icon.back-button:focus-visible,
 :root[data-keys] .btn.icon.close-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

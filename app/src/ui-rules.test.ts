@@ -387,7 +387,7 @@ describe("buttons", () => {
     const shared = /^\.btn\.icon:is\(\.back-button, \.close-button\)\s*\{([^}]*)\}/m.exec(styles)?.[1] ?? "";
     expect(shared).toMatch(/width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
     expect(shared).not.toMatch(/background|box-shadow|border:/);
-    expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; \}/m);
+    expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; stroke-width: 1\.6; \}/m);
   });
 
   test("icon-only controls have no hover/active surface and keep keyboard focus", () => {
@@ -596,7 +596,9 @@ describe("icons", () => {
     expect(bad).toEqual([]);
   });
 
-  test("an icon keeps the stroke of 2 it is drawn for", () => {
+  test("an icon keeps the stroke of 2 it is drawn for, and only the way back and the close are drawn with 1.6", () => {
+    const WAY_OUT = ".btn.icon:is(.back-button, .close-button) .i { width: 20px; height: 20px; stroke-width: 1.6; }";
+    expect(read(join(MAIN, "styles.css"))).toContain(WAY_OUT);
     const bad = iconRules()
       .filter(({ body }) => [...body.matchAll(/stroke-width\s*:\s*([^;]+)/g)].some(([, value]) => value.trim() !== "2"))
       .map(({ file, selector }) => `${file}: ${selector}`);
