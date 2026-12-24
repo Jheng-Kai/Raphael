@@ -2327,7 +2327,7 @@ export function installMock(fixture, config = {}, target = window) {
         const entry = data.pluginCatalog.find(s => s.slug === p.toolkit);
         if (entry.needs !== "sign_in" && !p.fields) return { ok: false, error: entry.needs === "key" ? "needs_key" : "needs_own_app" };
         if (variant.connectFails) return { ok: false, error: variant.connectFails };
-        data.managedConnectors.push({ id: `composio:${entry.slug}`, kind: "composio", name: entry.name, description: entry.description, status: "ACTIVE", enabled: true, enabled_tools: [], disabled_tools: [] });
+        data.managedConnectors.push({ id: `composio:${entry.slug}`, kind: "composio", name: entry.name, description: entry.description, status: "ACTIVE", enabled: true, enabled_tools: (data.pluginTools[`composio:${entry.slug}`] ?? []).filter(tool => tool.enabled).map(tool => tool.slug), disabled_tools: [] });
         state.emit({ type: "ConnectionsChanged" }); return { connected: true };
       }
       case "connectors.google.connect": return { connected: true };

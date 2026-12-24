@@ -82,7 +82,10 @@ Settings has no tour entry;
    (connection-setup.ts); n8n, which runs on the owner's own server (connections.ts `ownServerApps`),
    has `conn.join`, which opens its address and access token across its tile with `common.cancel` and `providers.connect`, and Enter
    adds it through `integrations.add` with the store's header.
-   A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; a connected one has the check.
+   A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; only an app the current inventory reports as connected has a check.
+   Saving an own server leaves the tile at `cards.templateSaved` ("Saved"). Search for it again and see
+   the same state, with no second Add. An unreadable entry says so and offers `onboarding.retry`.
+   Retrying reads the inventory without saving or signing in again.
    Cancel on either a managed or a built-in tile calls `integrations.connect_cancel`. Start the same sign-in
    again and let the earlier one answer. Only the new attempt can change the waiting tile.
    A waiting tile keeps its words inside it in every language and its `common.cancel` stops the wait at once, even
