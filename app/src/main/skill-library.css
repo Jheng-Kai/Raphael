@@ -59,6 +59,7 @@
 @media (max-width: 800px) {
   .skl-pack { --skl-control-space: calc(140px + 2 * var(--h-ctl) + 3 * var(--sp-2)); }
   .skl-access { max-width: 140px; }
+  .modal-body .set-head > .skl-head-import { margin-right: var(--sp-3); }
 }
 .skl-rename { display: block; min-width: 0; }
 .skl-rename .field { width: 100%; }
