@@ -81,14 +81,14 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
+export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: string) => Promise<string | undefined>, pictures = samePictures(button), at = pictures.indexOf(button)): void {
   const multiple = at >= 0 && pictures.length > 1;
   const bar = multiple ? `<div class="lb-foot">${iconButton("left", turnLabel("prev"), ' data-lb="prev"')}<span role="status"></span>${iconButton("right", turnLabel("next"), ' data-lb="next"')}</div>` : "";
   const page = document.documentElement.dataset;
   let tone: string | undefined;
   const card = openLightbox(button, button.dataset.title ?? "", `<img class="lb-img" alt="">${bar}`, {
     onClose: () => { if (tone) page.pageTone = tone; else delete page.pageTone; },
-    reopen: () => openMediaLightbox(button, src, pictures, at),
+    reopen: () => openMediaLightbox(button, src, load, pictures, at),
     returnFocus: () => button,
   });
   tone = page.pageTone;
@@ -119,7 +119,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
   };
   let turn = 0;
   const name = (): string => button.dataset.title || button.querySelector("img")?.alt || "";
-  const failed = (): void => {
+  const showRetry = (loading = false): void => {
     resetZoom();
     img.hidden = true;
     img.removeAttribute("src");
@@ -130,25 +130,24 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
       retry.className = "btn lb-retry";
       retry.dataset.lb = "retry";
       img.after(retry);
-      retry.addEventListener("click", function () {
-        if (this.hasAttribute("aria-busy")) return;
-        const mine = ++turn;
-        pictureFeedback(this, name(), "loading");
-        void mediaUrl(pictureId(button), readStored).then(url => {
-          if (mine !== turn || !card.isConnected) return;
-          src = url;
-          draw();
-        }, () => { if (mine === turn && card.isConnected) failed(); });
-      });
+      retry.addEventListener("click", () => { if (!retry.hasAttribute("aria-busy")) showRetry(true); });
     }
-    pictureFeedback(retry, name(), "failed");
+    pictureFeedback(retry, name(), loading ? "loading" : "failed");
+    if (!loading) return;
+    const mine = ++turn, id = pictureId(button);
+    void (load ? load(id) : mediaUrl(id, readStored)).then(url => {
+      if (mine !== turn || !card.isConnected) return;
+      if (!url) { showRetry(); return; }
+      src = url;
+      draw();
+    }, () => { if (mine === turn && card.isConnected) showRetry(); });
   };
   img.addEventListener("error", () => {
     const id = pictureId(button);
     if (!card.isConnected || !STORED_ID.test(id) || !src || img.getAttribute("src") !== src) return;
     forgetPicture(id, src);
     src = "";
-    failed();
+    showRetry();
   });
   const draw = (): void => {
     const focused = document.activeElement, title = name(), id = pictureId(button);
@@ -157,7 +156,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
     const retry = card.querySelector('[data-lb="retry"]');
     if (retry && retry === focused) close.focus();
     retry?.remove();
-    if (!src && STORED_ID.test(id)) failed();
+    if (!src && STORED_ID.test(id)) showRetry(!!load);
     else { img.hidden = false; img.src = src; }
     card.querySelector(".lb-copy")?.remove();
     if (id) {

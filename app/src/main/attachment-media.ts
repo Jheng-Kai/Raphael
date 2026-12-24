@@ -1,3 +1,4 @@
+import { ico } from "./ui";
 import { bindPlayers } from "./media-player";
 import { pictureFeedback } from "./picture-feedback";
 import { forgetPicture, isKept, keepDecoded, knownMediaUrl, mediaUrl, STORED_ID, type ReadStored } from "./media-cache";
@@ -10,10 +11,16 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   const reading = new Map<string, Promise<string | undefined>>();
   const feedback = (image: HTMLImageElement, state: "failed" | "loading" | "ready"): void => {
     const button = image.closest<HTMLElement>('[data-act="attachment-image"]');
-    if (!button) return;
+    const mark = image.closest<HTMLElement>("[data-panel-file] .lib-icon");
+    if (!button && !mark) return;
     image.hidden = state !== "ready";
     if (image.hidden) image.removeAttribute("src");
-    pictureFeedback(button, image.alt, state);
+    if (mark) {
+      mark.classList.toggle("lib-thumb", !image.hidden);
+      if (!image.hidden) mark.querySelector(".i")?.remove();
+      else if (!mark.querySelector(".i")) mark.insertAdjacentHTML("beforeend", ico("image"));
+    }
+    if (button) pictureFeedback(button, image.alt, state);
   };
   const fail = (id: string): void => {
     failed.add(id);
@@ -112,6 +119,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       }
     },
     source,
+    picture,
     show(button: HTMLElement, open: (src: string) => void): void {
       const src = source(button), id = button.dataset.attachment;
       if (src) open(src);

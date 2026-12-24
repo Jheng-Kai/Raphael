@@ -262,11 +262,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     if (fileButton) {
       const file = work?.files.find(file => file.id === fileButton.dataset.panelFile);
       const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
-      const picture = fileButton.querySelector<HTMLImageElement>('img[src]');
       if (!file) return;
-      if (file.kind === 'image' && picture) {
+      if (file.kind === 'image' && file.attachment_id) {
         fileButton.dataset.title = file.title || file.name || "";
-        openMediaLightbox(fileButton, picture.src);
+        openMediaLightbox(fileButton, fileButton.querySelector("img")?.getAttribute("src") ?? "", libraryMedia.picture);
       } else if (file.kind === 'page' && file.turn_id) {
         const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id };
         if (host.openPage) host.openPage(page);

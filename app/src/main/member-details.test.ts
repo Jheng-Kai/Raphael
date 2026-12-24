@@ -6,7 +6,7 @@ import type { AppContext, DeviceSettings, Member, MemberPatch, MembersList, Rout
 import type { ContextRequest } from "./usage-analytics-types";
 
 const api = vi.hoisted(() => ({
-  core: vi.fn(),
+  core: vi.fn(), attachmentSource: vi.fn(), openAttachment: vi.fn(),
   workerCancel: vi.fn().mockResolvedValue({}),
   workerRerun: vi.fn().mockResolvedValue({}),
   openTeamFile: vi.fn().mockResolvedValue(undefined),
@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => api);
 
+import { resetMediaCache } from "./media-cache";
 import { createDetails } from "./member-details";
 import { setAvatar } from "./avatar";
 import { setLocale, t } from "./i18n";
@@ -592,20 +593,55 @@ test("refused routine switches recover even when the confirmed panel is unchange
   expect(api.core.mock.calls.filter(([method]) => method === "proactive.builtin_set")).toHaveLength(1);
 });
 
-test("opening a Library picture gives the viewer and its image the file title", async () => {
-  const title = 'Sketch "A" & B.png';
-  const files = [{id: "p", title, kind: "image", attachment_id: "image", at_ms: Date.now(), day: "2026-12-24"}];
+function libraryPicture(decode: () => Promise<void>) {
+  const title = 'Sketch "A" & B.png', attachment_id = "a".repeat(32) + ".png";
+  const files = [{id: "p", title, kind: "image", attachment_id, at_ms: Date.now(), day: "2026-12-24"}];
+  resetMediaCache();
+  vi.stubGlobal("IntersectionObserver", undefined);
+  vi.stubGlobal("Image", class { naturalWidth = 20; naturalHeight = 10; decode = decode; });
+  api.attachmentSource.mockResolvedValue("data:image/png;base64,AA==");
   api.core.mockImplementation(async method => method === "members.library" ? {files, has_more: false} : {});
   const panel = mount();
   panel.select("library");
-  await flush();
-  const button = panel.el.querySelector<HTMLButtonElement>('[data-panel-file="p"]')!;
-  button.querySelector("img")!.src = "data:image/png;base64,AA==";
-  button.click();
-  const viewer = document.querySelector(".media-lightbox")!;
-  expect(viewer.getAttribute("aria-label")).toBe(title);
-  expect(viewer.querySelector<HTMLImageElement>(".lb-img")!.alt).toBe(title);
-  viewer.querySelector<HTMLButtonElement>(".lb-close")!.click();
+  return {title, row: () => panel.el.querySelector<HTMLButtonElement>('[data-panel-file="p"]')!};
+}
+
+test("opening a Library picture gives the viewer and its image the file title", async () => {
+  try {
+    const {title, row} = libraryPicture(async () => {});
+    await vi.waitFor(() => expect(row().querySelector("img")?.src).toBe("data:image/png;base64,AA=="));
+    row().click();
+    const viewer = document.querySelector(".media-lightbox")!;
+    expect(viewer.getAttribute("aria-label")).toBe(title);
+    expect(viewer.querySelector<HTMLImageElement>(".lb-img")!.alt).toBe(title);
+    expect(api.attachmentSource).toHaveBeenCalledOnce();
+  } finally {
+    document.querySelector<HTMLButtonElement>(".lb-close")?.click();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a failed Library thumbnail shows its picture mark and Retry restores both pictures", async () => {
+  try {
+    const decode = vi.fn().mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error()).mockResolvedValue(undefined);
+    const {row} = libraryPicture(decode);
+    await vi.waitFor(() => expect(row().querySelector(".lib-icon:not(.lib-thumb) .i")).toBeTruthy());
+    expect(row().querySelector("img")?.hidden).toBe(true);
+    row().click();
+    const retry = document.querySelector<HTMLButtonElement>('[data-lb="retry"]')!;
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    await vi.waitFor(() => expect(retry.textContent).toContain(t("members.panelReadFailed")));
+    retry.click();
+    await vi.waitFor(() => expect(retry.isConnected).toBe(false));
+    expect(document.querySelector(".lb-img")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(row().querySelector(".lib-thumb img:not([hidden])")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(row().querySelector(".lib-icon .i")).toBeNull();
+    expect(api.openAttachment).not.toHaveBeenCalled();
+    expect(decode).toHaveBeenCalledTimes(3);
+  } finally {
+    document.querySelector<HTMLButtonElement>(".lb-close")?.click();
+    vi.unstubAllGlobals();
+  }
 });
 
 test("an unknown first chat status offers Retry until the platform confirms setup is needed", async () => {
