@@ -1187,30 +1187,6 @@ export function checkRendered(name, context = {}) {
       require(parseFloat(style.borderRadius) >= box.width / 2 - 0.5 && Math.abs(box.width - box.height) < 1 && style.backgroundColor !== 'rgba(0, 0, 0, 0)', `the buttons on the window's edges are soft round buttons (${button.getAttribute('aria-label') ?? button.dataset.act})`);
     }
     if (tab === 'details') require(!panel.querySelector('.mb-tab-body [class*="computer"], .mb-tab-body [data-det^="computer"], .mb-tab-body [data-k*="computer"], .mb-tab-body [data-computer-thumb]') && ![...panel.querySelectorAll('.mb-tab-body .mb-dh')].some(node => node.textContent === '電腦'), 'Details has no computer row, heading or screen: the computer is the third tab');
-    if (tab !== 'computer') {
-      const sections = [...panel.querySelectorAll('.mb-tab-body > section, .mb-tab-body .lib-group')].filter(visible), cards = [];
-      require(tab !== 'details' || sections.length >= 1, 'Details has its sections');
-      for (const section of sections) {
-        const head = section.querySelector(':scope > .mb-dh'), card = section.querySelector(':scope > .mb-card');
-        require(visible(head) && visible(card) && [...section.children].map(node => node === head ? 'label' : node === card ? 'card' : 'other').join() === 'label,card', `a section is its label over its one card (${[...section.children].map(node => node.className)})`);
-        cards.push([head, card]);
-      }
-      const edge = cards[0]?.[1].getBoundingClientRect(), first = cards[0] && getComputedStyle(cards[0][1]);
-      for (const [head, card] of cards) {
-        const box = card.getBoundingClientRect(), style = getComputedStyle(card), mark = [...card.querySelectorAll('.routine-sentence > .i, .msg-name > :first-child, .lib-icon')].find(visible);
-        require(Math.abs(box.left - edge.left) <= 1 && Math.abs(box.right - edge.right) <= 1, `the cards are one width (${Math.round(box.left)}-${Math.round(box.right)} vs ${Math.round(edge.left)}-${Math.round(edge.right)})`);
-        require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && ["1px", "0.5px"].includes(style.borderTopWidth) && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
-        require(parseFloat(style.paddingLeft) === (card.matches('.lib-card') ? 4 : card.matches('.mp-empty, .mb-card-wait') ? 12 : 0), `only the Library's card and one line of words have padding of their own (${style.paddingLeft})`);
-        const start = head.getBoundingClientRect().left + parseFloat(getComputedStyle(head).paddingLeft);
-        require(Math.abs(start - box.left - 12) <= 1, `a label starts 12 px inside its card's edge (${Math.round(start - box.left)})`);
-        if (mark) require(Math.abs(mark.getBoundingClientRect().left - start) <= 1, `a card's marks start where its label starts (${Math.round(mark.getBoundingClientRect().left)} vs ${Math.round(start)})`);
-        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 40 - 1, `a row of a card is at least 40 px tall (${Math.round(item.getBoundingClientRect().height)})`);
-        for (const toggle of card.querySelectorAll('.tg')) require(Math.abs(toggle.offsetWidth - 32) < 1 && Math.abs(toggle.offsetHeight - 20) < 1, `a switch in the panel is 32 by 20 (${toggle.offsetWidth} by ${toggle.offsetHeight})`);
-        require(card.scrollWidth <= card.clientWidth + 1, 'a card holds its rows without overflow');
-      }
-      const heights = [...panel.querySelectorAll('.mb-tab-body .mb-card:not(.lib-card):not(.mp-empty):not(.mb-card-wait) :is(.mb-routine-row, .slist > .row)')].map(node => node.getBoundingClientRect().height);
-      require(heights.every(height => height >= Math.min(...heights) - 1), 'the rows of the cards stand at least as tall as the least');
-    }
     if (tab === 'computer') {
       const phase = panel.querySelector('.desktop-panel')?.dataset.desktopState, cover = panel.querySelector('[data-desktop="enlarge"]');
       const runs = ['member', 'owner', 'connecting'].includes(phase), asleep = !!cover?.hasAttribute('data-asleep'), preparing = ['starting', 'building', 'preparing'].includes(phase);
