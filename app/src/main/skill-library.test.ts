@@ -515,7 +515,7 @@ test("the page starts with its lists, 匯入 stands at the right of the first on
   expect(root.querySelector(".skl-import, #skl-input, .skl-zone")).toBeNull();
   expect([...root.querySelector(".data-heading")!.children].map(el => el.tagName === "H2" ? "heading" : (el as HTMLElement).dataset.skl)).toEqual(["heading", "import-open"]);
   expect(root.querySelectorAll('[data-skl="import-open"]')).toHaveLength(1);
-  expect(root.querySelector('[data-skl="import-open"]')?.classList.contains("sm")).toBe(false);
+  expect(root.querySelector('[data-skl="import-open"]')?.classList.contains("sm")).toBe(true);
   expect(root.querySelector('[data-skl="import-open"]')?.textContent).toBe("匯入");
   expect(root.querySelector(".set-head")!.nextElementSibling?.className).toContain("skl");
   expect(root.querySelector(".skl")!.firstElementChild?.querySelector("h2")?.textContent).toBe("外掛");
@@ -1056,6 +1056,12 @@ test("every row of the library's lists is as tall as one with a description", ()
 test("a description with no space in it breaks inside the page", () => {
   const css = readFileSync(join(__dirname, "connections.css"), "utf8");
   expect(css).toMatch(/^:is\(\.cs-page, \.skl-page\) \.cs-desc \{[^}]*overflow-wrap: anywhere; \}/m);
+});
+
+test("the first heading stands as close to its card as every other, its button the small one", async () => {
+  const { root } = await setup();
+  expect(root.querySelector('.data-heading > [data-skl="import-open"]')?.matches(".btn.sm")).toBe(true);
+  expect(readFileSync(join(__dirname, "skill-library.css"), "utf8")).not.toMatch(/data-heading[^{}]*\{[^}]*margin-bottom/);
 });
 
 test("the skills pages keep their measured sizes", () => {

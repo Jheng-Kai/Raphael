@@ -73,7 +73,6 @@
   .skl-pack { --skl-control-space: calc(140px + 2 * var(--h-ctl) + 3 * var(--sp-2)); }
   .slist .ctl .sel.skl-access { max-width: 140px; }
 }
-.modal-body .sgroup > .data-heading:has(> .skl-add) { margin-bottom: var(--sp-3); }
 .skl-rename { display: block; min-width: 0; }
 .skl-rename .field { width: 100%; }
 .skl-page .skl-skipped { margin-top: var(--sp-3); }

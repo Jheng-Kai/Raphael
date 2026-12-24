@@ -181,7 +181,7 @@ function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryVi
     head + notice + aboutHTML(skill.description) + `<div class="skl-doc">${body}</div></section>`;
 }
 
-const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "skl-add", ' data-skl="import-open"');
+const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-add", ' data-skl="import-open"');
 
 export function stepWords(step: ImportStep): string {
   if (step.kind === "install") return t("skillLib.stepInstall");
