@@ -921,7 +921,7 @@ export const vi = {
   "chooser.off": "{p0} chưa kết nối",
   "chooser.noSource": "Chưa có mô hình nào trả lời được",
   "chooser.noSourceNote": "Kết nối một nhà cung cấp để bắt đầu",
-  "chooser.switchSource": "Đổi nhà cung cấp: {p0}",
+  "chooser.switchSource": "Đổi nhà cung cấp: {p0}", "chooser.reset": "Đặt lại mặc định",
   "providers.apiKey": "Khóa API",
   "providers.subscriptionsNote": "Đăng nhập bằng gói bạn đã trả tiền. Không tốn thêm phí.",
   "providers.officialNote": "Dán khóa nhà cung cấp cấp cho bạn. Dùng bao nhiêu trả bấy nhiêu.",

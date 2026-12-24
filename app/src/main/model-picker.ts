@@ -617,7 +617,7 @@ export function effortSliderHTML(levels: readonly string[], value: string, known
   const percent = stopPercent(at, stops.length);
   const note = known && !offered.length ? t("chooser.noDepth") : "";
   return `<div class="mc-depth"><span class="mc-depth-title">${esc(t("chooser.effort"))}</span>` +
-    `<div class="mc-track"${offered.length ? "" : " data-empty"} style="--p:${percent / 100}"><input type="range" class="mc-range" min="0" max="${stops.length - 1}" step="1" value="${at}"${offered.length < 2 ? " disabled" : ""} aria-label="${esc(t("chooser.effort"))}" aria-valuetext="${esc(note || effortText(stops[at] ?? ""))}" data-levels="${esc(stops.join(","))}" data-at="${at}" style="--at:${percent}%">` +
+    `<div class="mc-track"${offered.length ? "" : " data-empty"} style="--p:${percent / 100}"><span class="mc-spark" aria-hidden="true"><i></i><i></i></span><input type="range" class="mc-range" min="0" max="${stops.length - 1}" step="1" value="${at}"${offered.length < 2 ? " disabled" : ""} aria-label="${esc(t("chooser.effort"))}" aria-valuetext="${esc(note || effortText(stops[at] ?? ""))}" data-levels="${esc(stops.join(","))}" data-at="${at}" style="--at:${percent}%">` +
     `<span class="mc-dots" aria-hidden="true">${stops.map((level, index) => `<i class="mc-dot" data-dot="${esc(level)}" data-on="${!!level && index === at}"></i>`).join("")}</span></div>` +
     `<div class="mc-stops" aria-hidden="true">${offered.length ? stops.map((level, index) => `<span class="mc-stop" data-effort="${esc(level)}" data-on="${!!level && index === at}">${esc(effortText(level || (RULER[index] ?? "")))}</span>`).join("") : note ? `<span class="mc-stop" data-on="true">${esc(note)}</span>` : ""}</div></div>`;
 }

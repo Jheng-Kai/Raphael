@@ -921,7 +921,7 @@ export const zhCN = {
   "chooser.off": "{p0} 未连接",
   "chooser.noSource": "还没有能回答的模型",
   "chooser.noSourceNote": "连上一个供应商，就能开始对话",
-  "chooser.switchSource": "更换供应商：{p0}",
+  "chooser.switchSource": "更换供应商：{p0}", "chooser.reset": "恢复默认",
   "providers.apiKey": "API 密钥",
   "providers.subscriptionsNote": "用你已经付费的订阅登录就好，不另外收费。",
   "providers.officialNote": "贴上供应商给你的密钥，用多少付多少。",

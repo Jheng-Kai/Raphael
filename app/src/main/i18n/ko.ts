@@ -921,7 +921,7 @@ export const ko = {
   "chooser.off": "{p0} 연결 안 됨",
   "chooser.noSource": "아직 답할 수 있는 모델이 없습니다",
   "chooser.noSourceNote": "공급자를 연결하면 대화를 시작할 수 있습니다",
-  "chooser.switchSource": "공급자 변경: {p0}",
+  "chooser.switchSource": "공급자 변경: {p0}", "chooser.reset": "기본값으로 재설정",
   "providers.apiKey": "API 키",
   "providers.subscriptionsNote": "이미 결제 중인 구독으로 로그인하세요. 추가 요금이 없습니다.",
   "providers.officialNote": "공급자가 준 키를 붙여 넣으세요. 사용한 만큼 지불합니다.",

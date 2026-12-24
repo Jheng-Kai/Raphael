@@ -64,6 +64,8 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
   const minimum = Math.min(...fills.map((fill) => ratio(palette["on-accent"], palette[fill])));
   contrast["on-accent"] = { foreground: palette["on-accent"], fill: palette.accent, ratio: +ratio(palette["on-accent"], palette.accent).toFixed(2), minimum: +minimum.toFixed(2) };
   if (minimum < 4.5) process.exitCode = 1;
+  contrast.effortInk = +ratio(palette["effort-ink"], palette.float).toFixed(2);
+  if (contrast.effortInk < 4.5) process.exitCode = 1;
   contrast.captionClose = +ratio(palette["on-close"], palette.close).toFixed(2);
   if (contrast.captionClose < 4.5) process.exitCode = 1;
   contrast.captionInk = { onLight: +ratio(palette["caption-ink-on-light"], "#ffffff").toFixed(2), onDark: +ratio(palette["caption-ink-on-dark"], "#0a0a0a").toFixed(2) };

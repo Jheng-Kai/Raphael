@@ -49,6 +49,8 @@
   --raphael-color: #1f9fe8;
   --raphael-icon: #0a7cc4;
   --persistent: #6a3ad6;
+  --effort: #167bf9; --effort-ink: #1f63d1;
+  --persist-mark: #6a3ad6; --persist-deep: color-mix(in srgb, var(--persist-mark) 65%, #000000); --persist-full: #7d4be8;
   --meter: var(--raphael-color);
   --reply-surface: #ececec; --reply-foot: #f1f1f1;
   --btn: var(--fill); --btn-hover: var(--fill-hover); --btn-pressed: var(--fill-press); --btn-edge: transparent; --field-edge: #d9d9d9; --key: #ededed; --key-edge: #dedede;
@@ -96,6 +98,7 @@
   --raphael-color: #5cc4ff;
   --raphael-icon: var(--raphael-color);
   --persistent: #a98bff;
+  --effort: #167bf9; --effort-ink: #6cb1ff;
   --meter: var(--raphael-color);
   --reply-surface: #232323; --reply-foot: #1b1b1b;
   --field-edge: #313131; --key: #303030; --key-edge: #373737;
@@ -650,7 +653,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .completion-menu { contain: layout; overflow-anchor: none; }
 .completion-menu button.is-active { background: var(--hover); }
 .completion-menu button:hover:not(.is-active) { background: transparent; }
-.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-fast, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }
+.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }
 .completion-menu .mdesc, .completion-menu.is-virtual .mtd .mt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .msource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
 .menu button > .mt ~ .msource { flex: none; max-width: 60%; margin-left: var(--sp-3); font-size: var(--fs-sm); line-height: inherit; color: var(--text-2); }

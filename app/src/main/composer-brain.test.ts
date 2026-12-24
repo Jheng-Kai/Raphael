@@ -54,7 +54,11 @@ function mount(member: Member = { id: 0, name: "Raphael", model: "" } as Member,
   return { slot, brain, emit, member, name: () => slot.querySelector(".mp-tname")!.textContent, open: () => slot.querySelector<HTMLElement>(".mp-trigger")!.click() };
 }
 
-const browse = (): void => { q(".cb-src")!.click(); };
+const browse = (): void => { q(".cb-pick")!.click(); q(".cb-switch")!.click(); };
+const press = (act: string): void => { q(`[data-cb-act="${act}"]`)!.click(); };
+const switcher = (): string | null => q(".cb-switch")!.getAttribute("aria-label");
+const showing = (): string => q<HTMLElement>(".cb-now")!.hidden ? q(".cb-body")!.dataset.view! : "now";
+const head = (): string[] => [...q(".cb-now-top")!.children].map(child => child.className.replace("menu-action ", ""));
 const toModels = (source = "p"): void => { browse(); q(`[data-cb-source="${source}"]`)!.click(); };
 const listed = (): string[] => [...document.querySelectorAll<HTMLElement>(".cb-list [data-model]")].map(row => row.dataset.model!);
 const choose = (model: string): void => { q(`[data-model="${model}"]`)!.click(); };
@@ -83,27 +87,29 @@ test.each([
   ["a provider's model", "@p:global", "P", "Global"],
   ["a CLI's model", "cli:codex:gpt-6.1", "Codex", "GPT-6.1"],
   ["a ChatGPT model", "@chatgpt:gpt", "ChatGPT", "GPT"],
-])("the small card of %s has its provider's mark at the top left and the model in the middle", async (_kind, ref, source, model) => {
+])("the small card of %s has its provider's mark beside the model's name, and the way to another provider at the head of the model list", async (_kind, ref, source, model) => {
   state.clis = [CODEX([RUNNABLE])];
   state.extra = [CHATGPT()];
   state.agent_model = ref;
   await opened();
-  expect(q(".cb-src")!.getAttribute("aria-label")).toBe(`更換供應商：${source}`);
-  expect(q(".cb-pick-name span")!.textContent).toBe(model);
+  expect([q(".cb-src"), q(".cb-pick-model")!.textContent]).toEqual([null, model]);
+  expect([...q(".cb-pick-name")!.children].map(child => child.matches(".mono") ? "mark" : child.matches(".i") ? "chevron" : "name")).toEqual(["mark", "name", "chevron"]);
+  press("models");
+  expect(switcher()).toBe(`更換供應商：${source}`);
+  expect(q(".cb-switch .i")).not.toBeNull();
 });
 
 test("a ChatGPT model's card has no plan line and no usage button", async () => {
   state.extra = [CHATGPT()];
   state.agent_model = "@chatgpt:gpt";
   await opened();
-  expect(q(".cb-src")!.getAttribute("aria-label")).toBe("更換供應商：ChatGPT");
-  expect(q(".cb-pick-name span")!.textContent).toBe("GPT");
-  expect(q(".cb-now")!.querySelectorAll("button")).toHaveLength(2);
+  expect(q(".cb-pick-model")!.textContent).toBe("GPT");
+  expect(q(".cb-now")!.querySelectorAll("button")).toHaveLength(1);
   expect(q(".cb-menu")!.textContent).not.toContain("使用 ChatGPT 方案");
   expect(q(".cb-menu")!.textContent).not.toContain("管理用量");
 });
 
-test("the mark lists the connected providers, the one holding the chosen model checked, 新增供應商 under them, and a provider pressed shows its models", async () => {
+test("the provider at the head of the model list lists the connected providers, the one holding the chosen model checked, 新增供應商 under them, and a provider pressed shows its models", async () => {
   state.clis = [CODEX([RUNNABLE]), { ...CODEX([]), id: "gemini", name: "Gemini", available: false, installed: false }];
   await opened();
   browse();
@@ -114,9 +120,26 @@ test("the mark lists the connected providers, the one holding the chosen model c
   expect(add.textContent).toBe("新增供應商");
   expect([add.dataset.missingRepair, add.dataset.missingResource]).toEqual(["models", "connect"]);
   q('[data-cb-source="cli:codex"]')!.click();
-  expect(q(".cb-head h3 > span:last-child")!.textContent).toBe("Codex");
+  expect(q(".cb-switch")!.textContent).toBe("Codex");
   expect(listed()).toEqual(["cli:codex:gpt-6.1"]);
   expect(api.settingsSet).not.toHaveBeenCalled();
+});
+
+test("back from the providers leads to the list they were opened from with the way to them focused, and Escape's way back never grows with each provider looked at", async () => {
+  state.clis = [CODEX([RUNNABLE])];
+  await opened();
+  browse();
+  press("back");
+  expect([showing(), switcher(), document.activeElement === q(".cb-switch")]).toEqual(["models", "更換供應商：P", true]);
+  press("sources");
+  q('[data-cb-source="cli:codex"]')!.click();
+  press("sources");
+  q('[data-cb-source="p"]')!.click();
+  press("sources");
+  press("back");
+  expect([showing(), switcher()]).toEqual(["models", "更換供應商：P"]);
+  press("back");
+  expect([showing(), document.activeElement === q(".cb-pick")]).toEqual(["now", true]);
 });
 
 test("with nothing connected the card says so and its one button leads to 新增供應商", async () => {
@@ -141,7 +164,7 @@ test("a provider that is not connected is never offered, and a choice whose prov
   await flush();
   open();
   await flush();
-  expect(q(".cb-pick-name span")!.textContent).toBe("GPT-6 Luna");
+  expect(q(".cb-pick-model")!.textContent).toBe("GPT-6 Luna");
   expect(q(".cb-pick small.is-off")!.textContent).toBe("OpenRouter 未連上");
   expect(q(".cb-src")!.getAttribute("aria-label")).toBe("供應商");
   expect(q(".cb-now .cb-effort")).toBeNull();
@@ -149,7 +172,8 @@ test("a provider that is not connected is never offered, and a choice whose prov
   expect(q(".cb-src .mono .logo-generic")).toBeNull();
   const connect = q<HTMLElement>(".cb-now .cb-connect")!;
   expect([connect.textContent, connect.dataset.missingRepair, connect.dataset.missingResource]).toEqual(["連線", "models", "openrouter"]);
-  browse();
+  expect(head()).toEqual(["cb-src", "cb-pick"]);
+  press("sources");
   expect([...document.querySelectorAll<HTMLElement>(".cb-source")].map(row => row.dataset.cbSource)).toEqual(["p"]);
   expect(q(".cb-source[aria-pressed=\"true\"]")).toBeNull();
 });
@@ -219,11 +243,12 @@ test("the thumb never rests on a stop the model lacks, and the depth saved is wh
   expect(q<HTMLInputElement>(".mc-range")!.getAttribute("aria-valuetext")).toBe("高");
 });
 
-test("a model without depths shows the model row alone, without an effort line or a ruler", async () => {
+test("a model without depths shows the name line alone, without a level, a ruler or words about depth", async () => {
   state.agent_model = "@p:mine";
   await opened();
-  expect([q(".cb-now .mc-range"), q(".cb-now .cb-line")]).toEqual([null, null]);
-  expect(q(".cb-pick-name span")!.textContent).toBe("Mine");
+  expect([q(".cb-now .mc-range"), q(".cb-now .cb-effort"), q(".cb-now .cb-ruler")]).toEqual([null, null, null]);
+  expect(q(".cb-pick-model")!.textContent).toBe("Mine");
+  expect(q(".cb-now")!.textContent).toBe("Mine");
 });
 
 test("a model that is not read yet shows no ruler and does not say it has no depths", async () => {
@@ -302,7 +327,7 @@ test("Raphael's choice is the global setting", async () => {
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("agent_model", "@p:mine");
   expect(api.membersUpdate).not.toHaveBeenCalled();
   expect(name()).toBe("Mine");
-  expect(q(".cb-pick-name span")!.textContent).toBe("Mine");
+  expect(q(".cb-pick-model")!.textContent).toBe("Mine");
 });
 
 test("a member's choice is its own: Raphael's model and Settings stay as they were", async () => {
@@ -439,24 +464,23 @@ test("choosing a model that lacks the depth takes the model's own default", asyn
 test("one view at a time: what is chosen, then a provider's models or the providers, each with a title and a way back", async () => {
   state.clis = [CODEX([RUNNABLE])];
   await opened();
-  const showing = (): string => (q<HTMLElement>(".cb-now")!.hidden ? "" : "now") + (q<HTMLElement>(".cb-body")!.hidden ? "" : "list");
-  expect(showing()).toBe("now");
-  expect(q(".cb-source")).toBeNull();
+  expect([showing(), q(".cb-source")]).toEqual(["now", null]);
   expect(q(".cb-now .mc-range")).not.toBeNull();
-  q(".cb-pick")!.click();
-  expect(showing()).toBe("list");
-  expect(q(".cb-head h3 > span:last-child")!.textContent).toBe("P");
+  press("models");
+  expect([showing(), switcher()]).toEqual(["models", "更換供應商：P"]);
   expect(q(".cb-head .cb-back")).not.toBeNull();
   expect(listed()).toEqual(["@p:global", "@p:mine", "@p:wide"]);
-  q(".cb-back")!.click();
+  press("back");
   expect(showing()).toBe("now");
   browse();
-  expect(showing()).toBe("list");
+  expect(showing()).toBe("sources");
   q('[data-cb-source="cli:codex"]')!.click();
   expect(listed()).toEqual(["cli:codex:gpt-6.1"]);
-  q(".cb-back")!.click();
-  expect(q(".cb-source")).not.toBeNull();
-  q(".cb-back")!.click();
+  press("back");
+  expect(showing()).toBe("sources");
+  press("back");
+  expect([showing(), switcher()]).toEqual(["models", "更換供應商：P"]);
+  press("back");
   expect(showing()).toBe("now");
 });
 
@@ -723,17 +747,17 @@ const FAST_CODEX = { id: "cli:codex:gpt-6.3", name: "GPT-6.3", reasoning_efforts
 const FAST_CLAUDE = { id: "cli:claude:claude-opus-5-5", name: "Claude Opus 5.5", is_default: true, reasoning_efforts: ["low", "high"], default_effort: "high", fast: true };
 const CLAUDE = (over: object = {}) => ({ id: "claude", name: "Claude Code", installed: true, logged_in: true, disconnected: false, available: true, login_command: [], models: [FAST_CLAUDE], ...over });
 
-test("only a model whose CLI says it runs fast has the fast switch, on the effort line and off", async () => {
+test("only a model whose CLI says it runs fast has the fast switch, at the card's top left and off", async () => {
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
   state.agent_model = "cli:codex:gpt-6.1";
   await opened();
   expect(q(".cb-fast")).toBeNull();
-  expect([...q(".cb-now-top")!.children].map(child => child.className)).toEqual(["menu-action cb-src", "menu-action cb-pick"]);
+  expect(head()).toEqual(["cb-pick"]);
   closeMenu();
   state.agent_model = "cli:codex:gpt-6.3";
   await opened();
   const fast = q<HTMLButtonElement>(".cb-fast")!;
-  expect(q(".cb-line")!.contains(fast)).toBe(true);
+  expect(head()).toEqual(["cb-fast", "cb-pick"]);
   expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label"), fast.title]).toEqual(["false", "快速模式", `快速模式\n${t("chooser.fastPlan")}`]);
 });
 
@@ -826,44 +850,70 @@ test("until the settings are read the card has no fast switch, so a press can ne
   const core = api.core.getMockImplementation()!;
   api.core.mockImplementation(async (method: string) => { if (method === "settings.get") throw new Error("not yet"); return core(method); });
   await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member);
-  expect(q(".cb-pick-name span")!.textContent).toBe("GPT-6.3");
+  expect(q(".cb-pick-model")!.textContent).toBe("GPT-6.3");
   expect(q(".cb-fast")).toBeNull();
   api.core.mockImplementation(core);
 });
 
-test("the provider's mark, the bolt and the button that opens the model list take no shape under the pointer, their row fills under the pointer, and a bolt that is switched on is filled in Raphael's colour", () => {
-  const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
-  const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
-  expect(said(".menu .cb-src, .menu .cb-fast, .menu .cb-persist")).toMatch(/background: transparent;/);
-  expect(said(".menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover")).toBe(" { background: transparent; }");
-  expect(css).not.toMatch(/\.cb-(?:src|fast|persist)[^{]*\{[^}]*background: var\(/);
-  expect(said('.menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
-  expect(said('.menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--raphael-icon); }");
-  expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toMatch(/^\.sel \.i \{ color: var\(--text-2\); \}/m);
-  expect(said(".menu .cb-pick:hover, .menu .cb-pick:focus-visible")).toBe(" { background: transparent; }");
-  expect(said(".cb-now-top:has(.cb-pick:hover)")).toBe(" { background: var(--hover); }");
-  expect(said(".cb-pick-name")).toMatch(/justify-content: space-between;.*color: var\(--text\);/);
+const sheet = (file: string): string => readFileSync(join(__dirname, file), "utf8").replace(/\r\n/g, "\n");
+const said = (file: string, selector: string): string => sheet(file).split("\n").filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
+
+test("the card's head is the bolt, the level over the model, and the way back to the default level: both buttons take a ground only under the pointer or switched on, the middle takes none, and a bolt that is switched on is filled in the ruler's blue", () => {
+  const card = (selector: string): string => said("composer-brain.css", selector);
+  expect(card(".cb-now-top")).toMatch(/display: grid; grid-template-columns: 32px minmax\(0, 1fr\) 32px; align-items: start;/);
+  expect(card(".cb-now-top > .cb-pick")).toBe(" { grid-column: 2; }");
+  expect(card(".cb-now-top > .cb-reset")).toBe(" { grid-column: 3; }");
+  expect(card(".menu .cb-src, .menu .cb-fast, .menu .cb-reset, .menu .cb-persist")).toMatch(/width: 32px;.*height: 32px;.*border-radius: var\(--r-item\); background: transparent; color: var\(--text-3\);/);
+  expect(card('.menu .cb-fast:hover, .menu .cb-reset:hover, .menu .cb-fast[aria-pressed="true"]')).toBe(" { background: var(--hover); }");
+  expect(card(".menu .cb-fast:hover, .menu .cb-reset:hover")).toBe(" { color: var(--text); }");
+  expect(card('.menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
+  expect(card('.menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--effort-ink); }");
+  expect(card(".menu .cb-pick:hover, .menu .cb-pick:focus-visible")).toBe(" { background: transparent; }");
+  expect(card(".menu .cb-pick")).toMatch(/align-content: center;.*min-height: var\(--h-menu\);/);
+  expect(card(".cb-effort")).toMatch(/min-height: 1lh; color: var\(--effort-ink\); font-size: var\(--fs-md\); font-weight: var\(--weight-medium\);/);
+  expect(card(".cb-pick-name")).toMatch(/justify-content: center;.*color: var\(--text-2\); font-size: var\(--fs-xs\);/);
+  expect(card(".cb-ruler")).toMatch(/min-height: 32px;/);
 });
 
-test("while fast mode runs the slider's filled part wears Raphael's colour and a soft light drifts along it, never past the chosen level and absent for reduced motion", () => {
-  const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
-  const filled = /^\.mc-track::before \{[^}]*width: calc\(([^;]*)\);/m.exec(readFileSync(join(__dirname, "model-picker.css"), "utf8"))![1]!;
-  const fill = /^\.cb-now\[data-fast\] \.mc-track::before \{([^}]*)\}/m.exec(css)![1]!;
-  expect(fill).toMatch(/z-index: -2;/);
-  expect(fill).toMatch(/background: linear-gradient\(90deg, color-mix\(in srgb, var\(--raphael-color\) 30%, transparent\), color-mix\(in srgb, var\(--raphael-color\) 80%, transparent\)\);/);
-  const flow = /^\.cb-now\[data-fast\] \.mc-track::after \{([^}]*)\}/m.exec(css)![1]!;
-  expect(flow).toMatch(/z-index: -1;/);
-  expect(flow).not.toMatch(/--raphael|border-radius/);
-  expect(flow).toMatch(/background: radial-gradient\(closest-side, color-mix\(in srgb, var\(--on-tint-light\) 32%, transparent\), transparent\);/);
-  expect(flow).toMatch(/animation: cb-fast-flow 1\.6s linear infinite;/);
-  const share = Number(/width: calc\(\((.*)\) \* ([\d.]+)\);/.exec(flow)![2]);
-  expect(/width: calc\(\((.*)\) \* [\d.]+\);/.exec(flow)![1]).toBe(`${filled} / 2`);
-  const travel = Number(/@keyframes cb-fast-flow \{ 0% \{ transform: translateX\(0\); opacity: 0; \} 25%, 75% \{ opacity: 1; \} 100% \{ transform: translateX\((\d+)%\); opacity: 0; \} \}/.exec(css)![1]);
-  expect(share * (1 + travel / 100)).toBeCloseTo(1);
-  expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track \{ isolation: isolate; \}/m);
-  expect(css).toMatch(/^\.cb-now\[data-fast\] \.mc-track\[data-empty\]::after \{ display: none; \}/m);
-  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cb-now\[data-fast\] \.mc-track::after \{ display: none; \} \}/);
-  expect(css).not.toMatch(/\.cb-now(?!\[data-fast\])[^{]*\.mc-track::after/);
+test("the ruler is one blue without any member's colour, its 32 px thumb standing over a 28 px track with the dots under its centre", async () => {
+  const ruler = sheet("model-picker.css");
+  expect(said("model-picker.css", ".mc-track::before")).toMatch(/background: var\(--effort\);/);
+  expect(ruler).not.toMatch(/member-switch|member-knob|--tg-on/);
+  expect(said("model-picker.css", ".mc-track")).toContain("--thumb-room: 32px;");
+  expect(said("model-picker.css", ".mc-range")).toMatch(/height: 28px; padding-inline: 0;/);
+  expect(said("model-picker.css", ".mc-range::-webkit-slider-thumb")).toContain("width: 32px; height: 32px; margin-top: -2px;");
+  expect(said("model-picker.css", ".mc-dots")).toContain("inset: 0 6px;");
+  expect(said("model-picker.css", ".mc-dot")).toContain("width: 20px;");
+  const styles = sheet("styles.css");
+  expect([...styles.matchAll(/--effort: (#[0-9a-f]{6}); --effort-ink: (#[0-9a-f]{6});/g)].map(match => [match[1], match[2]])).toEqual([["#167bf9", "#1f63d1"], ["#167bf9", "#6cb1ff"]]);
+  await opened({ id: 3, name: "Ada", model: "@p:wide" } as Member);
+  expect(q(".cb-menu")!.getAttribute("data-member-switch")).toBeNull();
+  expect(q(".cb-menu")!.style.getPropertyValue("--member-switch")).toBe("");
+  expect(q(".mc-track")!.firstElementChild!.matches('.mc-spark[aria-hidden="true"]')).toBe(true);
+  expect(q(".mc-spark")!.children).toHaveLength(2);
+});
+
+test("while fast mode or the persistent mode runs, two strips of points drift toward the thumb inside the filled part, moved by the compositor alone, absent for reduced motion and forced colours", () => {
+  const css = sheet("composer-brain.css");
+  const filled = /^\.mc-track::before \{[^}]*width: (calc\([^;]*\));/m.exec(sheet("model-picker.css"))![1];
+  const box = said("model-picker.css", ".mc-spark");
+  expect(box).toContain(`width: ${filled};`);
+  expect(box).toMatch(/overflow: hidden; border-radius: var\(--r-pill\); opacity: 0; visibility: hidden; pointer-events: none; mask-image: linear-gradient\(90deg, transparent,/);
+  expect(box).toContain("transition: opacity 0.3s, visibility 0.3s;");
+  expect(said("composer-brain.css", ".cb-now[data-fast] .mc-track:not([data-empty]) .mc-spark, .cb-now[data-persistent] .mc-track .mc-spark")).toBe(" { opacity: 1; visibility: visible; }");
+  expect(said("composer-brain.css", ".cb-now[data-persistent] .mc-track[data-empty] .mc-spark")).toBe(" { width: 100%; }");
+  for (const [strip, tile, name, time] of [["first", 96, "mc-drift-near", "4.5s"], ["last", 132, "mc-drift-far", "7.5s"]] as const) {
+    const drawn = said("composer-brain.css", `.mc-spark i:${strip}-child`);
+    expect(drawn).toContain(`width: calc(100% + ${tile}px);`);
+    expect(drawn).toContain(`background-size: ${tile}px 100%;`);
+    expect(drawn.match(/radial-gradient/g)).toHaveLength(5);
+    expect(said("composer-brain.css", `.cb-now:is([data-fast], [data-persistent]) .mc-spark i:${strip}-child`)).toContain(`${name} ${time} linear infinite`);
+    expect(css).toContain(`@keyframes ${name} { from { transform: translateX(0); } to { transform: translateX(${tile}px); } }`);
+  }
+  expect(said("composer-brain.css", ".cb-now:is([data-fast], [data-persistent]) .mc-spark i:last-child")).toContain("mc-breathe 3s ease-in-out infinite alternate");
+  expect(css).toContain("@media (prefers-reduced-motion: reduce) { .mc-track .mc-spark { display: none; } }");
+  expect(css).toContain("@media (forced-colors: active) { .mc-track .mc-spark { display: none; } }");
+  expect(css).not.toMatch(/cb-fast-flow|--raphael|\.mc-track[^{]*::after|box-shadow: [^;]*;[^}]*animation|filter:|blur\(/);
 });
 
 const ASTRA = { id: "cli:codex:gpt-6.3-astra", name: "GPT-6.3 Astra", reasoning_efforts: ["low", "medium", "high", "xhigh", "max", "ultra"], default_effort: "medium", persistent: true };
@@ -884,7 +934,7 @@ test("a model whose CLI lists Ultra has it as the slider's last stop, above the 
   expect(q<HTMLInputElement>(".mc-range")!.dataset.levels).toBe("low,,high,,");
 });
 
-test("only a model whose CLI lists the persistent mode has its switch, on the effort line and off, and a stored persistent mode the model lacks is the model's own level", async () => {
+test("only a model whose CLI lists the persistent mode has its switch, beside the slider and off, and a stored persistent mode the model lacks is the model's own level", async () => {
   state.clis = [CODEX([RUNNABLE, ASTRA])];
   state.agent_model = "cli:codex:gpt-6.1?effort=persistent";
   const { slot } = await opened();
@@ -894,11 +944,11 @@ test("only a model whose CLI lists the persistent mode has its switch, on the ef
   document.body.innerHTML = "";
   state.agent_model = "cli:codex:gpt-6.3-astra";
   await opened();
-  const press = q<HTMLButtonElement>(".cb-persist")!;
-  expect(q(".cb-line")!.contains(press)).toBe(true);
-  expect(q(".cb-line .cb-line-name")!.textContent).toBe(t("chooser.effort"));
-  expect(q(".cb-line")!.lastElementChild!.matches(".cb-effort")).toBe(true);
-  expect([press.getAttribute("aria-pressed"), press.getAttribute("aria-label"), press.title]).toEqual(["false", "持續模式", `持續模式\n${t("chooser.persistentNote")}`]);
+  const button = q<HTMLButtonElement>(".cb-persist")!;
+  expect([...q(".cb-ruler")!.children].map(child => child.className)).toEqual(["mc-depth", "menu-action cb-persist"]);
+  expect(q(".cb-now-who")!.textContent).not.toContain(t("chooser.effort"));
+  expect(q<HTMLInputElement>(".mc-range")!.getAttribute("aria-label")).toBe(t("chooser.effort"));
+  expect([button.getAttribute("aria-pressed"), button.getAttribute("aria-label"), button.title]).toEqual(["false", "持續模式", `持續模式\n${t("chooser.persistentNote")}`]);
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.persistentNote"));
 });
 
@@ -927,26 +977,68 @@ test("a member in the persistent mode with fast mode on has both marks on the ca
   expect([level(slot), slot.querySelector(".cb-zap")]).toEqual(["持續模式", null]);
 });
 
-test("the persistent mode takes no shape under the pointer and turns violet when it is on: the switch, the level's name and a slider held full, along which the fast-mode glint drifts when fast mode is on too", () => {
-  const css = readFileSync(join(__dirname, "composer-brain.css"), "utf8");
-  const said = (selector: string): string => css.split(/\r?\n/).filter(line => line.startsWith(`${selector} {`)).map(line => line.slice(selector.length)).join(" ");
-  expect(said(".menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover")).toBe(" { background: transparent; }");
-  expect(said('.menu .cb-persist[aria-pressed="true"]')).toBe(" { color: var(--persistent); }");
-  expect(said(".cb-now[data-persistent] .cb-effort")).toBe(" { color: var(--persistent); }");
-  expect(said(".cb-now[data-persistent] .mc-track[data-empty]::before")).toMatch(/display: block; width: 100%; background: linear-gradient\(90deg, color-mix\(in srgb, var\(--persistent\) 30%, transparent\), color-mix\(in srgb, var\(--persistent\) 85%, transparent\)\);/);
-  expect(said(".cb-now[data-persistent] .mc-dots")).toBe(" { visibility: hidden; }");
-  expect(said(".cb-now[data-persistent][data-fast] .mc-track[data-empty]::after")).toBe(" { display: block; width: calc((100% - var(--thumb-room) / 2) * 0.4); }");
-  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cb-now\[data-persistent\]\[data-fast\] \.mc-track\[data-empty\]::after \{ display: none; \} \}/);
-  expect(css).not.toMatch(/\.cmp-model \.cb-/);
-  const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
+test("the persistent switch is the thumb's white face at the track's end, and switched on turns the track violet under it, the level's name and a running bolt", () => {
+  const card = (selector: string): string => said("composer-brain.css", selector);
+  expect(card(".menu .cb-persist")).toContain("border-radius: var(--r-pill); background: var(--on-tint-light);");
+  expect(card(".menu .cb-persist")).toContain("color: var(--on-tint-dark);");
+  expect(card(".menu .cb-persist:hover")).toBe(" { background: color-mix(in srgb, var(--on-tint-light) 92%, var(--on-tint-dark)); }");
+  expect(card('.menu .cb-persist[aria-pressed="true"]')).toBe(" { color: var(--persist-mark); }");
+  expect(card(".cb-ruler:has(> .cb-persist)")).toBe(" { grid-template-columns: minmax(0, 1fr) 32px; column-gap: var(--sp-2); }");
+  expect(card(".cb-now[data-persistent] .cb-ruler > .mc-depth")).toBe(" { grid-column: 1 / -1; }");
+  expect(card(".cb-now[data-persistent] .cb-effort")).toBe(" { color: var(--persistent); }");
+  expect(card('.cb-now[data-persistent] .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--persistent); }");
+  expect(card(".cb-now[data-persistent] .mc-track[data-empty]::before")).toContain("display: block; width: 100%; background: linear-gradient(90deg, var(--persist-deep), var(--persist-full));");
+  expect(card(".cb-now[data-persistent] .mc-dots")).toBe(" { visibility: hidden; }");
+  const styles = sheet("styles.css");
   expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
-  expect(said(".cb-line .cb-effort")).toBe(" { margin-inline-start: auto; }");
+  expect(styles).toContain("--persist-mark: #6a3ad6; --persist-deep: color-mix(in srgb, var(--persist-mark) 65%, #000000); --persist-full: #7d4be8;");
+  expect(said("agent.css", ".cmp-model .sel.mp-trigger .mp-ttext .mp-tlevel[data-persistent]")).toBe(" { color: var(--persistent); }");
+  expect(sheet("composer-brain.css")).not.toMatch(/\.cmp-model \.cb-/);
+});
+
+test("the way back to the default level is there only when the level differs, gives the model's own level back out of any other, and leaves the fast switch alone", async () => {
+  state.clis = [CODEX([{ ...ASTRA, fast: true }])];
+  state.fast_members = [3];
+  const { slot, member } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3-astra" } as Member);
+  expect(q(".cb-reset")).toBeNull();
+  slideTo("high");
+  await flush();
+  const reset = q<HTMLButtonElement>(".cb-reset")!;
+  expect([reset.getAttribute("aria-label"), reset.title, head()]).toEqual([t("chooser.reset"), t("chooser.reset"), ["cb-fast", "cb-pick", "cb-reset"]]);
+  reset.focus();
+  reset.click();
+  await flush();
+  expect(member.model).toBe("cli:codex:gpt-6.3-astra?effort=medium");
+  expect([q(".cb-reset"), rested(), level(slot), document.activeElement === q(".cb-pick")]).toEqual([null, "medium", "中", true]);
+  press("persistent");
+  await flush();
+  expect(slot.querySelector(".mp-tlevel")!.hasAttribute("data-persistent")).toBe(true);
+  press("reset");
+  await flush();
+  expect([member.model, q(".cb-now")!.hasAttribute("data-persistent"), q(".cb-reset")]).toEqual(["cli:codex:gpt-6.3-astra?effort=medium", false, null]);
+  expect(slot.querySelector(".mp-tlevel")!.hasAttribute("data-persistent")).toBe(false);
+  expect(api.settingsSet).not.toHaveBeenCalled();
+  expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a new level patches the slider it stands on, so the thumb, the points and the persistent switch are the same elements", async () => {
+  state.clis = [CODEX([ASTRA])];
+  state.agent_model = "cli:codex:gpt-6.3-astra";
+  await opened();
+  const kept = () => [q(".mc-range"), q(".mc-spark"), q(".cb-persist")];
+  const before = kept();
+  slideTo("high"); await flush();
+  press("persistent"); await flush();
+  expect(kept()).toEqual(before);
+  before.forEach((node, at) => expect(kept()[at]).toBe(node));
+  press("persistent"); await flush();
+  expect(rested()).toBe("medium");
 });
 
 test("an effort slider's dot is drawn inside a box that is whole device pixels at every page zoom, so all come out alike", () => {
   const css = readFileSync(join(__dirname, "model-picker.css"), "utf8");
   expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, var(--on-tint-light)) 0 1.6px, transparent 2.4px); }");
-  expect(css).toContain(".mc-dots { position: absolute; inset: 0 4px;");
+  expect(css).toContain(".mc-dots { position: absolute; inset: 0 6px;");
 });
 
 test("the composer keeps an active model search when a refresh shrinks the list", async () => {

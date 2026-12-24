@@ -11,9 +11,8 @@ import {
 } from "./model-picker";
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
 import { RAPHAEL_ID } from "./members";
-import { memberColor, memberSwitch } from "./owner-bubble";
 import type { BrainSettings, CatalogModel, ChatGptStatus, CliBrain, MainEvent, Member, ModelCatalog, ModelProvider } from "./types";
-import { CHECK, btn, closeMenu, closeMenuAndFocus, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
+import { CHECK, btn, closeMenu, closeMenuAndFocus, esc, ico, backButton, openPopover, patchHTML, placeMenu, toaster } from "./ui";
 import { describeError } from "./format";
 import { optionalRead } from "./startup-reads";
 import { findsName } from "./find-match";
@@ -23,6 +22,7 @@ const GROUPS = ["subscriptions", "api", "local"] as const;
 const MODEL_WAIT_TRIES = 20, MODEL_WAIT_MS = 2000;
 const CHANGES: readonly MainEvent["type"][] = ["SettingsChanged", "BrainsChanged", "ProvidersChanged"];
 type View = "now" | "models" | "sources";
+const defaultLevel = (model: CatalogModel): string => model.default_effort ?? orderedEfforts(model.reasoning_efforts ?? [])[0] ?? "";
 
 export interface ComposerBrainHost {
   onEvent?: (handler: (event: MainEvent) => void) => unknown;
@@ -62,13 +62,14 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const face = buttonFaceHTML(look()), { model, effort } = chosen();
     const level = model?.reasoning_efforts?.length && effort ? effortText(effort) : "";
     const label = level ? `${face.label} · ${level}` : face.label;
-    const stamp = JSON.stringify([face.inner, label]);
+    const persistent = effort === "persistent";
+    const stamp = JSON.stringify([face.inner, label, persistent]);
     if (button.dataset.painted === stamp) return;
     button.dataset.painted = stamp;
     button.innerHTML = face.inner;
     button.setAttribute("aria-label", label);
     if (!look().current.split("?effort=")[0]) { const nameEl = button.querySelector(".mp-tname"); if (nameEl) nameEl.textContent = t("models.choose"); }
-    if (level) button.querySelector(".mp-ttext")?.insertAdjacentHTML("afterend", `<span class="mp-tlevel">${esc(level)}</span>`);
+    if (level) button.querySelector(".mp-ttext")?.insertAdjacentHTML("afterend", `<span class="mp-tlevel"${persistent ? " data-persistent" : ""}>${esc(level)}</span>`);
   }
 
   function toggleFast(): void {
@@ -172,7 +173,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
 
   function modelsHTML(sources: ChooserSource[]): string {
     const item = sources.find(row => row.id === source);
-    const title = item ? `${sourceMarkHTML(item)}<span>${esc(item.name)}</span>` : `<span>${esc(t("chooser.title"))}</span>`;
+    const title = item ? `<button type="button" class="menu-action cb-switch" data-cb-act="sources" aria-label="${esc(t("chooser.switchSource", { p0: item.name }))}">${sourceMarkHTML(item)}<span>${esc(item.name)}</span>${ico("down")}</button>`
+      : `<span>${esc(t("chooser.title"))}</span>`;
     return headHTML(title) +
       ((item?.models.length ?? 0) > SEARCH_FROM || query ? `<label class="lang-search">${ico("search")}<input type="search" class="cb-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(query)}"></label>` : "") +
       `<div class="cb-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}">${rowsHTML(item)}</div>`;
@@ -192,25 +194,35 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   function depthHTML(): string {
     if (modelPickerSelection(look()).off) return "";
     const { model, effort } = chosen(), levels = model?.reasoning_efforts ?? [];
-    if (effort === "persistent") return effortSliderHTML([], "", false);
-    return levels.length ? effortSliderHTML(levels, effort) : "";
+    if (!levels.length && !model?.persistent) return "";
+    const on = effort === "persistent";
+    const persist = model?.persistent
+      ? `<button type="button" class="menu-action cb-persist" data-cb-act="persistent" aria-pressed="${on}" aria-label="${esc(t("chooser.persistent"))}" title="${esc(`${t("chooser.persistent")}\n${t("chooser.persistentNote")}`)}">${ico("infinity")}</button>`
+      : "";
+    return `<div class="cb-ruler">${effortSliderHTML(on ? [] : levels, on ? "" : effort, false)}${persist}</div>`;
   }
 
-  function effortLineHTML(): string {
-    const { model, effort } = chosen(), levels = model?.reasoning_efforts ?? [];
-    const fast = model?.fast && settingsRead
+  function fastHTML(): string {
+    return chosen().model?.fast && settingsRead
       ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
       : "";
-    const persist = model?.persistent
-      ? `<button type="button" class="menu-action cb-persist" data-cb-act="persistent" aria-pressed="${effort === "persistent"}" aria-label="${esc(t("chooser.persistent"))}" title="${esc(`${t("chooser.persistent")}\n${t("chooser.persistentNote")}`)}">${ico("infinity")}</button>`
-      : "";
-    if (!levels.length && !fast && !persist) return "";
-    return `<div class="cb-line"><span class="cb-line-name">${levels.length || persist ? esc(t("chooser.effort")) : ""}</span>${fast}${persist}<b class="cb-effort">${effort && (levels.length || effort === "persistent") ? esc(effortText(effort)) : ""}</b></div>`;
+  }
+
+  function levelHTML(): string {
+    const { model, effort } = chosen();
+    if (!model?.reasoning_efforts?.length && effort !== "persistent") return "";
+    return `<span class="cb-effort">${effort ? esc(effortText(effort)) : ""}</span>`;
+  }
+
+  function resetHTML(): string {
+    const { model, effort } = chosen();
+    if (!model || !effort || effort === defaultLevel(model) || (!model.reasoning_efforts?.length && effort !== "persistent")) return "";
+    return `<button type="button" class="menu-action cb-reset" data-cb-act="reset" aria-label="${esc(t("chooser.reset"))}" title="${esc(t("chooser.reset"))}">${ico("rotateCounterClockwise")}</button>`;
   }
 
   function togglePersistent(): void {
     const { model, effort } = chosen();
-    if (model) save(modelRefWith(model, effort === "persistent" ? model.default_effort ?? orderedEfforts(model.reasoning_efforts ?? [])[0] ?? "" : "persistent"));
+    if (model) save(modelRefWith(model, effort === "persistent" ? defaultLevel(model) : "persistent"));
   }
 
   function nowHTML(sources: ChooserSource[]): string {
@@ -220,11 +232,12 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const o = look(), { name, off, source: words, connection = "" } = modelPickerSelection(o), item = off ? connectionSource(o, connection) : currentSource(sources);
     const mark = sourceMarkHTML(item ?? { id: "", name: "", kind: "", group: "api", models: [] });
     return `<div class="cb-now-top">` +
-      `<button type="button" class="menu-action cb-src" data-cb-act="sources" aria-label="${esc(item && !off ? t("chooser.switchSource", { p0: item.name }) : t("chooser.rail"))}">${mark}</button>` +
+      (off ? `<button type="button" class="menu-action cb-src" data-cb-act="sources" aria-label="${esc(t("chooser.rail"))}">${mark}</button>` : fastHTML()) +
       `<button type="button" class="menu-action cb-pick" data-cb-act="models">` +
-      `<span class="cb-pick-name"><span>${esc(o.current.split("?effort=")[0] ? name : t("chooser.title"))}</span>${ico("right")}</span>` +
+      (off ? "" : levelHTML()) +
+      `<span class="cb-pick-name">${off ? "" : mark}<span class="cb-pick-model">${esc(o.current.split("?effort=")[0] ? name : t("chooser.title"))}</span>${ico("right")}</span>` +
       (off ? `<small class="is-off">${esc(words)}</small>` : "") +
-      `</button></div>` + (off ? "" : effortLineHTML()) +
+      `</button>${off ? "" : resetHTML()}</div>` +
       (off ? btn(esc(t("providers.connect")), "pri sm cb-connect", ` data-missing-repair="models" data-missing-resource="${esc(connection)}"`) : "");
   }
 
@@ -255,30 +268,38 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (listing !== paintedBody) body.innerHTML = paintedBody = listing;
     const who = nowHTML(sources), slider = sources.length ? depthHTML() : "";
     if (who !== paintedWho) menu.querySelector<HTMLElement>(".cb-now-who")!.innerHTML = paintedWho = who;
-    if (slider !== paintedDepth) menu.querySelector<HTMLElement>(".cb-depth-slot")!.innerHTML = paintedDepth = slider;
+    if (slider !== paintedDepth) paintDepth(paintedDepth = slider);
     if (!restore() && heldKey) menu.querySelector<HTMLElement>(view === "now" ? ".cb-pick" : ".cb-back")?.focus({ preventScroll: true });
     placeMenu();
     markMore(menu.querySelector<HTMLElement>(".cb-list"));
     waitForModels(sources);
   }
 
+  function paintDepth(html: string): void {
+    const depth = menu!.querySelector<HTMLElement>(".cb-depth-slot")!;
+    patchHTML(depth, html);
+    const range = depth.querySelector<HTMLInputElement>(".mc-range");
+    if (range) range.value = range.getAttribute("value")!;
+  }
+
   function markMore(list: HTMLElement | null): void {
     list?.toggleAttribute("data-more", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
   }
 
-  let parentView: View = "now";
+  let trail: { view: View; source: string }[] = [];
   function resetMenuViews(): void {
     view = "now";
-    parentView = "now";
+    trail = [];
+  }
+  function visit(next: View, picked = source): void {
+    trail.push({ view, source });
+    source = picked;
+    turnTo(next);
   }
   function open(button: HTMLButtonElement): void {
     source = ""; query = ""; modelTries = 0; view = "now"; paintedWho = paintedDepth = paintedBody = null;
     menu = openPopover(button, `<div class="cb-body" hidden></div><div class="cb-now"><div class="cb-now-who"></div><div class="cb-depth-slot"></div></div>`,
       { className: "menu cb-menu", role: "dialog", label: t("chooser.title"), placement: "above", navigation: { restore: () => () => { if (button.isConnected) open(button); } }, onClose: () => { menu = null; clearTimeout(modelTimer); } });
-    const { track, knob } = memberSwitch(memberColor(member()));
-    menu.dataset.memberSwitch = "";
-    menu.style.setProperty("--member-switch", track);
-    menu.style.setProperty("--member-knob", knob);
     resetMenuViews();
     bindNavLayer(menu, back, { active: () => view !== "now" });
     menu.addEventListener("click", click);
@@ -299,10 +320,14 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function back(): void {
-    if (view === "now") return;
-    const opened = view, selected = source, previous = parentView;
-    rememberLayerBack(() => { parentView = "now"; turnTo(previous); }, () => {
-      source = selected; parentView = previous; turnTo(opened);
+    const step = trail[trail.length - 1];
+    if (view === "now" || !step) return;
+    const opened = view, selected = source;
+    rememberLayerBack(() => {
+      trail.pop(); source = step.source; turnTo(step.view);
+      if (opened === "sources" && step.view === "models") menu?.querySelector<HTMLElement>(".cb-switch")?.focus({ preventScroll: true });
+    }, () => {
+      trail.push(step); source = selected; turnTo(opened);
     });
   }
 
@@ -312,14 +337,20 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (!target || (target as HTMLButtonElement).disabled) return;
     const act = target.dataset.cbAct;
     if (act === "back") { back(); return; }
-    if (act === "models") { const sources = answering(); source = (currentSource(sources) ?? sources[0])?.id ?? ""; turnTo("models"); return; }
-    if (act === "sources") { parentView = "now"; turnTo("sources"); return; }
+    if (act === "models") { const sources = answering(); visit("models", (currentSource(sources) ?? sources[0])?.id ?? ""); return; }
+    if (act === "sources") {
+      const at = trail.findIndex(step => step.view === "sources");
+      if (at > 0) trail.length = at - 1;
+      visit("sources");
+      return;
+    }
     if (act === "retry") { modelTries = 0; paintMenu(); void reload(); return; }
     if (act === "fast") { toggleFast(); return; }
     if (act === "persistent") { togglePersistent(); return; }
+    if (act === "reset") { const { model } = chosen(); if (model) saveDepth(defaultLevel(model)); return; }
     if (target.dataset.cbSource !== undefined) {
-      source = target.dataset.cbSource; modelTries = 0; parentView = "sources";
-      turnTo("models");
+      modelTries = 0;
+      visit("models", target.dataset.cbSource);
       return;
     }
     if (target.dataset.model === undefined) return;

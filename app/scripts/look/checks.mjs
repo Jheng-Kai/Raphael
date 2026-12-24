@@ -6894,7 +6894,7 @@ export function checkRendered(name, context = {}) {
     require(saved.length === 1 && saved[0].params.id === 1 && saved[0].params.model.startsWith("cli:codex"), "a member's composer saves that member's model");
     require(!window.__look.calls.some(call => call.method === "settings.set" && call.params.key === "agent_model"), "Raphael's model is not touched");
     require(window.__look.data.members.filter(member => member.id !== 1).every(member => !member.model?.startsWith("cli:codex")), "no other member moves");
-    require(document.querySelector('.cb-menu [aria-checked="true"]') || document.querySelector('.cb-menu .cb-pick-name span')?.textContent.includes("GPT-6.1"), "the menu shows the choice");
+    require(document.querySelector('.cb-menu [aria-checked="true"]') || document.querySelector('.cb-menu .cb-pick-model')?.textContent.includes("GPT-6.1"), "the menu shows the choice");
     require(document.querySelector('.composer .cmp-model .mp-trigger').textContent.includes("Codex"), "reopened details show the selected CLI source");
     return { check: name, model: saved[0].params.model };
   }
@@ -9762,19 +9762,19 @@ export function checkRendered(name, context = {}) {
     return { check: name };
   }
   if (name === "composer-card-same") {
-    const now = document.querySelector(".cb-now"), pick = now.querySelector(".cb-pick"), range = now.querySelector(".mc-range"), mark = now.querySelector(".cb-src");
-    const model = pick.querySelector(".cb-pick-name span");
-    require(visible(mark) && mark.getAttribute("aria-label")?.startsWith("更換供應商：") && model.textContent.trim(), "the provider's mark and the model");
-    require(mark.getBoundingClientRect().right <= pick.getBoundingClientRect().left + 1, "the mark at the top left, the model beside it in the middle");
+    const now = document.querySelector(".cb-now"), pick = now.querySelector(".cb-pick"), range = now.querySelector(".mc-range"), mark = now.querySelector(".cb-pick-name .mono");
+    const model = pick.querySelector(".cb-pick-model");
+    require(visible(mark) && !now.querySelector(".cb-src") && model.textContent.trim(), "the source's mark and the model");
+    require(mark.getBoundingClientRect().right <= model.getBoundingClientRect().left + 1, "the mark beside the model's name in the middle");
     require(!/訂閱|方案|用量/.test(now.textContent) && !now.querySelector(".btn"), "no plan or usage on the card");
     require(range.max === "4" && now.querySelectorAll(".mc-dot").length === 5, "the same ruler of five stops");
     const offered = range.dataset.levels.split(",").filter(Boolean).length;
-    require(offered && now.querySelector(".cb-effort")?.textContent.trim(), "the depth it is on stands at the end of the effort line");
+    require(offered && now.querySelector(".cb-effort")?.textContent.trim(), "the level it is on stands above the model");
     const card = now.getBoundingClientRect(), track = range.getBoundingClientRect();
     const shape = [card.width, card.height, track.top - card.top, track.width].map(Math.round).join();
     window.__cbShape ??= shape;
     require(shape === window.__cbShape, `the same card whatever the source: ${shape} / ${window.__cbShape}`);
-    return { check: name, source: mark.getAttribute("aria-label"), model: model.textContent, offered, shape };
+    return { check: name, level: now.querySelector(".cb-effort").textContent, model: model.textContent, offered, shape };
   }
   if (name === "composer-model-long") {
     const list = document.querySelector(".cb-list");
@@ -9806,7 +9806,7 @@ export function checkRendered(name, context = {}) {
   if (name === "composer-model-off") {
     const off = document.querySelector(".cb-menu .cb-now small.is-off");
     require(visible(off) && off.textContent.trim() === "OpenRouter 未連上", `the choice says its provider is off: ${off?.textContent}`);
-    require(document.querySelector(".cb-menu .cb-pick-name span")?.textContent.trim() === "GPT-6 Sol", "and the model chosen stays shown"); require(!document.querySelector(".cb-menu .mc-range, .cb-menu .cb-effort") && visible(document.querySelector('.cb-menu .cb-connect[data-missing-resource="openrouter"]')), "with no depth to set and one button that connects its source");
+    require(document.querySelector(".cb-menu .cb-pick-model")?.textContent.trim() === "GPT-6 Sol", "and the model chosen stays shown"); require(!document.querySelector(".cb-menu .mc-range, .cb-menu .cb-effort") && visible(document.querySelector('.cb-menu .cb-connect[data-missing-resource="openrouter"]')), "with no depth to set and one button that connects its source");
     const chip = document.querySelector(".composer .cmp-model .mp-source.is-off");
     require(!chip || getComputedStyle(chip).color !== getComputedStyle(document.querySelector(".composer .cmp-model .mp-tname")).color, "the chip says it in the warning colour");
     return { check: name };
@@ -10016,9 +10016,9 @@ export function checkRendered(name, context = {}) {
     require(visible(now) !== visible(list), "the card shows one view at a time");
     if (name === "composer-model-small") {
       require(visible(now) && !menu.querySelector(".cb-source, [data-model]"), "it opens on the model and its depth, no list");
-      require(menu.querySelector(".cb-pick-name span")?.textContent.trim() && now.getBoundingClientRect().height < 200, "the small card says what is chosen");
-      const mark = now.querySelector(".cb-src").getBoundingClientRect(), card = now.getBoundingClientRect();
-      require(mark.left - card.left <= 16 && mark.top - card.top <= 16, "the provider's mark stands at the top left");
+      require(menu.querySelector(".cb-pick-model")?.textContent.trim() && now.getBoundingClientRect().height < 200, "the small card says what is chosen");
+      const pick = now.querySelector(".cb-pick").getBoundingClientRect(), card = now.getBoundingClientRect();
+      require(Math.abs((pick.left + pick.right) / 2 - (card.left + card.right) / 2) <= 2 && pick.top - card.top <= 16, "the level and the model stand in the middle at the top");
     } else {
       const head = list.querySelector(".cb-head"), title = head.querySelector("h3").getBoundingClientRect(), card = list.getBoundingClientRect();
       require(visible(head.querySelector(".cb-back")), "a way back");
@@ -10145,16 +10145,16 @@ export function checkRendered(name, context = {}) {
     require(!document.querySelector(".model-chooser"), "no separate dialog");
     require(box.bottom <= composer.top + 1 || box.top >= composer.bottom - 1 || box.bottom <= innerHeight, "the menu opens from the composer, inside the window");
     require(box.left >= 0 && box.right <= innerWidth && box.top >= 0, "the menu fits the window");
-    require(!visible(menu.querySelector(".cb-body")) && menu.querySelector(".cb-pick-name span")?.textContent.includes("GPT-6.1"), "choosing a model turned the card back to it");
+    require(!visible(menu.querySelector(".cb-body")) && menu.querySelector(".cb-pick-model")?.textContent.includes("GPT-6.1"), "choosing a model turned the card back to it");
     const range = menu.querySelector(".cb-now .mc-range");
     require(range && menu.querySelectorAll(".mc-stop").length >= 2, "its depth of thought is a slider right there");
-    require([...menu.querySelectorAll(".mc-stop")].filter(visible).length === 0 && menu.querySelector(".cb-now .cb-effort")?.textContent.trim(), "the effort line names the stop it is on, and no word stands under the slider");
+    require([...menu.querySelectorAll(".mc-stop")].filter(visible).length === 0 && menu.querySelector(".cb-now .cb-effort")?.textContent.trim(), "the top of the card names the stop it is on, and no word stands under the slider");
     if (name === "composer-model-depth") {
       const last = [...menu.querySelectorAll(".mc-stop")].filter(stop => stop.dataset.effort).at(-1);
       require(Number(range.value) === range.dataset.levels.split(",").findLastIndex(Boolean), "the slider stands at the chosen stop");
       const saved = window.__look.calls.filter(call => call.method === "members.update" && call.params.model).at(-1);
       require(saved.params.model.includes(last.dataset.effort), "the depth is saved with the member's model");
-      require(menu.querySelector(".cb-now .cb-effort")?.textContent === last.textContent, "the effort line says the depth");
+      require(menu.querySelector(".cb-now .cb-effort")?.textContent === last.textContent, "the top of the card says the depth");
       require(document.querySelector(".composer .cmp-model .mp-ttext + .mp-tlevel")?.textContent === last.textContent, "the model button shows the model's name, then the level the card says");
     }
     return { check: name };

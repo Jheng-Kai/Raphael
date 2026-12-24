@@ -921,7 +921,7 @@ export const id = {
   "chooser.off": "{p0} tidak terhubung",
   "chooser.noSource": "Belum ada model yang bisa menjawab",
   "chooser.noSourceNote": "Hubungkan penyedia untuk mulai",
-  "chooser.switchSource": "Ganti penyedia: {p0}",
+  "chooser.switchSource": "Ganti penyedia: {p0}", "chooser.reset": "Kembalikan ke default",
   "providers.apiKey": "Kunci API",
   "providers.subscriptionsNote": "Masuk dengan langganan yang sudah kamu bayar. Tanpa biaya tambahan.",
   "providers.officialNote": "Tempel kunci dari penyedia. Bayar sesuai pemakaian.",

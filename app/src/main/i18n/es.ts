@@ -921,7 +921,7 @@ export const es = {
   "chooser.off": "{p0} no está conectado",
   "chooser.noSource": "Aún no hay ningún modelo que pueda responder",
   "chooser.noSourceNote": "Conecta un proveedor para empezar",
-  "chooser.switchSource": "Cambiar de proveedor: {p0}",
+  "chooser.switchSource": "Cambiar de proveedor: {p0}", "chooser.reset": "Restablecer el valor predeterminado",
   "providers.apiKey": "Clave de API",
   "providers.subscriptionsNote": "Inicia sesión con una suscripción que ya pagas. Sin coste extra.",
   "providers.officialNote": "Pega la clave que te da el proveedor. Pagas lo que usas.",

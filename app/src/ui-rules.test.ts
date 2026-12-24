@@ -209,6 +209,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'ui.ts: options.danger ? " danger" : ""',
   ];
   const notActions = [
+    "composer-brain.ts: chooser.reset",
     "composer-folder.ts: projectFolders.remove",
     "composer-rich-toolbar.ts: composer.fmt.unlink",
     "composer-rich-toolbar.ts: composer.table.delete",

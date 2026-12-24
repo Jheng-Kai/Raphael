@@ -921,7 +921,7 @@ export const tr = {
   "chooser.off": "{p0} bağlı değil",
   "chooser.noSource": "Henüz yanıt verebilecek bir model yok",
   "chooser.noSourceNote": "Başlamak için bir sağlayıcı bağlayın",
-  "chooser.switchSource": "Sağlayıcıyı değiştir: {p0}",
+  "chooser.switchSource": "Sağlayıcıyı değiştir: {p0}", "chooser.reset": "Varsayılana sıfırla",
   "providers.apiKey": "API anahtarı",
   "providers.subscriptionsNote": "Zaten ödediğiniz bir abonelikle giriş yapın. Ek ücret yok.",
   "providers.officialNote": "Sağlayıcının verdiği anahtarı yapıştırın. Kullandığınız kadar ödersiniz.",

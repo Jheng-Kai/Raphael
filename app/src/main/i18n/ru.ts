@@ -921,7 +921,7 @@ export const ru = {
   "chooser.off": "{p0} не подключён",
   "chooser.noSource": "Пока нет модели, которая может ответить",
   "chooser.noSourceNote": "Подключите провайдера, чтобы начать",
-  "chooser.switchSource": "Сменить провайдера: {p0}",
+  "chooser.switchSource": "Сменить провайдера: {p0}", "chooser.reset": "Вернуть по умолчанию",
   "providers.apiKey": "API-ключ",
   "providers.subscriptionsNote": "Войдите с подпиской, за которую уже платите. Без доплат.",
   "providers.officialNote": "Вставьте ключ от провайдера. Оплата по использованию.",

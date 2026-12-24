@@ -3167,7 +3167,7 @@ npm run look -- handoff-group handoff-group-done handoff-group-many handoff-grou
 
 ## Conversation between members
 
-The line `handoff.group` ("N messages with X") is words with no disclosure under it, and only its count `handoff.count` ("N messages") is a button (a press beside it opens nothing): N counts each request and each answer. The count's own words (`handoff.count`) sit in each language's sentence (`handoff.group`, `handoff.between`). peer-chat.ts opens the conversation in place over the member's header, thread and composer (`.mb-chat > .peer-chat`): the pill 「A ⇄ B」, the exchanges between the same members at the same time in the loaded thread (or room) oldest first (one begun more than 30 minutes after the last one moved is another conversation with its own line, `PEER_SESSION_GAP_MS`), each with its speaker's 24 px face at the lower left, level with the last line, and the coloured name above the bubble (owner-bubble.ts `nameAccent`), day dividers, an unfinished answer as its state and reason (the reason has a line of its own for a file that is missing, there but unreadable or changed, no verified action, an incomplete final answer, work it handed on still open, and a stop; `peer-chat.test.ts` keeps each in every language), and `peer.close` ("Close chat"), a 36 px pill, where the composer was. Esc and leaving the conversation close it; an arriving answer redraws it. Its tables, code, diagrams and pictures are drawn as the thread draws them, with the same actions (the view mounts `mountRichContent`; copy from a card is in `peer-chat.test.ts`). The scenes peer-chat (two days with one member, a third member's exchange excluded) and peer-chat-close drive it; handoff-group-open keeps it open through arriving receipts; bot-ask-centred, handoff-centred-line and room-workflow-blocked read the request, result, files and reason inside it.
+The line `handoff.group` ("N messages with X") is words with no disclosure under it, and only its count `handoff.count` ("N messages") is a button (a press beside it opens nothing): N counts each request and each answer. The count's own words (`handoff.count`) sit in each language's sentence (`handoff.group`, `handoff.between`). peer-chat.ts opens the conversation in place over the member's header, thread and composer (`.mb-chat > .peer-chat`): the pill 「A ⇄ B」, the exchanges between the same members at the same time in the loaded thread (or room) oldest first (one begun more than 30 minutes after the last one moved is another conversation with its own line, `PEER_SESSION_GAP_MS`), each with its speaker's 24 px face at the lower left, level with the last line, and the coloured name above the bubble (owner-bubble.ts `nameAccent`), day dividers, an unfinished answer as its state and reason (the reason has a line of its own for a file that is missing, there but unreadable or changed, no verified action, an incomplete final answer, work it handed on still open, and a stop; `peer-chat.test.ts` keeps each in every language), and `peer.close` ("Close chat"), a 36 px pill, where the composer was. Scrolled up, the way to the newest message is the conversation's own round button, centred 12 px above that pill. Esc and leaving the conversation close it; an arriving answer redraws it. Its tables, code, diagrams and pictures are drawn as the thread draws them, with the same actions (the view mounts `mountRichContent`; copy from a card is in `peer-chat.test.ts`). The scenes peer-chat (two days with one member, a third member's exchange excluded) and peer-chat-close drive it; handoff-group-open keeps it open through arriving receipts; bot-ask-centred, handoff-centred-line and room-workflow-blocked read the request, result, files and reason inside it.
 
 For member-to-member exchanges, `receivedLineHTML` appears in the respondent's own thread for its received ask or consult handoff. Its completed exchange is part of that member's later conversation context, scoped to that member and conversation; the asker retains the colleague's answer in its source turn context. `bot-message-from-centred` exercises the ask_member/consult receipt in the respondent's thread.
 
@@ -4270,16 +4270,16 @@ npm run look -- message-text-colour chat card-computer-handback chat-handback de
 
 ## Fast mode (R-FAST-01 to R-FAST-03)
 
-A member's model card (`composer-brain.ts`) has a bolt on its effort line when the chosen model can run fast: Claude Code's
+A member's model card (`composer-brain.ts`) has a bolt at its top left when the chosen model can run fast: Claude Code's
 model list says `supportsFastMode`, or Codex's lists the `priority` service tier (`fast` on the model's row, `cli/models.py`).
 Pressing it adds the member to the `fast_members` setting (Raphael is member 0) and pressing again takes it out; the setting
 is the owner's alone, and the bolt shows only once the settings are read. The bolt's tooltip says how that source bills
-fast mode, before a press and after it; the card has no line for it. Neither the bolt, the provider's mark nor the button
-beside the mark that opens the model list (`.cb-pick`) takes a shape of its own under the pointer; the model's row, which
-the mark and that button share, fills (`.cb-now-top`). The card reads as three lines on one pair of edges: that row,
-`chooser.effort` with the level's name at its right (`.cb-line`, which holds the fast and persistent switches), and the
-ruler; a model with no depth and neither switch shows the row alone. Switched on, the bolt is filled in Raphael's colour
-(`--raphael-icon`). The composer's model button shows the model's name and its level, never the bolt.
+fast mode, before a press and after it; the card has no line for it. The card's head (`.cb-now-top`) is the bolt, one
+button that opens the model list (`.cb-pick`: the level's name over the source's mark, the model's name and a chevron) and,
+only while the level differs from the model's default, the way back to it (`.cb-reset`, `chooser.reset`). The ruler runs
+below (`.cb-ruler`). The provider is changed at the head of the model list (`.cb-switch`); only a choice whose source is off
+keeps the source's button at the card's top left. Switched on, the bolt is filled in the ruler's blue (`--effort-ink`). The
+composer's model button shows the model's name and its level, never the bolt.
 
 A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
 the next turn. Claude Code gets `"fastMode": true` in `--settings`; Codex gets `serviceTier` on every thread start and
@@ -4293,18 +4293,16 @@ the turn runs at standard speed; for usage credits that are off in a Claude acco
 (`data-act="claude-usage"`, `brains.manageUsage`) that opens Claude's usage settings. Its × closes it for every member until the
 reason changes; switching fast mode off or choosing a model that cannot run fast takes it away.
 
-While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: the filled part of
-its level slider wears Raphael's colour, faint at its start and fullest at the thumb (`.cb-now[data-fast] .mc-track::before`),
-and a soft oval glint drifts along it (`.mc-track::after`, a `closest-side` radial gradient that fades to nothing at its
-edges, `cb-fast-flow`, 1.6 s). The light is sized from the filled width less
-half the thumb's room, so it ends at the thumb's centre, where the filled part is full height, and never passes the chosen
-level, even at the lowest stop; it lies under the thumb, and reduced motion hides it. Fast mode does not change the
-live line of a running turn: its light (R-UI-200) is the same for every member and speed.
+While fast mode runs for the member (the switch on and no `fast_off`), the card is marked `data-fast`: two strips of white
+points (`.mc-spark`, the first child of `.mc-track`) drift toward the thumb inside the filled part, on tiles of 96 px in
+4.5 s and of 132 px in 7.5 s, the second finer and breathing. They move by transform and opacity alone, lie under the
+thumb, fade in at the left end and are absent for reduced motion and forced colours. Fast mode does not change the live
+line of a running turn: its light (R-UI-200) is the same for every member and speed.
 
-To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with Raphael's colour, the model button
-still shows the model's name and its level, no bolt, and the level slider's filled part turns blue with a drifting glint. Send a message: with Codex on a ChatGPT plan the turn uses the
+To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with the ruler's blue, the model button
+still shows the model's name and its level, no bolt, and points drift along the slider's filled part. Send a message: with Codex on a ChatGPT plan the turn uses the
 plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
-starts, the slider stops flowing, and the line above the composer says to turn usage credits on, with Manage usage opening
+starts, the points go, and the line above the composer says to turn usage credits on, with Manage usage opening
 Claude's usage settings.
 
 ## Ultra and the persistent mode (R-ULTRA-01 to R-ULTRA-03)
@@ -4318,11 +4316,11 @@ own level; while the list is not read yet the value is sent as stored. The membe
 include them, so only the owner switches them on.
 
 In the model card (`composer-brain.ts`) the level slider has a sixth stop, Ultra, for a model that lists it
-(`rulerOf` in `model-picker.ts`). A model with `persistent` has an infinity switch beside the slider (`.cb-persist` in
-`.cb-depth-row`): pressed, the member's model is saved with `?effort=persistent`, the card's title says the mode, the
-slider stands fixed with no thumb and the composer's model button shows the mode's name after the model's.
-A second press saves the model's default level. The model chooser (`MountedPicker`) keeps a persistent member persistent
-and shows no slider for it.
+(`rulerOf` in `model-picker.ts`). A model with `persistent` has a white infinity switch at the end of the slider
+(`.cb-persist` in `.cb-ruler`): pressed, the member's model is saved with `?effort=persistent`, the level's name says the
+mode, the violet track runs under the switch with no thumb and the composer's model button shows the mode's name in violet
+after the model's. A second press, or the way back at the top right, saves the model's default level. The model chooser
+(`MountedPicker`) keeps a persistent member persistent and shows no slider for it.
 
 At Ultra Codex starts sub-agents itself. Each has a thread of its own in the same `app-server` connection, with Raphael's
 MCP tools and nothing else. `Driver._rpc` (`cli/drivers.py`) tells the threads apart by `threadId`: only the member's
@@ -4338,9 +4336,9 @@ member at Ultra.
 To check by hand: choose GPT-6.3 Astra from Codex. Drag the slider to its last stop: the card says Ultra and the model
 button shows the model's name, then Ultra. Ask for something that splits into parts: the reply is the member's own summary, never a sub-agent's words, and
 Usage shows rows with job `subagent`. Press Stop during the work: the turn ends at once. Press the infinity mark: the
-switch, the card's title and the slider turn violet (`--persistent`, `.cb-now[data-persistent]`), the slider is held full
-with no thumb and no dots, and the model button shows the mode's name after the model's. Press the bolt too: the glint drifts
-along the whole violet slider. Press the infinity mark again and the level is the model's own.
+mark, the level's name and the slider turn violet (`.cb-now[data-persistent]`), the track runs under the switch with no
+thumb and no dots, points drift along it, and the model button shows the mode's name in violet. Press the bolt too: it
+turns violet. Press the infinity mark again, or the way back at the top right, and the level is the model's own.
 
 ## The composer's row gives way (R-UI-160)
 

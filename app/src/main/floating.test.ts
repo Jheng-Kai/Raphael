@@ -154,7 +154,7 @@ test("a menu's row steps back while pressed, the completion lists and the langua
   const lines = styles.split("\n");
   const at = (start: string): number => lines.findIndex(line => line.startsWith(start));
   const hover = at('.menu button:where(:not(.lang-variant-sel, :disabled, [aria-disabled="true"])):hover {');
-  const pressed = at('.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-fast, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }');
+  const pressed = at('.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }');
   expect(hover).toBeGreaterThanOrEqual(0);
   expect(pressed).toBeGreaterThan(at(".completion-menu button:hover:not(.is-active) {"));
   expect(styles).not.toContain(".menu button:where(:not(.lang-variant-sel)):hover {");
