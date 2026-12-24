@@ -6,12 +6,11 @@ import * as api from "../api";
 import { createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { describeError } from "../format";
-import { spinnerHTML } from "../loading";
 import { wireKeyField } from "../keyfield";
 import { UI_LANGUAGES } from "../pages/settings-view";
 import { languageButtonHTML, openLanguagePicker } from "../language-picker";
 import { dictationLanguagesFor } from "../languages";
-import { isConnected, type InventoryView } from "../apps-inventory";
+import type { InventoryView } from "../apps-inventory";
 import { storePlugin } from "../plugins-data";
 import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections";
 import { openConnectionSetup } from "../connection-setup";
@@ -21,7 +20,7 @@ import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../member
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
-import { actionRow, btn, closeMenu, esc, st, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
+import { actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
 import { SERVICES_WAIT_MS, mergeServices, within } from "./helpers";
 import { type FlowState, initialState, isLast, reduce } from "./flow";
 import {
@@ -91,7 +90,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let serverEntry: { id: string; busy: boolean } | null = null;
   let serverError: (() => string) | null = null;
   const servicesView = () => ({
-    services, waiting: waitingService?.id ?? null, failed: connectFailed, query,
+    services, inventory, savedServers, waiting: waitingService?.id ?? null, failed: connectFailed, query,
     composio: { ...composio, error: composioError?.() ?? null },
     server: serverEntry ? { ...serverEntry, error: serverError?.() ?? null } : null,
   });
@@ -202,7 +201,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       `</div></div>`;
     enterScreen();
     bindEditors();
-    mountServiceStates();
     centreFirstName();
     mountVisionPicker();
     showEmblem();
@@ -259,7 +257,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (abilitiesHost) swapHTML(abilitiesHost, abilitiesInnerHTML());
     else col.innerHTML = bodyHTML();
     bindEditors();
-    mountServiceStates();
     for (const [id, value] of typed) {
       const input = id ? col.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
       if (input) input.value = value;
@@ -434,32 +431,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     } else {
       input?.focus();
       toaster.info(t("onboarding.clipboardEmpty"));
-    }
-  }
-
-  function mountServiceStates(): void {
-    if (flow.step !== "services" || !Array.isArray(services)) return;
-    const ids = new Map(services.map(service => [service.id, service.server_id]));
-    for (const tile of root.querySelectorAll<HTMLElement>("[data-ob-services] [data-item].on")) {
-      const id = tile.dataset.item!;
-      const server = ids.get(id);
-      const connected = server ? isConnected(inventory, server) : null;
-      if (connected) continue;
-      const unknown = inventory !== "loading" && connected === null;
-      const saved = savedServers.has(id);
-      tile.classList.remove("on");
-      const control = tile.querySelector(".ob-ctl")!;
-      if (inventory === "loading" && !saved) {
-        control.innerHTML = spinnerHTML(t("conn.loading"));
-        continue;
-      }
-      const status = t("cards.templateSaved");
-      const label = tile.querySelector<HTMLElement>(".ob-tx")!;
-      const line = label.querySelector(".ds") ?? label.appendChild(document.createElement("span"));
-      line.className = "ds";
-      line.setAttribute("role", "status");
-      line.innerHTML = unknown ? st("warn", [saved ? status : "", t("conn.state.unknown")].filter(Boolean).join(" · ")) : st("idle", status);
-      control.innerHTML = unknown ? btn(esc(t("onboarding.retry")), "sm", ' data-ob="retry-inventory"') : "";
     }
   }
 
@@ -755,10 +726,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (flow.step === "services" && e.target.id === "ob-find") {
       query = e.target.value;
       const list = root.querySelector<HTMLElement>("[data-ob-services-list]");
-      if (list) {
-        list.innerHTML = servicesListHTML(servicesView());
-        mountServiceStates();
-      }
+      if (list) list.innerHTML = servicesListHTML(servicesView());
     }
   }, { signal });
   wireKeyField(root, { inputId: "ob-composio-input", pasteSelector: '[data-ob="composio-paste"]', submit: (value) => void submitComposioKey(value), signal });
