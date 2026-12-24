@@ -9,9 +9,9 @@
 .modal-body:has(.cs-apps) { --body-top: var(--bar-h); }
 .cs-top { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--h-field); }
 .cs .cs-top > h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-lg); line-height: 24px; }
-.btn.cs-have { flex: none; gap: var(--sp-2); min-height: var(--h-field); padding: 0 var(--sp-2) 0 0; border: 0; background: transparent; color: var(--text-2); }
+.btn.cs-have { flex: none; gap: var(--sp-2); min-height: var(--h-field); padding: 0; border: 0; background: transparent; color: var(--text-2); }
 .btn.cs-have:hover:not(:disabled), .btn.cs-have:active:not(:disabled) { background: transparent; color: var(--text); }
-.cs-have > .i { margin-inline-start: calc(var(--sp-2) + 1px); color: var(--text-3); }
+.cs-have > .i { margin-inline: calc(var(--sp-2) + 1px) calc(-2px - var(--sp-1)); color: var(--text-3); }
 .cs-minis { display: inline-flex; align-items: center; }
 .cs-mini { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-left: calc(-1 * var(--sp-1)); border-radius: calc(var(--r-item) / 2); background: var(--tile); box-shadow: 0 0 0 1.5px var(--dialog), inset 0 0 0 1px var(--tile-edge); color: var(--on-tile); color-scheme: light; overflow: hidden; }
 .cs-mini:first-child { margin-left: 0; }
