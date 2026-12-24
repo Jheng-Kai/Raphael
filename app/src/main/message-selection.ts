@@ -27,7 +27,7 @@ function selectedHTML(range: Range, message: HTMLElement) {
   while (parent && message.contains(parent) && parent !== message && !parent.matches(".message-text, td, th")) {
     if (parent.matches("summary")) break;
     if (parent.matches("li, ul, ol") && !holder.querySelector("li, input") && !(parent.matches("ol > li") && coversWords(parent, range))) break;
-    if (parent.matches("li, ul, ol, tr, tbody, thead, table, details, [data-math], strong, em, b, i, u, s, a, code, pre, blockquote")) {
+    if (parent.matches("li, ul, ol, tr, tbody, thead, table, details, [data-math], strong, em, b, i, u, s, a, code, pre, blockquote, mark.message-mark")) {
       const wrap = parent.cloneNode(false);
       while (holder.firstChild) wrap.appendChild(holder.firstChild);
       holder.append(wrap);
@@ -92,14 +92,15 @@ export function messageSelection(message: HTMLElement | null) {
 export function copyMessageSelection(event: ClipboardEvent): void {
   const selection = getSelection();
   if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
-  const node = selection.getRangeAt(0).commonAncestorContainer;
+  const range = selection.getRangeAt(0), node = range.commonAncestorContainer;
   const message = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(".chat-message");
   if (!message || message.matches("[data-msg-editor]")) return;
   const owner = message.matches(".owner-message");
-  if (!owner && !message.querySelector(`${DRAWINGS}, .message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]`)) return;
+  const marked = !owner && [...message.querySelectorAll("mark:not(.message-mark)")].some(mark => range.intersectsNode(mark));
+  if (!owner && !marked && !message.querySelector(`${DRAWINGS}, .message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]`)) return;
   const copied = messageSelection(message);
   if (!copied) { event.preventDefault(); return; }
-  if (!owner && !copied.structured) return;
+  if (!owner && !marked && !copied.structured) return;
   event.clipboardData.setData("text/plain", copied.text);
   if (copied.html) event.clipboardData.setData("text/html", copied.html);
   event.preventDefault();

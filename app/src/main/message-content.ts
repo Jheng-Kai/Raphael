@@ -551,7 +551,7 @@ function plainTextBlock(block: MessageBlock, spoken: boolean, states?: Iterator<
 }
 
 export function plainElement(el: HTMLElement, spoken = false, tabs = false): string {
-  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(button => button.remove());
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, .message-chart, button").forEach(button => button.remove());
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$\n` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
     const url = link.dataset.url;
@@ -602,7 +602,7 @@ export function clipboardHTML(html: string, scope?: Element | null): string {
   const el = document.createElement("div");
   el.innerHTML = html;
   setTaskStates(el, taskStates(scope));
-  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(node => node.remove());
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, .message-chart, button").forEach(node => node.remove());
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) {
     if (math.classList.contains("math-display")) {
       const line = document.createElement("p");
@@ -610,7 +610,7 @@ export function clipboardHTML(html: string, scope?: Element | null): string {
       math.replaceWith(line);
     } else math.replaceWith(`$${math.dataset.math}$`);
   }
-  el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
+  el.querySelectorAll("section, div, mark:not(.message-mark)").forEach(box => box.replaceWith(...box.childNodes));
   for (const node of el.querySelectorAll("*")) {
     const checkbox = node.matches('input[type="checkbox"]');
     for (const name of node.getAttributeNames()) {

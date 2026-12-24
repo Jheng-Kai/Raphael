@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { markFindRuns } from "./conversation-find-text";
 import { ownerMessageHTML, plainElement, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import { messageSelection } from "./message-selection";
@@ -232,4 +233,44 @@ test("a single selection across drawings copies the words on both sides and no h
   expect(selected.text).toBe("here\nfinish");
   expect(selected.html).toBe("<p>here</p><p>finish</p>");
   expect(selected.partial).toBe(true);
+});
+
+test("keyboard and menu copy drop search marks and keep the writer's highlights", () => {
+  const text = "A ==bright word== and **word**";
+  for (const query of ["", "word"]) {
+    const { message, select } = mount(text);
+    const stop = mountRichContent(message);
+    message.innerHTML = replyContentHTML(text, query);
+    const found = query ? undefined : markFindRuns(message, "word");
+    const paragraph = message.querySelector("p")!;
+    const live = paragraph.innerHTML;
+    expect(paragraph.querySelectorAll("mark")).toHaveLength(3);
+    const check = (part: Element, html: string) => {
+      const selected = select(part);
+      expect(selected.html).toBe(html);
+      const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+      Object.defineProperty(copy, "clipboardData", { value: { setData } });
+      part.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(setData).toHaveBeenCalledWith("text/plain", selected.text);
+      expect(setData).toHaveBeenCalledWith("text/html", html);
+      expect(paragraph.innerHTML).toBe(live);
+    };
+    check(paragraph, "A <mark>bright word</mark> and <strong>word</strong>");
+    check(paragraph.querySelector(".message-mark mark")!, "<mark>word</mark>");
+    check(paragraph.querySelector("strong mark")!, "<strong>word</strong>");
+    found?.clear();
+    stop();
+  }
+});
+
+test("copying a code hit across colours leaves only the code and its formatting", () => {
+  const { message, select } = mount("");
+  message.innerHTML = '<section class="message-code"><pre><code>size = <span class="hljs-number">42</span></code></pre></section>';
+  const found = markFindRuns(message, "= 42");
+  expect(message.querySelectorAll("mark")).toHaveLength(2);
+  const selected = select(message.querySelector("code")!);
+  expect(selected.text).toBe("size = 42");
+  expect(selected.html).toBe("<pre><code>size = <span>42</span></code></pre>");
+  found.clear();
 });
