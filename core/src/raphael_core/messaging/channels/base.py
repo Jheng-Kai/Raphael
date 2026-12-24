@@ -1,5 +1,6 @@
 from collections.abc import Awaitable, Callable
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -13,6 +14,25 @@ class ChannelError(Exception):
         self.retry_after = retry_after
 
 
+_ALLOWED = ContextVar("channel_delivery_allowed", default=None)
+
+
+def check_delivery():
+    allowed = _ALLOWED.get()
+    if allowed is not None and not allowed():
+        raise ChannelError("forbidden")
+
+
+@contextmanager
+def delivery_allowed(allowed):
+    token = _ALLOWED.set(allowed)
+    try:
+        check_delivery()
+        yield
+    finally:
+        _ALLOWED.reset(token)
+
+
 RATE_LIMIT_TRIES = 3
 RATE_LIMIT_MAX_WAIT_SECONDS = 30.0
 
@@ -23,6 +43,7 @@ async def send_through_rate_limits(
     waited = 0.0
     for attempt in range(1, RATE_LIMIT_TRIES + 1):
         try:
+            check_delivery()
             await send()
             return
         except ChannelError as error:

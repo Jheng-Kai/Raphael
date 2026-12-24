@@ -31,11 +31,17 @@ async def request(http, service, method, url, *, limit=MAX_RESPONSE_BYTES, timeo
             async for chunk in response.aiter_bytes():
                 data.extend(chunk)
                 if not response.is_success and len(data) > 65536:
-                    raise ServiceError(response_failure(response.status_code), service=service)
+                    data.clear()
+                    break
                 if len(data) > limit:
                     raise ServiceError("too_large", service=service)
             if not response.is_success:
-                raise ServiceError(response_failure(response.status_code, data), service=service)
+                error = ServiceError(response_failure(response.status_code, data), service=service)
+                error.status = response.status_code
+                if "retry-after" in response.headers:
+                    from .web import _retry_after
+                    error.retry_after = _retry_after(response.headers["retry-after"])
+                raise error
             return bytes(data), response.headers.get("content-type", "")
     except (TimeoutError, httpx.TimeoutException):
         raise ServiceError("timeout", service=service) from None
