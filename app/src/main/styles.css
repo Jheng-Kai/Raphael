@@ -19,7 +19,7 @@
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 17px; --fs-h1: 22px;
   --weight-regular: 400; --weight-medium: 500; --weight-semibold: 500; --weight-bold: 600;
-  --r-sm: 8px; --r-item: 10px; --r-md: 12px; --r-lg: 12px; --r-row: 14px; --r-card: 16px; --r-dialog: 20px; --r-pill: 999px; --hair: 0.5px; --card-pad: 14px;
+  --r-sm: 8px; --r-item: 10px; --r-md: 12px; --r-lg: 12px; --r-row: 14px; --r-card: 16px; --r-dialog: 20px; --r-pill: 999px; --hair: 0.5px; --card-pad: 14px; --variants-w: 260px;
   --h-ctl: 30px; --h-ctl-sm: 24px; --h-ctl-lg: 36px; --h-menu: 32px; --h-field: 32px; --h-row: 48px; --h-tab: 28px;
   --h-page-peek: 160px;
   --brand-telegram: #26a5e4;
@@ -636,9 +636,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .lang-row > .lang-item { flex: 1; min-width: 0; }
 .menu .lang-row > .lang-item:hover, .menu .lang-row > .lang-item:focus-visible { background: transparent; }
 .menu .lang-row:hover:not(:has(> .lang-item[aria-disabled="true"])), :where(:root:not([data-pointing])) .menu .lang-row:has(> .lang-item:focus-visible) { background: var(--hover); }
-.menu.lang-variant-menu { width: 260px; max-width: calc(100vw - 24px); }
+.menu.lang-variant-menu { width: var(--variants-w); max-width: calc(100vw - 24px); }
 .lang-row > .sel.lang-variant-sel { height: var(--h-ctl-sm); border-color: transparent; color: var(--text-2); }
 .lang-row > .sel.lang-variant-sel:is(:hover, [aria-expanded="true"]) { background: transparent; color: var(--text); }
+.lang-panel[data-opens="left"] .lang-variant-sel .i { rotate: 180deg; }
 .lang-foot { margin: 0; padding: 10px var(--card-pad) var(--sp-3); border-top: var(--hair) solid var(--dialog-edge); font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
 .lang-empty { margin: 0; padding: var(--sp-1) var(--card-pad) var(--card-pad); font-size: var(--fs-sm); color: var(--text-2); }
 .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: var(--sp-2); pointer-events: none; }

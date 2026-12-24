@@ -595,6 +595,11 @@ export function placeMenu(reuseCompletionAnchor = false): void {
   el.style.maxHeight = `${placement.maxHeight + edge * 2}px`;
   el.style.left = `${placement.left - edge}px`;
   el.style.top = `${placement.top - edge}px`;
+  if (el.querySelector(".lang-variant-sel")) {
+    const width = Math.min(parseFloat(getComputedStyle(el).getPropertyValue("--variants-w")) || 0, viewport.width - 24);
+    const opened = submenuPlacement({ left: placement.left, right: placement.left + size.width, top: placement.top }, { width, height: 0 }, viewport);
+    el.dataset.opens = opened.left >= placement.left + size.width ? "right" : "left";
+  }
 }
 
 interface MenuPoint { x: number; y: number }

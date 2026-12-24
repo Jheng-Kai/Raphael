@@ -208,3 +208,9 @@ test("the chip of a language's written forms points beside, and the long list fa
   expect(css).toContain(".lang-panel .lang-list { padding-bottom: var(--sp-5); scroll-padding-block: var(--sp-5); mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--sp-5)), transparent); }");
   expect(css).toContain(".lang-panel .lang-list[data-under] {");
 });
+
+test("the chip's chevron turns round when its forms open on the left", () => {
+  const css = readFileSync(join(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('.lang-panel[data-opens="left"] .lang-variant-sel .i { rotate: 180deg; }');
+  expect(css).toContain(".menu.lang-variant-menu { width: var(--variants-w);");
+});
