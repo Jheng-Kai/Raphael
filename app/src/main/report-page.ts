@@ -585,7 +585,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
           choose.querySelector("span")!.textContent = shown;
           choose.title = shown;
           showRows(box);
-        });
+        }, undefined, [], { placement: "below" });
       }
     });
     new ResizeObserver(() => layout()).observe(view);

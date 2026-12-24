@@ -9474,7 +9474,7 @@ export function checkRendered(name, context = {}) {
       const values = [...menu.querySelectorAll(".menu-choice")].map(item => item.dataset.value);
       require(values.length === 9 && values[0] === "" && values.includes("原宿"), `全部 and the eight areas: ${values}`);
       const at = menu.getBoundingClientRect(), from = dropdown.getBoundingClientRect();
-      require(at.left >= 0 && at.right <= innerWidth && at.bottom <= innerHeight + 1 && Math.abs(at.left - from.left) <= 8, "the menu hangs from the dropdown and is whole on screen");
+      require(at.left >= 0 && at.right <= innerWidth && at.bottom <= innerHeight + 1 && Math.abs(at.left - from.left) <= 1, "the menu hangs from the dropdown's left edge and is whole on screen");
       return { check: name, values: values.length };
     }
     if (name === "page-document-filter") {
