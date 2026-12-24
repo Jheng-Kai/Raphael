@@ -458,6 +458,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal[data-scrolled] > .modal-bar { opacity: 1; }
 .modal[data-paged] > .modal-bar { opacity: 1; }
 .modal[data-paged]:not([data-scrolled]) > .modal-bar { border-bottom-color: transparent; }
+.modal[data-scrolled] .modal-body:not(:has(.page-bar))::before { content: ""; display: block; position: sticky; z-index: 3; top: calc(-1 * var(--body-top, var(--body-pad))); height: var(--bar-h); margin: calc(-1 * var(--body-top, var(--body-pad))) 0 calc(var(--body-top, var(--body-pad)) - var(--bar-h)); }
+.modal[data-scrolled] .modal-body .page-bar { pointer-events: auto; }
 .modal > .btn.icon.close-button.modal-x { position: absolute; z-index: 5; top: 8px; right: 8px; }
 .modal-body .page-bar { position: sticky; z-index: 4; top: calc(-1 * var(--body-top, var(--body-pad))); display: grid; grid-template-columns: minmax(var(--bar-h), 1fr) minmax(0, auto) minmax(var(--bar-h), 1fr); align-items: center; height: var(--bar-h); margin: calc(-1 * var(--body-top, var(--body-pad))) calc(var(--bar-w) - var(--body-pad)) var(--sp-5) calc(-1 * var(--body-pad)); padding-left: var(--bar-w); pointer-events: none; }
 .page-bar > * { pointer-events: auto; }

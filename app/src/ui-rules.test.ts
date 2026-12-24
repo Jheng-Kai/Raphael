@@ -784,3 +784,9 @@ test("a grid that scrolls inside a capped height sizes its rows by their content
   }
   expect(squashable).toEqual([]);
 });
+
+test("a scrolled page's bar takes the pointer, so nothing under it is pressed, and the wheel over it scrolls the page (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body:not\(:has\(\.page-bar\)\)::before \{ content: ""; display: block; position: sticky; z-index: 3; top: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\); height: var\(--bar-h\); margin: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\) 0 calc\(var\(--body-top, var\(--body-pad\)\) - var\(--bar-h\)\); \}$/m);
+  expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body \.page-bar \{ pointer-events: auto; \}$/m);
+});
