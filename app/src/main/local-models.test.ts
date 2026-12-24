@@ -90,11 +90,11 @@ describe("the list", () => {
     const html = localListHTML(view());
     const row = rowOf(html, "sensevoice");
     expect(row).toContain("SenseVoice");
-    expect(row).toContain("中文、英文、日文、韓文、粵語\u00a0· 163 MB\u00a0· 速度最快");
+    expect(row).toContain("中文、英文、日文、韓文、粵語\u00a0· 163\u00a0MB\u00a0· 速度最快");
     expect(row).toContain("未下載");
     expect(rowOf(html, "qwen3-asr")).toContain("使用中");
-    expect(rowOf(html, "qwen3-asr")).toContain("879 MB\u00a0· 最準，會參考詞典");
-    expect(rowOf(html, "breeze-asr-25")).toContain("1.8 GB");
+    expect(rowOf(html, "qwen3-asr")).toContain("879\u00a0MB\u00a0· 最準，會參考詞典");
+    expect(rowOf(html, "breeze-asr-25")).toContain("1.8\u00a0GB");
     expect(rowOf(html, "breeze-asr-25")).toContain("台灣華語");
     expect(html.match(/class="lm-row"/g)).toHaveLength(MODELS.length);
   });

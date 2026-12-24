@@ -1,7 +1,7 @@
 const SHOWN_MS = 900;
 const BAR_AFTER = 24;
 
-export function markScrolling(root: EventTarget, bars = ".main, .modal-body, .cs-results"): () => void {
+export function markScrolling(root: EventTarget, bars = ".main, .modal-body, .cs-results, .mc-scroll"): () => void {
   const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
   const scrolled = (event: Event): void => {
     const area = event.target;

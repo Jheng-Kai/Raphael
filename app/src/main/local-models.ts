@@ -97,7 +97,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
   const open = `<div class="lm-row" data-name="${esc(model.name)}">`;
   const languages = languagesText(model.languages);
   const note = NOTES[model.note]?.() ?? "";
-  const sub = [languages, size, note].filter(Boolean).join(" · ");
+  const sub = [languages, size.replace(" ", "\u00a0"), note].filter(Boolean).join(" · ");
   const label = [model.title, languages, size, note, stateText(state)].filter(Boolean).join(", ");
   const fetching = state.kind === "downloading" || state.kind === "installing";
   const bar = fetching

@@ -892,7 +892,7 @@ export const de = {
   "chooser.sources": "Weitere Quelle verbinden",
   "chooser.use": "Dieses Modell verwenden",
   "chooser.downloadUse": "Herunterladen und verwenden",
-  "chooser.selection": "Ausgewählt:",
+  "chooser.selection": "Ausgewählt: ",
   "chooser.effort": "Denkaufwand",
   "chooser.favorites": "Favoriten",
   "chooser.all": "Alle Modelle",

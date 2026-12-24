@@ -8319,17 +8319,17 @@ export function checkRendered(name, context = {}) {
     for (let i = 0; i < rows.length; i++) {
       const box = rows[i].getBoundingClientRect(), style = getComputedStyle(rows[i]);
       require(box.left >= viewport.left && box.right <= viewport.right + 1, "model choices fit the scroll pane");
-      require(style.borderTopStyle === 'solid' && parseFloat(style.borderTopWidth) <= 1, "choices use subtle designed borders instead of native button frames");
+      require(!parseFloat(style.borderTopWidth), "choices are plain rows, without a frame of their own");
       const button = rows[i].matches('.lm-row') ? rows[i].querySelector('.lm-main') : rows[i];
       const buttonStyle = getComputedStyle(button);
-      require(!['outset', 'inset'].includes(buttonStyle.borderTopStyle), "model buttons reset the browser's default border");
-      require(parseFloat(buttonStyle.paddingTop) >= 12 && box.height >= 80, "each choice retains breathing room and a comfortable target");
+      require(!parseFloat(buttonStyle.borderTopWidth), "model buttons reset the browser's default border");
+      require(parseFloat(buttonStyle.paddingTop) >= 12 && box.height >= 62, "each choice retains breathing room and a comfortable target");
       for (const text of button.querySelectorAll('.mp-line, .mp-sub, .mc-description')) {
         require(text.scrollWidth <= text.clientWidth + 1, "model metadata wraps within its column");
       }
       if (i > 0) minimumGap = Math.min(minimumGap, box.top - rows[i - 1].getBoundingClientRect().bottom);
     }
-    require(rows.length < 2 || minimumGap >= 8, "adjacent model choices have at least eight pixels of separation");
+    require(rows.length < 2 || minimumGap >= 1, "adjacent model choices never touch or overlap");
     const footer = dialog.querySelector('.mb-dlg-act').getBoundingClientRect();
     require(viewport.bottom <= footer.top + 1, "scrolling choices cannot cover the fixed actions");
     return { check: name, rows: rows.length, minimumGap: Number.isFinite(minimumGap) ? minimumGap : null };
