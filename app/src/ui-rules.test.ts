@@ -873,7 +873,7 @@ test("a warning under a row wraps, and the row after it keeps its divider (R-UI-
 
 test("a search field keeps its height in a large window", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
-  expect([...shared.matchAll(/^\s*\.page \.field([^ {]*)[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
+  expect([...shared.matchAll(/^\s*\.page \.field(:not\([^)]*\))[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search, .conversation-card .field)", ":not(.search, .conversation-card .field)"]);
 });
 
 test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {
