@@ -1,7 +1,7 @@
 import { Window } from "happy-dom";
 import { describe, expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
-import { columnLead, onlyTiming, overLimits, wholePixelStep } from "./resize-probe.mjs";
+import { columnLead, onlyTiming, overLimits, readingPixels, releaseMsP95, wholePixelStep } from "./resize-probe.mjs";
 
 describe("the resize probe's limits", () => {
   it("names every limit a result is over, and none it meets", () => {
@@ -15,6 +15,16 @@ describe("the resize probe's limits", () => {
     for (const seen of ["rewraps", "colJump", "leadOff", "overflowMax", "hscrollMax", "flicker", "wholeSteps", "recalcElementsPerWrite"]) expect(onlyTiming([seen])).toBe(false);
     expect(onlyTiming([])).toBe(false);
   });
+});
+
+it("checks the release frames separately and catches a single screen pixel of reading drift", () => {
+  expect(releaseMsP95([...Array(100).fill(1), 3, 2, 4, 18], [0, 100])).toBe(18);
+  expect(onlyTiming(["releaseMsP95"])).toBe(true);
+  const sample = line => ({ line, scale: 1.4 });
+  expect(readingPixels([sample(100), sample(100.3)])).toBe(0);
+  expect(readingPixels([sample(100), sample(100.4)])).toBe(1);
+  expect(readingPixels([sample(100), sample(null)])).toBe(Infinity);
+  expect(onlyTiming(["readingPixels"])).toBe(false);
 });
 
 it("checks each movement in screen pixels including distances quantized by layout", () => {

@@ -376,10 +376,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   mountConversationCardActions(thread, () => _app.go("settings", "connections"));
   const pagesHost = mountPages(thread, { place: (id, text) => composer.placePageText(id, text),
     people: () => ({ nameOf: id => memberOf(list, id)?.name ?? "", colorOf: id => memberColor(memberOf(list, id) ?? { id }) }) });
-  const measureAllMessages = messagePreviewMeasure(thread);
-  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
+  const measureAllMessages = messagePreviewMeasure(thread, scroll);
+  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   messageResize?.observe(thread);
-  scroll.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   const finder = mountConversationFind({bar:el.querySelector('.ra-find')!,thread,scroll,
     records: () => roomWindow.before || roomWindow.after ? messages.map(message => ({ key: `message:${message.id}`, texts: message.member_id === null ? [messagePlainText(message.text)] : plainReplies(replyMessages(message.text)).map(text => messagePlainText(text, true, composioAction(message.turn))) })) : undefined,
     reveal: key => { releaseRichScroll(scroll); if (roomWindow.focus(key)) draw(); }, load:async current=>{

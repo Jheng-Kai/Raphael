@@ -673,10 +673,9 @@ export function createAgent(app: AppContext, places?: {
       void readSignin();
     },
   });
-  const measureAllMessages = messagePreviewMeasure(thread);
-  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
+  const measureAllMessages = messagePreviewMeasure(thread, scroller);
+  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   void document.fonts?.ready.then(measureAllMessages);
-  scroller.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
   let outgoing: Outgoing[] = [];

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { messagePreviewMeasure } from "./message-preview";
 import { patchThread } from "./thread-diff";
 import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
@@ -518,17 +519,82 @@ test("letting go lays the turns out of view out over several frames, and holds t
 const clean = (at: { pane: HTMLElement; turns: HTMLElement[] }): boolean => at.pane.dataset.dragging === undefined
   && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.hasAttribute("data-settled") && !turn.style.getPropertyValue("contain-intrinsic-size"));
 
-function settling(): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
+function settling(count = 40): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => { if (id > 0) frames.splice(0); });
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now += 4);
-  const at = longThread(40);
+  const at = longThread(count);
   const dispose = keepReadingPlace(at.scroller, ".item", 4, false);
   const letGo = followLines();
   return { at, frames, dispose, letGo };
 }
+
+test("a hundred turns settle by measuring only each batch and visible previews before one last full pass", () => {
+  const run = settling(100);
+  const { turns, scroller } = run.at, thread = turns[0].parentElement!;
+  const reads: number[] = [];
+  turns.forEach((turn, index) => {
+    turn.innerHTML = `<div data-expandable><div class="message-text">${"Long question ".repeat(20)}</div><button data-act="expand-message" hidden></button></div>`;
+    turn.firstElementChild!.getBoundingClientRect = turn.getBoundingClientRect;
+    Object.defineProperties(turn.querySelector(".message-text")!, {
+      clientHeight: { get: () => { reads.push(index); return 80; } }, scrollHeight: { value: 160 },
+    });
+  });
+  turns[16].firstElementChild!.getBoundingClientRect = () => new DOMRect(0, -200, 200, 120);
+  const scan = vi.spyOn(thread, "querySelectorAll");
+  const measure = messagePreviewMeasure(thread, scroller);
+  const resized = (height: number) => measure.resize([{ contentRect: { width: 560, height } } as ResizeObserverEntry]);
+  const visible = [17, 18];
+  let pending = far(turns), height = 30000;
+  run.letGo();
+  while (run.frames.length) {
+    const next = far(turns), restored = pending.filter(index => !next.includes(index));
+    expect(scan).not.toHaveBeenCalled();
+    expect(restored.length).toBeGreaterThan(0);
+    expect(new Set(reads)).toEqual(new Set([...visible, ...restored]));
+    expect(reads.filter(index => !visible.includes(index))).toHaveLength(restored.length);
+    pending = next;
+    reads.length = 0;
+    resized(++height);
+    measure();
+    expect(run.frames).toHaveLength(1);
+    run.frames.shift()!(0);
+  }
+  resized(++height);
+  expect(run.frames).toHaveLength(0);
+  expect(scan).toHaveBeenCalledTimes(1);
+  expect(reads.slice(-100)).toEqual(turns.map((_, index) => index));
+  expect(clean(run.at)).toBe(true);
+  run.dispose();
+  run.at.pane.remove();
+  vi.restoreAllMocks();
+});
+
+test("scrolling during release finishes every newly visible turn before paint and the nearest turns next", () => {
+  const run = settling(100);
+  const { turns, scroller } = run.at;
+  run.letGo();
+  expect(turns[99].hasAttribute("data-far")).toBe(true);
+  for (const index of [80, 6]) {
+    run.at.move(-index * 300 - 20);
+    scroller.scrollTop = index * 10;
+    scroller.dispatchEvent(new Event("scroll"));
+    for (const turn of turns.slice(index, index + 3)) {
+      expect(turn.hasAttribute("data-far")).toBe(false);
+      expect(turn.hasAttribute("data-settled")).toBe(true);
+    }
+    expect(turns[index - 1].hasAttribute("data-far")).toBe(true);
+    run.frames.shift()!(0);
+    expect(turns[index - 1].hasAttribute("data-settled")).toBe(true);
+    expect(turns[index + 3].hasAttribute("data-settled")).toBe(true);
+    expect(turns[99].hasAttribute("data-far")).toBe(true);
+  }
+  run.dispose();
+  run.at.pane.remove();
+  vi.restoreAllMocks();
+});
 
 test("leaving the conversation while an edge is held or settling leaves no mark on the page", () => {
   for (const released of [false, true]) {

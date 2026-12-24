@@ -71,15 +71,20 @@ export function lineTop(line: Line): number | null {
   return box.height > 0 ? box.top : null;
 }
 
-export function readLine(scroller: HTMLElement, items: string, fallback?: (item: HTMLElement, top: number) => void): Line | null {
-  const view = readingArea(scroller);
-  const turns = scroller.querySelectorAll<HTMLElement>(items);
+export function firstTurn(turns: ArrayLike<HTMLElement>, top: number): number {
   let first = 0, end = turns.length;
   while (first < end) {
     const middle = (first + end) >> 1;
-    if (turns[middle].getBoundingClientRect().bottom <= view.top) first = middle + 1;
+    if (turns[middle].getBoundingClientRect().bottom <= top) first = middle + 1;
     else end = middle;
   }
+  return first;
+}
+
+export function readLine(scroller: HTMLElement, items: string, fallback?: (item: HTMLElement, top: number) => void): Line | null {
+  const view = readingArea(scroller);
+  const turns = scroller.querySelectorAll<HTMLElement>(items);
+  const first = firstTurn(turns, view.top);
   const range = document.createRange();
   const charTop = (text: Text, at: number): number | null => {
     range.setStart(text, at); range.setEnd(text, at + 1);

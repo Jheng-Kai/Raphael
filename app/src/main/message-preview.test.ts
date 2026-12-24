@@ -78,6 +78,20 @@ test("a bubble of a turn marked far by a held edge is not measured, so the turn 
   let reads = 0;
   for (const text of root.querySelectorAll(".message-text")) Object.defineProperties(text, { clientHeight: { get: () => { reads++; return 100; } }, scrollHeight: { value: 400 } });
   measureMessagePreviews(root, { all: true });
-  expect(reads).toBe(8);
+  expect(reads).toBe(4);
   expect(root.querySelectorAll(".is-clipped")).toHaveLength(4);
+});
+
+test("each preview is read once before any fold changes the layout of its neighbours", () => {
+  const root = document.createElement("ol");
+  document.body.append(root);
+  root.innerHTML = `<li data-expandable><div class="message-text">${"A long question ".repeat(10)}</div><button data-act="expand-message" hidden></button></li>`.repeat(4);
+  const before: number[] = [];
+  for (const text of root.querySelectorAll(".message-text")) Object.defineProperties(text, {
+    clientHeight: { get: () => { before.push(root.querySelectorAll(".is-clipped, button:not([hidden])").length); return 80; } },
+    scrollHeight: { value: 160 },
+  });
+  measureMessagePreviews(root);
+  expect(before).toEqual([0, 0, 0, 0]);
+  expect(root.querySelectorAll(".is-clipped button:not([hidden])")).toHaveLength(4);
 });
