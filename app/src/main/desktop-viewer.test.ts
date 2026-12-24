@@ -20,6 +20,10 @@ const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
 const computerChoice = (): HTMLButtonElement => mounted.computerSettings.querySelector("[data-computer-choice]")!;
 const take = (): HTMLButtonElement => host.querySelector('[data-desktop="take"]')!;
 const enlarge = (): HTMLButtonElement => host.querySelector('[data-desktop="enlarge"]')!;
+function teachingItem() {
+  panel().querySelector<HTMLButtonElement>('[data-desktop="menu"]')!.click();
+  return document.querySelector<HTMLButtonElement>('#app-popover [data-pick="teach"]');
+}
 const takeOver = async (): Promise<void> => { enlarge().click(); await flush(); take().click(); await flush(); };
 const handback = (): HTMLButtonElement => host.querySelector('[data-desktop="return"]')!;
 const shownText = (node: Node): string => node.nodeType === 3 ? node.textContent! : node instanceof HTMLElement && (node.hidden || node.classList.contains('desktop-open-pill')) ? '' : [...node.childNodes].map(shownText).join('');
@@ -63,6 +67,28 @@ test('a reset confirmation cannot act on another member after navigation',async(
   member=2;mounted.refresh();await flush();
   document.querySelector<HTMLButtonElement>('[data-dlg="delete"]')!.click();await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
+});
+test("a refused sleep change reports the error and keeps the confirmed time available to retry", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({...maintenanceState, idle_minutes: 15});
+  mounted.show(); await flush();
+  const sleep = () => mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!;
+  const before = sleep().title;
+  api.settingsSet.mockRejectedValueOnce(new Error("core is not running"));
+  sleep().click();
+  document.querySelector<HTMLButtonElement>('.menu [data-value="60"]')!.click();
+  expect(sleep().disabled).toBe(true);
+  sleep().click();
+  expect(document.querySelector('.menu [data-value="5"]')).toBeNull();
+  await flush();
+  expect(document.querySelector('.toast[role="status"]')?.textContent).toBe(t('format.010'));
+  expect(sleep().title).toBe(before);
+  expect(sleep().disabled).toBe(false);
+  api.settingsSet.mockResolvedValue({settings: {computer_vm_idle_minutes: 5}});
+  sleep().click();
+  document.querySelector<HTMLButtonElement>('.menu [data-value="5"]')!.click(); await flush();
+  expect(sleep().title).toBe(t('desktop.sleepMinutes', {p0: 5}));
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
 });
 test.each([5,15,60,0])('sleep dropdown persists %s without starting or deleting a computer',async value=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!.click();
@@ -585,6 +611,7 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(shownText(panel()).split('正在整理技能草稿').length - 1).toBe(1);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.hidden).toBe(true);
+  expect(teachingItem()).toBeNull();
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!.hidden).toBe(false);
 });
 
@@ -610,6 +637,33 @@ test('a failed draft can be retried without recording again',async()=>{
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(api.desktopTeach).toHaveBeenLastCalledWith({action:'draft',member_id:1,id:'demo'});
   expect(host.querySelector<HTMLTextAreaElement>('#mp-skill-text')!.value).toBe('Retry draft');
+});
+
+test("More disables teaching during an owner request and when teaching is unavailable", async () => {
+  for (const status of [{teach_available: false}, {works: [work]}]) {
+    panelOpen = true;
+    api.desktopStatus.mockResolvedValue({...running, ...status});
+    mounted.show(); await flush(); message('connected');
+    api.desktopControl.mockResolvedValue({...running, control: 'owner', ...status});
+    await takeOver();
+    const item = teachingItem();
+    expect(item?.disabled).toBe(true);
+    expect(item?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement?.getAttribute('data-pick')).toBe('send-file');
+    item?.click();
+    expect(api.desktopTeach).not.toHaveBeenCalled();
+    mounted.hide(true); await flush();
+  }
+});
+
+test("a teaching action that becomes unavailable dismisses the old menu", async () => {
+  await holdControl();
+  expect(teachingItem()?.disabled).toBe(false);
+  api.desktopRenew.mockResolvedValue({...running, control: "owner", teach_available: false});
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(document.querySelector('#app-popover [data-pick="teach"]')).toBeNull();
+  expect(document.activeElement?.getAttribute('data-desktop')).toBe('menu');
+  expect(teachingItem()?.disabled).toBe(true);
 });
 
 test('shared computers show why teaching is unavailable and offer the existing repair',async()=>{
@@ -719,8 +773,14 @@ test.each([
   const sentence = computerStateText(snapshot);
   if (sentence) expect(shownText(panel())).not.toContain(sentence);
   expect(panel().querySelector('.computer-lifecycle-face')).toBeNull();
-  expect(take().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(take().hidden).toBe(true); expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(enlarge().hidden).toBe(press === 'none');
+  if (press !== 'none') {
+    const key = press === 'wake' ? 'desktop.wake' : press === 'docker' ? 'desktop.startDocker' :
+      snapshot.image === false ? 'desktop.prepareImage' : 'desktop.retry';
+    expect(enlarge().getAttribute('aria-label')).toBe(t(key));
+    expect(enlarge().title).toBe(t(key));
+  }
   expect(api.desktopOpen).not.toHaveBeenCalled();
   if (snapshot.error === 'remote_unavailable') {
     expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status',
@@ -769,7 +829,7 @@ test.each(['starting','building','preparing'] as const)('%s shows no preparation
   expectBare();
   expect(host.querySelector('.desktop-preparation, .desktop-stage, .desktop-first-build, progress')).toBeNull();
   expect(shownText(panel())).not.toContain('#3'); expect(shownText(panel())).not.toContain(t(`desktop.${state}`));
-  expect(enlarge().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(enlarge().hidden).toBe(true); expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
@@ -902,7 +962,7 @@ test('absent Docker keeps the panel with its wallpaper alone: no reason, no down
   expectBare();
   expect(shownText(panel())).not.toContain(t('desktop.dockerMissing'));
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
-  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(computerChoice()).not.toBeNull();
   expect(enlarge().hidden).toBe(false);
   enlarge().click();await flush();expect(api.desktopOpen).toHaveBeenCalledTimes(1);
@@ -1148,7 +1208,7 @@ test('the sleeping panel is the wallpaper alone: no caption, face or line, and t
  panelOpen=true; api.desktopStatus.mockResolvedValue({state:'stopped',ready:false,control:'member'}); mounted.show(); await flush();
  expect(panel().querySelector('.desktop-wallpaper')).not.toBeNull();
  expectBare(); expect(shownText(panel())).not.toContain('電腦在休眠'); expect(shownText(panel())).not.toContain('小晴的畫面');
- expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+ expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
  const cover = panel().querySelector<HTMLButtonElement>('[data-desktop="enlarge"]')!;
  expect(cover.hidden).toBe(false); expect(cover.getAttribute('aria-label')).toBe('喚醒電腦');
  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.hidden).toBe(true);
@@ -1230,10 +1290,13 @@ test('Back hides an unsaved teaching draft and the menu resumes the same editor'
  api.desktopTeach.mockResolvedValueOnce({id:'demo',state:'draft',text:'Draft instructions'});
  host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click(); await flush();
  const editor=host.querySelector<HTMLTextAreaElement>('#mp-skill-text')!; editor.value='My unsaved draft';
+ expect(teachingItem()).toBeNull();
  host.querySelector<HTMLButtonElement>('[data-desktop="back"]')!.click();
  expect(host.querySelector('.desktop-review')!.hasAttribute('hidden')).toBe(true);
  expect(host.querySelector('#mp-skill-text')).toBe(editor);
- host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click(); await flush();
+ const resume = teachingItem()!;
+ expect(resume.disabled).toBe(false);
+ resume.click(); await flush();
  expect(host.querySelector('.desktop-review')!.hasAttribute('hidden')).toBe(false);
  expect(editor.value).toBe('My unsaved draft'); expect(api.desktopTeach).toHaveBeenCalledTimes(2);
 });
@@ -1273,13 +1336,26 @@ test('an absent remote host never offers a local Docker download', async () => {
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
 });
 
+test("the screen names preparation and holds the action until the request finishes", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({state:'missing', image:false, ready:false, control:'member'});
+  mounted.show(); await flush();
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.prepareImage"));
+  expect(enlarge().title).toBe(t("desktop.prepareImage"));
+  enlarge().click();
+  expect(enlarge().disabled).toBe(true);
+  enlarge().click(); await flush();
+  expect(api.desktopOpen).toHaveBeenCalledTimes(1);
+  expect(enlarge().disabled).toBe(false);
+});
+
 test('Docker recovery waits for one press on the screen, uses the local host and reports readiness', async () => {
   panelOpen = true; api.desktopStatus.mockResolvedValue({state:'unavailable',ready:false,control:'member',host:'',error:'docker_stopped'});
   api.core.mockResolvedValue({state:'stopped',ready:false,control:'member',host:''});
   mounted.show(); await flush();
   expect(api.core).not.toHaveBeenCalled();
-  const button = panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!;
-  expect(button.hidden).toBe(true); expect(panel().querySelector('[data-desktop-location]')).toBeNull();
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden]), [data-desktop-location]')).toBeNull();
+  expect(enlarge().getAttribute('aria-label')).toBe(t('desktop.startDocker'));
   expect(shownText(panel())).not.toContain(t('desktop.startDocker'));
   expect(enlarge().hidden).toBe(false);
   enlarge().click(); enlarge().click(); await flush();
@@ -1317,11 +1393,17 @@ test('a stream that never connects stays silent, waits after a while, and one pr
   expect(shownText(panel())).not.toContain(t('desktop.connecting'));
   await vi.advanceTimersByTimeAsync(20_000); await flush();
   expectBareScreen(panel());
-  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
   expect(enlarge().hidden).toBe(false);
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.retry"));
+  expect(enlarge().querySelector(".desktop-open-pill")?.textContent).toBe(t("desktop.retry"));
+  enlarge().click();
+  expect(enlarge().disabled).toBe(true);
   enlarge().click(); await flush();
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
+  expect(enlarge().disabled).toBe(false);
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.openLarger"));
   expectBareScreen(panel());
   message('connected'); await flush();
   expect(panel().querySelector<HTMLElement>('.desktop-placeholder')!.hidden).toBe(true);

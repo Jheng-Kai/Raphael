@@ -1,6 +1,7 @@
 import { clearLayerForward } from "./nav-history";
 import { noticeHTML } from "./missing";
 import "./messaging.css";
+import { holdForSave } from "./member-save";
 import { openRoutineView } from "./routine-view";
 import * as api from "./api";
 import "./member-panel.css";
@@ -53,6 +54,7 @@ export interface DetailsPanel {
   overview(): void;
   select(tab: DetailsTab): void;
   showMember(keepTab?: boolean): void;
+  suspend(): void;
   refreshRoutines(): void;
   refreshResources(): void;
   refreshChannels(): void;
@@ -77,16 +79,19 @@ export function createDetails(host: DetailsHost): DetailsPanel {
 
   let tab: DetailsTab = "details";
   const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true);
-  const preset = createProactiveSettings({ redraw: () => draw(), changed: () => void loadRoutines() });
+  const visible = (): boolean => !el.hidden && (host.visible?.() ?? true);
+  const preset = createProactiveSettings({ visible: () => visible() && host.member().id === RAPHAEL_ID, redraw: () => draw(), changed: () => void loadRoutines() });
   let readingsBound = false;
   window.addEventListener("raphael:device", () => draw());
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
   let libraryFilter: LibraryFilter = "all";
   async function loadWork(fromEvent = false): Promise<void> {
+    if (!visible()) return;
     const epoch = ++workEpoch, id = host.member().id, limit = LIBRARY_LIMIT;
     try {
-      const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, () => readPanelWork(id, limit), host.app) : readPanelWork(id, limit));
-      if (epoch !== workEpoch || id !== host.member().id) return;
+      const read = async () => visible() && id === host.member().id && epoch === workEpoch ? readPanelWork(id, limit) : null;
+      const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, read, host.app) : read());
+      if (!result || epoch !== workEpoch || id !== host.member().id) return;
       work = {files: result?.files ?? [], has_more: result?.has_more ?? false}; workFailed = false;
     } catch { if (epoch !== workEpoch || id !== host.member().id) return; workFailed = true; }
     draw();
@@ -101,13 +106,16 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   function select(page: DetailsTab): void {
     const changed = tab !== page;
     if (changed) clearLayerForward();
+    if (changed && tab === "library") libraryMedia.reset();
     tab = page; draw();
     if (changed) el.querySelector<HTMLElement>(".mb-det-scroll")!.scrollTop = 0;
     el.dispatchEvent(new CustomEvent('member-panel-tab', {bubbles:true}));
-    if (page !== 'computer' && page !== 'analysis') void loadWork();
+    if (changed && page === "details" && !channelsRead) refreshChannels();
+    if (changed && (page === "details" || page === "library") && (work || workFailed)) void loadWork();
   }
   let routines: Routine[] | "loading" | "failed" = "loading";
   let routineLoads = 0;
+  const savingRoutines = new Map<number, boolean>();
   let drawnFor: number | null = null;
 
   function whoHTML(member: Member): string {
@@ -119,7 +127,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     return (
       `<div class="mb-routine-row" data-k="routine-row:${routine.id}"><button type="button" class="btn mb-rt${routine.when ? " is-event" : ""}" data-det="routine-open" data-id="${routine.id}" data-routine="${routine.id}" data-k="routine:${routine.id}">` +
       `<span class="mb-rt-main"><b>${esc(routine.title)}</b><span>${routineSentenceHTML(routine)}</span>${routine.when || routine.last_error ? `<span>${esc(routineStatus(routine))}</span>` : ""}</span>` +
-      `</button>${tg(routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"`)}</div>`
+      `</button>${tg(savingRoutines.get(routine.id) ?? routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"${savingRoutines.has(routine.id) ? " disabled" : ""}`)}</div>`
     );
   }
 
@@ -134,7 +142,22 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   const KINDS: readonly MessagingKind[] = ["telegram", "slack", "discord"];
-  const channelHost = { visible: () => el.isConnected && !el.hidden && tab === "details", redraw: () => draw() };
+  const channelHost = { visible: () => el.isConnected && visible() && tab === "details", redraw: () => draw() };
+  let channelsRead = false;
+  function refreshChannels(): void {
+    if (!channelHost.visible()) return;
+    channelsRead = true;
+    for (const channel of Object.values(channelsOf(host.member().id))) void channel.load();
+  }
+  function suspend(): void {
+    libraryMedia.reset();
+    clearTimeout(workTimer);
+    workTimer = undefined;
+    workEpoch++;
+    routineLoads++;
+    channelsRead = false;
+    if (channels) for (const channel of Object.values(channels)) channel.reset();
+  }
   let channelsFor = -1;
   let channels: Record<MessagingKind, Messaging> | null = null;
   function channelsOf(memberId: number): Record<MessagingKind, Messaging> {
@@ -152,7 +175,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   onAskPending(() => { if (!el.hidden) draw(); });
 
   function draw(): void {
-    if (el.hidden) return;
+    if (!visible()) return;
     const pages = shownTabs();
     if (!pages.includes(tab)) tab = "details";
     const member = host.member();
@@ -160,7 +183,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const focused = document.activeElement as HTMLElement | null;
     const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const reading = tab === "analysis" ? host.context?.() : null;
-    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, pages, libraryFilter, getLocale(),
+    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, [...savingRoutines], work, workFailed, tab, pages, libraryFilter, getLocale(),
       tab === "analysis" ? reading ?? String(reading) : null,
       member.id === RAPHAEL_ID ? preset.stamp() : null,
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
@@ -215,7 +238,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   async function loadRoutines(): Promise<void> {
-    if (el.hidden) return;
+    if (!visible()) return;
     const mine = ++routineLoads;
     const id = host.member().id;
     if (id === RAPHAEL_ID) void preset.load();
@@ -240,8 +263,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
       const picture = fileButton.querySelector<HTMLImageElement>('img[src]');
       if (!file) return;
-      if (file.kind === 'image' && picture) openMediaLightbox(fileButton, picture.src);
-      else if (file.kind === 'page' && file.turn_id) {
+      if (file.kind === 'image' && picture) {
+        fileButton.dataset.title = file.title || file.name || "";
+        openMediaLightbox(fileButton, picture.src);
+      } else if (file.kind === 'page' && file.turn_id) {
         const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id };
         if (host.openPage) host.openPage(page);
         else host.openTurn?.(host.member().id, page.conversation, page.turn);
@@ -276,13 +301,27 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       }
       case "routine-toggle": {
         const routine = Array.isArray(routines) ? routines.find(row => row.id === Number(act.dataset.id)) : undefined;
-        if (!routine) break;
+        if (!routine || savingRoutines.has(routine.id)) break;
         const enabled = !routine.enabled;
-        routine.enabled = enabled;
+        const release = holdForSave(act);
+        savingRoutines.set(routine.id, enabled);
         act.setAttribute("aria-checked", String(enabled));
         void api.routinesUpdate(routine.id, { enabled })
-          .catch((error) => { routine.enabled = !enabled; toaster.info(describeError(error)); })
-          .finally(() => void loadRoutines());
+          .then(result => {
+            if (host.member().id === member.id && Array.isArray(routines)) {
+              routines = routines.map(row => row.id === routine.id ? result.routine ?? {...row, enabled} : row);
+            }
+          })
+          .catch(error => toaster.info(describeError(error)))
+          .finally(() => {
+            savingRoutines.delete(routine.id);
+            release();
+            if (host.member().id !== member.id) return;
+            const confirmed = Array.isArray(routines) && routines.find(row => row.id === routine.id);
+            act.setAttribute("aria-checked", String(confirmed ? confirmed.enabled : routine.enabled));
+            draw();
+            void loadRoutines();
+          });
         break;
       }
     }
@@ -305,14 +344,18 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     overview() { select('details'); },
     select,
     refreshRoutines() { void loadRoutines(); },
-    refreshChannels() { if (!el.hidden && tab === "details") for (const channel of Object.values(channelsOf(host.member().id))) void channel.load(); },
+    refreshChannels,
+    suspend,
     refreshResources() { if (tab === 'details' || tab === 'library') void loadWork(true); },
-    refreshWork(cause) { if (!el.hidden && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
+    refreshWork(cause) { if (visible() && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
+      suspend();
       if (!keepTab) tab = "details";
-      for (const channel of Object.values(channelsOf(host.member().id))) { channel.reset(); void channel.load(); }
-      work = null; workFailed = false; libraryFilter = "all"; void loadWork();
+      if (!visible()) return;
+      refreshChannels();
+      if (!keepTab || drawnFor !== host.member().id) libraryFilter = "all";
+      work = null; workFailed = false; void loadWork();
       routines = "loading";
       draw();
       void loadRoutines();

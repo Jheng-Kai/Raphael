@@ -30,6 +30,8 @@ export interface DialogOptions {
   onEnter?(dialog: Dialog): void;
   canClose?(): boolean;
   onClosing?(): void;
+  onDetach?(): void;
+  onResume?(): void;
   onClose?(): void;
   cls?: string;
   noClose?: boolean;
@@ -47,7 +49,7 @@ export function openDialog(o: DialogOptions): Dialog {
   scrim.className = "mb-scrim";
   const id = `mb-dlg-${Math.random().toString(36).slice(2, 8)}`;
   scrim.innerHTML =
-    `<div class="mb-dialog${o.cls ? ` ${o.cls}` : ""}" role="dialog" aria-modal="true" aria-labelledby="${id}"${o.describedByBody ? ` aria-describedby="${id}-body"` : ""}>` +
+    `<div class="mb-dialog${o.cls ? ` ${o.cls}` : ""}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${id}"${o.describedByBody ? ` aria-describedby="${id}-body"` : ""}>` +
     `<div class="mb-dlg-head"><h2 id="${id}">${esc(o.title)}</h2>${o.tools ?? ""}${o.noClose ? "" : headerCloseButton(t("common.close"), ' data-dlg="close"')}</div>` +
     `<div class="mb-dlg-body" id="${id}-body">${o.body}</div>` +
     (o.actions.primary || o.actions.secondary || o.actions.destructive ? actionRow({ ...o.actions, cls: "mb-dlg-act" }) : "") +
@@ -70,6 +72,7 @@ export function openDialog(o: DialogOptions): Dialog {
         document.activeElement !== document.body &&
         !scrim.contains(document.activeElement);
       o.onClosing?.();
+      o.onDetach?.();
       scrim.remove();
       document.removeEventListener("keydown", onKey, true);
       if (!keepFocus) opener?.focus({ preventScroll: true });
@@ -117,6 +120,7 @@ export function openDialog(o: DialogOptions): Dialog {
   });
   let backFocus: HTMLElement | null = null;
   const detach = (): void => {
+    o.onDetach?.();
     backFocus = dialog.el.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     stopOutside();
     stopLocale();
@@ -133,7 +137,7 @@ export function openDialog(o: DialogOptions): Dialog {
     ),
     restore: () => {
       if (o.navigationRestore) return o.navigationRestore();
-      if (canResume) return () => { if (open) attach(backFocus); };
+      if (canResume) return () => { if (open) { attach(backFocus); o.onResume?.(); } };
     },
   };
   function attach(focus: HTMLElement | null): void {
@@ -141,11 +145,12 @@ export function openDialog(o: DialogOptions): Dialog {
     document.addEventListener("keydown", onKey, true);
     stopLocale = onLocaleChange(() => { if (mayClose()) dialog.close(); });
     stopOutside = registerDismissal(dialog.el, () => dialog.close(), mayClose, undefined, navigation);
-    focus?.focus({ preventScroll: true });
+    const target = focus && dialog.el.contains(focus) && !focus.closest("[hidden], :disabled") ? focus : dialog.el;
+    target.focus({ preventScroll: true });
   }
-  attach(dialog.el.querySelector<HTMLElement>("input:not([type=file]), textarea")
+  attach(dialog.el.querySelector<HTMLElement>("input:not([type=file], [type=hidden], :disabled), textarea:not(:disabled), select:not(:disabled)")
     ?? dialog.el.querySelector<HTMLElement>('[data-dlg="cancel"]')
-    ?? dialog.el.querySelector<HTMLElement>('.mb-dlg-act .btn'));
+    ?? dialog.el.querySelector<HTMLElement>('.mb-dlg-act .btn:not(:disabled)'));
   return dialog;
 }
 

@@ -206,10 +206,24 @@ test("a panel held off centre stays open at 240 and closes below it at fractiona
   setPixelGrid(1.4);
   const { shell, panel } = mount(1371);
   panel.getBoundingClientRect = () => ({ width: 6, left: 1371 - range(panel)[1] }) as DOMRect;
-  drag(panel, 1371 - 320 + 4, 1371 - 240 + 4);
+  drag(panel, 1371 - range(panel)[1] + 4, 1371 - 240 + 4);
   expect(shell.detailsOpen()).toBe(true);
   expect(range(panel)[1]).toBe(300);
   drag(panel, 1371 - 300 + 4, 1371 - 239 + 4);
   expect(shell.detailsOpen()).toBe(false);
   expect(document.querySelector(".edge-shield")).toBeNull();
+});
+
+test("the unsaved panel follows the 301 px default on every grid and after clearing a drag", () => {
+  const { panel, shown } = mount(1500);
+  for (const [scale, pixels] of [[1, 302], [1.4, 422], [1.25, 376], [2, 602]]) {
+    setPixelGrid(scale);
+    expect(shown()[1] * scale).toBeCloseTo(pixels);
+    expect(range(panel)[1]).toBe(shown()[1]);
+    expect(localStorage.getItem(panelKey)).toBeNull();
+  }
+  drag(panel, 1199, 1080);
+  expect(mount(1500).shown()[1]).toBe(420);
+  localStorage.removeItem(panelKey);
+  expect(mount(1500).shown()[1]).toBe(301);
 });

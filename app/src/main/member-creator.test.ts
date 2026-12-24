@@ -107,6 +107,8 @@ test("while it is being made it says so and cannot be closed, and a failure leav
   type("Mia");
   $('[data-dlg="create"]').click();
   expect($('[data-dlg="create"]').textContent).toBe(t("members.creating"));
+  expect($<HTMLInputElement>("#mb-new-name").readOnly).toBe(true);
+  expect(document.querySelector(".cr-picker button:not(:disabled)")).toBeNull();
   expect($<HTMLButtonElement>('[data-dlg="cancel"]').disabled).toBe(true);
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(document.querySelector(".mb-scrim")).not.toBeNull();
@@ -116,6 +118,8 @@ test("while it is being made it says so and cannot be closed, and a failure leav
   expect($<HTMLButtonElement>('[data-dlg="create"]').disabled).toBe(false);
   expect($('[data-dlg="create"]').textContent).toBe(t("members.create"));
   expect($<HTMLInputElement>("#mb-new-name").value).toBe("Mia");
+  expect($<HTMLInputElement>("#mb-new-name").readOnly).toBe(false);
+  expect(document.querySelector(".cr-picker button:not(:disabled)")).not.toBeNull();
 });
 
 test("Escape, the × and 取消 close it", () => {

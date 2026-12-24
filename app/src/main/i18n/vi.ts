@@ -1763,7 +1763,7 @@ export const vi = {
   "rules.err.too_many": "Không thể thêm quy tắc nữa",
   "bgq.gone": "Câu hỏi này đã kết thúc",
   "backend.memoryBody": "Bộ nhớ này quá dài",
-  "msg.loadFailed": "Không đọc được cài đặt Telegram. Hãy mở lại phần chi tiết, và khởi động lại Raphael nếu vẫn lỗi.",
+  "msg.loadFailed": "Không thể đọc trạng thái kết nối của {p0}.",
   "msg.tg.step1": "Gửi /newbot cho BotFather trong Telegram, tạo bot, rồi dán token vào đây và nhấn Kết nối.",
   "msg.createBot": "Tạo bot",
   "msg.slack.setup": "Tạo ứng dụng với Bot Token Scopes im:read, im:history, chat:write, files:read và files:write. Cài vào không gian làm việc rồi dán Bot User OAuth Token. Ghép nối qua tin nhắn riêng; tin nhắn nhóm không được tiếp nhận.",

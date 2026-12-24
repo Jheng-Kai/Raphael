@@ -1016,3 +1016,64 @@ test("a chosen row is filled with the selected fill, at rest and under the point
   const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain('\n.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }\n');
 });
+
+test("group saves hold every choice and Cancel until a failure restores the draft", async () => {
+  for (const kind of ["create", "members", "roles"]) {
+    if (kind === "create") {
+      await openNewGroupChat();
+      document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+    } else {
+      await pane();
+      document.querySelector<HTMLElement>('[data-room-menu]')!.click();
+      document.querySelector<HTMLElement>(`#app-popover [data-pick="${kind}"]`)!.click();
+      await flush();
+    }
+    const dialog = document.querySelector<HTMLElement>(".au-group-dialog")!;
+    const name = dialog.querySelector<HTMLInputElement>("#room-name");
+    if (name) name.value = "Draft";
+    const controls = [...dialog.querySelectorAll<HTMLButtonElement>("button")];
+    const before = controls.map(button => button.disabled);
+    const call = kind === "create" ? api.roomsCreate : api.roomsUpdate;
+    let refuse!: (error: Error) => void;
+    call.mockClear().mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    const save = dialog.querySelector<HTMLButtonElement>('[data-dlg="create"], [data-dlg="save"]')!;
+    save.click();
+    expect(controls.every(button => button.disabled)).toBe(true);
+    if (name) expect(name.readOnly).toBe(true);
+    save.click();
+    dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+    expect(dialog.isConnected).toBe(true);
+    expect(call).toHaveBeenCalledOnce();
+    refuse(new Error("offline"));
+    await flush();
+    expect(controls.map(button => button.disabled)).toEqual(before);
+    if (name) {
+      expect(name.value).toBe("Draft");
+      expect(name.readOnly).toBe(false);
+    }
+    dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    expect(dialog.isConnected).toBe(false);
+    document.body.replaceChildren();
+  }
+});
+
+test("generated group names fit the field without splitting a visible character", async () => {
+  const list = await api.membersList();
+  const prefix = "a".repeat(23);
+  for (const character of ["😀", "a\u0301", "👩‍💻", "🇵🇹"]) {
+    for (const initial of [true, false]) {
+      const start = initial ? prefix : "a".repeat(20);
+      api.membersList.mockResolvedValueOnce({...list, members: [
+        {id: 1, name: initial ? start + character : start, avatar: ""},
+        {id: 2, name: character, avatar: ""},
+      ]});
+      await openNewGroupChat();
+      const name = document.querySelector<HTMLInputElement>("#room-name")!;
+      if (!initial) document.querySelector<HTMLButtonElement>('[data-dlg="member"][data-member="2"]')!.click();
+      expect(name.value).toBe(start);
+      expect(name.value.length).toBeLessThanOrEqual(name.maxLength);
+      document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    }
+  }
+});

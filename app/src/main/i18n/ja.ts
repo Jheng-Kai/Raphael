@@ -1530,7 +1530,7 @@ export const ja = {
   "rules.err.too_many": "これ以上ルールを追加できません",
   "bgq.gone": "この質問は終わりました",
   "backend.memoryBody": "記憶が長すぎます",
-  "msg.loadFailed": "Telegram の設定を読み込めませんでした。詳細をもう一度開き、それでも失敗する場合はラファエルを再起動してください。",
+  "msg.loadFailed": "{p0} の接続状態を読み込めませんでした。",
   "msg.tg.step1": "Telegram の BotFather に /newbot を送り、ボットを作成してトークンをここに貼り付け、接続してください。",
   "msg.createBot": "ボットを作成",
   "msg.slack.setup": "アプリを作成し、Bot Token Scopes に im:read、im:history、chat:write、files:read、files:write を追加してください。ワークスペースへインストールし、Bot User OAuth Token を貼り付けます。ダイレクトメッセージでペアリングします。",

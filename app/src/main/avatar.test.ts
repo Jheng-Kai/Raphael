@@ -10,17 +10,18 @@ const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
 afterEach(() => setAvatar(null));
 
-function loaded(w: number, h: number): HTMLElement {
-  const img = document.querySelector<HTMLImageElement>(".av-crop-view img")!;
-  Object.defineProperty(img, "naturalWidth", { value: w, configurable: true });
-  Object.defineProperty(img, "naturalHeight", { value: h, configurable: true });
-  img.dispatchEvent(new Event("load"));
-  return document.querySelector<HTMLElement>(".av-crop-view")!;
+async function openCrop(w = 400, h = 200) {
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementationOnce(async function (this: HTMLImageElement) {
+    Object.defineProperties(this, {naturalWidth: {value: w}, naturalHeight: {value: h}});
+  });
+  const done = cropDialog(PNG);
+  await Promise.resolve();
+  await Promise.resolve();
+  return { done, stage: document.querySelector<HTMLElement>(".av-crop-view")! };
 }
 
 test("a language change translates the open crop dialog without losing its crop", async () => {
-  const result = cropDialog(PNG);
-  const stage = loaded(400, 200);
+  const { done: result, stage } = await openCrop();
   stage.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
   setLocale("en");
   expect(document.querySelector("#av-crop-title")!.textContent).toBe(t("settings.avatar"));
@@ -154,8 +155,7 @@ describe("the crop dialog", () => {
 
   test("only the left button moves the picture; the thirds show while it is held", async () => {
     document.body.innerHTML = "";
-    const done = cropDialog(PNG);
-    const stage = loaded(W, H);
+    const { done, stage } = await openCrop(W, H);
     const press = (button: number) => stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button, pointerId: 1, clientX: 100, clientY: 100 }));
     press(2);
     expect(stage.hasAttribute("data-pressed")).toBe(false);
@@ -173,8 +173,7 @@ describe("the crop dialog", () => {
   test("traps Tab focus inside the crop dialog and Escape closes only the crop dialog when stacked over another dialog", async () => {
     document.body.innerHTML = "";
     const under = openDialog({ title: "Under", body: '<input id="u">', actions: {}, onAct: () => {} });
-    const done = cropDialog(PNG);
-    const stage = document.querySelector<HTMLElement>(".av-crop-view")!;
+    const { done, stage } = await openCrop();
     const doneBtn = document.querySelector<HTMLButtonElement>('[data-act="crop-done"]')!;
     expect(document.activeElement).toBe(doneBtn);
     doneBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
@@ -191,7 +190,7 @@ describe("the crop dialog", () => {
   test("crop drags ending outside keep the crop open; an outside press cancels only the crop", async () => {
     document.body.innerHTML = "";
     const under = openDialog({ title: "Under", body: '<input id="u">', actions: {}, onAct: () => {} });
-    const done = cropDialog(PNG);
+    const { done } = await openCrop();
     const press = (start: Element, end = start) => {
       start.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: true }));
       end.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1, isPrimary: true }));
@@ -228,8 +227,7 @@ test("in a low window the picture takes the height that is left, so the buttons 
     const own = this.querySelector<HTMLElement>(".av-crop-view")!.style.getPropertyValue("--stage");
     return own ? parseFloat(own) - 320 + over : over;
   });
-  const result = cropDialog(PNG);
-  const stage = loaded(400, 200);
+  const { done: result, stage } = await openCrop();
   stage.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
   over = 90;
   window.dispatchEvent(new Event("resize"));
@@ -243,4 +241,29 @@ test("in a low window the picture takes the height that is left, so the buttons 
   expect(crop.x).toBeCloseTo(0.5);
   expect(crop.y).toBeCloseTo(0.5);
   full.mockRestore();
+});
+
+test("only the captured pointer moves or ends a crop and lost capture releases the frame", async () => {
+  const { done, stage } = await openCrop();
+  const left = () => stage.querySelector("img")!.style.left;
+  const press = (type: string, pointerId: number, clientX: number) =>
+    stage.dispatchEvent(new PointerEvent(type, {pointerId, clientX, button: 0, bubbles: true}));
+  const before = left();
+  press("pointerdown", 1, 100);
+  press("pointerdown", 2, 80);
+  press("pointermove", 2, 50);
+  press("pointerup", 2, 50);
+  expect(left()).toBe(before);
+  press("pointermove", 1, 90);
+  expect(left()).not.toBe(before);
+  const after = left();
+  press("lostpointercapture", 1, 90);
+  expect(stage.hasAttribute("data-pressed")).toBe(false);
+  press("pointermove", 1, 70);
+  expect(left()).toBe(after);
+  press("pointerdown", 2, 100);
+  press("pointercancel", 2, 100);
+  expect(stage.hasAttribute("data-pressed")).toBe(false);
+  document.querySelector<HTMLButtonElement>('[data-act="crop-cancel"]')!.click();
+  expect(await done).toBeNull();
 });

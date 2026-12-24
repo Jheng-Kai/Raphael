@@ -1763,7 +1763,7 @@ export const zhCN = {
   "rules.err.too_many": "规则已达上限",
   "bgq.gone": "这个问题已经结束",
   "backend.memoryBody": "记忆太长了",
-  "msg.loadFailed": "无法读取 Telegram 设置。请重新打开详细信息；仍然失败时，请重启拉斐尔。",
+  "msg.loadFailed": "无法读取 {p0} 的连接状态。",
   "msg.tg.step1": "请在 Telegram 的 BotFather 发送 /newbot 创建机器人，再把取得的权杖贴到这里并按「连接」。",
   "msg.createBot": "创建机器人",
   "msg.slack.setup": "创建应用程序后，加入机器人权限：im:read、im:history、chat:write、files:read、files:write，安装到工作区后粘贴机器人的权杖。请用一对一消息配对；群组消息不会进入。",

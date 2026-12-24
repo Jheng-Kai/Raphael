@@ -5,7 +5,7 @@ import * as api from "./api";
 import { t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { type Dialog, openDialog } from "./member-dialogs";
-import { openTemplateGallery, previewTemplate } from "./member-templates";
+import { openTemplateGallery, previewTemplate, templateRequests } from "./member-templates";
 import { slimeFaceHTML } from "./slime";
 import type { Member, NewMember } from "./types";
 import { btn, esc, ico } from "./ui";
@@ -18,17 +18,19 @@ const categories = ["engineering", "sales", "marketing", "design", "personal", "
 const categoryKeys = {engineering:"store.engineering",sales:"store.sales",marketing:"store.marketing",design:"store.design",personal:"store.personal",hr:"store.hr",product:"store.product",operations:"store.operations"} as const;
 
 export function openMemberStore(o: { groupId: number | null; create(member: NewMember): Promise<Member | null> }): Dialog {
-  const dialog = openDialog({ title: t("store.title"), cls: "store-dialog", body: `<section class="member-store"></section>`, actions: {}, onAct() {} });
+  const previews = templateRequests();
+  const dialog = openDialog({ onDetach: previews.cancel, onResume: () => resume(), title: t("store.title"), cls: "store-dialog", body: `<section class="member-store"></section>`, actions: {}, onAct() {} });
   const scrim = dialog.el.closest<HTMLElement>(".mb-scrim")!;
   scrim.classList.add("store-scrim");
   dialog.el.querySelector(".mb-dlg-head")!.setAttribute("data-window-drag", "");
   useLive("--side-live", scrim);
-  mountMemberStore(dialog.el.querySelector<HTMLElement>(".member-store")!, o.create, o.groupId, () => dialog.close());
+  const resume = mountMemberStore(dialog.el.querySelector<HTMLElement>(".member-store")!, o.create, o.groupId, () => dialog.close(), previews);
   dialog.el.querySelector<HTMLElement>("[data-store-search]")!.focus({ preventScroll: true });
   return dialog;
 }
 
-export function mountMemberStore(root: HTMLElement, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void): void {
+function mountMemberStore(root: HTMLElement, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void, previews: ReturnType<typeof templateRequests>): () => void {
+  let deferred = false;
   let entries: CatalogEntry[] = [], category = "", query = "", offline = false, closed = false;
   root.innerHTML =
     `<div class="store-bar"><label class="field search">${ico("search")}<input data-store-search type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t("store.search"))}" aria-label="${esc(t("store.search"))}"></label>${btn(esc(t("template.gallery")), "", ' data-dlg="templates"')}</div>` +
@@ -51,14 +53,16 @@ export function mountMemberStore(root: HTMLElement, create: (member: NewMember) 
     if (!button) return;
     const action = button.dataset.dlg;
     if (action === "category") {category = button.dataset.category!; draw();}
-    if (action === "templates") openTemplateGallery(create, groupId, done);
+    if (action === "templates") { previews.cancel(); openTemplateGallery(create, groupId, done); }
     if (action === "store-preview") {
       const entry = entries.find(e => e.id === button.dataset.id)!;
-      void previewTemplate(null, `slime:${entry.avatar}`, create, groupId, done, entry.id);
+      void previews.start(button, current => previewTemplate(null, `slime:${entry.avatar}`, create, groupId, done, entry.id, {current}));
     }
   });
   function draw(): void {
-    if (!root.isConnected) return;
+    previews.cancel();
+    deferred = !root.isConnected;
+    if (deferred) return;
     for (const chip of root.querySelectorAll<HTMLElement>("[data-category]")) chip.setAttribute("aria-pressed", String(chip.dataset.category === category));
     const filtered = entries.filter(e => (!category || e.category === category) && (`${e.name} ${e.creator} ${e.summary}`.toLocaleLowerCase().includes(query) || findsName([e.name, e.creator], query)));
     const emptyCard = (text: string, attrs = ""): string => `<div class="slist"><p class="store-empty"${attrs}>${esc(text)}</p></div>`;
@@ -72,4 +76,5 @@ export function mountMemberStore(root: HTMLElement, create: (member: NewMember) 
   }
   searchOnCommit(search, () => { query = search.value.trim().toLocaleLowerCase(); draw(); });
   void api.core<{entries: CatalogEntry[]; offline: boolean; open?: boolean}>("members.template", {action:"catalog"}).then(result => {entries = result.entries; offline = result.offline; closed = result.open === false; draw();}).catch(() => {offline = true; draw();});
+  return () => { if (deferred) draw(); };
 }

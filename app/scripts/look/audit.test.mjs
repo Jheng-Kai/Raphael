@@ -30,9 +30,14 @@ describe("rendered look checks", () => {
 
   it("rejects recipe frontmatter, raw service ids and an unfolded default skill", () => {
     const browser = new Window();
-    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span>Check before publishing</span><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div class="tpl-row" data-template-connection="gmail"><div class="tpl-row-t"><b>Gmail</b></div></div></div>';
+    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span data-tpl-text>Check before publishing</span><button data-tpl-more hidden></button><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div class="tpl-row" data-template-connection="gmail"><div class="tpl-row-t"><b>Gmail</b></div></div></div>';
     vi.stubGlobal('document',browser.document);
     try {
+      expect(() => checkRendered('template-content')).not.toThrow();
+      const summary = browser.document.querySelector('[data-tpl-text]');
+      Object.defineProperty(summary, "scrollHeight", {value: 72});
+      expect(() => checkRendered('template-content')).toThrow('clipped text');
+      browser.document.querySelector('[data-tpl-more]').hidden = false;
       expect(() => checkRendered('template-content')).not.toThrow();
       const detail = browser.document.querySelector('.card-detail');
       detail.textContent = '---\nname: Check sources\ndescription: Check before publishing\n---\nKeep this body.';
@@ -64,7 +69,7 @@ describe("rendered look checks", () => {
   });
   it("rejects words, a face or a recovery button drawn over an absent computer's wallpaper", () => {
     const browser = new Window();
-    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
+    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge" aria-label="Retry"><span class="desktop-open-pill">Retry</span></button></div></section>`;
     browser.__look = { calls: [] };
     const run = extra => {
       browser.document.body.innerHTML = markup(extra);
@@ -78,6 +83,9 @@ describe("rendered look checks", () => {
     vi.stubGlobal("getComputedStyle", () => ({ color: "rgb(240, 240, 240)", backgroundColor: "rgb(23, 23, 23)" }));
     try {
       expect(run("")).not.toThrow();
+      const unnamed = run("");
+      browser.document.querySelector('[data-desktop="enlarge"]').removeAttribute("aria-label");
+      expect(unnamed).toThrow("named, available retry");
       expect(run('<div class="desktop-message">Docker Desktop is missing</div>')).toThrow("carries no words");
       expect(run('<div class="desktop-boot-face"></div>')).toThrow("draws no face");
       expect(run('<button data-act="docker-download"></button>')).toThrow("draws no face, progress, sentence or recovery button");
@@ -464,6 +472,21 @@ describe("rendered look checks", () => {
       user.getBoundingClientRect = () => rectangle(30, 90);
       expect(() => checkRendered('login-private')).toThrow('without clipping the account');
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); browser.happyDOM.abort(); }
+  });
+  it("the computer menu lets the owner teach on an available computer", () => {
+    const browser = new Window();
+    browser.__look = { calls: [] };
+    browser.document.body.innerHTML = '<div id="app-popover"><button role="menuitem" data-pick="teach">教他做一次</button><button role="menuitem" data-pick="send-file">傳送檔案到電腦</button></div>';
+    const menu = browser.document.querySelector('#app-popover');
+    menu.checkVisibility = () => true;
+    menu.getBoundingClientRect = () => ({ width: 180, height: 90 });
+    vi.stubGlobal('window', browser);
+    vi.stubGlobal('document', browser.document);
+    try {
+      expect(() => checkRendered('computer-menu-teach-only')).not.toThrow();
+      menu.querySelector('button').disabled = true;
+      expect(() => checkRendered('computer-menu-teach-only')).toThrow('offers teaching');
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
   it("the computer menu scene binds its own viewer without another selected desktop scene", () => {
     const menus = scenes.filter(scene => scene.name === 'computer-menu-teach-only');

@@ -1,5 +1,33 @@
 # Members and sidebar
 
+## Reads while the panel is closed
+
+Close Details, switch members and refresh connections. There are no Library, routine or chat status reads until the panel reopens. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation. Finish a chat switch after changing members and check that the earlier member stays idle through two polling intervals (R-PANEL-01).
+
+## Retrying a messaging status
+
+In member-panel-details fail one messaging read, initially and after connecting. That platform has a connection status error and Retry. Set up appears only after a read confirms the platform is disconnected. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
+
+## Library picture names
+
+From member-panel-library choose Media, leave the conversation and return. Thumbnail loading stops while away and the filter stays selected on return. Open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02).
+
+## Choosing a picture
+
+Choose a damaged file with a supported extension for a face, a server icon and a cover. The unreadable file message appears and no crop or positioning controls open. With a valid picture the first frame already contains the picture. Drag a corner, a face and the cover with a second finger on the screen. Only the first moves the picture. Losing capture ends the drag and removes the crop grid (R-UI-191).
+
+## Saving members and routines
+
+In member-maker and member-template-preview, hold a save open. The name can be read and copied, while choices, submit and dismissal wait. On failure the draft and open disclosures stay. In member-template-name-empty, submit from the bottom. The field and its error return to view with focus in the name. In member-panel-details and proactive-details, refuse a switch. Its check and accessible state return together even if the list has not changed (R-MEMBER-SAVE-01).
+
+## Store navigation and preview origins
+
+In store-home, go Back during loading and Forward after the reply. Entries appear without another read. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
+
+## Reading a routine or a template
+
+In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its controls and Escape returns to the opener (R-MEMBER-FOCUS-01).
+
 ## A member's colour on its switches
 
 R-UI-147: a member's theme is not only its message bubble; the toggle buttons take its colour too. A member's colour is its slime's (`owner-bubble.ts` `memberColor`; the first member's is that of the slime the owner dressed it in, the first blue slime's until then). The conversation
@@ -219,7 +247,7 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 
 The fixed sidebar is present on every page. Only the open conversation is current, including Raphael's own entry. `sidebar-shell` and `sidebar-selection` check that the mark leaves with the conversation page and returns to its one row (`sidebar-room-away`, `daily-footer-away`, `start-conversation`, R-SIDE-11). Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
-Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; it folds to the 88 px rail below 150 px and opens again above 170 px. At either boundary the current state holds, including with an off-centre grip at fractional zoom. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. The panel is limited to 60% of the window. Under 1120 px it overlays the conversation and leaves at least 16 px clear. The two separators report their actual width and range. Drag each to its limit, narrow the window and widen it again. The fractional widths return, including after restart. Arrows move each edge 16 px from its visible position, snapped to the grid (Enter folds or restores the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
+Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; it folds to the 88 px rail below 150 px and opens again above 170 px. At either boundary the current state holds, including with an off-centre grip at fractional zoom. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel starts at 301 px, rounded to the nearest pair of screen pixels at each zoom, until a saved width takes its place. Its left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. The panel is limited to 60% of the window. Under 1120 px it overlays the conversation and leaves at least 16 px clear. The two separators report their actual width and range. Drag each to its limit, narrow the window and widen it again. The fractional widths return, including after restart. Arrows move each edge 16 px from its visible position, snapped to the grid (Enter folds or restores the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
 
 ```powershell
 npm run look -- sidebar-rail sidebar-rail-dragged-open sidebar-dragged-wider panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes --theme both --width 1120,720,1920x1080
@@ -530,7 +558,7 @@ The owner chooses which member is their primary contact, the Bot that new work i
 The first slime ever made is the primary until another is chosen, and exactly one is at a time (nobody while there is no slime; Raphael never is). As R-UI-107 says, only the primary's own menu (the
 row's more button or a right click) hands it on: its last item, after a hairline, is `members.sideReplacePrimary` ("Replace with another"; the arrows icon), offered while another slime exists. It opens `members.primaryTitle` ("Choose your main contact"),
 a list of real buttons (the other visible slimes, not the primary now, never Raphael) with nothing chosen, `common.cancel` and the primary `members.sidePrimary` ("Make primary"), which waits for a
-choice. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
+choice. Tab reaches the chosen row once, or the first visible row before choosing. The four arrows move the check and focus together, wrapping within the filtered list. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
 
 A member's row menu is grouped, with hairlines between the groups: `members.sidePin` ("Pin"), `members.moveTo` ("Move to group") ▸, `members.sideUnread` ("Mark unread") | `members.sideEdit` ("Edit") | `template.export` ("Share as template") | `members.sideHide` ("Hide"), `members.sideDelete` ("Delete") (red, last).
 The primary sits in the top slot, so its menu has no `members.moveTo`: `members.sidePin`, `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` | `members.sideReplacePrimary` (the core hands the role to the next slime when it is hidden or deleted). Raphael has no row and no menu. Clearing a member's conversation, duplicating a member and marking every member read are not in the menu
@@ -1257,7 +1285,7 @@ R-COLLEAGUE-01 and R-STORE-03: local recipes, store previews and export review s
 one renderer. Known connection ids use the existing SERVICE_ICONS catalogue's
 brand titles (including Gmail, GitHub and Google Calendar); unknown custom ids
 retain their exact spelling. Presentation never changes connection ids or grants.
-Skill rows show plain name/description metadata; the existing card disclosure
+Show all appears independently for each clipped instruction, personality, skill description and schedule. Resize the preview with one open and verify the whole text remains available. Skill rows show plain name/description metadata; the existing card disclosure
 reveals the complete body and dependency files without the opening frontmatter.
 Quoted and folded scalar metadata and CRLF files follow the skill store's forms;
 missing/incomplete frontmatter preserves all text. Export still retains source bytes.

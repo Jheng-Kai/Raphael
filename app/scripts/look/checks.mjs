@@ -266,8 +266,8 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "template-content" || name === "template-content-expanded") {
     const dialog = document.querySelector('.template-preview');
-    const skills = [...dialog.querySelectorAll('[data-tpl-skill]')];
-    require(skills.length > 0, "skills have named rows and full-text disclosures");
+    for (const field of dialog.querySelectorAll("[data-tpl-text]")) require(field.nextElementSibling?.matches("[data-tpl-more]") && !field.nextElementSibling.hidden === (field.scrollHeight > field.clientHeight || field.scrollWidth > field.clientWidth || field.hasAttribute("data-open")), "only clipped text needs a disclosure");
+    const skills = [...dialog.querySelectorAll('[data-tpl-skill]')]; require(skills.length > 0, "skills have named rows and full-text disclosures");
     for (const skill of skills) {
       require(skill.querySelector('.tpl-row-t > b')?.textContent.trim() && skill.querySelector('.tpl-row-t > span')?.textContent.trim(), "skill name and description stay on its row");
       const detail = skill.querySelector('.card-detail'), toggle = skill.querySelector('[data-card-disclosure]');
@@ -401,7 +401,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "colleague-name-empty") {
       const dialog = document.querySelector(".template-preview"), field = dialog.querySelector("[data-template-name]"), line = dialog.querySelector(".field-error");
-      require(field.getAttribute("aria-invalid") === "true" && visible(line) && line.textContent === "請輸入名字", "the field is marked and one line says what to do");
+      require(document.activeElement === field && field.getAttribute("aria-invalid") === "true" && visible(line) && line.textContent === "請輸入名字", "the field is marked and one line says what to do");
       require(getComputedStyle(field).borderTopColor === getComputedStyle(line).color, "the field's edge and the line share the error colour");
       require(!calls.some(call => call.method === "members.template" && call.params.action === "import"), "nothing is added");
       require(!dialog.querySelector('[data-dlg="import"]').disabled, "the owner can try again");
@@ -2824,7 +2824,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === 'computer-menu-teach-only') {
     const menu = document.querySelector('#app-popover');
-    require(menu && visible(menu), 'the ⋯ menu is open');
+    require(visible(menu) && menu.querySelector('[data-pick="teach"]')?.disabled === false, 'the menu offers teaching on an available computer');
     const items = [...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim());
     require(items.join('|') === '教他做一次|傳送檔案到電腦', `the menu lists exactly 教他做一次 and 傳送檔案到電腦: ${items}`);
     require(!menu.querySelector('[data-pick="files"]') && !/檔案變更/.test(document.body.innerText), 'no file-changes entry is offered');
@@ -5780,7 +5780,7 @@ export function checkRendered(name, context = {}) {
       requireBareScreen(panel.querySelector('.desktop-screen'),'the absent computer screen');
       require(!panel.querySelector('[data-act="docker-download"]'),'absent Docker draws no download button');
       require(!shownText(panel).includes('Docker'),'absent Docker is not explained in words');
-      require(visible(panel.querySelector('[data-desktop="enlarge"]')),'the whole screen is the press that tries again');
+      require(visible(panel.querySelector('[data-desktop="enlarge"][aria-label]:not([aria-label=""]):not(:disabled)')), 'the whole screen has a named, available retry action');
       require(!panel.querySelector('[data-computer-choice]'),'the choice of another computer is the settings\' row, not a menu of the tab');
       require(!calls.some(call=>call.method==='computer.viewer_open'),'reading the missing state never starts a computer');
       return {check:name};
@@ -11280,7 +11280,7 @@ export function checkRendered(name, context = {}) {
       require(!dialog.querySelector('select, input[type=radio], input[type=checkbox]'), "no native controls");
       require(data.primaryId === 1 && !choices.some(button => button.dataset.id === '0') && !choices.some(button => button.dataset.id === '1'), "小晴 is the chief now and is not offered, and Raphael is never offered");
       const picked = choices.filter(button => button.getAttribute('aria-checked') === 'true');
-      require(picked.length === 1 && picked[0].dataset.id === '2' && visible(picked[0].querySelector('svg.i')), "the member clicked is the one chosen, and it carries a check");
+      require(picked.length === 1 && choices.every(row => row.tabIndex === (row === picked[0] ? 0 : -1)) && picked[0].dataset.id === '2' && visible(picked[0].querySelector('svg.i')), "the member clicked is the one chosen, and it carries a check");
       const set = dialog.querySelector('[data-dlg="set"]'), actions = [...dialog.querySelectorAll('.mb-dlg-act .btn')];
       require(!set.disabled && set.classList.contains('pri'), "設為主要 is the enabled primary action");
       require(actions.at(-1) === set && actions.at(-2)?.dataset.dlg === 'cancel', "the primary action is rightmost and 取消 is just left of it");
@@ -12390,7 +12390,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "routine-view") {
     const dialog = document.querySelector(".mb-dialog.rv-dialog");
-    require(visible(dialog) && dialog.querySelector("h2").textContent.trim(), "the routine opens with its name");
+    require(visible(dialog) && document.activeElement === dialog && dialog.querySelector("h2").textContent.trim(), "the routine opens with its name and focus");
     require(visible(dialog.querySelector(".rv-when .routine-sentence")) && visible(dialog.querySelector(".rv-prompt")), "when it runs and its instructions are there to read");
     require(!dialog.querySelector('input, textarea, select, [role="switch"], .mb-dlg-act, [data-dlg="save"], [data-dlg="delete"]'), "nothing in it is a field, a switch or a button but its ×");
     const box = dialog.getBoundingClientRect();

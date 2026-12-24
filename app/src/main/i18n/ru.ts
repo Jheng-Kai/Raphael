@@ -1763,7 +1763,7 @@ export const ru = {
   "rules.err.too_many": "Больше правил добавить нельзя",
   "bgq.gone": "Этот вопрос закрыт",
   "backend.memoryBody": "Эта память слишком длинная",
-  "msg.loadFailed": "Не удалось прочитать настройки Telegram. Откройте подробности ещё раз и перезапустите Raphael, если ошибка повторится.",
+  "msg.loadFailed": "Не удалось прочитать состояние подключения к {p0}.",
   "msg.tg.step1": "Отправьте /newbot боту BotFather в Telegram, создайте бота, вставьте сюда токен и нажмите «Подключить».",
   "msg.createBot": "Создать бота",
   "msg.slack.setup": "Создайте приложение с Bot Token Scopes im:read, im:history, chat:write, files:read и files:write. Установите его в рабочую область и вставьте Bot User OAuth Token. Выполните сопряжение в личных сообщениях; групповые сообщения не передаются.",

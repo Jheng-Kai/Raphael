@@ -8,6 +8,7 @@ import { onLocaleChange, getLocale, t } from "./i18n";
 import { openMemberAvatarMenu } from "./member-avatar-menu";
 import { markScrolled } from "./scroll-marks";
 import type { MessageKey } from "./i18n/zh-TW";
+import { decodedPicture, pictureDrag } from "./picture-edit";
 import { confirmDelete, pickPicture, readPicture } from "./member-dialogs";
 import { PERSONALITY_MAX, RAPHAEL_ID, ROLE_MAX, cleanName, faceHTML, isMemberNameTaken, memberSlime, stableMember } from "./members";
 import { entryIcon } from "./service-mark";
@@ -275,7 +276,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     draw();
   }
 
+  const coverDrag = pictureDrag();
   function endReposition(save: boolean): void {
+    coverDrag.cancel();
     const moved = reposition;
     if (!moved) return;
     if (moved.picture && save) { void savePickedCover(moved, moved.picture); return; }
@@ -288,21 +291,15 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   cover.addEventListener("pointerdown", (event) => {
     const img = (event.target as Element).closest<HTMLImageElement>(".ms-cover-img");
-    if (!reposition || !img || event.button !== 0) return;
-    event.preventDefault();
+    if (!reposition || reposition.saving || !img || event.button !== 0) return;
     const overflow = coverOverflow();
     if (!overflow) return;
     const startY = event.clientY, from = reposition.at;
-    img.setPointerCapture(event.pointerId);
-    const move = (next: PointerEvent): void => {
+    coverDrag.start(img, event, next => {
       if (!reposition) return;
       reposition.at = Math.min(100, Math.max(0, from - (next.clientY - startY) / overflow * 100));
       img.style.objectPosition = `50% ${reposition.at}%`;
-    };
-    const up = (): void => { img.removeEventListener("pointermove", move); img.removeEventListener("pointerup", up); img.removeEventListener("pointercancel", up); };
-    img.addEventListener("pointermove", move);
-    img.addEventListener("pointerup", up);
-    img.addEventListener("pointercancel", up);
+    });
   });
 
   function openCoverMenu(anchor: HTMLElement, member: Member): void {
@@ -327,7 +324,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         closeMenu();
         pickPicture(async (file) => {
           const picture = await readPicture(file);
-          if (!picture || host.member().id !== id) return;
+          if (!picture || el.hidden || host.member().id !== id) return;
+          const image = await decodedPicture(`data:${picture.mime};base64,${picture.data}`, picture.name);
+          if (!image || el.hidden || host.member().id !== id) return;
           reposition = { from: 50, at: 50, picture };
           cover.dataset.repositioning = "";
           draw();
@@ -380,7 +379,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (el.hidden) return;
     const member = host.member();
     const sameMember = drawnFor === member.id;
-    if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { reposition = null; delete cover.dataset.repositioning; }
+    if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { coverDrag.cancel(); reposition = null; delete cover.dataset.repositioning; }
     const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], switches.now(member), adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
       reposition ? [reposition.from, !!reposition.picture] : null]);
@@ -690,6 +689,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       el.hidden = true;
       el.closest(".page-agent")?.removeAttribute("data-member-settings-open");
       epoch++;
+      coverDrag.cancel();
       reposition = null; delete cover.dataset.repositioning;
     },
     draw,
