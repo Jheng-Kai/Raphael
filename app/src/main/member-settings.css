@@ -89,7 +89,7 @@
 
 .ms-subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--h-field); }
 .ms-subhead > .btn.icon { margin-right: calc(-1 * var(--sp-1) - 1px); }
-.ms-subhead > .btn.icon.danger:not(:hover, :focus-visible) { color: var(--icon-ink); }
+.ms-subhead > .btn.icon.danger:not(:hover, :focus-visible) { --text-2: inherit; color: var(--text-2); }
 .ms-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--weight-medium) var(--fs-h1)/1.3 var(--display); letter-spacing: -0.015em; }
 .ms-meta { margin: calc(-1 * var(--sp-3)) 0 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); overflow-wrap: anywhere; }
 .ms-meta:empty { display: none; }
