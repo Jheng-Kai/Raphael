@@ -18,7 +18,6 @@
 .side :is(.mb-list, .mb-gclip) { gap: var(--sp-1); }
 .side .mb-row-t i { display: inline; max-width: 50%; }
 .side .mb-row-t b:not(:only-child) { max-width: none; }
-.side .mb-row-p { min-height: 17px; }
 .side .nav.mb-row { grid-template-columns: var(--side-face) minmax(0, 1fr) auto; gap: 10px; min-height: var(--side-row); padding-block: 0; border-radius: var(--r-md); }
 .side .nav.mb-row:hover { background: var(--wash); }
 .side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row:not([aria-current="true"]) { background: var(--wash); }
