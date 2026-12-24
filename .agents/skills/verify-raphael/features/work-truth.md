@@ -297,7 +297,8 @@ the negative prefix, as a CLI task with no answer already did. Offline: `core/te
 
 R-LOOP-06: `worker/loop.py::with_screenshots` builds the one screenshot message from `(call id, tool, pictures)` for
 each call of a batch that returned pictures, after dropping every earlier one (`is_computer_image`), and
-`NarratedLoop.continue_with` uses it for the call answered after a pause, so a resumed turn keeps only one.
+a pause keeps the pictures already captured. `NarratedLoop.continue_with` adds any pictures from the approved
+call to the same message, after all the tool results.
 Providers that refuse pictures inside a tool result still get them, as data in the app's own message. Offline:
 `core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`.
 
