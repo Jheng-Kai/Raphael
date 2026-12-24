@@ -6,6 +6,7 @@ import * as api from "../api";
 import { createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { describeError } from "../format";
+import { spinnerHTML } from "../loading";
 import { wireKeyField } from "../keyfield";
 import { UI_LANGUAGES } from "../pages/settings-view";
 import { languageButtonHTML, openLanguagePicker } from "../language-picker";
@@ -446,14 +447,19 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       if (connected) continue;
       const unknown = inventory !== "loading" && connected === null;
       const saved = savedServers.has(id);
-      const status = inventory === "loading" && !saved ? t("conn.loading") : t("cards.templateSaved");
       tile.classList.remove("on");
+      const control = tile.querySelector(".ob-ctl")!;
+      if (inventory === "loading" && !saved) {
+        control.innerHTML = spinnerHTML(t("conn.loading"));
+        continue;
+      }
+      const status = t("cards.templateSaved");
       const label = tile.querySelector<HTMLElement>(".ob-tx")!;
       const line = label.querySelector(".ds") ?? label.appendChild(document.createElement("span"));
       line.className = "ds";
       line.setAttribute("role", "status");
       line.innerHTML = unknown ? st("warn", [saved ? status : "", t("conn.state.unknown")].filter(Boolean).join(" · ")) : st("idle", status);
-      tile.querySelector(".ob-ctl")!.innerHTML = unknown ? btn(esc(t("onboarding.retry")), "sm", ' data-ob="retry-inventory"') : "";
+      control.innerHTML = unknown ? btn(esc(t("onboarding.retry")), "sm", ' data-ob="retry-inventory"') : "";
     }
   }
 

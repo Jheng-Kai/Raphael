@@ -492,6 +492,18 @@ describe("step 2: the services", () => {
     expect(root.querySelector('[data-item="notion"].on .ob-tick')).not.toBeNull();
   });
 
+  test("an existing service waits for inventory in its tile before showing a check", async () => {
+    let answer!: (inventory: unknown) => void;
+    api.integrationsCatalog.mockResolvedValueOnce({ services: [entry("notion", "Notion", { server_id: "srv-notion" })] });
+    api.integrationsInventory.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    await toServices();
+    expect(root.querySelector('[data-item="notion"] .spin[role="status"][aria-label]')).not.toBeNull();
+    expect(root.querySelector('[data-item="notion"].on, [data-item="notion"] .ob-tick')).toBeNull();
+    answer({ state: "complete", count: 1, apps: [{ id: "srv-notion", name: "Notion", state: "ready", tools: 1, connected: true }] });
+    await flush();
+    expect(root.querySelector('[data-item="notion"].on .ob-tick')).not.toBeNull();
+  });
+
   test("a sign-in only earns a check from the current inventory and an unreadable app offers Retry", async () => {
     let earlier!: (inventory: unknown) => void;
     api.integrationsInventory.mockReturnValueOnce(new Promise(resolve => { earlier = resolve; }));
