@@ -106,7 +106,7 @@
 .cs-say { margin: 0; padding-inline: 0; list-style: none; }
 .cs-say li { display: flex; align-items: center; gap: var(--sp-2); min-height: 38px; padding: var(--sp-1) var(--card-pad); font-size: var(--fs-xs); line-height: 18px; }
 .cs-say .i { color: var(--text-3); }
-.cs-info-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-height: 38px; padding: var(--sp-1) calc(var(--card-pad) + var(--sp-1)) var(--sp-1) var(--card-pad); font-size: var(--fs-xs); line-height: 18px; }
+.cs-info-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-height: 38px; padding: var(--sp-1) var(--card-pad); font-size: var(--fs-xs); line-height: 18px; }
 .cs-info-row .k { flex: none; color: var(--text); }
 .cs-info-row .v { min-width: 0; overflow-wrap: anywhere; text-align: right; color: var(--text-3); }
 .cs-page .cs-acts { margin-top: var(--sp-5); }
