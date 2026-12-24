@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { replyContentHTML } from "./message-content";
+import { ownerMessageHTML, plainElement, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import { messageSelection } from "./message-selection";
 import { normalizePastedHTML } from "./composer-rich-paste";
@@ -141,4 +141,22 @@ test("both clipboard formats keep inline and block formula source without render
   expect(selected.html).toContain("$$y^3$$");
   expect(selected.html).not.toMatch(/<math|<annotation|katex/);
   expect(select(message.querySelector(".math-display")!).text).toBe("$$\ny^3\n$$");
+});
+
+test("an owner selection with a skill and tasks writes only the exact selected words", () => {
+  const { message, select } = mount("");
+  message.classList.add("owner-message");
+  message.innerHTML = `<div class="bubble"><div class="message-text">${ownerMessageHTML("/outline  next\n\n- [ ] First\n- [x] Second", "", [], new Map([["outline", 7]]))}</div></div>`;
+  const stop = mountRichContent(message);
+  const selected = select(message.querySelector(".message-text")!);
+  const text = getSelection()!.toString();
+  expect(text).toContain("/outline  next");
+  expect(selected.text).toBe(text);
+  const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+  Object.defineProperty(copy, "clipboardData", { value: { setData } });
+  message.querySelector("ul")!.dispatchEvent(copy);
+  expect(copy.defaultPrevented).toBe(true);
+  expect(setData).toHaveBeenCalledExactlyOnceWith("text/plain", text);
+  expect(plainElement(message.querySelector("p")!)).toBe("/outline  next");
+  stop();
 });

@@ -726,8 +726,8 @@ export function plainElement(el: HTMLElement, spoken = false, tabs = false): str
   el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(button => button.remove());
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$\n` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
-    if (spoken) continue;
-    const url = link.dataset.url!;
+    const url = link.dataset.url;
+    if (spoken || !url) continue;
     link.textContent = link.hasAttribute("data-link-bare") || link.textContent === url || (messageUrl(url) && link.textContent === shortUrl(url)) ? url : `${link.textContent} (${url})`;
   }
   const read = (node: Node): string => {

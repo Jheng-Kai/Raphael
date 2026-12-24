@@ -563,6 +563,48 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); stop(); }
   });
 
+  test("the owner can copy a code block or the exact message even when the block stands alone", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {}), write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText, write }, configurable: true });
+    const code = "```sh\necho one\n```", both = code + "\n\n```sh\necho two\n```";
+    const agent = mount([turn(7, { question: code }), turn(8, { question: both })]); await flush(); await pickMember(3);
+    try {
+      for (const [id, text] of [[7, code], [8, both]] as const) {
+        const block = $(`.tn[data-id="${id}"] .owner-message pre`);
+        const items = await rightClick(block);
+        expect(items.map(item => item.dataset.pick)).toContain("copy-whole");
+        items.find(item => item.dataset.pick === "copy")!.click(); await flush();
+        expect(writeText).toHaveBeenLastCalledWith("echo one");
+        (await rightClick(block)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+        expect(writeText).toHaveBeenLastCalledWith(text);
+      }
+      expect(write).not.toHaveBeenCalled();
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("an owner selection copies only selected plain text and the whole choice preserves literal event text", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {}), write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText, write }, configurable: true });
+    const question = "  A type  of **example**  ", literal = '{"type":"action","text":"Example"}';
+    const agent = mount([turn(7, { question: literal }), turn(8, { question })]); await flush(); await pickMember(3);
+    try {
+      const paragraph = $('.tn[data-id="8"] .owner-message p');
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 2); range.setEnd(paragraph.firstChild!, 6);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(paragraph)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("type");
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(paragraph)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(question);
+      $('.tn[data-id="7"] .owner-message [data-act="copy-message"]').click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(literal);
+      expect(write).not.toHaveBeenCalled();
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
   test("a partial selection in one ordinary reply offers the whole reply and a full selection does not", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});

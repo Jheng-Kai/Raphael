@@ -259,7 +259,7 @@ button put the plain words and the same content as formatted HTML on the clipboa
 card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
 math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
 table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
-block copy their exact text only. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
+block copy their exact text only. The menu keeps the original owner text available beside a selection or even one code block. Owner selections use plain text alone, including skill names. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
 In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep list numbers, formula source and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source.
 
 ## Words meant for the model stay out of what the owner reads
@@ -3084,7 +3084,7 @@ words, points at 健身房 B and reads the tag, the kept words and that no ask w
 
 Text selection in cards (R-FORM-06, R-UI-195). In `form-map`, press, double-press and drag
 from a map row. Its label stays unselected. In `form-table`, drag across a column name and a cell to
-select and copy them. Check the same distinction on a chart point, a board card, a checklist label
+select and copy them. Drag from the words beside an enabled checkbox to select them. Check the same distinction on a chart point, a board card
 and the controls of a conversation card. Plain descriptions and read-only labels stay selectable. Tab
 to the controls to check their focus rings. The selection test in `ui-rules.test.ts` reads the CSS.
 

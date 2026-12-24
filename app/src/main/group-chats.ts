@@ -652,7 +652,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const part = parts[Number(target.closest<HTMLElement>("[data-room-part]")?.dataset.roomPart)];
       const said = m.member_id === null ? m.text : (part === undefined ? undefined : pressedPart(target, part)) ?? parts.join("\n\n");
       const scope = target.closest(".ans-line") ?? target.closest(".chat-message");
-      const words = messagePlainText(said, m.member_id !== null, undefined, false, scope);
+      const words = m.member_id === null ? said : messagePlainText(said, true, undefined, false, scope);
       void copyButton(target, m.member_id === null ? words : () => copyRich(words, messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error)));
     }
     else if (act === "read-aloud") {

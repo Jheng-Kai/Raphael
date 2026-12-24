@@ -2159,8 +2159,8 @@ export function createAgent(app: AppContext, places?: {
     if (!source && !pending) return;
     const picture = source?.picture, scope = control.closest(whole ? ".chat-message" : ".ans-line");
     const part = whole || !source?.markdown ? undefined : pressedPart(control, composioText(source.text, composioAction(source.turn)));
-    const words = part !== undefined ? messagePlainText(part, true, undefined, false, scope) : source ? messagePlainText(source.text, source.markdown, undefined, false, scope) : pending!.text;
     const rich = part ?? (source?.markdown ? source.text : undefined);
+    const words = !source ? pending!.text : source.key === "question" ? source.text : messagePlainText(rich ?? source.text, source.markdown, undefined, false, scope);
     try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich, scope))); }
     catch (err) { toaster.info(describeError(err)); }
   }
@@ -2197,7 +2197,7 @@ export function createAgent(app: AppContext, places?: {
     if (pointedId && pointedFile!.dataset.original === "true") items.push({ id: "show-original", label: t("chat.showInExplorer"), icon: "folder" });
     if (source && !source.file) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
     if (!source?.video && !source?.file) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
-    if (source?.markdown && (selected ? selected.partial : partOfReply(piece, message))) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
+    if (owner ? selected || piece : source?.markdown && (selected ? selected.partial : partOfReply(piece, message))) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
@@ -2234,7 +2234,7 @@ export function createAgent(app: AppContext, places?: {
           .then(() => here() ? readPage(false) : undefined).finally(() => { rewinding = false; });
       }
       else if (pick === "cancel") void cancelMessage(control);
-      else if (pick === "copy" && selected) void copyButton(whole, () => copyRich(selected.text, selected.html));
+      else if (pick === "copy" && selected) void copyButton(whole, owner ? selected.text : () => copyRich(selected.text, selected.html));
       else if (pick === "copy" && form) void copyButton(whole, form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
       else if (pick === "copy" && piece) piece.click();
       else void copyMessage(whole, true);

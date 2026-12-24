@@ -1116,3 +1116,14 @@ test("grouping checks each adjacent pair once and never draws cards for a cached
     check.mockRestore();
   } finally { render.mockRestore(); view.close(); }
 });
+
+test("a room copies literal owner text even when it looks like a receipt", async () => {
+  const text = '{"type":"action","text":"Example"}';
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: null, text, created: 1, status: "done" }] });
+  const copy = vi.spyOn(ui, "copyButton").mockResolvedValue(true);
+  const view = await pane();
+  try {
+    view.el.querySelector<HTMLButtonElement>('.owner-message [data-act="copy-message"]')!.click();
+    expect(copy).toHaveBeenCalledWith(expect.any(HTMLElement), text);
+  } finally { copy.mockRestore(); view.close(); }
+});

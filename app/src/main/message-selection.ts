@@ -65,6 +65,10 @@ export function messageSelection(message: HTMLElement | null) {
   const contained = message.contains(range.commonAncestorContainer);
   if (!message.contains(range.startContainer)) range.setStart(message, 0);
   if (!message.contains(range.endContainer)) range.setEnd(message, message.childNodes.length);
+  if (message.matches(".owner-message")) {
+    const text = contained ? selection.toString() : range.toString();
+    return text ? { text, html: "", structured: false, partial: !coversReply(message, range) } : undefined;
+  }
   const start = range.startContainer;
   const task = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>(".message-task");
   if (task && coversWords(task, range)) range.setStart(task, 0);
@@ -82,10 +86,12 @@ export function copyMessageSelection(event: ClipboardEvent): void {
   if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
   const node = selection.getRangeAt(0).commonAncestorContainer;
   const message = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(".chat-message");
-  if (!message || !message.querySelector(".message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]")) return;
+  if (!message || message.matches("[data-msg-editor]")) return;
+  const owner = message.matches(".owner-message");
+  if (!owner && !message.querySelector(".message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]")) return;
   const copied = messageSelection(message);
-  if (!copied?.structured) return;
+  if (!copied || !owner && !copied.structured) return;
   event.clipboardData.setData("text/plain", copied.text);
-  event.clipboardData.setData("text/html", copied.html);
+  if (copied.html) event.clipboardData.setData("text/html", copied.html);
   event.preventDefault();
 }

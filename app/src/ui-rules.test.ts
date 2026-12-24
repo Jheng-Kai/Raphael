@@ -665,7 +665,7 @@ describe("selection and arrival", () => {
         <div data-rich-act="open-diagram" data-select="none">Diagram</div><span role="button" data-select="none">Open</span>
       </section>
       <section class="rich-block message-tasks"><ul>
-        <li class="message-task"><input type="checkbox" data-select="none"><span data-select="none">Check</span></li>
+        <li class="message-task"><input type="checkbox" data-select="none"><span data-select="text">Check</span></li>
         <li class="message-task"><input type="checkbox" disabled><span data-select="text">Read only</span></li>
       </ul></section>
       <details class="rich-block message-details" open><summary data-select="none">Details</summary><p data-select="text">Paragraph</p></details>
