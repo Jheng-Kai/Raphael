@@ -80,11 +80,14 @@ if (typeof document !== "undefined") document.addEventListener("click", event =>
   }
 });
 
+const clearFailures = new WeakMap<Element, () => void>();
+
 export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message: string | null = t("cards.retained")): boolean {
   if (!card) return false;
+  clearFailures.get(card)?.();
   let failure = card.querySelector<HTMLElement>(":scope > .card-failure");
   if (!failure) { failure = document.createElement("div"); failure.className = "card-failure"; card.append(failure); }
-  const original = [...card.querySelectorAll<HTMLElement>(":scope > .card-actions")];
+  const original = [...card.querySelectorAll<HTMLElement>(":scope > .card-actions:not([hidden])")];
   original.forEach(footer => { footer.hidden = true; });
   const status = card.querySelector(".card-status");
   const prior = status?.outerHTML;
@@ -102,7 +105,18 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     if (above.length) above[above.length - 1]!.after(note);
     else card.prepend(note);
   }
-  const clear = (): void => { note?.remove(); failure!.remove(); if (added) dismissButton?.remove(); original.forEach(footer => { footer.hidden = false; }); if (prior) { const pill = card.querySelector(".card-status"); if (pill) pill.outerHTML = prior; } };
+  const clear = (): void => {
+    clearFailures.delete(card);
+    dismissButton?.removeEventListener("click", onDismiss);
+    note?.remove();
+    failure.remove();
+    if (added) dismissButton?.remove();
+    original.forEach(footer => { footer.hidden = false; });
+    const pill = card.querySelector(".card-status");
+    if (prior && pill) pill.outerHTML = prior;
+  };
+  const onDismiss = (): void => { clear(); dismiss?.(); };
+  clearFailures.set(card, clear);
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
   failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
   if (head && !dismissButton) {
@@ -110,6 +124,6 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     dismissButton = head.querySelector<HTMLElement>("[data-card-dismiss]");
   }
   failure.querySelector("[data-card-retry]")!.addEventListener("click", () => { clear(); retry(); });
-  dismissButton?.addEventListener("click", () => { clear(); dismiss?.(); }, { once: true });
+  dismissButton?.addEventListener("click", onDismiss);
   return true;
 }
