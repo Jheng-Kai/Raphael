@@ -455,6 +455,21 @@ describe("where the rail's card stands (R-SIDE-10)", () => {
     expect(place).toHaveBeenCalledTimes(2);
   });
 
+  test("counts and rows below the open face leave its rail card in place", async () => {
+    const tile = row(4), count = nav().querySelector(".mb-hidden .mb-gcount")!;
+    const place = vi.spyOn(card().style, "cssText", "set");
+    const face = vi.mocked(tile.querySelector(".av")!.getBoundingClientRect);
+    tab(tile);
+    expect(place).toHaveBeenCalledOnce();
+    count.textContent = "3";
+    tile.closest(".mb-item")!.after(document.createElement("div"));
+    await pass(1);
+    expect(face).toHaveBeenCalledOnce();
+    expect(place).toHaveBeenCalledOnce();
+    expect(tile.getAttribute("aria-describedby")).toBe(card().id);
+    expect(words()).toEqual(["Dee", "Notes are filed"]);
+  });
+
   test("an unchanged label and preview do not redraw an open card", async () => {
     const face = entry();
     await see(face);

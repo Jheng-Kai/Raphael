@@ -753,10 +753,12 @@ test("a hidden room keeps its face, focus and open menu through a member redraw"
     const face = row.querySelector("svg.slime")!;
     expect(face).not.toBeNull();
     expect(folder.querySelector(".mb-gcount")!.textContent).toBe("1");
+    const count = folder.querySelector(".mb-gcount")!.firstChild;
     row.focus();
     previews.set(1, "First update");
     column.draw();
     expect(document.activeElement).toBe(row);
+    expect(folder.querySelector(".mb-gcount")!.firstChild).toBe(count);
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
     const menu = document.querySelector("#app-popover")!, focused = document.activeElement;
     expect(menu.contains(focused)).toBe(true);

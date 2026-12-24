@@ -93,10 +93,18 @@ export function railCard(nav: HTMLElement): () => void {
   };
   const observer = new MutationObserver(changes => {
     if (!row?.isConnected) { hide(); return; }
-    const moved = changes.some(({ target, type, attributeName }) => {
-      if (card.contains(target)) return false;
-      if (type === "childList") return target === row || !(target as Element).closest(FACES);
-      return attributeName === "data-open" || (attributeName === "hidden" || attributeName === "inert") && target.contains(row);
+    const current = row;
+    const before = (node: Node): boolean => node.contains(current) ||
+      !!(node.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const moved = changes.some(({ target, type, attributeName, nextSibling, addedNodes }) => {
+      if (!(target instanceof Element) || card.contains(target) || target.closest(".mb-ghead")) return false;
+      if (type === "childList") {
+        if (target === current) return true;
+        if (target.closest(FACES)) return false;
+        if (!target.contains(current)) return before(target);
+        return [...addedNodes].some(before) || !!nextSibling && before(nextSibling);
+      }
+      return (attributeName === "data-open" || attributeName === "hidden" || attributeName === "inert") && before(target);
     });
     const changed = changes.some(({ target, attributeName, oldValue }) => {
       if (!row!.contains(target)) return false;
