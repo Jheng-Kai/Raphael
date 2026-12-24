@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { emojiSections, searchEmoji, type Emoji, type EmojiSection } from "./emoji-data";
 import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
@@ -115,7 +116,7 @@ export function openEmojiPicker(anchor: HTMLElement, chosen: readonly string[], 
   });
   grid.addEventListener("pointerover", (event) => name((event.target as Element).closest<HTMLElement>(".emoji-cell") ?? undefined));
   grid.addEventListener("focusin", (event) => name((event.target as Element).closest<HTMLElement>(".emoji-cell") ?? undefined));
-  input.addEventListener("input", draw);
+  searchOnCommit(input, draw);
   input.value = query;
   input.focus();
   void emojiSections().then((loaded) => {

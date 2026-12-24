@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { core, membersList, pickImportSource } from "./api";
 import type { MainEvent, WireAttachment } from "./types";
 import { t } from "./i18n";
@@ -407,9 +408,9 @@ export function openAccessMenu(anchor: HTMLElement, members: Face[], current: ()
       menu.querySelector(".skl-access-foot")!.innerHTML = none(access);
     };
     const search = menu.querySelector<HTMLInputElement>("[data-skl-search]");
-    search?.addEventListener("input", () => { query = search.value; paint(current()); });
+    if (search) searchOnCommit(search, () => { query = search.value; paint(current()); });
     search?.addEventListener("keydown", event => {
-      if (event.key !== "Enter" || event.isComposing) return;
+      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
       const first = menu.querySelector<HTMLElement>("[data-member]");
       if (first) { event.preventDefault(); first.click(); }
     });

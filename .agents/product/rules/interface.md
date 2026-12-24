@@ -1,5 +1,11 @@
 # Raphael product rules: interface
 
+## Search and text composition
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-INPUT-METHOD-01 | 2026-12-24 | A redraw waits for the input method to finish before replacing its field. Keys used to compose text never submit a form, move focus, dismiss a dialog or choose a result. Home and End edit the query. Provider searches update just the results. The language and time zone lists keep the query, selection, focus and scroll through a refresh, and choosing the current entry returns focus to the opener. Changing a spoken language leaves the list and its other rows in place. | vitest | hard | app/src/main/pages/settings-providers.test.ts::the %s popup keeps composition, selection, focused choice and scroll on redraw; app/src/main/pages/settings-providers.test.ts::filtering the provider directory leaves the search and Settings mounted and restores subscriptions on clear; app/src/main/pages/settings-providers.test.ts::pressing a spoken language redraws the picker and Settings row with the variants submenu open: %s; app/src/main/timezones.test.ts::Home and End edit the query and choosing the current zone returns focus without saving; app/src/main/skill-library.test.ts::the menu's search keeps what is ticked, and finds a character by its name; app/src/main/group-chats.test.ts::composing a room name leaves the room open until the next Enter; app/src/main/member-creator.test.ts::composing a name cannot create a member or dismiss the dialog; app/src/main/composer-brain.test.ts::the composer keeps an active model search when a refresh shrinks the list |
+
 ## Keyboard focus in dialogs
 
 | ID | Date | Rule | Check | Force | Evidence |

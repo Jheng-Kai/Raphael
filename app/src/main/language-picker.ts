@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { t } from "./i18n";
 import { CHECK, closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
@@ -32,9 +33,9 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
   const panel = openPopover(anchor, `${search}<div class="lang-list" role="group" aria-label="${esc(words.label)}">${rows(query)}</div>`,
     { className: "menu lang-menu", role: "menu", label: words.label });
   const input = panel.querySelector<HTMLInputElement>("[data-choice-search]");
-  input?.addEventListener("input", () => { panel.querySelector(".lang-list")!.innerHTML = rows(input.value); });
+  if (input) searchOnCommit(input, () => { panel.querySelector(".lang-list")!.innerHTML = rows(input.value); });
   input?.addEventListener("keydown", event => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
     const first = panel.querySelector<HTMLElement>("[data-choice]");
     if (first) { event.preventDefault(); first.click(); }
   });
@@ -42,6 +43,7 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
     const choice = (event.target as Element).closest<HTMLElement>("[data-choice]");
     if (!choice) return;
     closeMenu();
+    anchor.focus({ preventScroll: true });
     if (choice.dataset.choice !== current) onPick(choice.dataset.choice!);
   });
   (input ?? panel.querySelector<HTMLElement>('[aria-checked="true"]') ?? panel).focus({ preventScroll: true });

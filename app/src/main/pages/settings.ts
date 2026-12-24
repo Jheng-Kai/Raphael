@@ -1,3 +1,4 @@
+import { deferRepaint } from "../composition";
 import { dialogStops, nameSettingsDialog } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
@@ -48,7 +49,7 @@ import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
 import { createServices } from "../services";
-import { createCliBrains } from "../cli-brains";
+import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
 import { bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
@@ -66,6 +67,7 @@ import {
   openMenu,
   openMenuOnArrow,
   openPopover,
+  patchHTML,
   placeMenu,
   selText,
   setMeter,
@@ -222,7 +224,8 @@ export function createSettings(app: AppContext): SettingsPage {
   });
   const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: (key, value) => changeBrain(key, value) });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
-  const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render() });
+  const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
+    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
   const analysis = createUsageAnalysis({
     api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
@@ -371,12 +374,15 @@ export function createSettings(app: AppContext): SettingsPage {
   function render(): void {
     const active = document.activeElement as HTMLElement | null;
     const usageFocus = active && usageHost.contains(active) ? active : null;
-    const restore = keepView(body, ["data-k", "id", "data-owner"], [".vault-preview"]);
+    const popup = document.getElementById("app-popover");
+    if (deferRepaint(render, body, popup, document.querySelector(".model-chooser"))) return;
+    const restore = keepView(body, ["data-k", "id", "data-owner"], [".vault-preview", ".pv-scroll", ".pv-body", ".pv-model-scroll"]);
     const ownerDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-owner]:not(:disabled)')).filter(input => input === active).map(input => [input.dataset.owner!, input.value] as const);
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
-    const query = document.querySelector<HTMLInputElement>("#app-popover [data-choice-search]")?.value;
+    const query = popup?.querySelector<HTMLInputElement>("[data-choice-search]")?.value;
+    const restorePopup = openK && popup ? keepView(popup, ["data-choice-search", "data-choice", "data-language", "data-variant-menu", "data-value"], [".lang-list"]) : null;
     const scroll = body.scrollTop;
     body.setAttribute("aria-busy", String(loading && pane !== "about"));
     usageHost.remove();
@@ -417,6 +423,8 @@ export function createSettings(app: AppContext): SettingsPage {
       if (anchor && openK === "languages") openLanguages(anchor);
       else if (anchor && searchMenus[openK]) searchMenus[openK](anchor, query);
       else if (anchor && menu) showMenu(anchor, menu);
+      const reopened = document.getElementById("app-popover");
+      if (reopened) restorePopup?.(reopened);
     }
     if (capOpen) cap.follow(body.querySelector<HTMLElement>('[data-act="usage-cap"]'));
     if (pane === "connections") connections.painted();
@@ -541,15 +549,10 @@ export function createSettings(app: AppContext): SettingsPage {
     button.title = summary;
     button.setAttribute("aria-label", t("transcription.label", { p0: summary }));
     if (!languagePanel || !menuIsOpenFor(button)) return;
-    const active = document.activeElement as HTMLElement | null;
-    let again: string | null = null;
-    if (active && languagePanel.contains(active)) {
-      if (active.dataset.variantMenu) again = `[data-variant-menu="${CSS.escape(active.dataset.variantMenu)}"]`;
-      else if (active.dataset.language) again = `[data-language="${CSS.escape(active.dataset.language)}"]`;
-    }
-    languagePanel.innerHTML = languagePanelHTML(languageGroups, chosen);
+    patchHTML(languagePanel, languagePanelHTML(languageGroups, chosen));
+    const list = languagePanel.querySelector(".lang-list");
+    list?.toggleAttribute("data-under", list.scrollTop > 0);
     placeMenu();
-    (again ? languagePanel.querySelector<HTMLElement>(again) : null)?.focus();
   }
 
   async function pickLanguage(id: string, variant: boolean): Promise<void> {

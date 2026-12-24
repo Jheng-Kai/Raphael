@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "../test-support/composition";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { navInputs, pressLayer } from "../test-support/nav-layer-input";
@@ -419,8 +420,9 @@ describe("step 1: the AI tools", () => {
     await open();
     await toTools();
     const find = root.querySelector<HTMLInputElement>("#ob-tools-find")!;
-    find.value = "clau";
-    find.dispatchEvent(new Event("input", { bubbles: true }));
+    const commit = startComposition(find, "clau");
+    expect(root.querySelector("#ob-tools-find")).toBe(find);
+    commit();
     expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["claude"]);
     expect(root.querySelector("#ob-tools-find")).toBe(find);
   });
@@ -482,8 +484,9 @@ describe("step 2: the services", () => {
   test("the search narrows the tiles in place and keeps what was typed through a sign-in", async () => {
     await toServices();
     const find = root.querySelector<HTMLInputElement>("#ob-find")!;
-    find.value = "git";
-    find.dispatchEvent(new Event("input", { bubbles: true }));
+    const commit = startComposition(find, "git");
+    expect(root.querySelector("#ob-find")).toBe(find);
+    commit();
     expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["github"]);
     expect(root.querySelector("#ob-find")).toBe(find);
     await press('[data-item="github"][data-ob="conn-login"]');

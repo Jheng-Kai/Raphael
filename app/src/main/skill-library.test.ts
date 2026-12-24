@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -411,8 +412,9 @@ test("the access menu is short however many characters there are: the whole team
 test("the menu's search keeps what is ticked, and finds a character by its name", async () => {
   const { menu } = await setupTeam(25);
   const search = menu.querySelector<HTMLInputElement>("[data-skl-search]")!;
-  search.value = "角色25";
-  search.dispatchEvent(new Event("input", { bubbles: true }));
+  const commit = startComposition(search, "角色25");
+  expect(menu.querySelectorAll("[data-member]")).toHaveLength(25);
+  commit();
   const names = [...menu.querySelectorAll(".skl-access-list [data-member]")].map(row => row.textContent);
   expect(names.length).toBeGreaterThan(0);
   expect(names.length).toBeLessThan(25);

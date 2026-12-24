@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /// <reference types="node" />
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -129,7 +130,9 @@ test("store filtering stays local and install carries catalogue identity", async
   const store = openMemberStore({groupId:null, create});
   for (let i=0;i<6;i++) await Promise.resolve();
   const input = document.querySelector<HTMLInputElement>("[data-store-search]")!;
-  input.value = "Writer"; input.dispatchEvent(new Event("input"));
+  const commit = startComposition(input, "Writer");
+  expect(document.querySelectorAll(".store-grid .store-entry")).toHaveLength(2);
+  commit();
   expect(document.querySelectorAll(".store-entry")).toHaveLength(1);
   expect(api.core).toHaveBeenCalledTimes(1);
   expect(store.el.querySelector(".mb-dlg-head h2")!.textContent).toBe(t("store.title"));

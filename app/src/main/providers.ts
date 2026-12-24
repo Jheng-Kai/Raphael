@@ -1,3 +1,4 @@
+import { deferRepaint } from "./composition";
 import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
 import * as api from "./api";
@@ -81,8 +82,7 @@ export function description(kind: ProviderKind): string {
   return t(POPULAR.includes(kind.kind) || kind.kind === "bifrost" ? "providers.modelGateway" : "providers.cloudInference");
 }
 
-function directoryHTML(v: ProvidersView, lead = ""): string {
-  const roleNote = ROLE_NOTES[v.role ?? ""]?.();
+function directoryResults(v: ProvidersView): string {
   const groups = (["official", "gateway", "local"] as const).map((group) => {
     const kinds = v.kinds.filter((k) => k.group === group && fitsRole(k, v.role) && k.name.toLowerCase().includes((v.kindQuery ?? "").trim().toLowerCase()));
     if (group === "gateway") kinds.sort((a, b) => {
@@ -97,10 +97,15 @@ function directoryHTML(v: ProvidersView, lead = ""): string {
         btn(esc(action), "", ` data-pv="add" data-id="${esc(k.kind)}" data-k="pv-add:${esc(k.kind)}" aria-label="${esc(action + " " + k.name)}"${(k.available || connected) && !v.busy ? "" : " disabled"}`) + `</div>`;
     }).join("") + `</div></section>` : "";
   }).join("");
+  return groups || `<p class="note" role="status">${esc(t("providers.noMatches"))}</p>`;
+}
+
+function directoryHTML(v: ProvidersView, lead = ""): string {
+  const roleNote = ROLE_NOTES[v.role ?? ""]?.();
   return `<div class="cs-scrim" data-pv="scrim" data-dialog="provider:add"><div class="cs-dialog pv-dialog pv-catalog pv-dir" id="pv-dialog" role="dialog" aria-modal="true" aria-labelledby="pv-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head"><h2 id="pv-title">${esc(t("providers.add"))}</h2>${ROLE_LABELS[v.role ?? ""] ? `<span class="pv-for">${esc(t("chooser.slot", { name: ROLE_LABELS[v.role!]() }))}</span>` : ""}<span class="sp"></span>${headerCloseButton(t("providers.close"), ' data-pv="close" data-k="pv-close" data-nav-back')}</div>` +
     `<div class="pv-scroll">${roleNote ? `<p class="note">${esc(roleNote)}</p>` : ""}${fieldHTML(t("providers.searchKinds"), v.kindQuery ?? "", { id: "pv-kind-search", icon: "search" })}` +
-    `<div class="pv-directory">${(v.kindQuery ?? "").trim() ? "" : lead}${groups || `<p class="note" role="status">${esc(t("providers.noMatches"))}</p>`}</div></div></div></div>`;
+    `<div class="pv-directory">${(v.kindQuery ?? "").trim() ? "" : lead}${directoryResults(v)}</div></div></div></div>`;
 }
 const errorText = (error: ProvidersView["error"]): string => t(error === "account" ? "providers.invalidAccount" : "providers.error");
 function validAccount(value: string): boolean {
@@ -210,7 +215,7 @@ export function providersAddHTML(v: ProvidersView, lead = ""): string {
   return dialogHTML(v, lead);
 }
 
-export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; }
+export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; directoryLead?(role?: string): string; }
 export function createProviders(host: ProvidersHost) {
   let state = emptyProvidersView();
   let stopOutside: (() => void) | null = null;
@@ -263,7 +268,7 @@ export function createProviders(host: ProvidersHost) {
     for (const input of host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input[type="password"], .pv-field textarea')) input.value = "";
   }
   const redraw = (carryForm = true) => {
-    if (!host.visible()) return;
+    if (!host.visible() || carryForm && deferRepaint(redraw, host.root)) return;
     const inputs = [...host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input:not([type="file"]), .pv-field textarea')];
     const drafts = new Map((carryForm ? inputs : []).map((input) => [input.id, input.value]));
     const active = document.activeElement as HTMLElement | null;
@@ -523,10 +528,8 @@ export function createProviders(host: ProvidersHost) {
     input(target: Element): void {
       if (target instanceof HTMLInputElement && target.id === "pv-kind-search") {
         state.kindQuery = target.value;
-        const selection = [target.selectionStart, target.selectionEnd] as const;
-        redraw();
-        const fresh = host.root.querySelector<HTMLInputElement>("#pv-kind-search");
-        fresh?.focus(); fresh?.setSelectionRange(...selection);
+        const directory = host.root.querySelector(".pv-directory");
+        if (directory) directory.innerHTML = (state.kindQuery.trim() ? "" : host.directoryLead?.(state.role) ?? "") + directoryResults(state);
         return;
       }
       if (target.closest(".pv-field") && state.open) {

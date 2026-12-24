@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "../test-support/composition";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, MainEvent, ModelCatalog, ServicesStatus, SettingsPane, SpeechOption } from "../types";
 import { setLocale, t } from "../i18n";
@@ -160,11 +161,12 @@ test("a redraw of the connections pane while the owner types in its search keeps
   await mount("connections");
   const field = page.el.querySelector<HTMLInputElement>("#conn-search")!;
   field.focus();
-  field.value = "slack";
-  field.dispatchEvent(new Event("input", { bubbles: true }));
+  const commit = startComposition(field, "slack");
   field.setSelectionRange(3, 3);
   send({ type: "ConnectionsChanged" } as MainEvent);
   await flush();
+  expect(page.el.querySelector("#conn-search")).toBe(field);
+  commit(); await flush();
   const again = page.el.querySelector<HTMLInputElement>("#conn-search")!;
   expect(again).not.toBe(field);
   expect(document.activeElement).toBe(again);
@@ -804,13 +806,20 @@ test.each([false, true])("pressing a spoken language redraws the picker and Sett
     click(variant);
     expect(document.querySelector('.lang-variant-menu [data-variant="zh-HK"][aria-checked="true"]')).not.toBeNull();
   }
+  const list = document.querySelector<HTMLElement>(".lang-panel .lang-list")!;
+  list.scrollTop = 57;
+  const other = document.querySelector('[data-language="en"]');
   document.querySelector<HTMLElement>(language)!.focus();
   click(language);
+  expect(document.querySelector(".lang-panel .lang-list")).toBe(list);
+  expect(document.querySelector('[data-language="en"]')).toBe(other);
   expectPicker(false, 1, "繁體中文（台灣）", "English (United States)");
   expect(document.querySelector('.lang-variant-menu')).toBeNull();
   expect(document.activeElement).toBe(document.querySelector(language));
   expect(api.settingsSet).toHaveBeenLastCalledWith("languages", ["en-US"]);
   await flush();
+  expect(document.querySelector(".lang-panel .lang-list")?.scrollTop).toBe(57);
+  expect(document.activeElement).toBe(document.querySelector(language));
   click(language);
   expectPicker(true, 2, "繁體中文（台灣）", "English (United States)、繁體中文（台灣）");
   expect(api.settingsSet).toHaveBeenLastCalledWith("languages", ["en-US", "zh-TW"]);
@@ -1263,4 +1272,47 @@ test("Tab on a loaded vault entry reaches Back and Delete as well as the fields 
   expect(document.activeElement).toBe(save);
   expect(tab(page.el.querySelector('[data-vault="remove"]')!, true)).toBe(true);
   expect(tab(page.el.querySelector("#vault-label")!, true)).toBe(true);
+});
+
+test.each(["ui-language", "routine-timezone"])("the %s popup keeps composition, selection, focused choice and scroll on redraw", async key => {
+  await mount("general");
+  click(`[data-k="${key}"]`);
+  const field = () => document.querySelector<HTMLInputElement>("[data-choice-search]")!;
+  const list = () => document.querySelector<HTMLElement>("#app-popover .lang-list")!;
+  const first = field();
+  const query = key === "ui-language" ? "en" : "Asia";
+  const commit = startComposition(first, query);
+  first.setSelectionRange(0, 1, "backward");
+  send({ type: "SettingsChanged" }); await flush();
+  expect(field()).toBe(first);
+  expect(setDevice).not.toHaveBeenCalled();
+  expect(api.settingsSet).not.toHaveBeenCalled();
+  commit(); await flush();
+  expect(field().value).toBe(query);
+  expect(document.activeElement).toBe(field());
+  expect([field().selectionStart, field().selectionEnd, field().selectionDirection]).toEqual([0, 1, "backward"]);
+  const row = list().querySelector<HTMLElement>("[data-choice]")!;
+  row.focus();
+  list().scrollTop = 43;
+  send({ type: "SettingsChanged" }); await flush();
+  expect(document.activeElement?.getAttribute("data-choice")).toBe(row.dataset.choice);
+  expect(list().scrollTop).toBe(43);
+});
+
+test("filtering the provider directory leaves the search and Settings mounted and restores subscriptions on clear", async () => {
+  api.providersKinds.mockResolvedValue({ kinds: [{ kind: "openai", name: "OpenAI", fields: ["key"], group: "official", available: true }] });
+  await mount("models");
+  click('[data-pv="directory"]');
+  const field = page.el.querySelector<HTMLInputElement>("#pv-kind-search")!;
+  const heading = page.el.querySelector("#set-title");
+  const groups = () => page.el.querySelectorAll(".pv-directory > .sgroup").length;
+  expect(groups()).toBe(2);
+  const commit = startComposition(field, "OpenAI");
+  expect(groups()).toBe(1);
+  expect(page.el.querySelector("#set-title")).toBe(heading);
+  commit();
+  field.value = ""; field.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(groups()).toBe(2);
+  expect(page.el.querySelector("#pv-kind-search")).toBe(field);
+  expect(page.el.querySelector("#set-title")).toBe(heading);
 });

@@ -1,3 +1,4 @@
+import { deferRepaint } from "./composition";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import "./composer-brain.css";
@@ -143,7 +144,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const item = sources.find(row => row.id === source);
     const title = item ? `${sourceMarkHTML(item)}<span>${esc(item.name)}</span>` : `<span>${esc(t("chooser.title"))}</span>`;
     return headHTML(title) +
-      ((item?.models.length ?? 0) > SEARCH_FROM ? `<label class="lang-search">${ico("search")}<input type="search" class="cb-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(query)}"></label>` : "") +
+      ((item?.models.length ?? 0) > SEARCH_FROM || query ? `<label class="lang-search">${ico("search")}<input type="search" class="cb-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(query)}"></label>` : "") +
       `<div class="cb-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}">${rowsHTML(item)}</div>`;
   }
 
@@ -197,11 +198,11 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function paintMenu(): void {
-    if (!menu?.isConnected) return;
+    if (!menu?.isConnected || deferRepaint(paintMenu, menu)) return;
     const sources = answering();
     if (!sources.some(row => row.id === source)) source = (currentSource(sources) ?? sources[0])?.id ?? "";
     const held = document.activeElement instanceof HTMLElement && menu.contains(document.activeElement) ? document.activeElement : null;
-    const heldAt = held instanceof HTMLInputElement ? held.selectionStart : null;
+    const range = held instanceof HTMLInputElement && held.selectionStart !== null ? [held.selectionStart, held.selectionEnd!, held.selectionDirection ?? undefined] as const : null;
     const heldKey = held?.dataset.cbAct ? `[data-cb-act="${CSS.escape(held.dataset.cbAct)}"]` : held?.matches(".mc-range") ? ".mc-range" : held?.dataset.cbSource !== undefined ? `[data-cb-source="${CSS.escape(held.dataset.cbSource)}"]` : held?.dataset.model !== undefined ? `[data-model="${CSS.escape(held.dataset.model)}"]` : held?.matches(".cb-search") ? ".cb-search" : null;
     const body = menu.querySelector<HTMLElement>(".cb-body")!;
     const sameList = body.dataset.view === view && body.dataset.source === source;
@@ -223,7 +224,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (heldKey) {
       const again = menu.querySelector<HTMLElement>(heldKey) ?? menu.querySelector<HTMLElement>(view === "now" ? ".cb-pick" : ".cb-back");
       again?.focus({ preventScroll: true });
-      if (again instanceof HTMLInputElement && heldAt !== null) again.setSelectionRange(heldAt, heldAt);
+      if (again instanceof HTMLInputElement && again.selectionStart !== null && range) again.setSelectionRange(...range);
     }
     placeMenu();
     waitForModels(sources);

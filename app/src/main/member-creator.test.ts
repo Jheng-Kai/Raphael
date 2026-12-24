@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import { openMemberCreator } from "./member-creator";
 import { newMemberSlime, SLIME_GROUPS, slimeGroupOf } from "./slime";
@@ -123,4 +124,15 @@ test("Escape, the × and 取消 close it", () => {
     close();
     expect(document.querySelector(".mb-scrim")).toBeNull();
   }
+});
+
+test("composing a name cannot create a member or dismiss the dialog", async () => {
+  const { create, $ } = open();
+  const input = $<HTMLInputElement>("#mb-new-name");
+  const commit = startComposition(input, "資料");
+  expect(create).not.toHaveBeenCalled();
+  commit();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(create).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,4 @@
+import { startComposition } from "./test-support/composition";
 import { t } from "./i18n";
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
@@ -831,4 +832,20 @@ test("the persistent mode takes no shape under the pointer and turns violet when
   const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
   expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
   expect(said(".cb-depth-row")).toMatch(/grid-template-columns: 32px minmax\(0, 1fr\) 32px;/);
+});
+
+test("the composer keeps an active model search when a refresh shrinks the list", async () => {
+  crowd(13);
+  const view = await opened();
+  toModels();
+  const search = q<HTMLInputElement>(".cb-search")!;
+  const commit = startComposition(search, "newer 0");
+  search.setSelectionRange(1, 4);
+  crowd(12); view.emit("ProvidersChanged"); await flush();
+  expect(q(".cb-search")).toBe(search);
+  commit(); await flush();
+  const again = q<HTMLInputElement>(".cb-search")!;
+  expect(document.activeElement).toBe(again);
+  expect([again.selectionStart, again.selectionEnd]).toEqual([1, 4]);
+  expect(listed()).toEqual(["@p:n0"]);
 });

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
@@ -976,4 +977,16 @@ test("one speaker's messages that follow each other are marked as one run, and a
   expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message")].map(line => `${line.dataset.roomMessage}${line.classList.contains("is-continued") ? "+" : ""}`))
     .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
   view.close();
+});
+
+test("composing a room name leaves the room open until the next Enter", async () => {
+  await openNewGroupChat();
+  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+  const input = document.querySelector<HTMLInputElement>("#room-name")!;
+  const commit = startComposition(input, "會議");
+  expect(api.roomsCreate).not.toHaveBeenCalled();
+  commit();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(api.roomsCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "會議" }));
 });

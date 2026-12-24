@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
@@ -162,7 +163,11 @@ test("a saved provider tests once on open and shows searchable models with no fo
   expect(root.querySelector(".pv-test-status")?.textContent).toBe("已連線，2 個模型");
   expect(document.activeElement?.id).toBe("pv-model-search");
   expect(root.querySelectorAll(".pv-model-list li")).toHaveLength(2);
-  fill("#pv-model-search", "gpt-y");
+  const search = root.querySelector<HTMLInputElement>("#pv-model-search")!;
+  const commit = startComposition(search, "gpt-y");
+  await panel.load();
+  expect(root.querySelector("#pv-model-search")).toBe(search);
+  commit(); await flush();
   expect(root.querySelectorAll(".pv-model-list li")).toHaveLength(1);
   expect(root.querySelector(".pv-model-list li")?.textContent).toContain("GPT Y");
   expect(root.querySelector(".pv-models h2, .pv-models h3")).toBeNull();
@@ -228,7 +233,10 @@ test("the provider directory orders popular gateways first and searches names ac
   expect(names()).toEqual(["OpenAI", "Amazon Bedrock", "OpenRouter", "LiteLLM", "Portkey", "Vercel", "Alpha", "Custom", "Zulu", "Ollama"]);
   const search = root.querySelector<HTMLInputElement>("#pv-kind-search")!;
   expect(search).not.toBeNull();
-  search.value = "oPeN"; search.dispatchEvent(new Event("input", { bubbles: true }));
+  const commit = startComposition(search, "oPeN");
+  expect(root.querySelector("#pv-kind-search")).toBe(search);
+  commit();
+  expect(root.querySelector("#pv-kind-search")).toBe(search);
   expect(names()).toEqual(["OpenAI", "OpenRouter"]);
   expect(root.querySelectorAll(".pv-add .ds")).toHaveLength(2);
 });

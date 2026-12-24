@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { t } from "./i18n";
 import { type IconName, closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
@@ -60,7 +61,7 @@ export function openCommandPalette(anchor: HTMLElement, commands: Command[]): vo
     const found = commands.filter(command => `${command.label} ${command.keys ?? ""}`.toLocaleLowerCase().includes(query) || findsName([command.label], query));
     results.innerHTML = found.map((command, at) => `${command.group && command.group !== found[at - 1]?.group ? searchLabelHTML(command.group) : ""}<button type="button" class="nav side-search-row" data-command="${esc(command.id)}">${command.face ?? ""}<span class="side-search-main"><b>${esc(command.label)}</b></span>${command.keys ? `<span class="side-search-keys">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="mb-none">${esc(t("shortcuts.empty"))}</p>`;
   };
-  input.addEventListener("input", draw);
+  searchOnCommit(input, draw);
   results.addEventListener("click", event => {
     const id = (event.target as Element).closest<HTMLElement>("[data-command]")?.dataset.command;
     const command = commands.find(command => command.id === id);

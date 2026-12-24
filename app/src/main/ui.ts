@@ -1,3 +1,4 @@
+import "./composition";
 import { dialogStops } from "./dialog-focus";
 import { onLocaleChange, t, translatedMessage } from "./i18n";
 import type { LayerNavigation } from "./nav-layers";
@@ -431,6 +432,8 @@ function listenForMenuEvents(): void {
       closeMenu();
       return;
     }
+    if ((e.key === "Home" || e.key === "End") && target instanceof Element &&
+        target.closest('input, textarea, [contenteditable="true"]')) return;
     if (menu.onKey?.(e)) {
       e.preventDefault();
       return;

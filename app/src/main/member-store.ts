@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { useLive } from "./live-size";
 import "./member-store.css";
 import * as api from "./api";
@@ -69,6 +70,6 @@ export function mountMemberStore(root: HTMLElement, create: (member: NewMember) 
       (featured.length ? `<h3>${esc(t("store.featured"))}</h3><div class="store-featured">${featured.map(card).join("")}</div>` : "") +
       (filtered.length ? `<h3>${esc(t("store.all"))}</h3><div class="store-grid">${filtered.map(card).join("")}</div>` : emptyCard(t("store.empty")));
   }
-  search.addEventListener("input", event => {query = (event.target as HTMLInputElement).value.trim().toLocaleLowerCase(); draw();});
+  searchOnCommit(search, () => { query = search.value.trim().toLocaleLowerCase(); draw(); });
   void api.core<{entries: CatalogEntry[]; offline: boolean; open?: boolean}>("members.template", {action:"catalog"}).then(result => {entries = result.entries; offline = result.offline; closed = result.open === false; draw();}).catch(() => {offline = true; draw();});
 }

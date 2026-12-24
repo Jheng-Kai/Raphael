@@ -1,3 +1,5 @@
+import { deferRepaint } from "../composition";
+import { keepView } from "../repaint";
 import { bindLayerCancels, bindNavLayer, LayerViews } from "../nav-layers";
 import { onLocaleChange, t } from "../i18n";
 import { Emblem } from "../../overlay/emblem";
@@ -245,7 +247,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
 
   function repaintBody(): void {
     const col = root.querySelector<HTMLElement>(".ob-col");
-    if (!col) return;
+    if (!col || deferRepaint(repaintBody, col)) return;
+    const restore = keepView(col, ["id"]);
     const typed = Array.from(col.querySelectorAll<HTMLInputElement>("input")).map((input) => [input.id, input.value] as const);
     const focus = focusSelector(col);
     closeMenu();
@@ -258,6 +261,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       if (input) input.value = value;
     }
     if (focus) col.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    restore();
     centreFirstName();
     mountVisionPicker();
   }

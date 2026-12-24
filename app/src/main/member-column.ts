@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { DRAFT_EVENT, unsentWords } from "./composer-drafts";
 import { createRoomsSection, openNewGroupChat } from "./group-chats";
 import { t } from "./i18n";
@@ -433,7 +434,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       open: (member, conversation, turn) => { leave(); host.openMessage?.(member, conversation, turn); },
     });
     const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value), searchNewHTML(input.value));
-    input.addEventListener("input", redraw);
+    searchOnCommit(input, redraw);
     panel.addEventListener("click", event => {
       const target = event.target as Element;
       if (target.closest("[data-search-new]")) { leave(); host.newMember(null); return; }

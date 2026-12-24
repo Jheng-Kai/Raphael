@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { faceHTML, memberRole, memberMatches } from "./members";
@@ -68,7 +69,7 @@ export function openPrimaryPicker(o: PrimaryPickerOptions): Promise<number | nul
       if (set) set.disabled = chosen === null;
       if (focused !== undefined) choices.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus({ preventScroll: true });
     }
-    input.addEventListener("input", draw);
+    searchOnCommit(input, draw);
     draw();
   });
 }

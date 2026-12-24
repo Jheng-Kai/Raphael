@@ -1,5 +1,17 @@
 # Settings and appearance
 
+## Search and text composition (R-INPUT-METHOD-01)
+
+On General, filter the language and time zone lists, select part of the query, then refresh Settings.
+The selection stays put. Repeat on a focused result lower in the list. Choosing the checked result
+returns focus to its opener. On Dictation, press a spoken language and change its written form
+near the bottom of the list. The list stays still on the press and after saving.
+
+Compose a query with a Chinese or Japanese input method in Models, Add provider, Connect apps,
+Team skills access, the guide, the sidebar, the command palette, the emoji and member pickers
+and the member store. Compose a member or room name too. Enter accepts the text once,
+without choosing a result or saving the name. Escape cancels composition inside the field.
+
 ## Keyboard focus in dialogs (R-DIALOG-01)
 
 In `vault-entry-page`, Tab from Save reaches Back and Shift+Tab returns to Save.
