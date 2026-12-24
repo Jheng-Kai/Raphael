@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { bindFilePaste, fileKind } from "./attachments";
+import { bindFilePaste, draftFileHTML, fileKind } from "./attachments";
 import { t } from "./i18n";
 
 test.each(['x'.repeat(2000), Array(40).fill('line').join('\n'), 'https://sample.invalid/'.repeat(200)])("long clipboard text becomes a numbered ordinary attachment before earlier paste listeners", text => {
@@ -38,4 +39,21 @@ test("on a Mac a video or sound the webview cannot play is a file to open, not a
   } finally {
     HTMLMediaElement.prototype.canPlayType = original;
   }
+});
+
+test.each([["a.pdf", "application/pdf"], ["a.zip", "application/zip"], ["a.txt", "text/plain"], ["a.bin", "application/octet-stream"], ["a.mp3", "audio/mpeg"], ["a.png", "image/png"]])("a file being read shows the spinner alone in its icon's place (%s)", (name, mime) => {
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const hidden = css.match(/^(\.cmp-chip\[aria-busy="true"\] [^{]+) \{ visibility: hidden; \}$/m)![1]!;
+  const chip = document.createElement("span");
+  chip.className = "cmp-chip";
+  chip.setAttribute("aria-busy", "true");
+  chip.innerHTML = draftFileHTML({ name, mime, size: 2048 }, 'data-file="0"');
+  document.body.append(chip);
+  const marks = [...chip.querySelectorAll(".attachment-icon, .cmp-tile > .i, .cmp-thumb")];
+  expect(marks).toHaveLength(1);
+  expect(marks[0]!.closest(".cmp-tile, .cmp-thumb")).not.toBeNull();
+  expect(hidden.split(", ")).toEqual(['.cmp-chip[aria-busy="true"] .cmp-tile', '.cmp-chip[aria-busy="true"] .cmp-thumb']);
+  expect(marks[0]!.closest(hidden)).not.toBeNull();
+  expect(chip.querySelector(".cmp-chip-t")!.closest(hidden)).toBeNull();
+  chip.remove();
 });

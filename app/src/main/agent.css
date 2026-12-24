@@ -505,7 +505,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-chip .chip-x .i { width: 16px; height: 16px; }
 .cmp-chip .chip-x:hover { background: transparent; color: var(--text); }
 .composer .cmp-chip .btn.cmp-pic { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-ctl-sm); min-height: 0; padding: 0; border: 0; border-radius: var(--mark-radius); background: transparent; font: inherit; color: inherit; }
-.cmp-chip[aria-busy="true"] :is(.cmp-tile > .i, .cmp-thumb) { visibility: hidden; }
+.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }
 .cmp-chip[aria-busy="true"]::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--sp-4); height: var(--sp-4); margin: auto 0; box-sizing: border-box; border-radius: var(--r-pill); border: 2px solid var(--track); border-top-color: var(--accent-text); pointer-events: none; animation: ra-spin 0.8s linear infinite; }
 
 .attachment-drop { position: absolute; inset: 12px; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); border: 2px dashed var(--accent-text); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent-soft) 94%, transparent); color: var(--accent-text); font-size: var(--fs-md); font-weight: var(--weight-semibold); pointer-events: none; }

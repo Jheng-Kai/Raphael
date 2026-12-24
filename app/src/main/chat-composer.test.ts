@@ -395,5 +395,5 @@ test("a waiting file is one line: a 16 px mark, the name and its remove button r
  expect(css).toContain(".cmp-chip { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: var(--sp-2); height: var(--h-ctl-sm);");
  expect(css).toContain(".cmp-thumb { display: block; flex: none; width: var(--sp-4); height: var(--sp-4);");
  expect(css).toContain(".cmp-chip-t { min-width: 0; max-width: 240px; }");
- expect(css).toContain('.cmp-chip[aria-busy="true"] :is(.cmp-tile > .i, .cmp-thumb) { visibility: hidden; }');
+ expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }');
 });
