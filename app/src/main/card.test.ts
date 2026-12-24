@@ -184,6 +184,16 @@ test("a status that does not fit beside a card's title takes a line of its own u
   expect(css).toContain(`${head} > .card-close { position: absolute; top: 0; right: 0; }`);
 });
 
+test("a status kept beside the title goes under it when both do not fit, and the title keeps its words", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const heading = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) .card-heading:has(> .card-status)";
+  expect(css).toContain(`${heading} { position: relative; flex-wrap: wrap; row-gap: var(--sp-1); }`);
+  expect(css).toContain(`${heading} > .card-title { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }`);
+  expect(css).toContain(`${heading} > .card-status { max-width: 100%; }`);
+  expect(css).toContain(`${heading}:has(> .mono) { padding-left: calc(20px + var(--sp-2)); }`);
+  expect(css).toContain(`${heading} > .mono { position: absolute; top: 0; left: 0; }`);
+});
+
 test("a card's status stands beside its title while it has a ×, and closes the head at the right while it has none", () => {
   const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
   const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
