@@ -671,7 +671,7 @@ export function listHTML(list: PickerList, selected = list.current, models: read
     const sub = [description || [model.provider, model.context_length && !media ? formatContext(model.context_length) : ""].filter(Boolean).join(" · "),
       !usable ? reasonText(fitFor(model, list.role).reason) : ""].filter(Boolean).join(" · ");
     const price = lead ? "" : chooserPrice(model, models, list.role);
-    return `<div class="mc-item"><button type="button" role="radio" class="mc-row mp-opt${lead ? " mp-lead" : ""}" aria-checked="${chosen}" data-model="${esc(model.id)}" data-id="${esc(model.id)}"${chosen ? ' data-current="true"' : ""}${!usable ? ' disabled aria-disabled="true"' : ""}>` +
+    return `<div class="mc-item" data-k="item:${esc(model.id)}"><button type="button" role="radio" class="mc-row mp-opt${lead ? " mp-lead" : ""}" aria-checked="${chosen}" data-model="${esc(model.id)}" data-id="${esc(model.id)}"${chosen ? ' data-current="true"' : ""}${!usable ? ' disabled aria-disabled="true"' : ""}>` +
       `<span class="mc-radio" aria-hidden="true"></span>${lead ? "" : modelMark(model)}<span class="mc-model"><span class="mc-model-line"><strong>${esc(model.name)}</strong></span>` +
       `<span class="mc-description">${esc(dotted(sub))}</span></span>${price ? `<span class="mc-price num">${priceHTML(price)}</span>` : ""}</button>` +
       (stars && !lead ? `<button type="button" class="mp-star" data-star="${esc(model.id)}" aria-pressed="${starred}" aria-label="${esc(t(starred ? "picker.favRemove" : "picker.favAdd", { p0: model.name }))}">${ico("star")}</button>` : "") + `</div>`;
@@ -835,9 +835,10 @@ class MountedPicker implements ModelPicker {
     const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}"><span class="mc-radio" aria-hidden="true"></span>${esc(this.o.lead.name)}</button>` : "";
     const body = this.dialog.el.querySelector(".mb-dlg-body")!;
     if (!body.querySelector(".mc-layout")) body.innerHTML = '<div class="mc-layout"><aside class="mc-rail"></aside><div class="mc-pane"></div></div>';
-    body.querySelector(".mc-rail")!.innerHTML = `${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}`;
+    patchHTML(body.querySelector(".mc-rail")!, `${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}`);
     this.paintPane();
     restore();
+    for (const box of this.dialog.el.querySelectorAll(".mc-source-list, .mc-scroll")) box.toggleAttribute("data-under", box.scrollTop > 0);
     if (filter) {
       const button = this.dialog.el.querySelector<HTMLButtonElement>(filter);
       if (button) this.openFilter(button);
@@ -884,7 +885,8 @@ class MountedPicker implements ModelPicker {
         (source.group === "subscriptions" ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) +
         (showMaker ? sel(makers, this.maker, t("chooser.maker"), " data-maker") : "") + `</div>`;
     }
-    patchHTML(pane, head + tools + `<div class="mc-scroll"><div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}"></div></div><div class="mc-effort"></div>`);
+    const rows = pane.querySelector(".mc-list")?.innerHTML ?? "";
+    patchHTML(pane, head + tools + `<div class="mc-scroll"><div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}">${rows}</div></div><div class="mc-effort"></div>`);
     const search = pane.querySelector<HTMLInputElement>(".mc-search");
     if (search && search.value !== this.query) search.value = this.query;
     if (search && search !== previous) searchOnCommit(search, () => { this.query = search.value; this.paintRows(); });
@@ -903,22 +905,23 @@ class MountedPicker implements ModelPicker {
         row.setAttribute("aria-current", String(selected)); row.setAttribute("aria-checked", String(selected));
       });
     } else {
+      let html: string;
       const list = new PickerList(this.o.role, source.models, this.draft, { query: this.query, sort: this.sort, provider: this.maker }, this.o.favorites ?? []);
       const favorites = list.rows.filter((row) => row.favorite && !row.lead);
       if (favorites.length && favorites.length < list.rows.length && !this.query) {
         const all = list.rows; list.rows = favorites;
         const first = listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite);
         list.rows = all.filter((row) => !favorites.includes(row));
-        listEl.innerHTML = `<h4>${esc(t("chooser.favorites"))}</h4>${first}<h4>${esc(t("chooser.all"))}</h4>${listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite)}`;
-      } else listEl.innerHTML = listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite);
+        html = `<h4>${esc(t("chooser.favorites"))}</h4>${first}<h4>${esc(t("chooser.all"))}</h4>${listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite)}`;
+      } else html = listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite);
       const missing = (source.cli?.available || source.account?.signed_in) && !source.models.length;
       const loading = !missing && this.o.loading;
-      if (!list.rows.length) listEl.innerHTML = `<p class="${loading ? "mc-empty" : "empty-card"}">${loading ? spinnerHTML() : esc(t(missing ? "missing.models" : source.models.length ? "conn.noMatch" : "chooser.empty"))}</p>`;
+      if (!list.rows.length) html = `<p class="${loading ? "mc-empty" : "empty-card"}">${loading ? spinnerHTML() : esc(t(missing ? "missing.models" : source.models.length ? "conn.noMatch" : "chooser.empty"))}</p>`;
+      patchHTML(listEl, html);
     }
     if (source.group === "subscriptions" && !source.models.length && (source.cli?.available || source.account?.signed_in)) {
-      listEl.querySelector(".empty-card")?.remove();
-      listEl.innerHTML += `<div class="empty-card mc-unread" role="status"><span>${esc(t("missing.models"))}</span>${btn(esc(t("page.retry")), "sm", ' data-dlg="reload"')}</div>` +
-        (this.sources().some((each) => each.models.length) ? "" : noticeHTML("noModels", "models"));
+      patchHTML(listEl, `<div class="empty-card mc-unread" role="status"><span>${esc(t("missing.models"))}</span>${btn(esc(t("page.retry")), "sm", ' data-dlg="reload"')}</div>` +
+        (this.sources().some((each) => each.models.length) ? "" : noticeHTML("noModels", "models")));
     }
     const model = this.effortModel();
     const supported = model?.reasoning_efforts ?? [];

@@ -22,7 +22,7 @@ R-FIELD-ERROR-01. Refuse both a new and an edited safety rule. Correct one and c
 
 ## Keeping a place in the model chooser (R-CHOOSER-01)
 
-Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks to twelve or fewer, an active query or maker keeps the same field and selection above the scrolling list. Clear both filters and the toolbar goes away. A list of thirteen keeps it. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
+Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Press a star with the pointer: it keeps its hover and does not flash, also once the favorites are saved. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks to twelve or fewer, an active query or maker keeps the same field and selection above the scrolling list. Clear both filters and the toolbar goes away. A list of thirteen keeps it. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
 
 ## Search and text composition (R-INPUT-METHOD-01)
 
