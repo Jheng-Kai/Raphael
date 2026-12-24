@@ -1,5 +1,7 @@
 # Connections and MCP
 
+R-CONNECT-21. Reopen the key dialog during a save. Type a second key and check its value and Save after the first write completes.
+
 R-APPS-02. In an account page start a sign-in and check Add another account while waiting and after cancellation.
 
 R-APPS-01. Remove the last app from `connect-apps-connected`, page through search results, then open an app and return in one step.

@@ -638,3 +638,26 @@ test("Add another account waits visibly for the same browser sign-in", async () 
   expect(add().textContent).toContain(t("account.add"));
   c.reset();
 });
+
+test("a late key save leaves the next dialog draft and Save intact", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
+  let finish!: () => void;
+  api.connectorsSetKey.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  const { c, root, click } = setup();
+  await c.load();
+  const field = () => root.querySelector<HTMLInputElement>("#conn-key")!;
+  click("configure-composio");
+  field().value = "first";
+  click("save-key");
+  await settle();
+  click("close");
+  click("configure-composio");
+  field().value = "second";
+  c.input(field());
+  finish();
+  await settle();
+  expect(field().value).toBe("second");
+  expect(root.querySelector<HTMLButtonElement>('[data-conn="save-key"]')!.disabled).toBe(false);
+  expect(JSON.stringify(c.view()) + root.innerHTML).not.toContain("second");
+  c.reset();
+});

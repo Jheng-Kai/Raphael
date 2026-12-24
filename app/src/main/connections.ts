@@ -936,7 +936,12 @@ export function createConnections(host: ConnectionsHost): Connections {
       if (area) places.set(from!, area.scrollTop);
       seen = key;
       const formScroll = form ? found(".cs-form-body")?.scrollTop : undefined;
+      const keyDraft = keyOpen ? (found("#conn-key") as HTMLInputElement | null)?.value : undefined;
       host.redraw();
+      if (keyDraft !== undefined) {
+        const field = found("#conn-key") as HTMLInputElement | null;
+        if (field) { field.value = keyDraft; syncKeySave(field); }
+      }
       if (formScroll !== undefined) {
         const body = found(".cs-form-body");
         if (body) body.scrollTop = formScroll;
@@ -1114,11 +1119,13 @@ export function createConnections(host: ConnectionsHost): Connections {
       const write = keyWrite.catch(() => undefined).then(() => api.connectorsSetKey(value));
       keyWrite = write;
       await write;
-      const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
-      if (field) field.value = "";
-      input.value = "";
       configured = true;
-      if (mine === keySaves) keyOpen = false;
+      if (mine === keySaves) {
+        const field = found("#conn-key") as HTMLInputElement | null;
+        if (field) field.value = "";
+        input.value = "";
+        keyOpen = false;
+      }
       if (replacing) await keyReplaced();
       else await loadCatalog();
     } catch (error) {
