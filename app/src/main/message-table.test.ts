@@ -68,7 +68,7 @@ test("a table in a reply stands plain in its bubble: column names in the words' 
   expect(css).toContain(".message-table th { color: var(--text); font-weight: var(--weight-medium); }");
   expect(css).toContain(".message-table td { color: var(--text-2); }");
   expect(css).toMatch(/\.ans \.message-text \.rich-block:is\(\.message-table, [^{]*\{ padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; \}/);
-  expect(css).toContain(".message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: var(--hair) solid var(--line); }");
+  expect(css).toContain(".message-table th, .message-table td { padding: var(--sp-2); vertical-align: top; overflow-wrap: break-word; border-bottom: var(--hair) solid var(--line); }");
   expect(css).not.toContain("border-inline-end: 1px solid var(--line)");
 });
 
@@ -84,7 +84,7 @@ test("a table's icons take no row: they lie over its corner, shown under the poi
   expect(css).not.toMatch(/\.message-table [^{]*\[aria-pressed="true"\][^{]*\{[^}]*justify-content/);
   expect(css).toContain(".rich-head > div:only-child { margin-inline-start: auto; }");
   expect(css).toContain(".ans .message-text .message-code:not(.message-diagram) > .rich-head > .rich-language { display: none; }");
-  expect(css).toContain(".ans > .message-text > .message-table:has(> .table-chart:not([hidden])) { width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }");
+  expect(css).toContain(".ans:has(.message-table:not(details:not([open]) .message-table)) { width: var(--reply-width, 100%); }");
   expect(mounted(TABLE).querySelector('.message-table > .rich-head [data-rich-act="table-chart"]')).not.toBeNull();
   expect(mounted("| A | B |\n| - | - |\n| x | y |").querySelector('.message-table > .rich-head [data-rich-act="copy-table"]')).not.toBeNull();
 });
@@ -94,6 +94,7 @@ test("a table with seven short columns stays compact instead of reserving a fixe
   const table = root.querySelector<HTMLTableElement>(".message-table .rich-scroll > table")!;
   expect(table.querySelectorAll("td.short")).toHaveLength(7);
   expect(table.style.minWidth).toBe("");
+  expect(table.querySelectorAll("tr:has(> :not(.short)) > .short")).toHaveLength(0);
 });
 
 test("long text columns keep room for several words while short labels stay compact and overflow scrolls inside the table card", () => {
@@ -103,8 +104,9 @@ test("long text columns keep room for several words while short labels stay comp
   expect([...card.querySelectorAll(".rich-scroll > table tr")].map(tr =>
     [...tr.children].map(cell => cell.classList.contains("short")))).toEqual([[true, false, false], [true, false, false]]);
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
-  expect(css).toContain(".message-table :is(th, td):not(.short) { min-width: 12em; }");
-  expect(css).toContain(".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }");
+  expect(css).toContain(".message-table :is(th, td):not(.short) { min-width: 6em; }");
+  expect(css).toContain(".ans .message-table tr:has(> :not(.short)) > .short { width: 1%; }");
+  expect(css).not.toContain("100cqi - 82px");
   expect(css).not.toMatch(/\.rich-head > div \{[^}]*margin-inline-end: calc\(-/);
   expect(css).toContain(".message-table .short { word-break: keep-all; }");
   expect(css).toContain(".rich-scroll { overflow-x: auto; max-width: 100%; }");

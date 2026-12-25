@@ -303,13 +303,13 @@ it("all data, shopping and travel scenes measure the width of the reply", () => 
   for (const scene of cards) expect(scene.steps, scene.name).toContainEqual({ action: "check", name: "reply-measure" });
 });
 
-it("reply measurements match the bubble edge within one pixel and reserve wider space only for visible tables", () => {
+it("reply measurements match the bubble edge within one pixel and give a bubble with a table the widest width", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
     <div class="ans-line"><div class="ans" data-table><div class="message-text"><p>Words</p><section class="rich-block message-table"><div class="rich-scroll"></div></section><section class="rich-block message-code"></section><section class="rich-block message-tasks"></section></div></div><div class="message-actions">Copy</div></div>
     <section class="rich-block message-forecast"></section><section class="rich-block message-chart"></section>
     <div class="ans-line"><div class="ans"><div class="message-text"><p>More words</p></div></div></div></div></div></section>`;
-  const start = { room: 752, wide: 670, table: 642, code: 642, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
+  const start = { room: 752, wide: 560, table: 532, code: 532, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
   let at = { ...start };
   browser.HTMLElement.prototype.checkVisibility = () => true;
   browser.HTMLElement.prototype.getBoundingClientRect = function () {
@@ -325,23 +325,23 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
   const check = changes => { at = { ...start, ...changes }; return checkRendered("reply-measure").measurements; };
   try {
     expect(check().map(part => part.label)).toEqual(["bubble with a table", "rich-block message-forecast", "rich-block message-chart"]);
-    expect(check()[0]).toMatchObject({ left: 40, edge: 600, wide: 710, end: 792 });
+    expect(check()[0]).toMatchObject({ left: 40, edge: 600, end: 792 });
     expect(() => check({ card: 561 })).not.toThrow();
     for (const changes of [{ card: 562 }, { card: 558 }, { offset: 3 }, { plain: 562 }]) expect(() => check(changes), JSON.stringify(changes)).toThrow(/bubble edge/);
     expect(() => check({ indent: 3 })).toThrow(/a bubble starts at the reply's edge/);
-    expect(() => check({ wide: 672 })).toThrow(/a table widens its bubble up to the room its buttons keep/);
+    expect(() => check({ wide: 562 })).toThrow(/a bubble ends within the bubble edge/);
+    expect(() => check({ wide: 416, table: 388, code: 388, words: 388 })).toThrow(/a bubble that holds a table is as wide as the widest bubble/);
     expect(() => check({ table: 700 })).toThrow(/message-table stays inside its bubble/);
-    expect(() => check({ words: 560 })).toThrow(/the words beside a table keep the shared measure/);
-    for (const code of [532, 600]) expect(() => check({ code }), String(code)).toThrow(/code beside a wide table ends where the table does/);
-    expect(() => check({ buttons: 120 })).toThrow(/inside the conversation/);
-    expect(() => check({ wide: 600, table: 572, code: 572 })).not.toThrow();
-    expect(() => check({ wide: 600, table: 572, code: 572, overflow: 100 })).toThrow(/before scrolling/);
-    expect(() => check({ overflow: 100 })).not.toThrow();
-    expect(() => check({ wide: 600, table: 572, code: 572, overflow: 100, buttons: 148 })).not.toThrow();
+    expect(() => check({ table: 400 })).toThrow(/a table fills the bubble's inner width/);
+    expect(() => check({ code: 400 })).toThrow(/code beside a table fills the bubble's inner width/);
+    expect(() => check({ words: 300 })).not.toThrow();
+    expect(() => check({ buttons: 200 })).toThrow(/inside the conversation/);
     scroll.hidden = true;
-    expect(() => check()).toThrow(/words end within the bubble edge/);
-    expect(check({ wide: 560, table: 532 })[0].label).toBe("bubble");
+    expect(check()[0].label).toBe("bubble with a table");
     scroll.hidden = false;
+    doc.querySelector(".thread").className = "thread au-room-pane";
+    expect(() => check({ wide: 504, table: 476, code: 476, words: 476 })).not.toThrow();
+    doc.querySelector(".thread").className = "thread";
     const narrow = { room: 360, wide: 278, plain: 278, card: 278, table: 250, code: 250, words: 250 };
     expect(() => check(narrow)).not.toThrow();
     for (const changes of [{ card: 270 }, { plain: 280 }]) expect(() => check({ ...narrow, ...changes }), JSON.stringify(changes)).toThrow(/bubble edge/);

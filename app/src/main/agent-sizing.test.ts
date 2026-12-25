@@ -66,12 +66,12 @@ describe("the page's responsive sizes", () => {
     expect(agent).toMatch(/\.composer \{[^}]*max-width: var\(--layout-thread-max\)/);
   });
 
-  test("a reply card aligns with prose, and only a bubble whose table is in sight can grow beyond the widest bubble, its words keeping their own measure", () => {
+  test("a reply card aligns with prose, and a bubble with a table in sight is exactly as wide as the widest bubble, never wider", () => {
     const rich = strip(read("message-rich.css"));
     expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
-    expect(rich).toContain(".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }");
-    expect(rich).toContain(".ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }");
-    expect(rich).toContain(".ans > .message-text > :is(.message-table, .message-code, hr) { max-width: 100%; }");
+    expect(rich).toContain(".ans:has(.message-table:not(details:not([open]) .message-table)) { width: var(--reply-width, 100%); }");
+    expect(rich).not.toContain("100cqi - 82px");
+    expect(rich).not.toMatch(/\.ans > \.message-text > [^{]*\{[^}]*(max-)?width:/);
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 
@@ -233,9 +233,10 @@ test("under a pointer a reply's buttons stay one row beside its bubble in a room
   const rich = read("message-rich.css").replace(/\r\n/g, "\n"), room = read("automations.css").replace(/\r\n/g, "\n");
   const hover = rich.slice(rich.indexOf("@media (hover: hover) {"), rich.indexOf("\n}\n", rich.indexOf("@media (hover: hover) {")));
   expect(hover).not.toMatch(/grid-row: auto|position: relative|\.main\.is-|has-side-thread/);
-  expect(hover).toContain(".au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1)); }");
-  expect(hover).toContain(".au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1)); }");
-  expect(hover).toContain("grid-template-columns: minmax(0, max-content); }");
+  expect(hover).toContain(".au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1) + var(--sp-3)); }");
+  expect(hover).toContain(".au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--sp-3)); }");
+  expect(hover).toContain("> .chat-message:not(:has(> .rich-block)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }");
+  expect(hover).not.toContain(".message-table");
   expect(hover).toContain(".au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }");
   expect(hover).toContain("> .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }");
   expect(hover).toContain("> .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }");

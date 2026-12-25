@@ -207,11 +207,13 @@ it("rejects a wrapped reply off the bubble edge and a date narrower than the col
     measure($('.ans'), 32, 560);
     expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the bubble edge \(560 against 592\)/);
     $('.ans').innerHTML = '<div class="message-text">words<section class="rich-block message-table"><div class="rich-scroll"></div></section></div>';
-    measure($('.ans'), 32, 640); measure($('.message-table'), 46, 626); measure($('.rich-scroll'), 46, 626);
+    doc.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [{ top: 0 }] });
+    for (const right of [416, 640]) {
+      measure($('.ans'), 32, right); measure($('.message-table'), 46, right - 14); measure($('.rich-scroll'), 46, right - 14);
+      expect(() => checkRendered('thread-edges')).toThrow(`a reply that holds a table ends at the bubble edge (${right} against 592)`);
+    }
+    measure($('.ans'), 32, 592); measure($('.message-table'), 46, 578); measure($('.rich-scroll'), 46, 578);
     expect(() => checkRendered('thread-edges')).not.toThrow();
-    $('.rich-scroll').hidden = true;
-    expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the bubble edge \(640 against 592\)/);
-    measure($('.ans'), 32, 592);
     measure($('.chat-message'), 32, 700);
     expect(() => checkRendered('thread-edges')).toThrow(/a message stays between the composer's edges/);
     measure($('.chat-message'), 32, 688);

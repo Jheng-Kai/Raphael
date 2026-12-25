@@ -2488,11 +2488,11 @@ code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-
 Words, lists, tables, code, checklists and toggles run on in one bubble with no frame of their own; a diagram, a picture still
 to load and an answer form stand between bubbles and continue the count of a list. Inside a quote they stay quoted. Quotes and items hold reply blocks up to eight levels deep, with 10 px between ordinary blocks and 8 px between items. Copy keeps the levels and code loses only the item indent. A backslash before a line break stays out of the words (nested-message-blocks.test.ts). Drawing and placement share one form result per block (R-FORM-05). A diagram ends where
 the widest bubble does. Code is a quiet well in the bubble: long lines fade at the right and scroll, and its Copy lies
-over its corner, with no language named. Only a table in sight takes a bubble past that edge, up to the conversation's width less the room of
-its buttons, and the words around the table keep the shared measure. The words of a numbered and of a bulleted list begin
+over its corner, with no language named. No table takes a bubble past that edge: a bubble with a table is exactly that wide, and the table and
+the words around it use its whole inner width. The words of a numbered and of a bulleted list begin
 on one line, 20 px in, and a number stands clear of them. The parts of a reply stand 10 px apart (`--part-gap` in
 `message-rich.css`), on a skill's page too, which draws its document with the same parts. Short labels keep their natural
-width and longer columns have a 12em minimum (R-UI-167, `reply-measure` and `rich-table-example`). A file linked by its `file://` address shows the path it names, which
+width and longer columns have a 6em minimum (R-UI-167, `reply-measure` and `rich-table-example`). A file linked by its `file://` address shows the path it names, which
 wraps in its cell, so the table fits its bubble (`rich-file-link-table`, the owner's disk-cleanup table, whose raw link would
 push the last columns out of the bubble); a table still wider than its bubble keeps the app's own bar along its bottom,
 always shown, to drag: the system's thin bar hides until the table is scrolled where the system draws overlay bars
@@ -2997,14 +2997,13 @@ a soft shadow (outside a message a 1 px edge and 16 px corners); a head row with
 a chart's or a map's title) at the start and its controls at the end; rows parted by hairlines; no
 copy button, since the message menu's `chat.copy` over a form copies its source. The widest bubble
 and each card share the right edge defined by R-FORM-05. Copy and
-Read aloud stay beside the words. A table in sight takes its bubble past that edge as far as its
-columns need, up to the conversation width, then scrolls inside the bubble. Switching to a chart
-restores the shared edge. The hours fill one scrollable strip and the daily range stretches between
+Read aloud stay beside the words. A bubble with a table, in sight or as its chart, is exactly that wide and never wider;
+a table that still cannot fit scrolls inside it. The hours fill one scrollable strip and the daily range stretches between
 low and high. A table's icons (its chart switch and Copy) take no row: they lie over its top right corner under the
 pointer or with the keyboard. While the chart shows, and always on a touch screen, they stand in a row above it, at its end. The
 chart takes the width of a reply even when its table is narrow. The checklist keeps its width when the table changes views.
-`reply-measure` checks every visible reply card within one pixel of its local bubble limit and reserves
-the wider space for a table in sight. Compare the long text above the forecast in `form-member`,
+`reply-measure` checks every visible reply card within one pixel of its local bubble limit, and a
+bubble with a table at that limit in a private conversation. Compare the long text above the forecast in `form-member`,
 `form-forecast-full`, `form-room` and `form-side-thread`. In a room, compare a text-only reply with the
 cards above it. The room's other actions follow Copy and Read aloud beside the bubble in a wide window; with the side
 thread open, in a main area of 819 px or less and under a message with a card they sit below it, leaving

@@ -7413,7 +7413,7 @@ export function checkRendered(name, context = {}) {
     const prose = parseFloat(getComputedStyle(part).getPropertyValue("--pa-bw"));
     const limit = Math.min(prose, frame.width * 0.88, frame.width - 82);
     require(limit > 0, "the reply has a measurable bubble limit");
-    return { left: frame.left, edge: frame.left + limit, wide: frame.right - 82, right: frame.right };
+    return { left: frame.left, edge: frame.left + limit, right: frame.right };
   };
   if (name === "thread-edges") {
     const shown = element => visible(element) && !element.closest('[hidden]');
@@ -7433,9 +7433,10 @@ export function checkRendered(name, context = {}) {
         for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
         for (const message of messages) {
           for (const words of [...message.querySelectorAll(":scope > .ans:not(.progress), :scope > .ans-line > .ans")].filter(shown)) {
-            if (!wraps(words) || visible(words.querySelector(":scope > .message-text > .message-table > .rich-scroll:not([hidden])"))) continue;
+            const table = visible(words.querySelector(".message-table:not(details:not([open]) .message-table)"));
+            if (!table && !wraps(words)) continue;
             const edge = replyBounds(message).edge, right = words.getBoundingClientRect().right;
-            require(Math.abs(right - edge) <= 1, `${where}: a reply that wraps ends at the bubble edge (${round(right)} against ${round(edge)})`);
+            require(Math.abs(right - edge) <= 1, `${where}: a reply that ${table ? "holds a table" : "wraps"} ends at the bubble edge (${round(right)} against ${round(edge)})`);
           }
         }
         for (const day of [...scope.querySelectorAll('.thread > .day')].filter(shown)) {
@@ -12360,28 +12361,27 @@ export function checkRendered(name, context = {}) {
     if (!parts.length && context.optional) return { check: name, measurements: [] };
     const column = width("--layout-thread-max"), measurements = [];
     for (const part of parts) {
-      const { left, edge, wide, right } = replyBounds(part), end = Math.min(right, left + column), whole = part.getBoundingClientRect();
+      const { left, edge, right } = replyBounds(part), end = Math.min(right, left + column), shared = part.closest(".au-room-pane, .room-side-thread");
       for (const words of [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible)) {
         const box = words.getBoundingClientRect(), actions = words.nextElementSibling, inside = [...words.querySelectorAll(":scope > .message-text > *")].filter(visible);
-        const tables = inside.filter(node => node.matches(".message-table") && visible(node.querySelector(":scope > .rich-scroll:not([hidden])")));
+        const tables = inside.filter(node => node.matches(".message-table"));
         if (actions?.matches(".message-actions") && visible(actions)) {
           const controls = actions.getBoundingClientRect();
           require(controls.left >= box.right - 1 && controls.right <= end + 1, "copy and read aloud stay beside the bubble inside the conversation");
         }
-        if (words.querySelector(".rich-block")) measurements.push({ label: tables.length ? "bubble with a table" : "bubble", left, edge, wide, end, cardLeft: box.left, cardRight: box.right });
+        if (words.querySelector(".rich-block")) measurements.push({ label: tables.length ? "bubble with a table" : "bubble", left, edge, end, cardLeft: box.left, cardRight: box.right });
         require(Math.abs(box.left - left) <= 1, `a bubble starts at the reply's edge (${box.left} against ${left})`);
-        if (!tables.length) require(box.right <= edge + 1, `words end within the bubble edge (${box.right} against ${edge})`);
-        else require(box.right <= wide + 1, `a table widens its bubble up to the room its buttons keep (${box.right} against ${wide})`);
+        require(box.right <= edge + 1, `a bubble ends within the bubble edge (${box.right} against ${edge})`);
+        if (tables.length && !shared) require(box.right >= edge - 1, `a bubble that holds a table is as wide as the widest bubble (${box.right} against ${edge})`);
         for (const node of tables.length ? inside : []) {
-          const at = node.getBoundingClientRect(), scroll = tables.includes(node) && node.querySelector(":scope > .rich-scroll");
+          const at = node.getBoundingClientRect();
           require(at.left >= box.left - 1 && at.right <= box.right + 1, `${node.className || node.localName} stays inside its bubble (${at.left}-${at.right} in ${box.left}-${box.right})`);
-          if (scroll) require(scroll.scrollWidth <= scroll.clientWidth + 1 || box.right >= wide - 1 || whole.right >= end - 1, "a table uses the available width before scrolling");
-          else if (node.matches(".message-code")) require(Math.abs(at.right - box.right + parseFloat(getComputedStyle(words).paddingRight)) <= 1, `code beside a wide table ends where the table does (${at.right} in ${box.right})`); else require(at.right <= edge - parseFloat(getComputedStyle(words).paddingRight) + 1, `the words beside a table keep the shared measure (${at.right} against ${edge})`);
+          if (node.matches(".message-table, .message-code")) require(Math.abs(at.right - box.right + parseFloat(getComputedStyle(words).paddingRight)) <= 1, `${node.matches(".message-table") ? "a table" : "code beside a table"} fills the bubble's inner width (${at.right} in ${box.right})`);
         }
       }
       for (const rich of [...part.querySelectorAll(":scope > .rich-block")].filter(visible)) {
         const box = rich.getBoundingClientRect(), label = rich.className;
-        measurements.push({ label, left, edge, wide, end, cardLeft: box.left, cardRight: box.right });
+        measurements.push({ label, left, edge, end, cardLeft: box.left, cardRight: box.right });
         require(Math.abs(box.left - left) <= 1, `${label} starts at the bubble edge (${box.left} against ${left})`);
         require(Math.abs(box.right - edge) <= 1, `${label} ends at the bubble edge (${box.right} against ${edge})`);
         require(rich.scrollWidth <= rich.clientWidth + 1, `${label} keeps overflow in its own scrolling rows`);

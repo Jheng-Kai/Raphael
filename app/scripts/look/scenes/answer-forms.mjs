@@ -22,7 +22,7 @@ export default [
   scene("form-table-chart", "A table with a column of numbers turns into a bar chart of that column and back", [wait('.message-table [data-rich-act="table-chart"]'), click('.message-table [data-rich-act="table-chart"]'), wait('.table-chart:not([hidden]) rect'), check("form-table-chart"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-tasks", "A checklist in a reply can be ticked", [wait('.message-task > input'), click('.message-task:first-child > input'), check("form-tasks"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-truncated", "A reply that ended inside a form keeps its source to read and copy", [wait('.message-code'), check("form-truncated")], { richReply: "form-streaming" }),
-  scene("form-code-diagram", "A rendered diagram ends at the edge of the bubbles while a table widens its own", [
+  scene("form-code-diagram", "A rendered diagram and a bubble with a table end at one edge", [
     wait('.message-code:not(.message-diagram)'), scroll(".message-diagram"), wait('.message-diagram[data-diagram-state="rendered"]'), check("reply-measure"),
   ], { richReply: true }),
   scene("form-member", "A long member reply and its forecast share an edge", [member(1), wait('.message-forecast .wx-now'), scroll('.chat-message[data-reply] .ans-line'), hover('.chat-message[data-reply] .ans-line > .ans'), check("reply-measure")], { richReply: "form-forecast-full" }),

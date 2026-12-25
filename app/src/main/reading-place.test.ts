@@ -763,13 +763,13 @@ test("a turn marked far takes no container unit: every conversation rule that us
   const independent = /^(?:\.desktop-panel\[data-expanded\]|\.desktop-bar$|\.host-browser-tab$|\.slime-dots$|(?:\.mb-preset-slime )?\.slime-surface$)/;
   expect(css).toMatch(/\.av\.mb-av\.mb-av-slime \{[^}]*width: round\(var\(--av\), 1px\); height: round\(var\(--av\), 1px\);[^}]*container-type: size;/);
   expect(using.filter(selector => !independent.test(selector)).sort()).toEqual([
-    ".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans",
-    ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))", ".trip-list .trip-gallery .trip-picture, .message-events .trip-list .trip-picture",
+    ".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .ans",
+    ".trip-list .trip-gallery .trip-picture, .message-events .trip-list .trip-picture",
   ].sort());
   expect(css).toContain(".thread > li[data-far] .trip-list .trip-gallery .trip-picture, .thread > li[data-far] .message-events .trip-list .trip-picture { height: 10rem; }");
   expect(css).toContain(".au-room-pane .thread > li[data-far] .ra-body > .chat-message > .ans-line > .ans { max-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }");
-  expect(css).toContain(".thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }");
+  expect(css).not.toMatch(/li\[data-far\][^{}]*message-table/);
 });
 
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {

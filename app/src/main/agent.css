@@ -762,4 +762,3 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 }
 .thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }
 .au-room-pane .thread > li[data-far] .ra-body > .chat-message > .ans-line > .ans { max-width: var(--pa-bw); }
-.thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }
