@@ -1043,9 +1043,24 @@ test("the head of the model list draws its mark at 16 px with the same room eith
   expect(said("composer-brain.css", ".menu.cb-menu .cb-switch .mono")).toMatch(/width: 16px; height: 16px; margin: 0;/);
   expect(sheet("styles.css")).toContain("\n.menu .md { flex: none; margin-left: var(--sp-4);");
   for (const mark of [".menu.cb-menu .cb-switch .mono", ".menu.cb-menu .cb-pick-name .mono"]) expect(weight(mark)).toBeGreaterThan(weight(".menu .md"));
-  expect(said("composer-brain.css", ".menu .cb-switch")).toMatch(/gap: var\(--sp-2\);.*padding: 0 var\(--sp-2\);/);
+  expect(said("composer-brain.css", ".menu.cb-menu .cb-switch")).toMatch(/gap: 6px;.*padding: 0 3px 0 var\(--sp-2\);/);
   expect(said("composer-brain.css", ".cb-pick-name .i")).toMatch(/width: 14px; height: 14px; margin-inline-start: 2px;/);
   expect(said("composer-brain.css", ".menu.cb-menu .cb-pick-name .mono")).toContain("margin: 0 6px 0 0;");
+});
+
+test("the provider button stands in the middle of the model list's head and wears the select's edge", () => {
+  expect(said("composer-brain.css", ".cb-body > .cb-head")).toContain("display: grid; grid-template-columns: var(--h-ctl) minmax(0, 1fr) var(--h-ctl);");
+  expect(said("composer-brain.css", ".cb-body > .cb-head h3")).toContain("justify-content: center;");
+  const button = said("composer-brain.css", ".menu.cb-menu .cb-switch");
+  for (const part of ["max-width: 100%;", "height: var(--h-field);", "border: 1px solid light-dark(var(--field-edge), var(--chip-edge));", "border-radius: var(--r-sm);", "font-size: var(--fs-xs);"]) expect(button).toContain(part);
+  expect(button).not.toContain("background");
+  expect(said("composer-brain.css", ".cb-switch .i")).toContain("color: var(--text-2);");
+});
+
+test("a provider's mark in the list of providers stands at its row's own padding", () => {
+  const mark = ".menu.cb-menu .cb-source .mono";
+  expect(said("composer-brain.css", mark)).toContain("margin: 0;");
+  expect(weight(mark)).toBeGreaterThan(weight(".menu .md"));
 });
 
 test("the way back to the default level is there only when the level differs, gives the model's own level back out of any other, and leaves the fast switch alone", async () => {

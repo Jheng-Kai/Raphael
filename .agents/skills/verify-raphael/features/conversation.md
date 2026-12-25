@@ -4277,7 +4277,7 @@ is the owner's alone, and the bolt shows only once the settings are read. The bo
 fast mode, before a press and after it; the card has no line for it. The card's head (`.cb-now-top`) is the bolt, one
 button that opens the model list (`.cb-pick`: the level's name over the source's mark, the model's name and a chevron) and,
 only while the level differs from the model's default, the way back to it (`.cb-reset`, `chooser.reset`). The ruler runs
-below (`.cb-ruler`). The provider is changed at the head of the model list (`.cb-switch`); only a choice whose source is off
+below (`.cb-ruler`). The provider is changed at the head of the model list (`.cb-switch`, a select in the middle of the card); only a choice whose source is off
 keeps the source's button at the card's top left. Switched on, the bolt is filled in the ruler's blue (`--effort-ink`). The
 composer's model button shows a filled bolt before the model's name while fast mode runs (not while it is off or
 `fast_off`), then the name and its level.
