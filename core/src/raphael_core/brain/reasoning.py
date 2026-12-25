@@ -6,8 +6,8 @@ TEXT_PARTS = (None, "text", "output_text")
 _TAGS = r"think|thinking|thought|reasoning"
 _LEADING = re.compile(rf"\s*<({_TAGS})>(.*?)</\1>", re.S | re.I)
 _UNCLOSED = re.compile(rf"\s*<({_TAGS})>(.*)\Z", re.S | re.I)
-_STRAY_CLOSE = re.compile(r"(.*?)</think(?:ing)?>", re.S | re.I)
-_OPENING = re.compile(rf"<(?:{_TAGS})>", re.I)
+_STRAY_CLOSE = re.compile(r"(.*?)</think(?:ing(?:_mode)?)?>", re.S | re.I)
+_OPENING = re.compile(rf"<(?:{_TAGS}|thinking_mode)>", re.I)
 _SETTINGS = re.compile(r"\A(?:\s*<(thinking_mode|max_thinking_length|reasoning_effort)>[^<>\n]{0,40}</\1>)+\s*", re.I)
 
 _FENCE = r"```[^\n`]*\n.*?\n[ \t]*```"

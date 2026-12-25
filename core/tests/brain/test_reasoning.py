@@ -34,6 +34,8 @@ THOUGHT = "The user asks about a ticker, so I should check the price first."
     ("<thinking_mode>interleaved</thinking_mode><max_thinking_length>16000</max_thinking_length>\n\nDone.", "Done.", ""),
     ("<reasoning_effort>85</reasoning_effort>\n<think>plan</think>Done.", "Done.", "plan"),
     ("<thinking_mode>disabled</thinking_mode>", "", ""),
+    ("</thinking_mode>\nAnswer", "Answer", ""),
+    ("。</thinking_mode>", "", "。"),
     ("<thinking_mode> is the tag it wrote.", "<thinking_mode> is the tag it wrote.", ""),
     ("`<thinking_mode>disabled</thinking_mode>` is a tag.", "`<thinking_mode>disabled</thinking_mode>` is a tag.", ""),
     ("It wrote <thinking_mode>disabled</thinking_mode> first.", "It wrote <thinking_mode>disabled</thinking_mode> first.", ""),
