@@ -72,26 +72,6 @@ it.each(["owner"])("the shared %s question heading needs a close action and no d
   } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
 });
 
-it.each(['data-member-template', 'data-template-connection="gmail" data-connected="false"'])("a template request has no invented card status (%s)", attrs => {
-  const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = `<section class="conversation-card" ${attrs}><header class="card-head"><b>Recipe</b></header></section>`;
-  for (const element of doc.querySelectorAll('*')) {
-    element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({left:0,right:480,width:480,height:50});
-  }
-  vi.stubGlobal("document", doc);
-  vi.stubGlobal("getComputedStyle", () => ({paddingRight:"0",borderRightWidth:"0",overflowY:"visible"}));
-  try {
-    expect(() => checkRendered("card-shell")).not.toThrow();
-    doc.querySelector('header').insertAdjacentHTML('beforeend', '<span class="card-status">Ready</span>');
-    expect(() => checkRendered("card-shell")).toThrow("no invented status");
-    doc.querySelector('.card-status').remove();
-    doc.querySelector('.conversation-card').removeAttribute('data-member-template');
-    doc.querySelector('.conversation-card').dataset.connected = 'true';
-    expect(() => checkRendered("card-shell")).toThrow("status always has a word");
-  } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
-});
-
 it("a × in a card's head is always shown and ends the head at the right padding", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span><button class="card-close"></button></header></section>';
@@ -322,7 +302,7 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
     <div class="ans-line"><div class="ans" data-table><div class="message-text"><p>Words</p><section class="rich-block message-table"><div class="rich-scroll"></div></section><section class="rich-block message-code"></section><section class="rich-block message-tasks"></section></div></div><div class="message-actions">Copy</div></div>
-    <section class="rich-block message-forecast"></section><section class="rich-block answer-form-pending"></section>
+    <section class="rich-block message-forecast"></section><section class="rich-block message-chart"></section>
     <div class="ans-line"><div class="ans"><div class="message-text"><p>More words</p></div></div></div></div></div></section>`;
   const start = { room: 752, wide: 670, table: 642, code: 642, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
   let at = { ...start };
@@ -339,7 +319,7 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
   vi.stubGlobal("getComputedStyle", () => ({ paddingRight: "14px", getPropertyValue: key => key === "--pa-bw" ? "560px" : "" }));
   const check = changes => { at = { ...start, ...changes }; return checkRendered("reply-measure").measurements; };
   try {
-    expect(check().map(part => part.label)).toEqual(["bubble with a table", "rich-block message-forecast", "rich-block answer-form-pending"]);
+    expect(check().map(part => part.label)).toEqual(["bubble with a table", "rich-block message-forecast", "rich-block message-chart"]);
     expect(check()[0]).toMatchObject({ left: 40, edge: 600, wide: 710, end: 792 });
     expect(() => check({ card: 561 })).not.toThrow();
     for (const changes of [{ card: 562 }, { card: 558 }, { offset: 3 }, { plain: 562 }]) expect(() => check(changes), JSON.stringify(changes)).toThrow(/bubble edge/);
@@ -360,7 +340,7 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
     const narrow = { room: 360, wide: 278, plain: 278, card: 278, table: 250, code: 250, words: 250 };
     expect(() => check(narrow)).not.toThrow();
     for (const changes of [{ card: 270 }, { plain: 280 }]) expect(() => check({ ...narrow, ...changes }), JSON.stringify(changes)).toThrow(/bubble edge/);
-    doc.querySelectorAll(".message-forecast, .answer-form-pending, .ans-line:last-child").forEach(part => part.remove());
+    doc.querySelectorAll(".message-forecast, .message-chart, .ans-line:last-child").forEach(part => part.remove());
     expect(check()).toHaveLength(1);
     doc.querySelectorAll(".rich-block").forEach(part => part.remove());
     expect(() => check()).toThrow(/a visible part to measure/);

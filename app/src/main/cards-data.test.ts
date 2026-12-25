@@ -33,8 +33,8 @@ for (const kind of ["stock", "holdings", "spending", "balances", "transactions",
     point.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
     expect(points).toHaveLength(2);
     expect(plain).toContain(points[0].text);
-    expect(replyContentHTML(text.slice(0, -3))).toContain("<pre>");
-    expect(replyContentHTML(text.slice(0, -3), "", true)).toContain("answer-form-pending");
+    expect(replyContentHTML(text.slice(0, -3))).toContain(`message-${kind}`);
+    expect(replyContentHTML(text.slice(0, -6))).toContain("<pre>");
     expect(parseAnswerForm(kind, source + " ".repeat(24000))).toBeNull();
     expect(parseAnswerForm(kind, JSON.stringify({ ...data(kind), extra: 1 }))).toBeNull();
     const invalid = data(kind), rows = invalid.rows ?? invalid.games ?? invalid.quotes;
@@ -201,4 +201,22 @@ test("scores show live and final games, local starts and only lazy ESPN logos wi
     form.games[0].teams[0].logo = bad;
     expect(parseAnswerForm("scores", JSON.stringify(form))).toBeNull();
   }
+});
+
+test("a card's rows stand on the title's line, with a rounded wash that no hairline touches", () => {
+  const css = readFileSync("src/main/message-rich.css", "utf8");
+  const rows = ":is(.data-row, .data-item, .wx-day, .map-row, .trip-row, .shop-item)";
+  expect(css).toContain(`.rich-form ${rows} { position: relative; border-radius: var(--r-item); }`);
+  expect(css).toContain(".rich-form :is(.data-row, .data-item, .stock-price[data-point], .wx-days, .map-list, .shop-row, .trip-list) { margin-inline: calc(-1 * var(--sp-2)); }");
+  expect(css).toContain(".rich-block.rich-form :is(.shop-rail, .shop-compare, .trip-rail, .trip-compare) { margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-2); scroll-padding-inline: var(--sp-2); }");
+  expect(css).toContain(":is(:hover, :hover + *)::before");
+  for (const sheet of ["cards-data", "cards-shop", "cards-travel"]) {
+    expect(readFileSync(`src/main/${sheet}.css`, "utf8")).not.toMatch(/\.(data-row|data-item|shop-item|trip-row)[^{]*\{[^}]*border-(top|inline-start):/);
+  }
+});
+
+test("the pill that shows more stands a row's distance under the last row, its words on the rows' line", () => {
+  const css = readFileSync("src/main/cards-data.css", "utf8");
+  expect(css).toContain('.rich-form :is([data-rich-act="card-more"], .trip-more):not([hidden]) { display: flex; width: max-content; margin: var(--sp-2) 0 0 calc(-1 * var(--sp-2)); padding-inline: calc(var(--sp-2) - var(--hair)); }');
+  expect(readFileSync("src/main/cards-travel.css", "utf8")).not.toContain(".trip-more {");
 });

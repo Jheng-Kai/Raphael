@@ -37,7 +37,7 @@ export function mountComputerLifecycle(holder: HTMLElement, member: () => number
     const action = maintenanceActions.find(action => action === button.dataset.computerMaintain);
     if (!action || captured.lifecycle) return;
     if (action !== 'reset') { void perform(action, captured); return; }
-    void confirmDelete('', { words: { title: t('desktop.resetConfirm'), hint: `${t('desktop.resetHint')} ${scope(captured)}`, action: t('desktop.reset') } })
+    void confirmDelete('', { words: { title: t('desktop.resetConfirm'), hint: t(captured.mode === 'shared' ? 'desktop.resetAskShared' : 'desktop.resetAskPerMember'), action: t('desktop.reset') } })
       .then(yes => { if (yes && owner === member()) void perform('reset', captured); });
   });
   return { draw(state) {

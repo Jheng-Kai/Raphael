@@ -316,8 +316,7 @@ describe("the page of a member", () => {
       }
       page.el.remove();
     }
-    const placeholder = style.textContent.match(/\.ms-field::placeholder\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(placeholder).toContain("padding-inline-start: var(--sp-1)");
+    expect(style.textContent).not.toContain(".ms-field::placeholder");
   });
 
   test("saving shows the words with the page's spinner for the pencil until the core answers, and says nothing when it has, as the name and the role beside it do", async () => {

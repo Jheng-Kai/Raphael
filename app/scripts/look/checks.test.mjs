@@ -102,18 +102,19 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
   }
 });
 
-it("checks that a busy skill update stands in the page's bar, on the title's line and before the trash", () => {
+it("checks that a busy skill update stands in the page's head, level with its tile and before the trash", () => {
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="modal-scrim"><section class="skl-page">
-    <header class="page-bar"><div class="page-bar-t"><h1 class="skl-page-name" style="text-overflow: ellipsis">Notes</h1></div>
-      <div class="page-bar-act"><button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true"><span class="spin" aria-hidden="true"></span>更新</button>
-        <button data-skl="remove" disabled></button></div></header><p class="skl-source">owner/notes</p>
+    <header class="page-bar"></header><div class="cs-app skl-head"><span class="cs-tile lg"></span><h1 class="skl-page-name" style="overflow-wrap: anywhere">Notes</h1>
+      <div class="cs-join"><button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true"><span class="spin" aria-hidden="true"></span>更新</button>
+        <div class="ctl"><button data-skl="remove" disabled></button></div></div></div><p class="skl-source">owner/notes</p>
   </section></div>`;
   const rect = (left, top = 0) => ({ left, right: left + 60, top, bottom: top + 24, width: 60, height: 24 });
   const update = document.querySelector(".skl-update");
   document.querySelector("h1").getBoundingClientRect = () => rect(40);
   document.querySelector('[data-skl="remove"]').getBoundingClientRect = () => rect(280);
+  document.querySelector(".cs-tile").getBoundingClientRect = () => rect(0);
   update.getBoundingClientRect = () => rect(108);
   vi.stubGlobal("document", document);
   vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
@@ -121,13 +122,13 @@ it("checks that a busy skill update stands in the page's bar, on the title's lin
   try {
     expect(check()).toEqual({ check: "skill-library-refresh" });
     update.getBoundingClientRect = () => rect(108, 30);
-    expect(check).toThrow("on the title's line");
+    expect(check).toThrow("level with the tile");
     update.getBoundingClientRect = () => rect(80);
-    expect(check).toThrow("on the title's line");
+    expect(check).toThrow("level with the tile");
     update.getBoundingClientRect = () => rect(260);
-    expect(check).toThrow("on the title's line");
+    expect(check).toThrow("level with the tile");
     document.querySelector(".skl-source").append(update);
-    expect(check).toThrow("in the page's bar");
+    expect(check).toThrow("in the page's head");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
@@ -462,38 +463,6 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
     expect(() => checkRendered("proactive-entry-away")).toThrow("it has no fill while elsewhere");
     styles.get(entry).backgroundColor = "rgba(0, 0, 0, 0)";
     expect(checkRendered("proactive-entry-away")).toEqual({ check: "proactive-entry-away", label: "One thing waits" });
-  } finally {
-    vi.unstubAllGlobals();
-    browser.happyDOM.abort();
-  }
-});
-
-it("checks the sidebar's top left corner: beside Raphael's entry, or on a Mac over it, where the window's own buttons stand, it moves the window", () => {
-  const browser = new Window();
-  const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
-    <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
-  const boxes = { ".rz-entry": [12, 108, 12, 52], '[data-col="search"]': [182, 218, 12, 48], ".mb-scroll": [12, 268, 108, 700] };
-  const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
-  for (const element of document.querySelectorAll("body *")) {
-    element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => { const [left, right, top, bottom] = boxOf(element); return { left, right, width: right - left, top, bottom, height: bottom - top }; };
-  }
-  document.elementFromPoint = (x, y) => [...document.querySelectorAll("button")].find(element => { const [left, right, top, bottom] = boxOf(element); return x > left && x < right && y > top && y < bottom; }) ?? document.querySelector(".mb-top");
-  vi.stubGlobal("document", document);
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [] }, calls: [] } });
-  const check = () => checkRendered("sidebar-shell");
-  const later = "no brand and no fold button", corner = "the top-left corner moves the window";
-  try {
-    expect(check).toThrow(later);
-    boxes[".rz-entry"] = [12, 170, 12, 52];
-    expect(check).toThrow(corner);
-    document.documentElement.dataset.platform = "macos";
-    for (const [box, message] of [[[12, 108, 12, 52], corner], [[12, 268, 40, 80], corner], [[12, 268, 56, 96], later]]) {
-      boxes[".rz-entry"] = box;
-      expect(check).toThrow(message);
-    }
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

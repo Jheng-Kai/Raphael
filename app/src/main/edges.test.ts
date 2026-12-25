@@ -27,11 +27,11 @@ test("in both themes a pill's or a round button's rim is a shade off its fill, n
   for (const body of [light, dark]) expect(token(body, "ans-edge")).not.toBe(token(body, "panel"));
 });
 
-test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus and microphone are lighter rounds with their own rim", () => {
+test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus is a lighter round with its own hairline", () => {
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .side-foot .sidebar-apps")).toContain("box-shadow: inset 0 0 0 1px var(--edge-rim)");
   expect(rule(sidebar, ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)')).toContain("box-shadow: none");
-  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice")).toContain("background: var(--float-ctl); box-shadow: inset 0 0 0 1px var(--key-edge)");
+  expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("border: var(--hair) solid var(--float-edge); background: var(--float-ctl); box-shadow: none");
 });
 
 test("what stands on the page by itself is a step lighter than the page in both themes, with a hairline edge, and grows a little deeper under the pointer", () => {
@@ -48,22 +48,30 @@ test("what stands on the page by itself is a step lighter than the page in both 
     "proactive.css": [".rz-card"],
   };
   for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
-  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon";
-  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice`)).toContain("border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise);");
+  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon";
+  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach`)).toContain("border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise);");
   expect(rule(styles, `${heads}:is(:hover, [aria-expanded="true"]):not(:disabled)`)).toContain("background: var(--rise-wash)");
-  expect(rule(styles, ['attach', 'voice'].map(name => `.page-agent .cmp-bar .btn.cmp-${name}:is(:hover, [aria-expanded="true"]):not(:disabled)`).join(", "))).toContain("background: var(--float-ctl-hover)");
+  expect(rule(styles, '.page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled)')).toContain("background: var(--float-ctl-hover)");
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
 });
 
-test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
-  expect(rule(styles, ".tabs.plain .tab")).toBe(" background: transparent; ");
-  expect(rule(styles, ".tabs.plain .tab:hover")).toBe(" background: var(--wash); ");
-  expect(rule(styles, '.tabs.plain .tab[aria-selected="true"]')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); ");
+test("a placeholder starts one step right of the caret, in typed fields and in the composer, and a centred field starts its empty words at the caret", () => {
+  expect(styles).toContain("input::placeholder, textarea::placeholder { padding-inline-start: 2px; }");
+  expect(read("composer-rich.css")).toContain("float: inline-start; height: 0; margin-inline-start: 2px;");
+  expect(rule(styles, "input.field-centred:placeholder-shown")).toBe(" text-align: start; padding-inline-start: calc(50% - var(--ph-half, 0px)); ");
+});
+
+test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
+  expect(rule(styles, ".tabs .tab")).toContain("background: transparent;");
+  expect(rule(styles, ".tabs .tab:hover")).toBe(" background: var(--wash); color: var(--text); ");
+  expect(rule(styles, ".modal-body .tabs .tab")).toBe(" padding-inline: var(--card-pad); ");
+  expect(rule(styles, '.tabs .tab:is([aria-selected="true"], [aria-pressed="true"])')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); ");
+  expect(styles).not.toContain(".tabs.plain");
   expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
-  expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
+  expect(rule(styles, ".modal-body h1:not(:where(.message-text *))")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   const sidebar = read("sidebar.css");
-  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
+  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); scroll-padding-block-start: var(--sp-5); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
   expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 var(--sp-2) 8px");
 });
@@ -90,8 +98,8 @@ test("a task's line stands beneath Raphael's own name without moving it, and its
 });
 
 test("a waiting effect appears only once a read has taken 0.4 s, and with reduced motion it stands still", () => {
-  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 200ms ease-out 400ms both; ");
-  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 200ms ease-out 400ms both");
+  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 200ms ease-out 400ms backwards; ");
+  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 200ms ease-out 400ms backwards");
   expect(styles).toContain("@keyframes wait-shown { from { opacity: 0; } }");
   expect(styles).toContain("*, *::before, *::after { transition: none !important; animation: none !important; }");
 });
@@ -154,17 +162,15 @@ test("an empty place for a computer card under a reply takes no room, so a start
   expect(read("agent.css")).toContain(".ra-body > [data-desktop-slot]:empty { display: none; }");
 });
 
-test("the microphone of a member's composer wears the member's colour while it waits, the same colour when pointed at or pressed, its icon in the words of that member's bubble", () => {
+test("the one button at the composer's right is the same round in every state, in the member's colour where there is one and the theme's primary pair elsewhere", () => {
   const agent = read("agent.css");
-  const idle = ".mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action)";
-  const body = new RegExp(`${idle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
-  expect(body).toContain("background: var(--member-bubble)");
-  expect(body).toContain("color: var(--mic-ink)");
+  const round = ".composer .cmp-bar .cmp-pair .btn";
+  expect(rule(agent, round)).toContain("width: var(--pa-cmp-btn); height: var(--pa-cmp-btn);");
+  expect(rule(agent, round)).toContain("border-radius: var(--r-pill); background: var(--round-fill, var(--accent)); box-shadow: none; color: var(--round-ink, var(--on-accent));");
+  expect(agent).toContain(".mb-chat[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }");
   expect(agent).toContain(".mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }");
   expect(agent).toContain('.mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }');
-  expect(agent).toContain(`${idle}:is(:hover, :active, [aria-expanded="true"]):not(:disabled) {`);
-  expect(agent).not.toMatch(/\.cmp-voice:not\(\.task-action\)[^{]*\{[^}]*color-mix/);
-  expect(agent).not.toMatch(/\.mb-chat\[data-member-bubble\][^{,]*\.cmp-voice(?!:not\(\.task-action\))[^{,]*\{[^}]*--member-bubble/);
+  expect(agent).not.toMatch(/\.cmp-pair \.(?:btn\.)?cmp-(?:send|voice)[^{]*\{[^}]*(?:width:|background:)/);
 });
 
 test("latest wears the member's colour and its arrow the words of that member's bubble once news came while the owner read further up", () => {
@@ -184,4 +190,15 @@ test("a dropdown whose menu is open is lit: the neutral fill, a brighter rim and
   expect(rule(styles, `${open} > .i`)).toBe(" color: var(--text); ");
   expect(rule(styles, ".sel:hover:not(:disabled)")).toBe(" background-color: var(--wash); ");
   for (const body of [light, dark]) expect(token(body, "line-lit")).not.toBe(token(body, "chip-edge"));
+});
+
+test("the track of a switch that is off is a wash over its ground, so a hovered row cannot swallow it", () => {
+  expect(light).toContain("--tg-off: color-mix(in srgb, var(--text) 18%, transparent);");
+  expect(dark).toContain("--tg-off: color-mix(in srgb, var(--text) 8%, transparent);");
+  expect(styles).toContain('.tg[aria-checked="false"]:hover:not(:disabled) { background: light-dark(');
+});
+
+test("in the dark theme the composer's edge and the jump button's edge are the measured greys", () => {
+  expect([token(dark, "composer-edge"), token(dark, "line-lit"), token(dark, "float-edge")]).toEqual(["#393939", "#4a4a4a", "#393939"]);
+  expect(rule(read("agent.css"), ".page-agent .btn.conversation-latest")).toContain("border: 1px solid var(--float-edge)");
 });

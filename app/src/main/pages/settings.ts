@@ -501,6 +501,10 @@ export function createSettings(app: AppContext): SettingsPage {
       onKey: languageKey,
     });
     languagePanel = panel;
+    panel.addEventListener("scroll", (e) => {
+      const list = e.target as HTMLElement;
+      list.toggleAttribute("data-under", list.scrollTop > 0);
+    }, true);
     panel.addEventListener("click", (e) => {
       const chip = (e.target as Element).closest<HTMLElement>("[data-variant-menu]");
       if (chip) { openVariants(chip); return; }

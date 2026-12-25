@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, test } from "vitest";
 import { setLocale } from "../i18n";
 import type { StatsSummary } from "../types";
 import type { DeviceSettings } from "../types";
@@ -98,4 +99,10 @@ describe("the dictation overview", () => {
     expect(html).not.toContain("home-stage");
     expect(html).not.toContain("turns-card");
   });
+});
+
+it("pads every card of the overview alike", () => {
+  const css = readFileSync("src/main/dictation-overview.css", "utf8");
+  const padding = (selector: string): string | undefined => css.split("\n").find(line => line.startsWith(`${selector} {`))?.match(/padding: ([^;]+);/)?.[1];
+  expect([padding(".page-overview .card"), padding(".page-overview .icard")]).toEqual(["var(--sp-5)", "var(--sp-5)"]);
 });

@@ -1,4 +1,4 @@
-.models-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); margin-top: var(--sp-5); }
+.models-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-top: var(--sp-5); }
 .models-page > .sgroup { margin: 0; }
 .pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
 .cli-card.pv-card { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--card-pad); }
@@ -10,6 +10,7 @@
 .pv-card .tx { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex: 1; }
 .pv-card .nm { overflow: hidden; font-size: var(--fs-sm); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .pv-card .ds { overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.pv-add .ds { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
 .slist > .row:is(.pv-item, .pv-create, .cli-card) { flex-wrap: nowrap; gap: var(--sp-3); }
 .pv .btn.pv-open { display: flex; flex: 1; min-width: 0; gap: var(--sp-3); padding: 0; border: 0; background: transparent; text-align: start; }
 .pv-item > .pv-open { min-height: 36px; }

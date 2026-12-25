@@ -145,9 +145,8 @@ function waitingForm(question: OwnerQuestion, id: string, multiple: boolean): st
   const own = question.free_text ? `<div class="question-own question-submit"><textarea class="mb-fin" rows="1" data-owner-answer-input="${id}" aria-label="${esc(t("cards.answer"))}" maxlength="4000" placeholder="${esc(t("cards.answer"))}"></textarea>` +
     (multiple ? "" : btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="text" hidden disabled')) + `</div>` : "";
   return `<div class="owner-question-form">` +
-    (question.kind === "show_page" ? `<div class="card-actions">${btn(esc(t("desktop.done")), "sm pri", ` data-owner-option="${esc(t("desktop.done"))}"`)}</div>` : "") +
     (rows || own ? `<div class="question-choices">${rows}${own}</div>` : "") +
-    `<div role="alert" hidden></div></div>`;
+    `</div>`;
 }
 
 export const settledByMessage = (question: OwnerQuestion): boolean => question.result?.by === "message";
@@ -165,7 +164,8 @@ export function ownerQuestionHTML(question: OwnerQuestion, stopped = false): str
     body: waiting ? question.subtitle || (multiple ? t("ownerQuestion.many") : undefined) : undefined,
     content: waiting ? waitingForm(question, id, multiple) : line !== null
       ? `<div class="question-answer">${btn(`${answerMark(question)}<span class="question-answer-text">${esc(line)}</span>`, "question-answer-line", ' data-owner-line aria-expanded="false"')}</div>` : "",
-    actions: waiting && multiple ? btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="choices" disabled') : "",
+    actions: !waiting ? "" : (multiple ? btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="choices" disabled') : "") +
+      (question.kind === "show_page" ? btn(esc(t("desktop.done")), "sm pri", ` data-owner-option="${esc(t("desktop.done"))}"`) : ""),
     close: waiting ? waitingCloseHTML(' data-owner-answer="cancel"', t("common.close")) : "", cls: "permission-card owner-question",
     attrs: ` data-owner-question="${id}" data-owner-turn="${question.turn_id}" data-owner-kind="${esc(question.kind)}" data-owner-page="${esc(question.kind === "show_page" ? question.card_id : "")}" data-card-state="${question.state}"${multiple ? ' data-owner-multiple="true"' : ""} tabindex="0"`,
   });

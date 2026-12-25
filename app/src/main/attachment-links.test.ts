@@ -65,11 +65,11 @@ test("links in lists, headings and emphasis open the same way", () => {
 
 test("a reply that was drawn before the file was known is drawn again once it is", () => {
   const words = `[record](attachment:${ID})`;
-  const before = dom(replyContentHTML(words, "", false, undefined, undefined));
-  const after = dom(replyContentHTML(words, "", false, undefined, files));
+  const before = dom(replyContentHTML(words, "", undefined, undefined));
+  const after = dom(replyContentHTML(words, "", undefined, files));
   expect(before.querySelector("button")).toBeNull();
   expect(after.querySelector<HTMLElement>("button[data-attachment-link]")?.dataset.id).toBe(ID);
-  expect(dom(replyContentHTML(words, "", false, undefined, undefined)).querySelector("button")).toBeNull();
+  expect(dom(replyContentHTML(words, "", undefined, undefined)).querySelector("button")).toBeNull();
 });
 
 test("a routine's message links the file it delivered in the same turn", () => {
@@ -131,7 +131,7 @@ test("a picture the conversation does not have says so in words, with no button 
 });
 
 test("a picture link still arriving shows its words, never the part of its target that has come", () => {
-  const root = dom(replyContentHTML(`看這張 ![截圖](attachment:5b6f0c`, "", true, undefined, pictures));
+  const root = dom(replyContentHTML(`看這張 ![截圖](attachment:5b6f0c`, "", undefined, pictures));
   expect(root.textContent).toBe("看這張 截圖");
 });
 

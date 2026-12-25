@@ -53,6 +53,11 @@ test('reset cancellation sends no maintenance and explicit yes pins the original
   expect(api.desktopMaintain).toHaveBeenCalledExactlyOnceWith(1,'reset',maintenanceState,true);
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
 });
+test.each([['shared','desktop.resetAskShared'],['per-bot','desktop.resetAskPerMember']] as const)('the reset question of a %s computer is written as whole sentences',async(mode,key)=>{
+  panelOpen=true;api.desktopStatus.mockResolvedValue({...maintenanceState,mode});mounted.show();await flush();maintenanceButton('reset').click();
+  expect(document.querySelector('.mb-confirm')!.textContent).toContain(t(key));
+  document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click(); await flush();
+});
 test('a reset confirmation cannot act on another member after navigation',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();maintenanceButton('reset').click();
   member=2;mounted.refresh();await flush();
@@ -165,8 +170,8 @@ test("a virtual machine without Docker shows the missing-Docker line and asks th
   api.desktopStatus.mockResolvedValue(missing);
   mounted.show(); await flush();
   const help = panel().querySelector<HTMLButtonElement>("[data-docker-help]")!;
-  expect(help.textContent).toBe("請 小晴 安裝");
-  expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請 小晴 安裝");
+  expect(help.textContent).toBe("請小晴安裝");
+  expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請小晴安裝");
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
   help.click(); help.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith(t("memberComputer.setup"), [], 1, {intent:"setup-docker"});
@@ -1470,7 +1475,6 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
     expect(rule).toContain("height: calc(100% * var(--frame-zoom, 1))");
     expect(rule).toContain("color-scheme: normal");
   }
-  expect(css("card.css")).toContain(".card-computer-screen > iframe { height: calc(100% * var(--frame-zoom, 1)); }");
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
   expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");

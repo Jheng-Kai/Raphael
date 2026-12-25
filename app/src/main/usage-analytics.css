@@ -1,5 +1,5 @@
 .run-allowance { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
-.run-allowance > header { display: grid; grid-template-columns: minmax(0, 1fr); }
+.run-allowance > header { display: grid; grid-template-columns: minmax(0, 1fr); margin-bottom: calc(var(--sp-2) - var(--sp-3)); }
 .run-allowance > header h2 { margin: 0 0 0 var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
 .run-subscription { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); padding: var(--sp-4) var(--card-pad); background: var(--panel); }
 .run-subscription > header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
@@ -18,6 +18,7 @@
 .run-window small { color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
 .run-bar-track { margin-top: var(--sp-1); background: var(--track); height: 6px; border-radius: var(--r-pill); overflow: hidden; }
 .run-bar-track i { display: block; background: var(--text); height: 100%; border-radius: var(--r-pill); }
+.run-bar-track + small { margin-top: var(--sp-3); }
 .spend-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); padding: var(--sp-4) var(--card-pad); background: var(--panel); }
 .spend-value { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0; }
 .spend-value strong { font: 400 var(--fs-h1)/28px var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

@@ -17,7 +17,7 @@ import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
-import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
+import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
@@ -244,7 +244,7 @@ function where(g: ConnectionGroup): string {
 }
 
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
-  if (needsLogin(g)) return st("err", t("conn.status.relogin"));
+  if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
   const state = appOf(v.inventory, g.id)?.state;
@@ -306,10 +306,11 @@ function layoutOf(v: ConnectionsView): AppsLayout {
 const tileHTML = (mark: string, size: "" | "lg" = ""): string => `<span class="cs-tile${size ? ` ${size}` : ""}" aria-hidden="true">${mark}</span>`;
 
 const connectedHTML = (): string => `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>`;
+const connectedWordHTML = (g: ConnectionGroup | undefined): string => !g || g.enabled && g.status === "ready" ? connectedHTML() : "";
 
 function joinControl(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  if (s.server_id) return connectedHTML();
+  if (s.server_id) return connectedWordHTML(Array.isArray(v.groups) ? v.groups.find((g) => g.id === s.server_id) : undefined);
   if (here) return btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"');
   return btn(esc(t("conn.connect")), "cs-connect", ` data-conn="join" data-id="${esc(s.id)}" aria-label="${esc(t("conn.connectAria", { p0: s.name }))}"`);
 }
@@ -321,19 +322,30 @@ const storeMark = (s: StoreService): string => entryIcon(s, "md").replace(/<img 
 
 function appRowHTML(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  const wait = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>` : "";
   const summary = words(s.summary);
+  const line = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>`
+    : summary ? `<span class="ds">${esc(summary)}</span>` : "";
   const state = s.server_id ? joinControl(s, v) : "";
   return (
     `<div class="cs-card">` +
     btn(
-      `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${wait}</span>${state}`,
+      `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${line}</span>${state}`,
       "cs-main",
-      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"${summary ? ` title="${esc(summary)}"` : ""}`,
+      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
     ) +
     `${state ? "" : joinControl(s, v)}</div>`
   );
 }
+
+function tipCutLine(event: Event): void {
+  const main = (event.target as Element).closest?.<HTMLElement>(".cs-card > .cs-main");
+  const line = main?.querySelector<HTMLElement>(".ds");
+  if (!main || !line) return;
+  if (line.scrollWidth > line.clientWidth) main.title = line.textContent ?? "";
+  else main.removeAttribute("title");
+}
+
+const tipped = new WeakSet<HTMLElement>();
 
 const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${apps.map((s) => appRowHTML(s, v)).join("")}</div>`;
 const sectionHeadHTML = (title: string, action = ""): string => `<div class="cs-sec-head"><h2>${esc(title)}</h2>${action}</div>`;
@@ -538,7 +550,7 @@ function heldRow(g: ConnectionGroup, tool: ConnectionTool, busy: boolean): strin
     esc(tool.name),
     esc(tool.card ?? "").replace(/\n/g, "<br>"),
     btn(esc(t("cards.pairAllow")), "sm", ` data-conn="approve" data-id="${esc(g.id)}" data-tool="${esc(tool.name)}" data-fingerprint="${esc(tool.fingerprint ?? "")}"${busy ? " disabled" : ""}`),
-    { cls: "conn-tool" },
+    { cls: "conn-tool conn-held" },
   );
 }
 
@@ -590,8 +602,8 @@ const ACCOUNT_STATUS: Record<string, { kind: "ok" | "warn" | "err" | "idle"; key
   ACTIVE: { kind: "ok", key: "conn.acct.active" },
   INITIALIZING: { kind: "warn", key: "conn.acct.waiting" },
   INITIATED: { kind: "warn", key: "conn.acct.waiting" },
-  EXPIRED: { kind: "err", key: "conn.acct.expired" },
-  REVOKED: { kind: "err", key: "conn.acct.revoked" },
+  EXPIRED: { kind: "warn", key: "conn.acct.expired" },
+  REVOKED: { kind: "warn", key: "conn.acct.revoked" },
   FAILED: { kind: "err", key: "conn.acct.failed" },
   INACTIVE: { kind: "idle", key: "conn.acct.inactive" },
 };
@@ -617,10 +629,10 @@ function accountsHTML(g: ConnectionGroup): string {
       ...accountStatus(account.status),
     }))
     : g.source === "google" ? [{ label: g.accounts?.[0]?.label || t("conn.googleAccount"), ...accountStatus(g.accounts?.[0]?.status ?? (g.status === "ready" ? "ACTIVE" : "INACTIVE")) }]
-    : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "err" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
+    : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "warn" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
     : [];
   if (!rows.length) return "";
-  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", t("mcp.actions"), ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
+  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", `${t("mcp.actions")} · ${r.label}`, ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
 }
 
 function signInWords(s: StoreService | undefined, g: ConnectionGroup | undefined): string | null {
@@ -652,7 +664,7 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
   const on = usable.filter((tool) => tool.enabled).length;
   const heldHTML = held.length ? `<div class="cs-box cs-tool-list">${held.map((tool) => heldRow(g, tool, busy)).join("")}</div>` : "";
   if (g.tools_state === "loading" && !g.tools.length) return loadingHTML(t("conn.loading"));
-  if (g.tools_state === "failed") return `<div class="note" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div>`;
+  if (g.tools_state === "failed") return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3><div class="cs-box"><div class="note cs-tools-failed" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div></div></section>`;
   if (!g.tools.length) return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3><div class="cs-box"><p class="cs-count">${esc(t("conn.noTools"))}</p></div></section>`;
   if (!usable.length) return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}</section>`;
   return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}<div class="cs-box cs-grp cs-tools"><div class="cs-kind-list">${(["write", "read"] as const).map(kind => {
@@ -676,7 +688,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const id = ` data-id="${esc(g?.id ?? "")}"`;
   const mark = g ? groupIcon(g, v, "xl") : entryIcon(s!, "xl");
   const action = g
-    ? connectedHTML() +
+    ? connectedWordHTML(g) +
       iconButton("more", t("mcp.actions"), ` data-conn="server-menu"${id} aria-haspopup="menu"${busy ? " disabled" : ""}`) +
       serviceSwitch(g, ` data-conn="enable"${id} data-k="cs-dlg-enable"${busy ? " disabled" : ""}`)
     : loggingIn
@@ -687,13 +699,12 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const title = `<div class="cs-app">${tileHTML(mark, "lg")}<h2 class="big" id="cs-page-title">${esc(name)}</h2><div class="cs-join">${action}</div></div>`;
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
-  const lead = !g && s?.needs === "key" && !inChat(s) ? `<p class="cs-needs">${esc(t("setup.leadKey", { p0: s.name }))}</p>` : "";
   const alert = g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
       `</div>`
     : g?.status === "error"
-      ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.error", { p0: failureText(g.error) }))}</span></div>`
+      ? `<div class="ca-alert is-failed">${ico("info")}<span class="msg">${esc(t("conn.status.error", { p0: failureText(g.error) }))}</span></div>`
       : "";
   const example = g ? examplePrompt(s ?? entryOf(g, v)) : null;
   const acts = g
@@ -720,7 +731,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   if (own && secrets.length) facts.push(infoRow(t(g.transport === "http" ? "conn.form.headers" : "conn.form.env"), secrets.join(", ")));
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
-    head + title + about + lead + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
+    head + title + about + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
     (g ? accountsHTML(g) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
     (g ? toolsHTML(g, v, busy, loggingIn) : "") +
@@ -737,6 +748,11 @@ function pairsHTML(f: ConnectionForm): string {
   const label = http ? t("conn.form.headers") : t("conn.form.env");
   const adder = `<textarea class="field mcp-lines" id="conn-pairs" rows="4" ${f.busy ? "disabled" : ""} spellcheck="false" aria-label="${esc(label)}" placeholder="${http ? 'Authorization=Bearer ...' : 'API_KEY=...'}">${esc(f.pairLines ?? "")}</textarea>`;
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
+}
+
+function testReportHTML(report: string | undefined): string {
+  if (!report) return "";
+  return report.startsWith(t("mcp.testFailed")) ? `<p class="cs-test-failed" role="alert">${esc(report)}</p>` : `<p role="status">${esc(report)}</p>`;
 }
 
 function formHTML(f: ConnectionForm, mark: string): string {
@@ -762,7 +778,7 @@ function formHTML(f: ConnectionForm, mark: string): string {
     fld(t("conn.form.type"), typeSel) +
     fields +
     pairsHTML(f) +
-    (f.testReport ? `<p role="status">${esc(f.testReport)}</p>` : "") +
+    testReportHTML(f.testReport) +
     `</div></div><footer class="cs-foot">${error}${trust}` +
     actionRow({
       cls: "add-acts",
@@ -1337,8 +1353,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     f.busy = false; redraw();
   }
 
-  function actionMenu(button: HTMLElement, id: string, items: { act: string; label: string; danger?: boolean }[], label: string, placement?: "below"): void {
-    const panel = openPopover(button, items.map(({ act, label, danger }) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-conn="${act}" data-id="${esc(id)}">${esc(label)}</button>`).join(""), { className: "menu", role: "menu", label, placement });
+  const menuWords = (icon: IconName, label: string): string => `<span class="ck">${ico(icon)}</span><span class="mt">${esc(label)}</span>`;
+
+  function actionMenu(button: HTMLElement, id: string, items: { act: string; label: string; icon: IconName; danger?: boolean }[], label: string, placement?: "below"): void {
+    const panel = openPopover(button, items.map(({ act, label, icon, danger }) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-conn="${act}" data-id="${esc(id)}">${menuWords(icon, label)}</button>`).join(""), { className: "menu", role: "menu", label, placement });
     panel.addEventListener("click", event => {
       const action = (event.target as Element).closest("[data-conn]");
       if (action) {
@@ -1363,9 +1381,9 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "server-menu": {
         const group = groupById(id);
         if (!group) return true;
-        const items: { act: string; label: string; danger?: boolean }[] = [
-          ...(!group.source ? [{ act: "test-server", label: t("mcp.test") }, { act: "edit-server", label: t("mcp.edit") }] : []),
-          { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), danger: true },
+        const items: { act: string; label: string; icon: IconName; danger?: boolean }[] = [
+          ...(!group.source ? [{ act: "test-server", label: t("mcp.test"), icon: "zap" as const }, { act: "edit-server", label: t("mcp.edit"), icon: "pencil" as const }] : []),
+          { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), icon: group.source ? "unplug" : "trash", danger: true },
         ];
         actionMenu(button, id, items, t("mcp.actions"));
         break;
@@ -1374,9 +1392,9 @@ export function createConnections(host: ConnectionsHost): Connections {
         const group = groupById(id);
         if (!group || form?.busy) return true;
         actionMenu(button, id, [
-          { act: "icon-upload", label: t("mcp.iconUpload") },
-          { act: "icon-ask", label: t("mcp.iconAsk") },
-          ...(group.icon_image ? [{ act: "icon-clear", label: t("mcp.iconReset") }] : []),
+          { act: "icon-upload", label: t("mcp.iconUpload"), icon: "upload" },
+          { act: "icon-ask", label: t("mcp.iconAsk"), icon: "sparkle" },
+          ...(group.icon_image ? [{ act: "icon-clear", label: t("mcp.iconReset"), icon: "refresh" as const }] : []),
         ], t("mcp.icon"), "below");
         break;
       }
@@ -1518,9 +1536,9 @@ export function createConnections(host: ConnectionsHost): Connections {
         const attrs = ` data-id="${esc(id)}" data-account="${esc(accountId)}"`;
         const dead = deadAccounts(group).includes(accountId);
         const panel = openPopover(button,
-          (dead ? `<button type="button" role="menuitem" data-conn="account-relogin"${attrs}>${esc(t("conn.relogin"))}</button>` : "") +
-          `<button type="button" role="menuitem" data-conn="account-label"${attrs}>${esc(t("members.rename"))}</button>` +
-          `<button type="button" role="menuitem" class="danger" data-conn="account-remove"${attrs}>${esc(t("account.remove"))}</button>`,
+          (dead ? `<button type="button" role="menuitem" data-conn="account-relogin"${attrs}>${menuWords("refresh", t("conn.relogin"))}</button>` : "") +
+          `<button type="button" role="menuitem" data-conn="account-label"${attrs}>${menuWords("pencil", t("members.rename"))}</button>` +
+          `<button type="button" role="menuitem" class="danger" data-conn="account-remove"${attrs}>${menuWords("trash", t("account.remove"))}</button>`,
           { className: "menu", role: "menu", label: t("mcp.actions") });
         panel.addEventListener("click", (event) => {
           const action = (event.target as Element).closest("[data-conn]");
@@ -1627,6 +1645,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     });
     const row = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("[data-cs-chips]") : null;
     if (row) fitChips(row);
+    if (panel && !tipped.has(panel)) {
+      tipped.add(panel);
+      panel.addEventListener("pointerover", tipCutLine);
+    }
   }
 
   function scrolled(target: Element): void {
@@ -1651,7 +1673,7 @@ export function createConnections(host: ConnectionsHost): Connections {
         };
       case "conn-add":
         return {
-          choices: [{ value: "custom", label: t("mcp.add") }, { value: "paste", label: t("mcp.paste") }, { value: "import", label: t("mcp.fromApps") }],
+          choices: ([["custom", "mcp.add", "plus"], ["paste", "mcp.paste", "clipboard"], ["import", "mcp.fromApps", "download"]] as const).map(([value, key, icon]) => ({ value, label: t(key), lead: `<span class="ck">${ico(icon)}</span>` })),
           current: "",
           pick: (value) => {
             if (value === "paste" || value === "import") { openMcpImport(value === "import", () => void load()); return; }

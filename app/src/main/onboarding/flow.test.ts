@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type FlowEvent, type FlowState, STEPS, initialState, isLast, reduce, segments } from "./flow";
+import { type FlowEvent, type FlowState, STEPS, initialState, isLast, reduce } from "./flow";
 
 const run = (state: FlowState, ...events: FlowEvent[]): FlowState => events.reduce(reduce, state);
 const NEXT: FlowEvent = { type: "NEXT" };
@@ -36,16 +36,5 @@ describe("the order of the guide", () => {
 
   test("only the abilities step is the last", () => {
     expect(STEPS.filter((step) => isLast({ step }))).toEqual(["abilities"]);
-  });
-
-});
-
-describe("the bar", () => {
-  test("it has one segment for each step after the welcome and none for the welcome", () => {
-    expect(segments({ step: "welcome" })).toEqual({ total: 4, current: -1 });
-    expect(segments({ step: "slime" })).toEqual({ total: 4, current: 0 });
-    expect(segments({ step: "tools" })).toEqual({ total: 4, current: 1 });
-    expect(segments({ step: "services" })).toEqual({ total: 4, current: 2 });
-    expect(segments({ step: "abilities" })).toEqual({ total: 4, current: 3 });
   });
 });

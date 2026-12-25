@@ -41,6 +41,7 @@ def test_travel_cards_are_ready_to_send_and_read_as_words(kind, words):
     assert plain.startswith("Choices\n") and plain.endswith("Source: Guide")
     assert all(word in plain for word in [*words, URL]) and PHOTO not in plain
     assert forms_plain_text(card[:-1]) == card[:-1]
+    assert forms_plain_text(card[:-3].rstrip()) == plain
     from jsonschema import Draft202012Validator
     from raphael_core.agent.trip import SHOW_TRIP, show_trip
     Draft202012Validator(SHOW_TRIP["parameters"]).validate({"kind": kind, **data})

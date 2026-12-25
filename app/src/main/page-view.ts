@@ -70,22 +70,32 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   let pill: HTMLElement | null = null;
   const closing: (() => void)[] = [];
   let current: PageViewOpen | null = null;
-  let awaiting: ReturnType<typeof replyOpening> | null = null;
+  let awaiting: (ReturnType<typeof replyOpening> & { face?: string }) | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
   const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
   let foot: ResizeObserver | null = null;
   const gesture = cancelGesture();
 
+  const faceOf = (presence: Element | null | undefined): string => {
+    const face = presence?.querySelector(":scope > .av")?.cloneNode(true) as HTMLElement | undefined;
+    if (!face) return "";
+    face.style.setProperty("--av", "19px");
+    face.querySelector("[data-offscreen]")?.removeAttribute("data-offscreen");
+    return face.outerHTML;
+  };
+
   function drawStatus(): void {
     frame = 0;
     if (!current || !view) return;
     const working = thread?.querySelector<HTMLElement>(".live-presence .live-action")?.textContent?.trim();
     let html = "";
-    if (awaiting && working) html = `<div class="live-presence pgv-live"><span class="live-action shimmer">${esc(working)}</span></div>`;
+    if (awaiting) awaiting.face ||= faceOf(thread?.querySelector(".live-presence"));
+    const strip = (kind: string, words: string): string => `<div class="pgv-join"><div class="pgv-strip${kind}">${awaiting?.face ?? ""}${words}</div></div>`;
+    if (awaiting && working) html = strip(" live-presence pgv-live", `<span class="live-action shimmer">${esc(working)}</span>`);
     else if (awaiting) {
       const { key, words } = replyOpening(thread);
-      if (words && (key !== awaiting.key || words !== awaiting.words)) html = `<p class="pgv-reply">${esc(words)}</p>`;
+      if (words && (key !== awaiting.key || words !== awaiting.words)) html = strip("", `<p class="pgv-reply">${esc(words)}</p>`);
     }
     status.hidden = !html;
     const same = status.dataset.drawn === html;
@@ -100,7 +110,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
       if (stage.style.getPropertyValue(name) !== value) stage.style.setProperty(name, value);
     };
     set("--pgv-dock", dock?.offsetHeight ?? 0);
-    set("--pgv-say", status.hidden ? 0 : status.offsetHeight);
+    set("--pgv-say", status.hidden ? 0 : status.querySelector<HTMLElement>(".pgv-strip")?.offsetHeight ?? 0);
   }
   function watchFoot(): void {
     measureFoot();

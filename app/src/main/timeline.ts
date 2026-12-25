@@ -625,7 +625,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const finished = reply && !!text.trim() && turn.status !== "running";
   const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier, retry);
   const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
-  const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
+  const content = reply ? replyContentHTML(text, query, undefined, state.files, partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" && !turn.task_step ? routineLineHTML(turn, state.hasRoutine) : "") +
     withReactions(content, turn.reactions?.[key]) +
@@ -1113,22 +1113,23 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     if (!stretch && !head) return "";
     return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stepLine}${stretch}</div></div>` : ""));
   }
-  return line(`${turn.id === look.latestFailedTurnId ? " is-latest-failure" : ""}${turn.status === "queued" || turn.route === "owner_input" || (live && !hasMsgs) ? " is-owner-only" : ""}`,
-    head +
-    (turn.route === "owner_input" || turn.status === "queued" ? "" : `<div class="ra${isBotRename(turn) ? " is-system-result" : ""}">` +
-    `<div class="ra-body">` + stepLine +
-    (hasMsgs
+  const answered = turn.route === "owner_input" || turn.status === "queued" ? null : [
+    stepLine + (hasMsgs
       ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held)
       : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
     (turn.id === look.nextStepTurnId && turn.status === "done" && !revealing ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
-    connectorCardsHTML(carded) + mcpProposalsHTML(carded) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(carded) + computerCardsHTML(turn) +
-    `<div data-desktop-slot="${id}"></div>` +
+    connectorCardsHTML(carded) + mcpProposalsHTML(carded) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(carded) + computerCardsHTML(turn),
     permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) +
     ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
-    (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +
-    `</div></div>`) +
+    (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : ""),
+  ] as const;
+  const silent = !answered || !answered.join("");
+  return line(`${turn.id === look.latestFailedTurnId ? " is-latest-failure" : ""}${silent || live && !hasMsgs ? " is-owner-only" : ""}`,
+    head +
+    (answered ? `<div class="ra${isBotRename(turn) ? " is-system-result" : ""}">` +
+    `<div class="ra-body">` + answered[0] + `<div data-desktop-slot="${id}"></div>` + answered[1] + `</div></div>` : "") +
     (held ? "" : [...publicEventsHTML(turn, true).values()].join("")));
 }
 

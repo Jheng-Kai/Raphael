@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { ZOOM_MAX, ZOOM_MIN } from "../../src/main/window-zoom";
 import { coveredByTrafficLights, trafficLights } from "./traffic-lights.mjs";
 
 const app = resolve(import.meta.dirname, "../..");
@@ -14,7 +15,6 @@ const rule = (css, selector) => {
   return found[0];
 };
 const pixels = text => [...text.replace(/var\((--[\w-]+)\)/g, (_, name) => styles.match(new RegExp(`${name}: (\\d+px)`))[1]).matchAll(/(\d+)px/g)].map(match => Number(match[1]));
-const sum = text => pixels(text).reduce((total, part) => total + part, 0);
 const value = (body, property) => body.match(new RegExp(`[ ;]${property}: ([^;]+);`))[1];
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -48,16 +48,16 @@ test("a button or a word under the Mac buttons is found, and the window's empty 
   }
 });
 
-test("on a Mac the sidebar's top row leaves the window's own buttons their place: Raphael's entry has a row of its own below them, in the list and on the rail, and its room is kept before it is shown", () => {
-  const mac = ':root[data-platform="macos"]', open = `${mac}:not([data-sidebar-collapsed]) .side .mb-top`, rail = `${mac}[data-sidebar-collapsed] .side .mb-top`;
-  const [above, , below = above] = pixels(value(rule(sidebar, ".side .mb-top"), "padding"));
-  const row = rule(entries, open), entry = rule(entries, ".side .mb-top .rz-entry");
-  expect(row).toContain("flex-wrap: wrap; align-content: flex-start;");
-  expect(rule(entries, `${open} .rz-entry`)).toContain("order: 1; flex: 1 0 100%;");
-  const second = above + sum(value(rule(sidebar, ".side .btn.mb-tool"), "min-height")) + sum(value(row, "row-gap"));
-  expect(second).toBeGreaterThanOrEqual(lights.bottom + air);
-  expect(sum(value(row, "min-height"))).toBe(second + sum(value(entry, "height")) + below);
-  const folded = rule(entries, rail), first = sum(value(folded, "padding-top"));
-  expect(first).toBeGreaterThanOrEqual(lights.bottom + air);
-  expect(sum(value(folded, "min-height"))).toBe(first + sum(value(rule(entries, ":root[data-sidebar-collapsed] .side .mb-top .rz-entry"), "height")) + below);
+test("on a Mac Raphael's entry stands just below the window's own buttons, in the list and on the rail and at every page zoom, and is back in the top row in full screen, where macOS takes them away", () => {
+  const mac = ':root[data-platform="macos"]:not([data-window-fullscreen]) .side .mb-top';
+  const [above, , below = above] = pixels(value(rule(sidebar, ".side .mb-top"), "padding")), [strip] = pixels("var(--window-controls-height)");
+  const row = rule(entries, mac), topAt = zoom => (above + strip / zoom) * zoom;
+  expect(value(row, "--entry-drop")).toBe("calc(var(--window-controls-height) / var(--page-zoom, 1))");
+  expect(value(row, "padding-bottom")).toBe(`calc(${below}px + var(--entry-drop))`);
+  expect(value(rule(entries, `${mac} .rz-entry`), "translate")).toBe("0 var(--entry-drop)");
+  for (const zoom of [ZOOM_MIN, 0.8, 1, 1.5, ZOOM_MAX]) expect(topAt(zoom), `page zoom ${zoom}`).toBeGreaterThan(lights.bottom);
+  expect(topAt(1)).toBeGreaterThanOrEqual(lights.bottom + air);
+  expect(topAt(1)).toBeLessThanOrEqual(lights.bottom + 2 * air);
+  expect(`${sidebar}\n${entries}`.split("\n").filter(line => line.includes('data-platform="macos"') && line.includes(".mb-top"))).toHaveLength(2);
+  expect(sheet("main.ts")).toContain('document.documentElement.toggleAttribute("data-window-fullscreen", fullscreen);');
 });

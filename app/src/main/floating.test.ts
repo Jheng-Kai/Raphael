@@ -149,3 +149,25 @@ describe("inner cards on a floating surface", () => {
     }
   });
 });
+
+test("a menu's row steps back while pressed, the completion lists and the language rows included, and a row that is off never lights under the pointer", () => {
+  const lines = styles.split("\n");
+  const at = (start: string): number => lines.findIndex(line => line.startsWith(start));
+  const hover = at('.menu button:where(:not(.lang-variant-sel, :disabled, [aria-disabled="true"])):hover {');
+  const pressed = at('.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-fast, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }');
+  expect(hover).toBeGreaterThanOrEqual(0);
+  expect(pressed).toBeGreaterThan(at(".completion-menu button:hover:not(.is-active) {"));
+  expect(styles).not.toContain(".menu button:where(:not(.lang-variant-sel)):hover {");
+  expect(at('.menu .lang-row:has(> .lang-item:active:not([aria-disabled="true"])) { background: var(--pressed); }')).toBeGreaterThan(at(".menu .lang-row:hover:not("));
+  expect(styles).toContain('> button:hover:not([aria-expanded="true"], :active) { background: transparent; }');
+  expect(token(dark, "float-pressed")).not.toBe(token(dark, "float-hover"));
+  expect(token(light, "float-pressed")).not.toBe(token(light, "float-hover"));
+});
+
+test("under forced colours the row the keyboard stands on has a system-colour outline in every menu", () => {
+  const rule = styles.split("\n").find(line => line.startsWith("@media (forced-colors: active)") && line.includes(".completion-menu"));
+  expect(rule).toBeDefined();
+  for (const row of [".menu button:focus-visible", ".menu .emoji-cell:focus-visible", ".menu .lang-row:has(> .lang-item:focus-visible)", ".completion-menu button.is-active"]) expect(rule).toContain(row);
+  expect(rule).toContain("outline: 2px solid Highlight; outline-offset: -2px;");
+  expect(styles.indexOf(rule!)).toBeGreaterThan(styles.indexOf(".menu button:where(:not(.lang-variant-sel)):focus-visible { outline: none; }"));
+});

@@ -30,14 +30,14 @@ describe("rendered look checks", () => {
 
   it("rejects recipe frontmatter, raw service ids and an unfolded default skill", () => {
     const browser = new Window();
-    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span>Check before publishing</span><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div data-template-connection="gmail"><b class="card-title">Gmail</b></div></div>';
+    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span>Check before publishing</span><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div class="tpl-row" data-template-connection="gmail"><div class="tpl-row-t"><b>Gmail</b></div></div></div>';
     vi.stubGlobal('document',browser.document);
     try {
       expect(() => checkRendered('template-content')).not.toThrow();
       const detail = browser.document.querySelector('.card-detail');
       detail.textContent = '---\nname: Check sources\ndescription: Check before publishing\n---\nKeep this body.';
       expect(() => checkRendered('template-content')).toThrow('omits frontmatter'); detail.textContent = 'Keep this body.';
-      const title = browser.document.querySelector('.card-title');
+      const title = browser.document.querySelector('.tpl-row[data-template-connection] > .tpl-row-t > b');
       title.textContent = 'gmail'; expect(() => checkRendered('template-content')).toThrow('catalogue display names'); title.textContent = 'Gmail';
       detail.hidden = false; expect(() => checkRendered('template-content')).toThrow('disclosure state');
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -406,13 +406,13 @@ describe("rendered look checks", () => {
     const scroller = browser.document.querySelector(".ra-scroll"), tabs = browser.document.querySelector(".rz-tabs");
     tabs.checkVisibility = () => true;
     scroller.getBoundingClientRect = () => ({ top: 0 }); tabs.getBoundingClientRect = () => ({ bottom: 84, width: 200, height: 28 });
-    let at = { clear: 84, whole: 152, padding: 152 };
+    let at = { clear: 84, whole: 104, padding: 104 };
     vi.stubGlobal("document", browser.document); vi.stubGlobal("innerHeight", 771);
     vi.stubGlobal("getComputedStyle", () => ({ maskImage: `linear-gradient(rgba(0, 0, 0, 0) ${at.clear}px, rgb(245, 245, 245) ${at.whole}px)`, paddingTop: `${at.padding}px` }));
     try {
       expect(() => checkRendered("conversation-scroll-edge")).not.toThrow();
-      for (const changes of [{ clear: 60 }, { whole: 104, padding: 104 }, { padding: 104 }]) {
-        at = { clear: 84, whole: 152, padding: 152, ...changes };
+      for (const changes of [{ clear: 60 }, { whole: 96, padding: 96 }, { padding: 90 }]) {
+        at = { clear: 84, whole: 104, padding: 104, ...changes };
         expect(() => checkRendered("conversation-scroll-edge"), JSON.stringify(changes)).toThrow("the ramp under it is soft");
       }
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -1064,7 +1064,7 @@ describe("rendered look checks", () => {
     const { window, audit } = productAudit('<div class="ob-col"><h2 style="font-size:20px">Welcome</h2></div><div class="ob-actions"><button class="btn pri" style="border:1px solid gray">Start</button></div>');
     window.document.querySelector('.ob-actions').getBoundingClientRect = () => ({ left: 10, top: 10, right: 410, bottom: 40, width: 400, height: 30 });
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-37', 'R-UI-37']);
-    window.document.querySelector('h2').style.fontSize = '28px';
+    window.document.querySelector('h2').style.fontSize = '22px';
     window.document.querySelector('button').getBoundingClientRect = () => ({ left: 10, top: 10, right: 410, bottom: 40, width: 400, height: 30 });
     expect(audit().productRules).toEqual([]);
   });
@@ -1490,16 +1490,16 @@ it("rejects divergent store add classes, row markup and card styling", () => {
     const first = browser.document.querySelector('.cs-card');
     const tx = first.querySelector('.tx');
     tx.insertAdjacentHTML('beforeend', '<span class="sub">What the app does</span>');
-    expect(() => checkRendered("plugins-store-rows")).toThrow("only its waiting sign-in");
+    expect(() => checkRendered("plugins-store-rows")).toThrow("under the name stands what the app does");
     tx.querySelector('.sub').remove();
     tx.insertAdjacentHTML('beforeend', '<span class="sub wait">…</span>');
     expect(checkRendered("plugins-store-rows").rows).toBe(2);
     tx.querySelector('.sub').remove();
     first.querySelector('.nm').insertAdjacentHTML('beforeend', '<b class="need">Needs a key</b>');
-    expect(() => checkRendered("plugins-store-rows")).toThrow("nothing it would have to explain");
+    expect(() => checkRendered("plugins-store-rows")).toThrow("no row says what connecting it would ask");
     first.querySelector('.need').remove();
     first.style.display = 'grid';
-    expect(() => checkRendered("plugins-store-rows")).toThrow("one line with nothing it would have to explain");
+    expect(() => checkRendered("plugins-store-rows")).toThrow("no row says what connecting it would ask");
     first.style.display = 'flex';
     const second = browser.document.querySelectorAll('.cs-card')[1];
     const add = second.querySelector('[data-conn="join"]');

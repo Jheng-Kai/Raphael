@@ -196,7 +196,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
-    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${esc(t(\"account.remove\"))}</button>`",
+    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${menuWords(\"trash\", t(\"account.remove\"))}</button>`",
     "connections.ts: danger ? ' class=\"danger\"' : \"\"",
     "desktop-viewer.ts: btn(\"\", \"sm danger\", ' data-desktop=\"discard-teach\" hidden')",
     "member-column.ts: item.danger ? ' class=\"danger\"' : \"\"",
@@ -222,7 +222,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   const quiet: string[] = [];
   const DESTRUCTIVE_KEY = /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
   const DESTRUCTIVE_TAIL = /\.(?:delete|remove|disconnect|reset|unlink|removeNamed|removeUser|removePlugin|removeSkill|deleteLabel|sideDelete|sourceRemove)$/;
-  const TRANSPARENT = new Set(["ico", "esc", "t", "word"]);
+  const TRANSPARENT = new Set(["ico", "esc", "t", "word", "menuWords"]);
   for (const file of sources) {
     const path = rel(file);
     const text = read(file);
@@ -302,10 +302,12 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
       .map(([, selector]) => `${rel(file)}: ${selector!.trim()}`));
   expect(redFillSelectors.sort()).toEqual([
     "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri",
-    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled)",
     "page-view.css: :root[data-page-tone] .window-chrome .window-close:is(:hover, :active)",
     "styles.css: .btn.pri.danger",
-    "styles.css: .btn.pri.danger:hover:not(:disabled), .btn.pri.danger:active:not(:disabled)",
+    "styles.css: .btn.pri.danger:active:not(:disabled)",
+    "styles.css: .btn.pri.danger:hover:not(:disabled)",
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
@@ -397,7 +399,7 @@ describe("buttons", () => {
     expect(styles).toMatch(/\.btn\.icon:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus\)/);
     const classes = new Set(["icon", "cmp-attach", "cmp-send", "cmp-voice", "mp-star", "chip-x", "window-button", "window-close"]);
     const composer = strip(read(join(MAIN, "agent.css")));
-    expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*background: transparent; color: var\(--accent-icon\)/);
+    expect(composer).toMatch(/\.composer \.cmp-bar \.cmp-pair \.btn \{[^}]*background: var\(--round-fill, var\(--accent\)\);[^}]*color: var\(--round-ink, var\(--on-accent\)\);/);
     for (const file of sources) {
       const source = read(file);
       for (const call of source.matchAll(/\bicon(?:Button|Btn)\(/g)) {
@@ -423,17 +425,19 @@ describe("buttons", () => {
       "sidebar.css: .side .btn.icon.mb-tool[data-col]:hover:not(:disabled)", "sidebar.css: .side .btn.icon.mb-tool[data-col]:active:not(:disabled)",
       'sidebar.css: :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn):is(:hover, :active):not(:disabled)',
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
-        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
+        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
-        `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
-      'agent.css: .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
-      'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:is(:hover, :active):not(:disabled)',
+      'agent.css: .composer .cmp-bar .cmp-pair .btn:is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
+      'agent.css: .composer .cmp-bar .cmp-pair .btn:active:not(:disabled)',
+      'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:hover:not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled)',
+      "agent.css: .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):hover:not(:disabled)",
+      "agent.css: .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):active:not(:disabled)",
       "styles.css: .window-button:hover", "styles.css: .window-button:active",
       "styles.css: .window-close:hover", "styles.css: .window-close:active",
       ...["light", "dark"].flatMap(tone => [":hover", ":active"].map(state => `page-view.css: :root[data-page-tone="${tone}"] .window-chrome .window-button:not(.window-close)${state}`)),
-      "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)",
+      "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-prev:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-prev:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
       "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
       "agent.css: .mb-chat[data-member-bubble] .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled)",
@@ -587,8 +591,8 @@ describe("icons", () => {
     );
 
   test("an icon is shown at 16 to 20 px, in a menu at 15 and its search mark at 13, never smaller but for the marks named here", () => {
-    const GLASS = new Map([[".field.search > .i", "14px"]]);
-    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"]]);
+    const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
         .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
@@ -705,7 +709,7 @@ describe("selection and arrival", () => {
   });
 
   test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
-    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
+    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body|\.svc-page|\.svc-view)(?:[.:[][^\s>+~]*)?$/;
     const frames = new Map(sheets.flatMap((file) =>
       [...read(file).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map(([, name, steps]) => [name!, steps!] as const)));
     const fadeOnly = (body: string): boolean => {
@@ -763,10 +767,10 @@ test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () 
   expect(legacy.filter(part => /class="cs-(list|item)\b/.test(part))).toEqual([legacy[1], legacy[3]]);
 });
 
-test("the About card has no hairlines between rows (R-UI-187)", () => {
+test("the About card divides its rows as every other card does (R-UI-187)", () => {
   const shared = read(join(MAIN, "styles.css"));
   expect(shared).toMatch(/\.modal-body \.slist > \.row \+ \.row::before,[^{]+\{\s*display: none;\s*\}/);
-  expect(shared).toMatch(/:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist:not\(\.about\) > \.row \+ \.row::before\s*\{\s*display: block;\s*\}/);
+  expect(shared).toMatch(/:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist > \.row \+ \.row::before\s*\{\s*display: block;\s*\}/);
 });
 
 test("a grid that scrolls inside a capped height sizes its rows by their content (R-UI-181)", () => {
@@ -781,4 +785,96 @@ test("a grid that scrolls inside a capped height sizes its rows by their content
     }
   }
   expect(squashable).toEqual([]);
+});
+
+test("a scrolled page's bar takes the pointer, so nothing under it is pressed, and the wheel over it scrolls the page (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body:not\(:has\(\.page-bar\)\)::before \{ content: ""; display: block; position: sticky; z-index: 3; top: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\); height: var\(--bar-h\); margin: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\) 0 calc\(var\(--body-top, var\(--body-pad\)\) - var\(--bar-h\)\); \}$/m);
+  expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body \.page-bar \{ pointer-events: auto; \}$/m);
+});
+
+test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name line and 8 px to its card (R-UI-172)", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  expect(sheet("providers")).toMatch(/^\.models-page \{[^}]*gap: var\(--sp-5\);/m);
+  expect(sheet("usage-analysis")).toMatch(/^\.usage-content:not\(\[hidden\]\) \{[^}]*gap: var\(--sp-5\);/m);
+  expect(sheet("usage-analysis")).toMatch(/^\.ua-note \{ margin: var\(--sp-1\) 0 var\(--sp-2\);/m);
+  expect(sheet("usage-analytics")).toMatch(/^\.run-allowance > header \{[^}]*margin-bottom: calc\(var\(--sp-2\) - var\(--sp-3\)\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
+  expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
+});
+
+test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
+  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".run-allowance > header h2", ".sgroup > .ua-note"]) expect(edged, one).toContain(one);
+  expect(shared).toMatch(/^\.modal-nav \{[^}]*padding: var\(--nav-pad\) 0 var\(--nav-pad\) var\(--nav-pad\);/m);
+  expect(shared).toMatch(/^\.modal-nav > \* \{ width: calc\(var\(--set-nav\) - 2 \* var\(--nav-pad\)\); \}$/m);
+});
+
+test("a service's choice says what it is as every Settings row does, on up to two lines (R-UI-187)", () => {
+  const services = read(join(MAIN, "services.css")).replace(/\r\n/g, "\n");
+  expect(services).toMatch(/^\.svc-srv \.lbl > \.d \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal; \}$/m);
+  expect(services).not.toMatch(/\.svc-srv[^{}]*\.d[^{}]*\{[^}]*(?:font-size|line-height)/);
+});
+
+test("every empty list is one card with a quiet centred line (R-UI-172)", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  expect(sheet("styles")).toMatch(/^\.empty-card \{[^}]*justify-content: center;[^}]*border-radius: var\(--r-card\);[^}]*color: var\(--text-3\); text-align: center;/m);
+  expect(sheet("safety-rules")).toMatch(/^\.rules-none \{[^}]*text-align: center;/m);
+});
+
+test("a switch and the red button of a question step once more while pressed", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  const styles = sheet("styles");
+  expect(styles).toMatch(/^:where\(:root:not\(\[data-theme="dark"\]\)\) \.tg:hover:not\(:disabled\) \{ filter: brightness\(0\.95\); \}\n\.tg:active:not\(:disabled\) \{ filter: brightness\(0\.9\); \}$/m);
+  expect(styles).toMatch(/^\.btn\.pri\.danger:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
+  expect(sheet("members")).toMatch(/^\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
+});
+
+test("the opened text of a history row starts on the line of the row's own words", () => {
+  const styles = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(styles).toMatch(/^\.hrow \.time \{ flex: none; width: 46px;/m);
+  expect(styles).toMatch(/^\.hdetail \{ padding: 0 var\(--sp-2\) var\(--sp-3\) calc\(46px \+ var\(--sp-3\)\);/m);
+  expect(read(join(MAIN, "dictation-page.css")).replace(/\r\n/g, "\n")).toContain(".hdetail { padding-left: calc(46px + var(--sp-2)); }");
+});
+
+test("a control focused in a Settings page is never scrolled under its bar (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const padded = [...shared.matchAll(/^([^{}\n]*)\{([^{}]*)\}/gm)].filter(([, selectors]) => selectors!.split(",").some((one) => one.trim() === ".modal-body"))
+    .flatMap(([, , body]) => body!.match(/scroll-padding(?:-block|-top)?\s*:[^;]*/g) ?? []);
+  expect(padded).toEqual(["scroll-padding-top: calc(var(--bar-h) + var(--sp-4))"]);
+});
+
+test("a page's head keeps its three columns wherever it stands, and only a dialog makes it stay (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^\.page-bar \{ display: grid; grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, auto\) minmax\(max-content, 1fr\); column-gap: var\(--sp-2\); align-items: center;/m);
+  expect(shared).toMatch(/^\.page-bar::before, \.page-bar::after \{ content: ""; grid-area: 1 \/ 1; width: var\(--bar-h, var\(--h-ctl-lg\)\); \}$/m);
+  expect(shared).toMatch(/^\.modal-body \.page-bar \{ position: sticky;/m);
+  expect(shared).not.toMatch(/^\.page-bar \{[^}]*sticky/m);
+});
+
+test("in a short window the chooser's list keeps the same room at both sides", () => {
+  const picker = read(join(MAIN, "model-picker.css")).replace(/\r\n/g, "\n");
+  expect(picker).toMatch(/^  \.mc-scroll \{ flex: none; padding-right: var\(--in\); padding-bottom: 0; overflow: visible; mask-image: none; \}$/m);
+});
+
+test("a warning under a row wraps, and the row after it keeps its divider (R-UI-187)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist > \.note \+ \.row::before \{ display: block; \}$/m);
+  expect(shared).toMatch(/^\.slist > \.note > \.st \{ white-space: normal; \}$/m);
+});
+
+test("a search field keeps its height in a large window", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect([...shared.matchAll(/^\s*\.page \.field([^ {]*)[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
+});
+
+test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {
+  const forced = (file: string): string => /^@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}$/m.exec(read(join(MAIN, file)).replace(/\r\n/g, "\n"))?.[1] ?? "";
+  const shared = forced("styles.css"), picker = forced("model-picker.css");
+  expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
+  expect(shared).toContain(".tg::after { background: Canvas; }");
+  expect(shared).toContain('.tg[aria-checked="true"]::after { background: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
 });

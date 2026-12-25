@@ -61,15 +61,15 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       plans.set(slot, plan);
       if (slot.dataset.needs === "own_google") return;
       if (server) {
-        slot.classList.add("inline-connection-setup");
-        slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
+        inlineForm(slot, plan);
+        slot.innerHTML = fieldsHTML(plan, oneField(plan)) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
           cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true), t("setup.where"), t("setup.where"));
         const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
         if (old) old.hidden = true;
         return;
       }
-      slot.classList.add("inline-connection-setup");
-      slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
+      inlineForm(slot, plan);
+      slot.innerHTML = fieldsHTML(plan, oneField(plan)) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
         `<p class="card-shield">${ico("lock")}<span>${esc(t(plan.needs === "own_app" ? "setup.keepApp" : "setup.keepKey"))}</span></p>` +
         cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true) + redirectHTML(plan), t("setup.where"), t("setup.where"));
       const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
@@ -166,15 +166,22 @@ const redirectHTML = (plan: ToolkitPlan): string => plan.needs === "own_app" && 
     `<div class="cn-redirect-row"><input class="field code" readonly spellcheck="false" aria-label="${esc(t("setup.redirect"))}" value="${esc(plan.redirect_url)}" data-setup-redirect>` +
     btn(copyLabel(t("setup.copy"), true), "sm", ' data-dlg="copy"') + `</div></div>` : "";
 
-function fieldsHTML(plan: ToolkitPlan): string {
+function fieldsHTML(plan: ToolkitPlan, labelAsPlaceholder = false): string {
   const hints = getLocale().startsWith("en");
   return `<div class="cn-fields">${plan.fields.map((field, index) =>
     `<label class="cn-field"><span class="cn-label">${esc(field.label)}${field.required ? "" : ` <i>(${esc(t("setup.optional"))})</i>`}</span>` +
     (hints && field.description ? `<span class="cn-hint" title="${esc(field.description)}">${esc(field.description)}</span>` : "") +
     (field.secret ? `<span class="field">` : "") +
     `<input${field.secret ? "" : ' class="field"'} type="${field.secret ? "password" : "text"}" data-setup-field="${esc(field.name)}"` +
-    `${field.default ? ` placeholder="${esc(field.default)}"` : ""} autocomplete="${field.secret ? "new-password" : "off"}"` +
+    `${field.default || labelAsPlaceholder ? ` placeholder="${esc(field.default || field.label)}"` : ""} autocomplete="${field.secret ? "new-password" : "off"}"` +
     ` spellcheck="false" autocapitalize="off"${index === 0 ? " data-setup-first" : ""}>${field.secret ? `${revealButton()}</span>` : ""}</label>`).join("")}</div>`;
+}
+
+const oneField = (plan: ToolkitPlan): boolean => plan.fields.length === 1;
+
+function inlineForm(slot: HTMLElement, plan: ToolkitPlan): void {
+  slot.classList.add("inline-connection-setup");
+  slot.classList.toggle("is-row", oneField(plan));
 }
 
 function formHTML(plan: ToolkitPlan): string {

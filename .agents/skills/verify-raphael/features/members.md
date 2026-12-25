@@ -7,17 +7,16 @@ already wears it on the owner's bubble and on send, stop and the computer (`--me
 `memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on and its knob:
 `drawFaces` in pages/agent.ts sets `--member-switch` and `--member-knob` and the mark `data-member-switch`
 on the member's panel (`.mb-det`) and its settings page (`.ms-pane`'s host), and styles.css gives
-`[data-member-switch] .tg[aria-checked="true"]` those. On the white theme the track is the bubble's colour, on the black theme
-the lighter colour send wears (the bubble's darker shade would sink into the black panel), with no outline. The
-knob follows the bubble's rule for light colours: white, dark on a yellow or white-ish slime (whose bubble takes dark words;
-on the black theme dark wherever white does not stand 3:1 off the track). A switch that is off is the grey of `--tg-off`, and the Settings
+`[data-member-switch] .tg[aria-checked="true"]` those. The track is the bubble's colour, the colour the composer's round button wears too, with no outline (on the black theme a slime
+so dark that the fill stands less than 3:1 off the panel takes the lifted shade of `memberAccent`), and
+the knob is the bubble's words: white, dark on a yellow or white-ish slime (whose bubble takes dark words). A switch that is off is the grey of `--tg-off`, and the Settings
 dialog, Home, the store and Connect apps carry no mark: theirs are blue when on (`--tg-on`). A routine is only read in the panel (its view has no switch), so
 no routine editor has switches to colour.
 
 The scenes: member-switch (the panel's routine), member-switch-yellow and member-switch-white (light slimes, with the
 check `member-switch-light`), member-switch-raphael, member-switch-tools, member-switch-tools-yellow,
 member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the ordinary blue).
-`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme) with no
+`member-switch` asserts the track is the conversation's bubble colour with no
 outline, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
 (`member-switch-off`).
 
@@ -1056,10 +1055,10 @@ a repository, a selected folder or file, an uploaded archive or Markdown, or pas
 Markdown. A single skill defaults to every member. A multi-skill import defaults to
 an empty audience. Each member's details summarize assigned, switched-on packages
 under `members.skills.list.library`. Private skills keep their own edit controls.
-A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
-the shared back button. On plugin and standalone skill pages the latest mark or Update button stands in the page's bar
-just before the trash (R-SKILL-42). The source line shows only
-the source and version. It shares the page's left edge with the description and the equal-height skill rows.
+A plugin opens on a page of its own in the tab (R-SKILL-17), with the head an app's page has: tile, name,
+one quiet line (source and version) and, at the right, the latest mark or Update button just before the trash
+(R-SKILL-42). The bar holds the way back, and the name once the head has scrolled away. A skill's page has the
+same head (its line names its package, or `skillLib.skills` for a skill alone) and its description in plain words.
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
@@ -1208,6 +1207,7 @@ npm run look -- member-template-gallery member-template-preview member-template-
 
 Core fakes cover export/import, no-side-effect preview, no grants, disabled routines, local suggestions, goal question/save and first-use directories. Native save/open dialogs, real VM/SSH mounts and real model behavior need separate authorized acceptance.
 
+A template preview shows, over the name and role, the face the member will be created with.
 Template previews keep one quiet no-grants/privacy notice immediately above the Close/Import actions in the fixed footer. Skills and paused routines use the shared compact list rows with names and muted detail. Templates have no status pill; a connection gains its own signed-in status only after a successful explicit connection. The member-template-preview scene asserts these contracts; compare it with member-panel-details and calm-thread after merging.
 
 ## Member store
@@ -1217,7 +1217,7 @@ second package format. The sidebar's + › `store.title` opens the store, a page
 stands (R-STORE-08; it is no tab of `members.newMember`), and browses a signed
 catalogue; `template.gallery` ("Start from a template"), the eight starter templates and the open-template-file button, is one button beside its search. Featured rows, eight categories and local search reuse existing slime
 characters and shared buttons. Preview shows full instructions, personality, skill
-documents/dependencies, routine schedules and individual disabled app connect cards.
+documents/dependencies, routine schedules and one card with a row and a disabled connect button for each app.
 Adding installs skills and routines off and grants no apps; only subsequent per-app
 Connect can request login. The template card offers View contents and Save file, plus Copy link when the share service is configured.
 A secret finding disables saving and sharing.

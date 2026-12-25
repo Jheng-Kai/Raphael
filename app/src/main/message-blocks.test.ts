@@ -45,22 +45,19 @@ test("a finished reply drawn again follows the language and the search, and a re
   expect(found).toContain("<mark");
   setLocale("zh-TW");
   expect(replyContentHTML(source)).not.toBe(english);
-  expect(replyContentHTML("```board\n{", "", true)).toContain("answer-form-pending");
-  expect(replyContentHTML("```board\n{")).not.toContain("answer-form-pending");
   const urls = "See https://example.com/a and https://example.com/b";
   expect(rememberedUrls(urls)).toEqual(messageUrls(urls));
   expect(rememberedUrls(urls)).toEqual(["https://example.com/a", "https://example.com/b"]);
   expect(rememberedUrls("No address")).toEqual([]);
 });
 
-test("unclosed fences and streaming table cuts retain usable source until complete", () => {
+test("an unclosed fence keeps its source and a table needs neither a row nor a last newline", () => {
   const unclosed = parseMessageBlocks('Intro\n```mermaid\nflowchart LR\nA-->');
-  expect(unclosed[1]).toMatchObject({ type: "diagram", complete: false, source: "flowchart LR\nA-->" });
-  expect(replyContentHTML('```mermaid\nflowchart LR\nA-->')).toContain('data-complete="false"');
+  expect(unclosed[1]).toMatchObject({ type: "diagram", source: "flowchart LR\nA-->" });
   expect(replyContentHTML('```mermaid\nflowchart LR\nA-->B\n```')).not.toContain('rich-language">mermaid<');
-  expect(parseMessageBlocks('| A | B |\n| --- | --- |\n| cut', true)[0].type).toBe("text");
-  expect(parseMessageBlocks('| A | B |\n| --- | --- |\n| cut | row |\n', true)[0].type).toBe("table");
-  expect(parseMessageBlocks('| A | B |\n| --- | --- |\n| final | row |')[0].type).toBe("table");
+  for (const text of ["| A | B |\n| --- | --- |", "| A | B |\n| --- | --- |\n", "| A | B |\n| --- | --- |\n| cut", "| A | B |\n| --- | --- |\n| final | row |"]) {
+    expect(parseMessageBlocks(text).map(block => block.type), text).toEqual(["table"]);
+  }
 });
 
 test("headings, quotes, rules, tasks and nested lists remain escaped text inside a bubble", () => {
@@ -170,7 +167,7 @@ test("reply HTML never turns unsafe or incomplete image sources into a card or a
     '<img src="https://example.com/sample.png',
   ]) {
     const el = document.createElement("div");
-    el.innerHTML = replyContentHTML(tag, "", true);
+    el.innerHTML = replyContentHTML(tag);
     expect(el.querySelector("img, .message-image, a"), tag).toBeNull();
     expect(el.textContent, tag).toBe(tag);
     expect(messageUrls(tag), tag).toEqual([]);

@@ -184,7 +184,8 @@
 :is(.template-preview, .template-starters, .tpr, .cr-dialog, .au-group-dialog) .mb-dlg-act { padding-top: 0; }
 .mb-confirm.mb-delete .mb-dlg-body { padding-top: var(--sp-3); text-wrap: pretty; }
 .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri { border-color: var(--close); background: var(--close); color: var(--on-close); }
-.mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }
+.mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }
+.mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.8); }
 .mb-addrow { display: flex; gap: var(--sp-2); }
 .mb-addrow .mb-fin { flex: 1; }
 

@@ -80,7 +80,7 @@ function stuckCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, {
     btn(esc(t("proactive.assign", { p0: person.name })) + (person.tried ? `<small>${esc(t("proactive.tried"))}</small>` : ""), "sm",
       ` data-rz="assign" data-member="${person.id}"${ids}${off}`)).join("");
   return cardHTML({
-    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), statusInHeading: true, body: waiting.text,
+    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), body: waiting.text,
     actions: people,
     cls: "permission-card rz-ask rz-stuck", attrs: ` data-rz-waiting="stuck" data-rz-key="${task.id}:${waiting.step_id}"`,
   });

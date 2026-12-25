@@ -43,7 +43,7 @@
 .tour-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-1); }
 .tour-head .tour-title { margin: 0; }
 .tour-text { margin: 0; word-break: normal; line-break: strict; overflow-wrap: break-word; text-wrap: pretty; }
-.tour-keys { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-3); color: var(--text-3); }
+.tour-keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-3); color: var(--text-3); }
 .tour-key {
   --key-face: color-mix(in srgb, var(--float-ctl) 88%, var(--text) 12%);
   --key-side: color-mix(in srgb, var(--float-ctl) 55%, black 45%);

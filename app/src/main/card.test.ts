@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { connectorCardHTML } from "./connector-card";
 import { secretCardHTML } from "./secret-card";
 import { computerCardHTML } from "./computer-card";
@@ -118,6 +120,36 @@ test("a card drawn as failed keeps its own status word, and a null message adds 
   const card = document.querySelector<HTMLElement>(".conversation-card")!;
   cardFailure(card, () => undefined, undefined, null);
   expect(card.querySelector(".card-status")!.textContent).toBe("Could not send");
-  expect(card.querySelector(".card-failure p")).toBeNull();
+  expect(card.querySelector(".card-failure-note")).toBeNull();
   expect(card.querySelector(".card-failure [data-card-retry]")).not.toBeNull();
+});
+
+test("an opened disclosure's contents stand one gap under its line, with no paragraph margin of their own", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8");
+  expect(css).toMatch(/\.card-disclosure-toggle\.btn \{[^}]*vertical-align: top; \}/);
+  expect(css).toMatch(/\.card-detail \{ margin-top: var\(--sp-2\);/);
+  expect(css).toMatch(/\.conversation-card :is\(\.cn-fields, \.cn-link\) \{ margin: 0; \}/);
+});
+
+test("a failed card says why under its title and keeps its retry at the foot, once however often it fails", () => {
+  document.body.innerHTML = cardHTML({ title: "Send a message", status: "waiting", body: "To the team", content: '<div class="card-well">draft</div>' });
+  const card = document.querySelector<HTMLElement>(".conversation-card")!;
+  cardFailure(card, () => undefined, undefined, "Not sent");
+  cardFailure(card, () => undefined, undefined, "Still not sent");
+  expect([...card.children].map(node => node.className.split(" ")[0] || node.localName)).toEqual(["card-head", "card-body", "card-body", "card-well", "card-failure"]);
+  const notes = card.querySelectorAll(".card-failure-note");
+  expect(notes).toHaveLength(1);
+  expect(notes[0]!.textContent).toBe("Still not sent");
+  expect(notes[0]!.getAttribute("role")).toBe("alert");
+  card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(card.querySelector(".card-failure-note")).toBeNull();
+});
+
+test("a status that does not fit beside a card's title takes a line of its own under it, and never squeezes the title", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8");
+  const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
+  expect(css).toContain(`${head} { position: relative; flex-wrap: wrap; gap: var(--sp-1) 0; }`);
+  expect(css).toContain(`${head} > .card-heading { flex: 1 1 auto; }`);
+  expect(css).toContain(`${head}:has(> .card-heading > .mono) > .card-status { margin-left: calc(20px + var(--sp-2)); }`);
+  expect(css).toContain(`${head} > .card-close { position: absolute; top: 0; right: 0; }`);
 });

@@ -111,7 +111,7 @@ function variantDropdownHTML(group: LanguageGroup, selected: string[]): string {
   const name = variantName(current);
   const label = t("languages.variantsOf", { p0: groupName(group), p1: name });
   return `<button type="button" class="sel lang-variant-sel" data-variant-menu="${esc(group.id)}" aria-haspopup="menu" aria-expanded="false" ` +
-    `aria-label="${esc(label)}"><span${variantLang(current)}>${esc(name)}</span>${ico("down")}</button>`;
+    `aria-label="${esc(label)}"><span${variantLang(current)}>${esc(name)}</span>${ico("right")}</button>`;
 }
 
 export function variantMenuHTML(groups: LanguageGroup[], selected: string[], groupId: string): string {

@@ -94,7 +94,7 @@ The first-run ability overview retains its connection rows.
 
 ## Team skills (R-SKILL-17)
 
-The Team skills tab lists Plugins first and Skills second, with no heading or card for an empty section. Importing a plugin or several skills puts the package in Plugins. A skill imported by its own link or folder stays in Skills, including after refresh and when reopening a library with an old plugin flag (R-SKILL-44). All rows have the same height, with a name and at most one ellipsized description line. A plugin's row opens its page through the name, its count with a trailing chevron or the empty space. The lit row fills its card (R-UI-157). The Team skills list has the shared Settings title. A page's bar (`pageBar`, R-UI-182) holds the way back at its left, the plugin name, the only main heading of the page, in the middle and the update state and the red trash at the right, on the centre line of the dialog's close (R-UI-179); the trash is named `skillLib.removePlugin` ("Remove plugin"), or `skillLib.removeSkill` for a skill alone, and asks in the red dialog (`skill-library-page-remove`). The quote gives only the source and version on its source line. On both plugin and standalone skill pages the update state stands in the bar just before the trash (R-SKILL-42), and a long title ends in an ellipsis before it. An updatable package shows a green check and `skillLib.latest` ("Latest") when the opening check found nothing newer, otherwise the small `skillLib.update` ("Update") text button. A package that cannot update shows neither. Who may use a package and its switch are set on its row in the list only; no page repeats them, and a plugin's skill is switched on its plugin's page, not its own. The source, full plugin description and skill list share the page's left edge. Skill rows reuse the list component and have equal heights with one ellipsized description line. A skill's overflow precedes its switch and opens its full description in Details. Right-clicking the skill row opens the same menu (R-UI-44), which also offers `skillLib.remove` ("Delete") for that skill alone (asked in place); an import that left skills out says which and who holds each name. The shared back button, Escape or Mouse Back restore the scroll and row focus. The full description is available on the plugin page and from Details in the overflow. The page starts with `skillLib.plugins` ("Plugins") and then `skillLib.skills` ("Skills"), and `skillLib.import` ("Import") is a small button beside its title, clear of the dialog's close (R-SKILL-26): it opens the standard dialog in three states with no footer (R-SKILL-26, R-SKILL-28, R-SKILL-38): a dashed drop zone with ONE button `skillLib.choose` ("Choose files") and one line `skillLib.addressHint` ("Or paste a web address") under it (one system panel: on a Mac a file or a folder, on Windows a file, where a chosen SKILL.md stands for its folder, R-SKILL-37; Esc and the × close it while it is idle); the import under way, a progress bar and the step (`skillLib.stepFetch`, `skillLib.stepRead` as "Reading skill 3 / 7", `skillLib.stepInstall`) under a title that names the source, with `common.cancel` as the only way out; and, when what was given is no skill, one sentence that says what it is with `skillLib.another` ("Choose another") and `skillLib.askRaphael` ("Ask Raphael"). No hint about formats anywhere, no chips, no permanent link to Raphael. Who may use a package is the vault's choice (`vault.everyone` ("Everyone") or the characters ticked). Its menu stays short however many characters there are: `vault.everyone` at the top, a search once there are more than six characters, at most six rows in view with the rest scrolling inside the list, and `skillLib.accessClear` ("Remove everyone") at the foot (everyone's access, never a character: `skill-library-access` with 3 characters, `skill-library-access-many` with 25, `skill-library-access-search` and `skill-library-access-clear`). Each row leads with who it names, a character's 20 px face from the roster and, for `vault.everyone`, the team's own picture (its first four faces in one square, Raphael first, as the sidebar draws the team); a ticked row's check stands at its right edge, never at the left (R-UI-174, `skill-library-access`). A character's skills page shows the packages given to it read-only under `skillLib.fromLibrary` ("From Team skills"), with an `skillLib.openLibrary` ("Open Team skills") button to this tab. The core is `skills.library.*` (R-SKILL-15, R-SKILL-16); the shell lets those five methods through `core_call` (`skills.library.convert` asks how a conversion stands).
+The Team skills tab lists Plugins first and Skills second, with no heading or card for an empty section. Importing a plugin or several skills puts the package in Plugins. A skill imported by its own link or folder stays in Skills, including after refresh and when reopening a library with an old plugin flag (R-SKILL-44). All rows have the same height, with a name and at most one ellipsized description line. A plugin's row opens its page through the name, its count with a trailing chevron or the empty space. The lit row fills its card (R-UI-157). The Team skills list has the shared Settings title. A page's bar (`pageBar`, R-UI-182) holds the way back at its left, on the centre line of the dialog's close (R-UI-179), and shows the name only once the head has scrolled away; the head under it has the skills' tile, the plugin name (the only main heading of the page), one quiet line and, at the right, the update state and the red trash; the trash is named `skillLib.removePlugin` ("Remove plugin"), or `skillLib.removeSkill` for a skill alone, and asks in the red dialog (`skill-library-page-remove`). The line under the name of a package gives only its source and version. On both plugin and standalone skill pages the update state stands in the head just before the trash (R-SKILL-42), and a long title wraps before it. An updatable package shows a green check and `skillLib.latest` ("Latest") when the opening check found nothing newer, otherwise the small `skillLib.update` ("Update") text button. A package that cannot update shows neither. Who may use a package and its switch are set on its row in the list only; no page repeats them, and a plugin's skill is switched on its plugin's page, not its own. The description stands in plain words, indented like an app's, over the skill list. Skill rows reuse the list component and have equal heights with one ellipsized description line. A skill's overflow precedes its switch and opens its full description in Details. Right-clicking the skill row opens the same menu (R-UI-44), which also offers `skillLib.remove` ("Delete") for that skill alone (asked in place); an import that left skills out says which and who holds each name. The shared back button, Escape or Mouse Back restore the scroll and row focus. The full description is available on the plugin page and from Details in the overflow. The page starts with `skillLib.plugins` ("Plugins") and then `skillLib.skills` ("Skills"), and `skillLib.import` ("Import") is a small button beside its title, clear of the dialog's close (R-SKILL-26): it opens the standard dialog in three states with no footer (R-SKILL-26, R-SKILL-28, R-SKILL-38): a dashed drop zone with ONE button `skillLib.choose` ("Choose files") and one line `skillLib.addressHint` ("Or paste a web address") under it (one system panel: on a Mac a file or a folder, on Windows a file, where a chosen SKILL.md stands for its folder, R-SKILL-37; Esc and the × close it while it is idle); the import under way, a progress bar and the step (`skillLib.stepFetch`, `skillLib.stepRead` as "Reading skill 3 / 7", `skillLib.stepInstall`) under a title that names the source, with `common.cancel` as the only way out; and, when what was given is no skill, one sentence that says what it is with `skillLib.another` ("Choose another") and `skillLib.askRaphael` ("Ask Raphael"). No hint about formats anywhere, no chips, no permanent link to Raphael. Who may use a package is the vault's choice (`vault.everyone` ("Everyone") or the characters ticked). Its menu stays short however many characters there are: `vault.everyone` at the top, a search once there are more than six characters, at most six rows in view with the rest scrolling inside the list, and `skillLib.accessClear` ("Remove everyone") at the foot (everyone's access, never a character: `skill-library-access` with 3 characters, `skill-library-access-many` with 25, `skill-library-access-search` and `skill-library-access-clear`). Each row leads with who it names, a character's 20 px face from the roster and, for `vault.everyone`, the team's own picture (its first four faces in one square, Raphael first, as the sidebar draws the team); a ticked row's check stands at its right edge, never at the left (R-UI-174, `skill-library-access`). A character's skills page shows the packages given to it read-only under `skillLib.fromLibrary` ("From Team skills"), with an `skillLib.openLibrary` ("Open Team skills") button to this tab. The core is `skills.library.*` (R-SKILL-15, R-SKILL-16); the shell lets those five methods through `core_call` (`skills.library.convert` asks how a conversion stands).
 
 
 Every page of the tab (the list, a package's page, a plugin's skill and a skill alone) keeps its bar, with the way back and the title, and the dialog's close at the top while it scrolls (R-UI-182); `skill-library`, `skill-library-open`, `skill-library-skill-page` and `skill-library-doc-alone` lengthen a short page for the test and press the close at the bottom.
@@ -239,14 +239,15 @@ mandatory reasoning. Calls read the cached catalog: off, omitted or minimal/low/
 effort respectively (low if unlisted). Explicit answer efforts stay. The picker uses core
 role usability; structured output and max_tokens remain required.
 
-Model choosers for answers, cleanup, speech and vision share separated selection rows.
-Local speech models show languages, size, notes and download state; choosing a row only
-previews it until the fixed footer's action is used. Rows keep an 8 px gap, subtle
-theme borders and visible keyboard focus, with metadata wrapping inside narrow panes.
+Model choosers for answers, cleanup, speech and vision share one list of rows with no
+borders, 1 px apart; the chosen row is filled. Local speech models show languages, size,
+notes and download state; choosing a row only previews it until the fixed footer's action
+is used. Keyboard focus is visible, and metadata wraps inside narrow panes.
 
 ## How to get to it (user POV)
 
-Open the sidebar account footer, then a settings pane. Appearance has one theme dropdown and one language dropdown in a narrow card; General has owner name/about and the shared avatar picker. Use presets or
+Open the sidebar account footer, then a settings pane. `settings.paneGeneral` has the owner's name and about me with the
+shared avatar picker, and under `skin.title` one theme dropdown and the interface language. Use presets or
 upload and crop an image; the resulting face appears on the footer and outgoing messages.
 
 ## Driving it with look
@@ -298,7 +299,6 @@ destructive native steps within task authorization and disposable test data.
 
 ## UI audit regression coverage
 
-Appearance choices form exactly two card columns at every matrix width (R-UI-30).
 Settings headings omit repeated purpose subtitles (R-UI-02). Model chooser source
 actions retain an 8px gap below the list, including a scrolled full list. The selected
 source scrolls fully into view when opening or switching sources (R-UI-01).
@@ -330,9 +330,9 @@ Follow the [content-width contract](README.md#content-width), including its toke
 
 ## Pane alignment
 
-Every settings pane caps its direct content, header, toolbar, lists and grids at
-the same 640px measure. Settings list padding is removed at the pane boundary,
-so each pane retains aligned controls. Appearance alone uses its narrow row card. The rendered alignment
+Every settings pane fills the dialog up to its body margin (R-UI-45): its header, toolbar,
+lists and grids share one left and one right edge. Settings list padding is removed at the
+pane boundary, so each pane retains aligned controls. The rendered alignment
 check also covers connected-app headers, search tools and rows.
 
 Header actions themselves share that right edge, with no 32px inset.
@@ -389,9 +389,9 @@ The research behind the values is local (the owner's references), never in the r
 
 ## Theme and clarity
 
-Appearance uses the shared sel/openMenu component, with system/light/dark and
-language as two rows inside a <=640px card. Language moved from General to this pane;
-search and locale journeys follow that entry. There is no preview gallery or skin grid.
+The theme dropdown in `settings.paneGeneral` uses the shared sel/openMenu component, with
+system/light/dark; the interface language is the row under it in the same card. There is no
+preview gallery or skin grid.
 Black uses neutral near-black surfaces, white accent/primary controls, neutral selection,
 focus and chart tokens; only semantic status and external service art retain colour.
 Default keeps its blue surfaces/accent, with neutral readable secondary text. The actual
@@ -480,11 +480,13 @@ card kinds, counted list filters, a label and a one-line owner hint. The vault i
 team's (R-VAULT-08): every entry, program key and the Composio key reaches every member, with
 no member choice and no switch, on a new entry's page, an entry's page, an import or a row.
 The counted filters browse records; they are not setting-value controls.
-Use the shared fieldHTML and openMenu. Nothing in Safety is a box to tick (R-UI-174): the
+Use the shared fieldHTML and openMenu. A field with its label above it
+has no placeholder; the label names it. Nothing in Safety is a box to tick (R-UI-174): the
 rows of an imported file's preview are the group dialog's kind (`.room-row`, one button with
 `aria-pressed`), an entry's label over its site and the round check at the right edge, all
-chosen at first; a chosen row is filled the whole way with `--selected`. `vault-import-preview`
-leaves one entry out with the pointer moved away, so the picture shows a chosen row as it stays.
+chosen at first; the check alone says a row is chosen, no row is filled at rest and the pointer's wash is the
+only ground, and the two lines are a list's (20 and 18 px). `vault-import-preview`
+leaves one entry out with the pointer moved away, so the picture shows both states as they stay.
 Each entry is a row of Team skills' kind: its name over its site and hint, with nothing at its
 right. No row has a ⋯, and Settings has no right
 click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place

@@ -253,7 +253,7 @@ function spendCardHTML(v: SettingsView): string {
     label +
     `<p class="spend-value"><strong class="num">${esc(formatUsd(spend.month_usd))}</strong></p>` +
     `<p class="spend-note">${esc(dotted(note))}</p>` +
-    (share !== null ? `<div class="spend-bar" role="progressbar" aria-label="${esc(t("common.monthlyLimit"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><i style="width:${share}%"></i></div>` : "") +
+    (share !== null ? `<div class="spend-bar" role="progressbar" aria-label="${esc(t("common.monthlyLimit"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}">${share ? `<i style="width:${share}%"></i>` : ""}</div>` : "") +
     gear + `</div></section>`;
 }
 

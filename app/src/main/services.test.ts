@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
@@ -195,7 +197,7 @@ describe("the list", () => {
 
   test("says which service is in use for each; for images, the model that really reads them, never a raw brain id", () => {
     const now = [...html.matchAll(/<div class="d">(.*?)<\/div>/g)].map((m) => m[1]);
-    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用 內建", "正在用 Edge TTS"]);
+    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用內建", "正在用 Edge TTS"]);
     expect(draw({ status: status({ model: "anthropic/claude-haiku-5.5" }) })).toContain(`<div class="d">${t("services.nowUsing", { p0: "claude-haiku-5.5" })}</div>`);
     expect(draw({}, { ...BRAIN, agent_model: "cli:claude:opus" })).not.toContain("cli:");
   });
@@ -244,7 +246,7 @@ describe("the list", () => {
     expect(draw()).toContain('aria-label="Turn on Web search"');
     setLocale("ja");
     expect(draw()).toContain("<h2>サービス</h2>");
-    expect(draw()).toContain('aria-label="ウェブ検索 をオンにする"');
+    expect(draw()).toContain('aria-label="ウェブ検索をオンにする"');
   });
 
   test("never shows a key: whatever the status holds besides, no key is drawn", () => {
@@ -320,7 +322,7 @@ describe("the page of a capability", () => {
     expect(d).toMatch(/<div class="svc-view"><header class="page-bar"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="close"[^>]*data-k="svc-close"[^>]*data-page-back>/);
     expect(d).toMatch(/data-page-back>[\s\S]*?<\/button><div class="page-bar-t"><h2 id="svc-dlg-title">搜尋網路<\/h2><\/div><div class="page-bar-act">/);
     expect(d).not.toContain("svc-ic");
-    expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟 搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
+    expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
     const at = (needle: string): number => d.indexOf(needle);
     expect(at('data-k="svc-close"')).toBeLessThan(at(`id="svc-dlg-title"`));
     expect(at(`id="svc-dlg-title"`)).toBeLessThan(at('data-k="svc-dlg-toggle"'));
@@ -384,10 +386,10 @@ describe("the page of a capability", () => {
     expect(visible(pageOf("search", null, { status: "failed" }))).toContain("無法讀取服務設定");
   });
 
-  test("the way in and out of a page is drawn once, for the drawing that follows the change", () => {
-    expect(pageOf("search", "brave", { slide: "in" })).toContain('<div class="svc-view slide-in">');
-    expect(pageOf("search", null, { slide: "out" })).toContain('<div class="svc-view slide-out">');
+  test("a page is drawn with no way in of its own: it appears at once", () => {
     expect(pageOf("search", "brave")).toContain('<div class="svc-view">');
+    expect(pageOf("search", null)).toContain('<div class="svc-view">');
+    expect(readFileSync(join(__dirname, "services.css"), "utf8")).not.toMatch(/animation: svc-(?:in|out)|translateX/);
   });
 });
 
@@ -511,7 +513,7 @@ describe("the page of one service", () => {
 
   test("the image pages explain the shared answer model and put the dedicated model picker in a row", () => {
     const same = pageOf("vision", "same", { status: status({ model: "anthropic/claude-haiku-5.5" }) });
-    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用 與回答模型相同</);
+    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用與回答模型相同</);
     expect(same).toContain('<p class="cs-desc svc-why">');
     expect(visible(pageOf("vision", "same"))).toContain("使用中");
     expect(pageOf("vision", "same")).not.toContain('data-svc="use"');
@@ -616,7 +618,7 @@ describe("what the section does", () => {
     expect(host.querySelector(".svc-srv")).not.toBeNull();
     press(host, '[data-k="svc-svc:brave"]');
     expect(titleOf(host)).toBe("Brave");
-    expect(host.querySelector(".svc-view")!.className).toBe("svc-view slide-in");
+    expect(host.querySelector(".svc-view")!.className).toBe("svc-view");
     expect(host.querySelector(".svc-srv")).toBeNull();
     press(host, '[data-k="svc-back"]');
     expect(titleOf(host)).toBe("搜尋網路");
@@ -624,7 +626,7 @@ describe("what the section does", () => {
     expect(document.activeElement).toBe(host.querySelector('[data-k="svc-svc:brave"]') ?? document.body);
   });
 
-  test("the page of a service slides in once: the drawing that follows the click has the movement", async () => {
+  test("the page of a service appears at once, on the way in and on the way back", async () => {
     api.servicesStatus.mockResolvedValue(status());
     const drawn: string[] = [];
     const host = document.createElement("div");
@@ -642,12 +644,10 @@ describe("what the section does", () => {
     await panel.load();
     press(host, '[data-k="svc-open:search"]');
     press(host, '[data-k="svc-svc:brave"]');
-    expect(drawn[drawn.length - 1]).toContain("svc-view slide-in");
+    expect(drawn[drawn.length - 1]).toContain('<div class="svc-view">');
     press(host, '[data-k="svc-back"]');
-    expect(drawn[drawn.length - 1]).toContain("svc-view slide-out");
-    press(host, '[data-k="svc-svc:brave"]');
-    host.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN);
-    expect(host.innerHTML).not.toContain("slide-");
+    expect(drawn[drawn.length - 1]).toContain('<div class="svc-view">');
+    expect(drawn.join("")).not.toContain("slide-");
   });
 
   test("the back button of the list closes the page at once and the focus goes back to the row", async () => {
@@ -734,7 +734,7 @@ describe("what the section does", () => {
     await panel.load();
     press(host, '[data-k="svc-open:search"]');
     expect(drawn.filter((html) => html.includes('data-svc-page="search"'))).toHaveLength(1);
-    expect(drawn[drawn.length - 1]).toContain("svc-view slide-in");
+    expect(drawn[drawn.length - 1]).toContain('<div class="svc-view">');
     press(host, '[data-svc="close"]');
     expect(dlg(host)).toBeNull();
     expect(host.querySelector(".leaving")).toBeNull();

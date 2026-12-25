@@ -142,6 +142,8 @@ Composite room avatars use two or three participants' own faces consistently.
 Each 40px composite contains complete round faces with their own avatar background
 and a 2px ring matching the normal, hovered or selected row, or the header surface.
 Keep header and sidebar geometry identical; never crop the composite as one circle.
+A group's header pill draws at most four faces, the chief first, then a quiet +n whose tooltip names the
+rest, then the name; check it with 2, 4, 9 and 24 members in a narrow and a wide window.
 
 Keep the existing room composer, mentions, roles, Stop, reply references, source
 events and durable handoffs. The same AgentService owns member work.

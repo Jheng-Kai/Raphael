@@ -61,6 +61,10 @@ describe("keyboard focus and the window controls", () => {
     for (const scrim of [".mb-scrim", ".cs-scrim", ".modal-scrim"]) expect(lastOf(scrim, "padding"), scrim).toBe("var(--window-controls-height) var(--sp-5)");
   });
 
+  test("a dialog opened over Settings dims the whole window, not only Settings", () => {
+    for (const scrim of [".ob .cs-scrim", ".modal .cs-scrim"]) expect(lastOf(scrim, "position"), scrim).toBe("fixed");
+  });
+
   test("the page scrolls a focused element to below the window controls that cover its top", () => {
     const top = lastOf(".main", "scroll-padding", "scroll-padding-block", "scroll-padding-block-start", "scroll-padding-top");
     expect(top).toBeDefined();
@@ -92,7 +96,7 @@ describe("a conversation's header is the window's top row", () => {
   test("the header takes no room from the thread, which has no strip above it and passes under the row", () => {
     expect(members).toMatch(/\.mb-chat \{[^}]*padding: 0 var\(--pa-chat-pad\);/);
     expect(members).toMatch(/\.page-head\.mb-head \{[^}]*z-index: 3;[^}]*height: var\(--pa-top\);[^}]*margin-bottom: calc\(-1 \* var\(--pa-top\)\);/);
-    expect(conversations).toMatch(/\.mb-chat \.ra-scroll \{[^}]*--ra-lead-fade: calc\(var\(--row-lead\) \+ var\(--sp-2\)\);[^}]*padding-top: var\(--row-lead\);/);
+    expect(conversations).toMatch(/\.mb-chat \.ra-scroll \{[^}]*--ra-lead-fade: calc\(var\(--row-lead\) \+ var\(--sp-2\)\);[^}]*padding-top: calc\(var\(--row-lead\) \+ var\(--find-room, 0px\)\);/);
     expect(agent).toMatch(/\.ra-scroll \{[^}]*mask-image: linear-gradient\(to bottom, transparent var\(--ra-lead-from, 0px\), var\(--text\) var\(--ra-lead-fade\),/);
     expect(report).toMatch(/\.rp-scroll \{[^}]*padding: var\(--pa-top\) var\(--pa-dock-x\) 0;[^}]*mask-image: linear-gradient\(to bottom, transparent calc\(var\(--pa-top\) - 36px\), var\(--text\) var\(--pa-top\)\)/);
     expect(pages).toMatch(/\.pgv-page \{[^}]*overflow: hidden;[^}]*padding: 0;/);
@@ -116,4 +120,15 @@ describe("a conversation's header is the window's top row", () => {
     expect(members).toContain(".mb-det-scrim-row { position: absolute; inset: 0 0 auto; height: var(--pa-top); }");
     expect(source("pages/agent.ts")).toContain('<span class="mb-det-scrim-row" data-window-drag></span>');
   });
+});
+
+test("the full-window viewers' buttons share one line under the window strip", () => {
+  const read = (file: string): string => readFileSync(path.join(import.meta.dirname, file), "utf8");
+  const picture = read("agent.css"), computer = read("desktop-viewer.css");
+  expect(picture).toContain(".btn.icon:is(.lb-close, .lb-copy) { position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3);");
+  expect(picture).toContain(".btn.icon.lb-copy { right: calc(var(--sp-3) + 36px); }");
+  expect(picture).toContain(':root[data-platform="macos"] .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { top: var(--sp-3); }');
+  expect(computer).toMatch(/\.window-chrome > \.btn\.icon\[data-desktop="collapse"\] \{ position: absolute; top: calc\(var\(--window-controls-height\) \+ var\(--sp-3\)\); right: var\(--sp-3\); width: 36px;/);
+  expect(computer).toContain(':root[data-platform="macos"] .window-chrome > :is(.back-button, .btn.icon[data-desktop="collapse"]) { top: var(--sp-3); }');
+  expect(computer).toContain(':root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }');
 });

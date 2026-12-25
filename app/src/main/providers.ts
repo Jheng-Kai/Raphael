@@ -183,7 +183,9 @@ function modelsHTML(v: ProvidersView, kind: ProviderKind): string {
 function modelListHTML(v: ProvidersView): string {
   if (!v.models.length) return "";
   const query = v.query.toLowerCase();
-  return `<ul>` + v.models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(query) || findsName([m.name, m.id], query)).map((m) =>
+  const found = v.models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(query) || findsName([m.name, m.id], query));
+  if (!found.length) return `<p class="empty-card" role="status">${esc(t("conn.noMatch"))}</p>`;
+  return `<ul>` + found.map((m) =>
     `<li><span class="pv-model-name">${esc(m.name)}</span><span class="pv-model-id">${esc(m.id)}</span>${m.context_warning ? `<span class="pv-context-warning">${esc(t("providers.contextWarning"))}</span>` : ""}</li>`).join("") + `</ul>`;
 }
 

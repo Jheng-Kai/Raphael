@@ -259,7 +259,7 @@ seasonal hat by date (Halloween and Christmas weeks). A member's `avatar` is `sl
 picture gets a colour from its id; the owner's own pictures and presets still win. Raphael keeps its emblem.
 Idle slimes stand still; motion in other states says what they are doing (`slime.css`, see [Members](members.md#how-a-slime-moves-and-why-it-stays-sharp));
 all of it stops under reduced motion. The picture menu shows them bareheaded so a costume stays visible.
-The composer is the words above a bar: plus attaches a file at once, a named control sets the action policy, and
+The composer is the words above a bar: plus opens its menu in a member's conversation (in a room it attaches a file at once), a named control sets the action policy, and
 the open conversation's model sits beside send (`composer-brain.ts`). Groups have no model control.
 
 ```powershell
@@ -279,7 +279,7 @@ limit as needed, up to the conversation width, wraps and scrolls inside the bubb
 needed, copies as TSV and preserves Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid
 loads on demand with strict security, SVG labels, no directives, HTML, clicks or
-external resources. Invalid/unclosed diagrams retain escaped source with a quiet
+external resources. Diagrams that cannot be drawn retain escaped source with a quiet
 note. Source, copy and expand use shared controls and dialogs. A drawn diagram also
 opens from a press, Enter or Space on its whole chart, and its larger view fits,
 zooms (wheel, pinch, − +), drags and resets, with one hint line (R-UI-173,
@@ -289,7 +289,7 @@ have no src; only Load image assigns a source, always without a referrer.
 
 ```powershell
 npm run verify -- --contract
-npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 Native regression: `npm run native -- rich-content` reads a synthetic persisted
@@ -524,7 +524,7 @@ heatmaps contain several data columns inside their capped containers.
 
 A conversation's column starts and ends where its composer does (measured before the fix: the
 messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The column is a box: the thread's
-(`.ra-col` in `.ra-scroll`), the search field over it (`.ra-find`) and the members' conversation laid over it
+(`.ra-col` in `.ra-scroll`) and the members' conversation laid over it
 (`.peer-thread` in `.peer-scroll`) each take the composer's sides, `--pa-dock-x`. The members' conversation keeps the
 conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
 of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its left edge.

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { emptyCliBrainsView, type CliBrainsView } from "../cli-brains";
 import { setLocale } from "../i18n";
@@ -192,7 +194,8 @@ describe("step 2: the services", () => {
     expect(entering.querySelector('#ob-composio-input[type="password"]')!.getAttribute("aria-invalid")).toBe("true");
     expect(entering.querySelector('[data-ob="composio-paste"]')).not.toBeNull();
     expect(entering.querySelector('[data-ob="composio-cancel"]')).not.toBeNull();
-    expect(entering.querySelector('.ob-composio [role="alert"]')!.textContent).toBe("That key was refused");
+    expect(entering.querySelector('.ob-composio [data-item="composio"] .ob-ctl > .ob-err[role="alert"]')!.textContent).toBe("That key was refused");
+    expect(entering.querySelector(".ob-composio .dot, .ob-composio .ob-alert")).toBeNull();
     const busy = dom(servicesHTML(view({ composio: composio({ entering: true, busy: true }) })));
     expect(busy.querySelector<HTMLButtonElement>('[data-ob="composio-paste"]')!.disabled).toBe(true);
     const set = dom(servicesHTML(view({ composio: composio({ configured: true }) })));
@@ -216,7 +219,8 @@ describe("step 2: the services", () => {
     expect(open.querySelector('#ob-server-token[type="password"]')).not.toBeNull();
     expect(open.querySelector('[data-ob="server-add"]')).not.toBeNull();
     expect(open.querySelector('[data-ob="server-cancel"]')).not.toBeNull();
-    expect(open.querySelector('[role="alert"]')!.textContent).toBe("Enter an address");
+    expect(open.querySelector('[data-item="n8n"] .ob-ctl > .ob-err[role="alert"]')!.textContent).toBe("Enter an address");
+    expect(open.querySelector(".dot, .ob-alert")).toBeNull();
   });
 
   test("while one login is open it can be cancelled and the others wait", () => {
@@ -258,4 +262,37 @@ describe("step 3: the abilities", () => {
     expect(host.querySelector("[data-ob-abilities] [data-svc-section]")).not.toBeNull();
     expect(host.querySelector('button[role="switch"][data-ob="ability"]')).toBeNull();
   });
+});
+
+test("in the fixed first-run window the card fills it, so the language menu stands on the window's margin at any zoom", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+  expect(styles).toMatch(/^:root\[data-window-fixed\] \.ob-card \{ width: 100%; height: 100%; /m);
+  expect(styles).toMatch(/^\.ob-lang \{ position: absolute; top: var\(--sp-4\); left: var\(--sp-4\); /m);
+});
+
+test("the first run keeps its measured sizes", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+  for (const sized of [
+    /^\.ob-card \{[^}]*width: min\(1080px, 100%\); height: min\(720px, 100%\);/m,
+    /^\.ob-col \{[^}]*width: min\(100%, 640px\);/m,
+    /^\.ob\[data-step="welcome"\] \.ob-col \{[^}]*width: min\(100%, 440px\);/m,
+    /^\.ob\[data-step="slime"\] \.ob-col \{ width: min\(100%, 520px\); \}/m,
+    /^\.ob\[data-step="abilities"\] \.ob-col \{ width: min\(100%, 560px\); \}/m,
+    /^\.ob:is\(\[data-step="tools"\], \[data-step="services"\]\) \.ob-col \{ width: min\(100%, 900px\); \}/m,
+    /^\.ob-grid \{[^}]*minmax\(256px, 1fr\)\); gap: var\(--sp-2\); \}/m,
+    /^\.ob-tile \{[^}]*grid-template-columns: 36px minmax\(0, 1fr\) auto;[^}]*min-height: 60px;/m,
+    /^\.ob-ic \{[^}]*width: 36px; height: 36px;/m,
+    /^\.ob-foot \.ob-actions \{[^}]*width: min\(100%, 360px\); \}/m,
+    /^\.ob-foot \.ob-pair \{ --ob-round: 48px;/m,
+  ]) expect(styles).toMatch(sized);
+});
+
+test("keeps a step's title one size at every height, the way back grey and a way on that cannot be pressed faded", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(styles.match(/^\s*\.ob-col > h2 \{[^}]*font-size/gm)).toBeNull();
+  for (const rule of [
+    /^\.ob-foot \.ob-pair \.btn\.icon\.ob-prev \{ background: var\(--fill\); \}/m,
+    /^\.ob-foot \.ob-pair \.btn\.icon\.ob-prev:hover:not\(:disabled\) \{ background: var\(--fill-hover\); \}/m,
+    /^\.ob-foot \.ob-pair \.btn\.icon\.ob-go:disabled \{ background: color-mix\(in srgb, var\(--accent\) 20%, transparent\); color: var\(--text-3\); \}/m,
+  ]) expect(styles).toMatch(rule);
 });

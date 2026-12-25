@@ -41,6 +41,19 @@ test("no word on the screen calls the user by a title, in any language (R-RAPHAE
   expect(catalogs["zh-TW"]["agent.reason.interrupted"]).toBe("由你中斷");
 });
 
+test("removing a skill or a package is asked and answered with the same verb in every language (R-UI-56)", () => {
+  for (const [locale, catalog] of Object.entries(catalogs)) {
+    const messages = catalog as Record<string, string>;
+    expect(messages["skillLib.remove"], locale).toBe(messages["account.remove"]);
+  }
+});
+
+test("the install guide button is short enough to leave a tool its whole name on the first run's tiles", () => {
+  for (const [locale, catalog] of Object.entries(catalogs)) {
+    expect((catalog as Record<string, string>)["brains.install"].length, locale).toBeLessThanOrEqual(20);
+  }
+});
+
 test("the floating card's collapse action has its own label in all fifteen locales", () => {
   expect(Object.keys(catalogs)).toHaveLength(15);
   for (const [locale, catalog] of Object.entries(catalogs)) {
@@ -101,6 +114,27 @@ describe("main window translations", () => {
         expect(params(messages[key as keyof typeof messages])).toEqual(params(catalogs["zh-TW"][key as keyof typeof messages]));
       }
     }
+  });
+
+  test("a template's space goes only where both of its neighbours are Chinese or Japanese", () => {
+    expect(t("members.placeholder", { p0: "拉斐爾" })).toBe("傳訊息給拉斐爾");
+    expect(t("members.placeholder", { p0: "Claude" })).toBe("傳訊息給 Claude");
+    expect(t("services.useThis", { p0: "指定模型" })).toBe("使用指定模型");
+    expect(t("cards.useApp", { p0: "拉斐爾", p1: "Gmail" })).toBe("拉斐爾想要使用 Gmail");
+    expect(t("cards.useApp", { p0: "Alex", p1: "成員電腦" })).toBe("Alex想要使用成員電腦");
+    expect(t("services.removeKeyHint", { p0: "搜尋 服務" })).toBe("金鑰會從這台電腦刪除。要再使用搜尋 服務，需要重新貼上金鑰。");
+    expect(t("members.weeklyAt", { p0: "週一", p1: "09:00" })).toBe("每週一 09:00");
+    expect(t("members.weeklyAt", { p0: "週一", p1: "上午九點" })).toBe("每週一上午九點");
+    setLocale("ja");
+    expect(t("members.placeholder", { p0: "進度官" })).toBe("進度官にメッセージ");
+    expect(t("cards.useApp", { p0: "拉斐爾", p1: "Gmail" })).toBe("拉斐爾が Gmail を使用しようとしています");
+    setLocale("zh-CN");
+    expect(t("members.placeholder", { p0: "진" })).not.toContain(" ");
+    setLocale("ko");
+    expect(t("members.placeholder", { p0: "진" })).toContain("진");
+    expect(t("cards.useApp", { p0: "진", p1: "컴퓨터" })).toContain(" 컴퓨터");
+    setLocale("en");
+    expect(t("members.placeholder", { p0: "小晴" })).toBe("Message 小晴");
   });
 
   test("defaults to Traditional Chinese and validates stored locales", () => {

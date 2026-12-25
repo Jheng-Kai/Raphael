@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
@@ -12,7 +13,7 @@ import { setAvatar } from './avatar';
 import { installContextMenus } from "./context-menu";
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
-import { memberColor } from "./owner-bubble";
+import { memberColor, ownerBubble } from "./owner-bubble";
 import { roomOrder } from "./room-order";
 import { setReplySpeechEnabled } from "./reply-speech";
 
@@ -43,7 +44,7 @@ const pane=async()=>{const view=createRoomPane(app,vi.fn());document.body.append
 const draft=(text:string)=>{const input=document.querySelector<HTMLTextAreaElement>("#room-message")!;input.value=text;input.dispatchEvent(new Event("input"));return input;};
 
 test.each([
-  ["owner question", 2, { owner_questions: [{ id: "date", member_id: 2, kind: "ask_owner", state: "asked", question: "Choose a date", options: [], free_text: true }] }],
+  ["page question", 2, { owner_questions: [{ id: "date", member_id: 2, kind: "show_page", state: "asked", question: "Choose a date", options: [], free_text: true }] }],
   ["pairing", 2, { pairings: [{ id: "pair", member_id: 2, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] }],
   ["key request", 1, { secrets: [{ id: "room-key", name: "Notes", secret: "NOTES_KEY", state: "pending" }] }],
 ])("a room pill uses the card's speaker or asking member for a %s", async (_kind, memberId, turn) => {
@@ -64,7 +65,7 @@ test.each([
     await vi.waitFor(() => expect(callbacks.has(card)).toBe(true));
     callbacks.get(card)!([{ target: card, isIntersecting: false }]);
     const { members } = await api.membersList();
-    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(memberColor(members.find((m: Member) => m.id === memberId)));
+    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(ownerBubble(memberColor(members.find((m: Member) => m.id === memberId)!)).fill);
   } finally {
     view?.close();
     vi.unstubAllGlobals();
@@ -478,6 +479,7 @@ test("a room update during opening never draws an incomplete room before the new
  expect(view.el.querySelector('.au-room-heading')?.textContent).toBe('');
  next({rooms:[room]});await refreshing;await flush();
  expect(view.el.querySelector('.au-room-heading b')?.textContent).toBe('Launch');
+  expect([...view.el.querySelector('.au-room-heading')!.children].map(child => child.tagName.toLowerCase() + '.' + child.className)).toEqual(['div.au-room-faces', 'b.']);
  view.close();
 });
 
@@ -491,6 +493,7 @@ test("a message sent while room details load keeps the requested room identity",
  expect(api.roomSend.mock.calls[0]?.slice(0,2)).toEqual([1,"Sent while loading"]);
  release({rooms:[room]});await opening;await flush();
  expect(view.el.querySelector('.au-room-heading b')?.textContent).toBe('Launch');
+  expect([...view.el.querySelector('.au-room-heading')!.children].map(child => child.tagName.toLowerCase() + '.' + child.className)).toEqual(['div.au-room-faces', 'b.']);
  view.close();
 });
 
@@ -601,6 +604,14 @@ test("a reply quotes its source just above its bubble: who said it and its first
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
 });
 
+test("a quote of a message not loaded says it is an earlier one, and the name before it is never cut while there is room",async()=>{
+ api.roomMessages.mockResolvedValue({messages:[{id:4,member_id:1,text:'Answer',created:1,status:'done',reply_reference:{message_id:3,author_kind:'owner',author_member_id:null}}]});await pane();
+ const quote=document.querySelector<HTMLElement>('[data-room-message="4"] .room-quote')!;
+ expect([quote.querySelector('.quote-author')!.textContent,quote.querySelector('.quote-text')!.textContent]).toEqual(['You','Earlier message']);
+ const css=(await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname,"agent.css"),"utf8");
+ expect(css).toContain(".chat-message > .message-quote > .quote-author { flex: 0 0 auto; max-width: 100%; color: inherit;");
+});
+
 test("the room voice target seeds correction learning while preserving reply delivery",async()=>{
  const create=vi.spyOn(chatComposer,"createChatComposer");
  try {
@@ -660,7 +671,10 @@ test("room rows expose rename, membership and confirmed deletion through more",a
  expect(section.querySelector('[data-room-delete]')).toBeNull();
  const more=section.querySelector<HTMLButtonElement>('[data-room-more="1"]')!;
  expect(more.getAttribute('aria-haspopup')).toBe('menu');more.click();
- expect([...document.querySelectorAll('#app-popover [data-pick]')].map(el=>(el as HTMLElement).dataset.pick)).toEqual(['pin','hide','rename','members','roles','delete']);
+ expect([...document.querySelectorAll('#app-popover [data-pick]')].map(el=>(el as HTMLElement).dataset.pick)).toEqual(['pin','rename','members','roles','hide','delete']);
+  expect([...document.querySelectorAll('#app-popover [role="menu"] > *, #app-popover > *')].filter(el => el.matches('[data-pick], .menu-sep')).map(el => (el as HTMLElement).dataset.pick ?? '-')).toEqual(['pin','-','rename','members','roles','-','hide','delete']);
+  const marks = [...document.querySelectorAll('#app-popover [data-pick="members"] svg, #app-popover [data-pick="roles"] svg')].map(svg => svg.innerHTML);
+  expect(marks[0]).not.toBe(marks[1]);
  expect(document.querySelector('#app-popover .danger')?.getAttribute('data-pick')).toBe('delete');
  document.querySelector<HTMLElement>('[data-pick="delete"]')!.click();await flush();
  expect(document.querySelector('.mb-delete')).not.toBeNull();
@@ -680,14 +694,15 @@ test("reply quotes name their source including Raphael's zero id and escape name
  expect(document.querySelector('.room-quote img')).toBeNull();
 });
 
-test("a streamed room table stays provisional and becomes a rich card only after completion",async()=>{
- const message={id:91,member_id:1,text:'Summary\n\n| Name | Value |\n| --- | --- |\n| partial',created:1,status:'running'};
+test("a room table at the end of a reply is a rich card while its work goes on and stays one when it ends",async()=>{
+ const message={id:91,member_id:1,text:'Summary\n\n| Name | Value |\n| --- | --- |\n| partial | complete |',created:1,status:'running'};
  api.roomMessages.mockResolvedValue({messages:[message]});await pane();
- expect(document.querySelector('.message-table')).toBeNull();
- expect(document.querySelector('.au-room-message .message-text')!.textContent).toContain('| partial');
- api.roomMessages.mockResolvedValue({messages:[{...message,status:'done',text:message.text+' | complete |'}]});
+ const table=(): string=>document.querySelector('.ans > .message-text > .message-table')!.outerHTML;
+ const running=table();
+ expect(document.querySelector('.au-room-message .message-text')!.textContent).not.toContain('| partial');
+ api.roomMessages.mockResolvedValue({messages:[{...message,status:'done'}]});
  event({type:'RoomsChanged',room_id:1});await flush();
- expect(document.querySelector('.ans > .message-text > .message-table td')!.textContent).toBe('partial');
+ expect(table()).toBe(running);
  expect(document.querySelectorAll('.au-room-message .ans')).toHaveLength(1);
 });
 
@@ -962,4 +977,22 @@ test("one speaker's messages that follow each other are marked as one run, and a
   expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message")].map(line => `${line.dataset.roomMessage}${line.classList.contains("is-continued") ? "+" : ""}`))
     .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
   view.close();
+});
+
+test.each([[2, 2, undefined], [4, 4, undefined], [9, 4, "+5"], [24, 4, "+20"]])("the header of a group of %i shows %i faces and counts the rest", async (size, faces, more) => {
+  const members = Array.from({ length: size }, (_, at) => ({ id: at + 1, name: `Member ${at + 1}`, avatar: null, role: "" }));
+  const plain = await api.membersList();
+  api.membersList.mockResolvedValue({ ...plain, members });
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, member_ids: members.map(member => member.id) }] });
+  const view = await pane();
+  const heading = view.el.querySelector(".au-room-heading")!;
+  expect(heading.querySelectorAll(".au-room-participant")).toHaveLength(faces as number);
+  expect(heading.querySelector(".au-room-rest")?.textContent).toBe(more);
+  expect(heading.querySelector(".au-room-rest")?.getAttribute("data-tooltip")?.split(" · ").length).toBe(more ? size - 4 : undefined);
+  expect(heading.querySelector("b")?.textContent).toBe("Launch");
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".au-room-rest { align-self: center; margin-left: var(--sp-1); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }");
+  view.close();
+  api.membersList.mockResolvedValue(plain);
+  api.roomsList.mockResolvedValue({ rooms: [room] });
 });

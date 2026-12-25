@@ -1299,8 +1299,9 @@ export function installMock(fixture, config = {}, target = window) {
       if (held.state === "wait" && held.kind === "create_member") return { kind: "create_member", step_id: held.id, text: `這件事需要新史萊姆「${held.draft.name}」，要建立嗎？`, fields: held.draft };
       if (held.state === "wait") return kept.question ? { kind: "question", step_id: held.id, member_id: held.member_id, member_name: held.member_name, question: kept.question }
         : { kind: "elsewhere", step_id: held.id, member_id: held.member_id, member_name: held.member_name };
-      return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰`,
-        candidates: held.kind !== "work" ? [] : data.members.filter(member => member.id !== 0).slice(0, 6).map(member => ({ id: member.id, name: member.name, tried: held.tried.includes(member.id) })) };
+      const candidates = held.kind !== "work" ? [] : data.members.filter(member => member.id !== 0).slice(0, 6).map(member => ({ id: member.id, name: member.name, tried: held.tried.includes(member.id) }));
+      return { kind: "stuck", step_id: held.id, step_kind: held.kind, candidates,
+        text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}${candidates.length ? "。請選擇接下來交給誰" : ""}` };
     };
     const standsOf = task => {
       if (task.state === "needs") return waitingOf(task)?.text ?? kept.question?.text ?? `${nameOf(2)} 在自己的對話裡等你回覆`;
@@ -2860,7 +2861,7 @@ export function installMock(fixture, config = {}, target = window) {
         (state.windowCalls ??= []).push({ command: command.slice("plugin:window|".length), args });
         return;
       }
-      if (command === "keyboard_has_altgr") return false;
+      if (["keyboard_has_altgr", "plugin:window|is_fullscreen"].includes(command)) return false;
       if (command === "accessibility_access") return variant.accessibility ?? null;
       if (command === "owner_clipboard_text") return null;
       if (command === "owner_clipboard_sequence") return null;

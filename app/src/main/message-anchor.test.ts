@@ -38,7 +38,7 @@ test("the first table or code keeps the paragraph being read as its last words s
   for (const block of ["| Day |\n| --- |\n| Mon |", "```sh\nls\n```"]) {
     const { root, list } = thread();
     const draw = (moved: number, more: string) => {
-      list.innerHTML = '<li class="tn" data-key="turn:3" data-id="3">' + replyContentHTML("First\n\nSecond" + more, "", true) + "</li>";
+      list.innerHTML = '<li class="tn" data-key="turn:3" data-id="3">' + replyContentHTML("First\n\nSecond" + more) + "</li>";
       vi.spyOn(list.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -40, 600, 500));
       [...list.querySelector(".message-text")!.children].forEach((part, i) =>
         vi.spyOn(part, "getBoundingClientRect").mockReturnValue(new DOMRect(0, moved + i * 40 - 40, 600, 40)));

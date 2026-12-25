@@ -46,7 +46,7 @@ const secretHTML = (field: string, label: string, value: string, shown: boolean)
   `<input id="vault-value-${field}" type="${shown ? "text" : "password"}" value="${esc(value)}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false">` +
   iconButton(shown ? "eyeOff" : "eye", word(shown ? "hide" : "show"), ` data-vault="reveal" data-field="${field}" aria-pressed="${shown}"`, "vault-eye") + `</span></div>`;
 const labelledHTML = (label: string, value: string, id: string): string =>
-  `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML(label, value, { id })}</div>`;
+  `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML("", value, { id, label })}</div>`;
 
 function pageHTML(v: VaultView): string {
   const editing = v.editing, kind = v.kind!, composio = editing?.system === "composio";
@@ -86,7 +86,7 @@ export function vaultHTML(v: VaultView): string {
     `<p class="dim">${esc(word("about"))}</p><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
     tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}"` })), v.filter, { kind: "nav", label: word("title"), plain: true }) +
-    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="dim">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
+    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
 }
 
 export function createVault(root: HTMLElement, redraw: () => void, onComposioChanged: () => void = () => {}) {

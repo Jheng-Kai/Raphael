@@ -27,6 +27,8 @@ test("it is one small dialog: the head, the slime, the name, the shared picker, 
   expect($(".cr-face svg.slime")).not.toBeNull();
   expect([...dialog.el.querySelectorAll<HTMLElement>('.cr-picker [role="tab"]')].map(tab => tab.dataset.slimeTab)).toEqual([...SLIME_GROUPS]);
   expect($(".cr-name")).toBe($("#mb-new-name"));
+  expect($("#mb-new-name").classList.contains("field-centred")).toBe(true);
+  expect($("#mb-new-name").style.getPropertyValue("--ph-half")).toBe("0px");
   expect([...dialog.el.querySelectorAll(".mb-dlg-act .btn")].map(button => button.textContent)).toEqual([t("common.cancel"), t("members.create")]);
   expect(document.activeElement?.id).toBe("mb-new-name");
   expect(dialog.el.querySelector('input[type="file"], img, textarea, [data-dlg="templates"], [data-tab]')).toBeNull();

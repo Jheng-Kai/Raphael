@@ -101,6 +101,15 @@ describe("owner question card", () => {
     expect(answerOwnerPage(thread, "another-page", "Text", changed)).toBe(false);
   });
 
+  it("puts a page question's field first and its done button at the card's foot", () => {
+    const thread = document.createElement("div");
+    thread.innerHTML = ownerQuestionHTML({ ...question, kind: "show_page", card_id: "page1", options: [], free_text: true });
+    const done = thread.querySelector<HTMLElement>(".conversation-card > .card-actions > [data-owner-option]")!;
+    const field = thread.querySelector<HTMLElement>("[data-owner-answer-input]")!;
+    expect(field.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(thread.querySelector(".owner-question-form .card-actions")).toBeNull();
+  });
+
   it("retries a failed page answer against the original question", async () => {
     const api = await import("./api");
     vi.mocked(api.ownerQuestionAnswer).mockRejectedValueOnce(new Error("Unavailable"));

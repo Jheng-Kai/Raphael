@@ -16,7 +16,7 @@
 .rules-row.is-editing { grid-template-columns: minmax(0, 1fr) auto auto; padding: var(--sp-1) 0; }
 .rules-row.is-editing > .rules-field { min-width: 0; }
 .rules-list > .note { padding: 0 0 var(--sp-1); }
-.rules-none { padding: var(--sp-2) 0 var(--sp-1); border-top: var(--hair) solid var(--row-line); font-size: var(--fs-sm); color: var(--text-3); }
+.rules-none { padding: var(--sp-2) 0 var(--sp-1); text-align: center; border-top: var(--hair) solid var(--row-line); font-size: var(--fs-sm); color: var(--text-3); }
 .rules-wait { display: flex; justify-content: center; padding: var(--sp-1) 0; }
 @media (max-width: 760px) {
   .rules-row.is-editing { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--sp-1); }

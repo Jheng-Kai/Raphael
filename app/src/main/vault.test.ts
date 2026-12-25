@@ -57,6 +57,16 @@ it("the list stands as far below its filter pills as Settings' usage cards stand
   expect(gap("src/main/vault.css", /\.vault-list \{ margin-top: (var\(--sp-\d\)); \}/)).toBe(gap("src/main/usage-analysis.css", /\.usage-page \{[^}]*gap: (var\(--sp-\d\));/));
 });
 
+it("says it holds nothing on one quiet card", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
+  api.core.mockResolvedValue({ entries: [] });
+  const root = document.createElement("div"); document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  const empty = root.querySelector(".vault-list > p")!;
+  expect([empty.className, empty.textContent]).toEqual(["empty-card", "尚未保存資料。"]);
+});
+
 it("escapes labels and hints while preserving filter counts", async () => {
   const { root } = await setup();
   expect(root.innerHTML).toContain("&lt;Travel&gt;");
@@ -371,4 +381,21 @@ it("draws a page again with what was typed when Settings is drawn again for anot
   controller.leave();
   click(document, '.vault-unsaved [data-dlg="discard"]');
   expect(controller.view().draft).toBeNull();
+});
+
+it("the rows of an import stand on the line of the words above them in the two-line form of a list, their wash reaching past it", () => {
+  const css = readFileSync("src/main/vault.css", "utf8");
+  expect(css).toContain(".vault-preview { margin-inline: calc(-1 * var(--sp-2)); }");
+  expect(css).toContain(".vault-preview .room-row { padding: var(--sp-3) var(--sp-2); }");
+  expect(css).toContain(".vault-preview .room-row-name strong { line-height: 20px; }");
+  expect(readFileSync("src/main/automations.css", "utf8")).not.toMatch(/room-row\[aria-pressed="true"\] \{ background/);
+});
+
+it("a field with its label above it says nothing inside it, and is still named by the label", async () => {
+  const { root, controller } = await setup();
+  await openPage(root, "contact");
+  const fields = [...root.querySelectorAll<HTMLInputElement>("#vault-label, #vault-hint")];
+  expect(controller.view().kind).toBe("contact");
+  expect(fields.map(input => [input.placeholder, input.getAttribute("aria-label") === input.closest(".vault-secret")?.querySelector(".vault-field-label")?.textContent]))
+    .toEqual([["", true], ["", true]]);
 });

@@ -6,7 +6,7 @@ const fixture = { keyCard: true, keyCardLater: true };
 const raphael = { ...fixture, keyCardMember: 0 };
 
 export default [
-  scene("card-float-pill", "A waiting key card read out of sight leaves a pill in the member's slime colour", [...away(1), check("card-float-pill")], fixture),
+  scene("card-float-pill", "A waiting key card read out of sight leaves a pill in the colours of the member's own bubbles", [...away(1), check("card-float-pill")], fixture),
   scene("card-float-open", "The pill's press stands the card itself over the thread, centred under it and as wide as it was", [...away(1), ...lift, check("card-float-open")], fixture),
   scene("card-float-collapse", "The floating card's close restores the pill and keeps the card waiting", [...away(1), ...lift, click(".conversation-card.is-floating .card-head .card-close"), waitGone(".conversation-card.is-floating"), check("card-float-collapse")], fixture),
   scene("card-float-back", "The back arrow scrolls to the card where it was born, and the pill goes", [...away(1), ...lift, click(".card-float-back"), waitGone(".card-float:not([hidden])"), check("card-float-back")], fixture),

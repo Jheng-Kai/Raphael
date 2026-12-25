@@ -6,6 +6,7 @@ import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "
 import { watchChipRows } from "./chip-scroll";
 import { setLocale } from "./i18n";
 import { ico } from "./ui";
+import { readFileSync } from "node:fs";
 
 const isMic = (button: Element): boolean => { const icon = document.createElement("template"); icon.innerHTML = ico("mic"); return button.childElementCount === 1 && button.firstElementChild!.isEqualNode(icon.content.firstElementChild); };
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
@@ -90,7 +91,7 @@ test("a file waiting in the composer is copied, saved or removed from its right-
  expect(menu(".cmp-chip:nth-child(3) .cmp-pic")).toEqual(["copy","save","remove"]);await pick("save");
  expect(api.saveAttachment).toHaveBeenCalledWith("a".repeat(32)+".png","old.png");
  expect(menu(".cmp-chip:nth-child(1) .cmp-pic")).toEqual(["copy","save","remove"]);await pick("remove");
- expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.textContent)).toEqual([expect.stringContaining("notes.txt"),""]);
+ expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")!.textContent)).toEqual(["notes.txt","old.png"]);
  expect(view.input.value).toBe("keep");vi.unstubAllGlobals();
 });
 test("attachment-only delivery uses the shared composer and keeps the file on failure",async()=>{
@@ -325,7 +326,7 @@ test("an image pasted into the composer is attached with its picture, and its wo
  expect(view.input.value).toBe("caption");
  expect(view.el.querySelector<HTMLImageElement>(".cmp-chip img.cmp-thumb")!.src).toContain("data:image/png;base64,");
  expect(view.el.querySelector(".cmp-chip .cmp-pic")!.getAttribute("aria-label")).toBe("shot.png");
- expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("");
+ expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("shot.png");
  view.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
  expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toContain("data:image/png;base64,");
  document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="close"]')!.click();
@@ -388,4 +389,11 @@ test("the composer is marked while the owner is in it, never by a focus the app 
  expect(view.el.hasAttribute("data-engaged")).toBe(true);
  view.el.querySelector<HTMLElement>(".cmp-attach")!.focus();
  expect(view.el.hasAttribute("data-engaged")).toBe(true);
+});
+test("a waiting file is one line: a 16 px mark, the name and its remove button right after it",()=>{
+ const css=readFileSync("src/main/agent.css","utf8").replace(/\r\n/g,"\n");
+ expect(css).toContain(".cmp-chip { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: var(--sp-2); height: var(--h-ctl-sm);");
+ expect(css).toContain(".cmp-thumb { display: block; flex: none; width: var(--sp-4); height: var(--sp-4);");
+ expect(css).toContain(".cmp-chip-t { min-width: 0; max-width: 240px; }");
+ expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }');
 });

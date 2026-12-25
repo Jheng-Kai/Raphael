@@ -164,7 +164,7 @@ def forms_plain_text(text: str) -> str:
             i += 1
         kind = FORM_KIND.fullmatch(fence[2].rstrip())
         plain = None
-        if i < len(lines) and kind:
+        if kind:
             source = "\n".join(lines[start + 1:i])
             if kind[1].lower() == "places":
                 places.append((len(out), source))

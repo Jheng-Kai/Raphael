@@ -1,4 +1,4 @@
-.bgq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-1); }
+.bgq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2); }
 .bgq-list[hidden] { display: none; }
 .ra-stage.is-page > .ra-dock > .ra-bgq { width: 100%; max-width: var(--pgv-pill-max); margin-inline: auto; }
 @keyframes bgq-in { from { opacity: 0; transform: translateY(6px); } }

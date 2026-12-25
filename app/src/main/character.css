@@ -1,4 +1,4 @@
-.about-brand .app-icon.about-icon { width: 120px; height: 120px; border-radius: 0; background: transparent; }
+.about-brand .app-icon.about-icon { width: 84px; height: 120px; object-fit: cover; border-radius: 0; background: transparent; }
 @media (max-height: 600px) {
-  .about-brand .app-icon.about-icon { width: 88px; height: 88px; }
+  .about-brand .app-icon.about-icon { width: 62px; height: 88px; }
 }

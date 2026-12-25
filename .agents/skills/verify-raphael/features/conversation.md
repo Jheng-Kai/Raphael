@@ -143,7 +143,7 @@ harness renders in Chromium, so it runs the repaint without proving the WebKit o
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
 presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
 thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over the same length below (R-UI-193). The composer itself, its attach and send
+down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
 with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
 
@@ -858,16 +858,16 @@ npm run look -- status-light-idle status-light-idle-open status-light-list statu
 ## A waiting card read out of sight
 
 A card that waits for the owner stays where it was born (card-float.ts, R-CARD-FLOAT-01). When the newest one is read
-out of sight, a pill at the top shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in one contrasting ink over the slime's colour.
-The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
+out of sight, a pill shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in the fill and words of that member's own
+bubbles. It stands one gap below the top row, Raphael's tabs or the search box, whichever hangs over the thread. The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
 fixed and centred under the pill, with its original width and a spacer in its place. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
 restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint.
-A waiting question read out of sight also has its own row at the top (R-OWNER-03), in the band the pill takes: while the
-row is shown the pill stands under it (R-CARD-FLOAT-02), so nothing stands on the row. The `owner-question-pending*`
-scenes (member, room, room row) fail when a pill overlaps the row or a press on the row would land on the pill.
+A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
+is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
+(member, room, room row) fail when a question shows both.
 
 ```powershell
 npm run look -- card-float-pill card-float-open card-float-collapse card-float-back card-float-raphael-pill card-float-raphael-open computer-key-card --theme both --width 1120,720,1920x1080
@@ -1536,7 +1536,7 @@ conversation persistence. Keep the resulting turn and relevant logs.
 The four composer-learning scenes seed synthetic dictation through the existing native event
 boundary, correct Sample Too to SampleToolX, and send through the real composer.
 They assert exactly one dictionary.learn call with the complete correction, exactly one
-localized notice clear of the composer, and the unchanged single gold-emblem / bare-plane slot before and after send.
+localized notice clear of the composer, and the unchanged single microphone / send slot before and after send.
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 
@@ -1572,7 +1572,7 @@ npm run look -- composer-stop-roster composer-stop-pending composer-stop-pending
 
 `composer-stop-slot` requires the visible Stop SVG, no emblem or hidden voice-animation class,
 and no second send control. Result scenes press Stop and assert the exact session/task or native
-controller boundary and the returned idle emblem. These fixtures prove the real frontend's
+controller boundary and the returned idle microphone. These fixtures prove the real frontend's
 boundary calls; native microphone/hotkey/transport cancellation still needs isolated native
 acceptance. Judge and live calls require an authorized network environment.
 
@@ -1878,7 +1878,7 @@ and published atomically with the task verdict and result outbox. Private Stop c
 agent.history.stop and preserves completed history and tool evidence; ack, running and owner-question
 waiting all retain Stop in the existing composer slot. Microphone release never follows task Stop.
 The shared composer tests cover IME Enter, Stop acknowledgement races, independent send completion
-and the return to the voice emblem/tooltip at idle. Native microphone/controller behavior remains
+and the return to the microphone and its tooltip at idle. Native microphone/controller behavior remains
 unverified by rendered fixtures.
 
 ## Right click on an answer (R-UI-44)
@@ -1929,7 +1929,7 @@ only the visible task's Stop for 1500ms, displaying Esc and the current language
 clicks, pointer presses, blur, target changes and expiry clear the hint. Repeats and
 IME composition do not count. Menus/dialogs consume Escape before this handler.
 Stop and Send use `.task-action` and the same accent-icon/hover tokens; an idle
-voice emblem keeps its own appearance. A pending empty typed request retains its
+microphone keeps its own appearance. A pending empty typed request retains its
 existing retract-and-restore behavior after the second Escape.
 
 ```powershell
@@ -2419,8 +2419,8 @@ a restart or a real database; the core tests do.
 
 ## The composer's one button: send while speaking, Stop once sent
 
-The composer's right-hand slot is one real button (`.cmp-voice`, 32px, the same in every state, so a press never moves it): the
-voice emblem at rest; while the owner speaks into the composer (`data-task-state="recording"`) the send glyph, labelled with the send
+The composer's right-hand slot is one real button (`.cmp-voice`, a 28 px round, the same in every state, so a press never moves it):
+a microphone at rest; while the owner speaks into the composer (`data-task-state="recording"`) the send glyph, labelled with the send
 label, because pressing it ends the recording and sends what was said (the question key goes down and up; nothing is cancelled,
 and Escape still cancels at once); the Stop square only once something has been sent (`ack`, `running`, `waiting`, including the
 native voice processing before a turn exists), for as long as that runs, and it stops that. Words or files in the field make the
@@ -2495,7 +2495,7 @@ always shown, to drag: the system's thin bar hides until the table is scrolled w
 (`rich-wide-table` reads its style: the headless browser draws no bar). Selected acceptance:
 
 ```powershell
-npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 R-MSG-HTML-01 uses the same text blocks, link chips, tables, code, toggles and image card for supported HTML and
@@ -2527,7 +2527,7 @@ menu opened. Unit tests: message-rich.test.ts (the press, the keys, a moved pres
 wheel, pan, reset, the dialog's head and hint). The fixture cannot prove a real trackpad's pinch; it is unverified there.
 
 ```powershell
-npm run look -- rich-diagram rich-expand rich-diagram-hover rich-diagram-press rich-diagram-key rich-diagram-zoomed rich-source rich-line-breaks rich-sequence rich-invalid rich-streaming --theme both --width 1120,720,1920x1080
+npm run look -- rich-diagram rich-expand rich-diagram-hover rich-diagram-press rich-diagram-key rich-diagram-zoomed rich-source rich-line-breaks rich-sequence rich-invalid rich-unclosed --theme both --width 1120,720,1920x1080
 ```
 
 ## Small core regressions
@@ -2841,7 +2841,7 @@ set by `bindComposerRow` on a press or a key, cleared when the focus leaves).
 ```powershell
 npm run look -- composer-opened-calm composer-engaged composer-long-link composer-long-link-sent composer-link-edit room-long-link room-composer-files room-composer-drop-sign room-draft-picture-opened room-files-sent --theme both --width 1120,720,1920x1080
 npm run look -- empty-conversation-recording empty-conversation-hearing composer-voice-recording composer-voice-sent composer-stop-voice composer-stop-voice-result composer-stop-pending esc-recording-cancel composer-learn chat --theme both --width 1120,720,1920x1080
-npm run look -- team-file-reply reply-local-links rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- team-file-reply reply-local-links rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 Links: a link in the composer shows its whole address in the link colour (`--link`, blue), never a shortened name; the field's words are the address itself, so copy, cut and send give the same text. In the sent message the address is the chip a reply draws, in the bubble's own words colour and always underlined, on a member's colour and on a neutral bubble alike (R-LINK-02, R-UI-81). `composer-url-chip` requires the whole address, the link colour, a matching field and copy and no sideways overflow; `composer-link-sent` requires the whole address to go out with the words after it, and `room-link-sent` also requires the group's sent message to link the whole address as that chip (the member conversation's mock does not echo the sent bubble; message-content.test.ts covers its HTML). The look driver's `clipboard-paste` does the browser's default insertion of pasted words when no page code took the paste.
@@ -2992,7 +2992,7 @@ conversation cards use (R-FORM-05): a 1 px edge, the bubbles' own corner (16 px 
 conversation) and the reply's surface; a head row with the form's own name (the forecast's place,
 a chart's or a map's title) at the start and its controls at the end; rows parted by hairlines; no
 copy button, since the message menu's `chat.copy` over a form copies its source. The widest bubble
-and each card, one still arriving included, share the right edge defined by R-FORM-05. Copy and
+and each card share the right edge defined by R-FORM-05. Copy and
 Read aloud stay beside the words. A table in sight takes its bubble past that edge as far as its
 columns need, up to the conversation width, then scrolls inside the bubble. Switching to a chart
 restores the shared edge. The hours fill one scrollable strip and the daily range stretches between
@@ -3107,7 +3107,7 @@ choices (R-FORM-08), 62 characters more, within the default prompt budget.
 
 ```powershell
 npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
-npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
@@ -3633,7 +3633,7 @@ response. New query parameters never cross member/conversation scope.
 Selected local matrix (both themes; 1120,720,1920x1080):
 
 ```powershell
-npm run look -- thread-window-open thread-window-earlier thread-window-find thread-window-quote room-window-open room-window-earlier room-window-find room-window-quote thread-window-composio-find room-window-composio-find busy-team-typing busy-team-follow busy-team-anchor thread-new-divider thread-new-divider-latest thread-new-divider-remount thread-new-divider-stays rich-code rich-streaming conversation-chief-up conversation-member-up conversation-room-up composio-readable-result owner-question-pending-page owner-question-brought owner-question-pending-room reply room-reply-send slime-states presence-states-sidebar --theme both --width 1120,720,1920x1080
+npm run look -- thread-window-open thread-window-earlier thread-window-find thread-window-quote room-window-open room-window-earlier room-window-find room-window-quote thread-window-composio-find room-window-composio-find busy-team-typing busy-team-follow busy-team-anchor thread-new-divider thread-new-divider-latest thread-new-divider-remount thread-new-divider-stays rich-code rich-unclosed conversation-chief-up conversation-member-up conversation-room-up composio-readable-result owner-question-pending-page owner-question-brought owner-question-pending-room reply room-reply-send slime-states presence-states-sidebar --theme both --width 1120,720,1920x1080
 ```
 
 The new window scenes exercise the real entry and native-boundary fixtures with
@@ -4223,8 +4223,8 @@ Core-only change; no UI/native/live/provider acceptance follows from offline tes
 A conversation, a member's and a group's, has one row above its thread, and it is the window's own top row (measured at
 1120, 720 and 1920): the header (`.mb-head`) is 60 px (`--pa-top`), the pill's centre 30 px from the window's top and the round buttons
 level with it, nothing above it. The header takes no room (its height is its negative bottom margin), so the stage, and the thread in it,
-reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 40 px
-while the search bar stands under the row) as its top padding, and its mask fades what scrolls up as it reaches the row. A report's
+reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 44 px
+more while the find box floats under the row's right end) as its top padding, and its mask fades what scrolls up as it reaches the row. A report's
 `.rp-scroll` does the same; an HTML page (`.pgv-page`) and the conversation between members (`.peer-chat`) stand under the row.
 
 At the right the tools end 14 px short of the window's three buttons (`--pa-top-end`) where the pane reaches the window's edge. With the
@@ -4339,13 +4339,13 @@ along the whole violet slider. Press the infinity mark again and the level is th
 
 ## The composer's row gives way (R-UI-160)
 
-Under the field stand `+`, the permission (a shield and its word), the model (its name, then its level and a chevron; the fast mode is in its card) and, at the
+Under the field stand `+`, the permission (its mode's icon and word), the model (its name, then its level and a chevron; the fast mode is in its card) and, at the
 right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
 inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its level and chevron
-keep their width); once the name would go under six letters the permission's word hides and its shield stays, the button still
+keep their width); once the name would go under six letters the permission's word hides and its icon stays, the button still
 named with the word, and the room goes back to the name (`fitComposerRow` in `chat-composer.ts` measures the row when it, the
 word or the model changes, with a pixel of hysteresis so the word never flickers at the edge); last the name shortens away. The
-`+`, the shield and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes
+`+`, the permission's icon and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes
 at 1120).
 
 The model button (`paintButton` in `composer-brain.ts`) is the model's name (`.mp-tname`, the button's colour), then the
@@ -4356,7 +4356,7 @@ the card paints the button again as soon as it is saved. Only a member's convers
 composer leaves `.cmp-model` empty.
 
 `composer-row-fits` measures every control of the row against the composer's inner box, their order and overlap, the
-right-hand button's 32 px box and place, the shield and chevron, that the word shows exactly while the row holds it beside the
+right-hand button's box and place, the permission's icon and the chevron, that the word shows exactly while the row holds it beside the
 model's first six letters, and that a shortened name has no room left unused before it; it also reports how wide each
 language's four permission words are in the button's own type (Vietnamese 「Cho phép tất cả」 is the widest, 98 px). It ends
 the `panel-*` scenes, `room`, and the composer's own: `composer-row-narrow` (the details panel as wide as it goes, `chat.modeBypass`,

@@ -81,7 +81,6 @@
 .btn.ms-open.ms-value > .i { margin-top: calc((1lh - 16px) / 2); }
 .btn.ms-open.ms-value > .spin { margin: calc((1lh - 12px) / 2) calc(var(--sp-1) / 2) 0; color: var(--text-3); }
 .ms-list > .mb-ta.ms-field { display: block; box-sizing: border-box; width: 100%; min-height: var(--ms-row); max-height: calc(24lh + 2 * var(--sp-3)); padding: calc((var(--ms-row) - 1lh) / 2) 0; padding-inline-end: max(calc(100% - var(--ms-value-width)), calc(var(--sp-3) + 16px)); border: 0; background: transparent; font-size: var(--fs-sm); line-height: 20px; resize: none; field-sizing: content; overflow-wrap: anywhere; text-wrap: pretty; }
-.ms-field::placeholder { padding-inline-start: var(--sp-1); }
 :root[data-keys] .ms-list:has(.ms-field:focus) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .ms-add { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
 .ms-add > .mb-fin { flex: 1; min-width: 0; background: var(--content); }
@@ -96,6 +95,7 @@
 .ms-fields > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 :where(.ms-fields) .mb-fin { width: 100%; min-height: calc(var(--h-field) + var(--sp-3) + 1px); padding: var(--sp-3) calc(var(--sp-4) + 1px); border-color: var(--tile-edge); border-radius: var(--r-card); background: var(--rise); font-size: var(--fs-sm); line-height: 20px; color: var(--text); }
 .ms-fields .mb-ta { font-family: var(--mono); font-size: var(--fs-xs); }
+:where(:root:not([data-theme="dark"]) .ms-fields) .ms-text { border-color: var(--field-edge); }
 .ms-actions { justify-content: flex-end; margin-top: var(--sp-3); }
 .ms-actions .btn { min-height: var(--h-field); padding: 0 calc(var(--sp-3) - 1px); font-size: var(--fs-sm); line-height: calc(var(--h-field) - 2px); }
 

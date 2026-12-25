@@ -26,13 +26,15 @@ test("only sources above twelve models show search and sort; maker dropdown requ
   const search = document.querySelector<HTMLInputElement>(".mc-search")!;
   search.value = "sonnet"; search.dispatchEvent(new Event("input", { bubbles: true }));
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
+  search.value = "zzzz"; search.dispatchEvent(new Event("input", { bubbles: true }));
+  expect([...document.querySelectorAll(".mc-list > *")].map((node) => [node.className, node.textContent])).toEqual([["empty-card", "沒有符合的項目"]]);
 });
 test("enabled empty providers remain in the proper group and disabled providers disappear", () => {
   const provider: ModelProvider = { id: "local", name: "Ollama", kind: "ollama", base_url: "http://localhost:11434", enabled: true, has_key: false, models: 0, status: "unknown" };
   const sources = chooserSources({ role: "cleanup", catalog: catalog([]), providers: [provider, { ...provider, id: "off", enabled: false }], label: "Cleanup", current: "" });
   expect(sources.map((s) => [s.id, s.group])).toEqual([["local", "local"]]);
   mount([], [provider]); document.querySelector<HTMLButtonElement>('[data-source="local"]')!.click();
-  expect(document.querySelectorAll(".mc-row")).toHaveLength(0); expect(document.querySelector(".mc-empty")).not.toBeNull();
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(0); expect(document.querySelector(".mc-list > .empty-card")).not.toBeNull();
 });
 test("price fallback requires exact maker plus model identity, otherwise it is blank", () => {
   const direct = model("gpt-5", "p3"), router = { ...model("openai/gpt-5"), input_per_mtok: 1.25, output_per_mtok: 10 };
@@ -120,3 +122,23 @@ test("every subscription tool has its maker's mark wherever it stands as a sourc
   }
 });
 
+
+test("a list scrolled under its head fades at the top as at the foot, and not before it is scrolled", async () => {
+  mount(Array.from({ length: 13 }, (_, i) => model(`openai/m${i}`)));
+  const list = document.querySelector<HTMLElement>(".mc-scroll")!;
+  list.scrollTop = 40; list.dispatchEvent(new Event("scroll"));
+  expect(list.hasAttribute("data-under")).toBe(true);
+  list.scrollTop = 0; list.dispatchEvent(new Event("scroll"));
+  expect(list.hasAttribute("data-under")).toBe(false);
+  const css = (await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname, "model-picker.css"), "utf8");
+  expect(css).toContain(".mb-dialog.model-chooser [data-under] { --ends: linear-gradient(to bottom, transparent, var(--text) var(--fade), var(--text) calc(100% - var(--fade)), transparent); }");
+  expect(css).toContain("background: light-dark(color-mix(in srgb, var(--text) 22%, transparent), color-mix(in srgb, var(--text) 42%, transparent));");
+});
+
+test("the chosen model and a provider's description take a second line before they are shortened", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const clamp = "{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }";
+  expect(readFileSync(join(import.meta.dirname, "model-picker.css"), "utf8")).toContain(`.mc-selection:not(:empty) ${clamp}`);
+  expect(readFileSync(join(import.meta.dirname, "providers.css"), "utf8")).toContain(`.pv-add .ds ${clamp}`);
+});
