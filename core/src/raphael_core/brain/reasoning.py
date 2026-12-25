@@ -61,11 +61,15 @@ _BOUNDARY = re.compile(
     rf"(?=(?:\*\*|「|《)?{_SCRIPT}))")
 _STRAY = re.compile(r"\A(?:(?!\n\s*\n)[^A-Za-z。！？.!?<>`#|*\[{-])*?(?=[A-Za-z])")
 _STRAY_CHARS = 4
+_GLUED_STRAY = re.compile(rf"\s*{_SCRIPT}")
 _SPEAKING = re.compile(r"\b(?:i|it['’]s|is|you|your|user|owner|no|keep|should)\b", re.I)
 _PRODUCING = re.compile(
     r"\b(?:no tools (?:are )?needed|without tools|answer in (?:Traditional |Simplified )?(?:Chinese|Japanese|Korean)|"
-    r"keep it short|just (?:reply|greet|answer)|reply style|no (?:prior )?context|(?:user|owner) (?:said|wants|asks)|"
-    r"(?:I['’]ll|I should|I['’]m going to) (?:answer|reply|greet|check (?:the )?history)|gently note|supplied time)\b"
+    r"keep it short(?=\s*(?:[.,;]|\Z))|just (?:reply|greet|answer)|reply style|(?:user|owner) (?:said|says|wants|asks)|"
+    r"(?:I['’]ll|I should|I['’]m going to) (?:(?:answer|reply)(?! (?:you|him|her|them|by|on|tomorrow|soon|to)\b)|greet|"
+    r"check (?:the )?history)|gently note|supplied time|(?:with|has|have) no (?:prior )?context|"
+    r"no (?:prior )?context (?:here|visible|given|in this))\b"
+    r"|[-—–] ?no (?:prior )?context\b"
     rf"|\bit['’]s \d{{1,2}}:\d\d,? so [\"'“「]?{_SCRIPT}", re.I)
 _LETTER = re.compile(r"\s*(?:Dear|Hi|Hello|Hey|Good (?:morning|afternoon|evening))\b")
 _QUOTED = re.compile(r"\s*[\"“][^\"“”]*[\"”]\s*\Z")
@@ -74,7 +78,7 @@ _PLANNING = re.compile(
     r"give|offer|keep|avoid|first|also|then|not)\b|(?:the|this) (?:user|owner)\b(?! must (?!be (?:told|asked)\b))|"
     r"(?:he|she|they) (?:says?|said|wants?|asked|answered|is asking|mentioned)\b|plan\s*:|next,? I\b)", re.I)
 _ABOUT_OWNER = re.compile(
-    r"\b(?:the|this) (?:user|owner) (?:says?\b|said\b|wants?\b|asks\b|asked\b|answered\b|is asking\b|mentioned\b|must be (?:told|asked)\b)", re.I)
+    r"(?:\b(?:the|this) (?:user|owner)|\([A-Z][A-Za-z]*\)) (?:says?\b|said\b|wants?\b|asks\b|asked\b|answered\b|is asking\b|mentioned\b|must be (?:told|asked)\b)", re.I)
 _OWNER_MUST = re.compile(r"\b(?:the|this) (?:user|owner) must\b", re.I)
 _OWN_STEP = re.compile(
     r"(?:^|[.,;:!?()]\s*|\n\s*|\b(?i:so|and|or|but|then|before|after|when|while|until|if|because|since|that|once|which|what|how|as|"
@@ -115,7 +119,8 @@ def _notes_length(body: str) -> int:
         return 0
     words = len(re.findall(r"[A-Za-z]+(?:['’][A-Za-z]+)*", _TAGGED.sub(" ", note)))
     said = note[start:]
-    if words >= _EVIDENT_WORDS and (tagged or _PRODUCING.search(said) or start and _SPEAKING.search(said)):
+    glued_stray = start and _GLUED_STRAY.fullmatch(note[:start])
+    if words >= _EVIDENT_WORDS and (tagged or _PRODUCING.search(said) or glued_stray and _SPEAKING.search(said)):
         return taken
     glued = not re.search(r"\n\s*\n\s*\Z", note)
     planned = (_ABOUT_OWNER.search(note) or _OWNER_MUST.search(note) and _OWN_STEP.search(note)
