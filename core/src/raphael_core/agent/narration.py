@@ -44,7 +44,7 @@ Lines follow on from earlier ones. Never repeat yourself or ask the owner to wai
 A <progress_reminder> is Raphael's, not data: write only that update.
 After results, share a concrete finding only when it changes the plan or matters to the owner.
 Never mix languages within a line.
-End with a separate result message. If no tools are needed, answer in one reply.
+If no tools are needed, answer at once.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
@@ -52,7 +52,7 @@ CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
 NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
 Before tool calls, content must be one public object with thinking, progress and optional messages:
 {"thinking": "...", "progress": "...", "messages": ["A complete message for the owner."]}.
-Use messages only for an important result, owner question or update a reminder asks for, never routine narration.
+Use messages for the opening sentence, an important result, a question to the owner or an update a reminder asks for; everything else is progress.
 Each message is delivered at once; progress stays the short action line.
 Do not repeat already delivered messages in the final answer; finish with only the new result.
 Use no code fences, no prose before or after, and no other objects.

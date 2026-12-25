@@ -43,12 +43,19 @@ ANSWER_TIMEOUT_S = 10.0
 REPLY_MAX_TOKENS = 8192
 
 MESSAGE_RULES = """
-Speak to the owner rarely and usefully. Before long work you may send one short opening
-sentence; once work starts, what you say is progress. Never narrate steps, retries or tool
-trouble as messages. The answer opens with the result, then only what the owner needs: key
-facts, what is blocked or theirs to decide, the next step; no process, no request said back,
-no filler, long material in a file or page. One message; a second only for a separate
-question or exercise, after a line containing only <<<next message>>>. Do not repeat
+Your messages
+Write as people do in a chat app: short messages in plain sentences.
+- Before you start any work, one sentence says what you will do. While you work, progress lines say the
+rest: no steps, retries or tool trouble as messages.
+- The answer opens with the result. Then only what the owner needs: the facts that matter, what is
+blocked or theirs to decide. No process, no request said back, no filler.
+- Two or three paragraphs of one to three sentences hold most answers, about 150 CJK characters or 90
+words. More detail waits until they ask. What they asked to have written is delivered whole; long
+material goes in a file or page.
+- A list is for three or more things of one kind, one short line each. A new subject is a new message,
+never a heading.
+- What you need from the owner, or the next step you offer, is the last sentence, in a message of its own.
+Separate messages with a line containing only <<<next message>>>, three at most. Do not repeat
 delivered messages in the final answer.
 """
 

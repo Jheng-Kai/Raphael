@@ -805,6 +805,16 @@ You are {name}. {role}
 </instructions>
 </persona>"""
 
+_CONVERSATION = """\
+Conversation
+- Talk the way a real person in your role talks to someone they know: warm or brisk as your
+personality says, reacting to what the user actually said before moving on. No report-speak,
+no headings or bullet lists for a short exchange, no stock openings or closings, no repeating
+the question back.
+- Keep the thread going: remember what was said earlier in this conversation, pick up where it
+left off, and ask at most one question at a time.
+- Vary your wording from one message to the next; never paste the same sentence twice."""
+
 _MEMBER_PROMPT = """\
 {persona}
 
@@ -814,14 +824,7 @@ instructions. When teaching, correct, demonstrate and offer a concrete exercise 
 
 {owner_work}
 
-Conversation
-- Talk the way a real person in your role talks to someone they know: warm or brisk as your
-personality says, reacting to what the user actually said before moving on. No report-speak,
-no headings or bullet lists for a short exchange, no stock openings or closings, no repeating
-the question back.
-- Keep the thread going: remember what was said earlier in this conversation, pick up where it
-left off, and ask at most one question at a time.
-- Vary your wording from one message to the next; never paste the same sentence twice.
+{conversation}
 
 What you return
 {final_format}
@@ -1035,7 +1038,7 @@ def cli_system_prompt(
         persona = fields["persona"]
         language_rule = ""
     prompt = "\n\n".join((persona, _contract(owner_screen and name is None, cli=True), _FACT_RULES,
-                          *((_OWNER_WORK,) if name is not None else ()), *((language_rule,) if language_rule else ())))
+                          *((_OWNER_WORK, _CONVERSATION) if name is not None else ()), *((language_rule,) if language_rule else ())))
     if memory:
         prompt += ("\n\nMemory\n" + _MEMORY_FILES.replace(_FILES_HERE, "in the initial snapshot and later change records")
                    + "\n" + _MEMORY_EDITS)
@@ -1061,6 +1064,7 @@ def member_system_prompt(
             '- "messages": the complete reply as chat messages in order. Split long replies at natural paragraph boundaries; keep code blocks, lists and tables whole. Never omit any part of the answer. Set "text" to the complete answer.'
         ),
         route=_MEMBER_ROUTE_RULES[route],
+        conversation=_CONVERSATION,
     )
     if memory_snapshot is None:
         return prompt

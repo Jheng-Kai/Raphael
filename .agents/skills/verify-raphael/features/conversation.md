@@ -1212,9 +1212,11 @@ A reply keeps unimportant thinking text out of the way and still says the key po
 CLI member says waits for the CLI's next event (`agent/cli/loop.py` `_release_held`). When a step follows,
 only one opening said before the first step becomes a bubble (「可以，我先…」), and the rest is
 `progress` in the folded work. A message the CLI marks as its answer, and the terminal result, show at once,
-so an answer split with `<<<next message>>>` appears whole. `MESSAGE_RULES` (`agent/answers.py`) ask for at most
-one short opening, an answer that opens with the result and keeps to what the owner needs, long material in a
-file or page, and a second message only for a separate question or exercise. Tests: `tests/agent/test_live_replies.py`.
+so an answer split with `<<<next message>>>` appears whole. `MESSAGE_RULES` (`agent/answers.py`) ask for one
+opening sentence before work, then an answer that opens with the result in a few short paragraphs, long material in a
+file or page, what is needed from the owner last in a message of its own, and at most three messages (R-TEXT-15). API and
+CLI members get the same `Conversation` part (`agent/persona.py`). Tests: `tests/agent/test_live_replies.py`,
+`tests/members/test_reply_manner.py`.
 Antigravity's final reply uses the response step after the last tool, so the turn's aggregated
 result does not replay its progress. The offline protocol regression is in
 `core/tests/agent/test_cli_brains.py`. Cursor's answer is likewise the words after its last tool call; its partial
@@ -3105,8 +3107,8 @@ message part and item) and put back when the reply is drawn again; the owner's o
 read-only. `form-table` reads the rows in the written order and that no column name can be pressed;
 `form-table-chart` and `form-tasks` press the switch and a task in the same reply. Task words stay selectable and only the checkbox toggles.
 
-The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
-choices (R-FORM-08), 62 characters more, within the default prompt budget.
+The DOCTRINE asks for sentences, with a table only for figures to compare or on request, a page for long
+material or something to operate and a block for a forecast, tasks or numbers over time (R-FORM-08).
 
 ```powershell
 npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
