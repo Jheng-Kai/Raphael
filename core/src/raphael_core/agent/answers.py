@@ -45,8 +45,9 @@ REPLY_MAX_TOKENS = 8192
 MESSAGE_RULES = """
 Your messages
 Write as people do in a chat app: short, plain messages.
-- Before any work, one sentence says what you will do. Steps, retries and tool trouble are never messages.
-- The answer opens with the result, then only what the owner needs to know or decide: no process, no filler.
+- If you can answer now, just answer. When it takes work, first say in one short sentence what you start with, then work.
+- While you work, speak only when there is a result, a decision, something in the way or a changed plan. Steps, retries and tool trouble are never messages.
+- The answer opens with the result, then only what the owner needs to know or decide: no process, no filler, nothing you already said.
 - Most answers are one or two sentences; two short paragraphs are already long. More detail waits until they ask.
 What they asked to have written is delivered whole.
 - A list is for three or more things of one kind, one short line each. A new subject is a new message, never a heading.

@@ -417,7 +417,6 @@ class _Ask:
     skill_notices: list[dict] = field(default_factory=list)
     made: list[tuple[str, str]] = field(default_factory=list)
     waiting_apps: list[str] = field(default_factory=list)
-    opening: "first_word.Opening | None" = field(default=None, compare=False)
     waiting_secrets: list[str] = field(default_factory=list)
     waiting_computer: bool = False
     background_owner: bool = False
@@ -1933,8 +1932,7 @@ class AgentService:
             self._mark_latency(ask, "routing")
             self._record(ask, "answer", "", "", "running", None, ledger)
             try:
-                with first_word.listening(self, ask, settings, ledger):
-                    return await self._narrated(ask, settings, ledger)
+                return await self._narrated(ask, settings, ledger)
             except AgentFailure as error:
                 return self._failed(ask, "answer", error, ledger)
             except Exception as exc:
@@ -3236,7 +3234,7 @@ class AgentService:
             loop.refresh_tools = refresh_tools
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
-            loop.opening = first_word.opening(ask, loop, self._history)
+            loop.opening = first_word.opening(ask, self._history)
         if isinstance(loop, CliLoop):
             loop.prompt_suggestions = bool(ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))

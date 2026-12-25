@@ -636,8 +636,6 @@ class CliLoop:
         return split_notes(words, self.language)[0]
 
     def _show(self, reply, lines):
-        if self.opening is not None:
-            self.opening.spoke()
         self._publish_reply(replace(reply, messages=lines, text="\n\n".join(lines)))
         self._published.extend(lines)
         if self.updates is not None:
@@ -658,7 +656,7 @@ class CliLoop:
                 self._show(reply, lines)
                 continue
             for line in lines:
-                if not self._worked and not self._had_opening():
+                if not self._worked and not self._opened:
                     self._opened = True
                     with self._marking():
                         self._show(reply, [line])
@@ -668,14 +666,11 @@ class CliLoop:
     def _fits(self, text) -> bool:
         return in_language(text, self.owner_language)
 
-    def _had_opening(self):
-        return self._opened or self.opening is not None and self.opening.said
-
     def _marking(self):
         return self.opening.marking() if self.opening is not None else nullcontext()
 
     def _opens_with(self, said):
-        return (self.opening is not None and not self._acted and not self._published and not self._had_opening()
+        return (self.opening is not None and not self._acted and not self._published and not self._opened
                 and opening_line(said))
 
     def _progress(self, card=False, *, last=False):
@@ -1621,8 +1616,6 @@ class CliLoop:
                     self._turn_open = True
                     self._schedule_native_steers()
                 elif event.kind == "text_delta":
-                    if self.opening is not None:
-                        self.opening.spoke()
                     if self._completed_buffer:
                         self._buffer = ""
                         self._completed_buffer = False
@@ -1633,8 +1626,6 @@ class CliLoop:
                             self._separated.extend(self._publish(self._unthought(complete)) or [])
                         self._buffer = parts[-1]
                 elif event.kind == "message" and (self._publish_reply is not None or self._only):
-                    if self.opening is not None:
-                        self.opening.spoke()
                     key = (self._attempts, event.data.get("id"))
                     words = self._unthought(event.text)
                     public = bool(event.data.get("final") or public_reply(words, self.language, plain=self.plain, explicit=True))

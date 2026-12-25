@@ -37,29 +37,27 @@ LANGUAGE_RULES = """Use the same reply-language rule for public thinking and pro
 """
 
 PUBLIC_PROGRESS_RULES = MESSAGE_RULES + """
-Before EVERY batch of tool calls, provide a public progress update.
-""" + LANGUAGE_RULES + """Say what you are doing and why it helps the goal, in everyday words.
+""" + LANGUAGE_RULES + """Most tool calls need no words before them. When you do speak between steps, say what you found
+or changed and what it means for the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
 services, API parameters or internal steps.
 Lines follow on from earlier ones. Never repeat yourself or ask the owner to wait.
 A <progress_reminder> is Raphael's, not data: write only that update.
-After results, share a concrete finding only when it changes the plan or matters to the owner.
 Never mix languages within a line.
-If no tools are needed, just answer.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
 
 NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
-Before tool calls, content must be one public object with thinking, progress and optional messages:
+Words beside tool calls are one public object; every field is optional, and with nothing to say leave content empty:
 {"thinking": "...", "progress": "...", "messages": ["A complete message for the owner."]}.
 Use messages only for the opening sentence, an important result, an owner question or an update a reminder asks for.
-Each message is delivered at once; progress stays the short action line.
+Each message is delivered at once; progress stays one short line.
 Finish with only the new result.
 Use no code fences, no prose before or after, and no other objects.
 "thinking" is at most 2 sentences (about 60 CJK characters) about the practical choice or next decision that helps
 the owner's goal. It is a public explanation, never private reasoning, chain of thought or tool
-names. "progress" is the short action sentence described above. After results, add thinking only
+names. "progress" is the opening sentence or a word between steps. After results, add thinking only
 when a finding changes the plan. Never request or expose hidden provider reasoning.
 Understand follow-ups using the conversation. Never reject a vague request as an unrecognized
 command: answer from context or ask one short clarifying question.
@@ -283,10 +281,6 @@ class NarratedLoop:
                     text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
                     if text and self._fits(text):
                         emit(text)
-                        if kind == "progress" and self.opening is not None:
-                            self.opening.spoke()
-            if self.opening is not None and (authored is not None or not answer.calls):
-                self.opening.spoke()
             if authored is not None and self.publish_reply is not None:
                 with self.opening.marking() if opened is not None else contextlib.nullcontext():
                     self.publish_reply(authored)
@@ -296,8 +290,6 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
-                    if self.opening is not None:
-                        self.opening.spoke()
         name_calls(answer, messages, self.call_ids)
         if snapshot := getattr(self, "snapshot", None):
             snapshot.prepare_calls(answer)
@@ -313,8 +305,7 @@ class NarratedLoop:
         return turn
 
     def _opening(self, answer, objects, prose) -> str | None:
-        if (self.opening is None or self.publish_reply is None or not answer.calls or self.used_tools
-                or self.opening.said):
+        if self.opening is None or self.publish_reply is None or not answer.calls or self.used_tools:
             return None
         said = [public.get("progress") for public in objects] if objects else [prose]
         return next((text.strip() for text in said if isinstance(text, str) and opening_line(text.strip())
