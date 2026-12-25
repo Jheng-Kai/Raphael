@@ -24,6 +24,7 @@ import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
 import { installContextMenus } from "../context-menu";
 import { closeMenu, toaster } from "../ui";
+import { richScrollFollows } from "../message-rich";
 import { t } from "../i18n";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
@@ -1057,4 +1058,81 @@ test("a cancellation refused for another reason does not say the message was rea
   $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
   expect(notice).not.toHaveBeenCalledWith(t("agent.readCannotCancel", { name: LIST.members[1]!.name }));
   agent.hide();
+});
+
+describe("the bubble stays where it stands while it is edited", () => {
+  const frame = (): Promise<unknown> => new Promise(requestAnimationFrame);
+  const nativeRemove = Element.prototype.remove, nativeScroll = HTMLElement.prototype.scrollIntoView;
+  afterEach(() => { HTMLElement.prototype.scrollIntoView = nativeScroll; });
+
+  async function laidOut(last: number, extra = 60) {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const agent = mount([8, 7, 6, 5, 4, 3, 2, 1].map(n => turn(n, { question: `message ${n}` })));
+    await flush(); await pickMember(3); await frame();
+    const scroller = $<HTMLElement>(".ra-scroll");
+    const height = (node: Element): number => (node.getAttribute("data-id") === "8" ? last : 400) + (node.querySelector("[data-msg-editor]") ? extra : 0);
+    const turns = (): Element[] => [...scroller.querySelectorAll(".thread > .tn")];
+    const total = (): number => turns().reduce((sum, node) => sum + height(node), 0);
+    let at = 0;
+    Object.defineProperties(scroller, {
+      clientHeight: { configurable: true, value: 600 }, clientWidth: { configurable: true, value: 800 },
+      scrollHeight: { configurable: true, get: total },
+      scrollTop: { configurable: true, get: () => at, set: (value: number) => { at = Math.max(0, Math.min(value, total() - 600)); } },
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this === scroller) return new DOMRect(0, 0, 800, 600);
+      const own = this.closest(".thread > .tn");
+      if (!own) return new DOMRect();
+      let top = -at;
+      for (const node of turns()) { if (node === own) break; top += height(node); }
+      return new DOMRect(0, this.matches(".bubble") ? top + 20 : top, 800, this === own ? height(own) : 40);
+    });
+    vi.spyOn(Element.prototype, "remove").mockImplementation(function (this: Element) {
+      const redrawn = this.matches(".thread > .tn");
+      nativeRemove.call(this);
+      if (redrawn) at = Math.max(0, Math.min(at, total() - 600 - 870));
+    });
+    const read = async (top: number): Promise<void> => { scroller.scrollTop = top; scroller.dispatchEvent(new Event("scroll")); await frame(); };
+    const bubble = (): number => $('.thread .tn[data-id="8"] .owner-message .bubble').getBoundingClientRect().top;
+    const cancel = async (): Promise<void> => { $('.thread [data-act="edit-cancel"]').click(); await flush(); await frame(); };
+    return { agent, scroller, read, bubble, cancel };
+  }
+
+  test("opening and cancelling the editor keep the bubble's top on its pixel in the middle of a conversation", async () => {
+    const { agent, scroller, read, bubble, cancel } = await laidOut(1000);
+    await read(2520);
+    const before = bubble();
+    await editMessage(8); await frame();
+    expect(field()).not.toBeNull();
+    expect([bubble(), scroller.scrollTop]).toEqual([before, 2520]);
+    await cancel();
+    expect(field()).toBeNull();
+    expect([bubble(), scroller.scrollTop]).toEqual([before, 2520]);
+    agent.hide();
+  });
+
+  test("opening and cancelling the editor keep the bubble's top on its pixel at the end, where following stops for the editor and comes back", async () => {
+    const { agent, scroller, read, bubble, cancel } = await laidOut(400);
+    await read(2600);
+    expect(richScrollFollows(scroller)).toBe(true);
+    const before = bubble();
+    await editMessage(8); await frame();
+    expect([bubble(), scroller.scrollTop, richScrollFollows(scroller)]).toEqual([before, 2600, false]);
+    await cancel();
+    expect([bubble(), scroller.scrollTop, richScrollFollows(scroller)]).toEqual([before, 2600, true]);
+    agent.hide();
+  });
+
+  test("an editor whose buttons would lie under the message box is scrolled only as far as needed and stays there", async () => {
+    const { agent, scroller, read } = await laidOut(400);
+    await read(2600);
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      if (this.matches("[data-msg-editor]")) scroller.scrollTop += Math.max(0, this.closest(".tn")!.getBoundingClientRect().bottom - 520);
+    };
+    await editMessage(8);
+    const needed = scroller.scrollTop;
+    await frame(); await frame();
+    expect([needed, scroller.scrollTop]).toEqual([2660, 2660]);
+    agent.hide();
+  });
 });

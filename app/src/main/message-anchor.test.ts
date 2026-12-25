@@ -81,3 +81,44 @@ test("splitting a turn moves the reading place with its message even when earlie
   draw(false); preserveRichScroll(root, () => draw(true), true);
   expect(root.scrollTop).toBe(260);
 });
+
+function scrolledThread() {
+  const { root, list } = thread();
+  let at = 0, max = 29600;
+  Object.defineProperty(root, "scrollTop", { get: () => at, set: (value: number) => { at = Math.max(0, Math.min(value, max)); } });
+  const draw = (shift: number) => {
+    list.innerHTML = '<li class="tn" data-key="turn:3" data-id="3">' + replyContentHTML("Read") + "</li>";
+    for (const part of [list.firstElementChild!, list.querySelector("p")!]) {
+      vi.spyOn(part, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 1500 + shift - at, 600, 40));
+    }
+  };
+  const limit = (value: number) => { max = value; at = Math.min(at, max); };
+  draw(0);
+  root.scrollTop = 1520;
+  richScrollFollows(root);
+  return { root, draw, limit };
+}
+const nextFrame = (): Promise<unknown> => new Promise(requestAnimationFrame);
+
+test("a redraw whose browser clamps the scroll for a moment leaves the read paragraph where it was", async () => {
+  const { root, draw, limit } = scrolledThread();
+  preserveRichScroll(root, () => { draw(0); limit(1467); limit(29600); });
+  expect(root.scrollTop).toBe(1520);
+  await nextFrame();
+  expect(root.scrollTop).toBe(1520);
+});
+
+test("a scroll of the owner's own between a redraw and its correction stands, and only the layout's shift is added", async () => {
+  const { root, draw } = scrolledThread();
+  preserveRichScroll(root, () => draw(15));
+  root.scrollTop -= 100;
+  await nextFrame();
+  expect(root.scrollTop).toBe(1435);
+});
+
+test("content that really became shorter above the read paragraph keeps it in place though the browser clamped the scroll", async () => {
+  const { root, draw, limit } = scrolledThread();
+  preserveRichScroll(root, () => { draw(-50); limit(1490); });
+  await nextFrame();
+  expect(root.scrollTop).toBe(1470);
+});
