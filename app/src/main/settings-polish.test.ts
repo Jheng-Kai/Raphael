@@ -56,14 +56,18 @@ test("a key's name never breaks, and a shortcut with no room goes whole under it
   expect(sheet).toMatch(/^\.row-shortcut \.keys, \.page-overview \.kc-keys > \.keys \{[^}]*flex-wrap: wrap;[^}]*min-height: var\(--h-ctl\); max-width: 100%;/m);
 });
 
-test("the activity chart steps in the words' own ink, and a day before the first record carries faint lines without a fill", () => {
+test("a day without words is filled as the empty step of the scale, and a day before the first record also carries lines", () => {
   const sheet = css("dictation-overview.css").replace(/\r\n/g, "\n");
   expect(sheet).toContain(".heat .h0 { fill: var(--heat-0); }");
-  expect(sheet).toContain(".heat .hatch-bg { fill: transparent; }");
-  expect(sheet).toContain(".heat .hatch-line { stroke: color-mix(in srgb, var(--hatch) 45%, transparent); stroke-width: 0.65; }");
-  const steps = css("styles.css").match(/--heat-[1-4]: [^;]+;/g)!;
-  expect(steps).toHaveLength(4);
-  for (const step of steps) expect(step).toContain("var(--accent)");
+  expect(sheet).toContain(".heat .hatch-bg { fill: var(--heat-0); }");
+  expect(sheet).toContain(".heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }");
+  expect(css("styles.css")).toContain("background: var(--tg-off);");
+});
+
+test("the outline of a day at the edge of the activity chart is whole", () => {
+  const sheet = css("dictation-overview.css").replace(/\r\n/g, "\n");
+  expect(sheet).toMatch(/^\.heat \{[^}]*overflow: visible;/m);
+  expect(sheet).not.toMatch(/\.heat-box[^{]*\{[^}]*overflow/);
 });
 
 test("a chosen tile of the first run is told by its check alone, in both themes, and wears no fill or ring", () => {
