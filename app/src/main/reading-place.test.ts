@@ -760,7 +760,7 @@ test("a turn marked far takes no container unit: every conversation rule that us
   visit(join(__dirname, "main.ts"));
   const css = sheets.join("\n");
   const using = [...css.matchAll(/([^{}]+)\{[^{}]*\dcq(?:[iwhb]|min|max)\b[^{}]*\}/gi)].map(rule => rule[1].trim());
-  const independent = /^(?:\.desktop-panel\[data-expanded\]|\.desktop-bar$|\.host-browser-tab$|(?:\.mb-preset-slime )?\.slime-surface$)/;
+  const independent = /^(?:\.desktop-panel\[data-expanded\]|\.desktop-bar$|\.host-browser-tab$|\.slime-dots$|(?:\.mb-preset-slime )?\.slime-surface$)/;
   expect(css).toMatch(/\.av\.mb-av\.mb-av-slime \{[^}]*width: round\(var\(--av\), 1px\); height: round\(var\(--av\), 1px\);[^}]*container-type: size;/);
   expect(using.filter(selector => !independent.test(selector)).sort()).toEqual([
     ".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans",

@@ -6,6 +6,7 @@ import { createMessageSearch } from "./message-search";
 import { litRows } from "./lit-row";
 import { findsName } from "./find-match";
 import { searchIconHTML, searchLabelHTML } from "./shortcuts";
+import { lookAgain } from "./slime-eyes";
 import { movedGroup, movedMember } from "./member-order";
 import { lightHTML, lightName, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
@@ -241,6 +242,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     search.draw("", columnHTML({ ...host.view(), folded, unfolded }, hiddenRooms));
     const focused = key ? list.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`) : null;
     if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
+    lookAgain();
   }
 
   function toggleFold(id: number): boolean {

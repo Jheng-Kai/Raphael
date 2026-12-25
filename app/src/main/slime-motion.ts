@@ -10,7 +10,7 @@ for (const match of source.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]|\{[^{}]
     const values: Partial<Pose> = {};
     for (const declaration of frame[2]!.split(';')) {
       const [name, text] = declaration.split(':').map(value => value.trim());
-      const property = name === '--slime-liquid-alpha' ? 'alpha' : name;
+      const property = name === 'opacity' ? 'alpha' : name;
       if (!['translate','rotate','scale','alpha'].includes(property ?? '')) continue;
       const value = text!.replace(/calc\(var\(--mark-give\) \* ([-\d.]+)deg\)/g, '$1');
       if (value.includes('calc')) continue;
@@ -54,7 +54,6 @@ export function sample(name: string, phase: number, ease = 'linear'): Pose {
 }
 
 export const LOOPS = {
-  thinking: {body:2.8, eyes:4.3, ease:'cubic-bezier(.45,.05,.55,.95)', gaze:'cubic-bezier(.25,.9,.3,1)'},
   working: {body:.9, eyes:1.8, ease:'linear', gaze:'linear'},
   searching: {body:3.2, eyes:3.2, ease:'cubic-bezier(.4,0,.3,1)', gaze:'cubic-bezier(.25,.9,.3,1)'},
   computer: {body:1.7, eyes:3.4, ease:'cubic-bezier(.3,0,.3,1)', gaze:'cubic-bezier(.25,.9,.3,1)'},
@@ -69,27 +68,10 @@ export const MAX_CELS = 48;
 export const GAZE_ROWS = 8;
 export const PROP_ROWS = 8;
 export const celCount = (state: LoopState): number => Math.min(MAX_CELS, Math.max(MIN_CELS, Math.round(LOOPS[state].body * CEL_RATE)));
-export const gazeRows = (state: LoopState): number => state === 'thinking' || state === 'searching' || state === 'computer' || state === 'waiting' ? GAZE_ROWS : 1;
+export const gazeRows = (state: LoopState): number => state === 'searching' || state === 'computer' || state === 'waiting' ? GAZE_ROWS : 1;
 export const celsOf = (state: LoopState, kind: 'body' | 'eyes' | 'mark'): number =>
-  kind === 'eyes' ? gazeRows(state) : kind === 'mark' && (state === 'thinking' || state === 'searching') ? PROP_ROWS : celCount(state);
+  kind === 'eyes' ? gazeRows(state) : kind === 'mark' && state === 'searching' ? PROP_ROWS : celCount(state);
 export const loopState = (state: string): state is LoopState => state in LOOPS;
 export function poseTransform(pose: Pose): string {
   return `translate(${pose.translate.join(' ')}) rotate(${pose.rotate[0]}) scale(${pose.scale.join(' ')})`;
-}
-
-export function eyeStyle(state: string): string {
-  const rule = new RegExp(`\\.slime\\[data-state="${state}"\\] \\{([^}]+)`).exec(source)?.[1] ?? '';
-  const base = /\.slime \{ ([^}]*--eyes:[^}]+)\}/.exec(source)?.[1] ?? '';
-  return (base+rule).replace(/--eye-y:[^;]+;/g, '');
-}
-
-const eyePaths = new Map<string, string>();
-export function eyePath(state: string): string {
-  let path = eyePaths.get(state);
-  if (path === undefined) {
-    const paths = [...eyeStyle(state).matchAll(/--eyes: path\("([^"]+)"\)/g)];
-    path = paths[paths.length - 1]?.[1] ?? '';
-    eyePaths.set(state, path);
-  }
-  return path;
 }

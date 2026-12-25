@@ -6,6 +6,7 @@ import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { rowWords } from "./member-column";
 import { RAPHAEL_ID, faceHTML } from "./members";
+import { lookAgain } from "./slime-eyes";
 import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { ideaActions, newcomers, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
 import { raphaelName } from "./raphael";
@@ -179,6 +180,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
     entry.hidden = !host.ready();
     entry.setAttribute("aria-current", String(open));
+    lookAgain();
   }
 
   function draw(): void {

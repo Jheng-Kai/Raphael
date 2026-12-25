@@ -4,9 +4,7 @@ import { resolve } from 'node:path';
 
 export function motionSource(css) {
   css = css.replace(/\r\n/g,'\n');
-  const frames = [...css.matchAll(/@keyframes\s+(slime-(?!loop-)[\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map(match => match[0]);
-  const eyes = [...css.matchAll(/\.slime(?:\[data-state="[\w-]+"\])? \{ --eye[^}]+\}/g)].map(match => match[0]);
-  return [...eyes,...frames].join('\n');
+  return [...css.matchAll(/@keyframes\s+(slime-(?!loop-)[\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map(match => match[0]).join('\n');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -4,7 +4,7 @@ import { checkFrame, checkRendered } from "./checks.mjs";
 import { pageBand, pageCovered } from "./page-band.mjs";
 import { idleCost, paintedSlime, slimeBoard, slimeParts, slimePointer, slimeSharp } from "./slime-board.mjs";
 import { eventStorm } from "./event-storm.mjs";
-import { placesProblems, slimePlaces } from "./slime-places.mjs";
+import { placesProblems, slimeEyes, slimePlaces } from "./slime-places.mjs";
 import { sendProbe } from "./send-probe.mjs";
 import { panelCards } from "./panel-cards.mjs";
 import { typingProbe } from "./typing-probe.mjs";
@@ -672,6 +672,7 @@ export async function perform(page, step, evidenceDirectory) {
       if(result.failures.length) throw Object.assign(new Error(`Non-compositable endless motion: ${JSON.stringify(result)}`),{assertion:result});
       return result;
     }
+    case "slime-eyes": return await page.evaluate(slimeEyes, step.expect);
     case "slime-places": {
       const result = await page.evaluate(slimePlaces), problems = placesProblems(result, step.expect);
       if (problems.length) throw Object.assign(new Error(`Slimes move in the wrong places: ${problems.join("; ")} | ${JSON.stringify(result)}`), { assertion: result });
