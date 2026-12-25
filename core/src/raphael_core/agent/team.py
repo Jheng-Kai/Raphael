@@ -425,7 +425,8 @@ def roster_prompt(team: Team | None, speaker: Speaker, language: str, *, window:
         prompt += "\n" + ("Reply style: conversational. Keep replies short, plain and conversational, with no padding. "
                               "Ask a follow-up question only when it helps the conversation."
                               if speaker.reply_style == "conversational" else
-                              "Reply style: full. Answer every part of what was asked, with the reason where it helps.")
+                              "Reply style: full. Say the answer and its one best reason, as in a chat: one or two sentences, "
+                              "two short paragraphs when it needs more. Offer the rest instead of writing it.")
     return prompt
 
 

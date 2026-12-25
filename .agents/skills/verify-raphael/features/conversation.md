@@ -1213,7 +1213,7 @@ CLI member says waits for the CLI's next event (`agent/cli/loop.py` `_release_he
 only one opening said before the first step becomes a bubble (「可以，我先…」), and the rest is
 `progress` in the folded work. A message the CLI marks as its answer, and the terminal result, show at once,
 so an answer split with `<<<next message>>>` appears whole. `MESSAGE_RULES` (`agent/answers.py`) ask for one
-opening sentence before work, then an answer that opens with the result in a few short paragraphs, long material in a
+opening sentence before work, then an answer that opens with the result in one or two sentences, long material in a
 file or page, what is needed from the owner last in a message of its own, and at most three messages (R-TEXT-15). API and
 CLI members get the same `Conversation` part (`agent/persona.py`). Tests: `tests/agent/test_live_replies.py`,
 `tests/members/test_reply_manner.py`.
