@@ -1721,7 +1721,7 @@ export const zhTW = {
   "memberSettings.coverPattern": "背景 {p0}",
   "memberSettings.notify": "通知",
   "memberSettings.reposition": "調整位置",
-  "memberSettings.savePosition": "儲存位置",
+  "memberSettings.savePosition": "儲存位置", "memberSettings.positionNotSaved": "封面的位置無法儲存。",
   "memberSettings.dragToReposition": "拖曳圖片調整位置",
   "members.profile.retry": "重試",
   "members.profile.noRoutines": "還沒有例行任務",

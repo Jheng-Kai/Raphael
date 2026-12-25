@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /// <reference types="node" />
+import { toaster } from "./ui";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startComposition } from "./test-support/composition";
@@ -9,11 +10,12 @@ import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
 import * as timeline from "./timeline";
-const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
+const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomTranscribe:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
 import { getLocale, setLocale, t } from "./i18n";
 import { setAvatar } from './avatar';
+import { createMemberColumn } from "./member-column";
 import { installContextMenus } from "./context-menu";
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
@@ -733,6 +735,82 @@ test("room header members menu saves selected identities",async()=>{
  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="1"]')!.click();document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();await flush();expect(api.roomsUpdate).toHaveBeenCalledWith(1,{member_ids:[1,2],default_responder:"auto"});
 });
 
+test("the waiting room line speaks for its visible dot", async () => {
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, waiting: true }] });
+  const section = createRoomsSection();
+  document.body.append(section);
+  await flush();
+  expect(section.querySelector(".mb-row-p")?.textContent).toBe(t("members.waitingShort"));
+  expect(section.querySelector('.mb-dot[data-light="waiting"][aria-hidden="true"]')).not.toBeNull();
+  expect(section.querySelector(".mb-dot[aria-label]")).toBeNull();
+});
+
+test("a hidden room keeps its face, focus and open menu through a member redraw", async () => {
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, hidden: true }] });
+  const list = await api.membersList(), previews = new Map<number, string>();
+  const column = createMemberColumn({
+    view: () => ({ list, current: 0, previews, fresh: new Set() }),
+    select: vi.fn(), newMember: vi.fn(), newGroup: vi.fn(), moveMember: vi.fn(), deleteMember: vi.fn(),
+    renameGroup: vi.fn(), editSources: vi.fn(), deleteGroup: vi.fn(),
+  });
+  const stop = installContextMenus();
+  document.body.append(column.el);
+  column.draw();
+  await flush();
+  try {
+    const folder = column.el.querySelector<HTMLElement>(".mb-hidden")!;
+    folder.querySelector<HTMLElement>("[data-group-fold]")!.click();
+    const row = folder.querySelector<HTMLElement>('[data-room="1"]')!;
+    const face = row.querySelector("svg.slime")!;
+    expect(face).not.toBeNull();
+    expect(folder.querySelector(".mb-gcount")!.textContent).toBe("1");
+    const count = folder.querySelector(".mb-gcount")!.firstChild;
+    row.focus();
+    previews.set(1, "First update");
+    column.draw();
+    expect(document.activeElement).toBe(row);
+    expect(folder.querySelector(".mb-gcount")!.firstChild).toBe(count);
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+    const menu = document.querySelector("#app-popover")!, focused = document.activeElement;
+    expect(menu.contains(focused)).toBe(true);
+    list.members[2].hidden = true;
+    previews.set(1, "Another update");
+    column.draw();
+    expect(folder.querySelector(".mb-gcount")!.textContent).toBe("2");
+    expect(folder.querySelector("[data-room]")).toBe(row);
+    expect(row.querySelector("svg.slime")).toBe(face);
+    expect(folder.querySelector("[data-room-more]")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(focused);
+    expect(menu.isConnected).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(row);
+    api.roomsList.mockResolvedValue({ rooms: [room] });
+    event({ type: "RoomsChanged", room_id: 1 });
+    await flush();
+    expect(folder.querySelector("[data-room]")).toBeNull();
+    expect(folder.querySelector(".mb-gcount")!.textContent).toBe("1");
+    expect(column.el.querySelectorAll("[data-room]")).toHaveLength(1);
+  } finally { stop(); ui.closeMenu(); column.el.remove(); }
+});
+
+test("Escape returns a room menu to the visible button after its row moves", async () => {
+  const section = createRoomsSection(), stop = installContextMenus();
+  document.body.append(section);
+  await flush();
+  try {
+    const row = section.querySelector<HTMLElement>('[data-room="1"]')!;
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+    ui.patchHTML(section, `<div>${section.innerHTML}</div>`);
+    const moved = section.querySelector<HTMLElement>('[data-room="1"]')!;
+    expect(moved).not.toBe(row);
+    expect(moved.matches("[aria-expanded], [aria-controls]")).toBe(false);
+    expect(section.querySelector("[data-room-more]")?.getAttribute("aria-controls")).toBe("app-popover");
+    expect(document.querySelector("#app-popover")).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(moved);
+  } finally { stop(); ui.closeMenu(); }
+});
+
 test("a room menu stays marked on the same room when another row arrives above it", async () => {
   const section = createRoomsSection();
   document.body.append(section);
@@ -1288,7 +1366,7 @@ test("a room and a side thread retry their own page answers above the visible co
       const words = side ? "Second project" : "First project";
       input.value = words;
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("core is not running")).mockResolvedValueOnce({ status: "answered" });
+      api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("core is not running")).mockResolvedValueOnce({ status: "answered", accepted: true });
       form.requestSubmit();
       await flush();
       expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith(id, words);
@@ -1422,4 +1500,375 @@ test("updating a dropdown matches a fresh selection with a short name and a full
   const copy = document.createElement("div");
   copy.innerHTML = ui.sel(choices, "two", "Choice");
   expect(button.outerHTML).toBe(copy.firstElementChild!.outerHTML);
+});
+
+test("a split reply menu copies only the pointed bubble in a room and its side thread", async () => {
+  const reply = { id: 12, member_id: 1, text: "First\n\n![Hill](https://example.com/hill.png)\n\nLast", created: 1, status: "done" };
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: reply, messages: [{ ...reply, id: 13 }] } : { messages: [reply] });
+  const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
+  const view = await pane();
+  const check = async (message: Element, shared: string[]) => {
+    const open = (target: Element) => {
+      target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+      return [...document.querySelectorAll<HTMLButtonElement>('.menu.mb-menu [role="menuitem"]')];
+    };
+    for (const bubble of [...message.querySelectorAll(".ans p")].reverse()) {
+      const actions = open(bubble);
+      expect(actions.map(item => item.textContent!.trim())).toEqual([t("chat.copy"), t("speech.read"), ...shared]);
+      actions[0]!.click(); await flush();
+      expect(rich.mock.lastCall![0]).toBe(bubble.textContent);
+    }
+    for (const target of [message, message.querySelector(".message-image")!]) {
+      expect(open(target).map(item => item.textContent!.trim())).toEqual(shared);
+      ui.closeMenu();
+    }
+  };
+  try {
+    await check(view.el.querySelector('[data-room-message="12"] .chat-message')!, [t("chat.react"), t("rooms.thread"), t("rooms.reply")]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('[data-side-message="13"]')).not.toBeNull());
+    await check(view.el.querySelector('[data-side-message="13"] .chat-message')!, [t("chat.react")]);
+    expect(rich.mock.calls.map(([text]) => text)).toEqual(["Last", "First", "Last", "First"]);
+  } finally { ui.closeMenu(); rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
+});
+
+async function questionPane(side: boolean, threadId: number) {
+  const page = { id: "pick", title: "Choose", rev: 1, height: 320, source: "html", server: null };
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/pick" });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text: "Choose", created: 1, status: "done", turn: {
+    id: 12, pages: [page], owner_questions: [{ id: "project", member_id: 1, turn_id: 12, kind: "show_page",
+      card_id: page.id, state: "asked", question: "Which project?", options: [], free_text: true }],
+  } }] });
+  const view = await pane();
+  async function open() {
+    if (!view.active) await view.open(1);
+    if (side) {
+      api.core.mockResolvedValueOnce({ thread_id: threadId });
+      view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    }
+    await flush();
+    const stage = view.el.querySelector<HTMLElement>(side ? ".room-side-thread" : ":scope > .ra-stage")!;
+    const form = stage.querySelector<HTMLFormElement>(".composer")!;
+    const input = form.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+    const type = (text: string) => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); };
+    const expand = () => {
+      stage.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
+      stage.querySelector<HTMLButtonElement>('[data-page-act="expand"]')!.click();
+    };
+    const close = () => {
+      const host = side ? stage : view.el;
+      host.querySelector<HTMLButtonElement>("[data-page-back]")?.click();
+      if (side) stage.querySelector<HTMLButtonElement>("[data-thread-close]")!.click();
+      else view.close();
+    };
+    return { form, input, type, expand, close };
+  }
+  return { view, open };
+}
+
+test.each([
+  ["closed thread", true, false], ["reopened thread", true, true],
+  ["closed room", false, false], ["reopened room", false, true],
+] as const)("acceptance clears just the submitted words and keeps a later file in a %s", async (_, side, reopen) => {
+  const { view, open } = await questionPane(side, reopen ? 91 : 92);
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
+  try {
+    const first = await open();
+    first.expand();
+    first.type("Project A");
+    first.form.requestSubmit();
+    expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("project", "Project A");
+    const picker = first.form.querySelector<HTMLInputElement>(".cmp-picker")!;
+    Object.defineProperty(picker, "files", { value: [new File(["notes"], "later.txt")] });
+    picker.dispatchEvent(new Event("change"));
+    await flush();
+    first.close();
+    const next = reopen ? await open() : undefined;
+    next?.form.requestSubmit();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    accept();
+    await flush();
+    const restored = next ?? await open();
+    expect(restored.input.value).toBe("");
+    expect(restored.form.querySelector(".cmp-chip")?.textContent).toContain("later.txt");
+    expect(restored.form.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(false);
+  } finally { view.close(); }
+});
+
+test.each([
+  ["thread before refusal", true, true], ["thread after refusal", true, false],
+  ["room before refusal", false, true], ["room after refusal", false, false],
+] as const)("Retry sends edited words to the original question after leaving a %s", async (_, side, before) => {
+  const { view, open } = await questionPane(side, before ? 93 : 94);
+  let refuse!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject(new Error("core is not running")); }))
+    .mockResolvedValueOnce({ status: "answered", accepted: true });
+  try {
+    const first = await open();
+    first.expand();
+    first.type("First");
+    first.form.requestSubmit();
+    if (before) first.close();
+    refuse(); await flush();
+    if (!before) first.close();
+    const next = await open();
+    expect(next.form.querySelector(".composer-failure")?.textContent).toContain(t("format.010"));
+    next.type("Second");
+    next.form.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+    await flush();
+    expect(api.ownerQuestionAnswer.mock.calls).toEqual([["project", "First"], ["project", "Second"]]);
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(next.input.value).toBe("");
+    expect(next.form.querySelector(".composer-failure")).toBeNull();
+  } finally { view.close(); }
+});
+
+function slowFile(form: HTMLFormElement, name = "notes.txt") {
+  let finish!: () => void, fail!: () => void;
+  const file = new File(["notes"], name);
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+    finish = () => resolve(new TextEncoder().encode("notes").buffer);
+    fail = () => reject(new Error("unreadable"));
+  }) });
+  const picker = form.querySelector<HTMLInputElement>(".cmp-picker")!;
+  Object.defineProperty(picker, "files", { value: [file], configurable: true });
+  picker.dispatchEvent(new Event("change"));
+  return { finish: () => finish(), fail: () => fail() };
+}
+
+test.each([true, false])("opening and closing a page cancels a waiting send at once (side %s)", async side => {
+  const { view, open } = await questionPane(side, 95);
+  try {
+    const { form, expand, type, input } = await open();
+    type("Unsent");
+    const read = slowFile(form);
+    await flush();
+    form.requestSubmit();
+    expect(form.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
+    expand();
+    expect(form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+    form.requestSubmit();
+    expect(form.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
+    (side ? form.closest(".room-side-thread")! : view.el).querySelector<HTMLButtonElement>("[data-page-back]")!.click();
+    expect(form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+    read.finish(); await flush();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(input.value).toBe("Unsent");
+    expect(form.querySelector(".cmp-chip")?.textContent).toContain("notes.txt");
+  } finally { view.close(); }
+});
+
+test("a closed page question refreshes the thread and keeps its draft without Retry", async () => {
+  const { view, open } = await questionPane(true, 96);
+  try {
+    const { type, expand, input, form } = await open();
+    expand();
+    type("Keep this");
+    api.roomMessages.mockClear();
+    api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: false });
+    form.requestSubmit(); await flush();
+    expect(api.roomMessages).toHaveBeenCalledWith(1, undefined, 96);
+    expect(form.closest(".is-page")).not.toBeNull();
+    expect(input.value).toBe("Keep this");
+    expect(form.querySelector(".composer-failure")?.textContent).toContain(t("backend.questionGone"));
+    expect(form.querySelector("[data-card-retry]")).toBeNull();
+    form.querySelector<HTMLButtonElement>(".composer-failure .card-close")!.click();
+    expect(form.querySelector(".composer-failure")).toBeNull();
+    expect(input.value).toBe("Keep this");
+    expect(api.roomSend).not.toHaveBeenCalled();
+  } finally { view.close(); }
+});
+
+test.each([
+  ["thread cross", true, false], ["room", false, false], ["room before completion", false, true],
+  ["narrow Find", true, true], ["group", true, true],
+] as const)("a file still being read stays with its draft through %s", async (how, side, reopen) => {
+  const { view, open } = await questionPane(side, 97);
+  const main = document.createElement("main");
+  main.className = "main";
+  document.body.append(main);
+  main.append(view.el);
+  const revoke = vi.spyOn(URL, "revokeObjectURL");
+  try {
+    const first = await open();
+    const read = slowFile(first.form, "cover.png");
+    await flush();
+    first.form.requestSubmit();
+    const url = first.form.querySelector<HTMLImageElement>(".cmp-thumb")!.src;
+    expect(url).toMatch(/^blob:/);
+    if (how === "narrow Find") view.find();
+    else if (how === "group") view.close();
+    else first.close();
+    expect(revoke.mock.calls.filter(([value]) => value === url)).toHaveLength(1);
+    const next = reopen ? await open() : undefined;
+    const chip = next?.form.querySelector(".cmp-chip");
+    if (next) {
+      expect(chip?.getAttribute("aria-busy")).toBe("true");
+      expect(next.form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+      next.form.requestSubmit();
+      expect(api.roomSend).not.toHaveBeenCalled();
+    }
+    read.finish(); await flush();
+    if (!next) {
+      expect(api.roomSend).not.toHaveBeenCalled();
+      const back = await open();
+      expect(back.form.querySelector(".cmp-chip")?.hasAttribute("aria-busy")).toBe(false);
+      back.form.requestSubmit(); await flush();
+    }
+    expect(api.roomSend).toHaveBeenCalledTimes(1);
+    expect(api.roomSend.mock.calls[0][4]).toEqual([{ name: "cover.png", mime: "image/png", data: btoa("notes") }]);
+    expect(api.roomSend.mock.calls[0][6]).toBe(side ? 97 : undefined);
+    expect(new Set(revoke.mock.calls.map(([url]) => url)).size).toBe(revoke.mock.calls.length);
+    expect(revoke).toHaveBeenCalledTimes(reopen ? 2 : 1);
+  } finally { view.close(); revoke.mockRestore(); main.remove(); }
+});
+
+test("a failed read in a closed thread tells the owner in the room and drops only that chip", async () => {
+  const { view, open } = await questionPane(true, 98);
+  try {
+    const first = await open();
+    first.type("Keep me");
+    const read = slowFile(first.form, "unreadable.txt");
+    await flush();
+    first.close();
+    read.fail(); await flush();
+    expect(document.querySelector(".toast:not([hidden])")?.textContent).toContain("unreadable.txt");
+    const next = await open();
+    expect(next.input.value).toBe("Keep me");
+    expect(next.form.querySelector(".cmp-chip")).toBeNull();
+    expect(api.roomSend).not.toHaveBeenCalled();
+  } finally { view.close(); }
+});
+
+test("a file removed after reopening a thread stays removed when its read finishes", async () => {
+  const { view, open } = await questionPane(true, 99);
+  try {
+    const first = await open();
+    const read = slowFile(first.form);
+    await flush();
+    first.close();
+    const next = await open();
+    next.form.querySelector<HTMLButtonElement>(".chip-x")!.click();
+    next.close();
+    read.finish(); await flush();
+    const last = await open();
+    expect(last.form.querySelector(".cmp-chip")).toBeNull();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(document.querySelector(".toast")).toBeNull();
+  } finally { view.close(); }
+});
+
+async function finishRecording(form: HTMLFormElement) {
+  let finish!: (result: { text: string }) => void;
+  api.roomTranscribe.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [] }) } });
+  vi.stubGlobal("MediaRecorder", class {
+    state = "inactive";
+    onstop?: () => void;
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; this.onstop?.(); }
+  });
+  vi.stubGlobal("AudioContext", class {
+    decodeAudioData = async () => ({ numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array([0]) });
+    close = async () => {};
+  });
+  const button = form.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  button.click(); await flush(); button.click(); await flush();
+  expect(api.roomTranscribe).toHaveBeenCalledOnce();
+  return async () => { finish({ text: "spoken words" }); await flush(); };
+}
+
+test.each([
+  ["closed thread", true, false], ["reopened thread", true, true],
+  ["closed room", false, false], ["reopened room", false, true],
+] as const)("dictation joins the page draft without sending in a %s", async (_, side, reopen) => {
+  const create = vi.spyOn(chatComposer, "createChatComposer");
+  const { view, open } = await questionPane(side, 110);
+  try {
+    const first = await open();
+    const composer = create.mock.results[create.mock.results.length - 1].value;
+    expect(composer.placePageText("pick", "Page words")).toBe(true);
+    const read = slowFile(first.form, "cover.png");
+    const finish = await finishRecording(first.form);
+    first.close();
+    const next = reopen ? await open() : undefined;
+    next?.type("Edited page words");
+    await finish();
+    read.finish(); await flush();
+    const back = next ?? await open();
+    expect(back.input.value).toBe(reopen ? "Edited page words spoken words" : "Page words spoken words");
+    expect(back.form.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(false);
+    expect(back.form.querySelectorAll(".cmp-chip")).toHaveLength(1);
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+    back.form.requestSubmit(); await flush();
+    expect(api.roomSend).toHaveBeenCalledTimes(1);
+    expect(api.roomSend.mock.calls[0][4][0].data).toBe(btoa("notes"));
+  } finally { view.close(); create.mockRestore(); vi.unstubAllGlobals(); }
+});
+
+test.each([true, false])("ordinary dictation still sends after leaving and waits for the file (side %s)", async side => {
+  const { view, open } = await questionPane(side, 111);
+  try {
+    const first = await open();
+    first.type("Owner words");
+    const read = slowFile(first.form, "cover.png");
+    const finish = await finishRecording(first.form);
+    first.close();
+    await finish();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    read.finish(); await flush();
+    expect(api.roomSend).toHaveBeenCalledTimes(1);
+    expect(api.roomSend.mock.calls[0][1]).toBe("Owner words spoken words");
+    expect(api.roomSend.mock.calls[0][4][0].data).toBe(btoa("notes"));
+    expect(api.roomSend.mock.calls[0][6]).toBe(side ? 111 : undefined);
+    expect((await open()).input.value).toBe("");
+  } finally { view.close(); vi.unstubAllGlobals(); }
+});
+
+test("a failed read prevents an incomplete dictation from being sent after leaving", async () => {
+  const { view, open } = await questionPane(true, 112);
+  try {
+    const first = await open();
+    first.type("Typed");
+    const read = slowFile(first.form);
+    const finish = await finishRecording(first.form);
+    first.close();
+    read.fail(); await flush();
+    await finish();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    const back = await open();
+    expect(back.input.value).toBe("Typed spoken words");
+    expect(back.form.querySelector(".cmp-chip")).toBeNull();
+  } finally { view.close(); vi.unstubAllGlobals(); }
+});
+
+test.each([false, true])("an answer that comes too late goes back to the message box it was typed beside (side %s)", async side => {
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text: "Choose", created: 1, status: "done", turn: {
+    id: 12, owner_questions: [{ id: "late-" + side, member_id: 1, turn_id: 12, task_id: 3, kind: "ask_owner", card_id: "",
+      state: "asked", question: "Which day?", options: [], free_text: true, result: null }],
+  } }] });
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: false });
+  const said = vi.spyOn(toaster, "info");
+  const view = await pane();
+  try {
+    if (side) {
+      api.core.mockResolvedValueOnce({ thread_id: 86 });
+      view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    }
+    await flush();
+    const stage = view.el.querySelector<HTMLElement>(side ? ".room-side-thread" : ":scope > .ra-stage")!;
+    const field = stage.querySelector<HTMLTextAreaElement>("[data-owner-answer-input]")!;
+    field.value = "Next Tuesday";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    stage.querySelector<HTMLButtonElement>('[data-owner-answer="text"]')!.click();
+    await flush();
+    const composer = stage.querySelector<HTMLFormElement>(".composer")!;
+    expect(composer.querySelector<HTMLTextAreaElement>(".cmp-input")!.value).toBe("Next Tuesday");
+    expect(composer.querySelector(".composer-failure")).toBeNull();
+    expect(said).toHaveBeenCalledWith(t("backend.questionGone"), composer);
+  } finally { said.mockRestore(); view.close(); }
 });

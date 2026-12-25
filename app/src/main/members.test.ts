@@ -123,8 +123,8 @@ describe("primary display order", () => {
 
 describe("a row's preview", () => {
   test("a question that waits is 「等你處理：…」 in gold, with the last line of the thread (what is asked)", () => {
-    expect(previewOf(LIST.members[2], LIST.members[2].preview)).toEqual({ text: "等你處理：移動 12 個檔案", waiting: true });
-    expect(previewOf(member(7, { waiting: true }), " ")).toEqual({ text: "等你處理", waiting: true });
+    expect(previewOf(LIST.members[2], LIST.members[2].preview)).toEqual({ text: "等你處理：移動 12 個檔案", waiting: true, question: "移動 12 個檔案" });
+    expect(previewOf(member(7, { waiting: true }), " ")).toEqual({ text: "等你處理", waiting: true, question: "" });
   });
 
   test("otherwise the last message, on one line", () => {

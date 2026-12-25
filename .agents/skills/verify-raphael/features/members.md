@@ -100,7 +100,9 @@ alone, members have no voice (the release has none), and the group is the sideba
 down: `memberSettings.reposition` ("Reposition") in the cover's menu, then the picture follows the pointer and `common.cancel` / `memberSettings.savePosition` ("Save position")
 stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default).
 While a save waits, try dragging, Cancel, Back and Escape. The chosen position stays until the write succeeds.
-Refuse the write and check the reason, then retry without dragging again. Raphael's
+Refuse the write and check the reason, then retry without dragging again.
+Once a new picture is stored, a refused position ends the placing with that picture and says
+`memberSettings.positionNotSaved` ("The position of the cover could not be saved."). Raphael's
 name and role are not typed. A kind with one section has no name over its list. There is no Edit button anywhere: edits are
 pencils, adds are pluses.
 
@@ -279,12 +281,13 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
 corners, 12 px in from the list's edges and 58 px from the next. A 36 px face sits in the middle vertically, 10 px from
-the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Changing the count leaves a rail card in place. Inserting a row above its face moves the card with it. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. Open a hidden room's menu in `sidebar-hidden-folder` and update another preview. The same row, faces, menu and focus remain in place. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
-under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
+under the pinned faces or the first member and between folders (Raphael's face stands in the row at the top), the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
 and the owner's 36 px face on a 54 px button (the account menu). The plus, Connections and update buttons are 28 px circles. Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
+(an open hidden folder takes no room on the rail and draws no line, and is open again when the list opens)
 (widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip. Tab follows the row from the face to Connections. On the rail it visits any update first, then the plus, Connections and the face.
 `sidebar-metrics` records the numbers (width, pitch, highlight, type, foot, rows that fit), `sidebar-air` asserts them (and the rail's),
 `sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the conversation keeps at least 424 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
@@ -299,7 +302,7 @@ On the rail, rest the pointer on a face for 150 ms, or reach it with Tab: a card
 face and at least 8 px inside the window. It fits within 264 px including its edge and padding, with the name and under it the latest line of that conversation, in the words the open list shows (words not yet sent and a
 question that waits for the owner come before the last line, in that order). The next face shows its own at once. A working member's public
 action appears even on a newly drawn photograph. A waiting light suppresses the action, including while a draft is shown.
-Raphael's waiting label is announced once. Typing or clearing a draft updates the entry once per change. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
+Raphael and pinned members announce the waiting state once and describe just the question. A waiting member or room row speaks for its visible dot. A draft leaves the waiting state audible. Typing or clearing a draft updates the entry once per change. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
 scroll or a drag. The open list keeps the ordinary activity tooltip. Touch and held buttons open no card. Moving the pointer
 anywhere in the window releases the keyboard card without changing focus. A stationary pointer leaves it alone.
 After a scroll the focused face can show its card again after 150 ms if the face is in view. Insert a row above it and check that the card follows the face by 58 px. With only the button padding in view the card and accessible description disappear.
@@ -910,6 +913,10 @@ test_primary.py and core/tests/evaluate/test_p02_scenarios.py. No UI changed.
 
 R-UI-73 keeps the member Move to group menu beside its own action row using the shared ui.ts submenu behavior. openActions passes that actual row to member-actions.ts. Hover waits 120 ms, click/Right opens, Left/Escape closes only the child, the safe triangle protects diagonal travel, direct sibling travel switches immediately, and leaving both waits 250 ms. Opening rectangles survive background redraw; live caret completions retain their explicit anchorRect. It has no setting or toggle. Hide keeps its eye-off action icon without a navigation chevron.
 
+In `menu-move-keyboard` and `room-menu`, open from a visible row and move the row during a refresh.
+Escape closes one level at a time and returns to the moved row. Only the overflow button controls the menu.
+A folder's fold button keeps the folder's own expanded state.
+
 Selected scenes: menu-move-hover (real hover plus MembersChanged/WorkerChanged redraw, keeping the row highlighted and its trigger linked to the menu until close), menu-move-picked (existing members.update call and group result), menu-move-keyboard, menu-move-flip (real right click beside the rail with a long group name: the child opens on the side that has room, right at every supported width since the rail is 88 px and the window is at least 720 px; ui.test.ts::it flips left only when the right side has no room holds the flip itself), menu-move-diagonal (real mouse motion across the neighbouring row), menu-hide-control. submenu-placement checks both menu levels, row highlight/aria-controls, first-row alignment, touching sides, viewport containment and checked choice. Representative existing consumers: context-menu-member, context-menu-conversation, room-menu, polish-effort-composer and local-command-settings. Run both themes at 1120,720,1920x1080. Tests: menu-submenu.test.ts, member-column.test.ts, member-details.test.ts, ui.test.ts and menu-keys.test.ts. The menu-key stand-in learns the shared submenu selector; its keyboard ordering assertions are unchanged. ui.test.ts pins touching edges, with no 4px gap.
 
 menu-settings-redraw (the dictation history's retention menu on Settings > Dictation) also emits SettingsChanged through the fake IPC boundary, waits for the keyed control to be replaced and its new checked value to arrive, and asserts the open menu keeps its coordinates in both themes at all three sizes. menu-submenu.test.ts reproduces the replaced-control case with a moved rectangle.
@@ -938,8 +945,8 @@ npm run look -- menu-wheel-closes menu-resize-closes menu-hide-control menu-sett
 R-UI-74/77: slime-states, slime-gallery, slime-motion-idle/busy/moments/change,
 slime-sharp and slime-cost accompany presence-states-sidebar, presence-hover-action,
 presence-blocked-stays and presence-waiting-colleague. The same SVG parts serve the
-sidebar, header and 28px live thread. Reduced motion keeps the thinking dots,
-attention mark, lidded waiting eyes and static working ribbons recognizable.
+sidebar, header and 28px live thread. Reduced motion keeps a still pose of each
+state: the leaning thinker, the stretched worker and the lidded waiting eyes.
 
 `sidebar-row-time` checks that rows carry no time or role pill, sit 58 px apart and show no menu button on hover. A right click opens the row menu.
 `sidebar-group-author` checks the latest public author prefix. A draft comes first, then a question waiting for the owner, then the latest line. Names stay on pinned tiles and roles remain in the
@@ -981,21 +988,20 @@ npm run look -- slime-parts slime-characters-at-rest sidebar-characters-at-rest 
 
 ## Our liquid body language
 
-These poses replace the symbol-based presence poses and the sleeping Zs, under
-R-UI-74, R-UI-78 and R-UI-SLIME-01. The body and costume remain in every state;
-only its shape, eyes and own-colour liquid props change. Thinking sways over 2.8s,
-working kneads every .9s with alternating droplets over 1.8s, blocked shivers over
-1.8s with a lighter own-colour sweat drop, and error holds a .62-height puddle
-with one slow drip. Sleeping uses a crown bubble. Done throws two droplets during
-one happy jump, then the existing state timer hands it back to idle.
+These poses replace the symbol-based presence poses under R-UI-74, R-UI-78,
+R-UI-100 and R-UI-SLIME-01. The body and costume remain in every state; only its
+shape and eyes change, and no state draws a detached prop. Thinking sways over
+2.8s, working kneads every .9s, blocked shivers over 1.8s and error holds a
+.62-height puddle. Sleeping is a still, slightly settled body with closed eyes.
+Done makes one happy jump, then the existing state timer hands it back to idle.
 
 `slime-liquid-sheet` shows every state at 22, 28 and 40px at four phases of its
 loop, including a horned character. `slime-liquid-still` exercises reduced motion
-with plain, horned and hatted slimes at the same sizes; it checks eleven distinct
-poses, no animations, visible liquid props and an 8% minimum prop width.
-`slime-parts` samples droplet/bubble bounds as well as attached eyes/hats,
-including keyframe boundaries and the group's non-square third cell. The
-slime-state assertions require kneading/swaying, not ribbons/dots.
+with plain, horned and hatted slimes at the same sizes; it checks a distinct
+body and eyes in every state, no animations and no detached prop.
+`slime-parts` samples attached eyes and hats against the body, including keyframe
+boundaries and the group's non-square third cell, and fails on a droplet or a
+bubble. The slime-state assertions require kneading and swaying.
 Idle strips and state handover continue to protect R-UI-63/71 and slime-cost.
 
 Selected matrix: slime-states, slime-motion-idle, slime-motion-busy,
@@ -1006,11 +1012,10 @@ transcript-working and sidebar-group-author, both themes at 1120,720,1920x1080.
 Compare the sidebar/header/live-thread consumers at matching theme/width.
 Product strings and navigation are unchanged.
 
-Liquid fades animate registered --slime-liquid-alpha into SVG fill-opacity;
-direct opacity animation can promote and resample the whole moving SVG.
-The R-UI-63 regression test and the slime-sharp pixel limits protect it.
+The R-UI-63 regression test and the slime-sharp pixel limits keep the moving SVG
+from being resampled.
 The presence-transcript test protects
-the same body, colour and liquid props, and its owner/dependency state-priority tests
+the same body and colour, and its owner/dependency state-priority tests
 stand as they are. No timeline or work-detail implementation depends on it.
 
 ```powershell
@@ -1022,9 +1027,9 @@ npm run look -- slime-liquid-sheet slime-liquid-still slime-states slime-motion-
 R-PERF-01 extends R-UI-63/71/74/84 and R-UI-SLIME-01. The keyframes in
 slime.css remain the vector source; `node scripts/slime-cels.mjs` regenerates
 the checked pose data. At 72px and below every loop uses whole-frame HTML cels;
-independent axes retain body, props, marks, gaze and blink periods. Each axis has
-twelve sampled poses (four lid shapes retain the short blink's boundaries); the
-working body keeps 900ms while its droplets keep 1800ms. Only the current state's
+independent axes retain body, marks, gaze and blink periods. A loop has its
+period's worth of sampled poses at 24 a second, from 12 to 48 (four lid shapes
+retain the short blink's boundaries); the working body keeps 900ms. Only the current state's
 strips are mounted. Finite transitions, done, arriving and touch stay vector.
 The named `large-avatar-vector` exception applies only above 72px.
 
@@ -1064,8 +1069,7 @@ sizes and pending composer. Benchmarks repeat two 2.5-second windows after
 and two sleeping avatars. Idle comparison records avatar DOM counts. Admission
 uses elapsed performance time, independently of the fixture or system wall clock.
 
-Working shares its commensurate 900ms body and 1800ms droplet cycle in
-24 combined frames (twelve poses per knead), avoiding a 12 by 12 DOM product.
+Working samples its 900ms knead once, with no second axis to multiply it by.
 The representative character DOM budget is protected in slime.test.ts.
 
 ```powershell

@@ -2068,7 +2068,7 @@ export const ptBR = {
   "memberSettings.coverPattern": "Capa {p0}",
   "memberSettings.notify": "Notificações",
   "memberSettings.reposition": "Reposicionar",
-  "memberSettings.savePosition": "Salvar posição",
+  "memberSettings.savePosition": "Salvar posição", "memberSettings.positionNotSaved": "Não foi possível salvar a posição da capa.",
   "memberSettings.dragToReposition": "Arraste a imagem para reposicionar",
   "card.cause.busy": "Outra conexão ainda estava em andamento, então nada foi enviado. Aguarde um instante e tente de novo.",
   "card.cause.vault": "O Raphael não conseguiu abrir o cofre seguro de chaves deste PC, então nada foi enviado. Verifique o Gerenciador de Credenciais do Windows e tente de novo.",

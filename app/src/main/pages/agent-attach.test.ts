@@ -405,6 +405,7 @@ describe("the composer with images and PDFs", () => {
     expect(menu(2)).toEqual(["save", "remove"]);
     await choose("save");
     expect(api.savePicture).toHaveBeenLastCalledWith("report.pdf", PDF);
+    expect(document.activeElement).toBe(agent.el.querySelector(".cmp-chip:last-child .chip-x"));
     agent.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
     document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="next"]')!.click();
     await flush();
@@ -415,6 +416,7 @@ describe("the composer with images and PDFs", () => {
     expect(menu(0)).toEqual(["copy", "save", "remove"]);
     await choose("remove");
     expect(chips()).toEqual(["b.png", "report.pdf"]);
+    expect(document.activeElement).toBe(agent.el.querySelector(".cmp-chip .cmp-pic"));
     expect(vi.mocked(toaster.info)).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

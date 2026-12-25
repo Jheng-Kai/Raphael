@@ -98,6 +98,28 @@ describe("the rail's card (R-SIDE-10)", () => {
     }
   });
 
+  test("a pinned waiting face says the state once and describes just its question", async () => {
+    const list = { ...LIST, members: [member(4, { pinned: true, waiting: true, preview: "Which day?" })] };
+    await mount(true, list);
+    const tile = row(4);
+    expect(tile.getAttribute("aria-label")).toContain(t("members.waitingShort"));
+    expect(tile.querySelector('.mb-dot[aria-hidden="true"]')).not.toBeNull();
+    expect(await see(tile)).toEqual(["Sample 4", t("members.waiting", { p0: "Which day?" })]);
+    expect(card().getAttribute("aria-label")).toBe("Which day?");
+    expect(tile.getAttribute("aria-describedby")).toBe(card().id);
+    await see(entry());
+    expect(card().hasAttribute("aria-label")).toBe(false);
+  });
+
+  test("the rail omits an activity already named by the light", async () => {
+    const list = { ...LIST, members: [member(1, { unread: true, unread_kind: "failed" })] };
+    followSlimeRoster([{ id: 1, activity: "error", activity_label: t("members.lightFailed") }]);
+    await mount(true, list);
+    expect(row(1).querySelector(".mb-dot")?.getAttribute("aria-label")).toBe(t("members.lightFailed"));
+    expect(await see(row(1))).toEqual(["Sample 1"]);
+    expect(row(1).hasAttribute("aria-describedby")).toBe(false);
+  });
+
   test("a photograph starts with the cached action and follows changes to it", async () => {
     const label = 'Looking up "A & B" <sample>';
     followSlimeRoster([{ id: 1, activity: "searching", activity_label: label }]);
@@ -453,6 +475,21 @@ describe("where the rail's card stands (R-SIDE-10)", () => {
     expect(words()).toEqual(["Dee", "Reading", "Notes are filed"]);
     expect(range).toHaveBeenCalledOnce();
     expect(place).toHaveBeenCalledTimes(2);
+  });
+
+  test("counts and rows below the open face leave its rail card in place", async () => {
+    const tile = row(4), count = nav().querySelector(".mb-hidden .mb-gcount")!;
+    const place = vi.spyOn(card().style, "cssText", "set");
+    const face = vi.mocked(tile.querySelector(".av")!.getBoundingClientRect);
+    tab(tile);
+    expect(place).toHaveBeenCalledOnce();
+    count.textContent = "3";
+    tile.closest(".mb-item")!.after(document.createElement("div"));
+    await pass(1);
+    expect(face).toHaveBeenCalledOnce();
+    expect(place).toHaveBeenCalledOnce();
+    expect(tile.getAttribute("aria-describedby")).toBe(card().id);
+    expect(words()).toEqual(["Dee", "Notes are filed"]);
   });
 
   test("an unchanged label and preview do not redraw an open card", async () => {

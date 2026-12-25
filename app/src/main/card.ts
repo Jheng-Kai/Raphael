@@ -88,14 +88,19 @@ export function cardFailureReason(error: unknown): string | undefined {
   return message === t("missing.unknown") ? undefined : message;
 }
 
-const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "pairingCard", "templateCardId"] as const;
+export const CARD_CLOSE = ":scope > .card-head .card-close";
+const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "desktopWork", "pairingCard", "templateCardId"] as const;
 const CONTROL_KEYS = ["act", "ownerOption", "ownerSkip", "ownerAnswer", "mcpOperation", "mcpChoice", "rz", "member", "bgq", "inlineSubmit", "dlg", "secretGuideOpen"] as const;
 
-function identity(card: HTMLElement): string | undefined {
+export function cardKey(card: HTMLElement): string | undefined {
   const step = card.closest<HTMLElement>("[data-rz-key]")?.dataset.rzKey;
   const question = card.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard;
   const kind = CARD_KEYS.find(key => card.dataset[key] !== undefined);
   if (kind || step || question) return JSON.stringify([step, question, kind, kind && card.dataset[kind]]);
+  const close = card.querySelector<HTMLElement>(CARD_CLOSE)?.dataset.cardClose;
+  if (close) return JSON.stringify(["close", close]);
+  const line = card.closest<HTMLElement>("[data-key]");
+  if (line) return JSON.stringify(["line", line.dataset.key, [...line.querySelectorAll(".conversation-card")].indexOf(card)]);
 }
 
 interface Failure {
@@ -113,16 +118,23 @@ function currentControl(card: HTMLElement, failure: Failure): HTMLElement | unde
     failure.control.every(([name, value]) => button.dataset[name] === value));
 }
 
+export function markSent(card: Element, control?: Element | null): void {
+  card.querySelectorAll(".question-choice[aria-current]").forEach(choice => choice.removeAttribute("aria-current"));
+  if (control?.matches(".question-choice:not([role])")) control.setAttribute("aria-current", "true");
+}
+
 export function carryCardFailures(root: Element): void {
   const pending = failures.get(root);
   if (!pending?.size) return;
-  const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [identity(card), card]));
+  const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [cardKey(card), card]));
   for (const [key, failure] of pending) {
     const card = cards.get(key);
-    if (!card || card.matches(".mail-done") || !currentControl(card, failure)) {
+    const pressed = card && currentControl(card, failure);
+    if (!card || card.matches(".mail-done") || !pressed) {
       pending.delete(key);
       continue;
     }
+    markSent(card, pressed);
     if (displayed.get(card) === failure) continue;
     displayed.set(card, failure);
     const forget = (): void => { if (pending.get(key) === failure) pending.delete(key); };
@@ -133,17 +145,28 @@ export function carryCardFailures(root: Element): void {
       if (!control) return;
       if (failure.retry) failure.retry(control);
       else control.click();
-    }, forget, failure.message);
+    }, () => { forget(); markSent(card); }, failure.message, pressed === card ? undefined : pressed);
   }
+}
+
+function focusAgain(root: Element, pressed: HTMLElement, key: string | undefined, control: Failure["control"]): void {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const card = key ? [...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].find(item => cardKey(item) === key) : undefined;
+  const current = pressed.isConnected ? pressed : card && currentControl(card, { control });
+  const target = current?.closest("[hidden]") ? card?.querySelector<HTMLElement>("[data-card-retry]") : current;
+  target?.focus({ preventScroll: true });
 }
 
 export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure["retry"]): (message?: string) => boolean {
   const root = button.closest(".thread, .bgq-list, .rz-pane") ?? host;
   const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
-  const key = card && identity(card);
+  const key = card && cardKey(card);
   const control: Failure["control"] = CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
   if (card && key && failures.get(root)?.delete(key)) clearFailures.get(card)?.();
+  if (card) markSent(card, button);
+  const focused = document.activeElement === button;
   return message => {
+    if (focused) setTimeout(() => focusAgain(root, button, key || undefined, control));
     if (!key) return false;
     const pending = failures.get(root) ?? new Map<string, Failure>();
     failures.set(root, pending);
@@ -172,13 +195,19 @@ export function nameCardClose(button: HTMLElement, action: "collapse" | "dismiss
 
 const clearFailures = new WeakMap<Element, () => void>();
 
-export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null): boolean {
+export function liftCardFailure(card: Element): void {
+  clearFailures.get(card)?.();
+  displayed.delete(card);
+}
+
+export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null, control?: Element): boolean {
   if (!card) return false;
   clearFailures.get(card)?.();
   let failure = card.querySelector<HTMLElement>(":scope > .card-failure");
   if (!failure) { failure = document.createElement("div"); failure.className = "card-failure"; card.append(failure); }
   const original = [...card.querySelectorAll<HTMLElement>(":scope > .card-actions:not([hidden])")];
   original.forEach(footer => { footer.hidden = true; });
+  const inPlace = !!control && card.contains(control) && !control.closest(".card-close") && !control.parentElement?.closest("[hidden]");
   const status = card.querySelector(".card-status");
   const prior = status?.outerHTML;
   failure.toggleAttribute("data-waiting", !!status?.classList.contains("is-waiting"));
@@ -200,7 +229,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   let moved: Element | null = null;
   const clear = (): void => {
     clearFailures.delete(card);
-    retryButton.removeEventListener("click", onRetry);
+    retryButton?.removeEventListener("click", onRetry);
     dismissButton?.removeEventListener("click", onDismiss);
     if (previous) note?.replaceWith(previous); else note?.remove();
     failure.remove();
@@ -215,7 +244,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   const onDismiss = (event: Event): void => { event.stopPropagation(); clear(); dismiss?.(); };
   clearFailures.set(card, clear);
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
-  failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
+  failure.innerHTML = inPlace ? "" : `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
   if (head && !dismissButton) {
     head.insertAdjacentHTML("beforeend", headerCloseButton(t("common.close"), " data-card-dismiss", "card-close"));
     dismissButton = head.querySelector<HTMLElement>("[data-card-dismiss]");
@@ -223,7 +252,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     if (moved) head.querySelector(":scope > .card-heading")!.append(moved);
   }
   const retryButton = failure.querySelector("[data-card-retry]")!;
-  retryButton.addEventListener("click", onRetry);
+  retryButton?.addEventListener("click", onRetry);
   dismissButton?.addEventListener("click", onDismiss);
   return true;
 }

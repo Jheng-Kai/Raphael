@@ -1,7 +1,7 @@
 import { CONVERSATION } from "./pane-widths";
 
 const SIDE_THREAD = 440;
-const WIDTHS = [["is-snug", 819], ["is-narrow", 760], ["is-slim", 600]] as const;
+const WIDTHS = [["is-snug", 819], ["is-slim", 600]] as const;
 
 export function followPaneWidth(pane: HTMLElement): () => void {
   pane.style.setProperty("--side-thread-width", `${SIDE_THREAD}px`);

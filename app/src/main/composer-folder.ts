@@ -75,14 +75,14 @@ export function mountComposerFolder(
   }
 
   function save(edit: (settings: BrainSettings) => Promise<BrainSettings>): void {
-    void editProjectFolders(edit).then(take).catch(error => toaster.info(describeError(error)));
+    void editProjectFolders(edit).then(take).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
   }
 
   function add(): void {
     const id = member().id;
     void api.pickOutputFolder().then(path => {
       if (path !== null) save(async current => chooseProject(await rememberProject(current, path), id, path));
-    }).catch(error => toaster.info(describeError(error)));
+    }).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
   }
 
   async function remove(path: string, name: string): Promise<void> {
@@ -108,7 +108,7 @@ export function mountComposerFolder(
         updateDetails(path, result);
       }).catch(error => {
         const message = (error instanceof Error ? error.message : String(error)).replace(/^\[-?\d+\] /, "");
-        toaster.info(switchFailure(message) ?? (/^(error|fatal): /.test(message) ? message : describeError(error)));
+        toaster.info(switchFailure(message) ?? (/^(error|fatal): /.test(message) ? message : describeError(error)), button.closest<HTMLElement>(".composer") ?? undefined);
         if (path === selected()) void refreshProject();
       }).finally(() => switching.delete(path));
     }, undefined, [], { placement: "beside", scroll: true, className: "composer-branch-menu" });

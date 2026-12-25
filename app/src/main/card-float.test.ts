@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { core } from "./api";
-import { cardCloseHTML, cardFailure, cardHTML } from "./card";
+import { cardAttempt, cardCloseHTML, cardFailure, cardHTML, carryCardFailures } from "./card";
 import { mountCardFloat, waitingCard } from "./card-float";
 import { setLocale } from "./i18n";
 import { memberColor, ownerBubble } from "./owner-bubble";
@@ -359,4 +359,49 @@ test("a lifted form follows the pill, pane and readable foot without losing focu
   expect(document.activeElement).toBe(field);
   expect(shown.scrollTop).toBe(85);
   expect(shown.classList.contains("is-floating")).toBe(true);
+});
+
+test("a lifted card and its retry find the same replacement for every kind of card", async () => {
+  const kinds = ["permission-card", "owner-question", "connector", "secret-card", "mail-card", "mail-offer",
+    "mcp-proposal", "computer-card", "desktop-work", "pairing-card", "template-card-id", "rz-key", "bgq-card", "close", "line"];
+  for (const kind of kinds) {
+    const row = (id: string, waiting: boolean) => cardHTML({
+      title: "Review", status: waiting ? "waiting" : "done",
+      attrs: kind === "close" || kind === "line" ? "" : ` data-${kind}="${id}"`,
+      close: kind === "close" ? cardCloseHTML(id) : "",
+      actions: '<button data-act="allow">Allow</button>',
+    });
+    const cards = () => row("first", false) + row("second", true);
+    const { thread, pill } = mount(`<li${kind === "line" ? ' data-key="turn"' : ""}>${cards()}</li>`);
+    const current = () => thread.querySelector<HTMLElement>(".conversation-card:last-child")!;
+    const retry = vi.fn();
+    sight(false);
+    pill.querySelector<HTMLButtonElement>(".card-float-open")!.click();
+    const failed = cardAttempt(thread, current().querySelector("[data-act]")!, retry);
+    current().scrollTop = 27;
+    thread.querySelector("li")!.innerHTML = cards();
+    expect(failed("Try again"), kind).toBe(true);
+    await frame();
+    expect(current().classList.contains("is-floating"), kind).toBe(true);
+    expect(current().scrollTop, kind).toBe(27);
+    const button = current().querySelector("[data-act]")!;
+    current().querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+    expect(retry, kind).toHaveBeenCalledWith(button);
+  }
+});
+
+test("another question on the same step inherits neither the lift nor the retry", async () => {
+  const contents = (id: string) => `<div data-bgq-card="${id}">${cardHTML({
+    title: "Review", status: "waiting", attrs: ' data-permission-card="approval"', actions: '<button data-act="allow">Allow</button>',
+  })}</div>`;
+  const { thread, pill } = mount(`<li data-rz-key="step">${contents("first")}</li>`);
+  sight(false);
+  pill.querySelector<HTMLButtonElement>(".card-float-open")!.click();
+  const failed = cardAttempt(thread, thread.querySelector("[data-act]")!);
+  expect(failed()).toBe(true);
+  thread.querySelector("li")!.innerHTML = contents("second");
+  carryCardFailures(thread);
+  await frame();
+  expect(thread.querySelector(".is-floating, .card-failure")).toBeNull();
+  expect(pill.hidden).toBe(true);
 });

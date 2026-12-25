@@ -126,9 +126,18 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       if (!result.connected) failed(failureText(plan.name, result.error ?? ""));
     }, error => failed(cardFailureReason(error)));
   };
+  const entered = (event: KeyboardEvent): void => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    const field = (event.target as Element).closest("[data-setup-field]");
+    const submit = field?.closest("[data-inline-setup]")?.querySelector<HTMLButtonElement>("[data-inline-submit]");
+    if (!submit) return;
+    event.preventDefault();
+    submit.click();
+  };
   thread.addEventListener("click", clicked);
+  thread.addEventListener("keydown", entered);
   const observer = new MutationObserver(scan); observer.observe(thread, { childList: true, subtree: true }); scan();
-  return { disconnect() { active = false; observer.disconnect(); thread.removeEventListener("click", clicked); } };
+  return { disconnect() { active = false; observer.disconnect(); thread.removeEventListener("click", clicked); thread.removeEventListener("keydown", entered); } };
 }
 
 function failureText(name: string, kind: string): string {

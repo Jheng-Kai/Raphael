@@ -31,6 +31,13 @@
 .rz-tab small:empty { display: none; }
 .rz-tab[data-dot]::after { content: ""; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--wait); }
 .rz-tab[data-dot="new"]::after { background: var(--text); }
+@media (forced-colors: active) {
+  .rz-tab[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .rz-tab[aria-selected="true"] small { color: HighlightText; }
+  .rz-tab[aria-selected="true"][data-dot]::after { background: HighlightText; }
+  :where(:root[data-keys]) .rz-tab:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  :where(:root[data-keys]) .rz-tab[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
+}
 .rz-task-pill { position: absolute; top: calc(var(--pa-top) - var(--sp-1)); left: 50%; translate: -50%; display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 2 * var(--sp-4)); height: 28px; padding: 0 8px 0 12px; border: 0; border-radius: var(--r-pill); background: none; color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: var(--weight-regular); white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; transition: background-color 120ms; }
 .rz-task-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rz-task-pill:is(:hover, [aria-expanded="true"]) { background: var(--wash); }

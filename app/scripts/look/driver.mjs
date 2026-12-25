@@ -9,7 +9,7 @@ import { sendProbe } from "./send-probe.mjs";
 import { panelCards } from "./panel-cards.mjs";
 import { typingProbe } from "./typing-probe.mjs";
 import { dragProbe } from "./drag-probe.mjs";
-import { resizeProbe } from "./resize-probe.mjs";
+import { installReadingProbe, resizeProbe } from "./resize-probe.mjs";
 import { followProbe } from "./follow-probe.mjs";
 import { animationAudit, motionCost, motionDetails } from "./motion-cost.mjs";
 
@@ -762,6 +762,7 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "check": {
+      if (/^reading-(line|place)-before$/.test(step.name)) await page.evaluate(installReadingProbe);
       const result = await page.evaluate(checkRendered, step.name);
       if (/^member-panel-(?:details|library)/.test(step.name)) await page.evaluate(panelCards, step.name);
       return result;

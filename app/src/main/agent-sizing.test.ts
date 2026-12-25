@@ -39,6 +39,12 @@ describe("the page's responsive sizes", () => {
     expect(members).not.toContain("--pa-conv-min");
   });
 
+  test("a closing details panel leaves the flow at its edge, takes no press, and keeps the narrow window's scrim until it has gone", () => {
+    expect(members).toContain(".page.page-agent > .mb-det.leaving { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; }");
+    expect(members).toContain("animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }");
+    expect(members).toContain(".page-agent[data-det-overlay]:has(> .mb-det.leaving) > .mb-det-scrim { pointer-events: none; }");
+  });
+
   test("the header, composer and bubbles keep one size at every width", () => {
     const wanted: Record<string, string> = {
       "pa-tool": "36px", "pa-pill-av": "24px", "pa-cmp-btn": "28px", "pa-cmp-r": "22px", "pa-cmp-p": "8px", "pa-cmp-py": "4px",
@@ -239,6 +245,6 @@ test("the message box's buttons stand the same 8 px from its outer edge whatever
   expect(css).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
 });
 
-test("a narrow pane sets no second bubble width beside the one every pane uses", () => {
-  expect(agent).not.toMatch(/\.main\.is-narrow\) \.(bubble|owner-message|ra) \{/);
+test("the pane's layout classes leave the shared bubble width alone", () => {
+  expect(agent).not.toMatch(/\.main\.(?:is-snug|is-slim|can-split-thread)\) \.(bubble|owner-message|ra) \{[^}]*\bwidth:/);
 });

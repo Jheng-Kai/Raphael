@@ -146,10 +146,7 @@ export async function saveSecret(thread: HTMLElement, button: HTMLElement): Prom
   if (!field || inputs.some(input => input.readOnly || !input.value.trim())) return;
   const user = card.querySelector<HTMLInputElement>("[data-login-user]");
   const value = user ? JSON.stringify({ username: user.value, password: field.value }) : field.value;
-  const failed = cardAttempt(thread, button, current => {
-    current.closest(".secret-card")?.querySelector<HTMLInputElement>("input")?.focus();
-    current.click();
-  });
+  const failed = cardAttempt(thread, button);
   for (const input of inputs) input.readOnly = true;
   syncSecretSave(button);
   let saved = false;
@@ -194,6 +191,12 @@ export function carryTyped(before: Element, after: Element, active = document.ac
       if (fresh instanceof HTMLTextAreaElement) resized.push(fresh);
       if (old === active) focus.push({ field: fresh, start: old.selectionStart, end: old.selectionEnd });
     }
+  }
+  for (const old of before.querySelectorAll<HTMLElement>('[data-owner-question] .question-choice[aria-current="true"]')) {
+    const id = old.closest<HTMLElement>("[data-owner-question]")!.dataset.ownerQuestion;
+    const fresh = [...after.querySelectorAll<HTMLElement>("[data-owner-question] .question-choice:not([role])")].find(row =>
+      row.dataset.ownerOption === old.dataset.ownerOption && row.dataset.ownerSkip === old.dataset.ownerSkip && row.closest<HTMLElement>("[data-owner-question]")!.dataset.ownerQuestion === id);
+    fresh?.setAttribute("aria-current", "true");
   }
   for (const old of before.querySelectorAll<HTMLElement>('[data-owner-question][data-card-state=asked] [data-owner-option][aria-checked="true"]')) {
     const id = old.closest<HTMLElement>("[data-owner-question]")!.dataset.ownerQuestion;

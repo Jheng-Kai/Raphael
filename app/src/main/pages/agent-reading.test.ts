@@ -36,7 +36,7 @@ async function mount() {
 function hold(pane: HTMLElement, release: boolean) {
   const scroll = pane.querySelector<HTMLElement>(".ra-scroll")!;
   scroll.hidden = false;
-  Object.defineProperties(scroll, { clientWidth: { value: 600 }, clientHeight: { value: 400 }, scrollHeight: { value: 400 } });
+  Object.defineProperties(scroll, { clientWidth: { value: 600 }, clientHeight: { value: 400 }, scrollHeight: { value: release ? 400 : 2400 } });
   scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
   const thread = scroll.querySelector(".thread")!;
   const turns = Array.from({ length: 25 }, (_, index) => {

@@ -2,10 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerQuestionHTML } from "./permission-card";
 import { pageAnswerFor, mountOwnerQuestions } from "./owner-questions";
+import { carryCardFailures } from "./card";
+import { toaster } from "./ui";
+import { t } from "./i18n";
 import { dropAnswer } from "./typed-answers";
 import type { OwnerQuestion } from "./types";
 
-vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "answered" })) }));
+vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "answered", accepted: true })) }));
 
 const question: OwnerQuestion = { id: "q1", task_id: 7, turn_id: 2, member_id: 1, kind: "ask_owner",
   card_id: "", question: "哪一天出發？", options: ["週一", "週二", "週三", "週四"], free_text: true, state: "asked", result: null };
@@ -39,21 +42,79 @@ describe("owner question card", () => {
     thread.innerHTML = ownerQuestionHTML(question);
     const dispose = mountOwnerQuestions(thread, vi.fn());
     thread.querySelector<HTMLButtonElement>("[data-owner-option]")!.click();
-    await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+    expect(thread.querySelector("[data-card-retry]")).toBeNull();
     vi.mocked(ownerQuestionAnswer).mockClear();
     const close = thread.querySelector<HTMLButtonElement>('[data-owner-answer="cancel"]')!;
     close.click();
-    expect(thread.querySelector("[data-card-retry]")).toBeNull();
+    expect(thread.querySelector(".card-failure-note")).toBeNull();
     expect(ownerQuestionAnswer).not.toHaveBeenCalled();
     close.click();
     expect(ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith(question.id, null);
     dispose();
   });
 
+  it.each(["[data-owner-option]", "[data-owner-skip]"])("marks the sent choice %s while it is sent and after it fails, moves the mark to another press and drops it with the failure", async selector => {
+    const api = await import("./api");
+    let fail!: () => void;
+    vi.mocked(api.ownerQuestionAnswer).mockImplementationOnce(() => new Promise((_done, reject) => { fail = () => reject(new Error("offline")); }))
+      .mockRejectedValueOnce(new Error("offline"));
+    const thread = document.createElement("div");
+    thread.className = "thread";
+    document.body.replaceChildren(thread);
+    const draw = (): void => { thread.innerHTML = ownerQuestionHTML({ ...question, skip: true }); };
+    draw();
+    const dispose = mountOwnerQuestions(thread, vi.fn());
+    const marked = () => [...thread.querySelectorAll<HTMLButtonElement>('.question-choice[aria-current="true"]')];
+    const first = () => thread.querySelector<HTMLButtonElement>(selector)!;
+    first().click();
+    expect(marked()).toEqual([first()]);
+    expect(first().getAttribute("aria-checked")).toBeNull();
+    fail();
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+    expect(marked()).toEqual([first()]);
+    draw();
+    carryCardFailures(thread);
+    expect(marked()).toEqual([first()]);
+    const other = () => thread.querySelectorAll<HTMLButtonElement>("[data-owner-option]")[2]!;
+    other().click();
+    expect(marked()).toEqual([other()]);
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+    thread.querySelector<HTMLButtonElement>('[data-owner-answer="cancel"]')!.click();
+    expect(thread.querySelector(".card-failure-note")).toBeNull();
+    expect(marked()).toEqual([]);
+    dispose();
+  });
+
+  it.each([
+    ["typed words", '[data-owner-answer="text"]', false, ["Next week"], 1],
+    ["a pressed choice", "[data-owner-option]", false, [], 1],
+    ["an answer the core does not mark", '[data-owner-answer="text"]', undefined, [], 0],
+  ] as const)("tells a late answer apart for %s", async (_what, press, accepted, returned, notices) => {
+    const api = await import("./api");
+    vi.mocked(api.ownerQuestionAnswer).mockResolvedValueOnce({ status: "answered", accepted: accepted as unknown as boolean });
+    const said = vi.spyOn(toaster, "info").mockImplementation(() => {});
+    const thread = document.createElement("div");
+    document.body.replaceChildren(thread);
+    thread.innerHTML = ownerQuestionHTML(question);
+    const giveBack = vi.fn(), changed = vi.fn(), origin = document.createElement("form");
+    const dispose = mountOwnerQuestions(thread, changed, () => ({ origin, giveBack }));
+    const field = thread.querySelector<HTMLTextAreaElement>("textarea")!;
+    field.value = "Next week"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    thread.querySelector<HTMLButtonElement>(press)!.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(giveBack.mock.calls.flat()).toEqual(returned);
+    expect(said).toHaveBeenCalledTimes(notices);
+    if (notices) expect(said).toHaveBeenCalledWith(t("backend.questionGone"), origin);
+    said.mockRestore();
+    dispose();
+  });
+
   it("submits only once while busy", async () => {
     const api = await import("./api");
     let release!: () => void;
-    vi.mocked(api.ownerQuestionAnswer).mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ status: "answered" }); }));
+    vi.mocked(api.ownerQuestionAnswer).mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ status: "answered", accepted: true }); }));
     const thread = document.createElement("div");
     thread.innerHTML = ownerQuestionHTML(question);
     const changed = vi.fn();
@@ -114,7 +175,7 @@ describe("owner question card", () => {
     const api = await import("./api");
     const thread = document.createElement("div");
     thread.innerHTML = ownerQuestionHTML({ ...question, kind: "show_page", card_id: "page1" });
-    expect(await pageAnswerFor(thread, "page1")!("Chosen date")).toBe(true);
+    expect(await pageAnswerFor(thread, "page1")!.submit("Chosen date")).toBe(true);
     expect(api.ownerQuestionAnswer).toHaveBeenCalledWith("q1", "Chosen date");
     expect(pageAnswerFor(thread, "another-page")).toBeUndefined();
   });
@@ -134,9 +195,9 @@ describe("owner question card", () => {
     const thread = document.createElement("div"); document.body.append(thread);
     thread.innerHTML = ownerQuestionHTML({...question, kind:"show_page", card_id:"page1"});
     const answer = pageAnswerFor(thread, "page1")!;
-    await expect(answer("Chosen date")).rejects.toThrow();
+    await expect(answer.submit("Chosen date")).rejects.toThrow();
     thread.innerHTML = ownerQuestionHTML({ ...question, id: "new", kind: "show_page", card_id: "page1" });
-    expect(await answer("Chosen date")).toBe(true);
+    expect(await answer.submit("Chosen date")).toBe(true);
     expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith("q1", "Chosen date");
   });
 });

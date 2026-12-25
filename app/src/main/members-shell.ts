@@ -77,7 +77,7 @@ export interface MembersShell {
   select(id: number, keepDetailsTab?: boolean): void;
   readCurrent(): void;
   load(): Promise<void>;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean>;
   loaded(): boolean;
   ready(): Promise<void>;
   show(): void;
@@ -106,7 +106,7 @@ export function createMembers(host: MembersHost): MembersShell {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let panelOwned = false;
   let open = typeof innerWidth === "number" ? innerWidth >= DETAILS_COLUMN_MIN_PX : true;
-  let panelBeforePage: { member: number; open: boolean; owned: boolean; tab: DetailsTab } | null = null;
+  let panelBeforePage: { member: number; open: boolean; owned: boolean; tab: DetailsTab; top: number } | null = null;
   let stopLeaving: (() => void) | null = null;
   let panelFor: number | null = null;
   let saving = 0;
@@ -175,7 +175,7 @@ export function createMembers(host: MembersHost): MembersShell {
   const panelEdge = document.createElement("div");
   panelEdge.className = "det-edge";
   details.el.prepend(panelEdge);
-  panes.bindPanel(panelEdge, () => !details.el.hidden && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
+  panes.bindPanel(panelEdge, () => !details.el.hidden && !details.el.classList.contains("leaving") && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
   mountEdge(panelEdge, {
     label: t("nav.panelWidth"),
     grow: -1,
@@ -395,14 +395,22 @@ export function createMembers(host: MembersHost): MembersShell {
     } else {
       syncPanel();
       details.el.classList.remove("is-in");
+      const width = panes.shown("panel");
+      page?.removeAttribute("data-det");
+      const release = (): void => { details.el.style.width = ""; };
       const fold = (): void => {
         details.el.hidden = true;
-        page?.removeAttribute("data-det");
+        release();
         panes.place();
         stopLeaving = null;
       };
       if (instant) fold();
-      else stopLeaving = leave(details.el, 160, fold);
+      else {
+        details.el.style.width = `${width}px`;
+        const stop = leave(details.el, 160, fold);
+        stopLeaving = () => { stop(); release(); };
+        panes.place();
+      }
       if (host.focusHeader) host.focusHeader();
       else picker.focus({ preventScroll: true });
     }
@@ -434,11 +442,11 @@ export function createMembers(host: MembersHost): MembersShell {
     ]);
   });
 
-  async function update(id: number, patch: MemberPatch): Promise<boolean> {
+  async function update(id: number, patch: MemberPatch, origin?: HTMLElement, failure?: string): Promise<boolean> {
     try {
       await api.membersUpdate(id, patch);
     } catch (err) {
-      toaster.info(describeError(err));
+      toaster.info(failure ?? describeError(err), origin);
       await load();
       return false;
     }
@@ -602,13 +610,16 @@ export function createMembers(host: MembersHost): MembersShell {
       syncPanel(true);
     },
     foldForPage() {
-      panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
+      panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details', top: details.el.querySelector(".mb-det-scroll")!.scrollTop };
       setDetails(false, false, true, true);
     },
     unfoldAfterPage() {
       const was = panelBeforePage;
       panelBeforePage = null;
-      if (was?.open && !open) { setDetails(true, false, was.owned); if (was.member === current) details.select(was.tab); }
+      if (was?.open && !open) {
+        setDetails(true, false, was.owned);
+        if (was.member === current) { details.select(was.tab); details.el.querySelector(".mb-det-scroll")!.scrollTop = was.top; }
+      }
     },
     computer() { setDetails(true); details.select('computer'); },
     picker,

@@ -1,7 +1,13 @@
 import { ico } from "./ui";
+import { preserveRichScroll } from "./message-rich";
 import { bindPlayers } from "./media-player";
 import { pictureFeedback } from "./picture-feedback";
 import { forgetPicture, isKept, keepDecoded, knownMediaUrl, mediaUrl, STORED_ID, type ReadStored } from "./media-cache";
+
+function conversation(node: HTMLElement): HTMLElement | null {
+  if (node.closest(".pgv, .rp-scroll, [data-panel-file], .ra-stage.is-page")) return null;
+  return node.closest<HTMLElement>(".ra-scroll, .room-side-scroll");
+}
 
 export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   let epoch = 0;
@@ -9,28 +15,69 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   const watched = new WeakSet<HTMLImageElement>();
   const failed = new Set<string>();
   const reading = new Map<string, Promise<string | undefined>>();
-  const feedback = (image: HTMLImageElement, state: "failed" | "loading" | "ready"): void => {
+  const videos = new Map<HTMLVideoElement, () => void>();
+  const feedback = (image: HTMLImageElement, state: "failed" | "loading" | "ready", url?: string): void => {
     const button = image.closest<HTMLElement>('[data-act="attachment-image"]');
     const mark = image.closest<HTMLElement>("[data-panel-file] .lib-icon");
-    if (!button && !mark) return;
-    image.hidden = state !== "ready";
-    if (image.hidden) image.removeAttribute("src");
-    if (mark) {
-      mark.classList.toggle("lib-thumb", !image.hidden);
-      if (!image.hidden) mark.querySelector(".i")?.remove();
-      else if (!mark.querySelector(".i")) mark.insertAdjacentHTML("beforeend", ico("image"));
-    }
-    if (button) pictureFeedback(button, image.alt, state);
+    const note = button?.querySelector(".picture-error");
+    const ready = state === "ready";
+    if (ready && !image.hidden && !note && image.getAttribute("src") === url) return;
+    if (!ready && image.hidden && note && (note.lastElementChild?.getAttribute("role") === "status") === (state === "failed")) return;
+    const change = () => {
+      if (url && image.getAttribute("src") !== url) image.src = url;
+      if (!button && !mark) return;
+      image.hidden = !ready;
+      if (image.hidden) image.removeAttribute("src");
+      if (mark) {
+        mark.classList.toggle("lib-thumb", ready);
+        if (ready) mark.querySelector(".i")?.remove();
+        else if (!mark.querySelector(".i")) mark.insertAdjacentHTML("beforeend", ico("image"));
+      }
+      if (button) pictureFeedback(button, image.alt, state);
+    };
+    const fixed = ready && !note && button?.closest(".attachment-thumbs, .attachment-grid.is-multiple");
+    const scroll = button && !fixed && conversation(button);
+    if (scroll) preserveRichScroll(scroll, change, true);
+    else change();
   };
   const fail = (id: string): void => {
     failed.add(id);
     for (const image of root.querySelectorAll<HTMLImageElement>(`img[data-attachment="${id}"]`)) feedback(image, "failed");
   };
-  const apply = (id: string, url: string): void => {
-    for (const node of root.querySelectorAll<HTMLImageElement | HTMLMediaElement>(`img[data-attachment="${id}"],video[data-attachment="${id}"],audio[data-attachment="${id}"]`)) {
-      if (node instanceof HTMLImageElement) feedback(node, "ready");
-      if (node.getAttribute("src") !== url) node.src = url;
+  const sourceVideo = (video: HTMLVideoElement, url: string): void => {
+    videos.get(video)?.();
+    const scroll = conversation(video);
+    if (scroll && !video.closest(".attachment-grid.is-multiple, .media-player")) {
+      const height = video.getBoundingClientRect().height;
+      if (height) {
+        const before = video.style.height;
+        video.style.height = `${height}px`;
+        const stop = () => {
+          video.removeEventListener("loadedmetadata", reveal);
+          video.removeEventListener("error", reveal);
+          videos.delete(video);
+          video.style.height = before;
+        };
+        const reveal = () => {
+          if (root.contains(video) && conversation(video) === scroll) preserveRichScroll(scroll, stop, true);
+          else stop();
+        };
+        videos.set(video, stop);
+        video.addEventListener("loadedmetadata", reveal);
+        video.addEventListener("error", reveal);
+      }
     }
+    video.src = url;
+  };
+  const applySource = (node: HTMLElement, url: string): void => {
+    if (node instanceof HTMLImageElement) feedback(node, "ready", url);
+    else if (node.getAttribute("src") !== url) {
+      if (node instanceof HTMLVideoElement) sourceVideo(node, url);
+      else node.setAttribute("src", url);
+    }
+  };
+  const apply = (id: string, url: string): void => {
+    for (const node of root.querySelectorAll<HTMLElement>(`img[data-attachment="${id}"],video[data-attachment="${id}"],audio[data-attachment="${id}"]`)) applySource(node, url);
   };
   const watch = (image: HTMLImageElement, id: string): void => {
     if (watched.has(image)) return;
@@ -105,6 +152,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       observing = true;
       observer?.disconnect();
       for (const player of players) if (!root.contains(player)) { player.pause(); players.delete(player); }
+      for (const [video, stop] of videos) if (!root.contains(video)) stop();
       for (const player of root.querySelectorAll<HTMLMediaElement>("audio,video")) players.add(player);
       bindPlayers(root);
       for (const node of root.querySelectorAll<HTMLElement>("img[data-attachment],video[data-attachment],audio[data-attachment]")) {
@@ -112,11 +160,11 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
         if (node instanceof HTMLImageElement) {
           watch(node, id);
           if (failed.has(id) && !isKept(id)) { feedback(node, reading.has(id) ? "loading" : "failed"); continue; }
-          if (node.hidden && isKept(id)) { failed.delete(id); feedback(node, "ready"); }
+          if (isKept(id)) failed.delete(id);
         }
         const known = knownMediaUrl(id);
-        if (known && node.getAttribute("src") === known) continue;
-        if (known && (!(node instanceof HTMLImageElement) || isKept(id))) { node.setAttribute("src", known); continue; }
+        if (known && node.getAttribute("src") === known && !node.hidden) continue;
+        if (known && (!(node instanceof HTMLImageElement) || isKept(id))) { applySource(node, known); continue; }
         if (observer) observer.observe(node.closest(".attachment-audio") ?? node);
         else load(node);
       }
@@ -128,7 +176,8 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       if (src) open(src);
       else if (id && STORED_ID.test(id) && !button.hasAttribute("aria-busy")) {
         button.setAttribute("aria-busy", "true");
-        if (failed.has(id)) pictureFeedback(button, button.querySelector("img")?.alt ?? "", "loading");
+        const image = button.querySelector("img");
+        if (image && failed.has(id)) feedback(image, "loading");
         const generation = epoch;
         void picture(id).then(url => {
           button.removeAttribute("aria-busy");
@@ -142,6 +191,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       reading.clear(); failed.clear();
       for (const player of players) player.pause();
       players.clear();
+      for (const stop of videos.values()) stop();
       observer?.disconnect();
     },
   };

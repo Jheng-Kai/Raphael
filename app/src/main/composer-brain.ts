@@ -12,7 +12,7 @@ import {
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
 import { RAPHAEL_ID } from "./members";
 import type { BrainSettings, CatalogModel, ChatGptStatus, CliBrain, MainEvent, Member, ModelCatalog, ModelProvider } from "./types";
-import { btn, closeMenu, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
+import { CHECK, btn, closeMenu, closeMenuAndFocus, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
 import { describeError } from "./format";
 import { optionalRead } from "./startup-reads";
 import { findsName } from "./find-match";
@@ -38,9 +38,10 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   let modelTries = 0, modelTimer: ReturnType<typeof setTimeout> | undefined;
   let paintedWho: string | null = null, paintedDepth: string | null = null, paintedBody: string | null = null;
   let favorites: readonly string[] = [], fastMembers: readonly number[] = [];
+  const wanted = new Map<number, { model: string }>(), refusals = new Map<number, number>();
 
   const look = (): ModelPickerLook => {
-    const who = member(), own = (who.id !== RAPHAEL_ID && who.model) || answerModel;
+    const who = member(), own = wanted.get(who.id)?.model ?? ((who.id !== RAPHAEL_ID && who.model) || answerModel);
     return { role: "answer", current: own, catalog, clis, providers, chatgpt, label: t("members.brain"), key: "composer-brain" };
   };
   const chosen = (): { model: CatalogModel | undefined; effort: string } => {
@@ -75,7 +76,14 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     fastMembers = next;
     generation++;
     paintButton(); paintMenu(); host.changed?.();
-    void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error)); void reload(); });
+    const opened = menu;
+    void api.settingsSet("fast_members", next).catch(error => refused(opened, error));
+  }
+
+  function refused(opened: HTMLElement | null, error: unknown): void {
+    if (opened && opened === menu) closeMenuAndFocus(slot.querySelector<HTMLElement>(".mp-trigger")!);
+    toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined);
+    void reload();
   }
 
   const fastOff = (): string => (fastOn() && fastSource()?.fast_off) || "";
@@ -84,16 +92,36 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     return fastOff() ? t("chooser.fast") : `${t("chooser.fast")}\n${t(fastSource()?.id === "claude" ? "chooser.fastBilled" : "chooser.fastPlan")}`;
   }
 
-  async function write(model: string): Promise<void> {
-    const who = member();
-    if (who.id !== RAPHAEL_ID) { await api.membersUpdate(who.id, { model }); who.model = model; return; }
+  let modelWrites = Promise.resolve();
+  async function write(who: Member, model: string): Promise<void> {
+    if (who.id !== RAPHAEL_ID) { await api.membersUpdate(who.id, { model }); return; }
     const result = await api.settingsSet("agent_model", model);
     answerModel = result.settings.agent_model ?? model;
   }
 
   function save(model: string, then?: () => void): void {
+    const who = member(), opened = menu, choice = { model }, refusedBefore = refusals.get(who.id) ?? 0;
+    wanted.set(who.id, choice);
     generation++;
-    void write(model).then(() => { then?.(); paintButton(); paintMenu(); host.changed?.(); }).catch(error => { toaster.info(describeError(error)); void reload(); });
+    paintButton(); paintMenu();
+    modelWrites = modelWrites.then(async () => {
+      if ((refusals.get(who.id) ?? 0) !== refusedBefore) return;
+      try {
+        await write(who, model);
+        if (who.id !== RAPHAEL_ID) who.model = model;
+        if (wanted.get(who.id) === choice) wanted.delete(who.id);
+        if (member().id === who.id) {
+          generation++;
+          if (who.id !== RAPHAEL_ID) member().model = model;
+          if (opened === menu) then?.();
+        }
+        paintButton(); paintMenu(); host.changed?.();
+      } catch (error) {
+        refusals.set(who.id, refusedBefore + 1);
+        wanted.delete(who.id);
+        refused(opened, error);
+      }
+    });
   }
 
   function starred(): CatalogModel[] {
@@ -126,7 +154,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const row = (model: CatalogModel): string => {
       const words = !usableFor(model, "answer") ? reasonText(fitFor(model, "answer").reason) || t("missing.modelFormat") : chooserPrice(model, all, "answer");
       return `<button type="button" role="radio" class="cb-row" data-model="${esc(model.id)}" aria-checked="${model.id === checked}"${usableFor(model, "answer") ? "" : " disabled"}>` +
-        `<span class="cb-name"><b>${esc(model.name)}</b>${words ? `<small>${esc(words)}</small>` : ""}</span>${model.id === checked ? `<span class="cb-check" aria-hidden="true">${ico("check")}</span>` : ""}</button>`;
+        `<span class="cb-name"><b>${esc(model.name)}</b>${words ? `<small>${esc(words)}</small>` : ""}</span>${model.id === checked ? `<span class="cb-check" aria-hidden="true">${CHECK}</span>` : ""}</button>`;
     };
     const empty = `<p class="cb-empty">${esc(t("chooser.empty"))}</p>`;
     if (!item) return empty;
@@ -155,7 +183,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       const words = sourceConnected(o, item) ? t(item.group === "subscriptions" ? "brains.subscription" : item.group === "local" ? "providers.local" : "providers.apiKey") : t("chooser.off", { p0: item.name });
       return `<button type="button" class="menu-action cb-source" data-cb-source="${esc(item.id)}" aria-pressed="${item.id === now}">${sourceMarkHTML(item)}` +
         `<span class="cb-name"><b>${esc(item.name)}</b><small${sourceConnected(o, item) ? "" : ' class="is-off"'}>${esc(words)}</small></span>` +
-        `${item.id === now ? `<span class="cb-check" aria-hidden="true">${ico("check")}</span>` : ""}</button>`;
+        `${item.id === now ? `<span class="cb-check" aria-hidden="true">${CHECK}</span>` : ""}</button>`;
     }).join("");
     return headHTML(`<span>${esc(t("chooser.rail"))}</span>`) + `<div class="cb-list cb-sources">${rows}</div>` + addSourceHTML("cb-add");
   }

@@ -1,5 +1,5 @@
 import * as api from "./api";
-import { cardFailure, cardFailureReason, cardHTML } from "./card";
+import { cardAttempt, cardFailureReason, cardHTML } from "./card";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
@@ -86,8 +86,9 @@ export function chatCardAction(act: HTMLElement): boolean {
   const card = act.closest<HTMLElement>(".conversation-card");
   const busy = (on: boolean): void => { for (const button of card?.querySelectorAll<HTMLButtonElement>(".card-actions button") ?? []) button.disabled = on; };
   const run = (work: () => Promise<unknown>): void => {
+    const failed = cardAttempt(document.body, act);
     busy(true);
-    void work().catch((error) => { if (!cardFailure(card, () => run(work), undefined, cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => busy(false));
+    void work().catch((error) => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => busy(false));
   };
   if (kind === "bot-link") {
     const platform = act.dataset.platform as keyof typeof BOT_SETUP_URLS | undefined;

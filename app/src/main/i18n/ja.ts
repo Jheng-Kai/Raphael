@@ -1723,7 +1723,7 @@ export const ja = {
   "memberSettings.coverPattern": "カバー {p0}",
   "memberSettings.notify": "通知",
   "memberSettings.reposition": "位置を調整",
-  "memberSettings.savePosition": "位置を保存",
+  "memberSettings.savePosition": "位置を保存", "memberSettings.positionNotSaved": "カバーの位置を保存できませんでした。",
   "memberSettings.dragToReposition": "画像をドラッグして位置を調整",
   "members.profile.retry": "再試行",
   "members.profile.noRoutines": "定期タスクはまだありません",

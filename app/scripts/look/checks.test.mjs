@@ -1,5 +1,6 @@
 import { Window } from "happy-dom";
 import { expect, it, vi } from "vitest";
+import { installReadingProbe } from "./resize-probe.mjs";
 import { checkRendered } from "./checks.mjs";
 import batch from "./scenes/batch.mjs";
 
@@ -846,7 +847,7 @@ it("checks that activity has one keyboard stop on the chart and none on its days
 
 it("asks the other find hits for a fill of their own", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<div class="ra-find"><span class="ra-find-count">1/1</span><button></button><button></button><button></button></div><ol class="thread"><li><mark data-find-match class="is-current">a</mark><mark data-find-match>a</mark></li></ol>';
+  doc.body.innerHTML = '<div class="ra-find"><span class="ra-find-count">1/1</span><button></button><button></button><button></button></div><ol class="thread"><li><mark data-find-match="0" class="is-current" aria-current="true">a</mark><span><mark data-find-match="0" class="is-current">b</mark></span><mark data-find-match="1">a</mark></li></ol>';
   for (const element of doc.querySelectorAll("*")) { element.checkVisibility = () => true; element.getBoundingClientRect = () => ({ width: 10, height: 10, top: 0, bottom: 10, left: 0, right: 10 }); }
   browser.__polishSearch = { total: 1, wrap: true, stable: true, noMatch: true, closedInPlace: true };
   let other = "rgb(246, 223, 182)";
@@ -855,6 +856,10 @@ it("asks the other find hits for a fill of their own", () => {
   vi.stubGlobal("getComputedStyle", element => ({ outlineStyle: "none", textDecorationLine: "none", textDecorationStyle: "solid", color: "rgb(0, 0, 0)", backgroundColor: element.matches("mark.is-current") ? "rgb(200, 120, 13)" : element.matches("mark") ? other : "rgb(255, 255, 255)" }));
   try {
     expect(() => checkRendered("polish-search")).not.toThrow();
+    const piece = doc.querySelector("li span mark");
+    piece.dataset.findMatch = "1";
+    expect(() => checkRendered("polish-search")).toThrow("one exact word");
+    piece.dataset.findMatch = "0";
     other = "rgba(0, 0, 0, 0)";
     expect(() => checkRendered("polish-search")).toThrow("their own fill");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -900,22 +905,27 @@ it("measures the rail's foot as the plus, 12px, the Connections icon, 8px and th
 
 it.each(["reading-place", "reading-line"])("checks %s against a readable line and ignores the fades", kind => {
   const browser = new Window(), { document } = browser;
-  document.body.innerHTML = '<div class="page-agent"><div class="ra-scroll"><p>Covered</p><p>Reading</p><p>Behind dock</p></div></div>';
+  document.body.innerHTML = '<div class="page-agent"><div class="ra-scroll"><p>Covered</p><p>Clipped</p><p>Reading</p><p>Behind dock</p></div></div>';
   const scroll = document.querySelector(".ra-scroll");
   scroll.checkVisibility = () => true;
   scroll.getBoundingClientRect = () => new browser.DOMRect(0, 0, 600, 500);
   Object.defineProperties(scroll, { scrollHeight: { value: 2500 }, clientHeight: { value: 500 } });
-  const tops = { Covered: 60, Reading: 110, "Behind dock": 425 };
+  const tops = { Covered: 60, Clipped: 105, Reading: 110, "Behind dock": 425 };
   let text;
   const rect = () => new browser.DOMRect(0, tops[text.data], 40, 20);
   document.createRange = () => ({ selectNodeContents(node) { text = node; }, setStart(node) { text = node; }, setEnd() {}, getClientRects: () => [rect()], getBoundingClientRect: rect });
   vi.stubGlobal("window", browser);
   vi.stubGlobal("document", document);
   vi.stubGlobal("NodeFilter", browser.NodeFilter);
-  vi.stubGlobal("getComputedStyle", () => ({ scrollPaddingTop: "104px", scrollPaddingBottom: "100px" }));
+  const folded = scroll.children[1];
+  folded.getBoundingClientRect = () => new browser.DOMRect(0, -100, 600, 180);
+  vi.stubGlobal("getComputedStyle", node => node === folded ? { overflowY: "hidden" } : { scrollPaddingTop: "104px", scrollPaddingBottom: "100px" });
+  vi.stubGlobal("__lookReadingLine", undefined);
+  installReadingProbe();
   try {
     checkRendered(`${kind}-before`);
     tops.Covered += 12;
+    tops.Clipped += 12;
     expect(checkRendered(`${kind}-kept`).moved).toBe(0);
     tops.Reading += 20;
     expect(() => checkRendered(`${kind}-kept`)).toThrow("the line read");
@@ -929,35 +939,80 @@ it.each(["reading-place", "reading-line"])("checks %s against a readable line an
 
 it("checks the fixed computer foot with and without overflowing notes", () => {
   const browser = new Window(), { document } = browser;
-  document.body.innerHTML = '<section class="desktop-panel" data-expanded><div class="desktop-screen"></div><div class="desktop-foot"><div class="desktop-notes" tabindex="0" style="overflow-y:auto"></div><div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"></div></div></div></div></section>';
+  document.body.innerHTML = '<section class="desktop-panel" data-expanded><div class="desktop-screen"></div><div class="desktop-foot"><div class="desktop-notes" style="overflow-y:auto"></div><div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"></div></div></div></div></section>';
   const place = (name, top, height) => {
     const node = document.querySelector(".desktop-" + name);
     node.getBoundingClientRect = () => ({ width: 640, left: 30, right: 670, top, bottom: top + height, height });
   };
-  place("screen", 60, 450); place("foot", 518, 88.6); place("notes", 518, 0);
-  for (const name of ["bar", "dock", "mode"]) place(name, 570.6, 36);
+  place("screen", 60, 450); place("foot", 518, 100.3); place("notes", 518, 0);
+  for (const name of ["bar", "dock", "mode"]) place(name, 582.3, 36);
   vi.stubGlobal("document", document); vi.stubGlobal("innerWidth", 700); vi.stubGlobal("innerHeight", 620);
   vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
   try {
     const check = () => checkRendered("computer-foot-layout");
     expect(check().items).toHaveLength(1);
-    place("notes", 518, 44.6);
+    place("notes", 518, 56.3);
     const notes = document.querySelector(".desktop-notes");
     Object.defineProperty(notes, "scrollHeight", {value: 180});
+    expect(check).toThrow("scroll by keyboard");
+    notes.tabIndex = 0;
     expect(check().items).toHaveLength(2);
     const screen = document.querySelector(".desktop-screen");
     screen.innerHTML = '<div class="host-browser-toolbar"></div>';
     screen.firstChild.getBoundingClientRect = () => ({height: 85});
     place("screen", 60, 535);
-    expect(check).toThrow("reserves two lines");
+    expect(check).toThrow("reserves a line");
     vi.stubGlobal("innerHeight", 705);
-    place("foot", 603, 88.6); place("notes", 603, 44.6);
-    for (const name of ["bar", "dock", "mode"]) place(name, 655.6, 36);
+    place("foot", 603, 100.3); place("notes", 603, 56.3);
+    for (const name of ["bar", "dock", "mode"]) place(name, 667.3, 36);
     expect(check().items).toHaveLength(2);
     notes.tabIndex = -1;
     expect(check).toThrow("scroll by keyboard");
     notes.tabIndex = 0;
     place("foot", 603, 132);
-    expect(check).toThrow("reserves two lines");
+    expect(check).toThrow("reserves a line");
+    place("foot", 603, 100.3);
+    const bar = document.querySelector(".desktop-bar");
+    Object.defineProperty(bar, "scrollWidth", {value: 796, configurable: true});
+    Object.defineProperty(bar, "clientWidth", {value: 636, configurable: true});
+    expect(check).toThrow("out of sight");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("lets no face into a card, its computer screen included", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = '<section class="conversation-card" data-card-state="cancelled"><div data-card-screen><div class="desktop-boot-face"><i class="slime"></i></div></div></section>';
+  document.querySelector(".conversation-card").getBoundingClientRect = () => ({ width: 400, height: 80, left: 0, right: 400, top: 0, bottom: 80 });
+  vi.stubGlobal("document", document); vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    expect(() => checkRendered("card-shell")).toThrow("no face is inside a card");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("checks that the importer's button of Team skills is a small one ending on its card", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="modal-scrim"><div class="modal"><button class="modal-x"></button><div class="modal-body"><div class="set-content">
+    <header class="set-head"><h1 id="set-title">團隊技能</h1></header><section class="skl" aria-label="團隊技能"><div class="data-heading"><h2>Plugins</h2>
+    <button class="btn sm skl-add" data-skl="import-open">Import</button></div><div class="slist skl-list"><p class="skl-empty">還沒有技能。</p></div></section></div></div></div></div>`;
+  const place = (node, left, top, width) => {
+    node.checkVisibility = () => true;
+    node.getBoundingClientRect = () => ({ left, right: left + width, top, bottom: top + 24, width, height: 24 });
+  };
+  const action = document.querySelector('[data-skl="import-open"]');
+  place(action, 540, 0, 60);
+  place(document.querySelector(".skl-list"), 0, 32, 600);
+  place(document.querySelector(".modal-x"), 560, -60, 24);
+  place(document.querySelector("section.skl"), 0, 0, 600);
+  place(document.querySelector(".skl-empty"), 0, 40, 600);
+  vi.stubGlobal("document", document);
+  try {
+    const check = () => checkRendered("skill-library-empty");
+    expect(check).not.toThrow();
+    action.classList.remove("sm");
+    expect(check).toThrow("small button");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
 });

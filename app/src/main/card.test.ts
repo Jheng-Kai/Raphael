@@ -148,6 +148,22 @@ test("a failed card says why under its title and keeps its retry at the foot, on
   expect(card.querySelector(".card-close, .card-failure")).toBeNull();
 });
 
+test("a control that stays outside the foot is the retry and no second button appears", () => {
+  document.body.innerHTML = secretCardHTML({ id: "kept", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false });
+  const card = document.querySelector<HTMLElement>(".conversation-card")!;
+  const save = card.querySelector<HTMLButtonElement>('[data-act="card-save"]')!;
+  cardFailure(card, () => undefined, undefined, "Not saved", save);
+  expect(card.querySelector("[data-card-retry]")).toBeNull();
+  expect(card.querySelector(".card-failure-note")?.textContent).toBe("Not saved");
+  expect(card.querySelector(":scope > .card-failure")?.childNodes).toHaveLength(0);
+  expect(readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n")).toContain(".card-failure:empty { display: none; }");
+  save.closest<HTMLElement>(".sc-form")!.hidden = true;
+  cardFailure(card, () => undefined, undefined, "Not saved", save);
+  expect(card.querySelectorAll("[data-card-retry]")).toHaveLength(1);
+  cardFailure(card, () => undefined, undefined, "Not saved", card.querySelector(".card-close")!);
+  expect(card.querySelectorAll("[data-card-retry]")).toHaveLength(1);
+});
+
 test("repeated failures restore the original actions and leave no old dismiss handler", () => {
   document.body.innerHTML = cardHTML({ title: "Approve", status: "ready", statusText: "Review", close: '<button class="card-close"></button>', actions: '<button>Allow</button>' });
   const card = document.querySelector<HTMLElement>(".conversation-card")!;
@@ -242,4 +258,12 @@ test("a field in a conversation card keeps the button's height in a wide window,
   const css = readFileSync(resolve(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("  .page .field:not(.search):not(:where(.conversation-card *)) { height: 38px; font-size: var(--fs-md); }");
   expect(css).not.toContain(".page .field:not(.search) {");
+});
+
+test("the line under a lock shares its column of marks and its column of words", () => {
+  const css = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.card-shield \{ display: flex; align-items: flex-start; gap: 6px;/m);
+  expect(css).toContain(".card-shield + .card-disclosure > .card-disclosure-toggle.btn { gap: 6px; }\n.card-shield + .card-disclosure > .card-disclosure-toggle > svg { margin-inline-start: 0; }");
+  document.body.innerHTML = secretCardHTML({ id: "secret", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false });
+  expect(document.querySelector(".card-shield + .card-disclosure > .card-disclosure-toggle > svg")).not.toBeNull();
 });

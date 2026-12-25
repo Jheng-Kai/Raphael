@@ -57,6 +57,12 @@ export function moneyScale(max: number): { step: number; steps: number } {
   return { step, steps: Math.ceil(max / step - 1e-9) };
 }
 
+function placesOf(step: number): number {
+  let places = 0;
+  while (places < 10 && Math.abs(step * 10 ** places - Math.round(step * 10 ** places)) > 1e-6 * step * 10 ** places) places++;
+  return places && Math.max(2, places);
+}
+
 export function inCents(values: number[], total: number): number[] {
   const raw = values.map((n) => n * 100), whole = raw.map((n) => Math.floor(n + 1e-9));
   const left = Math.round(total * 100) - whole.reduce((sum, n) => sum + n, 0);
@@ -143,6 +149,7 @@ function chartHTML(data: UsageAnalytics, series: Drawn[]): string {
   const totals = stack[stack.length - 1] ?? days.map(() => 0);
   const { step, steps } = moneyScale(Math.max(...totals));
   const top = step * steps;
+  const places = placesOf(step);
   const x = (i: number): string => ((i + 0.5) * 100).toFixed(1);
   const y = (value: number): string => (HIGH - (value / top) * HIGH).toFixed(2);
   const fills: string[] = [];
@@ -157,7 +164,7 @@ function chartHTML(data: UsageAnalytics, series: Drawn[]): string {
     return `<g class="ua-c"${painted(s.paint)} data-name="${esc(s.name)}" data-v="${json(s.values.map((value) => formatUsd(value)))}" data-n="${json(s.values)}"` +
       ` data-at="${json(over.map((value) => (100 - (value / top) * 100).toFixed(2)))}">${edges}</g>`;
   }).join("");
-  const labels = Array.from({ length: steps + 1 }, (_, i) => `<span>${esc(formatUsd(step * (steps - i)))}</span>`).join("");
+  const labels = Array.from({ length: steps + 1 }, (_, i) => `<span>${esc(formatUsd(step * (steps - i), places))}</span>`).join("");
   const rules = Array.from({ length: steps + 1 }, (_, i) => `<i class="ua-rule${i === steps ? " is-base" : ""}" style="top:${((i / steps) * 100).toFixed(2)}%"></i>`).join("");
   const spent = totals.flatMap((total, i) => (total > 0 ? [i] : []));
   const points = spent.length === 1 ? loneHTML(series, stack, spent[0], top, n) : "";
@@ -181,13 +188,14 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
   const days = data.days;
   const by = tabs(COST_GROUPS().map(({ id, label }) => ({ id, label, attrs: ` data-ua-group="${id}" data-k="ua-group:${id}"` })),
     v.group, { label: t("usage.groupBy"), kind: "filter", className: "ua-by" });
+  const whole = Math.min(1, series.reduce((sum, s) => sum + s.total, 0));
   const { api_usd, plan_usd, unpriced } = data.spend;
   const notes = (plan_usd > 0 ? `<p class="ua-note" data-ua-split>${esc(t("usage.splitNote", { p0: formatUsd(api_usd), p1: formatUsd(plan_usd) }))}</p>` : "") +
     (unpriced > 0 ? `<p class="ua-note" data-ua-unpriced>${esc(t("usage.unpriced", { p0: count(unpriced) }))}</p>` : "");
   return `<div class="ua-card ua-cost" data-ua-card="cost">` +
     `<div class="ua-head"><div class="ua-sum"><strong class="num">${esc(formatUsd(data.cost_by[v.group].total))}</strong>` +
     `<span class="num">${esc(`${shortDay(days[0])} – ${shortDay(days[days.length - 1])}`)}</span></div>${by}</div>` +
-    `<div class="ua-share" aria-hidden="true">${series.map((s) => `<i class="ua-c"${painted(s.paint, `;flex-grow:${s.total}`)}></i>`).join("")}</div>` +
+    `<div class="ua-share" aria-hidden="true">${series.map((s) => `<i class="ua-c"${painted(s.paint, `;flex-grow:${s.total / whole}`)}></i>`).join("")}</div>` +
     `<ul class="ua-keys">${series.map((s) => `<li class="ua-c"${painted(s.paint)}><i aria-hidden="true"></i><span class="ua-lname">${esc(s.name)}</span><strong class="num">${esc(formatUsd(s.shown))}</strong></li>`).join("")}</ul>` +
     chartHTML(data, series) + notes + `</div>`;
 }

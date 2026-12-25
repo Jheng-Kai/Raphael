@@ -2068,7 +2068,7 @@ export const zhCN = {
   "memberSettings.coverPattern": "背景 {p0}",
   "memberSettings.notify": "通知",
   "memberSettings.reposition": "调整位置",
-  "memberSettings.savePosition": "保存位置",
+  "memberSettings.savePosition": "保存位置", "memberSettings.positionNotSaved": "无法保存封面的位置。",
   "memberSettings.dragToReposition": "拖动图片调整位置",
   "card.cause.busy": "另一个连接还在进行，所以这次没有发出任何请求。稍等一下再试一次。",
   "card.cause.vault": "拉斐尔打不开这台电脑的安全凭据库，所以没有发出任何请求。请检查 Windows 凭据管理器后再试一次。",

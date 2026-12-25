@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const api = vi.hoisted(() => ({ core: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
 vi.mock("./api", () => api);
 import { createVault, vaultHTML, type VaultEntry } from "./vault";
-import { t } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { closeMenu } from "./ui";
 import { stepOpenLayer } from "./dismissals";
 
@@ -452,20 +452,58 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   expect(controller.dirty()).toBe(true);
 });
 
-it("a failed vault read ends processing and Retry replaces the notice with the list", async () => {
+it("a failed vault read says so on one quiet card with Retry, and Retry brings the filters and the list", async () => {
   api.connectorsStatus.mockResolvedValue({ connectors: [] });
   api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
   const root = document.createElement("div");
   document.body.append(root);
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
   await controller.load();
-  expect(root.querySelector('[role="alert"]')?.textContent).toContain(t("vault.error"));
-  expect(root.querySelector(".empty-card")).toBeNull();
+  const card = root.querySelector('[role="alert"]')!;
+  expect(card.textContent).toContain(t("vault.loadFailed"));
+  expect(card.textContent).not.toContain(t("vault.error"));
+  expect(card.className).toBe("empty-card vault-failed");
+  expect(card.querySelector('[data-vault="retry"]')).not.toBeNull();
+  expect(root.querySelectorAll(".empty-card")).toHaveLength(1);
+  expect(root.querySelector('[data-vault="filter"]')).toBeNull();
   expect(root.textContent).not.toContain(t("vault.busy"));
   click(root, '[data-vault="retry"]');
   expect(root.textContent).toContain(t("vault.busy"));
   await vi.waitFor(() => expect(root.querySelectorAll(".vault-row")).toHaveLength(3));
   expect(root.querySelector('[role="alert"], [data-vault="retry"]')).toBeNull();
+});
+
+it("Retry keeps the keyboard's place: on Retry after another failed read, on Import after one that worked, and nowhere after a mouse press", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockRejectedValueOnce(new Error("unavailable")).mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  const press = (): void => { root.querySelector<HTMLElement>('[data-vault="retry"]')!.focus(); click(root, '[data-vault="retry"]'); };
+  press();
+  await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-vault="retry"]')));
+  press();
+  await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-vault="import"]')));
+  api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
+  await controller.load();
+  click(root, '[data-vault="retry"]');
+  await vi.waitFor(() => expect(root.querySelectorAll(".vault-row")).toHaveLength(3));
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("the filters stand from the first frame with room for counts they do not say yet, and are missing only after a failed first read", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  root.innerHTML = vaultHTML(controller.view());
+  const filters = (): string[][] => [...root.querySelectorAll('[data-vault="filter"]')].map(tab => [tab.getAttribute("data-kind")!, tab.querySelector(".n")!.textContent!.trim()]);
+  expect(filters()).toEqual([["all", ""], ["login", ""], ["contact", ""], ["card", ""]]);
+  await controller.load();
+  expect(filters()).toEqual([["all", "3"], ["login", "1"], ["contact", "1"], ["card", "1"]]);
+  expect(readFileSync("src/main/vault.css", "utf8")).toMatch(/^\.vault \.tabs \.n \{ min-width: 2ch; \}/m);
 });
 
 it("preview and import lock every vault control immediately and return focus after failure", async () => {
@@ -507,4 +545,59 @@ it("a removal disables Back and Delete and returns to the failed action with the
   await vi.waitFor(() => expect(remove().disabled).toBe(false));
   expect(document.activeElement).toBe(remove());
   expect(root.querySelector<HTMLInputElement>("#vault-label")!.value).toBe("Draft");
+});
+
+it("the pressed button shows the work in its own place and no line is put above the page", async () => {
+  const { root } = await setup();
+  await openPage(root, "login");
+  let done!: () => void;
+  api.core.mockImplementation(method => method === "vault.update" ? new Promise(resolve => { done = () => resolve({}); }) : reply(method));
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  const before = [...root.querySelector(".vault-page")!.children].map(node => node.className);
+  click(root, '[data-vault="save"]');
+  const save = root.querySelector<HTMLButtonElement>('[data-vault="save"]')!;
+  expect([save.getAttribute("aria-busy"), save.disabled, save.textContent]).toEqual(["true", true, t("vault.save")]);
+  expect(save.querySelector(":scope > .spin[aria-hidden]")).not.toBeNull();
+  expect(root.querySelector('[data-vault="remove"]')!.hasAttribute("aria-busy")).toBe(false);
+  const said = root.querySelector('[role="status"]')!;
+  expect([said.className, said.textContent]).toEqual(["vault-said", t("vault.busy")]);
+  expect([...root.querySelector(".vault-page")!.children].filter(node => node !== said).map(node => node.className)).toEqual(before);
+  const css = readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.vault-said \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\);/m);
+  expect(css).toContain('.vault .btn[aria-busy="true"] { position: relative; color: transparent; }\n.vault .btn[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; }');
+  done();
+  await vi.waitFor(() => expect(root.querySelector(".vault-page")).toBeNull());
+});
+
+it("a refused save says why on the form's column, the way a refused field does", async () => {
+  const { root } = await setup();
+  await openPage(root, "login");
+  api.core.mockImplementation(method => method === "vault.update" ? Promise.reject(new Error("no")) : reply(method));
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  click(root, '[data-vault="save"]');
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  const alert = root.querySelector('[role="alert"]')!;
+  expect([alert.className, alert.parentElement!.className]).toEqual(["note", "vault-form"]);
+  expect(alert.querySelector(".st.err > .dot.err")).not.toBeNull();
+  expect(alert.nextElementSibling?.matches(".vault-actions")).toBe(true);
+  expect(readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n")).toContain(".vault .note > .st { align-items: baseline; white-space: normal; }");
+});
+
+const LOAD_FAILED = ["en", "zh-TW", "zh-CN", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "id", "vi", "th", "tr"] as const;
+
+it("an entry whose values cannot be read says so in the read's own words, in every language", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  click(root, '[data-vault="edit"]');
+  await vi.waitFor(() => expect(root.querySelector(".vault-unread")).not.toBeNull());
+  expect(root.querySelector(".vault-unread")!.textContent).toContain(t("vault.loadFailed"));
+  const said = new Set<string>();
+  for (const locale of LOAD_FAILED) { setLocale(locale); said.add(t("vault.loadFailed")); }
+  setLocale("zh-TW");
+  expect([said.size, t("vault.loadFailed")]).toEqual([LOAD_FAILED.length, "讀不到保管箱。"]);
 });

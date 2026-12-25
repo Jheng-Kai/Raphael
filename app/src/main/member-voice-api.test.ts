@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => {}) }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
-import { agentAskText, agentRetract, agentSendNow, agentVoice } from "./api";
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class { constructor(readonly onmessage: (speech: string) => void) {} } }));
+import { agentAskText, agentRetract, agentSendNow, agentVoice, agentVoiceDraft } from "./api";
 
 test("the composer carries its member through the main-window voice command", async () => {
   await agentVoice("down", 3, 32);
@@ -24,4 +24,12 @@ test("typed requests carry correlation, replacement and quote separately from th
 test("send now names the queued message, its member and its turn in one core call", async () => {
   await agentSendNow("queued-b", 3, 12);
   expect(invoke).toHaveBeenLastCalledWith("core_call", { method: "agent.history.send_now", params: { session_id: "queued-b", member_id: 3, turn_id: 12 } });
+});
+
+test("a page draft requests only the transcript for its conversation", async () => {
+  const receive = vi.fn();
+  await agentVoiceDraft(3, 32, receive);
+  expect(invoke).toHaveBeenLastCalledWith("agent_voice_composed", {
+    memberId: 3, conversationId: 32, text: "", draft: expect.objectContaining({ onmessage: receive }),
+  });
 });

@@ -402,6 +402,54 @@ test("an amount typed in the monthly limit is stored when the popover is closed 
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("monthly_limit_usd", 12.5);
 });
 
+test("a refused save of a spoken language closes its popover, returns to its button and says why", async () => {
+  api.statusGet.mockResolvedValue({ openrouter: null, spend: { month_usd: 3, today_usd: 0, limit_usd: null, forecast_usd: 6, daily: [] } });
+  api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", monthly_limit_usd: null, languages: ["en-US"] } });
+  api.languagesList.mockResolvedValue({ groups: [{ id: "zh", name: "Chinese", variants: [{ id: "zh-TW", name: "Taiwan" }] }, { id: "en", name: "English", variants: [{ id: "en-US", name: "English" }] }] });
+  api.settingsSet.mockRejectedValue(new Error("refused"));
+  const said = vi.spyOn(toaster, "info").mockImplementation(() => {});
+  await mount("dictation"); await flush();
+  click('[data-k="languages"]');
+  await flush();
+  click('.lang-panel [data-language="zh"]');
+  await flush();
+  expect(api.settingsSet).toHaveBeenCalledOnce();
+  expect(document.querySelector("#app-popover")).toBeNull();
+  expect(document.activeElement).toBe(page.el.querySelector('[data-k="languages"]'));
+  expect(said).toHaveBeenCalled();
+  said.mockRestore();
+});
+
+test("a refused monthly limit is said under the field with the typed value kept, or in a notice once the window is closed", async () => {
+  api.statusGet.mockResolvedValue({ openrouter: null, spend: { month_usd: 3, today_usd: 0, limit_usd: 20, forecast_usd: 6, daily: [] } });
+  api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", monthly_limit_usd: 20 } });
+  api.settingsSet.mockRejectedValue(new Error("refused"));
+  const said = vi.spyOn(toaster, "info").mockImplementation(() => {});
+  await mount("usage"); await flush();
+  const popover = () => document.querySelector<HTMLElement>("#app-popover.usage-cap");
+  const why = () => popover()!.querySelector('.cap-error[role="alert"]')?.textContent ?? "";
+  const note = () => page.el.querySelector('[data-row="raphael-spend"] .spend-note')!.textContent;
+  const enter = (value: string) => { const field = popover()!.querySelector<HTMLInputElement>("#limit-input")!; field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new Event("change", { bubbles: true })); };
+  click('[data-act="usage-cap"]');
+  enter("30"); await flush();
+  expect([why() !== "", popover()!.querySelector<HTMLInputElement>("#limit-input")!.value]).toEqual([true, "30"]);
+  expect(note()).toContain("Limit US$20.00");
+  expect(said).not.toHaveBeenCalled();
+  click('#app-popover [data-cap-mode="none"]'); await flush();
+  expect([why() !== "", popover()!.querySelector('[data-cap-mode][aria-pressed="true"]')!.textContent]).toEqual([true, "No limit"]);
+  expect(note()).toContain("Limit US$20.00");
+  click('#app-popover [data-cap-mode="none"]'); await flush();
+  expect(api.settingsSet).toHaveBeenCalledTimes(3);
+  expect(said).not.toHaveBeenCalled();
+  click('#app-popover [data-cap-mode="set"]');
+  expect(why()).toBe("");
+  enter("40");
+  click('[data-act="usage-cap"]'); await flush();
+  expect(popover()).toBeNull();
+  expect(said).toHaveBeenCalled();
+  said.mockRestore();
+});
+
 test("分析 reads its period from the core when it is opened, groups the one card without reading again, and reads 30 days when asked", async () => {
   api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "" }, { id: 2, name: "Mori", avatar: "" }], groups: [] });
   await mount("usage");

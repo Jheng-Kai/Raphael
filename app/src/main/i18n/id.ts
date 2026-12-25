@@ -2068,7 +2068,7 @@ export const id = {
   "memberSettings.coverPattern": "Sampul {p0}",
   "memberSettings.notify": "Notifikasi",
   "memberSettings.reposition": "Atur posisi",
-  "memberSettings.savePosition": "Simpan posisi",
+  "memberSettings.savePosition": "Simpan posisi", "memberSettings.positionNotSaved": "Posisi sampul tidak dapat disimpan.",
   "memberSettings.dragToReposition": "Seret gambar untuk mengatur posisinya",
   "card.cause.busy": "Koneksi lain masih berjalan, jadi belum ada yang dikirim. Tunggu sebentar lalu coba lagi.",
   "card.cause.vault": "Raphael tidak dapat membuka penyimpanan kunci aman di PC ini, jadi belum ada yang dikirim. Periksa Windows Credential Manager lalu coba lagi.",

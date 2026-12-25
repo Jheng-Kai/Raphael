@@ -262,14 +262,35 @@ describe("the page of a member", () => {
     await press('[data-ms="cover-save"]');
     expect(document.body.textContent).toContain(describeError(refusal));
     expect(host.update).not.toHaveBeenCalled();
-    host.update.mockResolvedValueOnce(false);
-    await press('[data-ms="cover-save"]');
-    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(true);
     await press('[data-ms="cover-save"]');
     expect(api.membersSetCover).toHaveBeenCalledTimes(2);
     expect(api.membersSetCover).toHaveBeenCalledWith(3, { name: "sea.png", mime: "image/png", data: "iVBORw==" });
-    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 });
+    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 }, undefined, t("memberSettings.positionNotSaved"));
     expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+  });
+
+  test("a new cover picture whose place cannot be saved ends the placing with the picture the core has and says so", async () => {
+    list = LIST;
+    await open();
+    await press('[data-ms="cover"]');
+    document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+    vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementationOnce(async function (this: HTMLImageElement) {
+      Object.defineProperties(this, {naturalWidth: {value: 320}, naturalHeight: {value: 240}});
+    });
+    const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
+    Object.defineProperty(picker, "files", { value: [new File([new Uint8Array([137, 80, 78, 71])], "sea.png", { type: "image/png" })], configurable: true });
+    picker.dispatchEvent(new Event("change"));
+    await flush();
+    host.update.mockImplementationOnce(async () => {
+      list = { ...LIST, members: LIST.members.map(m => m.id === 3 ? { ...m, cover: { kind: "image" as const, url: "data:image/png;base64,iVBORw==" } } : m) };
+      return false;
+    });
+    await press('[data-ms="cover-save"]');
+    expect(api.membersSetCover).toHaveBeenCalledTimes(1);
+    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 }, undefined, t("memberSettings.positionNotSaved"));
+    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+    expect(page.el.querySelector('[data-ms="cover-cancel"]')).toBeNull();
+    expect($<HTMLImageElement>(".ms-cover-img").getAttribute("src")).toBe("data:image/png;base64,iVBORw==");
   });
 
   test("personality and instructions are one kind of row, whole: a press opens a field in place, as tall as its words, and leaving it saves", async () => {

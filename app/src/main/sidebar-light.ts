@@ -27,5 +27,8 @@ export const lightClass = (light: Light): string => ({ waiting: "is-wait", faile
 export const lightName = (light: Light): string =>
   ({ waiting: t("members.waitingShort"), failed: t("members.lightFailed"), done: t("members.lightDone"), message: t("members.unread") })[light];
 
-export const lightHTML = (light: Light | null): string =>
-  light ? `<span class="mb-dot ${lightClass(light)}" data-light="${light}" role="img" aria-label="${esc(lightName(light))}"></span>` : "";
+export const lightHTML = (light: Light | null, described = false): string => {
+  if (!light) return "";
+  const label = described ? 'aria-hidden="true"' : `role="img" aria-label="${esc(lightName(light))}"`;
+  return `<span class="mb-dot ${lightClass(light)}" data-light="${light}" ${label}></span>`;
+};

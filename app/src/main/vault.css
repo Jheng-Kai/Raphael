@@ -1,5 +1,10 @@
 .vault { margin-block: var(--sp-5); }
 .vault-heading, .vault-actions { display: flex; align-items: center; gap: 8px; }
+.vault .tabs .n { min-width: 2ch; }
+.vault-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.vault .btn[aria-busy="true"] { position: relative; color: transparent; }
+.vault .btn[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; }
+.vault .btn.icon[aria-busy="true"] { opacity: 1; }
 .vault-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-3); }
 .vault-heading > .vault-actions { margin-block: calc((18px - var(--h-ctl)) / 2); margin-left: auto; }
 .vault-words { flex: 1 1 14em; min-width: 0; }
@@ -8,6 +13,10 @@
 .vault > .dim { margin: var(--sp-1) var(--card-pad) var(--sp-3); }
 .vault-words > .dim { margin: var(--sp-1) 0 0 var(--card-pad); }
 .vault-list { margin-top: var(--sp-5); }
+.vault-failed { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.vault > .note { margin: 0 var(--card-pad) var(--sp-3); }
+.vault-unread { margin-top: var(--sp-5); }
+.vault .note > .st { align-items: baseline; white-space: normal; }
 .vault-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4) var(--card-pad); margin-block: var(--sp-4); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
 .vault-editor h3, .vault-editor p { margin: 0; }
 .vault-editor h3 { font: 400 var(--fs-sm)/20px var(--ui); }

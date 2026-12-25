@@ -1,3 +1,6 @@
+import { handOverSpeech, withSpeech } from "./spoken-draft";
+import { keepFileReads } from "./composer-files";
+import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { continuesRoomMessage, roomMessageParts } from "./room-message";
 import { openRoomThread } from "./room-thread";
 import { mountMessageMetadata, mountRowMenu, reactionControlHTML, withReactions } from "./message-metadata";
@@ -305,11 +308,16 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   let newestMessage = 0, drewOnce = false, refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let rosterDirty = true;
   let snapshot: unknown;
-  interface RoomDraft { text: string; files: WireAttachment[]; quote?: RoomMessage; pageId?: string; failed?: boolean }
+  interface RoomDraft { answer?: SentAnswer; text: string; files: WireAttachment[]; quote?: RoomMessage; pageId?: string; failed?: boolean }
   const drafts = new Map<number, RoomDraft>();
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   function keepRoomDraft(id: number, draft?: RoomDraft): void {
-    if (draft && (draft.text || draft.files.length || draft.quote)) drafts.set(id, draft); else drafts.delete(id);
+    if (draft && (draft.text || draft.files.length || draft.quote || draft.answer)) drafts.set(id, draft); else drafts.delete(id);
+    if (draft) {
+      const save = () => { if (drafts.get(id) === draft) keepRoomDraft(id, draft); };
+      keepPageAnswer(draft, save);
+      keepFileReads(draft, save);
+    }
     const quote = draft?.quote;
     writeDraftWords(`room:${id}`, draft && {text:wholeLinks(draft.text), pageId:draft.pageId, quote:quote ? {id:quote.id,member_id:quote.member_id,text:quote.text} : undefined});
   }
@@ -351,7 +359,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const message = messages.find(item => item.id === Number(control.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
     return message && roomId ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
   }, () => { void refresh(); }, error => toaster.info(describeError(error)));
-  mountOwnerQuestions(thread, () => { void refresh(); });
+  mountOwnerQuestions(thread, () => { void refresh(); }, () => { const id = roomId!; return { origin: composer.el, giveBack: text => giveBack(id, { text, files: [] }) }; });
   const floatingQuestions = mountPendingQuestions(thread, scroll, () => refresh(), () => pendingQuestions && pendingQuestions.room === roomId ? pendingQuestions.questions : [], async turn => {
     let message = messages.find(message => message.turn_id === turn || message.turn?.id === turn);
     const current = roomId;
@@ -379,6 +387,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   });
   mountConversationCardActions(thread, () => _app.go("settings", "connections"));
   const pagesHost = mountPages(thread, { place: (id, text) => composer.placePageText(id, text),
+    shell: { fold: () => composer.pageChanged(), unfold: () => composer.pageChanged() },
     people: () => ({ nameOf: id => memberOf(list, id)?.name ?? "", colorOf: id => memberColor(memberOf(list, id) ?? { id }) }) });
   const measureAllMessages = messagePreviewMeasure(thread, scroll);
   const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
@@ -409,24 +418,21 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
   const composer=createChatComposer({quoteId:()=>replyTo?.id,history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),pages: {
     thread, opened: () => pagesHost.shown()?.id,
-    settled(text) {
-      const id = roomId!;
-      return accepted => {
-        const draft = drafts.get(id);
-        if (draft?.text === text) {
-          if (accepted) deliveredDraft(id, wholeLinks(text).trim(), []);
-          else draft.failed = true;
-        }
-        if (accepted && roomId === id) void refresh();
-      };
+    settled(refreshThread) {
+      saveRoomDraft();
+      if (refreshThread) void refresh();
     },
   }, handOver(){
-    const id = roomId!, typed = drafts.get(id);
-    keepRoomDraft(id);
-    return speech => {
-      const words: RoomDraft = { ...typed, files: typed?.files ?? [], text: [typed?.text, speech].filter(Boolean).join(" ") };
-      if (speech) void deliver(id, words).catch(error => { giveBack(id, words, true); toaster.info(describeError(error)); }); else giveBack(id, words);
+    const id = roomId!, typed = drafts.get(id) ?? { text: "", files: [] };
+    if (typed.pageId) return speech => {
+      if (!speech) return;
+      if (roomId === id) { composer.say(speech); saveRoomDraft(); }
+      else keepRoomDraft(id, withSpeech(waitingDraft(id) ?? { text: "", files: [] }, speech));
     };
+    keepRoomDraft(id);
+    return handOverSpeech(typed, words => {
+      void deliver(id, words).catch(error => { giveBack(id, words, true); toaster.info(describeError(error)); });
+    }, words => giveBack(id, words));
   },async send(text,files){
     if (!roomId) return;
     void pagesHost.sent();
@@ -625,7 +631,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }
-  function close():void{if(!opened)return;reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop?.dispose();drop=undefined;attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  function close():void{if(!opened)return;reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.leave();drop?.dispose();drop=undefined;attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
   const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
   heading.tabIndex = 0;
   heading.setAttribute("role", "group");
@@ -683,7 +689,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     }
     else if(act==="copy-picture"){const id=pictureIdAt(target);if(id)void copyButton(target, () => copyPicture(() => api.core<{mime:string;data:string}>("attachments.get", {id}))).catch(error=>toaster.info(describeError(error)));}
     else if(act==="copy-code")void copyButton(target, target.closest('.message-code')?.querySelector('code')?.textContent??"").catch(error=>toaster.info(describeError(error)));
-    else if(act==="attachment-image")attachmentMedia.show(target,src=>openMediaLightbox(target,src));
+    else if(act==="attachment-image")attachmentMedia.show(target,src=>openMediaLightbox(target,src,attachmentMedia.picture));
     else if(act==="attachment-open")void api.openAttachment(target.dataset.id??"").catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="artifact-open")void api.openTeamFile(`task-artifact:${target.dataset.task}:${target.dataset.evidence}`).catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="team-file-open")void api.openTeamFile(target.dataset.path??"").catch(()=>toaster.info(t("agent.fileUnavailable")));
@@ -733,21 +739,24 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     decisions = [];
     stopReplySpeech(el);
     finder.close(false);
-    saveRoomDraft(); composer.stopVoice();
+    saveRoomDraft(); composer.leave();
     attachmentMedia.reset();questions.reset();
     roomWindow.reset(); renderedMessages.clear(); findRecords.clear();
     opened=true;generation++;rosterDirty=true;snapshot="";newestMessage=0;drewOnce=false;roomId=id;room=undefined;messages=[];handoffs=[];exchange=undefined;replyTo=undefined;stopping=false;canOlder=false;
     el.querySelector('.au-room-heading')!.replaceChildren();thread.replaceChildren();older.replaceChildren();status.replaceChildren();
-    composer.setTaskState("idle");const draft=waitingDraft(id);replyTo=draft?.quote;composer.setDraft(draft?.text??"",draft?.files??[],draft?.pageId,draft?.failed);el.hidden=false;
+    composer.setTaskState("idle");const draft=waitingDraft(id);replyTo=draft?.quote;composer.setDraft(draft?.text??"",draft?.files??[],draft?.pageId,draft?.failed,draft?.answer);el.hidden=false;
     await refresh();void questions.load();
     if(opened&&roomId===id&&room){canOlder=messages.length===100;draw();followRichScroll(scroll);scroll.scrollTop=scroll.scrollHeight;composer.input.focus();}
   },get active(){return opened;}};
 }
 
-export function createRoomsSection(active: () => boolean = () => true): HTMLElement {
+export function createRoomsSection(
+  active: () => boolean = () => true,
+  hidden?: { host: HTMLElement; draw(rows: string[]): void },
+): HTMLElement {
   const el = document.createElement("section"); el.className = "au-rooms-section";
   let rooms: Room[] = [], list: MembersList = { members: [], groups: [] }, generation = 0;
-  let drawnSelection: number | null = null, drawnRows = "";
+  let drawnSelection: number | null = null, drawnRows = "", drawnHidden = "";
   let rosterDirty = true, timer: ReturnType<typeof setTimeout> | undefined;
   let loaded = false, retry = 0;
   const retryDelays = [100, 250, 500, 1000, 2000];
@@ -755,7 +764,11 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     drawnSelection = active() ? selectedRoom : null;
     const shown = rooms.filter(room => (!room.is_team || room.last_at));
     const html = shown.filter(room => !room.hidden).map(rowOf).join("");
-    fillHidden(shown.filter(room => room.hidden).map(rowOf).join(""));
+    if (hidden) {
+      const rows = shown.filter(room => room.hidden).map(rowOf);
+      const next = rows.join("");
+      if (next !== drawnHidden) { drawnHidden = next; hidden.draw(rows); }
+    }
     const rows = html.replace(/--slime-(?:delay|since):-?[\d.]+ms;?| data-slime-mounted="[\d.]+"/g, "");
     if (rows === drawnRows) return;
     drawnRows = rows;
@@ -766,17 +779,7 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
         const name = room.is_team ? t("rooms.team") : room.name;
         const unsent = plainLine(unsentWords("room", room.id));
         const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(replyBody(room.preview ?? "")));
-        return `<div class="au-room-row" data-k="room:${room.id}"><button type="button" class="nav mb-row" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id))}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
-  }
-  let hiddenRows = "";
-  function fillHidden(html = hiddenRows): void {
-    hiddenRows = html;
-    const slot = el.closest(".mb-scroll")?.querySelector<HTMLElement>("[data-hidden-rooms]");
-    if (!slot) return;
-    if (slot.innerHTML !== html) patchHTML(slot, html);
-    slot.onclick = onRoomClick;
-    const section = slot.closest(".mb-sec"), count = section?.querySelector(".mb-gcount");
-    if (count) count.textContent = String(section!.querySelectorAll(".mb-gclip > .mb-item, [data-hidden-rooms] > *").length);
+        return `<div class="au-room-row" data-k="room:${room.id}"><button type="button" class="nav mb-row" data-k="room-open:${room.id}" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id), !!room.waiting && !unsent)}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" data-k="room-more:${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
   }
   const load = async (fromEvent=false, readRooms=true): Promise<void> => {
     clearTimeout(timer); timer = undefined;
@@ -803,7 +806,7 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     if (!event || event.type === "MembersChanged" || ["CoreReady"].includes(event.type)) rosterDirty = true;
     clearTimeout(timer); timer = undefined; void load(true,!event || event.type==='RoomsChanged' || ['CoreReady'].includes(event.type));
   }); onLocaleChange(() => { draw(); void load(); });
-  el.addEventListener("sidebar-draw", () => { if (drawnSelection !== (active() ? selectedRoom : null)) draw(); else fillHidden(); });
+  el.addEventListener("sidebar-draw", () => { if (drawnSelection !== (active() ? selectedRoom : null)) draw(); });
   onAvatarChange(()=>{if(el.isConnected)draw();});
   function onRoomClick(e: MouseEvent): void {
     const target = (e.target as Element).closest<HTMLElement>("[data-room], [data-room-new], [data-room-more]");
@@ -813,5 +816,6 @@ export function createRoomsSection(active: () => boolean = () => true): HTMLElem
     else { const room = rooms.find(r => r.id === Number(target.dataset.roomMore)); if (room) roomActions(target,room); }
   }
   el.addEventListener("click", onRoomClick);
+  hidden?.host.addEventListener("click", onRoomClick);
   draw(); void load(); return el;
 }

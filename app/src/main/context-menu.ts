@@ -82,7 +82,8 @@ export function installContextMenus(doc: Document = document): () => void {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey ||
         !(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) return;
     const target = event.target;
-    if (!(target instanceof Element) || target.closest(TEXT_ENTRY) || !overflowAt(target)) return;
+    if (!(target instanceof Element) || target.closest(TEXT_ENTRY)) return;
+    if (!overflowAt(target) && !target.closest(":is([data-room-message], [data-side-message]) .chat-message")) return;
     event.preventDefault();
     target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   };

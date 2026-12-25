@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { AppContext, DictionaryEntry } from "../types";
 import { createDictionary, heardAs, isAuto, matches } from "./dictionary";
@@ -39,4 +40,10 @@ describe("the dictionary filter", () => {
     expect(heardAs({ ...entry("Raphael", "manual", ["Rafael"]), heard: ["Rafael", "Rafel"] })).toEqual(["Rafael", "Rafel"]);
     expect(heardAs(entry("Tauri", "manual"))).toEqual([]);
   });
+});
+
+test("the hints after a learned word stand a section apart from the filters and the words, and 8 px from each other", () => {
+  const css = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".learn-hint { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }\n.learn-hint > .alert { margin-top: 0; }");
+  expect(css).toMatch(/^\.wgrid \{[^}]*margin-top: var\(--sp-4\)/m);
 });

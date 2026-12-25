@@ -8,7 +8,7 @@ const main = import.meta.dirname;
 const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
   "agent.readCannotCancel", "chat.rewindBusy", "chat.rewindReminder", "chat.rewindShared", "chat.rewindChanged",
-  "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "bgq.gone",
+  "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "backend.questionGone", "bgq.gone",
   "card.busy", "cards.failed", "cards.templateLinkFailed",
   "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",
   "chat.voiceFailed", "common.limitInvalid", "dictionary.020", "dictionary.021", "dictionary.024", "dictionary.029",
@@ -64,6 +64,7 @@ const forwarded: Record<string, readonly string[]> = {
   "composer-folder.ts": ["message", "switchFailure(message)"],
   "connections.ts": ["text", "failureText(result.error)"],
   "conversation-card-actions.ts": ["text"],
+  "members-shell.ts": ["failure"], "usage-cap.ts": ["why"],
   "member-templates.ts": ["templateErrorText(error)", 'templateErrorText(error, catalogId ? "store" : "file")'],
   "missing.ts": ["accessibilityNote(needed)"],
   "pages/agent.ts": ["words", "rewindRefusal(error)"],

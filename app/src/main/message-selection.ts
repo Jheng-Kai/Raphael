@@ -1,6 +1,7 @@
 import { clipboardHTML, plainElement } from "./message-content";
 
-const OMIT = "[hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .diagram-view, .table-chart, .message-quote, .reaction-row, button, svg";
+const NON_TEXT = ".diagram-view, .table-chart, .message-chart, .message-reactions";
+const OMIT = `${NON_TEXT}, [hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .message-quote, button, svg`;
 
 function coversWords(message: Element, range: Range): boolean {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
@@ -26,7 +27,7 @@ function selectedHTML(range: Range, message: HTMLElement) {
   while (parent && message.contains(parent) && parent !== message && !parent.matches(".message-text, td, th")) {
     if (parent.matches("summary")) break;
     if (parent.matches("li, ul, ol") && !holder.querySelector("li, input") && !(parent.matches("ol > li") && coversWords(parent, range))) break;
-    if (parent.matches("li, ul, ol, tr, tbody, thead, table, details, [data-math], strong, em, b, i, u, s, a, code, pre, blockquote")) {
+    if (parent.matches("li, ul, ol, tr, tbody, thead, table, details, [data-math], strong, em, b, i, u, s, a, code, pre, blockquote, mark.message-mark")) {
       const wrap = parent.cloneNode(false);
       while (holder.firstChild) wrap.appendChild(holder.firstChild);
       holder.append(wrap);
@@ -70,7 +71,10 @@ export function messageSelection(message: HTMLElement | null) {
   if (!message.contains(range.startContainer)) range.setStart(message, 0);
   if (!message.contains(range.endContainer)) range.setEnd(message, message.childNodes.length);
   if (message.matches(".owner-message")) {
-    const text = contained ? selection.toString() : range.toString();
+    const excluded = [...message.querySelectorAll(NON_TEXT)].some(node => range.intersectsNode(node));
+    const selected = excluded ? selectedHTML(range, message) : undefined;
+    if (excluded && !selected) return;
+    const text = selected ? plainElement(selected.holder, true) : contained ? selection.toString() : range.toString();
     return text ? { text, html: "", structured: false, partial: !coversReply(message, range) } : undefined;
   }
   const start = range.startContainer;
@@ -82,20 +86,21 @@ export function messageSelection(message: HTMLElement | null) {
   const html = clipboardHTML(holder.innerHTML);
   const structured = filtered || !!holder.querySelector("input, table, ol, [data-math]");
   const text = structured ? plainElement(holder) : contained ? selection.toString() : range.toString();
-  if (text) return { text, html, structured, partial: !coversReply(message, range) };
+  if (text && (!filtered || text.trim())) return { text, html, structured, partial: !coversReply(message, range) };
 }
 
 export function copyMessageSelection(event: ClipboardEvent): void {
   const selection = getSelection();
   if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
-  const node = selection.getRangeAt(0).commonAncestorContainer;
+  const range = selection.getRangeAt(0), node = range.commonAncestorContainer;
   const message = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(".chat-message");
   if (!message || message.matches("[data-msg-editor]")) return;
   const owner = message.matches(".owner-message");
-  if (!owner && !message.querySelector(".message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]")) return;
+  const marked = !owner && [...message.querySelectorAll("mark:not(.message-mark)")].some(mark => range.intersectsNode(mark));
+  if (!owner && !marked && !message.querySelector(`${NON_TEXT}, .message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]`)) return;
   const copied = messageSelection(message);
   if (!copied) { event.preventDefault(); return; }
-  if (!owner && !copied.structured) return;
+  if (!owner && !marked && !copied.structured) return;
   event.clipboardData.setData("text/plain", copied.text);
   if (copied.html) event.clipboardData.setData("text/html", copied.html);
   event.preventDefault();

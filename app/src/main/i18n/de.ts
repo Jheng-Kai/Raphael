@@ -2068,7 +2068,7 @@ export const de = {
   "memberSettings.coverPattern": "Titelbild {p0}",
   "memberSettings.notify": "Benachrichtigungen",
   "memberSettings.reposition": "Position ändern",
-  "memberSettings.savePosition": "Position speichern",
+  "memberSettings.savePosition": "Position speichern", "memberSettings.positionNotSaved": "Die Position des Titelbilds konnte nicht gespeichert werden.",
   "memberSettings.dragToReposition": "Bild ziehen, um die Position zu ändern",
   "card.cause.busy": "Eine andere Verbindung lief noch, deshalb wurde nichts gesendet. Warte einen Moment und versuche es erneut.",
   "card.cause.vault": "Raphael konnte den sicheren Schlüsselspeicher dieses PCs nicht öffnen, deshalb wurde nichts gesendet. Prüfe die Windows-Anmeldeinformationsverwaltung und versuche es erneut.",

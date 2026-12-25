@@ -159,6 +159,9 @@ export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (f
   };
 }
 
+export const FRAME_DRAG = "frame-file-drag";
+const FRAME_DRAG_WAIT_MS = 600;
+
 export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, add: (files: File[]) => void) {
   const overlay = document.createElement("div");
   overlay.className = "attachment-drop";
@@ -167,16 +170,37 @@ export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, a
   overlay.innerHTML = `${ico("file")}<span></span>`;
   stage.append(overlay);
   const measure = (): void => {
+    if (overlay.hidden) delete overlay.dataset.framed;
     const label = overlay.querySelector("span")!, words = t("agent.dropFiles");
     if (label.textContent !== words) label.textContent = words;
-    overlay.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - control().getBoundingClientRect().top + 12)}px`;
+    const foot = `${Math.max(12, stage.getBoundingClientRect().bottom - control().getBoundingClientRect().top + 12)}px`;
+    overlay.style.bottom = foot;
+    overlay.style.setProperty("--drop-foot", foot);
   };
   stage.addEventListener("dragenter", measure, true);
   stage.addEventListener("dragover", measure, true);
   const drop = mountFileDrop(stage, overlay, add);
+  let unmet: number | undefined;
+  const met = (): void => window.clearTimeout(unmet);
+  const framed = (event: Event): void => {
+    event.stopPropagation();
+    met();
+    drop.reset();
+    measure();
+    overlay.dataset.framed = "";
+    overlay.hidden = false;
+    unmet = window.setTimeout(drop.reset, FRAME_DRAG_WAIT_MS);
+  };
+  stage.addEventListener(FRAME_DRAG, framed);
+  stage.addEventListener("dragenter", met, true);
+  stage.addEventListener("dragover", met, true);
   return {
     measure, reset: drop.reset,
     dispose() {
+      met();
+      stage.removeEventListener(FRAME_DRAG, framed);
+      stage.removeEventListener("dragenter", met, true);
+      stage.removeEventListener("dragover", met, true);
       stage.removeEventListener("dragenter", measure, true);
       stage.removeEventListener("dragover", measure, true);
       drop.dispose();

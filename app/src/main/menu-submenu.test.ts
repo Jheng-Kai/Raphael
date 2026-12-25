@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeMenu, openMenu, submenuCorridor } from "./ui";
 
@@ -184,6 +185,20 @@ test("changing a file row repositions completion even when the field stays the s
   } finally { vi.unstubAllGlobals(); }
 });
 
+test("the list after @ or / is placed by its outer box, its lower edge 8 px above the message box and its left edge at the caret", () => {
+  const spies = [vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1),
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(322),
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100)];
+  const input = document.body.appendChild(document.createElement("textarea"));
+  openMenu(input, [{ value: "a", label: "Sample" }], "", () => {}, undefined, [], {
+    completion: true, className: "slash-menu", placement: "start", anchorRect: () => new DOMRect(100, 596, 1, 80),
+  });
+  const list = document.getElementById("app-popover")!;
+  expect([list.style.left, parseFloat(list.style.top) + 102]).toEqual(["100px", 600 - 8]);
+  closeMenu();
+  for (const spy of spies) spy.mockRestore();
+});
+
 test("a submenu stands 2 px beside its menu, outer edge to outer edge, on either side", () => {
   const drawn = vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
   const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(182);
@@ -199,4 +214,34 @@ test("a submenu stands 2 px beside its menu, outer edge to outer edge, on either
   const flipped = innerWidth - 220;
   expect(at(flipped) + 182).toBe(flipped - 2);
   drawn.mockRestore(); width.mockRestore();
+});
+
+test("a long list counts an entry with a source under its description at the height it is drawn at", () => {
+  const input = document.body.appendChild(document.createElement("textarea"));
+  openMenu(input, Array.from({ length: 70 }, (_, at) => ({ value: `${at}`, label: `Sample ${at}`, desc: "Words", source: "Toolkit" })), "", () => {}, undefined, [], { completion: true, className: "slash-menu" });
+  const list = document.getElementById("app-popover")!;
+  const drawn = list.querySelectorAll("button").length;
+  expect((list.lastElementChild as HTMLElement).style.height).toBe(`${(70 - drawn) * (48 + 18 + 2)}px`);
+  const css = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".menu .mtd > .msource { font-size: var(--fs-xs); line-height: 18px; }");
+  expect(css).toContain(".menu button > .mt ~ .msource { flex: none; max-width: 60%;");
+});
+
+test("a member's menus are at most 322 px wide", () => {
+  expect(readFileSync("src/main/members.css", "utf8").replace(/\r\n/g, "\n")).toContain(".menu.mb-avpop, .menu.mb-menu { max-width: min(322px, calc(100vw - 16px)); }");
+});
+
+test("a notice's words are 13 px on a 20 px line, and a link's card names its site quietly at 13 px under a 14 px title", () => {
+  const styles = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n"), agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(styles).toMatch(/\n\.toast \{[^}]*border-radius: calc\(var\(--h-field\) \/ 2 \+ 1px\);[^}]*font-size: var\(--fs-xs\); line-height: 20px;/);
+  expect(agent).toContain(".preview-site { font: var(--fs-xs)/1.5 var(--ui); color: var(--text-2); }");
+  expect(agent).toContain(".preview-title { font: 500 var(--fs-sm)/1.6 var(--ui); color: var(--text); }");
+  expect(agent).toContain(".preview-description { font: var(--fs-xs)/1.6 var(--ui); color: var(--text-2); }");
+});
+
+test("Raphael's chosen tab keeps a mark with forced colours, as the shared tabs do", () => {
+  const css = readFileSync("src/main/proactive.css", "utf8").replace(/\r\n/g, "\n");
+  const forced = css.slice(css.indexOf("@media (forced-colors: active) {"));
+  expect(forced).toContain('.rz-tab[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(forced).toContain(':where(:root[data-keys]) .rz-tab[aria-selected="true"]:focus-visible { outline-color: HighlightText; }');
 });

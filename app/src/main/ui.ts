@@ -19,7 +19,7 @@ export function patchHTML(root: Element, html: string): void {
   const triggers = new Map<Element, MenuState>();
   for (let level = menu; level; level = level.parent) {
     if (root.contains(level.anchor)) triggers.set(level.anchor, level);
-    if (level.invoker?.getAttribute("aria-haspopup") === "menu" && root.contains(level.invoker)) triggers.set(level.invoker, level);
+    if (level.invoker?.matches('[data-k], [aria-haspopup="menu"]') && root.contains(level.invoker)) triggers.set(level.invoker, level);
   }
   const faces = new Map<string, Element[]>(), retained: Element[] = [];
   for (const surface of root.querySelectorAll('.slime-surface[data-slime-reuse]')) {
@@ -84,7 +84,7 @@ export function patchHTML(root: Element, html: string): void {
             if (node.getAttribute("style") === "" && !fresh.hasAttribute("style")) fresh.setAttribute("style", "");
           }
           const level = triggers.get(node);
-          if (level) {
+          if (level && node.getAttribute("aria-controls") === level.el.id) {
             fresh.setAttribute("aria-expanded", "true");
             fresh.setAttribute("aria-controls", level.el.id);
           }
@@ -105,8 +105,11 @@ export function patchHTML(root: Element, html: string): void {
     if (!next) { closeMenu(); break; }
     if (level.anchor === trigger) level.anchor = next;
     if (level.invoker === trigger) level.invoker = next;
-    next.setAttribute("aria-expanded", "true");
-    next.setAttribute("aria-controls", level.el.id);
+    if (level.at?.invoker === trigger) level.at.invoker = next;
+    if (trigger.getAttribute("aria-controls") === level.el.id) {
+      next.setAttribute("aria-expanded", "true");
+      next.setAttribute("aria-controls", level.el.id);
+    }
   }
 }
 
@@ -419,7 +422,7 @@ export function releaseTip(hide: () => void): void {
   if (activeTip === hide) activeTip = null;
 }
 
-interface PointerAt { x: number; y: number; until: number; invoker?: HTMLElement }
+interface PointerAt { x: number; y: number; until: number; invoker?: HTMLElement; returnTo?: () => HTMLElement | undefined }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
 const POINTED_GRACE_MS = 1500;
 
@@ -659,11 +662,11 @@ export function placeMenu(reuseCompletionAnchor = false): void {
     const headerBottom = token("--window-controls-height", 32);
     const pad = token("--menu-pad", 6), gap = token("--menu-gap", 2), row = token("--h-menu", 32);
     const cap = el.classList.contains("described") ? pad * 2 + (token("--h-row", 48) + gap) * 7 - gap : pad + (row + gap) * 7 + row / 2;
-    const height = Math.min(cap, el.scrollHeight);
-    const box = menuPlacement(r, { width: el.offsetWidth - edge * 2, height }, { width: innerWidth, height: innerHeight, headerBottom }, menu.placement === "start" ? "start" : "end");
-    el.style.maxHeight = `${Math.min(cap, box.maxHeight) + edge * 2}px`;
-    el.style.left = `${box.left - edge}px`;
-    el.style.top = `${box.top - edge}px`;
+    const height = Math.min(cap, el.scrollHeight) + edge * 2;
+    const box = menuPlacement(r, { width: el.offsetWidth, height }, { width: innerWidth, height: innerHeight, headerBottom }, menu.placement === "start" ? "start" : "end");
+    el.style.maxHeight = `${Math.min(cap + edge * 2, box.maxHeight)}px`;
+    el.style.left = `${box.left}px`;
+    el.style.top = `${box.top}px`;
     return;
   }
   const headerBottom = document.getElementById("window-chrome")?.getBoundingClientRect().bottom ?? 0;
@@ -819,6 +822,7 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
     invoker.setAttribute("aria-expanded", "true");
     invoker.setAttribute("aria-controls", el.id);
   }
+  toaster.sync();
   if (!o.deferPlacement) placeMenu();
   listenForSubmenus(menu);
   return el;
@@ -827,7 +831,7 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
 function menuRootAnchor(): HTMLElement | undefined {
   let root = menu;
   while (root?.parent) root = root.parent;
-  return root?.invoker?.isConnected ? root.invoker : root?.anchor;
+  return root?.invoker?.isConnected ? root.invoker : root?.at?.returnTo?.() ?? root?.anchor;
 }
 
 export function closeMenuAndFocus(anchor: HTMLElement): void {
@@ -914,7 +918,7 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
       if (index) offset += heads ? headGap : gap;
       offsets.push(offset);
       if (heads) offset += 26;
-      offset += option.desc ? described + (option.source ? 16 : 0) : row;
+      offset += option.desc ? described + (option.source ? 18 : 0) : row;
       ends.push(offset);
     });
   }
@@ -1150,7 +1154,7 @@ export function matchingChoices(options: Choice[], query: string): Choice[] {
 export const CHECK = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.1 12.2 5.3 4.9 8.4-9.1"/></svg>`;
 
 export const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
-const TOAST_LAYERS = [".av-crop-scrim", ".mb-scrim:not([hidden])", ":root[data-desktop-expanded] .page-agent:not([hidden]) .mb-det", ".modal-scrim:not([hidden])"];
+const TOAST_LAYERS = ".av-crop-scrim, .mb-scrim, :root[data-desktop-expanded] .page-agent .mb-det, .modal-scrim";
 let toastPlace = (): string => "";
 
 export function setToastPlace(read: () => string): void { toastPlace = read; }
@@ -1161,15 +1165,34 @@ interface Notice {
   duration: number;
   refresh: () => void;
   elapsed: number;
+  announced?: boolean;
   since?: number;
   timer?: number;
 }
 
+function ancestry(el: Element): Element[] {
+  const chain: Element[] = [];
+  for (let node: Element | null = el; node; node = node.parentElement) chain.unshift(node);
+  return chain;
+}
+
+function drawnAbove(a: Element, b: Element): boolean {
+  const first = ancestry(a), second = ancestry(b);
+  let at = 0;
+  while (at < first.length && first[at] === second[at]) at++;
+  if (at === first.length || at === second.length) return at === second.length;
+  const height = (chain: Element[]): number =>
+    chain.slice(at).map(node => Number.parseInt(getComputedStyle(node).zIndex, 10)).find(Number.isFinite) ?? 0;
+  const difference = height(first) - height(second);
+  return difference ? difference > 0 : !!(second[at].compareDocumentPosition(first[at]) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 function toastLayer(): HTMLElement | undefined {
-  for (const selector of TOAST_LAYERS) {
-    const layer = document.querySelector<HTMLElement>(selector);
-    if (layer) return layer;
+  let top: HTMLElement | undefined;
+  for (const layer of document.querySelectorAll<HTMLElement>(TOAST_LAYERS)) {
+    if (!layer.closest("[hidden]") && (!top || drawnAbove(layer, top))) top = layer;
   }
+  return top;
 }
 
 function toastComposer(): HTMLElement | undefined {
@@ -1184,6 +1207,7 @@ class Toaster implements Notifier {
   private host?: HTMLElement;
   private undoToast?: HTMLElement;
   private current?: HTMLElement;
+  private status?: HTMLElement;
   private notices = new Map<HTMLElement, Notice>();
   private observer?: MutationObserver;
   private resize?: ResizeObserver;
@@ -1199,7 +1223,10 @@ class Toaster implements Notifier {
     if (!layer && this.host?.isConnected) return this.host;
     const host = layer?.querySelector<HTMLElement>(":scope > .toasts") ?? document.createElement("div");
     host.className = "toasts";
-    if (!host.isConnected) (layer ?? document.body).append(host);
+    if (!host.isConnected) {
+      host.innerHTML = '<div class="toast-status" role="status" aria-atomic="true"></div>';
+      (layer ?? document.body).append(host);
+    }
     if (!layer) this.host = host;
     return host;
   }
@@ -1216,7 +1243,7 @@ class Toaster implements Notifier {
     }
     toast.hidden = true;
     host.append(toast);
-    this.notices.set(toast, { place, composer, duration, refresh, elapsed: 0 });
+    this.notices.set(toast, { place, composer, duration, refresh, elapsed: 0, since: toast === this.undoToast ? performance.now() : undefined });
     if (!this.observer) {
       this.observer = new MutationObserver(() => this.sync());
       this.observer.observe(document.documentElement, { childList: true, subtree: true, attributeFilter: ["hidden", "aria-selected", "aria-current", "data-desktop-expanded"] });
@@ -1257,6 +1284,7 @@ class Toaster implements Notifier {
   sync(): void {
     if (!this.notices.size && !this.observer) return;
     const here = toastPlace(), layer = toastLayer();
+    const covered = menu?.el.isConnected && menu.el.matches('.menu, [role="menu"], [role="listbox"]');
     const undoPlace = this.undoToast && this.notices.get(this.undoToast)?.place;
     let next: HTMLElement | undefined;
     for (const [toast, notice] of this.notices) {
@@ -1265,7 +1293,7 @@ class Toaster implements Notifier {
         if (notice.since === undefined && notice.place !== undoPlace) this.start(toast, notice);
         continue;
       }
-      if (!next || toast === this.undoToast) next = toast;
+      if (!covered && (!next || toast === this.undoToast)) next = toast;
     }
     if (!this.notices.size) {
       this.observer?.disconnect();
@@ -1275,10 +1303,12 @@ class Toaster implements Notifier {
     }
     if (this.current === next) return;
     const now = performance.now();
+    if (this.status) { this.status.textContent = ""; this.status = undefined; }
     if (this.current) {
       this.current.hidden = true;
       const prior = this.notices.get(this.current);
-      if (prior && prior.since !== undefined && next && next === this.undoToast && prior.place === here) {
+      if (prior && prior.since !== undefined && this.current !== this.undoToast && prior.place === here &&
+          (covered || (next && next === this.undoToast))) {
         clearTimeout(prior.timer);
         prior.elapsed += now - prior.since;
         prior.since = undefined;
@@ -1293,6 +1323,12 @@ class Toaster implements Notifier {
     const bar = next.querySelector<HTMLElement>(".toast-bar");
     if (bar) bar.style.animationDelay = `${Math.min(0, (notice.since ?? now) - now) - notice.elapsed}ms`;
     next.hidden = false;
+    if (!notice.announced) window.setTimeout(() => {
+      if (next !== this.current || !this.visible || notice.announced) return;
+      this.status = next.parentElement!.querySelector<HTMLElement>(".toast-status")!;
+      this.status.textContent = spokenParts(next);
+      notice.announced = true;
+    }, 0);
     if (notice.composer && typeof ResizeObserver !== "undefined") {
       this.resize ??= new ResizeObserver(() => this.place());
       this.resize.observe(notice.composer, { box: "border-box" });
@@ -1313,8 +1349,6 @@ class Toaster implements Notifier {
     if (this.quiet) return;
     const toast = document.createElement("div");
     toast.className = "toast";
-    toast.setAttribute("role", "status");
-    toast.setAttribute("aria-atomic", "true");
     const text = document.createElement("span"), translate = translatedMessage(message);
     text.textContent = message;
     toast.append(text);
@@ -1342,8 +1376,12 @@ class Toaster implements Notifier {
     if (this.quiet) return;
     const toast = document.createElement("div");
     toast.className = cls ? `toast ${cls}` : "toast";
-    toast.innerHTML = render();
-    this.add(toast, 12000, () => { toast.innerHTML = render(); });
+    const refresh = () => {
+      toast.innerHTML = render();
+      toast.querySelectorAll('[role="status"]').forEach(el => el.removeAttribute("role"));
+    };
+    refresh();
+    this.add(toast, 12000, refresh);
   }
 
   hide(): void {
@@ -1353,6 +1391,10 @@ class Toaster implements Notifier {
 }
 
 export const toaster = new Toaster();
+
+function spokenParts(node: Node): string {
+  return node.nodeType === Node.TEXT_NODE ? node.textContent!.trim() : [...node.childNodes].map(spokenParts).filter(Boolean).join(" ");
+}
 
 export async function copyText(text: string): Promise<void> {
   try {

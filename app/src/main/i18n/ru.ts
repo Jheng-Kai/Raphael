@@ -2068,7 +2068,7 @@ export const ru = {
   "memberSettings.coverPattern": "Обложка {p0}",
   "memberSettings.notify": "Уведомления",
   "memberSettings.reposition": "Изменить положение",
-  "memberSettings.savePosition": "Сохранить положение",
+  "memberSettings.savePosition": "Сохранить положение", "memberSettings.positionNotSaved": "Не удалось сохранить положение обложки.",
   "memberSettings.dragToReposition": "Перетащите изображение, чтобы изменить его положение",
   "card.cause.busy": "Другое подключение ещё выполнялось, поэтому ничего не было отправлено. Подождите немного и повторите попытку.",
   "card.cause.vault": "Raphael не смог открыть защищённое хранилище ключей на этом ПК, поэтому ничего не было отправлено. Проверьте диспетчер учётных данных Windows и повторите попытку.",

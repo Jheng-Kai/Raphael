@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cancelGesture } from "../shared/cancel-gesture";
 import * as api from "./api";
+import { mountStageDrop } from "./attachments";
 import { t } from "./i18n";
 import { replyContentHTML } from "./message-content";
 import { mountPages, pageCardsHTML } from "./page-card";
+import { carryCardFailures } from "./card";
 import type { AgentTurn, PageCard } from "./types";
 
 const card: PageCard = { id: "p1", title: "藍色背包 <b>", rev: 0, height: 400, source: "html", server: null, fallback: "背包 1,200 元" };
@@ -1261,4 +1263,66 @@ test("reopening at once lets the in-flight revision replace the open frame once"
   pages.sync();
   expect(thread.querySelector("iframe")?.title).toBe("Latest");
   expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+});
+
+test.each([false, true])("files dragged onto a page's own frame raise the conversation's drop surface, which takes the drop (opened: %s)", async opened => {
+  const { thread, frame, stage, pages } = mount();
+  await flush();
+  if (opened) openPage(thread, frame);
+  const add = vi.fn();
+  const drop = mountStageDrop(stage, () => stage.querySelector("textarea")!, add);
+  const surface = stage.querySelector<HTMLElement>(".attachment-drop")!;
+  const drag = (type: string, files: File[] = []): void => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files } });
+    surface.dispatchEvent(event);
+  };
+  fromFrame(frame, { raphaelPage: 2, type: "drag" });
+  window.dispatchEvent(new MessageEvent("message", { data: { raphaelPage: 1, type: "drag" } }));
+  expect(surface.hidden).toBe(true);
+  vi.useFakeTimers();
+  fromFrame(frame, { raphaelPage: 1, type: "drag", files: [new File(["x"], "forged.txt")] });
+  expect([surface.hidden, surface.dataset.framed, add.mock.calls.length]).toEqual([false, "", 0]);
+  drag("dragenter");
+  drag("dragover");
+  vi.advanceTimersByTime(5000);
+  expect(surface.hidden).toBe(false);
+  drag("dragleave");
+  expect(surface.hidden).toBe(true);
+  fromFrame(frame, { raphaelPage: 1, type: "drag" });
+  vi.advanceTimersByTime(600);
+  expect(surface.hidden).toBe(true);
+  fromFrame(frame, { raphaelPage: 1, type: "drag" });
+  drag("dragenter");
+  const file = new File(["x"], "a.txt");
+  drag("drop", [file]);
+  expect([surface.hidden, add.mock.calls]).toEqual([true, [[[file]]]]);
+  vi.useRealTimers();
+  drop.dispose();
+  pages.dispose();
+  expect(readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\r\n/g, "\n")).toContain(".attachment-drop[data-framed] { pointer-events: auto; }");
+});
+
+test("a link that fails after its card's line is drawn again shows on the card in sight and retries", async () => {
+  let refuse!: (error: Error) => void;
+  const openLink = vi.spyOn(api, "openExternalUrl").mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; })).mockResolvedValue();
+  const { thread, frame, pages } = mount();
+  const line = `<li data-key="turn:1">${pageCardsHTML(turn([card]))}</li>`;
+  thread.querySelector(".pg-card")!.closest("li")?.setAttribute("data-key", "turn:1");
+  const redraw = (): void => { thread.innerHTML = line; pages.sync(); carryCardFailures(thread); };
+  thread.classList.add("thread");
+  redraw();
+  await flush();
+  const shown = thread.querySelector("iframe") ?? frame;
+  Object.defineProperty(shown, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
+  focusOn(shown);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+  fromFrame(shown, { raphaelPage: 1, type: "open", url: "https://example.invalid/guide" });
+  await vi.waitFor(() => expect(openLink).toHaveBeenCalledTimes(1));
+  redraw();
+  refuse(new Error("Unavailable"));
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure")).not.toBeNull());
+  redraw();
+  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  await vi.waitFor(() => expect(openLink).toHaveBeenCalledTimes(2));
 });

@@ -212,7 +212,7 @@ describe("step 2: the services", () => {
   test("service faults use the connection status and offer sign-in, key entry or Retry", () => {
     for (const [state, text, tone, action] of [
       ["needs_sign_in", "Sign-in needed", "warn", "conn-login"],
-      ["needs_secret", "Could not connect", "err", "conn-setup"],
+      ["needs_secret", "Key required", "err", "conn-setup"],
       ["error", "Could not connect", "err", "conn-login"],
       ["unchecked", "Tools not read yet", "", "retry-inventory"],
       ["no_tools", "Every tool is off", "idle", "retry-inventory"],
@@ -222,10 +222,44 @@ describe("step 2: the services", () => {
       const services = [service("notion", "Notion", { server_id: "n1", needs: state === "needs_secret" ? "key" : "sign_in" })];
       const inventory = { state: "complete" as const, count: 0, apps: [{ ...notion, state, connected: false }] };
       const host = dom(serviceTilesHTML(view({ services, inventory, query: "Notion" })));
-      expect(host.querySelector(".ds")?.textContent).toContain(text);
+      expect(host.querySelector(".ds")?.textContent).toBe(text);
       if (tone) expect(host.querySelector(`.ds .dot.${tone}`)).toBeTruthy();
       expect(host.querySelector(`[data-ob="${action}"][data-service="notion"]`)).toBeTruthy();
     }
+  });
+
+  test("a faulty service says its state on one line and keeps the whole reason in the line's tip and the repair button's description", () => {
+    for (const state of ["error", "needs_secret"] as const) {
+      const services = [service("notion", "Notion", { server_id: "n1", needs: "key" })];
+      const host = dom(serviceTilesHTML(view({ services, inventory: { state: "complete", count: 0, apps: [{ ...notion, state, connected: false }] }, query: "Notion" })));
+      const line = host.querySelector<HTMLElement>(".ds.is-state")!;
+      expect(line.title).toBe(state === "error" ? "Could not connect" : "A saved key is missing. “Add” sets it up again.");
+      const described = host.querySelector('.ob-ctl button')!.getAttribute("aria-describedby")!;
+      expect(host.querySelector(`#${described}.ob-sr`)?.textContent).toBe(line.title);
+    }
+    const css = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".ob-tx .ds.is-state .st { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
+    expect(css).toContain(".ob-tx .ds.is-state:has(> .st) { white-space: nowrap; }");
+  });
+
+  test("a failed connection says the server's reason only where it names nothing the first run lacks, and a missing key names its button", () => {
+    const why = (state: "error" | "needs_secret", error?: string, needs?: "key") => {
+      const services = [service("notion", "Notion", { server_id: "n1", needs, auth: "oauth" })];
+      const apps = [{ ...notion, state, connected: false, ...(error ? { error } : {}) }];
+      return dom(serviceTilesHTML(view({ services, inventory: { state: "complete", count: 0, apps }, query: "Notion" }))).querySelector(".ob-sr")!.textContent;
+    };
+    expect(why("error", "timeout")).toBe("Could not connect: No answer in time");
+    for (const error of [undefined, "error", "not_found", "protocol", "gone", "future"]) expect(why("error", error), String(error)).toBe("Could not connect");
+    expect(why("needs_secret")).toBe("A saved key is missing. “Sign in again” sets it up again.");
+  });
+
+  test("a tile's sign-in is drawn as the small button of a faulty tile beside it", () => {
+    const services = [service("gmail", "Gmail"), service("notion", "Notion", { server_id: "n1", needs: "sign_in" })];
+    const apps = [{ ...notion, state: "needs_sign_in" as const, connected: false }];
+    const host = dom(serviceTilesHTML(view({ services, inventory: { state: "complete", count: 0, apps } })));
+    expect([...host.querySelectorAll(".ob-ctl > *")].map((control) => ["btn", "sm"].every((name) => control.classList.contains(name)))).toEqual([true, true]);
+    const own = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(own).toContain(".ob-get { white-space: nowrap; }");
   });
 
   test("without Composio its card comes first, with its key typed in it; with it, or before the core has said, there is none", () => {

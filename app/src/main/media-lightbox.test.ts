@@ -456,6 +456,11 @@ test("zoom waits for a visible picture while arrows still turn past loading and 
     const wheel = new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150});
     (card.querySelector(".lb-retry") ?? card).dispatchEvent(wheel);
     expect(wheel.defaultPrevented).toBe(false);
+    for (const target of [card.querySelector(".lb-retry") ?? card, card.parentElement!]) {
+      const pinch = Object.defineProperty(new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150}), "ctrlKey", {value: true});
+      target.dispatchEvent(pinch);
+      expect(pinch.defaultPrevented).toBe(true);
+    }
     press("+");
     expect(card.hasAttribute("data-zoomed")).toBe(false);
     expect(edges()).toHaveLength(1);

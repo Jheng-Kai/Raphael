@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
 import { getLocale, setLocale, t } from "./i18n";
+import { findTexts, setCodeColors } from "./conversation-find-text";
 import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
@@ -264,7 +265,8 @@ test("late syntax highlighting leaves the current code match in place and appear
   expect(thread.querySelector("mark")).toBeNull();
   find.open(); input.value = "total = 42"; input.dispatchEvent(new Event("input"));
   await new Promise(resolve => setTimeout(resolve, 260));
-  expect(thread.querySelector("mark.is-current")?.textContent).toBe("total = 42");
+  expect([...thread.querySelectorAll("mark.is-current")].map(piece => piece.textContent).join("")).toBe("total = 42");
+  expect(thread.querySelector(".hljs-number mark.is-current")?.textContent).toBe("42");
   find.dispose(); stop();
 });
 
@@ -408,4 +410,85 @@ test("Find announces loading in the current language during typing and history r
   } finally {
     find.dispose(); setLocale(original); vi.useRealTimers();
   }
+});
+
+test("Find moves across coloured code as one occurrence and restores the original nodes", async () => {
+  const source = '<span class="hljs-keyword">let</span> a = <span class="hljs-number"><span>42</span></span>; a = <span class="hljs-number">42</span>';
+  const row = '<article class="message-code" data-key="turn:1"><pre><code>' + source + '</code></pre></article>';
+  document.body.innerHTML = '<aside></aside><main>' + row + '</main>';
+  const thread = document.querySelector("main")!, code = thread.querySelector("code")!;
+  const original = [...code.childNodes], number = code.querySelector(".hljs-number span")!.firstChild;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {},
+    records: () => [{key: "turn:1", texts: findTexts(row)}] });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "a = 42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const check = (id: number) => {
+    expect(document.querySelector('[role="status"]')!.textContent).toBe(String(id + 1) + "/2");
+    expect(code.firstChild).toBe(original[0]);
+    const pieces = [...code.querySelectorAll<HTMLElement>("mark.is-current")];
+    expect(pieces.map(piece => piece.dataset.findMatch)).toEqual([String(id), String(id)]);
+    expect(pieces.map(piece => piece.textContent)).toEqual(["a = ", "42"]);
+    expect(code.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+    expect(pieces[0]!.getAttribute("aria-current")).toBe("true");
+    expect(code.querySelectorAll(".hljs-number mark")).toHaveLength(2);
+  };
+  check(1);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  check(0);
+  find.close();
+  expect(code.innerHTML).toBe(source);
+  original.forEach((node, i) => expect(code.childNodes[i]).toBe(node));
+  expect(code.querySelector(".hljs-number span")!.firstChild).toBe(number);
+  find.open();
+  input.value = "42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const latest = source.replace(/hljs-number/g, "hljs-literal");
+  setCodeColors(code, latest);
+  expect(code.querySelector(".hljs-number mark")).toBeTruthy();
+  find.dispose();
+  expect(code.innerHTML).toBe(latest);
+});
+
+test.each(["clear", "close", "picture"])("Find keeps the reading pixel inside one long reply when folds return on %s", async action => {
+  vi.useFakeTimers();
+  document.body.innerHTML = '<aside></aside><main><ol class="thread"><li class="tn" data-key="reply"><div class="chat-message"><div class="message-text"><details><summary>More</summary><p>match</p></details><p class="read">match here</p><div class="rich-block"></div></div></div></li></ol></main>';
+  const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!, thread = document.querySelector("ol")!;
+  const fold = thread.querySelector("details")!, message = thread.querySelector<HTMLElement>(".chat-message")!;
+  const paragraph = thread.querySelector<HTMLElement>(".read")!, picture = thread.querySelector<HTMLElement>(".rich-block")!;
+  scroll.scrollTop = 700;
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  const start = () => (bar.hidden ? 0 : 44) - scroll.scrollTop;
+  const reading = () => start() + 810 + (fold.open ? 276 : 0) + (parseFloat(thread.style.marginTop) || 0);
+  thread.firstElementChild!.getBoundingClientRect = message.getBoundingClientRect = () => new DOMRect(0, start(), 580, 2500);
+  paragraph.getBoundingClientRect = () => new DOMRect(0, start(), 400, action === "picture" ? 0 : 1800);
+  picture.getBoundingClientRect = () => new DOMRect(0, reading(), 500, 600);
+  let text: Text;
+  vi.spyOn(document, "createRange").mockReturnValue({
+    setStart(node: Text) { text = node; }, setEnd() {},
+    getBoundingClientRect: () => paragraph.contains(text) ? new DOMRect(0, reading(), 10, action === "picture" ? 0 : 20) : new DOMRect(0, start(), 20, 20),
+  } as unknown as Range);
+  const find = mountConversationFind({ bar, thread, scroll, load: async () => {} });
+  const input = bar.querySelector("input")!;
+  const search = async (value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(201);
+  };
+  try {
+    find.open();
+    expect(reading()).toBe(110);
+    await search("match");
+    for (const shiftKey of [true, false]) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey }));
+    expect(fold.open).toBe(true);
+    scroll.scrollTop = 1020;
+    scroll.dispatchEvent(new Event("scroll"));
+    expect(reading()).toBe(110);
+    if (action === "clear") await search("");
+    else find.close();
+    expect(fold.open).toBe(false);
+    expect(reading()).toBe(110);
+    expect(scroll.scrollTop).toBe(action === "clear" ? 744 : 700);
+  } finally { find.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); }
 });

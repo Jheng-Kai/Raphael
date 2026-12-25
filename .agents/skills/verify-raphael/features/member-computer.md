@@ -833,8 +833,9 @@ not over it or in a far corner, and there is no file-changes view
 (R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
 review (`.desktop-review`) and one foot (`.desktop-foot`)
 share one width. Fit the 1280 × 900 picture after reserving the foot and, when present, the browser toolbar.
-The 88.6 px foot follows an 8 px gap. Tab into the 44.6 px notes to scroll a long request, caption or warning,
-then check the 36 px controls after another 8 px gap. The bar scrolls sideways if needed. The pill (`.desktop-dock`) sits on
+The 100.3 px foot follows an 8 px gap. The 56.3 px notes (one line and the row that tries a saved skill) are a tab stop only when a long request, caption or warning makes them scroll;
+then check the 36 px controls after another 8 px gap. The bar never scrolls (`desktop-foot.ts` measures): what
+does not fit moves into ⋯ (discard first), then the watching label keeps only its mark, and a window too narrow for the language's longest set of controls reserves a second row, with the demonstration's pill under the other. The pill (`.desktop-dock`) sits on
 the screen's centre line and the demonstration's pill (`.desktop-actions`: Discard quiet, review or Stop
 recording filled) right beside it. The review takes the screen's place in a box of its
 size that scrolls on its own.
@@ -847,16 +848,15 @@ There is no file-changes entry or view (R-COMP-UNDO-01). A member undoes its fil
 with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly `teach.start` and `desktop.sendFile` (R-COMP-FILE-01), and no file-changes entry.
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
-proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard,
-including the sign-in caption. The controls have a 36 px row. With room the first pill is centred.
-The row uses the available width for a second pill, scrolling sideways if the two cannot fit.
+proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard, including the sign-in caption. The controls have one 36 px row, two where reserved, and the bar's `scrollWidth`
+is not larger than its `clientWidth`. With room the first pill is centred.
 
 ```powershell
 npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft desktop-teach-saved desktop-teach-shared desktop-teach-discard desktop-teach-try computer-menu-teach-only takeover-bar takeover-menu desktop-watch desktop-viewer desktop-owner desktop-panel desktop-unavailable --theme both --width 1120,720,1920x1080
 ```
 
 In a Mac window the review's Back starts 80 screen points plus 12 CSS px from the left, or 12 CSS px in full screen.
-The fixed reserve includes two 20.3 px lines, a 4 px gap, the controls and two 8 px gaps.
+The fixed reserve includes one 20.3 px line, a 4 px gap, the 32 px row that tries a skill, the controls and two 8 px gaps.
 Compare the screen with no note, each note and a 300-character request at the same window size.
 The real failure behind it (the draft step after a
 recording) is a core question; this section covers only where it is said.

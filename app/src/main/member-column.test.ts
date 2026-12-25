@@ -134,7 +134,18 @@ describe("the column, drawn", () => {
     const line = row.querySelector(".mb-row-p")!;
     expect(line.textContent).toBe("等你處理：移動 12 個檔案");
     expect(line.classList.contains("is-wait")).toBe(true);
-    expect(row.querySelector(".mb-dot.is-wait")!.getAttribute("aria-label")).toBe("等你處理");
+    expect(row.querySelector('.mb-dot.is-wait[aria-hidden="true"]')).not.toBeNull();
+    expect(row.querySelector(".mb-dot[aria-label]")).toBeNull();
+  });
+
+  test("a waiting light speaks only when the member row has no waiting words", () => {
+    const row = () => dom(columnHTML(view({ previews: new Map() }))).querySelector('[data-member="2"]')!;
+    expect(row().querySelector(".mb-row-p")?.textContent).toBe(t("members.waitingShort"));
+    expect(row().querySelector('.mb-dot[aria-hidden="true"]')).not.toBeNull();
+    writeDraftWords("member:2:main", { text: "Tomorrow" });
+    try {
+      expect(row().querySelector(".mb-dot")?.getAttribute("aria-label")).toBe(t("members.waitingShort"));
+    } finally { writeDraftWords("member:2:main"); }
   });
 
   test("a thread with news: a dot of the accent", () => {
@@ -251,6 +262,21 @@ describe("the column, used", () => {
     rect.mockRestore();
   });
 
+  test("a member opened whose row the list does not show leaves the list where it stands, and its folder opens", () => {
+    localStorage.setItem("raphael.sidebar.folders", "[20]");
+    const column = mount();
+    const nav = column.el.querySelector<HTMLElement>(".mb-scroll")!;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = this.classList.contains("mb-scroll") ? 400 : 0;
+      return { top: height ? 100 : 0, bottom: height ? 500 : 0, height, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    nav.scrollTop = 226;
+    column.reveal(3);
+    expect(nav.scrollTop).toBe(226);
+    expect(column.el.querySelector<HTMLElement>('.mb-sec[data-group="20"]')!.dataset.open).toBe("true");
+    rect.mockRestore();
+  });
+
   test("search and plus stand side by side at the top, and search opens a card of every member and then 新增角色, each under its group's name", async () => {
     const column = mount();
     expect([...column.el.querySelectorAll(".mb-top [data-col]")].map(button => button.getAttribute("data-col"))).toEqual(["search", "add"]);
@@ -343,7 +369,8 @@ describe("the column, used", () => {
 
   test("a redrawn member keeps the menu and its submenu linked until close", () => {
     const column = mount(), trigger = column.el.querySelector<HTMLElement>('[data-member-more="1"]')!;
-    trigger.click();
+    const visible = column.el.querySelector<HTMLElement>('[data-member="1"]')!;
+    visible.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
     const move = document.querySelector<HTMLElement>('#app-popover [data-pick="move"]')!;
     openMenu(move, [{ value: "other", label: "Other" }], "", vi.fn(), undefined, [], { placement: "beside" });
     writeDraftWords("member:1:main", { text: "New preview" });
@@ -358,9 +385,28 @@ describe("the column, used", () => {
     const moved = column.el.querySelector<HTMLElement>('[data-group="20"] [data-member-more="1"]')!;
     expect(moved.getAttribute("aria-expanded")).toBe("true");
     expect(moved.getAttribute("aria-controls")).toBe("app-popover");
-    closeMenu();
+    const row = column.el.querySelector<HTMLElement>('[data-group="20"] [data-member="1"]')!;
+    expect(row).not.toBe(visible);
+    expect(row.matches("[aria-expanded], [aria-controls]")).toBe(false);
+    const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    escape();
+    expect(document.activeElement).toBe(move);
+    escape();
+    expect(document.activeElement).toBe(row);
     expect(moved.getAttribute("aria-expanded")).toBe("false");
     expect(moved.hasAttribute("aria-controls")).toBe(false);
+  });
+
+  test("a folder keeps its own fold state while its context menu is open", () => {
+    localStorage.setItem("raphael.sidebar.folders", "[10]");
+    const column = mount();
+    const fold = column.el.querySelector<HTMLElement>('[data-group-fold="10"]')!;
+    fold.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+    column.draw();
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(fold.hasAttribute("aria-controls")).toBe(false);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(fold);
   });
 
   test("arrows keep the focused member as messages arrive and then reach the message", async () => {

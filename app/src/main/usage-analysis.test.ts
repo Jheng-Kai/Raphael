@@ -69,6 +69,27 @@ describe("the one card of spend", () => {
     expect(sheet()).toMatch(/^\.ua-share > i \{[^}]*min-width: 4px;/m);
   });
 
+  test("the bar is filled when the period cost less than a dollar", () => {
+    for (const values of [[0.22, 0.06, 0.02], [0.0079, 0.0022, 0.001]]) {
+      const data = { ...WEEK, cost_by: { ...WEEK.cost_by, purpose: breakdown(...values.map((value, i) => line(["agent", "cleanup", "image"][i]!, [value, 0, 0, 0, 0, 0, 0]))) } };
+      const grows = [...draw({ data }).querySelectorAll<HTMLElement>(".ua-share > i")].map((piece) => Number(piece.style.flexGrow));
+      expect(grows.reduce((sum, grow) => sum + grow, 0)).toBeCloseTo(1, 4);
+      expect(grows[0]! / grows[1]!).toBeCloseTo(values[0]! / values[1]!, 4);
+    }
+  });
+
+  test("every amount beside the lines has the places its step needs", () => {
+    const axis = (value: number): string[] => {
+      const data = { ...WEEK, cost_by: { ...WEEK.cost_by, purpose: breakdown(line("agent", [value, 0, 0, 0, 0, 0, 0])) } };
+      return texts(draw({ data }), ".ua-y > span");
+    };
+    expect(axis(0.12)).toEqual(["US$0.125", "US$0.100", "US$0.075", "US$0.050", "US$0.025", "US$0.000"]);
+    expect(axis(0.0022)).toEqual(["US$0.0025", "US$0.0020", "US$0.0015", "US$0.0010", "US$0.0005", "US$0.0000"]);
+    expect(axis(0.62)).toEqual(["US$0.80", "US$0.60", "US$0.40", "US$0.20", "US$0.00"]);
+    expect(axis(7)).toEqual(["US$8", "US$6", "US$4", "US$2", "US$0"]);
+    expect(axis(11)).toEqual(["US$12.50", "US$10.00", "US$7.50", "US$5.00", "US$2.50", "US$0.00"]);
+  });
+
   test("the legend's cents add up to the total, and less than a cent stays itself", () => {
     expect(inCents([1.005, 1.005, 0.99], 3)).toEqual([1.01, 1, 0.99]);
     expect(inCents([0.004, 0.996], 1)).toEqual([0.004, 1]);
@@ -78,7 +99,7 @@ describe("the one card of spend", () => {
     const card = draw().querySelector('[data-ua-card="cost"]')!;
     const plot = card.querySelector(".ua-plot")!;
     expect([plot.getAttribute("role"), plot.getAttribute("aria-label"), plot.getAttribute("tabindex")]).toEqual(["img", "每天的花費", "0"]);
-    expect(texts(card, ".ua-y > span")).toEqual(["US$3.00", "US$2.00", "US$1.00", "US$0.00"]);
+    expect(texts(card, ".ua-y > span")).toEqual(["US$3", "US$2", "US$1", "US$0"]);
     expect([...card.querySelectorAll(".ua-rule")].map((rule) => rule.classList.contains("is-base")).filter(Boolean)).toHaveLength(1);
     expect(card.querySelector("svg")!.getAttribute("viewBox")).toBe("0 0 700 120");
     expect([...card.querySelectorAll("g[data-name]")].map((g) => g.getAttribute("data-name"))).toEqual(["對話", "聽寫整理", "畫圖", "其他"]);

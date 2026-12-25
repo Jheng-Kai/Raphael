@@ -280,3 +280,30 @@ async def test_a_background_question_accepts_skip_and_a_routine_skips_it_automat
     await until(lambda: rig.task(task_id).state == "done")
     told = rig.client.chat_calls[-1]["messages"][-1]["content"]
     assert '"skipped": true' in told and rig.service.owner_questions.get(question["id"])["state"] == "answered"
+
+
+@pytest.mark.parametrize("first", ["Tuesday", None])
+async def test_page_answer_reports_whether_the_stored_result_matches(make_rig, first):
+    rig = make_rig()
+    origin = AgentHistory(rig.conn).add(session_id="page", question="Choose", route="delegate", prefix="", text="", status="running")
+
+    async def page(task, tool, args):
+        return ToolResult(tool, True, {"owner_card": {"kind": tool, "id": "calendar"}})
+
+    rig.service.use_owner_tools(page)
+    rig.client.replies = [turn("A date?", [call("show_page", {}, "page")])]
+    task_id = rig.submit(session="page")
+    rig.service.attach_turn(task_id, origin)
+    await until(lambda: rig.task(task_id).state == "waiting")
+    [question] = rig.service.owner_questions.for_turn(origin)
+    rig.client.replies = [report("Finished.")]
+
+    async def answer(words):
+        return await rig.rpc.call("owner_questions.answer", {"id": question["id"], "answer": words})
+
+    status = "answered" if first else "cancelled"
+    assert await answer(first) == {"status": status, "accepted": True}
+    assert await answer("Wednesday") == {"status": status, "accepted": False}
+    assert await answer(" Tuesday " if first else None) == {"status": status, "accepted": True}
+    assert rig.service.owner_questions.get(question["id"])["result"].get("answer") == first
+    await rig.wait_for_reports()

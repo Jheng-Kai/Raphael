@@ -4,8 +4,9 @@ import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { chartSVG } from "./message-forms";
 import { continuesRoomMessage } from "./room-message";
-import type { RoomMessage } from "./types";
-import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
+import type { AgentTurn, RoomMessage } from "./types";
+import { emptyTimelineState, pendingTurnHTML, turnHTML, type TurnLook } from "./timeline";
+import { messageClipboardHTML, messageHTML, messagePlainText, messageUrls, parseMessageBlocks, replyTextParts, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
 test("typed replies preserve order: words, tables and code run on in one bubble, and a diagram and a picture stand between bubbles", () => {
@@ -201,7 +202,7 @@ test("one gap stands between the parts of a reply, more around a heading and a r
   expect(rich).toContain(":is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }");
   expect(rich).toContain(":is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }");
   expect(own.join("\n")).not.toMatch(/\d(?:\.\d+)?em/);
-  expect(rich).toContain(":is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) input { margin-inline: calc(-1 * var(--list-indent)) calc(var(--list-indent) - 1em); }");
+  expect(rich).toContain(".message-text .message-task:not(.message-tasks *) { position: relative; margin-inline-start: calc(-1 * var(--list-indent, 1.6em)); padding-inline-start: calc(18px + var(--sp-3)); }");
 });
 
 test("a code block's Copy keeps the end of its row on touch, and a table's last row draws no line under either kind of cell", () => {
@@ -261,27 +262,42 @@ test("two bubbles join only where their edges face each other, in a member's con
   const rules = sheet("agent.css").split("\n");
   const top = rules.find(line => line.includes("border-start-end-radius: var(--pa-bj)"))!;
   const bottom = rules.find(line => line.includes("border-end-end-radius: var(--pa-bj)"))!;
-  const joinsBelow = top.slice(0, top.indexOf(", .thread > .tn.is-continued"));
-  const [ends, facing] = joinsBelow.split(" + .tn ");
-  expect(bottom.startsWith(`${ends}:has(+ .tn ${facing}) > .me > .owner-message .bubble, `)).toBe(true);
-  const item = (kind: string, inside: string, after = "") => `<li class="tn ${kind}"><div class="me"><div class="owner-message">${inside}</div></div>${after}</li>`;
-  const plain = '<div class="bubble"></div>', head = '<div class="owner-content"><div class="me-files"></div><div class="bubble"></div></div>';
-  const joined = (upper: string, lower: string): boolean => {
-    const host = document.createElement("div");
-    host.innerHTML = `<ol class="thread">${upper}${lower}</ol>`;
-    return host.querySelectorAll(joinsBelow).length === 1;
+  const upper = ".thread > .tn.bubble-last:not(.has-slot-card)";
+  expect(top.startsWith(`${upper} + .tn.bubble-first > .me > .owner-message .bubble, `)).toBe(true);
+  expect(bottom.startsWith(`${upper}:has(+ .bubble-first) > .me > .owner-message .bubble, `)).toBe(true);
+  const look: TurnLook = { face: () => "<i></i>" };
+  const owner = (more: Partial<AgentTurn> = {}, drawn: Partial<TurnLook> = {}): string => turnHTML({ id: 1, created_at_ms: 1, question: "Sample", route: "owner_input", prefix: "", text: "", detail: null, status: "done", session_id: "s1", source: "app", cost_usd: 0, model: "", steps: [], task: null, ...more }, emptyTimelineState(), false, { ...look, ...drawn });
+  const marks = (html: string): string[] => {
+    const host = document.createElement("template");
+    host.innerHTML = html;
+    return ["bubble-first", "bubble-last"].filter(mark => host.content.firstElementChild!.classList.contains(mark));
   };
-  const first = item("is-owner-only", plain), second = item("is-owner-only", plain);
-  expect(joined(first, second)).toBe(true);
-  expect(joined(item("is-owner-only", head), second)).toBe(true);
-  expect(joined(item("is-owner-only", plain, '<div class="ra"><div class="ra-body"><div data-desktop-slot></div></div></div>'), second)).toBe(true);
-  expect(joined(item("is-owner-only", plain + '<div class="queued-actions"></div>'), second)).toBe(false);
-  expect(joined(item("is-owner-only", plain + '<div class="msg-versions"></div>'), second)).toBe(false);
-  expect(joined(item("is-owner-only", plain, '<div class="ra"><div class="ra-body"><div class="live-presence"></div></div></div>'), second)).toBe(false);
-  expect(joined(item("is-owner-only", plain, '<p class="handoff-event"></p>'), second)).toBe(false);
-  expect(joined(item("is-owner-only", '<div class="owner-content"><div class="me-files"></div></div>'), second)).toBe(false);
-  expect(joined(first, item("is-owner-only", head))).toBe(false);
-  expect(joined(first, item("is-owner-only", '<span class="message-quote"></span>' + plain))).toBe(false);
+  const both = ["bubble-first", "bubble-last"], first = ["bubble-first"], last = ["bubble-last"];
+  const file = { id: "a.txt", name: "a.txt", mime: "text/plain", size: 1 };
+  expect(marks(owner())).toEqual(both);
+  expect(marks(owner({ reactions: { owner: ["👍"] } }))).toEqual(both);
+  expect(marks(owner({ route: "answer", text: "Sample reply" }))).toEqual(first);
+  expect(marks(owner({ status: "queued" }))).toEqual(first);
+  expect(marks(owner({ versions: 2, version: 2 }))).toEqual(first);
+  expect(marks(owner({ route: "answer", status: "running" }))).toEqual(first);
+  expect(marks(owner({ handoffs: [{ task_id: 1, member_id: 1, member_name: "Sample", title: "Sample", state: "done", evidence: [], result: "" }] as unknown as AgentTurn["handoffs"] }))).toEqual(first);
+  expect(marks(owner({ attachments: [file] }))).toEqual(last);
+  expect(marks(owner({ quote: { text: "Sample", author: "Sample" } }))).toEqual(last);
+  expect(marks(owner({ question: "", attachments: [file] }))).toEqual([]);
+  expect(marks(pendingTurnHTML("Sample", "app", look, [], { id: "p", time: 1 }, 0, false, false))).toEqual(both);
+  expect(marks(pendingTurnHTML("Sample", "app", look, [], { id: "p", time: 1 }, 0, false, true))).toEqual(first);
+  const joinsBelow = top.slice(0, top.indexOf(" > .me"));
+  const joined = (...rows: string[]): number => {
+    const host = document.createElement("div");
+    host.innerHTML = `<ol class="thread">${rows.join("")}</ol>`;
+    return host.querySelectorAll(joinsBelow).length;
+  };
+  expect(joined(owner(), owner())).toBe(1);
+  expect(joined(owner({ attachments: [file] }), owner())).toBe(1);
+  expect(joined(owner({ status: "queued" }), owner())).toBe(0);
+  expect(joined(owner(), owner({ quote: { text: "Sample", author: "Sample" } }))).toBe(0);
+  expect(joined(owner(), `<li class="day"></li>`, owner())).toBe(0);
+  expect(joined(owner().replace('class="tn', 'class="has-slot-card tn'), owner())).toBe(0);
   const said = (id: number, extra: Partial<RoomMessage> = {}): RoomMessage => ({ id, member_id: null, kind: "message", text: "Sample", status: "done", created: id, ...extra } as RoomMessage);
   expect(continuesRoomMessage(said(1), said(2))).toBe(true);
   expect(continuesRoomMessage(said(1), said(2, { attachments: [{ id: "a.png" }] as RoomMessage["attachments"] }))).toBe(false);
@@ -358,4 +374,98 @@ test("a clipped button of a wrapped row is shown, with its whole row, while the 
   const row = ".au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions";
   expect(rich).toContain(`${row}:has(:focus-visible) { z-index: 1; clip-path: none; }`);
   expect(rich).toContain(`${row}:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }`);
+});
+
+test("a reaction on a group's first message stands below the fade at the top of the thread, and no other row moves", () => {
+  const css = sheet("automations.css");
+  const rule = css.split("\n").find(line => line.startsWith(".au-room-thread > .tn:first-child:has("))!;
+  expect(rule.endsWith(" { margin-top: calc(var(--sp-5) - var(--sp-1)); }")).toBe(true);
+  const row = (inside: string): string => `<li class="tn"><div class="me"><span></span><div class="chat-message">${inside}</div></div></li>`;
+  const reacted = '<div class="bubble"><div class="message-reactions"></div></div>';
+  const member = '<li class="tn"><div class="ra"><div class="ra-body"><b></b><div class="chat-message"><div class="ans-line"><div class="ans"><div class="message-reactions"></div></div></div></div></div></div></li>';
+  const hits = (...rows: string[]): number => {
+    const host = document.createElement("div");
+    host.innerHTML = `<ol class="thread au-room-thread">${rows.join("")}</ol>`;
+    return host.querySelectorAll(rule.split(" {")[0]!).length;
+  };
+  expect(hits(row(reacted))).toBe(1);
+  expect(hits(member)).toBe(1);
+  expect(hits(row('<span class="message-quote"></span>' + reacted))).toBe(0);
+});
+
+test("a checklist with levels has the circle, the colours and the space of a flat one (R-FORM-05)", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  expect(rich).toContain("width: 18px; height: 18px; margin: 0; font: inherit; border: 1.5px solid var(--text-3); border-radius: var(--r-pill);");
+  expect(rich).toContain(".message-task input:checked { border-color: transparent; background: var(--ok); }");
+  expect(rich).not.toMatch(/\.message-tasks \.message-task > input[^{]*\{[^}]*(?:width|height|background)/);
+  expect(rich).toContain(".message-text .message-task:not(.message-tasks *) > input { position: absolute; inset-inline-start: 0; top: calc((1lh - 18px) / 2); }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) > input:checked ~ :is(span, p) { color: var(--text-2); }");
+  const el = document.createElement("div");
+  el.innerHTML = messageHTML("- [x] a\n  - [ ] b\n- [ ] c", "", true);
+  expect([...el.querySelectorAll(".message-task")].map(item => item.querySelector(":scope > input + span")?.textContent)).toEqual(["a", "b", "c"]);
+});
+
+test("a formula that ends a quote, a list item or a toggle's part stays inside it", () => {
+  const rule = sheet("message-rich.css").split("\n").find(line => line.endsWith('::after { content: ""; display: table; }'));
+  expect(rule).toBeDefined();
+  const holds = rule!.slice(0, rule!.indexOf("::after"));
+  const source = "> a\n> $$\n> x\n> $$\n\n> > b\n> > $$\n> > y\n> > $$\n\n- c\n\n  $$\n  z\n  $$\n- d\n\n<details>\n<summary>more</summary>\n\n$$\nw\n$$\n</details>";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  const formulas = [...el.querySelectorAll(".math-display:last-child")];
+  expect(formulas).toHaveLength(4);
+  expect(formulas.map(formula => formula.parentElement!.matches(holds))).toEqual([true, true, true, true]);
+});
+
+test("words after a picture or a diagram in a list item go on in that item, under no marker of their own", () => {
+  const source = "1. look ![view](https://example.com/a.png) then decide\n2. ship\n\n- [x] done ![view](https://example.com/b.png) afterwards\n\n> - quoted\n>\n>   ```mermaid\n>   graph TD; A-->B\n>   ```\n>\n>   more";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  const items = [...el.querySelectorAll("li")];
+  expect(items.map(item => [item.textContent!.trim(), item.classList.contains("goes-on")])).toEqual([["look", false], ["then decide", true], ["ship", false], ["done", false], ["afterwards", true], ["quoted", false], ["more", true]]);
+  expect(el.querySelectorAll("ol")[1]!.getAttribute("start")).toBe("1");
+  expect(items[4]!.className).toContain("message-task");
+  expect(items[4]!.classList.contains("is-done")).toBe(true);
+  expect(el.querySelectorAll("input")).toHaveLength(1);
+  expect(sheet("message-rich.css")).toContain(".message-text li.goes-on { list-style: none; }");
+  expect(replyTextParts(source)[1]).toBe("then decide\n2. ship\n\n- [x] done");
+  const found = document.createElement("div"); found.innerHTML = replyContentHTML(source, "afterwards");
+  expect([...found.querySelectorAll("li.goes-on mark")].map(mark => mark.textContent)).toEqual(["afterwards"]);
+});
+
+test("a list item split by a picture is copied as one item, as words and as formatted text", () => {
+  const source = "1. look ![view](https://example.com/a.png) then decide\n2. ship\n\n> - quoted\n>\n>   ![view](https://example.com/b.png)\n>\n>   more";
+  const rich = document.createElement("div"); rich.innerHTML = messageClipboardHTML(source);
+  expect([...rich.querySelectorAll("li")].map(item => item.textContent)).toEqual(["lookviewthen decide", "ship", "quotedviewmore"]);
+  expect(rich.querySelectorAll("ol, ul")).toHaveLength(2);
+  expect(messagePlainText(source, true).split("\n").filter(line => /^(\d+\.|-) /.test(line))).toEqual(["1. look", "2. ship", "- quoted"]);
+});
+
+test("two dollar signs open a formula only when a closing pair follows", () => {
+  const types = (source: string) => parseMessageBlocks(source).map(block => block.type);
+  expect(types("price\n$$\nstill words\n\n- still a list")).toEqual(["text", "list"]);
+  expect(messagePlainText("price\n$$\nstill words", true)).toBe("price\n$$\nstill words");
+  expect(types("$$ 5 off\n\nwords\n$$\ny\n$$")).toEqual(["text", "math"]);
+  expect(types("$$\nx\n```\n$$\n```")).toEqual(["text", "code"]);
+  const open = parseMessageBlocks("$$ a + b\n= c\n$$\n\nafter");
+  expect(open.map(block => block.type)).toEqual(["math", "text"]);
+  expect(open[0]).toMatchObject({ latex: "a + b\n= c", source: "$$ a + b\n= c\n$$" });
+  expect(parseMessageBlocks("$$\n\ny\n$$")[0]).toMatchObject({ type: "math", latex: "y" });
+});
+
+test("items all written with the first number count on across blank lines, and a new count starts a new list", () => {
+  const starts = (source: string) => parseMessageBlocks(source).map(block => block.type === "list" ? [block.start, block.items.length] : block.type);
+  expect(starts("1. a\n\n1. b\n\n1. c")).toEqual([[1, 3]]);
+  expect(starts("5. a\n\n5. b")).toEqual([[5, 2]]);
+  expect(starts("1. a\n2. b\n\n1. c\n2. d")).toEqual([[1, 2], [1, 2]]);
+  expect(starts("1. a\n2. b\n\n1. c")).toEqual([[1, 2], [1, 1]]);
+  expect(starts("1. a\n\n3. b")).toEqual([[1, 1], [3, 1]]);
+});
+
+test("a rule written with spaces is a horizontal rule, never nested bullets, and it ends a list", () => {
+  for (const rule of ["* * *", "- - -", "_ _ _", " *  *  *", "---", "- - - -"]) {
+    const el = document.createElement("div"); el.innerHTML = replyContentHTML(`- one\n${rule}\n- two\n\n${rule}`);
+    expect([...el.querySelectorAll(".message-text > *")].map(node => node.tagName), rule).toEqual(["UL", "HR", "UL", "HR"]);
+    expect(el.querySelectorAll("li"), rule).toHaveLength(2);
+  }
+  expect(parseMessageBlocks("- - one").map(block => block.type)).toEqual(["list"]);
+  expect(parseMessageBlocks("* *").map(block => block.type)).toEqual(["list"]);
 });

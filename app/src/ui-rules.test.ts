@@ -176,6 +176,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
     "computer-lifecycle.ts: confirmDelete('')",
     'connections.ts: danger for t(customServer(group) ? "mcp.delete" : "conn.disconnect") = true',
+    "desktop-viewer.ts: danger for t('teach.discard') = true",
     'group-chats.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.sideDelete") = true',
@@ -194,7 +195,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(isPlugin(p) ? \"skillLib.removePlugin\" : \"skillLib.removeSkill\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busyAttr(p, v)}`, \"\", { danger: true }) = true",
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
-    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"' + disabled, \"\", { danger: true }) = true",
+    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"' + disabled + removing.attrs, \"\", { danger: true }) = true",
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
@@ -579,7 +580,7 @@ describe("translations", () => {
 });
 
 describe("icons", () => {
-  const SIZES = new Set(["16px", "18px", "20px", "var(--menu-icon)", "var(--menu-mark)"]);
+  const SIZES = new Set(["16px", "18px", "20px", "var(--menu-icon)"]);
   const NOT_ICONS = new Set([".slime-cels > svg", ".slime-prop-cels > svg", ".slime-blink-cels > svg", ".window-button svg", ".rs-spark > svg", ".rc-svg", ".rc-disc > svg"]);
   const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const cssFiles = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
@@ -594,7 +595,7 @@ describe("icons", () => {
       ),
     );
 
-  test("an icon is shown at 16 to 20 px, in a menu at 15 and its search mark at 13, never smaller but for the marks named here", () => {
+  test("an icon is shown at 16 to 20 px, in a menu at 15, never smaller but for the marks named here", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
     const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
@@ -604,8 +605,10 @@ describe("icons", () => {
     );
     expect(iconRules().length).toBeGreaterThan(10);
     expect(bad).toEqual([]);
-    const defined = cssFiles.flatMap((file) => [...strip(read(file)).matchAll(/([^{}]+)\{[^{}]*?--menu-icon: ([^;]+); --menu-mark: ([^;]+);/g)].map(([, selector, icon, mark]) => [rel(file), selector!.trim(), icon, mark]));
-    expect(defined).toEqual([["styles.css", ".menu", "15px", "13px"]]);
+    const defined = cssFiles.flatMap((file) => [...strip(read(file)).matchAll(/([^{}]+)\{[^{}]*?--menu-icon: ([^;]+);/g)].map(([, selector, icon]) => [rel(file), selector!.trim(), icon]));
+    expect(defined).toEqual([["styles.css", ".menu", "15px"]]);
+    expect(read(join(MAIN, "composer-brain.css"))).toContain(".cb-check .tick { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6;");
+    expect(read(join(MAIN, "styles.css"))).toContain(".menu .ck .tick { width: 16px; height: 16px; stroke-width: 1.6; }");
   });
 
   test("an icon keeps the stroke of 2 it is drawn for, and only the way back and the close are drawn with 1.6", () => {
@@ -811,13 +814,21 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
 test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
   const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
-  for (const one of ["h1:not(.cs-app h1):not(.skl-doc h1):not(.cs-top h1)", ".cs-page .cs-app", ".skl-page .cs-app", ".cs-page .cs-desc", ".skl-page .cs-desc", ".cs-page > .note", ".skl-page .skl-skipped", ".skl-doc", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
+  for (const one of ["h1:where(:not(.cs-app h1):not(.skl-doc h1):not(.cs-top h1))", ".cs-page .cs-app", ".skl-page .cs-app", ".cs-page .cs-desc", ".skl-page .cs-desc", ".cs-page > .note", ".skl-page .skl-skipped", ".skl-doc", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
   const proactive = read(join(MAIN, "proactive.css")).replace(/\r\n/g, "\n");
   expect(proactive).toContain(".rz-h { margin: var(--sp-3) var(--sp-4) 0; border-inline: var(--hair) solid transparent;");
   expect(proactive).toContain(".rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid");
   expect(proactive).toContain("min-height: 58px; padding: 9px 12px;");
   expect(shared).toMatch(/^\.modal-nav \{[^}]*padding: var\(--nav-pad\) 0 var\(--nav-pad\) var\(--nav-pad\);/m);
   expect(shared).toMatch(/^\.modal-nav > \* \{ width: calc\(var\(--set-nav\) - 2 \* var\(--nav-pad\)\); \}$/m);
+});
+
+test("no exception in that list weighs on it, so a heading with a button ends on its card's edge (R-UI-172)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\((.*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)![1]!.split(", ");
+  const weighing = edged.filter((one) => /:(not|is|has)\(/.test(one.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, "")));
+  expect(weighing).toEqual([]);
+  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{[^}]*border-inline-end-width: 0; \}$/m);
 });
 
 test("a service's choice says what it is as every Settings row does, on up to two lines (R-UI-187)", () => {

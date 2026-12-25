@@ -172,7 +172,7 @@ test("a group opened from Tasks has its own thread, waiting pill and way down, t
   agent.hide();
 });
 
-test("a refused key save keeps the field and lets Retry submit the same key once", async () => {
+test("a refused key save keeps the field and lets Save submit the same key once", async () => {
   const key = { id: "key-8", name: "Notes", secret: "NOTES_KEY", key: true, state: "pending" as const, error: null, expires_at_ms: 0, resumed: false };
   const agent = mount([turn(8, { status: "confirm", secrets: [key] })]);
   await flush(); await pickMember(3);
@@ -185,11 +185,13 @@ test("a refused key save keeps the field and lets Retry submit the same key once
   expect(save.disabled).toBe(true);
   await flush();
   expect([input.value, save.disabled]).toEqual(["sample", false]);
-  $("[data-card-retry]").click(); await flush();
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  $('[data-act="card-save"]').click(); await flush();
   expect(api.cardSave.mock.calls).toEqual([["key-8", "sample"], ["key-8", "sample"]]);
   expect([input.value, save.disabled]).toEqual(["sample", false]);
   expect($(".card-failure-note").textContent).toBe(t("card.keyInvalid"));
-  $("[data-card-retry]").click(); await flush();
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  $('[data-act="card-save"]').click(); await flush();
   expect(api.cardSave).toHaveBeenCalledTimes(3);
   expect([input.value, save.disabled]).toEqual(["", true]);
   expect(document.querySelector("[data-card-retry]")).toBeNull();
@@ -669,6 +671,29 @@ describe("only the most used actions stand beside a message; the rest wait in it
       $('.tn[data-id="7"] .owner-message [data-act="copy-message"]').click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith(literal);
       expect(write).not.toHaveBeenCalled();
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
+  test("a private menu uses the words around a chart and treats the drawing alone as no selection", async () => {
+    const stop = installContextMenus(document), writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const text = "Start here\n\n| Key | Cost |\n| --- | --- |\n| A | 80 |\n| B | 120 |\n\nfinish there";
+    const agent = mount([turn(8, { text })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      reply.querySelector<HTMLElement>('[data-rich-act="table-chart"]')!.click();
+      const [start, end] = reply.querySelectorAll(".message-text > p");
+      const chart = reply.querySelector(".table-chart .chart-key")!;
+      const range = document.createRange();
+      range.setStart(start!.firstChild!, 6); range.setEnd(end!.firstChild!, 6);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(chart)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("here\nfinish");
+      getSelection()!.selectAllChildren(chart);
+      const actions = await rightClick(start!);
+      expect(actions.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      actions.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(text);
     } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
   });
 

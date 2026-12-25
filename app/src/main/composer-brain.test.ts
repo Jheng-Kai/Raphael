@@ -575,15 +575,109 @@ test("a list that arrives while the owner drags the depth leaves the slider wher
   expect(q(".mc-range")).toBe(range);
 });
 
-test("a save the core refuses leaves what the core holds, and says so", async () => {
+const refusedAndClosed = (slot: HTMLElement): void => {
+  expect(q("#app-popover")).toBeNull();
+  expect(document.activeElement).toBe(slot.querySelector(".mp-trigger"));
+  const toast = q(".toast:not([hidden])")!;
+  expect(toast.textContent).toContain(t("missing.unknown"));
+};
+
+test("a save the core refuses closes the chooser, leaves what the core holds, and says so above the message box", async () => {
   api.settingsSet.mockRejectedValueOnce(new Error("refused"));
-  const { name } = await opened();
+  const { slot, name, open } = await opened();
   toModels();
   choose("@p:mine");
   await flush();
+  refusedAndClosed(slot);
   expect(name()).toBe("Global");
+  open();
+  await flush();
+  toModels();
   expect(q('[data-model="@p:global"]')!.getAttribute("aria-checked")).toBe("true");
-  expect(document.body.textContent).toContain(t("missing.unknown"));
+});
+
+test.each([
+  ["a member's model", () => api.membersUpdate.mockRejectedValueOnce(new Error("refused")), { id: 3, name: "M", model: "" } as Member, () => { toModels(); choose("@p:mine"); }],
+  ["the fast switch", () => api.settingsSet.mockRejectedValueOnce(new Error("refused")), undefined, () => { q('[data-cb-act="fast"]')!.click(); }],
+])("a refused change of %s closes the chooser too", async (_what, refuse, member, press) => {
+  state.extra = [state.model("swift", "Swift", { fast: true })];
+  state.agent_model = "@p:swift";
+  const { slot } = await opened(member);
+  refuse();
+  press();
+  await flush();
+  refusedAndClosed(slot);
+});
+
+test("a refused depth restores the saved thumb, label and button", async () => {
+  const { slot } = await opened();
+  api.settingsSet.mockRejectedValueOnce(new Error("refused"));
+  slideTo("high");
+  expect(rested()).toBe("high");
+  await flush();
+  refusedAndClosed(slot);
+  expect(level(slot)).toBe("低");
+  slot.querySelector<HTMLElement>(".mp-trigger")!.click();
+  await flush();
+  expect(rested()).toBe("low");
+  expect(q(".cb-effort")!.textContent).toBe("低");
+  expect(level(slot)).toBe("低");
+  expect(q(".mc-range")!.getAttribute("aria-valuetext")).toBe("低");
+});
+
+test("a second model choice waits for the first and keeps its result on refusal", async () => {
+  const { name } = await opened();
+  let finish!: () => void;
+  api.settingsSet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => { state.agent_model = "@p:mine"; resolve({ settings: state } as never); };
+  })).mockRejectedValueOnce(new Error("refused"));
+  toModels(); choose("@p:mine"); choose("@p:wide"); await flush();
+  expect(api.settingsSet).toHaveBeenCalledOnce();
+  finish(); await flush();
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
+  expect(name()).toBe("Mine");
+  expect(q("#app-popover")).toBeNull();
+});
+
+test("a choice made before the one before it is saved builds on it", async () => {
+  state.clis = [CODEX([RUNNABLE])];
+  const { slot } = await opened();
+  let finish!: () => void;
+  api.settingsSet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => { state.agent_model = "@p:global?effort=high"; resolve({ settings: state } as never); };
+  }));
+  slideTo("high");
+  expect(level(slot)).toBe("高");
+  toModels("cli:codex"); choose("cli:codex:gpt-6.1"); await flush();
+  finish(); await flush();
+  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual(["@p:global?effort=high", "cli:codex:gpt-6.1?effort=high"]);
+});
+
+test("a refused choice takes back what was built on it and the menu shows what is stored", async () => {
+  state.clis = [CODEX([RUNNABLE])];
+  const { slot, name, open } = await opened();
+  let refuse!: () => void;
+  api.settingsSet.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = () => reject(new Error("refused")); }));
+  slideTo("high");
+  toModels("cli:codex"); choose("cli:codex:gpt-6.1"); await flush();
+  refuse(); await flush();
+  expect(api.settingsSet).toHaveBeenCalledOnce();
+  expect([name(), level(slot)]).toEqual(["Global", "低"]);
+  open(); await flush();
+  slideTo("high"); await flush();
+  expect(api.settingsSet).toHaveBeenLastCalledWith("agent_model", "@p:global?effort=high");
+});
+
+test("the persistent switch pressed twice before the first answer switches off again", async () => {
+  state.clis = [CODEX([{ ...RUNNABLE, persistent: true }])];
+  state.agent_model = "cli:codex:gpt-6.1";
+  await opened();
+  api.settingsSet.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve({ settings: state } as never), 5)));
+  q(".cb-persist")!.click();
+  expect(q(".cb-persist")!.getAttribute("aria-pressed")).toBe("true");
+  q(".cb-persist")!.click();
+  await new Promise(resolve => setTimeout(resolve, 10)); await flush();
+  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual(["cli:codex:gpt-6.1?effort=persistent", "cli:codex:gpt-6.1?effort=low"]);
 });
 
 test("a read that began before a choice cannot put the old choice back", async () => {

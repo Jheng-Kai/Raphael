@@ -12,7 +12,7 @@ import { carryMoved } from "./typed-carry";
 
 const api = vi.hoisted(() => ({
   ownerQuestionAnswer: vi.fn(), permissionAnswer: vi.fn(), connectionProposal: vi.fn(),
-  cardConnect: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(),
+  cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(),
 }));
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
@@ -20,7 +20,7 @@ afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
 const cases = [
   { name: "permission", send: api.permissionAnswer, action: '[data-act="perm-always"]',
     html: permissionCardHTML({ id: "same", source: "run", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "one", always: true, state: "pending", expires_at_ms: 0 }) },
-  { name: "question", send: api.ownerQuestionAnswer, action: '[data-owner-option="Tuesday"]',
+  { name: "question", send: api.ownerQuestionAnswer, action: '[data-owner-option="Tuesday"]', stays: true,
     html: ownerQuestionHTML({ id: "same", task_id: 1, turn_id: 1, member_id: 1, kind: "ask_owner", card_id: "", question: "Day", options: ["Monday", "Tuesday"], free_text: true, state: "asked", result: null }) },
   { name: "connection", send: api.cardConnect, action: '[data-act="card-connect"]',
     html: connectorCardHTML({ id: "same", app: "notes", name: "Notes", state: "pending", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false }) },
@@ -32,7 +32,7 @@ const cases = [
     html: mcpProposalHTML({ id: "same", state: "approval", revision: 1, error: null, first_local: true, groups: [], fields: { name: "Notes", transport: "http", command: "", args: [], url: "https://example.com", env: [], headers: [] } }) },
 ];
 
-test.each(cases)("a failed $name action follows its current control through thread replacements", async ({ send, action, html }) => {
+test.each(cases)("a failed $name action follows its current control through thread replacements", async ({ send, action, html, stays }) => {
   const thread = document.createElement("ol"), drawn = new WeakMap<Element, string>();
   thread.className = "thread";
   document.body.append(thread);
@@ -45,6 +45,8 @@ test.each(cases)("a failed $name action follows its current control through thre
     } });
   };
   const one = (selector: string) => thread.querySelector<HTMLButtonElement>(selector)!;
+  const retry = stays ? action : "[data-card-retry]", buttons = stays ? 0 : 1;
+  const failed = () => vi.waitFor(() => expect(one(".card-failure-note")).not.toBeNull());
   draw("Initial");
   let reject!: (error: Error) => void;
   send.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; })).mockRejectedValueOnce(new Error("core is not running")).mockResolvedValue({ started: true });
@@ -53,17 +55,17 @@ test.each(cases)("a failed $name action follows its current control through thre
   draw("Busy");
   expect(first.isConnected).toBe(false);
   reject(new Error("offline"));
-  await vi.waitFor(() => expect(one("[data-card-retry]")).not.toBeNull());
+  await failed();
   draw("Updated");
-  one("[data-card-retry]").click();
-  await vi.waitFor(() => expect(one("[data-card-retry]")).not.toBeNull());
+  one(retry).click();
+  await failed();
   expect(send).toHaveBeenCalledTimes(2);
   expect(thread.querySelectorAll(".card-failure-note")).toHaveLength(1);
-  expect(thread.querySelectorAll("[data-card-retry]")).toHaveLength(1);
+  expect(thread.querySelectorAll("[data-card-retry]")).toHaveLength(buttons);
   draw("Again");
   const replacement = one(action);
   replacement.replaceWith(replacement.cloneNode(true));
-  one("[data-card-retry]").click();
+  one(retry).click();
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
   expect(send.mock.calls[2]).toEqual(send.mock.calls[0]);
   draw("Success");
@@ -83,13 +85,55 @@ test("a dismissed or settled question cannot bring its failure back on a redraw"
   draw(1);
   for (const n of [2, 4]) {
     press("[data-owner-option]");
-    await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
     draw(n);
     if (n === 2) press(".card-close");
     else draw(n, cases[0]!.html);
     draw(n + 1);
-    expect(thread.querySelector("[data-card-retry]")).toBeNull();
+    expect(thread.querySelector(".card-failure-note, [data-card-retry]")).toBeNull();
   }
   expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(2);
+  stop();
+});
+
+const focusCases = [...cases.filter(item => item.name === "question" || item.name === "permission"), {
+  name: "key", send: api.cardSave, action: '[data-act="card-save"]', stays: true,
+  html: secretCardHTML({ id: "same", name: "Notes", secret: "Token", state: "pending", error: null, expires_at_ms: 0, resumed: false }),
+}];
+
+test.each(focusCases.flatMap(item => ["stayed", "redrawn", "elsewhere"].map(how => ({ ...item, how }))))("after a refused $name action the focus it lost comes back to the control, unless the owner went elsewhere ($how)", async ({ send, action, html, stays, how }) => {
+  const thread = document.createElement("ol"), elsewhere = document.createElement("textarea"), drawn = new WeakMap<Element, string>();
+  thread.className = "thread";
+  document.body.append(thread, elsewhere);
+  const stop = mountOwnerQuestions(thread, vi.fn());
+  mountConversationCardActions(thread, vi.fn());
+  const draw = (line: string): void => {
+    patchThread(thread, [{ key: "turn", html: `<li>${line}${html}</li>` }], drawn, { moved: carryMoved, carry(old, fresh) {
+      const restore = carryTyped(old, fresh);
+      return () => { old.replaceWith(fresh); restore(); };
+    } });
+  };
+  const one = (selector: string) => thread.querySelector<HTMLButtonElement>(selector)!;
+  draw("Initial");
+  const field = thread.querySelector<HTMLInputElement>("[data-secret-input]");
+  if (field) { field.value = "token"; field.dispatchEvent(new Event("input", { bubbles: true })); }
+  let reject!: (error: Error) => void;
+  send.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+  const pressed = one(action);
+  pressed.focus();
+  pressed.click();
+  expect(pressed.disabled).toBe(true);
+  pressed.disabled = false;
+  pressed.blur();
+  pressed.disabled = true;
+  expect(document.activeElement).toBe(document.body);
+  if (how === "redrawn") draw("Busy");
+  if (how === "elsewhere") elsewhere.focus();
+  reject(new Error("offline"));
+  await vi.waitFor(() => expect(one(".card-failure-note")).not.toBeNull());
+  const target = how === "elsewhere" ? elsewhere : one(stays ? action : "[data-card-retry]");
+  await vi.waitFor(() => expect(document.activeElement).toBe(target));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  expect(document.activeElement).toBe(target);
   stop();
 });

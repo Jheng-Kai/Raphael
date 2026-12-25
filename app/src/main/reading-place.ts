@@ -7,6 +7,30 @@ export { type Line, lineTop, readLine } from "./reading-line";
 
 export const SETTLE_MS = 150;
 
+interface ReadingFollow {
+  readonly follows: boolean;
+  latest(): void;
+  holdReply?(start: HTMLElement): void;
+  place?(): void;
+}
+
+const following = new WeakMap<HTMLElement, ReadingFollow>();
+
+export function connectReadingFollow(root: HTMLElement, follow: ReadingFollow, signal: AbortSignal): void {
+  following.set(root, follow);
+  signal.addEventListener("abort", () => following.delete(root));
+}
+
+export function restoreHeldEdge(root: HTMLElement, immediate: boolean): boolean {
+  const place = following.get(root)?.place;
+  if (immediate) place?.();
+  return !!place;
+}
+
+export function holdReplyStart(root: HTMLElement, start: HTMLElement): void {
+  following.get(root)?.holdReply?.(start);
+}
+
 export function repaintView(scroller: HTMLElement): () => void {
   let frame = requestAnimationFrame(() => {
     scroller.style.overflowY = "hidden";
@@ -38,10 +62,10 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     clearRest();
     rest = window.setTimeout(settled, SETTLE_MS);
   };
-  const take = (exact = false): void => {
+  const take = (exact = false, end = slack): void => {
     if (!scroller.clientWidth || !scroller.clientHeight) return;
     seen = scroller.scrollTop;
-    bottom = scroller.scrollHeight - scroller.clientHeight - seen <= slack;
+    bottom = scroller.scrollHeight - scroller.clientHeight - seen <= end;
     anchor = null;
     saved = null;
     clearRest();
@@ -67,10 +91,11 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     return Math.abs(top - seen) > 1 && !(top < seen && scroller.scrollHeight - scroller.clientHeight - top <= 1);
   };
   const resized = (): void => {
+    if (drag) return;
     const now = lineWidth();
     if (!now || now === width) return;
     width = now;
-    if (drag || scroller.closest("[data-rz-view]")) return;
+    if (scroller.closest("[data-rz-view]")) return;
     if (moved()) take();
     else {
       const keep = anchor, line = saved, y = want, distance = offset, atBottom = bottom;
@@ -128,10 +153,9 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   const leave = (): void => { if (hidden()) cancel(); };
   const press = (onCancel?: () => void): (() => void) | null => {
     if (!scroller.isConnected || (drag && !drag.settling) || hidden() || !scroller.clientWidth || !scroller.clientHeight) return null;
-    const atEnd = (): boolean => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= slack;
-    let followEnd = atEnd();
-    const line = followEnd ? null : readLine(scroller, items);
-    if (!followEnd && !line) return null;
+    const follow = following.get(scroller);
+    take(true, follow && !follow.follows ? 1 : slack);
+    const line = saved;
     drag?.stop();
     cancelAnimationFrame(frame);
     clearTimeout(settle);
@@ -142,7 +166,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       visibility.observe(parent, { attributeFilter: ["hidden", "inert", "data-rz-view", "data-conversation-page"] });
     }
     document.addEventListener("visibilitychange", leave);
-    const own: ReadingDrag = { onCancel, line, want: wantOf(line), lines: column.getBoundingClientRect().width, settling: 0, stop: () => {}, clear: () => {} };
+    const own: ReadingDrag = { onCancel, line, want, settling: 0, stop: () => {}, clear: () => {} };
     drag = own;
     const pane = column !== scroller ? scroller.closest(".ra-stage")?.parentElement ?? null : null;
     const thread = pane && column.querySelector<HTMLElement>(".thread");
@@ -151,50 +175,118 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       turn.style.removeProperty("contain-intrinsic-size");
       turn.removeAttribute("data-far");
     };
-    const track = (): void => {
+    let bounds = readingArea(scroller), size = column.getBoundingClientRect();
+    let near = new Set<HTMLElement>();
+    const neighbourhood = (view: ReturnType<typeof readingArea>): Set<HTMLElement> => {
+      const first = firstTurn(held, view.top - view.height, true);
+      const limit = view.bottom + view.height;
+      let end = firstTurn(held, limit);
+      if (end < held.length && held[end].getBoundingClientRect().top <= limit) end++;
+      const next = new Set(held.slice(first, end));
+      const focused = document.activeElement?.closest<HTMLElement>(".thread > li");
+      if (focused && focused.parentElement === thread) next.add(focused);
+      return next;
+    };
+    const update = (next: Set<HTMLElement>): HTMLElement[] => {
+      const entering: HTMLElement[] = [];
+      for (const turn of near) {
+        if (!next.has(turn) && turn.style.getPropertyValue("contain-intrinsic-size")) turn.toggleAttribute("data-far", true);
+      }
+      for (const turn of next) {
+        if (!turn.hasAttribute("data-far")) continue;
+        turn.toggleAttribute("data-far", false);
+        entering.push(turn);
+      }
+      near = next;
+      return entering;
+    };
+    const track = (view = readingArea(scroller)): void => {
       if (!thread) return;
       const previous = new Set(held);
       held = [...thread.children] as HTMLElement[];
       const fresh = held.filter(turn => !previous.delete(turn));
-      const view = readingArea(scroller), boxes = fresh.map(turn => turn.getBoundingClientRect());
-      previous.forEach(clearTurn);
+      const boxes = fresh.map(turn => turn.getBoundingClientRect());
+      const next = own.settling ? null : fresh.length === held.length
+        ? new Set(fresh.filter((turn, at) => !farFrom(turn, boxes[at], view)))
+        : neighbourhood(view);
+      previous.forEach(turn => { near.delete(turn); clearTurn(turn); });
       fresh.forEach((turn, at) => {
         if (boxes[at].height > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${boxes[at].height}px`);
+        if (next) near.add(turn);
+        else turn.toggleAttribute("data-far", farFrom(turn, boxes[at], view));
       });
-      markFar(fresh, view, boxes);
-      if (own.settling) waiting = new Set(held.filter(turn => turn.hasAttribute("data-far")));
+      if (next) update(next);
+      else waiting = new Set(held.filter(turn => turn.hasAttribute("data-far")));
     };
-    track();
+    let left = scroller.scrollTop;
+    track(bounds);
     if (pane) pane.dataset.dragging = "";
-    if (line) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
+    if (!bottom) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     const measure = (scope?: PreviewScope): void => {
       scroller.dispatchEvent(new CustomEvent("conversation-measure", { detail: scope }));
     };
-    const place = (): void => {
+    if (follow) follow.holdReply = start => {
+      own.line = null;
+      anchor = start;
+      offset = 0;
+      bottom = false;
+      left = scroller.scrollTop;
+    };
+    const putBack = (): void => {
+      if (follow?.follows) { follow.latest(); return; }
+      if (own.line && !resolveLine(own.line)) {
+        take(true);
+        own.line = saved;
+        own.want = want;
+      }
       if (!own.line) {
-        if (followEnd) scroller.scrollTop = scroller.scrollHeight;
+        if (bottom) scroller.scrollTop = scroller.scrollHeight;
         else if (anchor?.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - readingArea(scroller).top - offset;
         return;
       }
-      if (!resolveLine(own.line)) {
-        const current = readLine(scroller, items);
-        if (!current) return;
-        own.line = current;
-        own.want = wantOf(current);
-      }
       hold(own.line, own.want);
+    };
+    const place = (): void => {
+      putBack();
+      left = scroller.scrollTop;
+    };
+    if (follow) follow.place = place;
+    own.scroll = () => {
+      if (scroller.scrollTop === left) return;
+      unnudge();
+      bounds = readingArea(scroller);
+      if (patches.takeRecords().length) {
+        track(bounds);
+        measure({ turns: [...near] });
+      } else if (held.length) {
+        const turns = update(neighbourhood(bounds));
+        if (turns.length) measure({ turns });
+      }
+      take(true);
+      own.line = saved;
+      own.want = want;
+      left = scroller.scrollTop;
+      if (!bottom) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
+      else if (follow && !follow.follows && !Number(scroller.dataset.windowLater)) scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     };
     const keep = (patched = false): void => {
       if (drag !== own || !scroller.clientHeight) return;
-      if (patched || patches.takeRecords().length) { track(); patched = true; }
-      if (held.length) markFar(held, readingArea(scroller), held.map(turn => turn.getBoundingClientRect()));
-      const lines = column.getBoundingClientRect().width;
-      if (patched || lines !== own.lines) {
-        own.lines = lines;
-        measure({ turns: held.filter(turn => !turn.hasAttribute("data-far")) });
-      }
+      patched ||= !!patches.takeRecords().length;
+      const box = column.getBoundingClientRect(), view = readingArea(scroller);
+      const wrapped = box.width !== size.width;
+      const changed = wrapped || view.top !== bounds.top || view.bottom !== bounds.bottom || size.height !== box.height;
+      size = box;
+      bounds = view;
+      if (patched) track(view);
+      else if (changed) {
+        const turns = update(neighbourhood(view));
+        if (turns.length && !wrapped) measure({ turns });
+      } else return;
+      if (patched || wrapped) measure({ turns: [...near] });
       place();
     };
+    const rescale = (): void => { if (drag === own) place(); };
+    window.addEventListener("raphael:pixel-grid", rescale);
     const patches = new MutationObserver(() => {
       if (drag !== own) return;
       if (own.settling) { track(); restoreView(); }
@@ -202,21 +294,28 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     });
     if (thread) patches.observe(thread, { childList: true });
     if (typeof ResizeObserver === "function") {
-      own.observer = new ResizeObserver(() => keep());
+      let height: number | undefined;
+      own.observer = new ResizeObserver(entries => {
+        if (entries?.length === 1 && entries[0].target === scroller && column !== scroller && entries[0].contentRect.height === height) return;
+        const scroll = entries?.find(entry => entry.target === scroller);
+        if (scroll) height = scroll.contentRect.height;
+        keep();
+      });
       own.observer.observe(scroller);
       if (column !== scroller) own.observer.observe(column);
     }
-    let left = 0;
     const reread = (): void => {
       if (scroller.scrollTop === left && (!own.line || resolveLine(own.line))) return;
       take();
-      followEnd = bottom;
       own.line = null;
     };
     const acted = (event: Event): void => {
-      if (!(event.target instanceof Element && event.target.closest(".side-edge, .det-edge"))) own.flush?.();
+      if (event instanceof PointerEvent && event.button === 0 && event.target instanceof Element && event.target.closest(".side-edge, .det-edge")) return;
+      own.flush?.();
     };
     own.stop = () => {
+      if (follow) { follow.holdReply = undefined; follow.place = undefined; }
+      window.removeEventListener("raphael:pixel-grid", rescale);
       patches.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", leave);
@@ -274,7 +373,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
         measure({ turns: batch.concat(entering), visible: { turns: visible.filter(turn => !entering.includes(turn)), top: view.top, bottom: view.bottom } });
         entering.length = 0;
         place();
-        left = scroller.scrollTop;
         if (waiting.size && ((waiting.has(held[first - 1]) && held[first - 1].getBoundingClientRect().bottom > view.top) ||
             (waiting.has(held[end]) && held[end].getBoundingClientRect().top < view.bottom))) return restoreView();
       } while (waiting.size && start !== undefined && performance.now() - start < SETTLE_BUDGET_MS);
@@ -292,6 +390,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     return () => {
       if (drag !== own || own.settling) return;
       own.observer?.disconnect();
+      keep();
+      own.scroll?.();
       if (patches.takeRecords().length) track();
       waiting = new Set(held.filter(turn => turn.hasAttribute("data-far")));
       if (!waiting.size) return finish();
@@ -320,7 +420,6 @@ interface ReadingDrag {
   onCancel?: () => void;
   line: Line | null;
   want: number;
-  lines: number;
   observer?: ResizeObserver;
   settling: number;
   stop(): void;
@@ -334,12 +433,8 @@ const keepers = new Set<Keeper>();
 const SETTLE_BATCH = 2;
 const SETTLE_BUDGET_MS = 6;
 
-function markFar(turns: HTMLElement[], view: ReturnType<typeof readingArea>, boxes: DOMRect[]): void {
-  turns.forEach((turn, at) => {
-    const box = boxes[at];
-    const far = box.height > 0 && (box.bottom < view.top - view.height || box.top > view.bottom + view.height) && !turn.contains(document.activeElement);
-    if (turn.hasAttribute("data-far") !== far) turn.toggleAttribute("data-far", far);
-  });
+function farFrom(turn: HTMLElement, box: DOMRect, view: ReturnType<typeof readingArea>): boolean {
+  return box.height > 0 && (box.bottom < view.top - view.height || box.top > view.bottom + view.height) && !turn.contains(document.activeElement);
 }
 
 export function followLines(onCancel?: () => void): () => void {

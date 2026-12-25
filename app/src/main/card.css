@@ -80,6 +80,7 @@
 .card-detail pre { white-space: pre-wrap; overflow: visible; margin: 0; padding: var(--sp-2) var(--sp-3); }
 .card-detail > .card-body { margin: 0; color: var(--text-2); }
 .card-failure { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); }
+.card-failure:empty { display: none; }
 .composer-failure { margin: 0 0 var(--sp-1); }
 .composer-failure > .conversation-card.connector-card { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); width: 100%; min-height: 44px; padding: 6px var(--sp-2) 6px var(--sp-3); border-color: var(--wash-soft); border-radius: var(--r-md); background: var(--wash); box-shadow: none; }
 .composer-failure :is(.card-head, .card-failure) { display: contents; }
@@ -100,9 +101,9 @@
 .question-choices > .btn.question-choice:active:not(:disabled) { background: var(--fill-hover); }
 [data-choice-letter] { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: 0 0 24px; border: var(--hair) solid var(--wash-soft); border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); font-size: var(--fs-xs); line-height: 1; }
 [data-choice-letter] > svg { width: 16px; height: 16px; }
-.owner-question :is([aria-checked="true"], .question-answer-line) > [data-choice-letter] { border-color: var(--fill); background: var(--member-bubble, var(--accent)); color: var(--member-ink, var(--on-accent)); }
-.owner-question .question-choice > [data-choice-letter] > svg, .owner-question [aria-checked="true"] > [data-choice-letter] > span { display: none; }
-.owner-question [aria-checked="true"] > [data-choice-letter] > svg { display: block; }
+.owner-question :is([aria-checked="true"], [aria-current="true"], .question-answer-line) > [data-choice-letter] { border-color: var(--fill); background: var(--member-bubble, var(--accent)); color: var(--member-ink, var(--on-accent)); }
+.owner-question .question-choice > [data-choice-letter] > svg, .owner-question :is([aria-checked="true"], [aria-current="true"]) > [data-choice-letter] > span { display: none; }
+.owner-question :is([aria-checked="true"], [aria-current="true"]) > [data-choice-letter] > svg { display: block; }
 .question-words { display: flex; flex-direction: column; flex: 1; min-width: 0; padding-block: 2px; overflow-wrap: anywhere; }
 .question-note { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .owner-question .question-own { display: flex; align-items: flex-end; gap: var(--sp-1); margin-block: 6px; padding: 0 4px 0 calc(var(--sp-2) + 2px); border: var(--hair) solid var(--field-edge); border-radius: var(--r-sm); background: var(--well); }
@@ -129,6 +130,8 @@
 .key-context code { color: var(--text-2); font: var(--fs-xs)/20px var(--mono); overflow-wrap: anywhere; }
 .card-shield { display: flex; align-items: flex-start; gap: 6px; margin: calc(var(--sp-2) - var(--card-gap)) 0 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
 .card-shield svg { width: 16px; height: 16px; flex: 0 0 16px; margin-top: 1px; }
+.card-shield + .card-disclosure > .card-disclosure-toggle.btn { gap: 6px; }
+.card-shield + .card-disclosure > .card-disclosure-toggle > svg { margin-inline-start: 0; }
 
 .service-card.connector-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(22px, auto) minmax(22px, auto); align-content: center; column-gap: var(--sp-2); row-gap: 0; min-height: 77px; padding-inline-start: calc(var(--sp-4) + 44px + 10px); }
 .service-card.connector-card:has(> .card-head > .card-close) { grid-template-columns: minmax(0, 1fr) auto auto; }

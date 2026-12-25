@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { claimTip, infoMs, releaseTip, setToastPlace, toaster } from "./ui";
+import { claimTip, closeMenu, closeSubmenus, infoMs, openMenu, openPopover, releaseTip, setToastPlace, toaster } from "./ui";
 import { Undoable, UNDO_MS } from "./undo";
+import { t } from "./i18n";
 
 const zIndex = (css: string, selector: string): number =>
   Number(new RegExp(`^${selector.replace(/\./g, "\\.")} \\{[^}]*?z-index: (\\d+);`, "m").exec(css)?.[1]);
@@ -11,6 +12,7 @@ const toastSaying = (words: string): HTMLElement =>
   [...document.querySelectorAll<HTMLElement>(".toast")].find(toast => toast.textContent?.includes(words))!;
 
 afterEach(() => {
+  closeMenu();
   toaster.hush()();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -50,6 +52,58 @@ test("a toast shows only in the place it was raised in, and again if that place 
   toaster.info("Added to the dictionary");
   await vi.waitFor(() => expect(toast.hidden).toBe(true));
   expect(toastSaying("Added to the dictionary").hidden).toBe(false);
+});
+
+function drawLayers(): void {
+  const rules = [["src/main/styles.css", ".modal-scrim"], ["src/main/members.css", ".mb-scrim"], ["src/main/avatar.css", ".av-crop-scrim"]]
+    .map(([file, selector]) => `${selector} { position: fixed; z-index: ${zIndex(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), selector)}; }`);
+  const style = document.createElement("style");
+  style.textContent = rules.join("\n");
+  document.body.append(style);
+}
+
+function scrim(className: string, parent: Element = document.body): HTMLElement {
+  const el = document.createElement("div");
+  el.className = className;
+  parent.append(el);
+  return el;
+}
+
+const saidIn = (layer: Element): string => layer.querySelector(":scope > .toasts")?.textContent ?? "";
+
+test("a notice stands on the dialog that is drawn over the others, and the one below keeps its own", async () => {
+  drawLayers();
+  const lower = scrim("mb-scrim");
+  toaster.info("Lower");
+  const upper = scrim("mb-scrim");
+  await vi.waitFor(() => expect(toastSaying("Lower").hidden).toBe(true));
+  toaster.info("Upper");
+  expect(saidIn(upper)).toContain("Upper");
+  expect(saidIn(lower)).not.toContain("Upper");
+  expect(toastSaying("Upper").hidden).toBe(false);
+  upper.remove();
+  toaster.info("Back");
+  expect(saidIn(lower)).toContain("Back");
+});
+
+test("how a layer is drawn decides, not the kind of dialog or where it was added", () => {
+  drawLayers();
+  const crop = scrim("av-crop-scrim");
+  const dialog = scrim("mb-scrim");
+  toaster.info("Crop");
+  expect(saidIn(crop)).toContain("Crop");
+  crop.remove();
+  const settings = scrim("modal-scrim");
+  toaster.info("Over settings");
+  expect(saidIn(dialog)).toContain("Over settings");
+  expect(saidIn(settings)).toBe("");
+  dialog.remove();
+  const inside = scrim("mb-scrim", settings);
+  toaster.info("Within");
+  expect(saidIn(inside)).toContain("Within");
+  inside.hidden = true;
+  toaster.info("Settings again");
+  expect(saidIn(settings)).toContain("Settings again");
 });
 
 const visible = () => [...document.querySelectorAll(".toast:not([hidden])")].map(el => el.querySelector("span")?.textContent);
@@ -160,4 +214,76 @@ test("a hidden place does not measure a composer and a focused side reply owns i
   document.querySelector("section")!.hidden = false;
   await vi.waitFor(() => expect(visible()).toEqual(["Failed"]));
   expect(second).toHaveBeenCalledTimes(2);
+});
+
+function showMenu() {
+  const anchor = document.createElement("button");
+  document.body.append(anchor);
+  return openPopover(anchor, "<button>More</button>", { className: "menu", role: "menu" });
+}
+
+test("a notice with a button is spoken with its parts apart, each once", async () => {
+  vi.useFakeTimers();
+  new Undoable(toaster).begin({ message: "Note deleted", commit: vi.fn(), restore: vi.fn() });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.querySelector('.toasts [role="status"]')!.textContent).toBe(`Note deleted ${t("ui.001")}`);
+  await vi.advanceTimersByTimeAsync(UNDO_MS);
+  toaster.notice(() => '<div class="missing-note"><span>Allow access</span><button type="button"><svg></svg><span>Open</span></button></div>');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.querySelector('.toasts [role="status"]')!.textContent).toBe("Allow access Open");
+  await vi.advanceTimersByTimeAsync(12000);
+});
+
+test("menus pause reading time until the last level closes and a waiting notice speaks once", async () => {
+  vi.useFakeTimers();
+  const panel = showMenu();
+  openPopover(panel.querySelector("button")!, "", { className: "menu menu-submenu", role: "menu", placement: "beside" });
+  toaster.info("Delayed");
+  const status = document.querySelector('.toasts [role="status"]')!;
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(visible()).toEqual([]);
+  expect(status.textContent).toBe("");
+  closeSubmenus();
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(visible()).toEqual([]);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(visible()).toEqual(["Delayed"]);
+  expect(status.textContent).toBe("Delayed");
+  showMenu();
+  expect(visible()).toEqual([]);
+  expect(status.textContent).toBe("");
+  await vi.advanceTimersByTimeAsync(12000);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(infoMs("Delayed") - 1001);
+  expect(visible()).toEqual(["Delayed"]);
+  expect(status.textContent).toBe("");
+  expect(toastSaying("Delayed").querySelector<HTMLElement>(".toast-bar")!.style.animationDelay).toBe("-1000ms");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual([]);
+});
+
+test("completions defer notices while Undo keeps its original deadline", async () => {
+  vi.useFakeTimers();
+  const input = document.createElement("textarea"), undo = new Undoable(toaster), commit = vi.fn();
+  document.body.append(input);
+  const complete = (name: string) => openMenu(input, [{ label: name, value: name }], "", vi.fn(), undefined, [], { completion: true, className: name });
+  complete("slash-menu");
+  undo.begin({ message: "Removed", commit, restore: vi.fn() });
+  toaster.info("Next");
+  await vi.advanceTimersByTimeAsync(3500);
+  expect(visible()).toEqual([]);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual(["Removed"]);
+  expect(toastSaying("Removed").querySelector<HTMLElement>(".toast-bar")!.style.animationDelay).toBe("-3500ms");
+  complete("mention-menu");
+  await vi.advanceTimersByTimeAsync(UNDO_MS - 3501);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(visible()).toEqual([]);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(infoMs("Next") - 1);
+  expect(visible()).toEqual(["Next"]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual([]);
 });
