@@ -37,8 +37,7 @@ LANGUAGE_RULES = """Use the same reply-language rule for public thinking and pro
 """
 
 PUBLIC_PROGRESS_RULES = MESSAGE_RULES + """
-""" + LANGUAGE_RULES + """Most tool calls need no words before them. When you do speak between steps, say what you found
-or changed and what it means for the goal, in everyday words.
+""" + LANGUAGE_RULES + """Between steps, say what you found or changed and what it means for the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
 services, API parameters or internal steps.
 Lines follow on from earlier ones. Never repeat yourself or ask the owner to wait.

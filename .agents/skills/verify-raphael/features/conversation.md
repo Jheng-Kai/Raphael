@@ -1219,7 +1219,7 @@ owner's private conversation (`_progress`; an API model's first note in `agent/n
 `progress` in the folded work. No second request writes a line for a silent model, and tool calls without words publish
 no progress line (`agent/first_word.py`, R-TEXT-16, `tests/agent/test_first_word.py`). A message the CLI marks as its answer, and the terminal result, show at once,
 so an answer split with `<<<next message>>>` appears whole. `MESSAGE_RULES` (`agent/answers.py`) ask for no opening
-when the answer is ready, one short sentence with the first step when it takes work, words between steps only for a
+when the answer is ready, one short line back that fits the message when it takes work, words between steps only for a
 result, a decision, something in the way or a changed plan, then an answer that opens with the result in one or two sentences, long material in a
 file or page, what is needed from the owner last in a message of its own, and at most three messages (R-TEXT-15). API and
 CLI members get the same `Conversation` part (`agent/persona.py`). Tests: `tests/agent/test_live_replies.py`,

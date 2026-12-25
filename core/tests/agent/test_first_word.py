@@ -2,6 +2,7 @@ import asyncio
 import dataclasses
 import json
 
+import httpx
 import pytest
 
 from raphael_core.agent import first_word, service
@@ -167,6 +168,31 @@ async def test_a_clis_tool_calls_without_words_publish_no_progress_line(make_rig
     cli_brain(rig, monkeypatch, brain, run)
     result = await typed(rig, TASK)
     assert result["status"] == "done" and bodies(rig) == ["Leave at nine."] and progress(rig) == []
+
+
+async def call_over_mcp(kwargs, name):
+    async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
+        await http.post(kwargs["endpoint"], json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": {}}})
+
+
+async def test_the_same_words_of_one_step_are_one_progress_line(make_rig, monkeypatch):
+    rig = make_rig()
+
+    async def run(driver, **kwargs):
+        for step, words in enumerate([OPENING, "Now the calendar.", "Now the mail.", "Now the calendar."]):
+            yield Event("text_delta", words)
+            await call_over_mcp(kwargs, "local_time")
+            yield Event("message", words, data={"id": f"said-{step}"})
+            for event in tool(step):
+                yield event
+        for event in final("Leave at nine."):
+            yield event
+
+    cli_brain(rig, monkeypatch, "gemini", run)
+    await typed(rig, TASK)
+    assert bodies(rig) == [OPENING, "Leave at nine."]
+    lines = progress(rig)
+    assert len(lines) == 3 and all(words in line for words, line in zip(["calendar", "mail", "calendar"], lines))
 
 
 async def test_a_model_that_says_nothing_after_its_opening_gave_no_answer(make_rig, client):

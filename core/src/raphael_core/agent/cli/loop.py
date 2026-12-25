@@ -441,6 +441,7 @@ class CliLoop:
         self._acted = False
         self._again = False
         self._thought = ""
+        self._said_last = None
         self._final_nudged = False
         self._calls = 0
         self._heard_at = 0.0
@@ -661,7 +662,12 @@ class CliLoop:
                     with self._marking():
                         self._show(reply, [line])
                 elif text := public_line(line, "auto"):
-                    self.progress(text[:400])
+                    self._say_progress(text[:400])
+
+    def _say_progress(self, line):
+        if (self._attempts, line) != self._said_last:
+            self._said_last = (self._attempts, line)
+            self.progress(line)
 
     def _fits(self, text) -> bool:
         return in_language(text, self.owner_language)
@@ -681,9 +687,11 @@ class CliLoop:
         if not shown and not last and self._opens_with(said) and self._fits(said):
             with self._marking():
                 shown = self._opened = self._shown_as_update(unframed(said, self.plain))
-        if not shown:
-            if (line := public_line(said, "auto")) and self._fits(line):
-                self.progress(line[:400])
+        line = (public_line(said, "auto") or "")[:400]
+        if shown:
+            self._said_last = (self._attempts, line)
+        elif line and self._fits(line):
+            self._say_progress(line)
         self._buffer = ""
         self._completed_buffer, self._separated = False, []
 

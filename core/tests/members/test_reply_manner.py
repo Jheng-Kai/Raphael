@@ -40,7 +40,8 @@ async def test_an_owner_turn_is_told_how_to_write_and_its_break_parts_the_messag
 
 @pytest.mark.parametrize("step", [
     "If you can answer now, just answer.",
-    "When it takes work, first say in one short sentence what you start with, then work.",
+    "When it takes work, say one short line back before you begin, as a colleague who was just asked would: "
+    "it answers their words and mood, and never starts like your last one.",
     "While you work, speak only when there is a result, a decision, something in the way or a changed plan.",
     "The answer opens with the result",
     "nothing you already said.",
@@ -53,5 +54,5 @@ def test_every_member_is_told_the_four_steps(step):
 def test_no_member_is_told_to_speak_before_every_batch_of_tool_calls():
     for rules in (PUBLIC_PROGRESS_RULES, CLI_PROGRESS_RULES, NARRATION_RULES):
         assert "Before EVERY" not in rules and "Before tool calls, content must be" not in rules
-        assert "Most tool calls need no words before them." in rules
+        assert "Between steps, say what you found or changed" in rules
     assert "every field is optional, and with nothing to say leave content empty:" in NARRATION_RULES
