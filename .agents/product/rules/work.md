@@ -2,6 +2,22 @@
 
 Group rooms, colleagues, routines, connected-app events, owner work and quotas. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Changes during routine checks
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-EV-04 | 2026-12-23 | The app, event definition and item ID together identify an event for a routine. Switching projects lets the same item number start new work. A restart recovers work already submitted for the same source, including runs saved with an earlier session name. | pytest | hard | core/tests/members/test_events.py::test_event_numbers_are_local_to_the_watched_project; core/tests/members/test_events.py::test_crash_after_task_submit_recovers_without_duplicate; core/tests/members/test_events.py::test_crash_before_turn_attachment_repairs_the_existing_task_link |
+| R-RT-11 | 2026-12-23 | A one-time routine switched off during its check can still run at the same eligible time when switched back on. Only an unused time skipped because of a pause or edit can reopen. Starting work consumes that time once. | pytest | critical | core/tests/members/test_routine_changed_meanwhile.py::test_a_one_time_routine_paused_during_its_check_runs_once_when_enabled_again; core/tests/members/test_routine_changed_meanwhile.py::test_switching_a_one_time_routine_back_on_does_not_repeat_a_started_run |
+| R-EV-03 | 2026-12-23 | A matching event uses the title and instructions saved when the read finishes. A result from a source the routine no longer watches starts no work. | pytest | hard | core/tests/members/test_events.py::test_event_dispatch_uses_the_latest_instructions_and_title; core/tests/members/test_events.py::test_changing_the_event_source_during_a_read_discards_the_old_result |
+
+## Handed work and alarms
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-WORK-26 | 2026-12-23 | An alarm set by a routine or by work it started keeps the routine's unattended permissions (R-PERM-MODES-02). A call needing approval is skipped and reported. An ordinary alarm can still wait for approval. | pytest | critical | core/tests/background/test_alarm.py::test_routine_actions_that_need_approval_are_skipped_even_after_an_alarm; core/tests/background/test_alarm.py::test_an_alarm_cannot_confirm_a_tool_call |
+| R-ROOM-18 | 2026-12-23 | A room handoff checks the current membership of both the speaker and the recipient, including work passed on from the room. Removing the speaker during a reply prevents that reply from starting new work. | pytest | critical | core/tests/background/test_room_handoff.py::test_a_speaker_removed_during_a_reply_cannot_hand_on_room_work; core/tests/background/test_room_handoff.py::test_a_removed_member_cannot_pass_on_private_work_from_the_room |
+| R-WORK-25 | 2026-12-23 | Moving a question to the end of a conversation keeps the work linked to the original request and colleague. The same exchange shows the final answer on both sides. | pytest | hard | core/tests/background/test_handoff_questions.py::test_answer_reaches_both_sides_of_a_handoff_after_a_question |
+
 ## Raphael proposes, plans and follows work of several steps
 
 | ID | Date | Rule | Check | Force | Evidence |

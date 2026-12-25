@@ -18,6 +18,7 @@ from raphael_core.brain.db import connect
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from second_conversation import another_conversation
 
+from .test_message_edits import team_rig
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
 from .test_service import make_rig  # noqa: F401
@@ -594,6 +595,43 @@ async def test_report_update_replaces_its_content_and_html_makes_it_a_page_again
     assert (await rig.turns())[-1]["pages"][0]["kind"] == "page"
 
 
+async def _page_context(rig, client, page):
+    client.chats = [chat('{"text":"Checking."}')]
+    await rig.call("agent.ask", {"session_id": "next", "text": "What does it say?", "ui_language": "en", "source": "app"})
+    prompt = "\n".join(str(message.get("content", "")) for message in client.chat_calls[-1]["messages"])
+    return next(line for line in prompt.splitlines() if f"(page_id={page['id']}): shown" in line)
+
+
+async def test_next_turn_reads_the_revised_report_summary(make_rig, client):
+    rig = make_rig()
+    first = {"summary": "Order pending", "sections": [{"kind": "text", "text": "Order 42"}]}
+    client.chats = [chat("", ("show_page", {"title": "Orders", "report": first})), chat('{"text":"Here it is."}')]
+    await typed(rig)
+    [page] = (await rig.turns())[0]["pages"]
+    assert 'It begins: "Orders Order pending"' in await _page_context(rig, client, page)
+    client.chats = [chat("", ("update_page", {"page_id": page["id"], "title": "Orders today", "report": {**first, "summary": "Order shipped"}})),
+                    chat('{"text":"Updated."}')]
+    await rig.call("agent.ask", {"session_id": "update", "text": "It shipped", "ui_language": "en", "source": "app"})
+    known = await _page_context(rig, client, page)
+    assert "revision 2" in known and known.endswith('It begins: "Orders today Order shipped"')
+
+
+async def test_html_replacement_clears_only_a_report_fallback(make_rig, client):
+    rig = make_rig()
+    client.chats = [chat("", ("show_page", {"title": "Team report", "report": REPORT})), chat('{"text":"Here it is."}')]
+    await typed(rig)
+    [page] = (await rig.turns())[0]["pages"]
+    store = rig.service.pages.store
+    drawn = "<div id=board></div><script>draw()</script>"
+    client.chats = [chat("", ("update_page", {"page_id": page["id"], "html": drawn})), chat('{"text":"A board now."}')]
+    await rig.call("agent.ask", {"session_id": "board", "text": "Make it a board", "ui_language": "en", "source": "app"})
+    assert store.get(page["id"])["html"] == drawn
+    assert (await rig.turns())[-1]["pages"][0]["fallback"] == ""
+    assert "It begins" not in await _page_context(rig, client, page)
+    own = stored(rig.conn, html=drawn, fallback_text="A board of the team's work")
+    assert store.update(own["id"], drawn + "<p>New</p>", tool_input={})["fallback"] == "A board of the team's work"
+
+
 def _broken(path, value):
     report = json.loads(json.dumps(REPORT))
     target = report
@@ -653,6 +691,21 @@ def test_a_dashboard_keeps_its_figures_charts_and_halves():
     assert "<th>Claude</th><th>Raphael</th>" in html and "<td>Done</td><td>63</td><td>0</td>" in html
     assert "<li>TAIEX: <b>23,412</b> +1.35%</li>" in html
     assert report_fallback("Daily overview", kept).split("\n")[1] == "Taichung 29°C · TAIEX 23,412 · Rain 90%"
+
+
+@pytest.mark.parametrize("chart_first", [True, False])
+async def test_chart_and_team_render_in_either_order(team_rig, client, chart_first):
+    rig = team_rig
+    chart = DASHBOARD["sections"][1]
+    team = {"kind": "team", "nodes": [{"id": "o", "owner": True}, {"id": "pm", "member_id": rig.member}],
+            "edges": [{"from": "o", "to": "pm"}]}
+    sections = [chart, team] if chart_first else [team, chart]
+    client.chats = [chat("", ("show_page", {"title": "Progress", "report": {"sections": sections}})), chat('{"text":"Here it is."}')]
+    await typed(rig)
+    pages = (await rig.turns())[0]["pages"]
+    assert len(pages) == 1, _tool_reply(client)
+    html = rig.service.pages.store.get(pages[0]["id"])["html"]
+    assert "<th>Claude</th><th>Raphael</th>" in html and "Owner → PM" in html
 
 
 def _chart(**changes):

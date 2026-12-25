@@ -137,22 +137,31 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     && !el.matches('input[type=password i], input[type=file i], input[type=hidden i], input[type=submit i], input[type=button i], input[type=reset i], input[type=image i], [autocomplete~="off" i], [data-raphael-forget]');
   const all = () => [...document.querySelectorAll(FIELD)].filter(kept);
   const keyOf = (el, index) => el.id ? '#' + el.id : el.name ? 'name:' + el.name + (el.type === 'radio' || el.type === 'checkbox' ? '=' + el.value : '') : 'at:' + index;
-  const valueOf = el => el.isContentEditable ? el.innerHTML : el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value;
+  const eachField = visit => {
+    const counts = new Map();
+    all().forEach((el, index) => {
+      const key = keyOf(el, index), count = counts.get(key) || 0;
+      counts.set(key, count + 1);
+      visit(el, count ? 'repeat:' + count + ':' + key : key);
+    });
+  };
+  const multiSelect = el => el instanceof HTMLSelectElement && el.multiple;
+  const valueOf = el => el.isContentEditable ? el.innerHTML : el.type === 'checkbox' || el.type === 'radio' ? el.checked : multiSelect(el) ? [...el.selectedOptions].map(o => o.value) : el.value;
   const save = () => { clearTimeout(timer); timer = setTimeout(() => {
-    const fields = {}; all().forEach((el, index) => { fields[keyOf(el, index)] = valueOf(el); });
+    const fields = {}; eachField((el, key) => { fields[key] = valueOf(el); });
     post('state', {state: {fields, storage: Object.fromEntries(store), custom}}); }, 400); };
   const applied = new Set();
   const restore = () => {
     const values = saved.fields && typeof saved.fields === 'object' ? saved.fields : {};
     restoring = true;
     try {
-      all().forEach((el, index) => {
-        const key = keyOf(el, index), value = values[key];
+      eachField((el, key) => {
+        const value = values[key];
         if (applied.has(key) || !(key in values)) return;
         applied.add(key);
         if (el.isContentEditable) { if (typeof value === 'string') el.innerHTML = value; }
         else if (el.type === 'checkbox' || el.type === 'radio') { if (typeof value === 'boolean') el.checked = value; }
-        else if (el.multiple) { if (Array.isArray(value)) [...el.options].forEach(o => { o.selected = value.includes(o.value); }); }
+        else if (multiSelect(el)) { if (Array.isArray(value)) [...el.options].forEach(o => { o.selected = value.includes(o.value); }); }
         else if (typeof value === 'string') el.value = value;
         // The page's own script hears it as it hears the owner, so what it shows from the fields is drawn again.
         el.dispatchEvent(new Event('input', {bubbles: true}));
@@ -489,11 +498,18 @@ class PageStore:
         title = page["title"] if title is None else checked_text(title, "title", 320, required=True)
         if len(title) > 80:
             raise PageError("too_large", "title exceeds 80 characters; shorten it and try again")
-        inputs = json.dumps(page["tool_input"] if tool_input is None else tool_input, ensure_ascii=False)
+        changed = page if tool_input is None else {**page, "tool_input": tool_input}
+        inputs = json.dumps(changed["tool_input"], ensure_ascii=False)
         checked_text(inputs, "tool_input", 64 * 1024)
+        fallback = page["fallback"]
+        if is_report(changed):
+            from .report_page import report_fallback
+            fallback = checked_text(report_fallback(title, changed["tool_input"]["report"]), "fallback_text", 6000)
+        elif is_report(page):
+            fallback = ""
         with self.conn:
-            self.conn.execute("UPDATE pages SET html=?, title=?, tool_input=?, rev=rev+1, updated_at_ms=? WHERE id=?",
-                              (html, title, inputs, self.now_ms(), page_id))
+            self.conn.execute("UPDATE pages SET html=?, title=?, tool_input=?, fallback=?, rev=rev+1, updated_at_ms=? WHERE id=?",
+                              (html, title, inputs, fallback, self.now_ms(), page_id))
             self._revision(page_id)
         return self.get(page_id)
 

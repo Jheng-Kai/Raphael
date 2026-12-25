@@ -291,8 +291,8 @@ extension set, `text/*`, JSON, XML, YAML, JavaScript) is read as its source, cha
 `read_text`: the inline context of an API or CLI turn (`agent/service.py`, the background worker's `_prompts`) and the
 `read_attachment` tool. In the inline context a line of facts is followed by the raw text (never inside a JSON string, so no
 quote or line end is escaped), inside the same untrusted wrapper; the prompt's own delimiter tags are neutralized. A file over
-the limit is not pasted (R-ATTACH-RAW-02): the facts line (`lines`, `pasted: false`) and a note (`reference_note`) name
-`read_attachment (index N, offset 1)` and the stored path; a CLI brain opens that path with its own Read. `read_attachment`
+the limit stays out of the message (R-ATTACH-RAW-02). Rooms can pass files to private work with `handoff` (R-ATTACH-09).
+Where indexed reads are offered, `reference_note` gives `read_attachment (index N, offset 1)` and the stored path. `read_attachment`
 reads a text file like Claude Code's Read (R-ATTACH-RAW-03, `read_lines`): `offset` (1-based line) and `limit`, 2000 lines by
 default, `cat -n` numbering, a line over 2000 characters cut with a note (base64 inside it shown as a marker first), a
 60,000-character cap per call, and `next_offset` with a note when there is more. Images, PDF, Office
@@ -341,7 +341,7 @@ webm; `ServiceHub._watch_video`, `Vision.watch_raw`); every other brain's readin
 every ~5 s, 8 to 32, each labelled `Frame at 0:35`, at most 768 px, JPEG; `extract_frames`) read by the vision model
 (`Vision.watch`) beside the transcript: the member's own model when it takes images, the Images row only for one that does not (R-HELPER-01). Any other CLI brain gets the frames themselves from `read_attachment`, as it gets an attached image and a PDF's scanned pages (MCP image blocks, `Tools.read_attachment`), and a Claude or Codex member is handed those frames natively with its message
 (`CliLoop._native_images`, `drivers.py`: a text line with the time before each image); the original stays in the store and
-the prompt names `attachment_to_computer` to take a copy onto its computer, as for any file (R-COMP-FILE-03). `read_attachment` takes `start` and `end`
+the prompt names `attachment_to_computer` when offered to take a copy onto its computer (R-COMP-FILE-03). `read_attachment` takes `start` and `end`
 (seconds) to look closer at part of a video. Offline evidence: `core/tests/services/test_video.py` (real ffmpeg on a generated
 clip: the frames, the sizes, the range, the OpenRouter parts, the numbered copy), `core/tests/agent/test_video_attachments.py` (a fake
 Claude and Codex given a 20 s clip: the frames, the labels, the `attachment_to_computer` note; the task and room prompt).
