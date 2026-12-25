@@ -22,7 +22,7 @@ import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../member
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
-import { actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
+import { clearFieldError, actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
 import { SERVICES_WAIT_MS, mergeServices, within } from "./helpers";
 import { type FlowState, initialState, isLast, reduce } from "./flow";
 import {
@@ -83,7 +83,9 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let servicesRead = 0;
   let inventory: InventoryView = "loading";
   let inventoryRead = 0;
+  const ownServers = new Map<string, string>();
   const savedServers = new Map<string, string>();
+  let inventoryChanged = false;
   let waitingService: { id: string } | null = null;
   let connectFailed: string | null = null;
   let query = "";
@@ -102,7 +104,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let brain: BrainSettings | null = null;
   let catalog: ModelCatalog | null | "loading" = "loading";
   const abilities = createServices({
-    root,
+    root, signal,
     visible: () => !destroyed && flow.step === "abilities",
     redraw: () => {
       if (!destroyed && flow.step === "abilities") repaintBody();
@@ -299,6 +301,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         break;
       case "services":
         if (services === "failed" || (!servicesLoaded && !servicesReading)) void loadServices();
+        else if (refreshInventory()) repaintBody();
         break;
       case "abilities":
         void loadAbilities();
@@ -444,7 +447,14 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
+  function refreshInventory(): boolean {
+    if (!inventoryChanged || destroyed || flow.step !== "services" || waitingService || serverEntry?.busy) return false;
+    void readInventory();
+    return true;
+  }
+
   async function readInventory(): Promise<void> {
+    inventoryChanged = false;
     const mine = ++inventoryRead;
     inventory = "loading";
     let next: InventoryView;
@@ -454,6 +464,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       next = "failed";
     }
     if (destroyed || mine !== inventoryRead) return;
+    savedServers.clear();
     inventory = next;
     if (flow.step === "services" && Array.isArray(services) && services.some(service => service.server_id)) repaintBody();
   }
@@ -474,12 +485,16 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       let managed: StoreService[] = [];
       if (status.status === "fulfilled" && status.value.composio_configured) {
         try {
-          managed = (await within(api.connectorsCatalog(), SERVICES_WAIT_MS)).items.map((item) => storePlugin(item, status.value.connectors));
+          managed = (await within(api.connectorsCatalog(), SERVICES_WAIT_MS)).items.map((item) => {
+            const service = storePlugin(item, status.value.connectors);
+            const existing = status.value.connectors.find(c => c.id === `composio:${item.slug}`);
+            return existing ? { ...service, server_id: existing.id } : service;
+          });
         } catch {
         }
         if (destroyed || mine !== servicesRead) return;
       }
-      services = mergeServices(builtin.value.services, ownServerApps(id => savedServers.get(id) ?? null), managed);
+      services = mergeServices(builtin.value.services, ownServerApps(id => ownServers.get(id) ?? null), managed);
       servicesLoaded = true;
     } catch {
       if (mine !== servicesRead) return;
@@ -497,7 +512,9 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     connectFailed = null;
     repaintBody();
     try {
-      const result = entry.source ? await api.connectorsConnect(id) : await api.integrationsConnect({ catalog_id: id });
+      const result = entry.source
+        ? await (entry.server_id ? api.connectorsConnect(id, undefined, [], true) : api.connectorsConnect(id))
+        : await api.integrationsConnect(entry.server_id ? { id: entry.server_id } : { catalog_id: id });
       if (waitingService !== attempt) return;
       if (result.connected) {
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
@@ -510,11 +527,13 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       connectFailed = describeError(err);
     }
     waitingService = null;
+    refreshInventory();
     if (!destroyed && flow.step === "services") repaintBody();
   }
 
   function added(id: string, serverId: string): void {
     if (destroyed) return;
+    if (Array.isArray(services) && services.some(service => service.id === id && !service.server_id)) savedServers.set(id, serverId);
     void readInventory();
     if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
   }
@@ -554,13 +573,15 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     serverError = null;
     repaintBody();
     try {
-      const result = await api.integrationsAdd({ name: form.name, transport: "http", url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] });
-      savedServers.set(entry.id, result.server.id);
+      const server = { name: form.name, transport: "http" as const, url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] };
+      const result = entry.server_id ? await api.integrationsUpdate(entry.server_id, server) : await api.integrationsAdd(server);
+      ownServers.set(entry.id, result.server.id);
       added(entry.id, result.server.id);
       serverEntry = null;
     } catch (err) {
       serverEntry = { ...serverEntry!, busy: false };
       serverError = () => describeError(err);
+      refreshInventory();
     }
     if (!destroyed && flow.step === "services") repaintBody();
   }
@@ -602,7 +623,10 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   function onAppEvent(event: MainEvent): void {
     if (destroyed) return;
     accounts.followEvent(event);
-    if ((event.type === "ConnectionsChanged" || event.type === "ConnectionLost") && !waitingService && !serverEntry?.busy) void readInventory();
+    if (event.type === "ConnectionsChanged" || event.type === "ConnectionLost") {
+      inventoryChanged = true;
+      refreshInventory();
+    }
   }
   const stopEvents = app.onEvent(onAppEvent);
 
@@ -619,6 +643,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       });
       return;
     }
+    if (flow.step === "abilities" && abilities.click(target)) return;
     if (target.closest(".sel")) return;
 
     if (flow.step === "tools" && target.closest("button[data-chatgpt], button[data-cli], button[data-chatgpt-disconnect], button[data-cli-disconnect]")) {
@@ -626,7 +651,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       return;
     }
     if (flow.step === "tools" && providers.click(target)) return;
-    if (flow.step === "abilities" && abilities.click(target)) return;
     const picker = flow.step === "slime" ? target.closest<HTMLElement>(".ob-first-picker") : null;
     if (picker) {
       const press = target.closest<HTMLElement>("button");
@@ -655,6 +679,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         if (!waitingService) break;
         void api.integrationsConnectCancel().catch(error => toaster.info(describeError(error)));
         waitingService = null;
+        refreshInventory();
         connectFailed = null;
         repaintBody();
         break;
@@ -733,10 +758,19 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       const list = root.querySelector<HTMLElement>("[data-ob-tools]");
       if (list) list.innerHTML = toolsListHTML(accounts.view(), providers.view(), toolsQuery);
     }
+    if (flow.step === "services" && e.target.matches("#ob-server-url, #ob-composio-input")) {
+      if (e.target.id === "ob-server-url") serverError = null;
+      else composioError = null;
+      clearFieldError(e.target, e.target.closest(".ob-tile")?.querySelector(".ob-err"));
+    }
     if (flow.step === "services" && e.target.id === "ob-find") {
       query = e.target.value;
       const list = root.querySelector<HTMLElement>("[data-ob-services-list]");
-      if (list) list.innerHTML = servicesListHTML(servicesView());
+      if (list) {
+        const restore = serverEntry ? keepInputs(list) : null;
+        list.innerHTML = servicesListHTML(servicesView());
+        restore?.();
+      }
     }
   }, { signal });
   wireKeyField(root, { inputId: "ob-composio-input", pasteSelector: '[data-ob="composio-paste"]', submit: (value) => void submitComposioKey(value), signal });

@@ -102,7 +102,7 @@
 @keyframes mb-det-out { to { opacity: 0; transform: translateX(16px); } }
 .mb-det-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); box-sizing: border-box; width: 100%; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-3); }
 .mb-det-fill { flex: 1; }
-.mb-det-scroll { flex: 1; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--pa-dgap); padding: calc(var(--sp-2) + 1px) var(--pa-dpad) var(--sp-5); }
+.mb-det-scroll { scroll-padding-top: var(--sp-5); flex: 1; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--pa-dgap); padding: calc(var(--sp-2) + 1px) var(--pa-dpad) var(--sp-5); }
 .mb-det[data-scrolled] > .mb-det-scroll { mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-5)); }
 .mb-det-scrim { display: none; }
 .mb-det-scrim-row { position: absolute; inset: 0 0 auto; height: var(--pa-top); }
@@ -173,7 +173,7 @@
 .mb-confirm:has(.mb-dlg-act [data-dlg="cancel"]) .mb-dlg-head { padding-right: var(--sp-5); }
 .mb-confirm .mb-dlg-body { font-size: var(--fs-sm); line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
 .mb-confirm .mb-dlg-body p { margin: 0; }
-:is(.template-preview, .template-starters, .tpr, .cr-dialog, .au-group-dialog) .mb-dlg-body { padding-bottom: var(--sp-5); mask-image: linear-gradient(transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--sp-5)), transparent); }
+:is(.template-preview, .template-starters, .tpr, .cr-dialog, .au-group-dialog) .mb-dlg-body { scroll-padding-block: var(--sp-4) var(--sp-5); padding-bottom: var(--sp-5); mask-image: linear-gradient(transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--sp-5)), transparent); }
 :is(.template-preview, .template-starters, .tpr, .cr-dialog, .au-group-dialog) .mb-dlg-act { padding-top: 0; }
 .mb-confirm.mb-delete .mb-dlg-body { padding-top: var(--sp-3); text-wrap: pretty; }
 .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri { border-color: var(--close); background: var(--close); color: var(--on-close); }

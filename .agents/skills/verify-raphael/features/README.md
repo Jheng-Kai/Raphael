@@ -97,7 +97,7 @@ See [Agent and external-input security boundaries](security-boundaries.md) for c
 
 ## Member panel tabs
 
-R-PANEL-01 through R-PANEL-04 cover the member panel. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for Details / Library / Computer navigation, shared file/work controls, truthful local Docker recovery, the selected scene matrix and native/judge limits. [Conversation](conversation.md#member-panel-destinations) and [Daily work](daily-work.md#work-and-files-in-the-member-panel) map the affected consumers.
+R-PANEL-01 through R-PANEL-04 cover the member panel. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for Details / Library / Computer navigation, routines, messaging channels, delivered files and local Docker recovery, the selected scene matrix and native/judge limits. [Conversation](conversation.md#member-panel-destinations) and [Daily work](daily-work.md#work-and-files-in-the-member-panel) map the affected consumers.
 
 ## App updates and attachment limits
 
@@ -473,7 +473,7 @@ behavior the fixture cannot prove.
 | [Dictation](dictation.md) | Overview, history, dictionary, shortcuts, microphone and paste |
 | [Settings and appearance](settings-appearance.md) | Profile/preferences, black and white themes, languages, models and app information |
 | [Connections and MCP](connections-mcp.md) | Connect apps as one view (chip of the connected apps, search, category chips, `conn.recommendedFor` ("Recommended for you") and sections, an app's page), the one colour of everything that floats, connected apps and their count, an app's accounts and tools, members' private skills, managed catalog and MCP setup/discovery |
-| [Usage](usage.md) | Settings › `models.usage` ("Usage"): `usage.overview` ("Overview": this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), `usage.analysis` ("Analysis") with its `analysis.detailed` ("Detailed analysis") switch for the member panel (a period's charts from `usage.analytics` and where the spend went from `usage.by_tool`), the open conversation's context for the member panel's `analysis.tab` ("Analysis") (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
+| [Usage](usage.md) | Settings › `models.usage` ("Usage"): `usage.overview` ("Overview": this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), `usage.analysis` ("Analysis") with its `analysis.detailed` ("Detailed analysis") switch for the member panel (a period's spend as one card from `usage.analytics`), the open conversation's context for the member panel's `analysis.tab` ("Analysis") (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
 | [Onboarding](onboarding.md) | Welcome, optional setup and immediate conversation |
 
 Keep entry points, prerequisites and observable end states current. If data is

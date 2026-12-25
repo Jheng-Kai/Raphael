@@ -88,6 +88,88 @@ export function cardFailureReason(error: unknown): string | undefined {
   return message === t("missing.unknown") ? undefined : message;
 }
 
+const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "pairingCard", "templateCardId"] as const;
+const CONTROL_KEYS = ["act", "ownerOption", "ownerSkip", "ownerAnswer", "mcpOperation", "mcpChoice", "rz", "member", "bgq", "inlineSubmit", "dlg", "secretGuideOpen"] as const;
+
+function identity(card: HTMLElement): string | undefined {
+  const step = card.closest<HTMLElement>("[data-rz-key]")?.dataset.rzKey;
+  const question = card.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard;
+  const kind = CARD_KEYS.find(key => card.dataset[key] !== undefined);
+  if (kind || step || question) return JSON.stringify([step, question, kind, kind && card.dataset[kind]]);
+}
+
+interface Failure {
+  control: [string, string][];
+  message?: string;
+  retry?: (current: HTMLElement) => void;
+}
+
+const failures = new WeakMap<Element, Map<string, Failure>>();
+const displayed = new WeakMap<Element, Failure>();
+
+function currentControl(card: HTMLElement, failure: Failure): HTMLElement | undefined {
+  if (!failure.control.length) return card;
+  return [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+    failure.control.every(([name, value]) => button.dataset[name] === value));
+}
+
+export function carryCardFailures(root: Element): void {
+  const pending = failures.get(root);
+  if (!pending?.size) return;
+  const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [identity(card), card]));
+  for (const [key, failure] of pending) {
+    const card = cards.get(key);
+    if (!card || card.matches(".mail-done") || !currentControl(card, failure)) {
+      pending.delete(key);
+      continue;
+    }
+    if (displayed.get(card) === failure) continue;
+    displayed.set(card, failure);
+    const forget = (): void => { if (pending.get(key) === failure) pending.delete(key); };
+    cardFailure(card, () => {
+      if (pending.get(key) !== failure || !root.contains(card)) return;
+      const control = currentControl(card, failure);
+      forget();
+      if (!control) return;
+      if (failure.retry) failure.retry(control);
+      else control.click();
+    }, forget, failure.message);
+  }
+}
+
+export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure["retry"]): (message?: string) => boolean {
+  const root = button.closest(".thread, .bgq-list, .rz-pane") ?? host;
+  const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
+  const key = card && identity(card);
+  const control: Failure["control"] = CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
+  if (card && key && failures.get(root)?.delete(key)) clearFailures.get(card)?.();
+  return message => {
+    if (!key) return false;
+    const pending = failures.get(root) ?? new Map<string, Failure>();
+    failures.set(root, pending);
+    pending.set(key, { control, retry, message });
+    carryCardFailures(root);
+    return pending.has(key);
+  };
+}
+
+const closeNames = new WeakMap<Element, { label: string | null; title: string | null; collapse: boolean; dismiss: boolean }>();
+
+export function nameCardClose(button: HTMLElement, action: "collapse" | "dismiss"): () => void {
+  const names = closeNames.get(button) ?? { label: button.getAttribute("aria-label"), title: button.getAttribute("title"), collapse: false, dismiss: false };
+  closeNames.set(button, names);
+  const set = (on: boolean): void => {
+    names[action] = on;
+    const label = names.dismiss ? t("common.close") : names.collapse ? t("cardFloat.collapse") : null;
+    for (const [key, value] of [["aria-label", label ?? names.label], ["title", label ?? names.title]] as const) {
+      if (value === null) button.removeAttribute(key); else button.setAttribute(key, value);
+    }
+    if (!names.dismiss && !names.collapse) closeNames.delete(button);
+  };
+  set(true);
+  return () => set(false);
+}
+
 const clearFailures = new WeakMap<Element, () => void>();
 
 export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null): boolean {
@@ -99,9 +181,11 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   original.forEach(footer => { footer.hidden = true; });
   const status = card.querySelector(".card-status");
   const prior = status?.outerHTML;
+  failure.toggleAttribute("data-waiting", !!status?.classList.contains("is-waiting"));
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   let dismissButton = head?.querySelector<HTMLElement>(".card-close") ?? null;
   const added = !dismissButton;
+  const restoreName = dismissButton && nameCardClose(dismissButton, "dismiss");
   const previous = card.querySelector(":scope > .card-failure-note");
   let note: HTMLElement | null = null;
   if (message !== null) {
@@ -120,6 +204,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     dismissButton?.removeEventListener("click", onDismiss);
     if (previous) note?.replaceWith(previous); else note?.remove();
     failure.remove();
+    restoreName?.();
     if (added) dismissButton?.remove();
     if (moved) head!.append(card.querySelector(".card-status")!);
     original.forEach(footer => { footer.hidden = false; });
@@ -127,7 +212,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     if (prior && pill) pill.outerHTML = prior;
   };
   const onRetry = (): void => { clear(); retry(); };
-  const onDismiss = (): void => { clear(); dismiss?.(); };
+  const onDismiss = (event: Event): void => { event.stopPropagation(); clear(); dismiss?.(); };
   clearFailures.set(card, clear);
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
   failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;

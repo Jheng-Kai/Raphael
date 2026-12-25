@@ -162,6 +162,13 @@ export const selText = (choice: Choice | undefined, current: string): { shown: s
   full: choice?.title ?? choice?.label ?? current,
 });
 
+export function setSelection(button: HTMLElement, options: Choice[], current: string, label = button.getAttribute("aria-label")): void {
+  const { shown, full } = selText(options.find(option => option.value === current), current);
+  button.querySelector("span")!.textContent = shown;
+  button.title = full;
+  if (label !== null) button.setAttribute("aria-label", label);
+}
+
 export function sel(options: Choice[], current: string, label: string, attrs = ""): string {
   const { shown, full } = selText(options.find((o) => o.value === current), current);
   return (
@@ -232,7 +239,13 @@ export function actionRow(o: ActionRowOptions): string {
 export const iconButton = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string =>
   `<button type="button" class="btn icon${options.danger ? " danger" : ""}${cls ? " " + cls : ""}" aria-label="${esc(label)}" title="${esc(label)}"${attrs}${name === "more" ? " data-overflow" : ""}>${ico(name)}</button>`;
 
-export const revealButton = (): string => iconButton("eye", t("vault.showValue"), ' data-reveal aria-pressed="false"', "field-eye");
+export const revealButton = (disabled = false): string => iconButton("eye", t("vault.showValue"), ` data-reveal aria-pressed="false"${disabled ? " disabled" : ""}`, "field-eye");
+
+export function setFieldDisabled(input: HTMLInputElement, disabled: boolean): void {
+  input.disabled = disabled;
+  const reveal = input.parentElement?.querySelector<HTMLButtonElement>("[data-reveal]");
+  if (reveal) reveal.disabled = disabled;
+}
 
 if (typeof document !== "undefined") document.addEventListener("mousedown", event => {
   if (event.target instanceof Element && event.target.closest("[data-reveal]")) event.preventDefault();
@@ -241,7 +254,7 @@ if (typeof document !== "undefined") document.addEventListener("mousedown", even
 if (typeof document !== "undefined") document.addEventListener("click", event => {
   const button = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-reveal]") : null;
   const input = button?.parentElement?.querySelector("input");
-  if (!button || !input) return;
+  if (!button || !input || input.disabled || button.matches(":disabled")) return;
   const shown = input.type === "password", label = t(shown ? "vault.hideValue" : "vault.showValue");
   input.type = shown ? "text" : "password";
   button.setAttribute("aria-pressed", String(shown));
@@ -294,6 +307,17 @@ export interface FieldOptions {
   max?: number;
 }
 
+export function clearFieldError(field: HTMLElement, notice?: Element | null | string): void {
+  if (typeof notice === "string") {
+    const next = field.closest(notice)?.nextElementSibling;
+    notice = next?.matches(".note[role=alert]") ? next : null;
+  }
+  field.removeAttribute("aria-invalid");
+  field.closest(".field")?.removeAttribute("data-invalid");
+  if (notice?.id) describeTip(field, notice.id, false);
+  notice?.remove();
+}
+
 export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {}): string {
   return (
     `<label class="field${o.icon === "search" ? " search" : ""}"${o.w ? ` style="width:${o.w}px"` : ""}${o.invalid ? " data-invalid" : ""}>` +
@@ -301,7 +325,7 @@ export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {})
     (o.pre ? `<span class="pre">${esc(o.pre)}</span>` : "") +
     `<input ${o.id ? `id="${o.id}" ` : ""}type="${o.type ?? "text"}" value="${esc(value)}" placeholder="${esc(placeholder)}" ` +
     `aria-label="${esc(o.label ?? placeholder)}"${o.num ? ' inputmode="decimal"' : ""}${o.invalid ? ' aria-invalid="true"' : ""} ` +
-    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton() : ""}</label>`
+    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton(o.disabled) : ""}</label>`
   );
 }
 
@@ -377,8 +401,8 @@ export function dismissTip(): void {
   activeTip?.();
 }
 
-export function claimTip(hide: () => void, owner: Element | null = null): boolean {
-  if (toaster.visible || (menu?.el.isConnected && !insideMenus(owner))) return false;
+export function claimTip(hide: () => void, owner: Element | null = null, replace = true): boolean {
+  if ((!replace && activeTip) || toaster.visible || (menu?.el.isConnected && !insideMenus(owner))) return false;
   if (activeTip !== hide) { dismissTip(); activeTip = hide; }
   return true;
 }
@@ -553,7 +577,10 @@ function listenForMenuEvents(): void {
   );
 }
 
-export const menuIsOpenFor = (anchor: HTMLElement): boolean => menu?.anchor === anchor;
+export function menuIsOpenFor(anchor: HTMLElement): boolean {
+  for (let level = menu; level; level = level.parent) if (level.anchor === anchor) return true;
+  return false;
+}
 
 export function openMenuOnArrow(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || !(e.target instanceof Element)) return false;

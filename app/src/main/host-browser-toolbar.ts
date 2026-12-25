@@ -1,5 +1,5 @@
 import { t, getLocale } from "./i18n";
-import { actionRow, btn, esc, ico, iconButton, patchHTML, type IconName } from "./ui";
+import { clearFieldError, actionRow, btn, esc, ico, iconButton, patchHTML, type IconName } from "./ui";
 
 interface BrowserTab { id: string; title: string; url: string; favicon: string }
 export interface HostDialog { dialog_id: string; type: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; omitted?: number; default_prompt?: string }
@@ -75,7 +75,7 @@ export function mountHostBrowserToolbar(screen: HTMLElement, send: (action: Host
   function showError(show: boolean): void {
     error.hidden = !show;
     if (show) address.setAttribute("aria-invalid", "true");
-    else address.removeAttribute("aria-invalid");
+    else clearFieldError(address);
     failed = show;
   }
 

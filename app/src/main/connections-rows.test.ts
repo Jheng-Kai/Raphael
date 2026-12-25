@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { Window } from "happy-dom";
 import { setLocale, t } from "./i18n";
-import { type ConnectionsView, connectionsHTML, createConnections, emptyConnectionsView } from "./connections";
+import { type ConnectionsView, connectionsHTML, emptyConnectionsView } from "./connections";
+import { dropEchoTitles } from "./message-tooltip";
 import type { ConnectionGroup, StoreService } from "./types";
 
 const browsers: Window[] = [];
@@ -46,7 +47,9 @@ test("while an app connects its line says that in place of what it does", () => 
 test("the tooltip is there only while the line is cut", () => {
   const d = dom(connectionsHTML(view({ search: "linear" })));
   vi.stubGlobal("document", d);
-  createConnections({ root: d.body, visible: () => true, redraw: () => {}, tryPrompt: () => {} }).painted();
+  vi.stubGlobal("SVGElement", d.defaultView!.SVGElement);
+  vi.stubGlobal("Node", d.defaultView!.Node);
+  dropEchoTitles(d);
   const main = row(d, "linear"), line = main.querySelector<HTMLElement>(".ds")!;
   const widths = (scroll: number): void => {
     Object.defineProperty(line, "scrollWidth", { configurable: true, value: scroll });

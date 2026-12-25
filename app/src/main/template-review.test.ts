@@ -26,7 +26,19 @@ describe("the review's pages", () => {
     expect(page.querySelector(".tpr-hero small")).toBeNull();
     expect(page.querySelector(".tpr-hero p")!.textContent).toBe("Plans focused sample projects.");
     expect([...page.querySelectorAll<HTMLElement>(".tpr-row")].map(row => [row.dataset.tplGo, row.querySelector(".tpr-row-t > span")!.textContent]))
-      .toEqual([["context", "指示、技能"], ["routines", "transcript-healthcheck"], ["integrations", "GitHub"]]);
+      .toEqual([["context", "角色、指示、個性、技能"], ["routines", "transcript-healthcheck"], ["integrations", "GitHub"]]);
+  });
+
+  test("the review opens any supplied profile field even when there are no skills", () => {
+    const empty = { ...template, skills: [], role: " ", instructions: "", personality: " " };
+    const summary = (value: MemberTemplate) => parse(reviewPageHTML(value, { kind: "main" }).body).querySelector('[data-tpl-go="context"] .tpr-row-t > span');
+    expect(summary(empty)).toBeNull();
+    for (const [field, label] of [["role", "角色"], ["personality", "個性"], ["instructions", "指示"]] as const) {
+      const recipe = { ...empty, [field]: template[field] };
+      expect(summary(recipe)?.textContent).toBe(label);
+      const context = parse(reviewPageHTML(recipe, { kind: "context" }).body);
+      expect(context.querySelector(".tpr-box")!.textContent).toBe(template[field]);
+    }
   });
 
   test("內容 holds the role, instructions, personality, reply style and a row per skill; a skill reads without its front matter", () => {
@@ -102,4 +114,8 @@ test("Back and Forward retrace each template page and focus the row that opened 
     clearLayerForward();
     dialog.close();
   }
+});
+
+test("a file's name of any length breaks inside the dialog", () => {
+  expect(readFileSync("src/main/member-store.css", "utf8")).toMatch(/^\.tpr-field h4 \{ min-width: 0; [^}]*overflow-wrap: anywhere;/m);
 });

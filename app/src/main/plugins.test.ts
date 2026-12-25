@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ManagedConnector, Toolkit } from "./plugins-data";
 import { managedGroup, pluginLogoURL, storePlugin } from "./plugins-data";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 
 const api = vi.hoisted(() => ({
   integrationsCatalog: vi.fn(), integrationsConnect: vi.fn(), integrationsConnectCancel: vi.fn(),
@@ -588,5 +588,76 @@ test("retry reads missing app details in place and a later failed read removes t
   expect(root.querySelector(".cs-join .cs-state")).toBeNull();
   expect(root.querySelector('[data-conn="retry-connections"]')).not.toBeNull();
   expect(api.connectorsConnect).not.toHaveBeenCalled();
+  c.reset();
+});
+
+test("removing the last managed connection restores catalogue paging and a single Back step", async () => {
+  connectors = connectors.slice(0, 1);
+  api.toolsetsList.mockResolvedValue({ groups: [] });
+  api.connectorsCatalog.mockResolvedValue({ items: Array.from({ length: 50 }, (_, i) => ({
+    ...toolkit, slug: "notes" + i, name: "Notes " + i,
+  })), categories: [] });
+  api.connectorsDisconnect.mockImplementation(async () => { connectors = []; });
+  const { c, click, root } = setup();
+  await c.load();
+  const search = root.querySelector<HTMLInputElement>("#conn-search")!;
+  search.value = "notes";
+  c.input(search);
+  click("connected");
+  click("open", "composio:notion");
+  await settle();
+  click("disconnect", "composio:notion");
+  await settle();
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await settle();
+  expect(c.navView()).toBe("");
+  expect(root.querySelectorAll(".cs-card")).toHaveLength(24);
+  c.scrolled(root.querySelector("[data-cs-scroll]")!);
+  expect(root.querySelectorAll(".cs-card")).toHaveLength(48);
+  click("open-store", "notes0");
+  click("back");
+  expect(c.key(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(false);
+  c.reset();
+});
+
+test("Add another account waits visibly for the same browser sign-in", async () => {
+  connectors[0]!.accounts = [{ id: "work", status: "ACTIVE" }];
+  let finish!: (value: unknown) => void;
+  api.connectorsConnect.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { c, click, root } = setup();
+  await c.load();
+  click("open", "composio:notion");
+  await settle();
+  const add = () => root.querySelector<HTMLButtonElement>('[data-conn="add-account"]')!;
+  c.click(add());
+  expect(add().disabled).toBe(true);
+  expect(add().textContent).toBe(t("conn.loggingIn"));
+  finish({ connected: false, error: "cancelled" });
+  await settle();
+  expect(add().disabled).toBe(false);
+  expect(add().textContent).toContain(t("account.add"));
+  c.reset();
+});
+
+test("a late key save leaves the next dialog draft and Save intact", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
+  let finish!: () => void;
+  api.connectorsSetKey.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  const { c, root, click } = setup();
+  await c.load();
+  const field = () => root.querySelector<HTMLInputElement>("#conn-key")!;
+  click("configure-composio");
+  field().value = "first";
+  click("save-key");
+  await settle();
+  click("close");
+  click("configure-composio");
+  field().value = "second";
+  c.input(field());
+  finish();
+  await settle();
+  expect(field().value).toBe("second");
+  expect(root.querySelector<HTMLButtonElement>('[data-conn="save-key"]')!.disabled).toBe(false);
+  expect(JSON.stringify(c.view()) + root.innerHTML).not.toContain("second");
   c.reset();
 });

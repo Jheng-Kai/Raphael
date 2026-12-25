@@ -22,7 +22,7 @@
   --pa-ctl: 30px;
   --pa-top: 60px;
   --pa-top-end: calc(var(--window-controls-width) + var(--window-controls-gap));
-  --pa-top-start: 0px;
+  --pa-top-start: max(0px, var(--window-buttons-end, 0px) - var(--sidebar-width));
   --pa-pill-av: 24px;
   --pa-pill-fs: var(--fs-sm);
   --pa-gap: var(--sp-4);
@@ -113,10 +113,10 @@
 .thread-new::before, .thread-new::after { content: ""; height: 1px; flex: 1; background: currentColor; }
 
 .tn { display: flex; flex-direction: column; gap: var(--pa-gap); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]) + .tn:has(> .me:first-child), .thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]) + .tn > .me:first-child > .owner-message .bubble, .thread > .tn.is-continued > .me > .owner-message .bubble { border-start-end-radius: var(--pa-bj); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(+ .tn > .me:first-child) > .me > .owner-message .bubble, .thread > .tn:has(+ .tn.is-continued) > .me > .owner-message .bubble { border-end-end-radius: var(--pa-bj); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(+ .tn > .me:first-child) > .me > .owner-face, .thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child) + .tn:has(> .me:first-child > .owner-message > .bubble:first-child), .thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child) + .tn > .me:first-child > .owner-message > .bubble:first-child, .thread > .tn.is-continued > .me > .owner-message .bubble { border-start-end-radius: var(--pa-bj); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child):has(+ .tn > .me:first-child > .owner-message > .bubble:first-child) > .me > .owner-message .bubble, .thread > .tn:has(+ .tn.is-continued) > .me > .owner-message .bubble { border-end-end-radius: var(--pa-bj); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child):has(+ .tn > .me:first-child > .owner-message > .bubble:first-child) > .me > .owner-face, .thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }
 .thread > .tn.is-continued > .ra > .ra-body > .chat-message:first-of-type > .ans-line:first-child > .ans { border-start-start-radius: var(--pa-bj); }
 .thread > .tn:has(+ .tn.is-continued) > .ra > .ra-body > .chat-message:last-of-type > .ans-line:not(:has(~ .ans-line)):not(:has(~ .rich-block)) > .ans { border-end-start-radius: var(--pa-bj); }
 .tn.is-owner-only > .ra:not(:has(.live-presence, .routine-origin, .conversation-card, .chat-message, .work-section.is-open, .turn-question)) { display: none; }
@@ -318,6 +318,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cc-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .event-line > .mono { width: 16px; height: 16px; }
 .btn.team-file { display: inline-flex; align-items: center; gap: var(--sp-1); height: auto; min-height: 0; margin: 0 2px; padding: 1px var(--sp-2); vertical-align: bottom; max-width: 26ch; border: 1px solid var(--edge); border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; font-weight: 500; }
+.btn.team-file.is-leading { margin-inline-start: 0; }
+.room-report-files > .btn.team-file { margin: 0; }
 .btn.team-file:hover { background: var(--hover); }
 .btn.team-file svg { flex: none; }
 .btn.team-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -650,7 +652,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 @media (max-height: 700px) {
   .ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }
   .ra-body { gap: var(--sp-1); }
-  .ra-stage { --pa-dock-bottom: var(--sp-3); }
+  .ra-stage, .room-side-thread { --pa-dock-bottom: var(--sp-3); }
 }
 
 .mb-chat { background: none; }
@@ -721,10 +723,11 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .au-room-pane.has-side-thread { position: relative; }
 .room-side-thread { position: absolute; z-index: 12; inset: 0 0 0 auto; width: min(var(--side-thread-width), 100%); display: flex; flex-direction: column; background: var(--content); border-left: 1px solid var(--edge); padding-top: 0; --side-lead: calc(var(--sp-3) + 24px + var(--sp-1)); }
 .room-side-thread > header { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 calc(var(--pa-top-start) + var(--sp-5)); }
-.room-side-scroll { --side-fade: 46px; flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-5) var(--side-fade) var(--side-lead); scroll-padding-block: var(--sp-4) var(--side-fade); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--side-fade)), transparent); }
+.room-side-scroll { --side-fade: 46px; flex: 1; min-height: 0; overflow-y: auto; margin-top: calc(-1 * (var(--sp-4) + var(--sp-1))); padding: var(--sp-5) var(--sp-5) var(--side-fade) var(--side-lead); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent); }
+.room-side-thread > header > .btn { position: relative; z-index: 1; }
 .room-thread-origin { border-bottom: 1px solid var(--edge); margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); }
 .room-side-thread .thread { list-style: none; padding: 0; margin: 0; }
-.room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }
+.room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }
 .room-side-thread .chat-message { max-width: 100%; }
 :where(.main.can-split-thread) .au-room-pane.has-side-thread > .ra-stage:not(.room-side-thread) { margin-right: var(--side-thread-width); }
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }

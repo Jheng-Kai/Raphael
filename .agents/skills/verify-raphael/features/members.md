@@ -8,9 +8,17 @@ Close Details, switch members and refresh connections. There are no Library, rou
 
 In member-panel-details fail one messaging read, initially and after connecting. That platform has a connection status error and Retry. Set up appears only after a read confirms the platform is disconnected. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
 
+## Focus near a fading edge
+
+Scroll the member page 77 px and reach the cover button by keyboard. The whole button clears the 60 px strip. Check both ends of the panel, colleague chats, read-only routines, model chooser, background questions and template dialogs with Tab and Shift+Tab (R-FOCUS-FADE-01).
+
+## Template focus
+
+From a Store entry, starter or file, close the preview and check that its button has focus again. Cancel the file choice or fail a read and check the same result. Move focus during the request to keep the new place.
+
 ## Library picture names
 
-From member-panel-library choose Media, leave the conversation and return. Thumbnail loading stops while away and the filter stays selected on return. Open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02).
+From member-panel-library choose Media, leave the conversation and return. Thumbnail loading stops while away and the filter stays selected on return. Open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02). With a failed thumbnail the picture mark opens the same viewer. Retry there restores both the picture and its thumbnail.
 
 ## Choosing a picture
 
@@ -26,7 +34,7 @@ In store-home, go Back during loading, resize the list and go Forward after the 
 
 ## Reading a routine or a template
 
-In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its controls and Escape returns to the opener (R-MEMBER-FOCUS-01).
+In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its first control, Shift+Tab its last and Escape returns to the opener (R-MEMBER-FOCUS-01).
 
 ## A member's colour on its switches
 
@@ -90,7 +98,9 @@ one line, Ctrl+Enter or leaving it saves without a word (a spinner for the penci
 what could stand there; Raphael's too), `memberSettings.notify` ("Notifications"; one switch, R-NOTIFY-01, finished only when it is, R-NOTIFY-02). The model is chosen at the composer
 alone, members have no voice (the release has none), and the group is the sidebar's. A cover picture moves up and
 down: `memberSettings.reposition` ("Reposition") in the cover's menu, then the picture follows the pointer and `common.cancel` / `memberSettings.savePosition` ("Save position")
-stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default). Raphael's
+stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default).
+While a save waits, try dragging, Cancel, Back and Escape. The chosen position stays until the write succeeds.
+Refuse the write and check the reason, then retry without dragging again. Raphael's
 name and role are not typed. A kind with one section has no name over its list. There is no Edit button anywhere: edits are
 pencils, adds are pluses.
 
@@ -186,7 +196,13 @@ Unit coverage checks the delivery gates. Native delivery and WebView2 recovery n
 
 ## Member panel tabs
 
-R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
+Open member settings over Details with a connected channel or over filtered Library pictures. No panel reads or thumbnails run while covered. Close settings to restore the same tab and filter with one refresh.
+
+Leave Analysis open, turn off detailed analysis in Settings and return. Details opens and all three messaging rows finish loading.
+
+Open a group from Library or Computer. Return to the same member to keep the tab. Choose another member to see Details, including on Back and Forward.
+
+R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details shows routines, including Raphael's presets, followed by messaging channels. Library shows delivered items and Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).
 
@@ -1260,7 +1276,8 @@ npm run look -- store-home store-category store-search store-empty store-offline
 
 A template card's `cards.templateView` ("View contents") and the export review share one review (template-review.ts): a
 first page of the face, the name and what it is for, then one
-tinted card of rows `template.review.content` ("Content"; role, instructions, personality, reply style, skills), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
+tinted card of rows `template.review.context` ("Content" lists the role, instructions, personality and skills present.
+Try a personality alone, then a reply style alone, which needs no row), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
 back arrow and its title in the head; a skill page is its description and text (no front matter) and its files, a routine page
 its content and its trigger in words with "starts paused". Back returns to the opening row on the previous page. Forward reopens each page in turn. The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
 R-COLLEAGUE-01 and R-STORE-04: the review shows every field of a raphael-member and no other: a template

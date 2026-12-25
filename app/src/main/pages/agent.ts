@@ -2,7 +2,7 @@ import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
 import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
@@ -59,7 +59,7 @@ import { cardTurns, waitingHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
-import { carryTyped } from "../secret-card";
+import { carryTyped, saveSecret, syncSecretSave } from "../secret-card";
 import { carryMoved } from "../typed-carry";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
@@ -296,9 +296,8 @@ export function createAgent(app: AppContext, places?: {
   const desktop = mountDesktopViewer(members.details, () => members.current(), {
     timeline: el.querySelector<HTMLElement>(".thread")!, conversation: () => conversationId(),
     name: () => members.nameOf(members.current()),
-    face: () => members.faceOf(members.current(), 22),
     closePanel: () => members.setDetails(false),
-    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
+    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => !members.settings.isOpen() && members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     detailsOpen: () => members.detailsOpen(),
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => void send({ text }),
@@ -339,8 +338,9 @@ export function createAgent(app: AppContext, places?: {
     },
   });
   const raphaelMember = () => members.roster().find(member => member.id === RAPHAEL_ID);
+  const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
   const proactive = createProactive({
-    el, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
+    el: memberChat, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
     sidebarTop: members.column.querySelector<HTMLElement>(".mb-top"),
     ready: () => named,
     raphael: raphaelMember,
@@ -532,7 +532,6 @@ export function createAgent(app: AppContext, places?: {
   const inRaphael = (): boolean => memberId() === RAPHAEL_ID;
   drawConversation();
 
-  const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
   let peer: PeerChatView | null = null;
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
@@ -1299,7 +1298,7 @@ export function createAgent(app: AppContext, places?: {
     if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || targetTurn !== undefined || members.settings.isOpen()) return;
     openingThread = false;
     releaseRichScroll(scroller);
-    if (!openUnread(scroller)) followRichScroll(scroller);
+    if (!memberChat.dataset.rzView && !openUnread(scroller)) followRichScroll(scroller);
     holdOpening();
   }
   const OPEN_HOLD_MS = 1500;
@@ -1847,11 +1846,12 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> {
+  async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[], action?: HTMLElement): Promise<void> {
     if (!question || answering) return;
     if (always && !question.always) return;
     if (approved && (armsAt.get(question.id) ?? 0) > Date.now()) return;
     const id = question.id;
+    const failed = action && cardAttempt(thread, action);
     answeringQuestions.add(id);
     answering = true;
     noButton.disabled = alwaysButton.disabled = yesButton.disabled = true;
@@ -1872,7 +1872,8 @@ export function createAgent(app: AppContext, places?: {
         redrawCards();
       }
       if (question?.id !== id) return;
-      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? (hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); }, undefined, cardFailureReason(err));
+      if (failed) { failed(cardFailureReason(err)); return; }
+      cardFailure((hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); }, undefined, cardFailureReason(err));
     }
   }
 
@@ -2576,6 +2577,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function cardAction(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act);
     const id = act.dataset.card ?? "";
     (act as HTMLButtonElement).disabled = true;
     try {
@@ -2588,13 +2590,9 @@ export function createAgent(app: AppContext, places?: {
         }
       }
     } catch (err) {
-      if (!cardFailure(act.closest(".conversation-card"), () => { void cardAction(act); }, undefined, cardFailureReason(err))) toaster.info(describeError(err));
+      if (!failed(cardFailureReason(err))) toaster.info(describeError(err));
       (act as HTMLButtonElement).disabled = false;
     }
-  }
-
-  async function cardSetup(act: HTMLElement): Promise<void> {
-    act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
   }
 
   mountInlineConnectionSetup(thread, async (id, fields) => {
@@ -2602,26 +2600,8 @@ export function createAgent(app: AppContext, places?: {
     return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state), error: result.card.error ?? undefined };
   });
 
-  async function secretSave(act: HTMLElement): Promise<void> {
-    const field = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("input[data-secret-input]");
-    if (!field || !field.value.trim()) return;
-    const username = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
-    const value = username ? JSON.stringify({ username: username.value, password: field.value }) : field.value;
-    field.disabled = true;
-    (act as HTMLButtonElement).disabled = true;
-    try {
-      if ((await api.cardSave(act.dataset.card ?? "", value)).saved) {
-        field.value = "";
-        if (username) username.value = "";
-      }
-    } catch (err) {
-      cardFailure(act.closest(".conversation-card"), () => { field.focus(); }, undefined, cardFailureReason(err));
-    } finally {
-      field.disabled = false;
-    }
-  }
-
   async function taskCardAction(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act);
     const id = act.dataset.card ?? "";
     const buttons = [...(act.closest(".connector-card")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
     for (const button of buttons) button.disabled = true;
@@ -2633,7 +2613,7 @@ export function createAgent(app: AppContext, places?: {
     } catch (err) {
       const card = act.closest(".conversation-card");
       const message = card?.classList.contains("computer-card") ? t(act.dataset.act === "card-stop" ? "memberComputer.stopFailed" : "memberComputer.returnFailed") : undefined;
-      cardFailure(card, () => { void taskCardAction(act); }, undefined, message ?? cardFailureReason(err));
+      failed(message ?? cardFailureReason(err));
       for (const button of buttons) button.disabled = false;
     }
   }
@@ -2643,13 +2623,13 @@ export function createAgent(app: AppContext, places?: {
     const id = act.dataset.card ?? "";
     const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
     if (act.dataset.source === "run") {
-      const card = act.closest<HTMLElement>(".permission-card");
+      const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act);
       const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       for (const button of buttons) button.disabled = true;
       try {
         await api.permissionAnswer(choice, id, card?.dataset.digest ?? "");
       } catch (err) {
-        cardFailure(card, () => { void permissionAnswer(act); }, undefined, cardFailureReason(err));
+        failed(cardFailureReason(err));
         for (const button of buttons) button.disabled = false;
       }
       return;
@@ -2658,10 +2638,9 @@ export function createAgent(app: AppContext, places?: {
     if (act.dataset.act === "perm-never") {
       try { await api.settingsSet("local_commands_mode", "never"); }
       catch (err) { toaster.info(describeError(err)); return; }
-      await answer(false);
-    } else await answer(choice !== "deny", choice === "always");
+      await answer(false, false, undefined, undefined, act);
+    } else await answer(choice !== "deny", choice === "always", undefined, undefined, act);
   }
-
 
   mountMessageMetadata(thread, control => {
     const source = messageSource(control);
@@ -2675,9 +2654,7 @@ export function createAgent(app: AppContext, places?: {
 
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLInputElement>("input[data-secret-input], input[data-login-user]");
-    const save = field?.closest(".secret-card")?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
-    const inputs = field?.closest(".secret-card")?.querySelectorAll<HTMLInputElement>("input");
-    if (inputs && save) save.disabled = [...inputs].some(input => !input.value.trim());
+    if (field) syncSecretSave(field);
   });
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLTextAreaElement>("[data-edit-input]");
@@ -2889,7 +2866,7 @@ export function createAgent(app: AppContext, places?: {
         void cardAction(act);
         break;
       case "card-setup":
-        void cardSetup(act);
+        act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
         break;
       case "card-settings":
         app.go("settings", "repair:store:composio");
@@ -2905,7 +2882,7 @@ export function createAgent(app: AppContext, places?: {
         chatCardAction(act);
         break;
       case "card-save":
-        void secretSave(act);
+        void saveSecret(thread, act);
         break;
       case "card-resume":
       case "card-takeover":
@@ -3260,6 +3237,7 @@ export function createAgent(app: AppContext, places?: {
       visible = true;
       if (!wasVisible) readPredictionSetting();
       if (settingsFor !== null) { reading.cancel(); prediction.clear(); }
+      if (settingsFor === members.current()) { members.openSettings(); if (roomPane.active) roomPane.close(); desktop.sync(); }
       if (arg === "computer") { if (roomPane.active) roomPane.close(); members.computer(); }
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
       const draft = draftText(arg);
@@ -3269,7 +3247,7 @@ export function createAgent(app: AppContext, places?: {
       void load(false).then(() => {
         if (visible && !scroller.hidden && (!wasVisible || draft !== null)) {
           if (openingThread) finishOpening();
-          else if (unreadFrom === null) scroller.scrollTop = scroller.scrollHeight;
+          else if (unreadFrom === null && !memberChat.dataset.rzView) scroller.scrollTop = scroller.scrollHeight;
         }
         if (visible && listening && voiceMember === memberId() && !question) drawComposerTask();
         refocus();
@@ -3299,7 +3277,6 @@ export function createAgent(app: AppContext, places?: {
         })
         .catch(() => {});
       drawBackgroundQuestions();
-      if (settingsFor !== null && settingsFor === members.current()) { if (roomPane.active) roomPane.close(); members.openSettings(); }
     },
     hide() {
       reading.cancel();

@@ -2,7 +2,10 @@
 .menu.composer-plus-sub .mlead > .i { width: var(--menu-icon); height: var(--menu-icon); }
 .menu.composer-plus-sub .pm-list { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; row-gap: var(--menu-gap); max-height: calc((var(--h-menu) + var(--menu-gap)) * 7 + var(--h-menu) / 2); overflow-y: auto; overscroll-behavior: contain; }
 .menu.composer-plus-sub .pm-switch { padding-block: 0; }
-.menu.composer-plus-sub .pm-switch[aria-checked="true"] .tg { background: var(--accent); }
-.menu.composer-plus-sub .pm-switch[aria-checked="true"] .tg::after { transform: translateX(16px); background: var(--on-accent); }
-.menu.composer-plus-sub[data-member-switch] .pm-switch[aria-checked="true"] .tg { background: var(--member-switch); }
-.menu.composer-plus-sub[data-member-switch] .pm-switch[aria-checked="true"] .tg::after { background: var(--member-knob); }
+.menu.composer-plus-sub .pm-switch[aria-checked="true"] .tg::after { transform: translateX(16px); }
+@media not (forced-colors: active) {
+  .menu.composer-plus-sub .pm-switch[aria-checked="true"] .tg { background: var(--accent); }
+  .menu.composer-plus-sub .pm-switch[aria-checked="true"] .tg::after { background: var(--on-accent); }
+  .menu.composer-plus-sub[data-member-switch] .pm-switch[aria-checked="true"] .tg { background: var(--member-switch); }
+  .menu.composer-plus-sub[data-member-switch] .pm-switch[aria-checked="true"] .tg::after { background: var(--member-knob); }
+}

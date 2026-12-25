@@ -60,7 +60,7 @@ function mountMemberStore(root: HTMLElement, create: (member: NewMember) => Prom
     if (action === "templates") { previews.cancel(); openTemplateGallery(create, groupId, done); }
     if (action === "store-preview") {
       const entry = entries.find(e => e.id === button.dataset.id)!;
-      void previews.start(button, current => previewTemplate(null, `slime:${entry.avatar}`, create, groupId, done, entry.id, {current}));
+      void previews.start(button, request => previewTemplate(null, `slime:${entry.avatar}`, create, groupId, done, entry.id, request));
     }
   });
   function draw(): void {

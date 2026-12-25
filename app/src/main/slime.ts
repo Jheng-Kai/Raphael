@@ -29,7 +29,7 @@ const GROUPS = {
 } as const;
 type ColourGroup = keyof typeof GROUPS;
 
-function nearestGroup(hex: string): ColourGroup {
+export function nearestGroup(hex: string): ColourGroup {
   const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
   const high = Math.max(r, g, b), low = Math.min(r, g, b), light = (high + low) / 2, span = high - low;
   const saturation = span === 0 ? 0 : span / (1 - Math.abs(2 * light - 1));
@@ -477,7 +477,7 @@ export function slimeSVG(slime: Slime, { now = new Date(), state = "idle", delay
 
 let hearing = false;
 
-function luminance(hex: string): number {
+export function luminance(hex: string): number {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return NaN;
   const channel = (at: number): number => {
     const value = parseInt(hex.slice(at, at + 2), 16) / 255;

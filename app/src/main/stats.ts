@@ -1,8 +1,17 @@
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
 
 import type { StatsSummary } from "./types";
 
-export const formatCount = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+let countLocale = "";
+let countFormat: Intl.NumberFormat;
+export function formatCount(n: number): string {
+  const locale = getLocale();
+  if (locale !== countLocale) {
+    countFormat = new Intl.NumberFormat(locale);
+    countLocale = locale;
+  }
+  return countFormat.format(Math.round(n));
+}
 
 export const periodSpeed = (p: { words: number; audio_seconds: number }): number | null =>
   p.audio_seconds > 0 ? p.words / (p.audio_seconds / 60) : null;

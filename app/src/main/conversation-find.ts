@@ -1,3 +1,4 @@
+import { nudgeBy } from "./reading-line";
 import { revealTableCell } from "./message-table";
 import { findPattern, markFindRuns, setFindDisclosure } from "./conversation-find-text";
 import { bindNavLayer } from "./nav-layers";
@@ -11,12 +12,14 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void;
 }) {
   const controller = new AbortController(), { signal } = controller;
-  let opened = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
+  let opened = false, loading = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
   let marks: HTMLElement[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   let results: { key: string; occurrence: number }[] | undefined, resultIndex = -1, mounting = false;
   let painted: {query: string; text: string | null; clear(): void} | undefined;
   let opening: { before: number; after: number } | undefined;
+  let nudgedAt: number | undefined;
   o.scroll.addEventListener("scroll", () => {
+    if (nudgedAt !== undefined && nudgedAt !== o.scroll.scrollTop) resetNudge();
     if (opening && o.scroll.scrollTop !== opening.after) opening = undefined;
   }, { passive: true, signal });
   const restore = new Map<HTMLElement, () => void>();
@@ -35,7 +38,8 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       const button = o.bar.querySelector<HTMLElement>(`[data-find="${action}"]`)!;
       button.title = label!; button.setAttribute("aria-label", label!);
     }
-    if (complete) position();
+    if (loading) count.textContent = t("common.loading");
+    else if (complete) position();
   });
   function clear(): void {
     painted?.clear(); painted = undefined; marks = [];
@@ -87,6 +91,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       message?.classList.add("is-search-expanded");
       if (scroll) {
         opening = undefined;
+        resetNudge();
         mark.scrollIntoView?.({ block: "center", inline: "nearest" });
       }
     }
@@ -107,10 +112,11 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     query = input.value.trim(); complete = false; results = undefined;
     clear();
     if (!query) { held(inView(), restoreFolds); complete = true; positioned = false; position(); return; }
-    count.textContent = t("settings.loading");
+    count.textContent = t("common.loading");
     try {
       await o.load(() => opened && mine === epoch);
       if (!opened || mine !== epoch) return;
+      loading = false;
       const records = o.records?.();
       complete = true;
       if (records) {
@@ -125,13 +131,29 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       if (marks.length) positioned = true;
     } catch (error) {
       if (!opened || mine !== epoch) return;
+      loading = false;
       count.textContent = describeError(error);
     }
   }
+  function resetNudge(): void {
+    if (nudgedAt === undefined) return;
+    nudgeBy(o.thread, 0);
+    o.thread.style.removeProperty("margin-bottom");
+    nudgedAt = undefined;
+  }
+  function holdAt(anchor: HTMLElement, top: number, room = 0): void {
+    o.scroll.scrollTop += anchor.getBoundingClientRect().top - top;
+    const left = top - anchor.getBoundingClientRect().top;
+    if (!left || o.thread === o.scroll || Math.abs(left) > Math.max(room, 2)) return;
+    nudgeBy(o.thread, left);
+    o.thread.style.marginBottom = `${-left}px`;
+    nudgedAt = o.scroll.scrollTop;
+  }
   function held(anchor: HTMLElement | undefined, change: () => void): void {
     const top = anchor?.getBoundingClientRect().top;
+    resetNudge();
     change();
-    if (anchor?.isConnected && top !== undefined) o.scroll.scrollTop += anchor.getBoundingClientRect().top - top;
+    if (anchor?.isConnected && top !== undefined) holdAt(anchor, top);
   }
   function inView(): HTMLElement | undefined {
     const viewport = o.scroll.getBoundingClientRect();
@@ -147,22 +169,25 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     if (!alreadyOpen) {
       bindNavLayer(o.bar, close, { restore: () => () => open() });
       const before = o.scroll.scrollTop, anchor = inView(), top = anchor?.getBoundingClientRect().top;
+      resetNudge();
       o.bar.hidden = false;
       if (anchor && top !== undefined) {
         const added = anchor.getBoundingClientRect().top - top;
         const find = o.bar.getBoundingClientRect();
         let move = 0;
         if (added > 0 && find.width && find.height) {
+          const gap = parseFloat(getComputedStyle(o.bar).getPropertyValue("--sp-2")) || 8;
+          const edge = find.bottom + gap, room = Math.min(added, find.height + gap);
           for (const node of o.thread.querySelectorAll<HTMLElement>(surfaces)) {
             const box = node.getBoundingClientRect();
             if (box.width && box.height && box.left < find.right && box.right > find.left &&
-                box.bottom - added > find.top && box.top - added < find.bottom) {
-              move = Math.max(move, Math.min(added, find.bottom - (box.top - added)));
-              if (move === added) break;
+                box.bottom - added > find.top && box.top - added < edge) {
+              move = Math.max(move, Math.min(room, edge - (box.top - added)));
+              if (move === room) break;
             }
           }
         }
-        o.scroll.scrollTop += added - move;
+        holdAt(anchor, top + move, added);
         if (move) o.scroll.dispatchEvent(new CustomEvent("conversation-hold"));
       }
       opening = { before, after: o.scroll.scrollTop };
@@ -174,8 +199,9 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const back = opening && opening.after === o.scroll.scrollTop ? opening.before : undefined;
     opening = undefined;
     const anchor = inView() ?? marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? undefined;
-    held(anchor, () => {
+    held(back === undefined ? anchor : undefined, () => {
       epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear(); restoreFolds();
+      loading = complete = false; count.textContent = "";
       o.changed?.(false);
       o.bar.hidden = true; o.button?.setAttribute('aria-expanded', 'false');
     });
@@ -209,7 +235,13 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const action = (event.target as Element).closest<HTMLElement>('[data-find]')?.dataset.find;
     if (action === 'close') close(); else if (action) move(action === 'previous' ? -1 : 1);
   }, { signal });
-  input.addEventListener('input', () => { epoch++; complete = false; clearTimeout(timer); count.textContent = input.value.trim() ? t("settings.loading") : ""; positionButtons(); timer = setTimeout(() => void search(), 200); }, { signal });
+  input.addEventListener('input', () => {
+    epoch++; complete = false; clearTimeout(timer);
+    loading = !!input.value.trim();
+    count.textContent = loading ? t("common.loading") : "";
+    positionButtons();
+    timer = setTimeout(() => void search(), 200);
+  }, { signal });
   function positionButtons(): void { for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = true; }
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
@@ -221,6 +253,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     controller.abort(); stopLocale();
     if (opened) close(false);
     else { epoch++; clearTimeout(timer); clear(); }
+    resetNudge();
   }
   return { open, close, refresh: () => refresh(), isOpen: () => opened, dispose };
 }

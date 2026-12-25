@@ -7,7 +7,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { confirmDelete } from "./member-dialogs";
 import { monogram, serviceIconSVG } from "./service-icons";
 import { iconHTML } from "./service-mark";
-import { actionRow, btn, copyButton, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
+import { clearFieldError, actionRow, btn, copyButton, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
 
 const POLL_MS = 3000;
 export const BOTFATHER_URL = "https://t.me/BotFather";
@@ -393,8 +393,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     token = el.value;
     if (tokenError) {
       tokenError = null;
-      el.closest(".msg")?.querySelectorAll(".note[role=alert]").forEach((n) => n.remove());
-      el.closest("label")?.removeAttribute("data-invalid");
+      clearFieldError(el, ".msg-token-row");
     }
     return true;
   }

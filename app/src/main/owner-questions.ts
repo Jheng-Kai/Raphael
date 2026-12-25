@@ -1,5 +1,5 @@
 import { ownerQuestionAnswer } from "./api";
-import { cardFailure, cardFailureReason } from "./card";
+import { cardAttempt, cardFailureReason } from "./card";
 import { mountMcpProposals } from "./mcp-proposal";
 import { chosenOptions, syncQuestionCard } from "./owner-question-sync";
 import { dropAnswer, keepAnswer, returnAnswers } from "./typed-answers";
@@ -68,6 +68,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): (
       : button.dataset.ownerAnswer === "choices" ? [...chosenOptions(card), ...(typed ? [typed] : [])]
       : button.dataset.ownerOption ?? typed;
     if (answer === "" || (Array.isArray(answer) && !answer.length)) return;
+    const failed = cardAttempt(thread, button);
     busy.add(id);
     const held = [...card.querySelectorAll<HTMLButtonElement>("button")].filter(control => !control.disabled);
     held.forEach(control => { control.disabled = true; });
@@ -76,7 +77,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): (
       held.forEach(control => { control.disabled = false; });
       if (field) field.disabled = false;
       syncQuestionCard(card);
-      cardFailure(card, () => button.click(), undefined, cardFailureReason(error));
+      failed(cardFailureReason(error));
     }).finally(() => { busy.delete(id); });
   });
   return () => observer.disconnect();

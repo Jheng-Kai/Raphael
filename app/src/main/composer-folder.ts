@@ -43,8 +43,10 @@ export function mountComposerFolder(
     if (selected() !== path) return;
     const caption = branchName(info);
     const changed = caption !== branchName(previous);
-    if (menuIsOpenFor(button) && changed) showMenu();
-    if (!branchRow || !menuIsOpenFor(branchRow)) return;
+    if (!branchRow || !menuIsOpenFor(branchRow)) {
+      if (menuIsOpenFor(button) && changed) showMenu();
+      return;
+    }
     if (!caption) { showMenu(); return; }
     if (changed) {
       const detail = branchRow.querySelector<HTMLElement>(".menu-action-detail")!;
@@ -68,7 +70,7 @@ export function mountComposerFolder(
     settings = next;
     draw();
     if ((before !== paths().join("\0") || chosen !== selected()) &&
-      (menuIsOpenFor(button) || branchRow && menuIsOpenFor(branchRow))) showMenu();
+      menuIsOpenFor(button)) showMenu();
     void refreshProject();
   }
 

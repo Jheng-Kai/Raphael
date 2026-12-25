@@ -11,6 +11,7 @@ import { overflowAt } from "./context-menu";
 import { createProactive, type ProactiveHost } from "./proactive";
 import { feedCardHTML, waitingHTML, type PlanLook } from "./proactive-cards";
 import { railCard } from "./rail-card";
+import { toaster } from "./ui";
 import { raphaelName } from "./raphael";
 
 const MAIN = 10;
@@ -48,6 +49,7 @@ function mount(options: { raphael?: boolean; conversation?: number; ready?: bool
     openRaphael: vi.fn(), openMember: vi.fn(), redraw: vi.fn(), refresh: vi.fn(), reread: vi.fn(),
   } satisfies ProactiveHost;
   const proactive = createProactive(host);
+  host.column.addEventListener("click", proactive.click);
   const press = (selector: string): boolean => proactive.click({ target: $(selector) } as unknown as MouseEvent);
   return { proactive, host, state, press };
 }
@@ -584,6 +586,21 @@ describe("a task's conversation", () => {
     expect(sent("proactive.step_answer")).toHaveLength(2);
   });
 
+  test("an approval that could not be remembered says it applied once", async () => {
+    const notice = vi.spyOn(toaster, "info").mockImplementation(() => {});
+    answers["background.answer"] = () => ({ status: "approved_not_saved" });
+    const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "Save a note", tier: null, created_at_ms: 0, expires_at_ms: 0,
+      permission: { id: "q1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "sample", always: true, state: "pending", expires_at_ms: 0 } as const };
+    const { proactive, press } = mount({ conversation: 50 });
+    await proactive.load();
+    $("#column").insertAdjacentHTML("beforeend", waitingHTML(task(5, "needs", { waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "Alex", question } }), LOOK));
+    press('[data-act="perm-always"]');
+    await flush();
+    expect(sent("background.answer")).toEqual([{ task_id: 930, question_id: "q1", approved: true, digest: "sample", always: true, never: false }]);
+    expect(notice).toHaveBeenCalledExactlyOnceWith(t("perm.notSaved"));
+    notice.mockRestore();
+  });
+
   test("a member's question is answered through the background answer of that member's own task", async () => {
     answers["background.answer"] = params => ({ status: params.approved ? "approved" : "denied" });
     const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "要寄出這封信嗎", tier: null, created_at_ms: 0, expires_at_ms: 0 };
@@ -640,4 +657,30 @@ describe("a task's conversation", () => {
     await again(still.proactive);
     expect(document.querySelector(".rz-burst, .is-leaving")).toBeNull();
   });
+});
+
+test("a failed step keeps the chosen member through busy and later redraws", async () => {
+  const { proactive, host } = mount({ conversation: 50 });
+  const drawn = new WeakMap<Element, string>(), thread = document.createElement("ol");
+  thread.className = "thread";
+  host.column.append(thread);
+  const { patchThread } = await import("./thread-diff");
+  const people = [{ id: 1, name: "Sam", tried: false }, { id: 2, name: "Pat", tried: false }];
+  let count = 0;
+  host.redraw.mockImplementation(() => {
+    const html = waitingHTML(task(5, "needs", { waiting: { kind: "stuck", step_id: 12, step_kind: "work", text: "Choose", candidates: people } }), { ...LOOK, answering: proactive.answering });
+    patchThread(thread, [{ key: "plan", html: `<li>${++count}${html}</li>` }], drawn);
+  });
+  answers["proactive.step_assign"] = () => { throw new Error("offline"); };
+  await proactive.load();
+  $('[data-rz="assign"][data-member="2"]').click();
+  await flush();
+  people.reverse();
+  host.redraw();
+  expect(thread.querySelectorAll("[data-card-retry]")).toHaveLength(1);
+  answers["proactive.step_assign"] = () => ({});
+  $("[data-card-retry]").click();
+  await flush();
+  expect(sent("proactive.step_assign")).toEqual(Array(2).fill({ task_id: 5, step_id: 12, member_id: 2 }));
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
 });

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { cardFailure } from "./card";
+import { connectorCardHTML } from "./connector-card";
 import { mailCardHTML } from "./mail-card";
 import { t } from "./i18n";
 import { mountMcpProposals, mcpProposalHTML } from "./mcp-proposal";
@@ -13,6 +15,32 @@ const api = vi.hoisted(() => ({ core: vi.fn(async () => ({})), connectionProposa
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.clearAllMocks(); });
 const mail: MailDraftCard = { id: "draft", mode: "card", state: "draft", version: 1, digest: "digest", from: { key: "mail", name: "Mail" }, senders: [{ key: "mail", name: "Mail" }], to: "reader@example.invalid", cc: "", subject: "Project note", body: "Please review the note.", offer: null, error: null, holder_id: 1, author_name: "" };
+
+test("dismissing a failure leaves the connection open until the next press", () => {
+  document.body.innerHTML = connectorCardHTML({ id: "connect", app: "sample", name: "Sample", state: "pending", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
+  const close = document.querySelector<HTMLButtonElement>("[data-card-close]")!;
+  cardFailure(close.closest(".conversation-card"), vi.fn());
+  close.click();
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  expect(api.core).not.toHaveBeenCalled();
+  close.click();
+  expect(api.core).toHaveBeenCalledExactlyOnceWith("integrations.card_close", { id: "connect" });
+});
+
+test("a connection shows only the latest failure and restores the saved reason on dismissal", () => {
+  document.body.innerHTML = connectorCardHTML({ id: "connect", app: "sample", name: "Sample", state: "failed", error: "network", reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
+  const card = document.querySelector(".conversation-card")!;
+  const reasons = () => [...card.querySelectorAll(":scope > .cc-state")].map(node => node.textContent);
+  expect(reasons()).toEqual([t("card.cause.network")]);
+  cardFailure(card, vi.fn(), undefined, "Temporary error");
+  cardFailure(card, vi.fn(), undefined, "New error");
+  expect(reasons()).toEqual(["New error"]);
+  expect(card.querySelectorAll("[role=alert]")).toHaveLength(1);
+  card.querySelector<HTMLButtonElement>(".card-close")!.click();
+  expect(reasons()).toEqual([t("card.cause.network")]);
+  expect(card.querySelector("[data-card-retry]")).toBeNull();
+  expect(api.core).not.toHaveBeenCalled();
+});
 
 test("mail uses a well, primary first, and a compact settled disclosure", () => {
   document.body.innerHTML = mailCardHTML(mail);

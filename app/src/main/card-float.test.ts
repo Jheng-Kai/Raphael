@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { core } from "./api";
-import { cardCloseHTML, cardHTML } from "./card";
+import { cardCloseHTML, cardFailure, cardHTML } from "./card";
 import { mountCardFloat, waitingCard } from "./card-float";
 import { setLocale } from "./i18n";
 import { memberColor, ownerBubble } from "./owner-bubble";
@@ -280,4 +280,83 @@ test("an animation that only says where it starts never fills past its end, so n
     .filter(one => /\b(both|forwards)\b/.test(one) && one.trim().split(/\s+/).some(word => startOnly.has(word)))
     .map(one => `${file}: ${one.trim()}`));
   expect(filling).toEqual([]);
+});
+
+test("both handovers take the full thread width only before they float", () => {
+  const sheet = readFileSync(join(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  const rules = [...sheet.matchAll(/([^{}]*\.computer-card[^{}]*)\{[^}]*width: 100%;[^}]*\}/g)].map(match => match[1]!.trim());
+  for (const attrs of ['data-work-state="waiting_control"', 'data-card-state="control"']) {
+    const { thread, stage, pill } = mount(`<li>${cardHTML({ title: "Control", status: "waiting", cls: "computer-card", attrs: " " + attrs })}</li>`);
+    stage.classList.add("page-agent");
+    const shown = thread.querySelector<HTMLElement>(".conversation-card")!;
+    expect(rules.some(rule => shown.matches(rule))).toBe(true);
+    stage.getBoundingClientRect = () => new DOMRect(220, 0, 650, 600);
+    shown.getBoundingClientRect = () => new DOMRect(245, -500, 600, 400);
+    pill.getBoundingClientRect = () => new DOMRect(485, 64, 120, 40);
+    sight(false);
+    pill.querySelector<HTMLButtonElement>(".card-float-open")!.click();
+    expect(rules.some(rule => shown.matches(rule))).toBe(false);
+    expect([shown.style.getPropertyValue("--float-left"), shown.style.getPropertyValue("--float-width")]).toEqual(["245px", "600px"]);
+  }
+});
+
+test("a failed permission stays lifted with its retry through a replacement until settled", async () => {
+  const html = () => `<li>${cardHTML({ title: "Allow", status: "waiting", cls: "permission-card", attrs: ' data-permission-card="ask"' })}</li>`;
+  const { thread, pill } = mount(html());
+  const current = () => thread.querySelector<HTMLElement>(".conversation-card")!;
+  sight(false);
+  pill.querySelector<HTMLButtonElement>(".card-float-open")!.click();
+  thread.innerHTML = html();
+  const retry = vi.fn();
+  cardFailure(current(), retry);
+  await frame();
+  expect(current().classList.contains("is-floating")).toBe(true);
+  current().querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(retry).toHaveBeenCalledOnce();
+  cardFailure(current(), retry);
+  current().querySelector<HTMLButtonElement>(".card-close")!.click();
+  expect(current().querySelector(".card-failure")).toBeNull();
+  expect(current().querySelector(".is-waiting")).not.toBeNull();
+  thread.replaceChildren();
+  await frame();
+  expect(pill.hidden).toBe(true);
+});
+
+test("a lifted form follows the pill, pane and readable foot without losing focus or its scroll", async () => {
+  const observed = new Set<Element>();
+  let layout!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(fn: () => void) { layout = fn; }
+    observe(el: Element) { observed.add(el); }
+    unobserve(el: Element) { observed.delete(el); }
+  });
+  const { stage, thread, pill } = mount(card("waiting"));
+  const scroll = stage.querySelector<HTMLElement>(".ra-scroll")!, field = thread.querySelector<HTMLInputElement>("input")!;
+  const shown = thread.querySelector<HTMLElement>(".conversation-card")!;
+  const strip = document.createElement("div");
+  strip.className = "pending-questions";
+  scroll.before(strip);
+  await frame();
+  expect(observed.has(strip) && observed.has(pill)).toBe(true);
+  stage.getBoundingClientRect = () => new DOMRect(250, 0, 620, 700);
+  scroll.getBoundingClientRect = stage.getBoundingClientRect;
+  scroll.style.scrollPaddingBottom = "172px";
+  shown.getBoundingClientRect = () => new DOMRect(280, -800, 560, 750);
+  pill.getBoundingClientRect = () => new DOMRect(510, 68, 100, 40);
+  sight(false);
+  pill.querySelector<HTMLButtonElement>(".card-float-open")!.click();
+  const box = () => ["left", "width", "top", "height"].map(key => parseFloat(shown.style.getPropertyValue("--float-" + key)));
+  expect(box()).toEqual([280, 560, 116, 412]);
+  field.focus(); shown.scrollTop = 85;
+  scroll.style.scrollPaddingBottom = "260px";
+  stage.getBoundingClientRect = () => new DOMRect(300, 0, 420, 700);
+  pill.getBoundingClientRect = () => new DOMRect(460, 122.5, 100, 40);
+  layout();
+  expect(box()).toEqual([308, 404, 170.5, 269.5]);
+  scroll.style.scrollPaddingBottom = "88px";
+  window.dispatchEvent(new Event("resize"));
+  expect(box()).toEqual([308, 404, 170.5, 441.5]);
+  expect(document.activeElement).toBe(field);
+  expect(shown.scrollTop).toBe(85);
+  expect(shown.classList.contains("is-floating")).toBe(true);
 });

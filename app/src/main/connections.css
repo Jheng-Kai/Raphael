@@ -36,7 +36,9 @@
 .cs-chip.sel .i { color: inherit; }
 .cs-chip:is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--fill-hover); }
 .cs-chip:active:not(:disabled) { background: var(--fill-press); }
-.cs-chip[aria-pressed="true"], .cs-chip[aria-pressed="true"]:is(:hover, :active):not(:disabled) { color: var(--float-on-sel); background: var(--float-sel); }
+@media not (forced-colors: active) {
+  .cs-chip[aria-pressed="true"], .cs-chip[aria-pressed="true"]:is(:hover, :active):not(:disabled) { color: var(--float-on-sel); background: var(--float-sel); }
+}
 .cs-none { margin: var(--sp-6) 0 0; font-size: var(--fs-xs); line-height: 20px; color: var(--text-2); text-align: center; text-wrap: pretty; }
 .cs-results { margin-top: calc(var(--sp-5) + 3px); }
 
@@ -97,7 +99,7 @@
 .cs-app .btn.cs-connect { min-width: 100px; min-height: var(--h-ctl-lg); padding: 0 calc(var(--sp-4) - 1px); font-size: var(--fs-sm); line-height: var(--h-field); }
 .cs-wait { font-size: var(--fs-xs); color: var(--text-2); }
 .cs-desc { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); line-height: 21px; color: var(--text-2); text-wrap: pretty; }
-:is(.cs-page, .skl-page) .cs-desc { margin: var(--sp-3) var(--card-pad) 0; font-size: var(--fs-sm); line-height: 21px; color: var(--text-2); text-wrap: pretty; }
+:is(.cs-page, .skl-page) .cs-desc { margin: var(--sp-3) var(--card-pad) 0; font-size: var(--fs-sm); line-height: 21px; color: var(--text-2); text-wrap: pretty; overflow-wrap: anywhere; }
 .cs-page .page-bar .btn.cs-connect { line-height: calc(var(--h-ctl-sm) - 2px); }
 .cs .note { margin-top: var(--sp-3); }
 .cs-page > .note { margin-inline: var(--card-pad); }

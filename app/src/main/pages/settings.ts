@@ -1,5 +1,5 @@
 import { deferRepaint } from "../composition";
-import { dialogStops, nameSettingsDialog } from "../dialog-focus";
+import { dialogStops, nameSettingsDialog, trapDialogTab } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
@@ -52,7 +52,7 @@ import { createServices, syncServiceSaves } from "../services";
 import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
-import { bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
+import { bindLegendRow, bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
 import { createUsageCap } from "../usage-cap";
 import { MonitorSwitch } from "../monitor";
 import type { AppContext, AudioDevices, BrainSettings, DeviceSettings, LocalModel, MainEvent, ModelCatalog, ModelRole, Page, PageArgument, SettingsPane, Status } from "../types";
@@ -69,7 +69,7 @@ import {
   openPopover,
   patchHTML,
   placeMenu,
-  selText,
+  setSelection,
   setMeter,
   swapHTML,
   toaster,
@@ -227,10 +227,11 @@ export function createSettings(app: AppContext): SettingsPage {
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
     directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
   const analysis = createUsageAnalysis({
-    api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
+    api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
   });
   bindUsageReadings(el);
+  bindLegendRow(el);
   const cap = createUsageCap({ limit: () => limitOf(view()), save: (limit) => changeBrain("monthly_limit_usd", limit) });
   app.onEvent((event) => {
     providers.followEvent(event);
@@ -319,7 +320,7 @@ export function createSettings(app: AppContext): SettingsPage {
           },
         };
       default:
-        return rules.menuFor(k) ?? connections.menuFor(k) ?? analysis.menuFor(k);
+        return rules.menuFor(k) ?? connections.menuFor(k);
     }
   }
 
@@ -381,6 +382,9 @@ export function createSettings(app: AppContext): SettingsPage {
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
+    const variants = openK === "languages" ? popup?.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu : undefined;
+    const sub = variants && document.querySelector<HTMLElement>(".lang-variant-menu");
+    const restoreVariant = sub && keepView(sub, ["data-variant"]);
     const query = popup?.querySelector<HTMLInputElement>("[data-choice-search]")?.value;
     const restorePopup = openK && popup ? keepView(popup, ["data-choice-search", "data-choice", "data-language", "data-variant-menu", "data-value"], [".lang-list"]) : null;
     const scroll = body.scrollTop;
@@ -426,6 +430,8 @@ export function createSettings(app: AppContext): SettingsPage {
       else if (anchor && menu) showMenu(anchor, menu);
       const reopened = document.getElementById("app-popover");
       if (reopened) restorePopup?.(reopened);
+      const chip = variants && reopened?.querySelector<HTMLElement>(`[data-variant-menu="${CSS.escape(variants)}"]`);
+      if (chip && restoreVariant) restoreVariant(openVariants(chip));
     }
     if (capOpen) cap.follow(body.querySelector<HTMLElement>('[data-act="usage-cap"]'));
     if (pane === "connections") connections.painted();
@@ -515,7 +521,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (languageGroups === null) void loadLanguages();
   }
 
-  function openVariants(chip: HTMLElement): void {
+  function openVariants(chip: HTMLElement): HTMLElement {
     const groupId = chip.dataset.variantMenu!;
     const group = languageGroups?.find((g) => g.id === groupId);
     const sub = openPopover(chip, variantMenuHTML(languageGroups ?? [], languagesOf(view()), groupId), {
@@ -532,6 +538,7 @@ export function createSettings(app: AppContext): SettingsPage {
       languagePanel?.querySelector<HTMLElement>(`[data-variant-menu="${CSS.escape(groupId)}"]`)?.focus({ preventScroll: true });
     });
     (sub.querySelector<HTMLElement>('[aria-checked="true"]') ?? sub.querySelector<HTMLElement>("[data-variant]"))?.focus();
+    return sub;
   }
 
   function languageKey(e: KeyboardEvent): boolean {
@@ -546,11 +553,12 @@ export function createSettings(app: AppContext): SettingsPage {
     if (!button) return;
     const chosen = languagesOf(view());
     const summary = languageSummary(languageGroups ?? [], chosen);
-    button.querySelector("span")!.textContent = summary;
-    button.title = summary;
-    button.setAttribute("aria-label", t("transcription.label", { p0: summary }));
+    setSelection(button, [], summary, t("transcription.label", { p0: summary }));
     if (!languagePanel || !menuIsOpenFor(button)) return;
     patchHTML(languagePanel, languagePanelHTML(languageGroups, chosen));
+    const group = languagePanel.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu;
+    const sub = group && document.querySelector<HTMLElement>(".lang-variant-menu");
+    if (group && sub) patchHTML(sub, variantMenuHTML(languageGroups ?? [], chosen, group));
     const list = languagePanel.querySelector(".lang-list");
     list?.toggleAttribute("data-under", list.scrollTop > 0);
     placeMenu();
@@ -844,10 +852,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const choices = settingsMicrophones(view());
     if (JSON.stringify(choices) === before) return;
     const current = app.device().microphone ?? AUTO_MICROPHONE;
-    const label = anchor.querySelector("span");
-    const { shown, full } = selText(choices.find((c) => c.value === current), current);
-    if (label) label.textContent = shown;
-    anchor.title = full;
+    setSelection(anchor, choices, current);
     const menu = menuFor("mic");
     if (menu && menuIsOpenFor(anchor)) showMenu(anchor, menu);
   }
@@ -1028,13 +1033,7 @@ export function createSettings(app: AppContext): SettingsPage {
       const active = document.activeElement as HTMLElement | null;
       const trap = el.querySelector<HTMLElement>("[data-trap]");
       if (trap) {
-        const inside = dialogStops(trap);
-        if (!active || !trap.contains(active)) {
-          e.preventDefault();
-          (inside[e.shiftKey ? inside.length - 1 : 0] ?? trap).focus();
-          return;
-        }
-        trapSettingsFocus(e, inside, active, trap);
+        trapDialogTab(e, trap);
         return;
       }
       const items = [...dialogStops(el), ...(chrome ? dialogStops(chrome) : [])];

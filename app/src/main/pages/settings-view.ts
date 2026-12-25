@@ -286,7 +286,7 @@ export const headingHTML = (v: SettingsView): string =>
   `<h1 id="set-title" tabindex="-1">${esc(paneTitle(v.pane))}</h1>`;
 
 export const settingsCloseHTML = (): string => headerCloseButton(t("common.close"), ' data-act="close" data-k="settings-close" data-nav-back', "modal-x");
-const settingsHeaderHTML = (v: SettingsView, action = ""): string => `<header class="set-head">${headingHTML(v)}${action}</header>`;
+const settingsHeaderHTML = (v: SettingsView): string => `<header class="set-head">${headingHTML(v)}</header>`;
 
 const coreNote = (v: SettingsView): string => (v.brain === null ? `<div class="alert core-note">${st("err", t("settings.052"))}</div>` : "");
 
@@ -440,6 +440,6 @@ export function paneHTML(v: SettingsView): string {
 export function loadingHTML(v: SettingsView): string {
   return settingsHeaderHTML(v) +
     `<p class="settings-loading" role="status">${esc(t("settings.loading"))}</p>` +
-    `<div class="settings-skeleton" aria-hidden="true">${Array.from({ length: 3 }, () =>
-      `<div class="skeleton-section"><i class="skeleton-heading"></i><div class="skeleton-card"><div class="skeleton-row"><i></i><i></i></div><div class="skeleton-row"><i></i><i></i></div></div></div>`).join("")}</div>`;
+    `<div class="settings-skeleton" aria-hidden="true">${Array.from({ length: 3 }, (_, at) =>
+      `<div class="skeleton-section">${at ? '<i class="skeleton-heading"></i>' : ""}<div class="skeleton-card"><div class="skeleton-row"><i></i><i></i></div><div class="skeleton-row"><i></i><i></i></div></div></div>`).join("")}</div>`;
 }

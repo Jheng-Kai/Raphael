@@ -124,3 +124,15 @@ test("the management title and its bar agree with the button for working, saved 
     expect(list.querySelector(".cs-connected .page-bar-t")?.textContent).toBe(title);
   }
 });
+
+test("failed account reads leave names and Retry without stale account badges", () => {
+  const group: ConnectionGroup = { ...notes, source: "composio", status: "error", error: "auth",
+    accounts: [{ label: "Work", status: "ACTIVE" }, { label: "Other", status: "FAILED" }] };
+  const page = (detailsFailed: boolean) => dom(groupPage(notes.id, { groups: [group], detailsFailed }));
+  const unread = page(true);
+  expect(unread.querySelector(".cs-accts")?.textContent).toContain("Work");
+  expect(unread.querySelectorAll(".cs-acct")).toHaveLength(2);
+  expect(unread.querySelector(".cs-badge, .ca-alert")).toBeNull();
+  expect(unread.querySelectorAll('[role="alert"] [data-conn="retry-connections"]')).toHaveLength(1);
+  expect(page(false).querySelectorAll(".cs-badge.ok, .cs-badge.err")).toHaveLength(2);
+});

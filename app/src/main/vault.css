@@ -36,5 +36,6 @@
 .vault-row .skl-open { border-radius: var(--r-md); }
 .vault-row .skl-open > .vault-tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: var(--sp-2); border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); pointer-events: none; }
 .vault-row .skl-open > .vault-tile .i { width: 16px; height: 16px; }
+.vault-row .skl-open > .skl-label { flex: 1 1 0; max-width: none; margin-right: calc(var(--sp-3) - var(--sp-1)); }
 .vault-row .skl-open > .chev { display: inline-flex; flex: none; margin-left: auto; color: var(--text-3); pointer-events: none; }
 @media (max-width: 800px) { .vault-actions { flex-wrap: wrap; } }

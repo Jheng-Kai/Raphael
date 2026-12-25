@@ -478,7 +478,7 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
 it("checks the sidebar's top left corner: it moves the window, and Raphael's button stands just before search", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+  document.body.innerHTML = `<div class="page-agent"><div class="mb-chat" data-rz-mode="nav"></div></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
     <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
   const boxes = { ".rz-entry": [136, 172, 12, 48], '[data-col="search"]': [182, 218, 12, 48] };
   const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
@@ -593,7 +593,7 @@ it("checks that a narrow conversation keeps the header's left button clear of Ra
 
 it("checks the sole current conversation including Raphael and clears it away from chat", () => {
   const browser = new Window(), { document } = browser;
-  document.body.innerHTML = `<main class="page-agent" data-rz-mode="nav"></main><nav id="nav">
+  document.body.innerHTML = `<main class="page-agent"><div class="mb-chat" data-rz-mode="nav"></div></main><nav id="nav">
     <button class="rz-entry" aria-current="true"></button><button class="nav mb-row" data-room="7"></button></nav>`;
   vi.stubGlobal("document", document);
   const check = () => checkRendered("sidebar-selection").selected;
@@ -661,7 +661,7 @@ it("measures the rail gap, window insets, single action and two rendered lines o
 it.each([false, true])("measures the list, faces and controls in the open list and on the rail (rail %s)", rail => {
   const browser = new Window(), { document } = browser;
   document.documentElement.toggleAttribute("data-sidebar-collapsed", rail);
-  document.body.innerHTML = `<main id="main" class="page-agent" data-rz-mode="nav"></main>
+  document.body.innerHTML = `<main id="main" class="page-agent"><div class="mb-chat" data-rz-mode="nav"></div></main>
     <nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
       <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button>
     </div><button class="nav mb-row mb-tile" data-member="1"><span class="av"></span><b>Lee</b></button>
@@ -925,4 +925,39 @@ it.each(["reading-place", "reading-line"])("checks %s against a readable line an
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
   }
+});
+
+it("checks the fixed computer foot with and without overflowing notes", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = '<section class="desktop-panel" data-expanded><div class="desktop-screen"></div><div class="desktop-foot"><div class="desktop-notes" tabindex="0" style="overflow-y:auto"></div><div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"></div></div></div></div></section>';
+  const place = (name, top, height) => {
+    const node = document.querySelector(".desktop-" + name);
+    node.getBoundingClientRect = () => ({ width: 640, left: 30, right: 670, top, bottom: top + height, height });
+  };
+  place("screen", 60, 450); place("foot", 518, 88.6); place("notes", 518, 0);
+  for (const name of ["bar", "dock", "mode"]) place(name, 570.6, 36);
+  vi.stubGlobal("document", document); vi.stubGlobal("innerWidth", 700); vi.stubGlobal("innerHeight", 620);
+  vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    const check = () => checkRendered("computer-foot-layout");
+    expect(check().items).toHaveLength(1);
+    place("notes", 518, 44.6);
+    const notes = document.querySelector(".desktop-notes");
+    Object.defineProperty(notes, "scrollHeight", {value: 180});
+    expect(check().items).toHaveLength(2);
+    const screen = document.querySelector(".desktop-screen");
+    screen.innerHTML = '<div class="host-browser-toolbar"></div>';
+    screen.firstChild.getBoundingClientRect = () => ({height: 85});
+    place("screen", 60, 535);
+    expect(check).toThrow("reserves two lines");
+    vi.stubGlobal("innerHeight", 705);
+    place("foot", 603, 88.6); place("notes", 603, 44.6);
+    for (const name of ["bar", "dock", "mode"]) place(name, 655.6, 36);
+    expect(check().items).toHaveLength(2);
+    notes.tabIndex = -1;
+    expect(check).toThrow("scroll by keyboard");
+    notes.tabIndex = 0;
+    place("foot", 603, 132);
+    expect(check).toThrow("reserves two lines");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

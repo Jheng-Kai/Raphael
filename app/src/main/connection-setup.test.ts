@@ -101,6 +101,7 @@ test("what is typed goes to the core in one call, the secret stays in its field 
   expect(connect).toHaveBeenCalledWith({ client_id: "cid-test", client_secret: KEY, scopes: "" });
   expect(field("client_secret").value).toBe(KEY);
   expect(field("client_id").disabled).toBe(true);
+  expect(dialog().querySelector("[data-reveal]")).toHaveProperty("disabled", true);
   expect(dialog().querySelector("[data-setup-status]")?.textContent).toContain("Your browser is open");
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(dialog()).not.toBeNull();
@@ -124,6 +125,7 @@ test.each([
   expect(dialog().querySelector('[role="alert"]')?.textContent).toContain(words);
   expect(field("generic_api_key").value).toBe(KEY);
   expect(field("generic_api_key").disabled).toBe(false);
+  expect(dialog().querySelector("[data-reveal]")).toHaveProperty("disabled", false);
   expect(dialog().querySelector('[data-dlg="add"]')).toHaveProperty("disabled", false);
   expect(dialog().querySelector('[data-dlg="add"]')?.textContent).toBe("Add");
   expect(document.body.innerHTML).not.toContain(KEY);

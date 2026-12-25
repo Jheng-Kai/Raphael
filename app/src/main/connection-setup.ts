@@ -1,12 +1,12 @@
 import "./connection-setup.css";
-import { cardDisclosureHTML, cardFailure, cardFailureReason } from "./card";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason } from "./card";
 import * as api from "./api";
 import { getLocale, t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { type Dialog, openDialog } from "./member-dialogs";
 import type { ToolkitPlan } from "./plugins-data";
 import type { AppNeeds, ConnectGuide } from "./types";
-import { btn, copyButton, copyLabel, esc, ico, revealButton, st, toaster } from "./ui";
+import { btn, copyButton, copyLabel, esc, ico, revealButton, setFieldDisabled, st, toaster } from "./ui";
 
 export interface SetupTarget {
   slug: string;
@@ -38,8 +38,9 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
   const loaded = new WeakSet<Element>();
   const plans = new WeakMap<Element, ToolkitPlan>();
   let active = true;
-  const act = (slot: HTMLElement, action: () => Promise<unknown>): void => {
-    void Promise.resolve(action()).catch(error => cardFailure(slot.closest(".conversation-card"), () => act(slot, action), undefined, cardFailureReason(error)));
+  const act = (button: HTMLElement, action: () => Promise<unknown>): void => {
+    const failed = cardAttempt(thread, button);
+    void Promise.resolve(action()).catch(error => failed(cardFailureReason(error)));
   };
   const serverPlan = (slot: HTMLElement): ToolkitPlan | null => {
     if (slot.dataset.needs !== "own_server" && slot.dataset.needs !== "own_google") return null;
@@ -89,7 +90,8 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       const url = direct ?? plan?.guide_url;
       if (url && /^https:\/\//.test(url)) {
         slot.innerHTML = btn(`${ico("external")}${esc(t("setup.guideOpen", { p0: plan?.name ?? name }))}`, "sm", " data-secret-guide-open");
-        slot.querySelector("button")!.addEventListener("click", () => act(slot, () => api.openExternalUrl(url)));
+        const button = slot.querySelector("button")!;
+        button.addEventListener("click", () => act(button, () => api.openExternalUrl(url)));
       }
     } catch { }
   };
@@ -104,20 +106,21 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     if (!button || !slot || !plan || button.disabled) return;
     if (!button.hasAttribute("data-inline-submit")) {
       const url = button.dataset.dlg === "guide" ? plan.guide_url : button.dataset.dlg === "source" ? guideOf(slot)?.source : null;
-      if (url && /^https:\/\//.test(url)) act(slot, () => api.openExternalUrl(url));
+      if (url && /^https:\/\//.test(url)) act(button, () => api.openExternalUrl(url));
       const text = button.dataset.dlg === "copy" ? button.dataset.copy ?? plan.redirect_url : null;
-      if (text) act(slot, () => copyButton(button, text));
+      if (text) act(button, () => copyButton(button, text));
       return;
     }
     const inputs = [...slot.querySelectorAll<HTMLInputElement>("[data-setup-field]")];
     const missing = inputs.find(input => plan.fields.find(field => field.name === input.dataset.setupField)?.required && !input.value.trim());
     if (missing) { missing.focus(); return; }
+    const report = cardAttempt(thread, button);
     const values = Object.fromEntries(inputs.map(input => [input.dataset.setupField!, input.value]));
-    inputs.forEach(input => { input.disabled = true; });
+    inputs.forEach(input => setFieldDisabled(input, true));
     button.disabled = true;
     const failed = (message?: string): void => {
-      inputs.forEach(input => { input.disabled = false; }); button.disabled = false;
-      cardFailure(slot.closest(".conversation-card"), () => { inputs.find(input => input.type === "password")?.focus(); }, undefined, message);
+      inputs.forEach(input => setFieldDisabled(input, false)); button.disabled = false;
+      report(message);
     };
     void connect(slot.dataset.inlineSetup!, values).then(result => {
       if (!result.connected) failed(failureText(plan.name, result.error ?? ""));
@@ -236,7 +239,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
         inputs.find(input => input.dataset.setupField === empty.name)?.focus();
         return;
       }
-      for (const input of inputs) input.disabled = true;
+      for (const input of inputs) setFieldDisabled(input, true);
       busy = true;
       const own = plan.needs === "own_app";
       if (add(dialog)) { add(dialog)!.disabled = true; add(dialog)!.textContent = t("setup.adding"); }
@@ -255,7 +258,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
         return;
       }
       if (!dialog.el.isConnected) return;
-      for (const input of inputs) input.disabled = false;
+      for (const input of inputs) setFieldDisabled(input, false);
       if (add(dialog)) { add(dialog)!.disabled = false; add(dialog)!.textContent = t("conn.join"); }
       const kind = result.error ?? "error";
       const composio = (kind === "missing_key" || kind === "auth") && hooks.composioKey;

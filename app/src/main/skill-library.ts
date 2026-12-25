@@ -181,7 +181,7 @@ function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryVi
     head + notice + aboutHTML(skill.description) + `<div class="skl-doc">${body}</div></section>`;
 }
 
-const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "skl-add", ' data-skl="import-open"');
+const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-add", ' data-skl="import-open"');
 
 export function stepWords(step: ImportStep): string {
   if (step.kind === "install") return t("skillLib.stepInstall");
@@ -454,7 +454,9 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   let dlg: Dialog | null = null;
   const field = (): HTMLInputElement | null => dlg?.el.querySelector<HTMLInputElement>("#skl-input") ?? null;
   const redraw = (): void => {
+    const focused = root.querySelector<HTMLElement>('[data-skl="open-skill"]:focus')?.dataset.id;
     redrawTab();
+    if (focused && document.activeElement === document.body) focusSkill(focused);
     const el = dlg?.el;
     if (!el) return;
     const before = el.querySelector<HTMLElement>(".skl-import")?.className;
@@ -467,7 +469,21 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       el.querySelector<HTMLElement>(state.busy ? '[data-skl="import-cancel"]' : state.notSkill ? '[data-skl="import-ask"]' : "#skl-input")?.focus({ preventScroll: true });
     }
   };
-  let epoch = 0;
+  let epoch = 0, documentRead = 0;
+  const readDocument = async (id: number): Promise<void> => {
+    const request = ++documentRead;
+    state.doc = null;
+    state.docFailed = false;
+    try {
+      const answer = await core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id });
+      if (request !== documentRead || state.skill !== id) return;
+      state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" };
+    } catch {
+      if (request !== documentRead || state.skill !== id) return;
+      state.docFailed = true;
+    }
+    redraw();
+  };
   let listScroll = 0, pageScroll = 0;
   let faces = new Map<number, Face>();
   let checking = 0;
@@ -485,6 +501,11 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       redraw();
     } catch { return; }
   };
+  const focusSkill = (id: number | string): void => {
+    const button = root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
+    button?.scrollIntoView({ block: "nearest" });
+    button?.focus({ preventScroll: true });
+  };
   const reload = async (skillId: number | null = null): Promise<void> => {
     const request = ++epoch;
     const roster = Promise.resolve().then(() => membersList()).then(list => list.members, () => null);
@@ -501,9 +522,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (skillId === null) return;
     const selected = state.packages.find(pkg => pkg.skills.some(skill => skill.id === skillId));
     if (hasPage(selected)) open(selected.key);
-    const row = root.querySelector<HTMLElement>(`[data-library-skill="${skillId}"]`);
-    row?.scrollIntoView({ block: "nearest" });
-    row?.focus({ preventScroll: true });
+    focusSkill(skillId);
   };
   const load = async (skillId: number | null = null): Promise<void> => {
     await reload(skillId);
@@ -531,6 +550,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     try {
       replace({ ...(await core<{ package: LibraryPackage }>("skills.library.update", { key, refresh: true })).package, latest: true });
       fresh.add(key);
+      if (state.page === key && state.skill !== null) void readDocument(state.skill);
     }
     catch (error) { toaster.info(failureText(error)); }
     finally { state.refreshing.delete(key); redraw(); }
@@ -623,7 +643,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     closeMenu();
     if (state.skipped && state.skipped.key !== key) state.skipped = null;
     listScroll = scroller()?.scrollTop ?? 0;
-    state.page = key;
+    state.page = key; state.skill = null;
     redraw();
     const box = scroller();
     if (box) box.scrollTop = 0;
@@ -645,19 +665,12 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     closeMenu();
     if (hasPage(p) && state.page === key) pageScroll = scroller()?.scrollTop ?? 0;
     else if (!state.page) listScroll = scroller()?.scrollTop ?? 0;
-    state.page = key; state.skill = id; state.docFailed = false;
-    if (state.doc?.id !== id) state.doc = null;
+    state.page = key; state.skill = id;
+    void readDocument(id);
     redraw();
     const box = scroller();
     if (box) box.scrollTop = 0;
     root.querySelector<HTMLElement>('[data-skl="back"]')?.focus({ preventScroll: true });
-    void core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id }).then(answer => {
-      if (state.skill !== id) return;
-      state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" }; redraw();
-    }, () => {
-      if (state.skill !== id) return;
-      state.docFailed = true; redraw();
-    });
   };
   const backFromSkill = (): void => {
     const key = state.page, id = state.skill;

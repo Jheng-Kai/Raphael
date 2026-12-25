@@ -3,7 +3,7 @@ import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
 import { confirmDelete } from "./member-dialogs";
 import type { MessageKey } from "./i18n/zh-TW";
-import { type Choice, actionRow, btn, esc, iconButton, note, sel, st } from "./ui";
+import { clearFieldError, type Choice, actionRow, btn, esc, iconButton, note, sel, st } from "./ui";
 
 export type Verdict = "ask" | "allow" | "deny";
 
@@ -311,18 +311,14 @@ export function createRules(host: RulesHost): RulesPanel {
   }
 
   function input(el: HTMLInputElement | HTMLTextAreaElement): boolean {
-    const clearError = (): void => {
-      el.closest(".rules-card")?.querySelectorAll(".note[role=alert]").forEach((n) => n.remove());
-      el.closest(".field")?.removeAttribute("data-invalid");
-    };
     if (el.id === "rule-new") {
       draft = { ...draft, action: el.value, error: null };
-      clearError();
+      clearFieldError(el, ".rules-add");
       return true;
     }
     if (el.id === "rule-edit" && editing) {
       editing = { ...editing, action: el.value, error: null };
-      clearError();
+      clearFieldError(el, ".rules-row");
       return true;
     }
     return false;

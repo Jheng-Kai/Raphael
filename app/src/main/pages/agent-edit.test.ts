@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(), agentHistoryClear: vi.fn(), agentHistorySearch: vi.fn(), agentAskText: vi.fn(), agentRetract: vi.fn(),
   agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), agentVoice: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
-  cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
+  cardSave: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
   membersList: vi.fn(), membersRead: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), membersSkillsList: vi.fn(), membersCommandsList: vi.fn(),
   membersUpdate: vi.fn(), groupsUpdate: vi.fn(), membersCreate: vi.fn(), membersGreet: vi.fn(async () => ({ turn_id: 99 })), membersDelete: vi.fn(),
   settingsGet: vi.fn(async () => ({ settings: { computer_ssh_alias: "" } })), membersSetAvatar: vi.fn(), routinesCreate: vi.fn(),
@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../api", () => api);
 
+import { openGroupChat } from "../group-chats";
+import { cardFailure } from "../card";
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
@@ -133,6 +135,67 @@ async function finish(ending: Ending, target: number, extra: { words: string }):
   }
 }
 
+test("a group opened from Tasks has its own thread, waiting pill and way down, then returns to the same place", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  api.roomsList.mockResolvedValue({ rooms: [{ id: 1, name: "Launch", member_ids: [3, 4], created: 1 }] });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 22, member_id: 3, text: "Room line", created: 1, status: "done",
+    turn: turn(22, { secrets: [{ id: "room-key", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false }] }) }] });
+  const agent = mount([]);
+  await flush();
+  agent.show("raphael"); await flush();
+  $('.rz-tab[data-view="tasks"]').click();
+  const list = $(".mb-chat .ra-scroll");
+  list.scrollTop = 125;
+  await openGroupChat(1); await flush();
+  const group = $(".au-room-pane");
+  expect(group.querySelector(".thread")?.textContent).toContain("Room line");
+  expect(group.closest("[data-rz-view], [data-rz-mode], [hidden]")).toBeNull();
+  const scroll = group.querySelector<HTMLElement>(".ra-scroll")!;
+  Object.defineProperty(scroll, "scrollHeight", { value: 900 });
+  await vi.waitFor(() => expect(group.querySelector(".card-float:not([hidden])")).not.toBeNull());
+  scroll.scrollTop = 0;
+  scroll.dispatchEvent(new Event("scroll"));
+  const latest = group.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  const pill = group.querySelector<HTMLElement>(".card-float")!;
+  await vi.waitFor(() => expect([pill.hidden, latest.hidden]).toEqual([false, false]));
+  const open = pill.querySelector<HTMLButtonElement>(".card-float-open")!;
+  open.click();
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  open.click();
+  const jump = vi.fn();
+  scroll.addEventListener("conversation-latest", jump);
+  latest.click();
+  expect(jump).toHaveBeenCalledOnce();
+  agent.show("raphael"); await flush();
+  expect($('.rz-tab[aria-selected="true"]').dataset.view).toBe("tasks");
+  expect(list.scrollTop).toBe(125);
+  agent.hide();
+});
+
+test("a refused key save keeps the field and lets Retry submit the same key once", async () => {
+  const key = { id: "key-8", name: "Notes", secret: "NOTES_KEY", key: true, state: "pending" as const, error: null, expires_at_ms: 0, resumed: false };
+  const agent = mount([turn(8, { status: "confirm", secrets: [key] })]);
+  await flush(); await pickMember(3);
+  api.cardSave.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ saved: false, card: { ...key, state: "failed", error: "invalid" } }).mockResolvedValueOnce({ saved: true, card: key });
+  const input = $<HTMLInputElement>('[data-secret-input="key-8"]');
+  const save = $<HTMLButtonElement>('[data-act="card-save"]');
+  input.value = "sample";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  save.click();
+  expect(save.disabled).toBe(true);
+  await flush();
+  expect([input.value, save.disabled]).toEqual(["sample", false]);
+  $("[data-card-retry]").click(); await flush();
+  expect(api.cardSave.mock.calls).toEqual([["key-8", "sample"], ["key-8", "sample"]]);
+  expect([input.value, save.disabled]).toEqual(["sample", false]);
+  expect($(".card-failure-note").textContent).toBe(t("card.keyInvalid"));
+  $("[data-card-retry]").click(); await flush();
+  expect(api.cardSave).toHaveBeenCalledTimes(3);
+  expect([input.value, save.disabled]).toEqual(["", true]);
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  agent.hide();
+});
+
 test("the key card's × retracts its own turn and restores the draft", async () => {
   const agent = mount([turn(8, { status: "confirm", question: "Run the script", secrets: [{
     id: "key-8", name: "SAMPLE_API_KEY", secret: "SAMPLE_API_KEY", key: true, state: "pending", error: null, expires_at_ms: 0, resumed: false,
@@ -144,6 +207,10 @@ test("the key card's × retracts its own turn and restores the draft", async () 
   expect(document.querySelector('.tn[data-id="8"] [data-owner-act="cancel"]')).toBeNull();
   const cancel = card.querySelector<HTMLButtonElement>('.card-head > [data-act="cancel-secret-turn"]')!;
   expect(cancel.getAttribute("aria-label")).toBe("取消");
+  cardFailure(card, vi.fn());
+  cancel.click(); await flush();
+  expect(api.agentRetract).not.toHaveBeenCalled();
+  expect(card.querySelector("[data-card-retry]")).toBeNull();
   cancel.click(); await flush();
   expect(api.agentRetract).toHaveBeenCalledExactlyOnceWith("s8", 3, 8);
   expect(document.querySelector('[data-secret-card="key-8"]')).toBeNull();

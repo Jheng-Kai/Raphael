@@ -8,7 +8,7 @@ import { coveredByTrafficLights, trafficLights } from "./traffic-lights.mjs";
 
 const app = resolve(import.meta.dirname, "../..");
 const lights = trafficLights(app), air = 4;
-const sheet = file => readFileSync(join(app, "src/main", file), "utf8");
+const sheet = file => readFileSync(join(app, "src/main", file), "utf8").replace(/\r\n/g, "\n");
 const styles = sheet("styles.css"), sidebar = sheet("sidebar.css"), entries = sheet("proactive.css");
 const rule = (css, selector) => {
   const found = css.split("\n").filter(line => line.startsWith(`${selector} {`));
@@ -101,5 +101,21 @@ test("with the list open its first row is under the row's own padding, and at th
     const under = Math.max(below, (strip + gap) / zoom - above - button);
     expect((above + button + under) * zoom, `page zoom ${zoom}`).toBeGreaterThan(lights.bottom);
     if (zoom >= 0.7) expect(under).toBe(below);
+  }
+});
+
+test("Back and the folded conversation header clear the Mac buttons at every zoom", () => {
+  const mac = ':root[data-platform="macos"]';
+  const edge = value(rule(styles, mac + ":not([data-window-fullscreen])"), "--window-buttons-end");
+  expect(edge).toBe(`calc(${lights.right}px / var(--page-zoom, 1) + var(--sp-3))`);
+  expect(value(rule(styles, mac + " .window-chrome"), "padding-left")).toBe("var(--window-buttons-end, 0px)");
+  expect(value(rule(sheet("desktop-viewer.css"), mac + " .window-chrome > .back-button"), "left")).toBe("var(--window-buttons-end, var(--sp-3))");
+  expect(sheet("agent.css")).toContain("--pa-top-start: max(0px, var(--window-buttons-end, 0px) - var(--sidebar-width));");
+  const [rail] = pixels(value(rule(sidebar, ":root[data-sidebar-collapsed]"), "--sidebar-width"));
+  const [buttons, gap] = pixels(edge);
+  for (const zoom of [0.5, 0.8, 1.4, 3]) {
+    const back = buttons / zoom + gap;
+    expect(back * zoom).toBeCloseTo(lights.right + gap * zoom);
+    expect((rail + Math.max(gap, back - rail)) * zoom).toBeGreaterThanOrEqual(lights.right + air);
   }
 });

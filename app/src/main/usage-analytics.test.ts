@@ -127,7 +127,7 @@ it("each window is named, says how long until it resets and what is left over it
   });
   const codex = host.querySelector('[data-allowance="codex"]')!;
   expect(codex.querySelector(".run-who")!.textContent).toBe("訂閱");
-  const windows = [...codex.querySelectorAll(".run-window")].map((w) => [w.querySelector(".run-window-name")!.textContent, ...[...w.querySelectorAll(".run-window-line > *")].map((n) => n.textContent)]);
+  const windows = [...codex.querySelectorAll(".run-window")].map((w) => [w.querySelector(".run-window-name")!.textContent, ...[...w.querySelectorAll(".run-window-when, .run-window-left")].map((n) => n.textContent)]);
   expect(windows).toEqual([["5 小時額度", "4 小時 57 分後重設", "剩 97%"], ["每週額度", "4 天 11 小時後重設", "剩 22%"]]);
   const chatgpt = host.querySelector('[data-allowance="chatgpt"]')!;
   expect(chatgpt.querySelector(".run-who")!.textContent).toBe("owner@example.test");
@@ -155,7 +155,7 @@ it("OpenRouter has its card, from the key's own reading, and says so when that c
   expect(card.classList.contains("run-subscription")).toBe(true);
   expect(card.querySelector("h4")!.textContent).toBe("OpenRouter"); expect(card.querySelector(".run-who")!.textContent).toBe("API 金鑰");
   expect(card.querySelector(".run-window-name")!.textContent).toBe("金鑰額度");
-  expect(card.querySelector(".run-window-line")!.textContent).toBe("本月已用 US$3.21，上限 US$20.00剩 US$16.79");
+  expect([...card.querySelectorAll(".run-window-when, .run-window-left")].map((n) => n.textContent)).toEqual(["本月已用 US$3.21，上限 US$20.00", "剩 US$16.79"]);
   expect(card.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("84");
   expect(host.querySelector<HTMLElement>(".usage-analytics")!.hidden).toBe(false);
   statusGet.mockResolvedValueOnce(key({ daily: null, weekly: null, monthly: null, total: null, limit: null, limit_remaining: null }));

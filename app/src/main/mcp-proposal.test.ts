@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { mcpProposalHTML } from "./mcp-proposal";
 import { setLocale } from "./i18n";
@@ -52,4 +55,24 @@ describe("conversation MCP proposals", () => {
     for (const choice of ["once", "never", "deny"]) expect(html).toContain(`data-mcp-choice="${choice}"`);
     expect(mcpProposalHTML(proposal({ state: "tested", groups: [{ kind: "write", tools: ['<img onerror="x">'] }] }))).not.toContain('<img onerror="x">');
   });
+});
+
+it("a long service name and approval can each take the full line without moving the mark or actions", () => {
+  const style = document.createElement("style");
+  style.textContent = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  document.head.append(style);
+  const card = proposal({ state: "approval" });
+  card.fields.name = "A long service name ".repeat(6);
+  document.body.innerHTML = mcpProposalHTML(card);
+  try {
+    const css = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+    expect(css(".card-head").display).toBe("flex");
+    expect(css(".card-head").flexWrap).toBe("wrap");
+    expect(css(".card-heading").flexBasis).toBe("auto");
+    expect(css(".card-heading").flexGrow).toBe("1");
+    expect(css(".card-head > .card-status").maxWidth).toBe("100%");
+    expect(css(".card-status").overflowWrap).toBe("anywhere");
+    expect(css(".card-heading > .mono").width).toBe("44px");
+    expect(document.querySelector(".service-card > .card-actions [data-mcp-choice]")).toBeTruthy();
+  } finally { style.remove(); document.body.replaceChildren(); }
 });

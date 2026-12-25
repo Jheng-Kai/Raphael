@@ -92,7 +92,7 @@ interface Live {
   id: string;
   rev: number;
   theme: ReturnType<typeof themeNow>;
-  request?: { rev: number; theme: ReturnType<typeof themeNow> };
+  request?: { rev: number; theme: ReturnType<typeof themeNow>; preview?: () => void };
   frame: HTMLIFrameElement;
   height: number | null;
   area: HTMLElement | null;
@@ -214,7 +214,8 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   async function open(live: Live, rev = live.rev): Promise<void> {
     cancelReplacement(live);
-    const request = live.request = { rev, theme: themeNow() };
+    const request: NonNullable<Live["request"]> = { rev, theme: themeNow() };
+    live.request = request;
     const current = () => frames.get(live.id) === live && live.request === request;
     if (!live.ready) {
       live.rev = request.rev;
@@ -238,8 +239,13 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       live.rev = request.rev;
       live.theme = request.theme;
     };
-    if (live.expanded) { replaceInPlace(live, opened, commit); return; }
-    commit();
+    if (live.expanded) {
+      request.preview = () => { cancelReplacement(live); commit(); preview(live, opened); };
+      replaceInPlace(live, opened, commit);
+    } else { commit(); preview(live, opened); }
+  }
+
+  function preview(live: Live, opened: PageOpened): void {
     live.ready = false;
     setBodyState(live, "loading");
     live.frame.title = opened.title;
@@ -266,7 +272,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     frame.className = "pg-frame";
     frame.setAttribute("inert", "");
     frame.addEventListener("load", () => {
-      drawn(live);
+      if (frame === live.frame) drawn(live);
       if (live.expanded && (live.foot > 0 || live.head > 0) && (frame === live.frame || frame === live.next)) tellRoom(live, frame);
     });
     return frame;
@@ -293,6 +299,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       live.next = null;
       const old = live.frame;
       live.frame = next;
+      pageView?.rename(live.id, opened.title);
       if (live.nextHeight !== null) { live.height = live.nextHeight; live.nextHeight = null; applyHeight(live); }
       if (live.nextTone) showTone(live.nextTone);
       live.nextTone = null;
@@ -310,6 +317,14 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     }, { once: true });
     next.src = opened.url;
     moveFrame(next, box);
+  }
+
+  function refresh(live: Live, rev: number): void {
+    const theme = themeNow();
+    const wanted = Math.max(live.rev, live.request?.rev ?? rev, rev);
+    if (live.request?.rev === wanted && live.request.theme === theme) return;
+    if (live.rev !== wanted || live.theme !== theme) void open(live, wanted);
+    else if (live.request) cancelReplacement(live);
   }
 
   function sync(): void {
@@ -330,8 +345,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       applyHeight(live);
       if (live.failed) setBodyState(live, "failed");
       else if (live.ready) setBodyState(live, "ready");
-      const target = live.request ?? live;
-      if (target.rev !== rev || target.theme !== themeNow()) void open(live, rev);
+      refresh(live, rev);
     }
     for (const [id, live] of [...frames]) if (!seen.has(id)) { cancelReplacement(live); frames.delete(id); }
     followPage();
@@ -485,7 +499,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   function expand(live: Live, card: HTMLElement): void {
     const host = view();
-    const title = card.querySelector(".card-title")?.textContent ?? live.opened?.title ?? "";
+    const title = live.opened?.title ?? card.querySelector(".card-title")?.textContent ?? "";
     host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div>${loadingHTML()}</div>`;
     const area = host.body.querySelector<HTMLElement>(".pgv-page")!, box = area.querySelector<HTMLElement>(".pgv-frame-box")!;
     live.expanded = true;
@@ -496,7 +510,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     live.settle = setTimeout(() => reveal(live), SETTLE_LIMIT_MS);
     host.open({
       id: live.id, title, kind: "page", opener: card.querySelector<HTMLElement>(".pg-body"),
-      reopen: () => { void show(live.id, title, () => {}); },
+      reopen: () => { void show(live.id, live.opened?.title ?? title, () => {}); },
       action: live.opened?.source === "mcp" ? undefined : { icon: "fileDown", label: t("page.report.share"), run: () => { void share(live); } },
       leave() {
         live.expanded = false;
@@ -508,10 +522,14 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
         live.roomWatch?.disconnect();
         live.roomWatch = null;
         if (live.foot > 0 || live.head > 0) { live.foot = 0; live.head = 0; tellRoom(live); }
-        cancelReplacement(live);
         showTone(null);
-        const home = cardOf(live)?.querySelector<HTMLElement>(".pg-body");
-        if (home) moveFrame(live.frame, home);
+        const card = cardOf(live), home = card?.querySelector<HTMLElement>(".pg-body");
+        if (!card || !home || signal.aborted) cancelReplacement(live);
+        else {
+          moveFrame(live.frame, home);
+          refresh(live, Number(card.dataset.pageRev));
+          live.request?.preview?.();
+        }
         placeAt(live, 0);
         host.body.replaceChildren();
         applyHeight(live);
@@ -557,7 +575,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (themeNow() === theme) return;
     theme = themeNow();
     for (const live of frames.values()) {
-      if ((live.request ?? live).theme !== theme) void open(live, live.request?.rev ?? Number(cardOf(live)?.dataset.pageRev ?? live.rev));
+      refresh(live, Number(cardOf(live)?.dataset.pageRev ?? live.rev));
     }
   });
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

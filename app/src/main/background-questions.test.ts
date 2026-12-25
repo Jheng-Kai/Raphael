@@ -224,3 +224,33 @@ test("stands on the page's own ground over an opened page, so a fading card neve
   expect(css).toMatch(/^\.ra-stage\.is-page > \.ra-dock > \.ra-bgq \{[^}]*isolation: isolate; \}$/m);
   expect(css).toMatch(/^\.bgq-list\[data-below\] \{ --fade-foot: var\(--sp-5\); \}$/m);
 });
+
+test("another answer and a refresh leave the first failure on its own background question", async () => {
+  let listed = [QUESTION, { ...QUESTION, id: "other", task_id: 8 }];
+  const received: unknown[] = [];
+  api.core.mockImplementation(async (method, data) => {
+    if (method === "background.questions.list") return { questions: listed };
+    received.push(data);
+    if (received.length === 1 || received.length === 3) throw new Error("core is not running");
+    listed = listed.filter(item => item.id !== data.question_id);
+    return { status: "approved" };
+  });
+  const cards = createBackgroundQuestions({ memberId: () => 0 });
+  document.body.append(cards.element);
+  const button = (selector: string) => cards.element.querySelector<HTMLButtonElement>(selector)!;
+  await cards.load();
+  button('[data-bgq="no"]').click();
+  await vi.waitFor(() => expect(button("[data-card-retry]")).not.toBeNull());
+  button('[data-id="other"]').click();
+  await vi.waitFor(() => expect(cards.element.children).toHaveLength(1));
+  listed = [{ ...QUESTION, text: "New details" }];
+  await cards.load();
+  button("[data-card-retry]").click();
+  await vi.waitFor(() => expect(cards.element.querySelectorAll("[data-card-retry]")).toHaveLength(1));
+  expect(cards.element.querySelectorAll(".card-failure-note")).toHaveLength(1);
+  button("[data-card-retry]").click();
+  await vi.waitFor(() => expect(cards.element.hidden).toBe(true));
+  expect(received).toEqual([expect.objectContaining({ approved: false }), expect.objectContaining({ question_id: "other" }), received[0], received[0]]);
+  cards.dispose();
+  cards.element.remove();
+});

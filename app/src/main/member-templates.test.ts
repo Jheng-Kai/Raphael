@@ -353,6 +353,14 @@ test("the preview and the review are the wider dialog, their cards keep the hair
   style.remove();
 });
 
+test("the store's columns follow the store's own width, so no card is narrower than 256 px", () => {
+  const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.member-store { width: min(840px, 100%); min-width: 0; container: member-store / inline-size; }\n");
+  expect(css).toContain(".store-grid, .store-featured { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--sp-6); }");
+  expect(css).toContain("\n@container member-store (width < 544px) { .store-grid, .store-featured { grid-template-columns: minmax(0, 1fr); } }\n");
+  expect(css).not.toContain("@media (max-width");
+});
+
 test("a long word without spaces breaks inside the preview and the review", () => {
   const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("\n.tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }\n.tpl-app > span, .tpr-app > b { min-width: 0; }\n");
@@ -497,4 +505,33 @@ test("import holds the submitted name and restores the same open review on failu
   expect(submit.disabled).toBe(false);
   expect(document.querySelector<HTMLElement>(".card-detail")!.hidden).toBe(false);
   expect(document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.disabled).toBe(true);
+});
+
+test("template preview, cancellation and failure return focus to the activating button unless focus moved", async () => {
+  const root = gallery();
+  const file = root.querySelector<HTMLButtonElement>('[data-dlg="open"]')!;
+  const starter = root.querySelector<HTMLButtonElement>('[data-dlg="starter"]')!;
+  const begin = (button: HTMLButtonElement) => {
+    button.focus();
+    button.click();
+    expect(button.disabled).toBe(true);
+    button.blur();
+  };
+  for (const button of [file, starter]) {
+    api.memberTemplateFile.mockResolvedValue(JSON.stringify(starterTemplate(0)));
+    begin(button);
+    await flush();
+    const preview = document.querySelector<HTMLElement>(".template-preview")!;
+    expect(preview.contains(document.activeElement)).toBe(true);
+    preview.querySelector<HTMLButtonElement>('[data-dlg="close"]')!.click();
+    expect(document.activeElement).toBe(button);
+  }
+  api.memberTemplateFile.mockResolvedValue(null);
+  begin(file); await flush();
+  expect(document.activeElement).toBe(file);
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  begin(starter); await flush();
+  expect(document.activeElement).toBe(starter);
+  begin(file); starter.focus(); await flush();
+  expect(document.activeElement).toBe(starter);
 });

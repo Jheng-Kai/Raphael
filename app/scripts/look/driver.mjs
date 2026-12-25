@@ -6,6 +6,7 @@ import { idleCost, paintedSlime, slimeBoard, slimeParts, slimePointer, slimeShar
 import { eventStorm } from "./event-storm.mjs";
 import { placesProblems, slimePlaces } from "./slime-places.mjs";
 import { sendProbe } from "./send-probe.mjs";
+import { panelCards } from "./panel-cards.mjs";
 import { typingProbe } from "./typing-probe.mjs";
 import { dragProbe } from "./drag-probe.mjs";
 import { resizeProbe } from "./resize-probe.mjs";
@@ -760,7 +761,11 @@ export async function perform(page, step, evidenceDirectory) {
       await scrim?.dispose();
       break;
     }
-    case "check": return page.evaluate(checkRendered, step.name);
+    case "check": {
+      const result = await page.evaluate(checkRendered, step.name);
+      if (/^member-panel-(?:details|library)/.test(step.name)) await page.evaluate(panelCards, step.name);
+      return result;
+    }
     case "slider-stop": {
       const element = await visible(step.selector);
       const { at, stops } = await element.evaluate((range, level) => {

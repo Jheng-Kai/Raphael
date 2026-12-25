@@ -95,7 +95,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   let view: View = { kind: "main" };
   let category: Category = DEFAULT_CATEGORY;
-  let reposition: { from: number; at: number; picture?: WireAttachment; saving?: boolean } | null = null;
+  let reposition: { from: number; at: number; picture?: WireAttachment; uploaded?: boolean; saving?: boolean } | null = null;
   const editing = new Set<Field>();
   const saving = new Map<string, string>(), refused = new Map<string, string>();
   const switches = createToolSwitches((id, patch) => host.update(id, patch));
@@ -262,31 +262,39 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   bindNavLayer(cover, goBack, { active: () => reposition !== null });
 
-  async function savePickedCover(moved: NonNullable<typeof reposition>, picture: WireAttachment): Promise<void> {
-    if (moved.saving) return;
-    moved.saving = true;
-    const id = host.member().id;
-    try {
-      await api.membersSetCover(id, picture);
-      await host.update(id, { cover_position: Math.round(moved.at * 10) / 10 });
-    } catch (error) { toaster.info(describeError(error)); }
-    if (reposition !== moved) return;
-    reposition = null;
-    delete cover.dataset.repositioning;
-    draw();
-  }
-
   const coverDrag = pictureDrag();
-  function endReposition(save: boolean): void {
-    coverDrag.cancel();
+  async function endReposition(save: boolean): Promise<void> {
     const moved = reposition;
-    if (!moved) return;
-    if (moved.picture && save) { void savePickedCover(moved, moved.picture); return; }
-    reposition = null;
-    delete cover.dataset.repositioning;
-    const member = host.member();
+    if (!moved || moved.saving) return;
+    coverDrag.cancel();
+    const focused = document.activeElement;
+    const restore = cover.contains(focused);
+    let done = true;
+    if (save && (moved.picture || Math.abs(moved.at - moved.from) >= 0.1)) {
+      const id = host.member().id;
+      moved.saving = true;
+      draw();
+      try {
+        if (moved.picture && !moved.uploaded) {
+          await api.membersSetCover(id, moved.picture);
+          moved.uploaded = true;
+        }
+        done = await host.update(id, { cover_position: Math.round(moved.at * 10) / 10 });
+      } catch (error) {
+        toaster.info(describeError(error));
+        done = false;
+      }
+      if (reposition !== moved) return;
+      moved.saving = false;
+    }
+    if (done) {
+      reposition = null;
+      delete cover.dataset.repositioning;
+    }
     draw();
-    if (save && Math.abs(moved.at - moved.from) >= 0.1) void host.update(member.id, { cover_position: Math.round(moved.at * 10) / 10 });
+    if (restore && (document.activeElement === document.body || document.activeElement === focused)) {
+      cover.querySelector<HTMLElement>(done ? '[data-ms="cover"]' : '[data-ms="cover-save"]')?.focus();
+    }
   }
 
   cover.addEventListener("pointerdown", (event) => {
@@ -382,7 +390,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { coverDrag.cancel(); reposition = null; delete cover.dataset.repositioning; }
     const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], switches.now(member), adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
-      reposition ? [reposition.from, !!reposition.picture] : null]);
+      reposition ? [reposition.from, !!reposition.picture, !!reposition.saving] : null]);
     if (drawn === signature) return;
     drawn = signature;
     el.dataset.view = view.kind;
@@ -392,6 +400,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     el.style.setProperty("--ms-tint", memberTint(member));
     cover.dataset.pattern = coverPattern(member);
     patchHTML(cover, coverHTML(member));
+    for (const button of [backButton, closeButton, ...cover.querySelectorAll("button")]) button.toggleAttribute("disabled", !!reposition?.saving);
     const focused = document.activeElement as HTMLElement | null;
     const inside = !!focused && el.contains(focused);
     const typingIn = inside && focused!.matches("input, textarea") ? focused!.id : "";
@@ -443,6 +452,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   function goBack(): void {
     if (reposition) {
+      if (reposition.saving) return;
       if (reposition.at === reposition.from && !reposition.picture) endReposition(false);
       else cover.querySelector<HTMLElement>('[data-ms="cover-save"]')?.focus();
       return;

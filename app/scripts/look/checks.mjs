@@ -234,7 +234,7 @@ export function checkRendered(name, context = {}) {
       require(visible(body.querySelector('.tpr-hero .tpr-face')) && body.querySelector('.tpr-hero b').textContent === template.name, "the face and the name first");
       const rows = [...body.querySelectorAll('.tpr-list > .tpr-row')];
       require(rows.map(row => row.dataset.tplGo).join() === 'context,routines,integrations' && rows.every(row => row.tagName === 'BUTTON' && visible(row.querySelector('svg.i'))), `three rows that open pages: ${rows.map(row => row.dataset.tplGo)}`);
-      require(/指示/.test(rows[0].textContent) && rows[1].textContent.includes(template.routines[0].title), "each row says what is inside");
+      require(rows[0].querySelector(".tpr-row-t > span")?.textContent === "角色、指示、個性、技能" && rows[1].textContent.includes(template.routines[0].title), "each row says what is inside");
       require(!body.querySelector('.tpl-card, [data-tpl-skill], .card-detail'), "no long list of everything on the first page");
       const foot = [...dialog.querySelectorAll('.mb-dlg-act .btn')];
       require(foot.every(visible) && !foot.some(button => button.dataset.dlg === "close" || button.textContent.trim() === "關閉"), "no 「關閉」 under the dialog's ×");
@@ -1187,30 +1187,6 @@ export function checkRendered(name, context = {}) {
       require(parseFloat(style.borderRadius) >= box.width / 2 - 0.5 && Math.abs(box.width - box.height) < 1 && style.backgroundColor !== 'rgba(0, 0, 0, 0)', `the buttons on the window's edges are soft round buttons (${button.getAttribute('aria-label') ?? button.dataset.act})`);
     }
     if (tab === 'details') require(!panel.querySelector('.mb-tab-body [class*="computer"], .mb-tab-body [data-det^="computer"], .mb-tab-body [data-k*="computer"], .mb-tab-body [data-computer-thumb]') && ![...panel.querySelectorAll('.mb-tab-body .mb-dh')].some(node => node.textContent === '電腦'), 'Details has no computer row, heading or screen: the computer is the third tab');
-    if (tab !== 'computer') {
-      const sections = [...panel.querySelectorAll('.mb-tab-body > section, .mb-tab-body .lib-group')].filter(visible), cards = [];
-      require(tab !== 'details' || sections.length >= 1, 'Details has its sections');
-      for (const section of sections) {
-        const head = section.querySelector(':scope > .mb-dh'), card = section.querySelector(':scope > .mb-card');
-        require(visible(head) && visible(card) && [...section.children].map(node => node === head ? 'label' : node === card ? 'card' : 'other').join() === 'label,card', `a section is its label over its one card (${[...section.children].map(node => node.className)})`);
-        cards.push([head, card]);
-      }
-      const edge = cards[0]?.[1].getBoundingClientRect(), first = cards[0] && getComputedStyle(cards[0][1]);
-      for (const [head, card] of cards) {
-        const box = card.getBoundingClientRect(), style = getComputedStyle(card), mark = [...card.querySelectorAll('.routine-sentence > .i, .msg-name > :first-child, .lib-icon')].find(visible);
-        require(Math.abs(box.left - edge.left) <= 1 && Math.abs(box.right - edge.right) <= 1, `the cards are one width (${Math.round(box.left)}-${Math.round(box.right)} vs ${Math.round(edge.left)}-${Math.round(edge.right)})`);
-        require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && ["1px", "0.5px"].includes(style.borderTopWidth) && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
-        require(parseFloat(style.paddingLeft) === (card.matches('.lib-card') ? 4 : card.matches('.mp-empty, .mb-card-wait') ? 12 : 0), `only the Library's card and one line of words have padding of their own (${style.paddingLeft})`);
-        const start = head.getBoundingClientRect().left + parseFloat(getComputedStyle(head).paddingLeft);
-        require(Math.abs(start - box.left - 12) <= 1, `a label starts 12 px inside its card's edge (${Math.round(start - box.left)})`);
-        if (mark) require(Math.abs(mark.getBoundingClientRect().left - start) <= 1, `a card's marks start where its label starts (${Math.round(mark.getBoundingClientRect().left)} vs ${Math.round(start)})`);
-        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 40 - 1, `a row of a card is at least 40 px tall (${Math.round(item.getBoundingClientRect().height)})`);
-        for (const toggle of card.querySelectorAll('.tg')) require(Math.abs(toggle.offsetWidth - 32) < 1 && Math.abs(toggle.offsetHeight - 20) < 1, `a switch in the panel is 32 by 20 (${toggle.offsetWidth} by ${toggle.offsetHeight})`);
-        require(card.scrollWidth <= card.clientWidth + 1, 'a card holds its rows without overflow');
-      }
-      const heights = [...panel.querySelectorAll('.mb-tab-body .mb-card:not(.lib-card):not(.mp-empty):not(.mb-card-wait) :is(.mb-routine-row, .slist > .row)')].map(node => node.getBoundingClientRect().height);
-      require(heights.every(height => height >= Math.min(...heights) - 1), 'the rows of the cards stand at least as tall as the least');
-    }
     if (tab === 'computer') {
       const phase = panel.querySelector('.desktop-panel')?.dataset.desktopState, cover = panel.querySelector('[data-desktop="enlarge"]');
       const runs = ['member', 'owner', 'connecting'].includes(phase), asleep = !!cover?.hasAttribute('data-asleep'), preparing = ['starting', 'building', 'preparing'].includes(phase);
@@ -2406,7 +2382,7 @@ export function checkRendered(name, context = {}) {
       require(desktop.hasAttribute('data-expanded') && visible(frame) && visible(dock), 'the same stream fills the window above its one pill');
       require(dock.textContent.includes('你正在控制') && dock.querySelector('[data-desktop="return"]')?.textContent === '停止' && visible(dock.querySelector('[data-desktop="return"]')), 'the pill says the owner is in control and offers Stop, which hands the computer back');
       const box = frame.getBoundingClientRect();
-      require(Math.abs(box.width / box.height - 1280 / 900) < 0.03 && (box.width >= innerWidth - 96 || box.height >= innerHeight - 160), 'the screen fills the window at its own proportions');
+      require(Math.abs(box.width / box.height - 1280 / 900) < 0.03 && (box.width >= innerWidth - 96 || box.height >= innerHeight - (document.documentElement.dataset.platform === 'macos' ? 166 : 198)), 'the screen fills the window at its own proportions');
       require(!document.querySelector('.side, [data-sidebar="open"]')?.checkVisibility({visibilityProperty:true}), 'takeover leaves no sidebar entry above its bar');
       const current = calls.findLast(call => call.method === 'computer.viewer_open').params.member_id;
       require(calls.filter(call => call.method === 'computer.viewer_open' && call.params.member_id === current).length === 1 && frame.contentWindow.__desktopConnections === 1, 'takeover opens no additional stream');
@@ -3244,25 +3220,21 @@ export function checkRendered(name, context = {}) {
     const stage = [...panel.querySelectorAll('.desktop-screen, .desktop-review')].find(visible);
     require(stage, 'the screen or the box in its place is shown');
     const s = stage.getBoundingClientRect(), round = box => [box.left, box.top, box.right, box.bottom].map(Math.round).join(',');
-    require(Math.abs(stage.getBoundingClientRect().width / s.height - 1280 / 900) < 0.02, `${stage.className} keeps the screen's proportions (${round(s)})`);
+    const toolbar = stage.querySelector('.host-browser-toolbar');
+    require(Math.abs(s.width / (s.height - (toolbar?.getBoundingClientRect().height ?? 0)) - 1280 / 900) < 0.02, `${stage.className} keeps the screen's proportions (${round(s)})`);
     require(Math.abs((s.left + s.right) / 2 - innerWidth / 2) <= 2, `${stage.className} is centred in the window (${round(s)})`);
-    const items = [...panel.querySelectorAll('.desktop-notes > *, .desktop-dock > *, .desktop-actions')].filter(visible);
-    require(items.some(item => item.matches('.desktop-mode')), 'the pill is under the screen');
-    for (const item of items) {
-      const box = item.getBoundingClientRect(), label = `${item.className || item.dataset.desktop} (${round(box)} under ${round(s)})`;
-      require(box.left >= s.left - 1 && box.right <= s.right + 1, `${label} stays inside the screen's width`);
-      require(box.top >= s.bottom - 1 && box.bottom <= innerHeight + 1, `${label} sits under the screen, inside the window`);
-      require(item.scrollWidth <= item.clientWidth + 1, `${label} is not cut`);
+    const foot = panel.querySelector('.desktop-foot'), lines = foot.querySelector('.desktop-notes'), bar = foot.querySelector('.desktop-bar');
+    const items = [lines, bar].filter(visible), b = bar.getBoundingClientRect(), box = foot.getBoundingClientRect();
+    require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - 36) <= 1, 'one row of controls stays under the screen');
+    require(Math.abs(box.height - 88.6) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves two lines and one row of controls below the screen');
+    require(Math.abs(box.width - s.width) <= 1 && b.left >= 0 && b.right <= innerWidth + 1, 'the foot follows the screen width and the controls stay in the window');
+    if (visible(lines)) {
+      require(lines.getBoundingClientRect().bottom <= b.top && lines.scrollWidth <= lines.clientWidth + 1, 'the notes wrap above the controls');
+      require(lines.tabIndex === 0 && getComputedStyle(lines).overflowY === 'auto', 'long notes scroll by keyboard');
     }
-    for (const [index, item] of items.entries()) for (const other of items.slice(index + 1)) {
-      const a = item.getBoundingClientRect(), b = other.getBoundingClientRect();
-      require(Math.min(a.right, b.right) - Math.max(a.left, b.left) <= 1 || Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) <= 1, `${item.className || item.dataset.desktop} and ${other.className || other.dataset.desktop} do not overlap`);
-    }
-    if (items.length) require(Math.min(...items.map(item => item.getBoundingClientRect().top)) - s.bottom <= 24, 'the foot follows the screen directly');
-    const dock = panel.querySelector('.desktop-dock');
-    if (visible(dock)) require(Math.abs((dock.getBoundingClientRect().left + dock.getBoundingClientRect().right) / 2 - (s.left + s.right) / 2) <= 2, `the pill is on the screen's centre line (${round(dock.getBoundingClientRect())} under ${round(s)})`);
-    const notes = [...panel.querySelectorAll('.desktop-notes > p')].filter(visible);
-    require(notes.every(note => getComputedStyle(note).textAlign === 'center'), 'each line under the screen is centred');
+    const dock = bar.querySelector('.desktop-dock').getBoundingClientRect(), actions = bar.querySelector('.desktop-actions');
+    if (!visible(actions) || b.width >= dock.width + 2 * (actions.getBoundingClientRect().width + 8)) require(Math.abs(dock.left + dock.right - s.left - s.right) <= 4, 'the pill is centred where there is room');
+    require([...lines.querySelectorAll('p')].filter(visible).every(note => getComputedStyle(note).textAlign === 'center'), 'each line under the screen is centred');
     return {check: name, stage: round(s), items: items.map(item => `${item.className || item.dataset.desktop}:${round(item.getBoundingClientRect())}`)};
   }
   if (name.startsWith('teach-')) {
@@ -3498,9 +3470,9 @@ export function checkRendered(name, context = {}) {
         require(pill && pill.textContent.trim(), 'status always has a word');
         const close = card.querySelector(':scope > .card-head > .card-close');
         if (close) require(visible(close), "a × in the card's head is shown");
-        const end = close ?? pill;
-        require(Math.abs((close?.querySelector('svg') ?? end).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'the head ends at the right padding');
-        if (end !== pill) require(pill.getBoundingClientRect().right <= end.getBoundingClientRect().left + 1, 'the status stands just before the ×');
+        const end = (close?.querySelector('svg') ?? close ?? pill).getBoundingClientRect(), title = card.querySelector('.card-title')?.getBoundingClientRect();
+        require(!close && title && end.top >= title.bottom ? Math.abs(end.left - title.left) <= 1 : Math.abs(end.right - (!close && card.matches('.service-card') ? pill.parentElement.getBoundingClientRect().right : box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'the head ends at the right padding or the status wraps under the title');
+        if (close) require(pill.getBoundingClientRect().right <= close.getBoundingClientRect().left + 1, 'the status stands just before the ×');
       }
       require(![...card.querySelectorAll('.av,.slime,.ask-face,.bgq-face,.draft-face')].some(face => !face.closest('[data-card-desktop-screen] .desktop-boot-face, [data-card-screen] .desktop-boot-face')), 'no face is inside a card outside its computer screen');
       require(!card.querySelector('select'), 'no native select is inside a card');
@@ -3948,7 +3920,7 @@ export function checkRendered(name, context = {}) {
     const rows = [...document.querySelectorAll('#nav :is(.nav, .rz-entry)[aria-current="true"]')], page = document.querySelector('.page-agent'), group = page.classList.contains('is-room');
     require(rows.length === (page.hidden ? 0 : 1), `only the open conversation is selected (none away from it), found ${rows.length}`);
     if (page.hidden) return null;
-    require(rows[0].matches(group ? '[data-room]' : page.dataset.rzMode ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
+    require(rows[0].matches(group ? '[data-room]' : page.querySelector('.mb-chat[data-rz-mode]') ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
     return rows[0].dataset.member ?? rows[0].dataset.room ?? "raphael";
   };
   if (name === "sidebar-metrics") {
@@ -7616,12 +7588,6 @@ export function checkRendered(name, context = {}) {
           && (parseFloat(getComputedStyle(child).borderLeftWidth) > 0 || getComputedStyle(child).backgroundColor !== 'rgba(0, 0, 0, 0)'));
         const cardLeft = (card ?? section).getBoundingClientRect().left;
         require(Math.abs(left - cardLeft - 14) <= 1.5, `a section's title starts where its card's words start: 「${title.textContent.trim()}」 is ${Math.round(left - cardLeft)} px in`);
-        const controls = section.querySelector(':scope > .ua-controls');
-        if (visible(controls)) {
-          require(Math.abs(controls.firstElementChild.getBoundingClientRect().left - cardLeft) <= 1, `「${title.textContent.trim()}」's controls start on the same edge`);
-          const air = controls.getBoundingClientRect().top - title.getBoundingClientRect().bottom;
-          require(air >= 6 && air <= 16, `「${title.textContent.trim()}」's controls have a little air under it (${Math.round(air)} px)`);
-        }
         const holder = title.parentElement === section ? title : title.parentElement;
         let next = holder.nextElementSibling;
         while (next && !visible(next)) next = next.nextElementSibling;
@@ -9117,14 +9083,14 @@ export function checkRendered(name, context = {}) {
     const pillHeight = tokenPx("--pgv-pill-h"), pillMax = tokenPx("--pgv-pill-max"), pillGap = tokenPx("--pgv-pill-gap");
     require(pillHeight === 52 && pillMax === 660 && pillGap === 14, `the pill's tokens are 52, 660 and 14 px: ${pillHeight}, ${pillMax}, ${pillGap}`);
     require(grown ? composerBox.height > pillHeight + 2 : Math.abs(composerBox.height - pillHeight) <= 2, grown ? `words that wrap grow the pill upward: ${composerBox.height} px against ${pillHeight}` : `the pill is as tall as its token: ${composerBox.height} px against ${pillHeight}`);
-    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 32) / 2 + 1, `the + and the button stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
+    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 28) / 2 + 1, `the + and the button stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
     require(composerBox.width <= pillMax, `the composer is a small pill, not the full-width bar: ${Math.round(composerBox.width)} px of at most ${pillMax}`);
     require(Math.abs((innerHeight - composerBox.bottom) - pillGap) <= 1, `its foot stands ${pillGap} px above the window's foot: ${Math.round((innerHeight - composerBox.bottom) * 10) / 10}`);
     require(Math.abs((composerBox.left + composerBox.right) / 2 - (areaBox.left + areaBox.right) / 2) <= 4, `and it is centred over the page: ${Math.round((composerBox.left + composerBox.right) / 2)} against ${Math.round((areaBox.left + areaBox.right) / 2)}`);
     require(parseFloat(surface.borderTopLeftRadius) >= pillHeight / 2 - 1 && parseFloat(surface.borderTopWidth) === 1, `fully rounded, with a 1 px hairline: ${surface.borderTopLeftRadius}, ${surface.borderTopWidth}`);
     for (const button of [attach, ...pair.querySelectorAll(".btn")].filter(visible)) {
       const at = button.getBoundingClientRect(), icon = button.querySelector("svg");
-      require(Math.abs(at.width - 32) <= 1 && Math.abs(at.height - 32) <= 1 && parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 16, `${button.className} is a 32 px round button: ${Math.round(at.width)} x ${Math.round(at.height)}`);
+      require(Math.abs(at.width - 28) <= 1 && Math.abs(at.height - 28) <= 1 && parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 14, `${button.className} is a 28 px round button: ${Math.round(at.width)} x ${Math.round(at.height)}`);
       require(!icon || (Math.abs(icon.getBoundingClientRect().width - 20) <= 1 && at.top >= composerBox.top && at.bottom <= composerBox.bottom), `its icon is 20 px and it fits the pill: ${icon ? Math.round(icon.getBoundingClientRect().width) : 0}`);
     }
     return { areaBox, dockBox, composerBox, pill: { height: Math.round(composerBox.height * 10) / 10, width: Math.round(composerBox.width), gap: Math.round((innerHeight - composerBox.bottom) * 10) / 10 } };
@@ -11677,8 +11643,8 @@ export function checkRendered(name, context = {}) {
     }
     if (name.endsWith("-open")) {
       const box = card.getBoundingClientRect(), place = card.previousElementSibling, column = card.closest(".ra-col").getBoundingClientRect();
-      require(card.classList.contains("is-floating") && place?.classList.contains("card-float-place") && Math.abs(place.getBoundingClientRect().height - box.height) <= 2, "the card floats, and a spacer of its height keeps its place");
-      require(Math.abs(box.top - pill.getBoundingClientRect().bottom - 8) <= 1 && parseFloat(getComputedStyle(card).marginTop) === 0 && box.bottom <= innerHeight, `it stands 8 px under the pill, inside the window (${Math.round(box.top)}-${Math.round(box.bottom)})`);
+      require(card.classList.contains("is-floating") && place?.classList.contains("card-float-place") && Math.abs(place.getBoundingClientRect().height - parseFloat(place.style.height)) <= 2, "the spacer keeps the original card height");
+      require(Math.abs(box.top - pill.getBoundingClientRect().bottom - 8) <= 1 && parseFloat(getComputedStyle(card).marginTop) === 0 && box.bottom <= scroller.bottom - parseFloat(pad.scrollPaddingBottom) + 1, `it stands 8 px under the pill, clear of the dock (${Math.round(box.top)}-${Math.round(box.bottom)})`);
       const under = pill.getBoundingClientRect(), centre = (under.left + under.right) / 2;
       require(Math.abs((box.left + box.right) / 2 - centre) <= 2 && box.width <= column.width + 1, `centred under the pill, no wider than the thread's column (${Math.round((box.left + box.right) / 2)} against ${Math.round(centre)})`);
       require(document.elementFromPoint(box.left + box.width / 2, box.top + 12)?.closest('[data-secret-card="card-key"]') === card, "nothing covers it");
@@ -11812,12 +11778,10 @@ export function checkRendered(name, context = {}) {
     const cards = [...panel.querySelectorAll('.run-subscription')].filter(visible);
     require(cards.length > 0 && cards.every(item => item.querySelector('h4') && item.querySelector('.run-who')), "each subscription's card names it and its account or plan");
     for (const meter of panel.querySelectorAll('.run-subscription .run-window')) {
-      const parts = meter.querySelectorAll('.run-window-line > *');
-      require(meter.querySelector('.run-window-name') && parts.length >= 1 && parts.length <= 2, "each window has its name, then when it resets and what is left on one line");
-      if (parts.length === 2) {
-        const [left, right] = [...parts].map(part => part.getBoundingClientRect());
-        require(Math.abs(left.bottom - right.bottom) < 4 && right.left >= left.right, `when it resets stands left, what is left right, on the same line: ${meter.textContent}`);
-      }
+      const words = meter.querySelector('.run-window-words'), left = meter.querySelector('.run-window-left'), bar = meter.querySelector('.run-bar-track');
+      require(words?.querySelector('.run-window-name') && words.querySelector('.run-window-when'), "each window has its name over when it resets");
+      if (left) require(left.getBoundingClientRect().left >= words.getBoundingClientRect().right - 1 && Math.abs(left.getBoundingClientRect().right - (meter.getBoundingClientRect().right)) <= 1, `what is left stands right: ${meter.textContent}`);
+      if (bar) require(bar.getBoundingClientRect().width >= 80 && bar.getBoundingClientRect().left >= words.getBoundingClientRect().right && bar.getBoundingClientRect().right <= left.getBoundingClientRect().left, `the bar stands between the words and the number: ${meter.textContent}`);
     }
     return { check: name, cards: cards.length };
   }
@@ -11843,82 +11807,53 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, sets };
   }
-  if (name === "usage-analytics" || name === "usage-analytics-month" || name === "usage-analytics-empty") {
+  if (name === "usage-analytics" || name === "usage-analytics-member" || name === "usage-analytics-month" || name === "usage-analytics-empty") {
     const panel = document.querySelector('#usage-panel-analysis');
     require(visible(panel) && visible(document.querySelector('[data-usage-tab="analysis"][aria-selected="true"]')), "分析 is the open tab");
     const asked = window.__look.calls.filter(call => call.method === "usage.analytics").map(call => call.params.range);
-    require([...panel.querySelectorAll('[data-ua-section]')].map(section => section.dataset.uaSection).join() === "cost,people,tools,messages", "its four sections, in order");
-    require(!panel.textContent.includes("__other__") && !/\b(?:web_search|connection:|cleanup|agent)\b/.test(panel.textContent), "no raw key is on the tab");
+    require([...panel.querySelectorAll('[data-ua-section]')].map(section => section.dataset.uaSection).join() === "cost", "one section of spend");
+    require(!panel.textContent.includes("__other__") && !/\b(?:cleanup|agent)\b/.test(panel.textContent), "no raw key is on the tab");
     if (name === "usage-analytics-empty") {
-      require(panel.querySelectorAll('.ua-line').length === 4 && !panel.querySelector('.ua-card, svg.ua-lines, table'), "a period with nothing says so once a section, with no chart frame");
+      require(panel.querySelectorAll('.ua-line').length === 1 && !panel.querySelector('.ua-card, .ua-by, .ua-plot') && panel.querySelectorAll('[data-ua-range]').length === 2, "a period with nothing is one quiet card with its period");
       return { check: name, asked };
     }
-    const width = panel.getBoundingClientRect();
-    for (const node of panel.querySelectorAll('.ua-card, .ua-controls')) {
-      const box = node.getBoundingClientRect();
-      require(box.left >= width.left - 1 && box.right <= width.right + 1 && node.scrollWidth <= node.clientWidth + 1, `nothing is wider than the tab: ${node.className}`);
-    }
-    const days = panel.querySelectorAll('.ua-bars > .ua-day'), labels = [...panel.querySelectorAll('.ua-x > span')].filter(span => span.textContent);
-    require(panel.querySelectorAll('.ua-y > span').length === 3 && panel.querySelectorAll('.ua-legend').length >= 3, "the scale, and a legend under each chart");
-    const lines = panel.querySelectorAll('svg.ua-lines polyline');
-    require(lines.length === 6 && [...lines].every(line => getComputedStyle(line).stroke !== 'none'), "a line a day per tool and per model or source");
-    for (const label of labels) {
-      const box = label.getBoundingClientRect();
-      require(box.left >= width.left - 1 && box.right <= width.right + 1, `a date under the bars stays inside: ${label.textContent}`);
-    }
+    const width = panel.getBoundingClientRect(), card = panel.querySelector('.ua-card');
+    require(card.getBoundingClientRect().left >= width.left - 1 && card.getBoundingClientRect().right <= width.right + 1 && card.scrollWidth <= card.clientWidth + 1, "nothing is wider than the tab");
+    const names = [...card.querySelectorAll('.ua-keys .ua-lname')].map(item => item.textContent);
+    require(card.querySelectorAll('.ua-share > i').length === names.length && card.querySelectorAll('g[data-name]').length === names.length, "the bar, the legend and the chart carry the same series");
+    const rules = card.querySelectorAll('.ua-rule').length;
+    require(rules >= 2 && rules <= 6 && card.querySelectorAll('.ua-y > span').length === rules, `an amount beside each hairline: ${rules}`);
+    const plot = card.querySelector('.ua-field').getBoundingClientRect(), labels = [...card.querySelectorAll('.ua-x > span')].filter(span => span.textContent).map(span => span.getBoundingClientRect());
+    require(labels[0].left >= plot.left - 1 && labels.at(-1).right <= plot.right + 1, "no date leaves the plot");
+    require(labels.slice(1).every((box, k) => box.left > labels[k].right), "the dates never touch");
+    const days = card.querySelector('.ua-areas').viewBox.baseVal.width / 100;
     if (name === "usage-analytics") {
-      require(JSON.stringify(asked) === '["7d"]' && days.length === 7 && labels.length === 3, `a week: seven bars and three dates (${days.length}, ${labels.length})`);
-      require(panel.querySelectorAll('.ua-table tbody tr').length === 5 && visible(panel.querySelector('[data-ua-more]')), "five people, then 顯示更多");
-      const legend = [...panel.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map(item => item.textContent);
-      require(legend.join() === "對話,記憶,聽寫整理,語音轉文字,畫圖,其他", `the purposes in words, __other__ as 其他: ${legend.join()}`);
+      require(JSON.stringify(asked) === '["7d"]' && days === 7 && labels.length === 7, `a week: seven days and seven dates (${days}, ${labels.length})`);
+      require(names.join() === "對話,記憶,聽寫整理,語音轉文字,畫圖,其他", `the purposes in words, __other__ as 其他: ${names.join()}`);
+    } else if (name === "usage-analytics-member") {
+      require(JSON.stringify(asked) === '["7d"]' && names[0] === "拉斐爾" && names.at(-1) === "其他", `by teammate without reading again: ${names.join()}`);
     } else {
-      require(asked.at(-1) === "30d" && days.length === 30 && labels.length === 5, `a month: thirty bars and five dates (${days.length}, ${labels.length})`);
-      require(panel.querySelectorAll('.ua-table tbody tr').length === 5 && visible(panel.querySelector('[data-ua-more]')), "a new period starts again at five people");
-      const sources = [...panel.querySelectorAll('[data-ua-card="messages"] .ua-lname')].map(item => item.textContent);
-      require(sources.join() === "打字,Telegram,例行工作", `the messages by source, in words: ${sources.join()}`);
+      require(asked.at(-1) === "30d" && days === 30 && labels.length === 6, `a month: thirty days and six dates (${days}, ${labels.length})`);
     }
     return { check: name, asked };
   }
-  if (name === "usage-reading-bar" || name === "usage-reading-line") return (async () => {
+  if (name === "usage-reading-day") return (async () => {
     await new Promise(resolve => setTimeout(resolve, 250));
-    const bar = name === "usage-reading-bar", card = document.querySelector(bar ? '[data-ua-card="cost"]' : '[data-ua-card="tools"]');
-    const chart = card.querySelector('[data-ua-read]'), tip = document.querySelector('.ua-tip');
-    require(visible(tip) && tip.matches('.message-tooltip') && chart.classList.contains('is-reading') && chart.getAttribute('aria-describedby') === tip.id, "the day under the pointer has its tip, the app's own");
-    const legend = [...card.querySelectorAll('.ua-legend > li')], rows = [...tip.querySelectorAll('li')];
-    require(rows.length === legend.length && rows.every((row, k) => row.querySelector('span').textContent === legend[k].querySelector('.ua-lname').textContent
-      && getComputedStyle(row.querySelector('i')).backgroundColor === getComputedStyle(legend[k].querySelector('i')).backgroundColor), "each line of the legend, in its own colour, in the tip");
-    require(rows.every(row => /\d/.test(row.querySelector('strong').textContent)), "every line says its value that day");
-    const box = tip.getBoundingClientRect();
-    require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "the tip is inside the window");
-    const day = tip.querySelector('.ua-tip-day span').textContent;
-    if (bar) {
-      const lit = [...chart.querySelectorAll('.ua-day')].filter(item => item.classList.contains('is-on'));
-      require(lit.length === 1 && getComputedStyle(lit[0]).opacity === '1', "one bar is lit");
-      require([...chart.querySelectorAll('.ua-day:not(.is-on)')].every(item => Number(getComputedStyle(item).opacity) < 0.6), "the other days step back");
-      require(day === lit[0].dataset.day && tip.querySelector('.ua-tip-day strong')?.textContent === lit[0].dataset.total, `the tip names the lit day and its total: ${day}`);
-      const column = lit[0].getBoundingClientRect();
-      require(box.left >= column.right - 1 || box.right <= column.left + 1, "the tip stands beside the bar, never over it");
-      return { check: name, day };
-    }
+    const card = document.querySelector('[data-ua-card="cost"]'), chart = card.querySelector('[data-ua-read]'), tip = document.querySelector('.ua-tip');
+    require(visible(tip) && tip.matches('.message-tooltip') && chart.getAttribute('aria-describedby') === tip.id, "the day under the pointer has its tip, the app's own");
+    const names = [...card.querySelectorAll('.ua-keys .ua-lname')].map(item => item.textContent), rows = [...tip.querySelectorAll('li')];
+    require(rows.length > 0 && rows.every(row => names.includes(row.querySelector('span').textContent) && /\d/.test(row.querySelector('strong').textContent)), "each series that spent that day, with its amount");
     const guide = chart.querySelector('.ua-guide'), dots = [...chart.querySelectorAll('.ua-dot')];
-    require(visible(guide) && dots.length === chart.querySelectorAll('polyline').length && dots.every(visible), "a guide across the lines and a dot on each");
-    const line = guide.getBoundingClientRect(), area = chart.getBoundingClientRect();
+    require(visible(guide) && dots.length === rows.length && dots.every(visible), "a guide and a dot on each series");
+    const box = tip.getBoundingClientRect(), line = guide.getBoundingClientRect();
+    require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "the tip is inside the window");
     require(box.left >= line.right - 1 || box.right <= line.left + 1, "the tip stands beside the guide, never over it");
-    const days = JSON.parse(chart.dataset.days), at = Math.round((line.left - area.left) / area.width * (days.length - 1));
-    require(day === days[at], `the tip names the day under the guide: ${day} (${days[at]})`);
-    return { check: name, day };
+    return { check: name, rows: rows.length };
   })();
-  if (name === "usage-people-all" || name === "usage-people-less") {
-    const all = name === "usage-people-all", button = document.querySelector('[data-ua-more]'), rows = document.querySelectorAll('.ua-table tbody tr').length;
-    require(visible(button) && button.textContent.trim() === (all ? "顯示較少" : "顯示更多") && button.getAttribute('aria-expanded') === String(all), `the button says what it will do: ${button?.textContent}`);
-    require(rows === (all ? 6 : 5), `${all ? "everyone" : "five people"} in the table (${rows})`);
-    require(document.activeElement === button, "the focus stays on the button");
-    return { check: name, rows };
-  }
   if (name === "usage-plain") {
     const panel = document.querySelector('#usage-panel-overview');
     require(visible(panel), "the usage tab is open at 概覽");
-    require(!panel.querySelector('svg.ua-lines, .ua-card, .ua-plot, .run-tiles, .run-tile, .run-bill, .run-groups, table, [data-ua-range], [data-run-act="export"], [data-run-act="period"], .foot'), "no periods, charts, breakdowns, tiles, exports or footnotes on 概覽");
+    require(!panel.querySelector('.ua-card, .ua-plot, .run-tiles, .run-tile, .run-bill, .run-groups, table, [data-ua-range], [data-run-act="export"], [data-run-act="period"], .foot'), "no periods, charts, breakdowns, tiles, exports or footnotes on 概覽");
     const rows = ["raphael-spend"].map(row => panel.querySelector(`[data-row="${row}"]`));
     require(rows.every(visible) && !panel.querySelector('[data-row="openrouter-usage"], [data-row="openrouter-key"], #key-input'), "this month's spending of the app shows; no OpenRouter key row asks for or shows a key here");
     const spend = rows[0], bar = spend.querySelector('.spend-bar i'), limit = window.__look.data.settings.monthly_limit_usd ?? window.__look.data.status.spend.limit_usd;

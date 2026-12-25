@@ -139,7 +139,7 @@ it("a page open in the conversation's place is the whole area: the panel folded,
   const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
   const places = { "mb-chat": rect(280, 0, 1100, 900), "mb-head": rect(280, 0, 1100, 60), "icon back": rect(290, 12, 326, 48), "icon share": rect(1000, 12, 1036, 48), "pgv-pill": rect(550, 20, 830, 60),
     "ra-stage is-page": rect(280, 0, 1100, 900), "pgv-page": rect(280, 0, 1100, 900), "pgv-frame-box": rect(280, 0, 1100, 900), "pg-frame": rect(280, 0, 1100, 900), "pgv-head": rect(280, 0, 1100, 60), "cmp-row": rect(420, 834, 960, 886), "ra-dock": rect(280, 834, 1100, 900),
-    "cmp-attach": rect(430, 844, 462, 876), "cmp-field": rect(472, 846, 910, 874), "cmp-pair": rect(920, 844, 952, 876) };
+    "cmp-attach": rect(430, 846, 458, 874), "cmp-field": rect(472, 846, 910, 874), "cmp-pair": rect(920, 846, 948, 874) };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
     element.getBoundingClientRect = () => places[element.className || element.tagName.toLowerCase()] ?? rect(0, 0, 10, 10);
@@ -155,6 +155,9 @@ it("a page open in the conversation's place is the whole area: the panel folded,
     paddingTop: "0px", paddingBottom: "0px", borderTopLeftRadius: "999px", getPropertyValue: name => ({ "--sp-6": "32px", "--pgv-pill-h": "52px", "--pgv-pill-max": "660px", "--pgv-pill-gap": "14px" })[name] ?? "", ...(element.className === "ra-dock" ? band : {}) }));
   try {
     expect(checkRendered('page-inplace').width).toBe(820);
+    places["cmp-attach"] = rect(430, 842, 462, 874);
+    expect(() => checkRendered('page-inplace')).toThrow(/28 px round button/);
+    places["cmp-attach"] = rect(430, 846, 458, 874);
     doc.body.insertAdjacentHTML("beforeend", '<div class="mb-scrim"></div>');
     expect(() => checkRendered('page-inplace')).toThrow(/no dialog, no scrim and no ×/);
     doc.querySelector(".mb-scrim").remove();
@@ -202,7 +205,7 @@ it("a page open in the conversation's place is the whole area: the panel folded,
     drawn.controls = false;
     places["cmp-pair"] = rect(472, 872, 504, 904);
     expect(() => checkRendered('page-inplace')).toThrow(/one row/);
-    places["cmp-pair"] = rect(920, 844, 952, 876);
+    places["cmp-pair"] = rect(920, 846, 948, 874);
     places["cmp-row"] = rect(300, 834, 1080, 886);
     expect(() => checkRendered('page-inplace')).toThrow(/small pill, not the full-width bar/);
     places["cmp-row"] = rect(420, 822, 960, 886);
@@ -531,5 +534,30 @@ it("an unreadable stored picture stays named and actionable in the thread", () =
     doc.querySelector("button").disabled = false;
     doc.querySelector("bdi").remove();
     expect(() => checkRendered("generated-image-failed")).toThrow("name");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a service status sits at the right edge of its column or wraps to the name's left edge", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section class="conversation-card service-card"><header class="card-head"><div class="card-heading"><b class="card-title">Service</b></div><span class="card-status">Approval needed</span></header></section>';
+  const box = (left, top, width) => ({ left, top, right: left + width, bottom: top + 20, width, height: 20 });
+  for (const element of doc.querySelectorAll("*")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => box(0, 0, 520);
+  }
+  doc.querySelector(".card-head").getBoundingClientRect = () => box(70, 16, 320);
+  doc.querySelector(".card-title").getBoundingClientRect = () => box(70, 16, 180);
+  const placeStatus = (left, top) => { doc.querySelector(".card-status").getBoundingClientRect = () => box(left, top, 120); };
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({ paddingRight: "16", borderRightWidth: "1", overflowY: "visible" }));
+  try {
+    placeStatus(270, 16);
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    placeStatus(70, 40);
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    placeStatus(270, 40);
+    expect(() => checkRendered("card-shell")).toThrow("under the title");
+    placeStatus(260, 16);
+    expect(() => checkRendered("card-shell")).toThrow("right padding");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

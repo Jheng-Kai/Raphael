@@ -4,7 +4,7 @@
 .store-dialog .mb-dlg-head h2 { min-height: var(--h-field); line-height: var(--h-field); }
 .store-dialog .mb-dlg-head > .close-button { top: calc((var(--pa-top) - 36px) / 2); right: var(--pa-top-end); }
 .store-dialog .mb-dlg-body { flex: 1; align-content: start; justify-items: center; gap: 0; padding: calc(var(--sp-4) + 4px) var(--sp-6) var(--sp-6); }
-.member-store { width: min(840px, 100%); min-width: 0; }
+.member-store { width: min(840px, 100%); min-width: 0; container: member-store / inline-size; }
 .store-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .store-bar > .field { flex: 1 1 200px; min-width: 0; }
 .store-bar > .btn { flex: none; min-height: var(--h-field); margin-left: auto; }
@@ -33,7 +33,7 @@
 .mb-dialog.template-preview { width: min(563px, 100%); max-height: min(704px, 100%); }
 .template-preview .mb-dlg-body { align-content: start; }
 .template-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-@media (max-width: 760px) { .store-grid, .store-featured { grid-template-columns: minmax(0, 1fr); } }
+@container member-store (width < 544px) { .store-grid, .store-featured { grid-template-columns: minmax(0, 1fr); } }
 .tpl-hero { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; text-align: center; }
 .tpl-face { display: flex; justify-content: center; margin-bottom: var(--sp-2); }
 .tpl-hero b { font: 400 var(--fs-lg)/22px var(--display); color: var(--text); }
@@ -93,7 +93,7 @@
 .tpr-row-t b { font-size: var(--fs-sm); line-height: 20px; font-weight: var(--weight-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tpr-row-t span { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tpr-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
-.tpr-field h4 { margin: 0 var(--card-pad); font-size: var(--fs-xs); line-height: 18px; font-weight: var(--weight-regular); color: var(--text-2); }
+.tpr-field h4 { min-width: 0; margin: 0 var(--card-pad); overflow-wrap: anywhere; font-size: var(--fs-xs); line-height: 18px; font-weight: var(--weight-regular); color: var(--text-2); }
 .mb-dialog .mb-dlg-body .tpr-box { padding: var(--card-pad); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); font-size: var(--fs-sm); line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }
 .tpl-app > span, .tpr-app > b { min-width: 0; }

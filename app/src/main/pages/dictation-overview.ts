@@ -110,17 +110,18 @@ export function createDictationOverview(app: AppContext): Page {
     return `${parts.join(t("home.017"))}<span>${esc(homeHint(app.device().dictation_mode))}</span>`;
   }
 
-  function paintGrid(focused = el.querySelector(".heat:focus") !== null): void {
+  const chartFocus = () => el.querySelector(".heat:focus") ? { date: keyboardDate, reading: !dayTip.hidden } : null;
+  function paintGrid(focused = chartFocus()): void {
     const box = el.querySelector<HTMLElement>(".heat-box");
     if (!box || !stats) return;
     const grid = buildGrid(stats.by_day, weeksThatFit(box.clientWidth || 600), back);
-    const resume = focused && !dayTip.hidden;
     hideDay();
     box.innerHTML = heatmapSVG(grid);
     if (focused) {
       const chart = box.querySelector<SVGSVGElement>(".heat[tabindex]");
+      keyboardDate = focused.date;
       chart?.focus({ preventScroll: true });
-      if (!resume) hideDay();
+      if (!focused.reading) hideDay();
     }
     el.querySelector<HTMLButtonElement>('[data-act="older"]')!.disabled = !(grid.older || daysWanted < DAYS_ALL);
     el.querySelector<HTMLButtonElement>('[data-act="newer"]')!.disabled = back === 0;
@@ -130,7 +131,7 @@ export function createDictationOverview(app: AppContext): Page {
     keysCard.innerHTML = keysCardHTML(app.device());
     stats = s;
     if (s && hasDictations(s)) {
-      const focused = el.querySelector(".heat:focus") !== null;
+      const focused = chartFocus();
       usage.innerHTML = usageHTML(s);
       paintGrid(focused);
     } else if (s) {
@@ -182,7 +183,7 @@ export function createDictationOverview(app: AppContext): Page {
   dayTip.hidden = true;
   el.append(dayTip);
   let picked: SVGRectElement | null = null;
-  let date: string | undefined;
+  let keyboardDate: string | undefined;
   function hideDay(): void {
     releaseTip(hideDay);
     picked?.classList.remove("is-picked");
@@ -194,7 +195,7 @@ export function createDictationOverview(app: AppContext): Page {
     if (!claimTip(hideDay)) return;
     picked?.classList.remove("is-picked");
     picked = day;
-    date = day.dataset.date;
+    if (keys) keyboardDate = day.dataset.date;
     dayTip.setAttribute("aria-live", keys ? "polite" : "off");
     day.closest(".heat")?.setAttribute("aria-describedby", dayTip.id);
     day.classList.add("is-picked");
@@ -210,16 +211,19 @@ export function createDictationOverview(app: AppContext): Page {
   el.addEventListener("focusin", event => {
     const chart = event.target;
     if (!(chart instanceof Element) || !chart.matches(".heat[tabindex]:focus-visible")) return;
-    const day = chart.querySelector<SVGRectElement>(`rect[data-date="${date}"][data-tip]:not(.nodata)`) ?? heatReading(chart, date, "End");
+    const day = chart.querySelector<SVGRectElement>(`rect[data-date="${keyboardDate}"][data-tip]`) ?? heatReading(chart, keyboardDate, "End");
     if (day) showDay(day, true);
   });
   el.addEventListener("focusout", event => {
-    if (event.target instanceof Element && event.target.matches(".heat")) hideDay();
+    if (event.target instanceof Element && event.target.matches(".heat")) {
+      keyboardDate = undefined;
+      hideDay();
+    }
   });
   el.addEventListener("keydown", event => {
     const chart = event.target;
     if (!(chart instanceof Element) || !chart.matches(".heat[tabindex]") || event.altKey || event.ctrlKey || event.metaKey) return;
-    const day = heatReading(chart, date, event.key);
+    const day = heatReading(chart, keyboardDate, event.key);
     if (!day && (event.key !== "Escape" || !picked)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -278,6 +282,7 @@ export function createDictationOverview(app: AppContext): Page {
     },
     hide() {
       hideDay();
+      keyboardDate = undefined;
       visible = false;
       ver.hidden = true;
       loads++;

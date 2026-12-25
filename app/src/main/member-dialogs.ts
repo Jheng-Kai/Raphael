@@ -1,4 +1,4 @@
-import { dialogStops } from "./dialog-focus";
+import { trapDialogTab } from "./dialog-focus";
 import { pickSlime } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML as slimeTabsPickerHTML } from "./slime-tabs";
 import { onLocaleChange, t } from "./i18n";
@@ -22,6 +22,7 @@ export interface Dialog {
 }
 
 export interface DialogOptions {
+  opener?: HTMLElement;
   title: string;
   body: string;
   describedByBody?: boolean;
@@ -44,7 +45,7 @@ export interface DialogOptions {
 
 export function openDialog(o: DialogOptions): Dialog {
   closeMenu();
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const opener = o.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const scrim = document.createElement("div");
   scrim.className = "mb-scrim";
   const id = `mb-dlg-${Math.random().toString(36).slice(2, 8)}`;
@@ -86,18 +87,7 @@ export function openDialog(o: DialogOptions): Dialog {
       e.stopImmediatePropagation();
       if (mayClose()) dialog.close();
     } else if (e.key === "Tab") {
-      const stops = dialogStops(dialog.el);
-      if (stops.length === 0) { e.preventDefault(); return; }
-      const first = stops[0]!;
-      const last = stops[stops.length - 1]!;
-      const active = document.activeElement as HTMLElement | null;
-      if (e.shiftKey && (active === first || !active || !dialog.el.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !active || !dialog.el.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
+      trapDialogTab(e, dialog.el);
     } else if (
       e.key === "Enter" &&
       !e.isComposing &&

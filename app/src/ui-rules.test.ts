@@ -6,6 +6,8 @@ import { describe, expect, test } from "vitest";
 import { en } from "./main/i18n/en";
 import { ja } from "./main/i18n/ja";
 import { zhTW } from "./main/i18n/zh-TW";
+import { localListHTML } from "./main/local-models";
+import { emptyProvidersView, providersAddHTML } from "./main/providers";
 import { actionRow, btn } from "./main/ui";
 
 const SRC = __dirname;
@@ -192,7 +194,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(isPlugin(p) ? \"skillLib.removePlugin\" : \"skillLib.removeSkill\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busyAttr(p, v)}`, \"\", { danger: true }) = true",
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
-    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"', \"\", { danger: true }) = true",
+    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"' + disabled, \"\", { danger: true }) = true",
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
@@ -734,12 +736,13 @@ describe("selection and arrival", () => {
 });
 
 test("a Settings section's title starts where its card's words start: every stylesheet insets it by the card's own padding", () => {
-  const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2|\.set-messaging\s*>\s*h2/;
+  expect(read(join(MAIN, "settings-polish.css"))).not.toMatch(/\.set-messaging\b/);
+  const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2/;
   const inset: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!selectors!.split(",").some((one) => TITLES.test(one) && /\.(?:modal-body|run-allowance|set-messaging|usage-content|models-page)\b/.test(one))) continue;
+      if (!selectors!.split(",").some((one) => TITLES.test(one) && /\.(?:modal-body|run-allowance|usage-content|models-page)\b/.test(one))) continue;
       for (const [, property, value] of body!.matchAll(/(margin(?:-left|-inline(?:-start)?)?|padding(?:-left|-inline(?:-start)?)?)\s*:\s*([^;]+)/g)) {
         const parts = value!.trim().split(/\s+/);
         const left = /-(?:left|inline-start)$/.test(property!) ? parts[0] : /-inline$/.test(property!) ? parts[0] : parts[parts.length === 4 ? 3 : parts.length >= 2 ? 1 : 0];
@@ -799,7 +802,6 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
   const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
   expect(sheet("providers")).toMatch(/^\.models-page \{[^}]*gap: var\(--sp-5\);/m);
   expect(sheet("usage-analysis")).toMatch(/^\.usage-content:not\(\[hidden\]\) \{[^}]*gap: var\(--sp-5\);/m);
-  expect(sheet("usage-analysis")).toMatch(/^\.ua-note \{ margin: var\(--sp-1\) 0 var\(--sp-2\);/m);
   expect(sheet("usage-analytics")).toMatch(/^\.run-allowance > header \{[^}]*margin-bottom: calc\(var\(--sp-2\) - var\(--sp-3\)\); \}$/m);
   expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
   expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn\.sm \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
@@ -809,7 +811,7 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
 test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
   const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
-  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".sgroup > .ua-note", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
+  for (const one of ["h1:not(.cs-app h1):not(.skl-doc h1):not(.cs-top h1)", ".cs-page .cs-app", ".skl-page .cs-app", ".cs-page .cs-desc", ".skl-page .cs-desc", ".cs-page > .note", ".skl-page .skl-skipped", ".skl-doc", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
   const proactive = read(join(MAIN, "proactive.css")).replace(/\r\n/g, "\n");
   expect(proactive).toContain(".rz-h { margin: var(--sp-3) var(--sp-4) 0; border-inline: var(--hair) solid transparent;");
   expect(proactive).toContain(".rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid");
@@ -828,6 +830,18 @@ test("every empty list is one card with a quiet centred line (R-UI-172)", () => 
   const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
   expect(sheet("styles")).toMatch(/^\.empty-card \{[^}]*justify-content: center;[^}]*border-radius: var\(--r-card\);[^}]*color: var\(--text-3\); text-align: center;/m);
   expect(sheet("safety-rules")).toMatch(/^\.rules-none \{[^}]*text-align: center;/m);
+  const card = '<p class="empty-card" role="status">';
+  const kind = { kind: "openai", name: "OpenAI", group: "official" as const, fields: ["key" as const], default_base_url: "", available: true };
+  const view = { ...emptyProvidersView(), kinds: [kind], state: "ready" as const };
+  expect(providersAddHTML({ ...view, adding: true, kindQuery: "nothing" })).toContain(card);
+  const models = { ...view, open: { kind: "openai", id: "p1", view: "models" as const, replacing: false }, result: { ok: true as const, models: 0 } };
+  expect(providersAddHTML(models)).toContain(card);
+  for (const unfinished of [{ testing: true }, { result: { ok: false as const, kind: "auth" as const, models: 0 } }, { error: "error" as const }]) {
+    expect(providersAddHTML({ ...models, ...unfinished })).not.toContain(card);
+  }
+  const local = (list: "loading" | "failed" | []) => localListHTML({ models: list } as unknown as Parameters<typeof localListHTML>[0]);
+  expect(local([])).toContain(card);
+  expect(local("loading") + local("failed")).not.toContain("empty-card");
 });
 
 test("a switch and the red button of a question step once more while pressed", () => {
@@ -882,6 +896,44 @@ test("with forced colours a switch, the chosen tab and the chosen model's dot ke
   expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
   expect(shared).toContain(".tg::after { background: Canvas; }");
   expect(shared).toContain('.tg[aria-checked="true"]::after { background: HighlightText; }');
-  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]), .cs-chips .cs-chip[aria-pressed="true"]:not(:disabled), .store-categories > .btn.sm[aria-pressed="true"]:not(:disabled) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n { color: HighlightText; }');
+  expect(shared).toContain(":where(:root[data-keys]) .tabs .tab:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }");
+  expect(read(join(MAIN, "services.css"))).toContain("@media (forced-colors: active) { :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }");
+  expect(read(join(MAIN, "model-picker.css"))).toMatch(/@media \(forced-colors: active\) \{\s*\.mc-dot \{ background: none; \}\s*\.mc-dot::after \{[^}]*border: 2px solid CanvasText;/);
   expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
+});
+
+test("every custom colour of a switch, a tab and a chip stays out of forced colours", () => {
+  const painted = readdirSync(MAIN).filter(name => name.endsWith(".css")).flatMap((name) => {
+    const css = read(join(MAIN, name)).replace(/\r\n/g, "\n").replace(/@media (?:not )?\(forced-colors: active\) \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector, body]) => /\.tg\b|\.tab\b|\.cs-chip\b|\.store-categories\b|\.pm-switch\b/.test(selector!) && /(?:^|;)\s*(?:background(?:-color)?|color|border-color)\s*:/.test(body!))
+      .map(([, selector]) => `${name}: ${selector!.trim()}`);
+  });
+  expect(painted.sort()).toEqual([
+    "connections.css: .cs-chip.btn, .cs-chip.sel",
+    "connections.css: .cs-chip.sel .i",
+    "connections.css: .cs-chip:active:not(:disabled)",
+    'connections.css: .cs-chip:is(:hover, [aria-expanded="true"]):not(:disabled)',
+    "member-store.css: .store-categories > .btn.sm",
+    "member-store.css: .store-categories > .btn.sm:active:not(:disabled)",
+    "member-store.css: .store-categories > .btn.sm:hover:not(:disabled)",
+    'member-store.css: .store-categories > .btn.sm[aria-pressed="true"], .store-categories > .btn.sm[aria-pressed="true"]:is(:hover, :active):not(:disabled)',
+    "styles.css: .tabs .tab",
+    "styles.css: .tabs .tab:hover",
+    'styles.css: .tabs .tab:is([aria-selected="true"], [aria-pressed="true"])',
+    'styles.css: .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n',
+    "styles.css: .tg",
+    "styles.css: .tg::after",
+    'styles.css: .tg[aria-checked="true"]',
+  ].sort());
+});
+
+test("the placeholder of Settings stands where the page will: the same heading line, cards, rows and gaps (R-UI-172)", () => {
+  const sheet = read(join(MAIN, "settings-polish.css"));
+  expect(sheet).toMatch(/^\.settings-loading \{ margin: 0; padding-inline: calc\(var\(--card-pad\) \+ var\(--hair\)\); [^}]*line-height: 18px;/m);
+  expect(sheet).toMatch(/^\.settings-skeleton \{ margin-top: var\(--sp-2\); [^}]*gap: var\(--sp-5\); \}/m);
+  expect(sheet).toMatch(/^\.skeleton-card \{ padding: 0 var\(--card-pad\); border-radius: var\(--r-card\); border: var\(--hair\) solid var\(--chip-edge\);/m);
+  expect(sheet).toMatch(/^\.skeleton-row \{[^}]*min-height: 56px; \}/m);
 });

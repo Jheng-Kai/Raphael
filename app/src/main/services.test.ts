@@ -938,6 +938,26 @@ describe("what the section does", () => {
     expect(host.querySelector(`#${keyInputId("brave")}`)).toBeNull();
   });
 
+  test("Cancel waits while a replacement key is being saved", async () => {
+    const { host } = await opened("search", { braveKey: true });
+    press(host, '[data-k="svc-svc:brave"]');
+    press(host, '[data-svc="replace"]');
+    const cancel = () => host.querySelector<HTMLButtonElement>('[data-svc="cancel-replace"]')!;
+    let fail!: () => void;
+    api.servicesSetKey.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("unavailable")); }));
+    typed(host.querySelector<HTMLInputElement>("#svc-key-brave")!, "example");
+    press(host, '[data-svc="save"]');
+    expect(cancel().disabled).toBe(true);
+    cancel().click();
+    expect(host.querySelector<HTMLInputElement>("#svc-key-brave")!.value).toBe("example");
+    fail();
+    await flush();
+    expect(cancel().disabled).toBe(false);
+    expect(host.querySelector<HTMLInputElement>("#svc-key-brave")!.value).toBe("example");
+    cancel().click();
+    expect(host.querySelector("#svc-key-brave")).toBeNull();
+  });
+
   test("the pencil opens the key's field in the row, and the cancel icon puts the row back", async () => {
     const { host } = await opened("search", { braveKey: true });
     press(host, '[data-k="svc-svc:brave"]');

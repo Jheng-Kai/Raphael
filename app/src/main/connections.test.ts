@@ -305,14 +305,14 @@ describe("the sections of 全部", () => {
     for (const name of every!.names) expect(others.flatMap((section) => section.names)).not.toContain(name);
   });
 
-  test("an app that is connected is never recommended, however it was added; it stays in its category with a check", () => {
+  test("an app that is connected is never recommended, however it was added; it stays in its category, saying it is connected", () => {
     const slack: ConnectionGroup = { ...notes, id: "s1", name: "Slack", catalog_id: null };
     const catalog = [...CATALOG, service("slack", "Slack"), service("gmail", "Gmail", { server_id: "g1" })];
     const sections = sectionsOf(connectionsHTML(view({ catalog, groups: [...GROUPS, slack] })));
     expect(sections[0]).toEqual({ title: "為你推薦", names: ["Linear"], all: null });
     const rest = sections.slice(1).flatMap((section) => section.names);
     expect(rest).toEqual(expect.arrayContaining(["Slack", "Gmail", "Notion"]));
-    expect(cardOf("gmail", { catalog, groups: [{ ...notes, id: "g1", name: "Gmail" }], inventory: inventoryOf([app("g1", "Gmail")]) }).querySelector(".cs-state")).not.toBeNull();
+    expect(cardOf("gmail", { catalog, groups: [{ ...notes, id: "g1", name: "Gmail" }], inventory: inventoryOf([app("g1", "Gmail")]) }).querySelector(".cs-state")!.textContent).toBe("已連結");
     const none = sectionsOf(connectionsHTML(view({ catalog: [service("sentry", "Sentry")] })));
     expect(none.map((s) => s.title)).not.toContain("為你推薦");
   });
@@ -427,10 +427,10 @@ describe("the search", () => {
     expect(found("N8N")).toEqual(["n8n"]);
   });
 
-  test("a connected app is in the results, with its check and no button to connect", () => {
+  test("a connected app is in the results, saying it is connected, with no button to connect", () => {
     expect(found("notion")).toEqual(["Notion"]);
     const card = cardOf("notion", { search: "notion" });
-    expect(card.querySelector(".cs-state")).not.toBeNull();
+    expect(card.querySelector(".cs-state")!.textContent).toBe("已連結");
     expect(card.querySelector('[data-conn="join"]')).toBeNull();
   });
 
@@ -1415,7 +1415,7 @@ describe("what the dialog does", () => {
     c.click(button("connected"));
     expect(dom(connectionsHTML(c.view())).querySelector(".cs-connected")).toBeNull();
     await c.load();
-    expect(c.view().screen).toBe("connected");
+    expect(c.view().screen).toBe("apps");
   });
 
   test("names each view for the way back and comes back from the name: the connected list, an app's page over it, and none for a gone app", async () => {
