@@ -505,7 +505,7 @@ describe("the panel's sections share one card pattern", () => {
 
   test("the stylesheet gives every card one hairline frame, one side inset for its rows and its label, and one row height, and keeps no second list style", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
-    const card = css.split("\n").find(line => line.startsWith(".mb-det .mb-card {"))!;
+    const card = css.split(/\r?\n/).find(line => line.startsWith(".mb-det .mb-card {"))!;
     expect(card).toMatch(/overflow: hidden; border: var\(--hair\) solid var\(--mb-hair\); border-radius: var\(--r-lg\); background: var\(--rise\); \}$/);
     expect(card).not.toContain("padding");
     expect(css).toMatch(/^\.mb-det \{ --mb-row-pad: var\(--sp-3\); --mb-row-h: 38px; --mb-hair: var\(--row-line\);/m);
