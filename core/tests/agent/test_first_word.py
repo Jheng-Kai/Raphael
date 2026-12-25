@@ -162,7 +162,7 @@ async def test_a_silent_model_has_a_first_word_said_for_it_by_its_own_model_at_t
     assert bodies(rig) == [WORD, "Leave at nine."] and result["text"] == "Leave at nine."
     [asked] = client.json_calls
     assert asked["model"] == "openai/gpt-6-luna" and asked["reasoning_effort"] == "low" and asked["fallbacks"] == []
-    assert asked["timeout_s"] == 12.0 and "English" in asked["system"] and TASK in asked["user"]
+    assert asked["timeout_s"] == first_word.LIMIT_S and "English" in asked["system"] and TASK in asked["user"]
     assert rig.history.get(result["turn_id"]).cost_usd == pytest.approx(0.3003)
 
 
