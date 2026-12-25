@@ -864,7 +864,7 @@ recording) is a core question; this section covers only where it is said.
 
 ### The sign-in card and an honest pill (R-PANEL-09)
 
-A sign-in page must be readable in the card (not a 480 px card with a 16:9 frame around a 1280 x 900 screen), and the
+A sign-in page must be readable in the card (not a 520 px card with a 16:9 frame around a 1280 x 900 screen), and the
 pill never says `desktop.operating` ("You are in control") while the owner's input reaches nothing. A card that hands the computer over (`desktop-timeline.ts`
 waiting_control, `computer-card.ts` control) is as wide as the conversation with a screen at the computer's
 proportions (CSS in `desktop-viewer.css`, the one exception to R-CARD-01). Its screen and `cards.takeover` ("Take over") call `acquire()`:
@@ -880,7 +880,7 @@ npm run look -- desktop-takeover desktop-takeover-owner desktop-takeover-done de
 
 `computer-takeover` asserts the card fills its column, its screen is 1280 / 900 and the stream fills it;
 `computer-takeover-owner` asserts the larger view holds the frame, the pill reads `desktop.operating` ("You are in control") with `desktop.done` ("I'm done") and
-synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from 480 px.
+synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from 520 px.
 
 ## Image layer 6: the desktop's picture, its keys, a lost X server
 

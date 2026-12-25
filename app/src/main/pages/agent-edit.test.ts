@@ -530,7 +530,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const agent = mount([turn(8, { text: "第一段\n\n| 欄 |\n| --- |\n| 格 |\n\n第二段" })]); await flush(); await pickMember(3);
+    const agent = mount([turn(8, { text: "第一段\n\n![圖](https://images.example/a.png)\n\n第二段\n\n| 欄 |\n| --- |\n| 格 |" })]); await flush(); await pickMember(3);
     try {
       const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
       const lines = [...reply.querySelectorAll<HTMLElement>(":scope > .ans-line")];
@@ -542,15 +542,15 @@ describe("only the most used actions stand beside a message; the rest wait in it
       copies[0].click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第一段");
       copies[1].click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n| 欄 |\n| --- |\n| 格 |");
       const picks = await rightClick(bubbles[1].querySelector(".message-text")!);
       expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       picks.find(item => item.dataset.pick === "copy")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n| 欄 |\n| --- |\n| 格 |");
       (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("欄\n格");
       (await rightClick(bubbles[0].querySelector(".message-text")!)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^第一段[\s\S]*格[\s\S]*第二段$/u));
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^第一段[\s\S]*第二段[\s\S]*格 \|$/u));
       reply.querySelector<HTMLElement>('[data-act="more-message"]')!.click(); await flush();
       document.querySelector<HTMLElement>('#app-popover [data-pick="copy"]')!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第一段");
@@ -563,13 +563,34 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); stop(); }
   });
 
-  test("a reply that opens with a table keeps no Copy beside it, because the table has its own", async () => {
+  test("in a reply of one bubble the menu copies the whole of it from the words, and offers both the table and the whole reply from the table", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const agent = mount([turn(8, { text: "前言\n\n| 欄 |\n| --- |\n| 格 |" })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      const fromWords = await rightClick(reply.querySelector(".message-text > p, .message-text > :first-child")!);
+      expect(fromWords.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      fromWords.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("前言\n| 欄 |\n| --- |\n| 格 |");
+      const fromTable = await rightClick(reply.querySelector(".message-table td")!);
+      expect(fromTable.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
+      fromTable.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("前言\n| 欄 |\n| --- |\n| 格 |");
+      (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("欄\n格");
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("a reply that opens with a table is one bubble with one Copy and Read aloud beside it, and its table keeps its own Copy", async () => {
     const agent = mount([turn(8, { text: "| 欄 |\n| --- |\n| 格 |\n\n說明" })]); await flush(); await pickMember(3);
     try {
       const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
       expect(reply.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
       expect(reply.querySelector('.message-table [data-rich-act="copy-table"]')).not.toBeNull();
-      expect(reply.querySelectorAll(':scope > .ans-line > .part-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(1);
+      expect(reply.querySelectorAll(":scope > .ans-line")).toHaveLength(1);
+      expect(reply.querySelectorAll(':scope > .ans-line > .message-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(1);
       expect(reply.querySelector(':scope > .message-actions [data-act="read-aloud"]')).toBeNull();
     } finally { agent.hide(); }
   });
@@ -608,6 +629,20 @@ describe("only the most used actions stand beside a message; the rest wait in it
     expect(quotes.map(quote => quote.text)).toEqual(["1. 健身房 B — 06:00–23:00 · 家 2.2 km", "二: 上午 4 人; 下午 6 人", "訂位 — 四人 (小明)", "甲, 988"]);
     agent.hide(); agent.el.remove();
     agent = mount([...quotes.map((quote, i) => turn(9 + i, { question: `第 ${i + 1} 個問題`, text: "好", quote })).reverse(), turn(8, { text: reply })]); await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      for (const [i] of quotes.entries()) {
+        scrolled.mockClear();
+        $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
+      }
+    } finally { agent.hide(); }
+  });
+
+  test("a sent quote that runs over cells of a table or over paragraphs jumps back to the reply it came from", async () => {
+    const reply = "先看比較\n\n| 店 | 價錢 |\n| --- | --- |\n| 甲 | 988 |\n| 乙 | 1,288 |\n\n甲比較便宜。";
+    const quotes = ["甲\t988\n乙\t1,288", "先看比較\n\n店\t價錢"].map(text => ({ text, author: "小晴" }));
+    const agent = mount([...quotes.map((quote, i) => turn(9 + i, { question: `第 ${i + 1} 個問題`, text: "好", quote })).reverse(), turn(8, { text: reply }), turn(7, { text: "別的事" })]); await flush(); await pickMember(3);
     try {
       const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
       for (const [i] of quotes.entries()) {

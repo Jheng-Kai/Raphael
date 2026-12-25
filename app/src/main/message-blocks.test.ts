@@ -4,13 +4,13 @@ import { setLocale } from "./i18n";
 import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
-test("typed replies preserve ordered text, aligned tables, code, diagrams and image cards outside bubbles", () => {
+test("typed replies preserve order: words, tables and code run on in one bubble, and a diagram and a picture stand between bubbles", () => {
   const source = `Before\n\n${table}\n\nAfter\n\n\`\`\`bash\necho hello\n\`\`\`\n\n\`\`\`mermaid\nflowchart LR\nA-->B\n\`\`\`\n![preview](https://images.example/a.png?secret=synthetic)\nDone`;
   const blocks = parseMessageBlocks(source);
   expect(blocks.map(block => block.type)).toEqual(["text", "table", "text", "code", "diagram", "image", "text"]);
   const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
-  expect(el.querySelectorAll(".ans")).toHaveLength(3);
-  expect(el.querySelector(".ans .rich-block")).toBeNull();
+  expect([...el.children].map(node => node.className)).toEqual(["ans", "rich-block message-code message-diagram", "rich-block message-image", "ans"]);
+  expect([...el.querySelectorAll(".ans > .message-text > .rich-block")].map(node => node.className)).toEqual(["rich-block message-table", "rich-block message-code"]);
   expect(el.querySelectorAll(".message-table th")).toHaveLength(3);
   expect([...el.querySelectorAll("th")].map(cell => cell.className)).toEqual(["align-left", "align-center short", "align-right short"]);
   expect(el.querySelector("td code")?.textContent).toBe("a|b");
@@ -113,7 +113,7 @@ test("reply HTML renders all flow tags alongside Markdown in the same bubble", (
   expect(messagePlainText("<p>Copy <a href='mailto:help@example.com'>Mail</a></p>", true)).toBe("Copy Mail (mailto:help@example.com)");
 });
 
-test("reply HTML builds the shared table and code cards and keeps source code literal", () => {
+test("reply HTML builds the shared table and code blocks in one bubble and keeps source code literal", () => {
   const source = [
     '<table class="sample"><thead><tr><th>Name</th><th>Notes</th></tr></thead>',
     '<tbody><tr><th scope="row">Example</th><td><a href="https://example.com/">Site</a><br>**More**</td></tr></tbody></table>',
@@ -124,8 +124,9 @@ test("reply HTML builds the shared table and code cards and keeps source code li
   ].join("\n");
   const el = document.createElement("div");
   el.innerHTML = replyContentHTML(source);
-  expect([...el.children].map(node => node.className)).toEqual([
-    "rich-block message-table", "rich-block message-code", "rich-block message-details", "ans", "rich-block message-code",
+  expect([...el.children].map(node => node.className)).toEqual(["ans"]);
+  expect([...el.querySelectorAll(".ans > .message-text > .rich-block")].map(node => node.className)).toEqual([
+    "rich-block message-table", "rich-block message-code", "rich-block message-details", "rich-block message-code",
   ]);
   expect(el.querySelector("thead > tr > th")?.textContent).toBe("Name");
   expect(el.querySelector("tbody > tr > th")?.textContent).toBe("Example");

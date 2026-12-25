@@ -7,7 +7,7 @@
 .pg-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .pg-body > .pg-frame { position: absolute; top: 0; left: 0; height: var(--pg-h, 320px); pointer-events: none; }
 .pg-body[data-state="loading"] .pg-frame { visibility: hidden; }
-.pg-body[data-state="ready"]::after { content: ""; position: absolute; inset: auto 0 0 0; z-index: 1; height: var(--peek-fade, 56px); background: linear-gradient(to bottom, transparent, var(--panel)); pointer-events: none; }
+.pg-body[data-state="ready"]::after { content: ""; position: absolute; inset: auto 0 0 0; z-index: 1; height: var(--peek-fade, 56px); background: linear-gradient(to bottom, transparent, var(--reply-foot)); pointer-events: none; }
 .pg-more { position: absolute; right: var(--sp-2); bottom: var(--sp-2); z-index: 2; display: none; color: var(--text-3); pointer-events: none; }
 .pg-body[data-state="ready"] > .pg-more { display: block; }
 .pg-more .i { display: block; width: 16px; height: 16px; }

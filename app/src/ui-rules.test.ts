@@ -36,10 +36,10 @@ test("reply bubbles, block cards and the table minimum share one width (R-FORM-0
   const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{[^}]*container-type: inline-size;/);
   expect(agent).toContain("--reply-width: min(var(--pa-bw), 88cqi, 100cqi - 82px);");
-  expect(rich).toMatch(/:is\(\.au-room-thread, \.room-side-thread\) \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
+  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
   expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
   expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
-  expect(rich).toMatch(/\.message-table:has\(> \.rich-scroll:not\(\[hidden\]\)\) \{ width: fit-content; min-width: var\(--reply-width/);
+  expect(rich).toMatch(/\.ans > \.message-text > \* \{ max-width: calc\(var\(--reply-width, 100%\) - 2 \* var\(--pa-bpx, 0px\)\);/);
   expect(rich).not.toContain("480px");
 });
 
@@ -461,14 +461,18 @@ describe("type weight", () => {
   const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const sheets = (): [string, string][] => mainFiles.filter((f) => f.endsWith(".css")).map((f) => [rel(f), stripComments(read(f))]);
 
-  test("weights come from the tokens, and nothing is heavier than medium", () => {
+  test("weights come from the tokens, and only headings and bold words of a message or the composer are heavier than medium", () => {
     const bad: string[] = [];
     for (const [file, css] of sheets()) {
-      for (const m of css.matchAll(/font-weight:\s*([^;}\s]+)/g)) if (!/^(var\(--weight-(regular|medium|semibold)\)|400|500|inherit|100)$/.test(m[1])) bad.push(`${file}: ${m[0]}`);
+      for (const m of css.matchAll(/([^{}]*)\{[^{}]*?font-weight:\s*([^;}\s]+)/g)) {
+        if (m[1].trim() === "@font-face") continue;
+        const inWords = m[2] === "var(--weight-bold)" && /^\.(message-text|cmp-input) :is\(h1, h2, h3, h4, h5, h6, b, strong\)$/.test(m[1].trim());
+        if (!inWords && !/^(var\(--weight-(regular|medium|semibold)\)|400|500|inherit|100)$/.test(m[2])) bad.push(`${file}: ${m[1].trim()} ${m[2]}`);
+      }
       for (const m of css.matchAll(/\bfont:\s*(\d{3}|bold)\b/g)) if (!/^(400|500)$/.test(m[1])) bad.push(`${file}: ${m[0]}`);
     }
     expect(bad).toEqual([]);
-    expect(read(join(MAIN, "styles.css"))).toMatch(/--weight-semibold:\s*500;/);
+    expect(read(join(MAIN, "styles.css"))).toMatch(/--weight-semibold:\s*500; --weight-bold:\s*600;/);
   });
 
   test("a chosen, current or pressed item changes its background or colour, never its weight", () => {
@@ -632,7 +636,7 @@ describe("selection and arrival", () => {
     doc.body.innerHTML = `<div class="thread">
       <section class="rich-block message-table">
         <button data-rich-act="table-chart" data-select="none">Chart</button><button data-rich-act="copy-table" data-select="none">Copy</button>
-        <table><tr><th data-col="0" tabindex="0"><strong data-select="none">Sort</strong></th><th data-select="text">Heading</th></tr>
+        <table><tr><th><strong data-select="text">Fee</strong></th><th data-select="text">Heading</th></tr>
         <tr><td data-select="text">Value</td><td><code role="link" data-select="none">File</code></td></tr></table>
       </section>
       <section class="rich-block rich-form">

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { selectionQuote } from "./message-quote";
+import { quotedTurn, selectionQuote } from "./message-quote";
 
 afterEach(() => { document.getSelection()?.removeAllRanges(); document.body.innerHTML = ""; vi.restoreAllMocks(); });
 
@@ -45,4 +45,16 @@ test("typing selections never query document selection or message geometry", () 
   document.dispatchEvent(new Event("selectionchange"));
   expect(selection).not.toHaveBeenCalled(); expect(geometry).not.toHaveBeenCalled();
   expect(m.pill().hidden).toBe(true);
+});
+
+test("a quote that runs over cells or paragraphs finds its message by its letters, a quote of one line only by its exact words", () => {
+  const said = [["Fees: 988"], ["Part, Cost\nFrame, 120\nWheels, 80"], ["Frame 120 | Wheels 80, again"], ["OKR plan"]];
+  const at = (quote: string): number => said.indexOf(quotedTurn(said, texts => texts, quote)!);
+  expect(at("Frame\t120\nWheels\t80")).toBe(2);
+  expect(at("Cost\nFrame\t120")).toBe(1);
+  expect(at("Fees: 988")).toBe(0);
+  expect(at("OK.")).toBe(-1);
+  expect(at("Wheels, 80")).toBe(1);
+  expect(at("\n")).toBe(1);
+  expect(at("\t")).toBe(-1);
 });

@@ -806,6 +806,15 @@ describe("rendered look checks", () => {
     window.document.querySelector('style').textContent = '.vanish:hover{background-color:rgba(245,245,245,.14)}';
     expect(audit().productRules.filter(item => item.rule === 'R-UI-52')).toEqual([]);
   });
+  it("measures words on a graded bubble against both of its ends, and leaves a mask or a picture alone (R-UI-52)", () => {
+    const { window, audit } = productAudit('<div class="ans"><p class="said">Words</p><button class="lit">Press</button></div><style>.lit:hover{background-color:rgba(0,0,0,.06)}</style>');
+    const [bubble, said, lit] = [".ans", ".said", ".lit"].map(selector => window.document.querySelector(selector));
+    const found = (image, ink) => { bubble.style.backgroundImage = image; said.style.color = lit.style.color = ink; return audit().productRules.filter(item => item.rule === 'R-UI-52').map(item => item.class); };
+    expect(found("linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", "rgb(17,17,17)")).toEqual([]);
+    expect(found("linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", "rgb(200,200,200)")).toEqual(["said", "lit", "lit"]);
+    expect(found("linear-gradient(rgb(255, 255, 255), rgb(120, 120, 120))", "rgb(110,110,110)")).toEqual(["said", "lit", "lit"]);
+    expect(found("linear-gradient(to right, rgb(244, 244, 244), rgba(0, 0, 0, 0))", "rgb(240,240,240)")).toEqual([]);
+  });
   it("reads a hover inside :is() as a hover, so a later clear fill overrides a general one (R-UI-52)", () => {
     const { audit } = productAudit('<div style="background-color:rgb(255,255,255)"><button class="btn stop" style="color:rgb(120,90,250)">Stop</button></div><style>.btn:hover:not(:disabled){background-color:rgb(120,90,250)}.btn.stop:is(:hover, :active):not(:disabled){background-color:transparent}</style>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-52')).toEqual([]);

@@ -83,7 +83,7 @@ test("the actions of a message with pictures stand against its bubble, never aga
   expect(beside(false)).toEqual(["copy-message"]);
   expect(beside(true)).toEqual(["copy-message", "edit-message"]);
   expect(readFileSync("src/main/styles.css", "utf8")).toContain(".btn.icon.row { width: var(--h-ctl-sm);");
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(bottom); translate: 0 -100%; }");
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(bottom); translate: 0 calc(var(--h-message-action) / 2 - var(--pa-br) - 100%); }");
   expect(css).not.toContain("display: contents");
   expect(css).not.toContain("grid-template-columns: subgrid");
   expect(parse(pendingTurnHTML("", "app", { face: () => "" }, pictures(2))).querySelector(".owner-content > .bubble")).toBeNull();
@@ -101,14 +101,15 @@ test("pictures and video have no visible filename, size, or separate information
   expect(player.querySelector('.mp[data-mp="video"] [data-mp-act="toggle"]')).not.toBeNull();
 });
 
-test("a quote stays at the top of the text bubble below the owner's media", () => {
+test("a quote stands above the owner's media and the text bubble, never inside the bubble", () => {
   const root = parse(pendingTurnHTML("Question", "app", { face: () => "" }, [image], {
     id: "pending", time: 1000, quote: { text: "Selected passage", author: "You" },
   }));
   const owner = root.querySelector(".owner-content")!;
   expect([...owner.children].map(node => node.className)).toEqual(["me-files", "bubble"]);
-  expect(owner.querySelector(".bubble")!.firstElementChild?.className).toBe("message-quote");
-  expect(owner.querySelector(".bubble .message-quote")!.textContent).toBe("YouSelected passage");
+  expect(owner.previousElementSibling?.className).toBe("message-quote");
+  expect(root.querySelectorAll(".message-quote")).toHaveLength(1);
+  expect(root.querySelector(".message-quote")!.textContent).toBe("YouSelected passage");
   expect(owner.querySelector(".bubble .message-text")!.textContent).toBe("Question");
 });
 
