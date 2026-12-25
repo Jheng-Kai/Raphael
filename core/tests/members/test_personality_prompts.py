@@ -177,7 +177,7 @@ async def test_authored_public_updates_use_owner_script_and_preserve_japanese(se
     turns = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     messages = turns[0]["messages"]
     assert next(m["text"] for m in messages if m["kind"] == "thinking") == "這句話需要檢查。"
-    assert next(m["text"] for m in messages if m["kind"] == "progress") == "我來確認。"
+    assert next(m["text"] for m in messages if m["kind"] == "reply") == "我來確認。"
 
 
 async def test_team_creation_keeps_personality_separate_from_work_instructions(setup, client):

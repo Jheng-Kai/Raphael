@@ -18,11 +18,11 @@ async def test_tool_narration_precedes_the_complete_final_messages(setup, client
     result = await typed(rig, "我都不會，可以解釋一下嗎？", speaker_id)
     [turn] = (await rig.call("agent.history.list", {"member_id": speaker_id}))["turns"]
     assert result["text"] == turn["text"] == "先看第一句。\n\n弱點是弱點。\n\n換你練習。"
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "progress", "reply", "reply", "reply"]
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply", "reply", "reply", "reply"]
     assert turn["messages"][0]["text"] == "主人說不會這段文章，先從基礎開始。"
     expected = ["我來逐句拆解這段新聞。", "先看第一句。", "弱點是弱點。", "換你練習。"]
     if speaker == "raphael":
-        expected = ["《告。我來逐句拆解這段新聞。》", "《答。先看第一句。", "弱點是弱點。", "換你練習。》"]
+        expected = ["《答。我來逐句拆解這段新聞。》", "《答。先看第一句。", "弱點是弱點。", "換你練習。》"]
     assert [m["text"] for m in turn["messages"][1:] if not is_action(m["text"])] == expected
 
 
@@ -65,8 +65,9 @@ async def test_each_pre_tool_object_is_published_in_order_without_duplicate_pros
     async def finish(**kwargs):
         [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
         assert [(m["kind"], m["text"]) for m in turn["messages"] if not is_action(m["text"])] == [
-            ("thinking", "The date chooses the lesson."), ("progress", "Checking the date."),
+            ("thinking", "The date chooses the lesson."),
             ("thinking", "Then I can choose the example."), ("progress", "Choosing the example."),
+            ("reply", "Checking the date."),
         ]
         return chat('{"text":"Done.","thinking":"The example is ready."}')
 
@@ -95,7 +96,7 @@ async def test_public_narration_has_hard_length_and_sentence_caps(setup, client,
     teacher = member(team)
     public = json.dumps({kind: content})
     final = '{"text":"Done."}'
-    client.chats = ([chat(public, ("local_time", {})), chat(final)] if before_tool
+    client.chats = ([chat("", ("local_time", {})), chat(public, ("local_time", {})), chat(final)] if before_tool
                     else [chat(public + "\n" + final)])
     await typed(rig, "Please explain this article to me" if content.isascii() else "請幫我解釋這段文章", teacher.id,
                 language="en" if content.isascii() else "zh-TW")
@@ -138,7 +139,7 @@ async def test_live_prompt_keeps_narration_and_replies_independent_of_ui_languag
 
 @pytest.mark.parametrize(("words", "interface", "shown"), [
     ("Please explain this article to me", "zh-TW", [("thinking", "Let me open the page.")]),
-    ("請幫我解釋這段文章給我聽", "en", [("progress", "我先打開頁面。")]),
+    ("請幫我解釋這段文章給我聽", "en", [("reply", "我先打開頁面。")]),
 ], ids=["english-owner-chinese-interface", "chinese-owner-english-interface"])
 async def test_the_interface_language_never_filters_narration_the_owners_words_do(setup, client, words, interface, shown):
     rig, team = setup
@@ -147,7 +148,8 @@ async def test_the_interface_language_never_filters_narration_the_owners_words_d
                     chat('{"text":"好了。"}')]
     await typed(rig, words, teacher.id, language=interface)
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
-    assert [(m["kind"], m["text"]) for m in turn["messages"] if m["kind"] in ("thinking", "progress")] == shown
+    assert [(m["kind"], m["text"]) for m in turn["messages"]
+            if m["kind"] in ("thinking", "progress", "reply") and m["text"] != "好了。"] == shown
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
@@ -214,5 +216,5 @@ async def test_the_owners_earlier_english_words_decide_the_language_over_a_chine
         monkeypatch.setattr(cli.Driver, "run", run)
     await typed(rig, "continue", teacher.id, language="zh-TW")
     [turn] = [t for t in (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"] if t["question"] == "continue"]
-    shown = [m["text"] for m in turn["messages"] if m["kind"] in ("thinking", "progress")]
+    shown = [m["text"] for m in turn["messages"] if m["kind"] in (("thinking",) if brain == "api" else ("reply",))]
     assert any(note in text for text in shown)

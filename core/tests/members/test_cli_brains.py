@@ -81,7 +81,7 @@ print(json.dumps({"type":"result", "subtype":"success", "result":"Checked."}), f
 ''')
     await typed(rig, "Check this", member_id, language="zh-TW")
     [saved] = (await rig.call("agent.history.list", {"member_id": member_id}))["turns"]
-    lines = [message["text"] for message in saved["messages"] if message["kind"] == "progress"]
+    lines = [message["text"] for message in saved["messages"] if message["kind"] == "reply" and "正在檢查" in message["text"]]
     assert len(lines) == 1 and lines[0].count("\u544a\u3002") == (0 if member_id else 1)
 
 
@@ -345,7 +345,7 @@ for line in sys.stdin:
     turn = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"][0]
     assert turn["id"] == pending["turn_id"] and turn["status"] == "done"
     assert any(step["tool"] == "cli_permission" for step in turn["steps"])
-    assert any(msg["kind"] == "progress" and msg["text"] == "我先確認這個動作。" for msg in turn["messages"])
+    assert any(msg["kind"] == "reply" and msg["text"] == "我先確認這個動作。" for msg in turn["messages"])
     assert not rig.service._cli_loops
     assert len(list((home / ".raphael" / "cli-workspaces").glob("*/cli/*/codex/home"))) == 1
 

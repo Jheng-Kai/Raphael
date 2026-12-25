@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import dataclasses
 import json
 import re
@@ -20,6 +21,7 @@ from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
+from .first_word import opening_line, unframed
 from .harness_tools import NEXT_STEP
 from .ledger import Ledger
 from .persona import phrase
@@ -111,6 +113,7 @@ class NarratedLoop:
     cache_ttl: str | None = None
     to_asker = False
     cached_request = None
+    opening = None
 
     def __init__(
         self, *, client: ModelProvider, model: str, ledger: Ledger,
@@ -265,24 +268,36 @@ class NarratedLoop:
             self.thinking(thought[-240:])
         if answer.content.strip():
             objects, prose = _content(answer.content)
-            for public in objects:
-                for kind, emit, limit in (("thinking", self.thinking, 120), ("progress", self.progress, 60)):
-                    text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
-                    if text and self._fits(text):
-                        emit(text)
             card = any(call.name == NEXT_STEP for call in answer.calls)
             authored = public_reply(answer.content, self.language, plain=self.plain, explicit=not card) if answer.calls else None
             if authored is not None:
                 lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
+            opened = None if card or authored is not None else self._opening(answer, objects, prose)
+            if opened is not None:
+                authored = parse_reply(unframed(opened, self.plain), self.language, plain=self.plain, long=True, literal=True)
+            for public in objects:
+                for kind, emit, limit in (("thinking", self.thinking, 120), ("progress", self.progress, 60)):
+                    if kind == "progress" and opened is not None and str(public.get(kind)).strip() == opened:
+                        continue
+                    text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
+                    if text and self._fits(text):
+                        emit(text)
+                        if kind == "progress" and self.opening is not None:
+                            self.opening.spoke()
+            if self.opening is not None and (authored is not None or not answer.calls):
+                self.opening.spoke()
             if authored is not None and self.publish_reply is not None:
-                self.publish_reply(authored)
+                with self.opening.marking() if opened is not None else contextlib.nullcontext():
+                    self.publish_reply(authored)
                 if self.updates is not None:
                     self.updates.shown()
-            if answer.calls and not objects and prose and not card:
+            if answer.calls and not objects and prose and not card and opened is None:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
+                    if self.opening is not None:
+                        self.opening.spoke()
         name_calls(answer, messages, self.call_ids)
         if snapshot := getattr(self, "snapshot", None):
             snapshot.prepare_calls(answer)
@@ -296,6 +311,14 @@ class NarratedLoop:
         if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
             self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
         return turn
+
+    def _opening(self, answer, objects, prose) -> str | None:
+        if (self.opening is None or self.publish_reply is None or not answer.calls or self.used_tools
+                or self.opening.said):
+            return None
+        said = [public.get("progress") for public in objects] if objects else [prose]
+        return next((text.strip() for text in said if isinstance(text, str) and opening_line(text.strip())
+                     and self._fits(text)), None)
 
     def record_answer(self, request, answer, began, estimate, sent, tools):
         request.paid(
