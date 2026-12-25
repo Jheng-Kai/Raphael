@@ -26,7 +26,7 @@ ABOUT_INDEX = """About Raphael (read raphael_help for details):
 ABOUT_INDEX = for_this_system(ABOUT_INDEX)
 
 DOCTRINE = """
-Write in sentences. A table is for figures the owner has to compare or asks for, a page for long material or something to operate,
+Put figures in sentences; a table is for over five rows or on request, a page for long material or something to operate,
 a block for a forecast, tasks or numbers over time. Blocks are strict JSON fences (no HTML or extra keys). Name alone on the opening line:
 ```forecast
 {"place":"Harbor","units":"C","now":{"temp":24,"condition":"Cloudy","feels":23,"humidity":74,"wind":"18 km/h"},"hours":[{"time":"15:00","condition":"Rain","temp":23,"rain":40}],"days":[{"day":"2026-11-01","condition":"Cloudy","high":24,"low":18,"rain":40}]}

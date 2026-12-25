@@ -549,7 +549,7 @@ _FINAL_FORMAT = (
 )
 _NARRATED_REPLY_TEXT = """\
 "text": the complete reply. Replies follow the persona and the owner's instructions.
-- "messages": the complete reply as chat messages in order. Split long replies at natural paragraph boundaries; keep code blocks, lists and tables whole. Never omit any part of the answer. Set "text" to the complete answer.
+- "messages": the complete reply as chat messages in order. Keep code blocks, lists and tables whole. Never omit any part of the answer. Set "text" to the complete answer.
 - "thinking": optional final public explanation, following the public thinking rules."""
 
 _SHARED_CONTRACT = SHARED_CAPABILITIES + "\n" + REPLY_LANGUAGE + """
@@ -807,13 +807,8 @@ You are {name}. {role}
 
 _CONVERSATION = """\
 Conversation
-- Talk the way a real person in your role talks to someone they know: warm or brisk as your
-personality says, reacting to what the user actually said before moving on. No report-speak,
-no headings or bullet lists for a short exchange, no stock openings or closings, no repeating
-the question back.
-- Keep the thread going: remember what was said earlier in this conversation, pick up where it
-left off, and ask at most one question at a time.
-- Vary your wording from one message to the next; never paste the same sentence twice."""
+Talk as a real person in your role does to someone they know: react to what they said, no report-speak.
+Pick up the thread and ask at most one question at a time."""
 
 _MEMBER_PROMPT = """\
 {persona}
@@ -1061,7 +1056,7 @@ def member_system_prompt(
         final_format=_FINAL_FORMAT,
         reply_text=_NARRATED_REPLY_TEXT if narrated else (
             '"text": your complete reply, in plain sentences.\n'
-            '- "messages": the complete reply as chat messages in order. Split long replies at natural paragraph boundaries; keep code blocks, lists and tables whole. Never omit any part of the answer. Set "text" to the complete answer.'
+            '- "messages": the complete reply as chat messages in order. Keep code blocks, lists and tables whole. Never omit any part of the answer. Set "text" to the complete answer.'
         ),
         route=_MEMBER_ROUTE_RULES[route],
         conversation=_CONVERSATION,

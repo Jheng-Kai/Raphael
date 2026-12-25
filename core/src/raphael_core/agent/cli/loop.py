@@ -361,7 +361,7 @@ class CliLoop:
         self.system = system + "\n" + CLI_PROGRESS_RULES + language_rule(owner_language) + f"\nUse only {mcp_names} MCP tools for actions and lookups. "
         if self.effort != "ultra":
             self.system += "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent. "
-        self.system += ("Reply in plain text (Markdown is fine). Preserve the complete answer. Never split one thought or pad to fill. "
+        self.system += ("Reply in plain text (Markdown is fine). "
                         "Never output a JSON reply envelope.")
         if structured is not None:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)

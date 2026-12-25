@@ -17,7 +17,7 @@ def test_answer_form_example_is_a_closed_json_fence(kind):
 
 def test_answers_are_sentences_and_a_table_page_or_block_is_for_what_needs_one():
     lines = (
-        "Write in sentences. A table is for figures the owner has to compare or asks for, a page for long material or something to operate,",
+        "Put figures in sentences; a table is for over five rows or on request, a page for long material or something to operate,",
         "a block for a forecast, tasks or numbers over time.",
     )
     assert len(DOCTRINE) <= 1570 + 80
