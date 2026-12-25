@@ -13,7 +13,7 @@ from ..ui_languages import LANGUAGE_NAMES
 logger = logging.getLogger(__name__)
 
 FIRST_WORD_AFTER_S = 2.0
-LIMIT_S = 12.0
+LIMIT_S = 20.0
 OPENING_CHARS = 200
 LINE_CHARS = (2, 80)
 BEFORE_CHARS, MESSAGE_CHARS, PERSONALITY_CHARS = 400, 2000, 400
