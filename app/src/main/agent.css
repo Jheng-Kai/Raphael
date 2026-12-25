@@ -266,7 +266,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .mb-chat[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:hover:not(:disabled) { background: color-mix(in srgb, black 16%, transparent); }
 .mb-chat[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:active:not(:disabled) { background: color-mix(in srgb, black 24%, transparent); }
 .link-chip { font-weight: var(--weight-medium); }
-.link-chip, .link-chip:hover { text-decoration: none; }
+.message-link.link-chip, .message-link.link-chip:hover { text-decoration: none; }
 .link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; }
 .link-chip:hover .link-name { text-decoration-color: currentColor; }
 .link-chip[href^="mailto:"] .link-name { text-decoration-color: transparent; }
