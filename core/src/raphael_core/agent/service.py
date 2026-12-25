@@ -3240,7 +3240,7 @@ class AgentService:
             loop.refresh_tools = refresh_tools
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
-            loop.opening = first_word.opening(ask, loop)
+            loop.opening = first_word.opening(ask, loop, self._history)
         if isinstance(loop, CliLoop):
             loop.prompt_suggestions = bool(ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))

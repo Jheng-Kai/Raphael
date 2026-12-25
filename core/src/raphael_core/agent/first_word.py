@@ -46,12 +46,15 @@ def unframed(text: str, plain: bool) -> str:
 
 
 class Opening:
-    updates = None
+    updates = history = turn = None
 
     def __init__(self) -> None:
         self.said = self.answering = False
         self.task: asyncio.Task | None = None
         self.request = None
+
+    def marking(self):
+        return self.history.marking_opening(self.turn) if self.history else contextlib.nullcontext()
 
     def spoke(self) -> None:
         self.answering = True
@@ -78,11 +81,11 @@ def opens(ask) -> bool:
             and ask.resumption is None and ask.resume_turn_id is None and ask.exchange_speakers is None)
 
 
-def opening(ask, loop) -> Opening | None:
+def opening(ask, loop, history) -> Opening | None:
     if ask.opening is None and opens(ask):
         ask.opening = Opening()
     if ask.opening is not None:
-        ask.opening.updates = loop.updates
+        ask.opening.updates, ask.opening.history, ask.opening.turn = loop.updates, history, ask.turn_id
     return ask.opening
 
 
@@ -188,7 +191,8 @@ async def _say_first(service, ask, model: str, ledger) -> None:
         if not line or not _quiet(service, ask):
             return
         reply = parse_reply(line, ask.language, plain=not ask.speaker.is_raphael, long=True, literal=True)
-        service._publish_reply(ask, reply)
+        with service._history.marking_opening(ask.turn_id):
+            service._publish_reply(ask, reply)
         ask.opening.said = True
         if ask.opening.updates is not None:
             ask.opening.updates.shown()

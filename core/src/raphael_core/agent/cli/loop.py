@@ -660,7 +660,8 @@ class CliLoop:
             for line in lines:
                 if not self._worked and not self._had_opening():
                     self._opened = True
-                    self._show(reply, [line])
+                    with self._marking():
+                        self._show(reply, [line])
                 elif text := public_line(line, "auto"):
                     self.progress(text[:400])
 
@@ -669,6 +670,9 @@ class CliLoop:
 
     def _had_opening(self):
         return self._opened or self.opening is not None and self.opening.said
+
+    def _marking(self):
+        return self.opening.marking() if self.opening is not None else nullcontext()
 
     def _opens_with(self, said):
         return (self.opening is not None and not self._acted and not self._published and not self._had_opening()
@@ -680,7 +684,8 @@ class CliLoop:
             self.last_speech = said
         shown = bool(said) and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)
         if not shown and not last and self._opens_with(said) and self._fits(said):
-            shown = self._opened = self._shown_as_update(unframed(said, self.plain))
+            with self._marking():
+                shown = self._opened = self._shown_as_update(unframed(said, self.plain))
         if not shown:
             if (line := public_line(said, "auto")) and self._fits(line):
                 self.progress(line[:400])

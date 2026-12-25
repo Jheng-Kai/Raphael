@@ -349,3 +349,86 @@ def test_a_cli_is_asked_for_the_first_word_by_its_own_model_at_the_lowest_effort
     rig = SimpleNamespace(_cli_brains=brains)
     assert first_word.lowest_model(rig, "cli:claude:fake?effort=high") == ("chosen", "none")
     assert asked == [("cli:claude:fake?effort=high", effort)]
+
+
+async def stop_at_work(rig, running):
+    [turn] = await rig.turns()
+    assert [line.get("opening", False) for line in turn["messages"] if line["kind"] == "reply"] == [True]
+    assert not rig.history.answered(turn["id"])
+    stopped = await rig.call("agent.history.stop", {"session_id": turn["session_id"], "member_id": 0})
+    assert [item["text"] for item in stopped["returned"]] == [TASK]
+    assert await rig.turns() == []
+    await asyncio.gather(running, return_exceptions=True)
+
+
+@pytest.mark.parametrize("brain", BRAINS)
+async def test_stop_after_a_clis_own_opening_and_a_tool_step_gives_the_words_back(make_rig, monkeypatch, brain):
+    rig = make_rig()
+    held = asyncio.Event()
+
+    async def run(driver, **kwargs):
+        for event in [*said(OPENING, 0), *tool(0)]:
+            yield event
+        held.set()
+        await asyncio.Event().wait()
+
+    cli_brain(rig, monkeypatch, brain, run)
+    running = asyncio.create_task(typed(rig, TASK))
+    await asyncio.wait_for(held.wait(), 10)
+    await until(lambda: OPENING in bodies(rig))
+    await stop_at_work(rig, running)
+
+
+async def test_stop_after_an_api_models_opening_and_a_tool_step_gives_the_words_back(make_rig, client):
+    rig = make_rig()
+    held = asyncio.Event()
+
+    async def first(**kwargs):
+        return chat(OPENING, ("local_time", {}))
+
+    async def hold(**kwargs):
+        held.set()
+        await asyncio.Event().wait()
+
+    client.chats = [first, hold]
+    running = asyncio.create_task(typed(rig, TASK))
+    await asyncio.wait_for(held.wait(), 10)
+    await stop_at_work(rig, running)
+
+
+async def test_stop_after_a_first_word_gives_the_words_back(make_rig, client, monkeypatch):
+    at_once(monkeypatch)
+    rig = make_rig()
+    client.replies = [answer()]
+
+    async def hold(**kwargs):
+        await asyncio.Event().wait()
+
+    client.chats = [hold]
+    running = asyncio.create_task(typed(rig, TASK))
+    await until(lambda: WORD in bodies(rig))
+    await stop_at_work(rig, running)
+
+
+async def test_stop_after_a_first_word_and_a_reply_keeps_both(make_rig, client, monkeypatch):
+    at_once(monkeypatch)
+    rig = make_rig()
+    client.replies = [answer()]
+
+    async def hold(**kwargs):
+        await asyncio.Event().wait()
+
+    client.chats = [hold]
+    running = asyncio.create_task(typed(rig, TASK))
+    await until(lambda: WORD in bodies(rig))
+    [turn] = await rig.turns()
+    rig.history.add_message(turn["id"], "reply", "Leave at nine.")
+    assert rig.history.answered(turn["id"])
+    stopped = await rig.call("agent.history.stop", {"session_id": turn["session_id"], "member_id": 0})
+    assert "returned" not in stopped
+    await asyncio.gather(running, return_exceptions=True)
+    [ended] = await rig.turns()
+    assert bodies(rig) == [WORD, "Leave at nine."] and ended["status"] == "cancelled"
+    assert rig.history.answered(ended["id"])
+    assert not any("opening" in line for line in ended["messages"])
+

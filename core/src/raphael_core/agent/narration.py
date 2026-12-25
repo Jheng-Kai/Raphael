@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import dataclasses
 import json
 import re
@@ -287,7 +288,8 @@ class NarratedLoop:
             if self.opening is not None and (authored is not None or not answer.calls):
                 self.opening.spoke()
             if authored is not None and self.publish_reply is not None:
-                self.publish_reply(authored)
+                with self.opening.marking() if opened is not None else contextlib.nullcontext():
+                    self.publish_reply(authored)
                 if self.updates is not None:
                     self.updates.shown()
             if answer.calls and not objects and prose and not card and opened is None:

@@ -9,7 +9,7 @@ export function ownerMessageTurn(turn: AgentTurn): boolean {
 }
 
 export function answeredTurn(turn: AgentTurn): boolean {
-  const lines = turn.messages ?? [];
+  const lines = (turn.messages ?? []).filter(line => !line.opening);
   if (lines.some(line => (line.kind === "reply" || line.kind === "media") && line.text.trim() !== "")) return true;
   return !lines.some(line => line.kind === "reply") && turn.status !== "confirm" && turn.route !== "draft" && turn.text.trim() !== "";
 }

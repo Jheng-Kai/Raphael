@@ -243,6 +243,7 @@ export interface TurnMessage {
   kind: TurnMessageKind;
   text: string;
   at_ms: number;
+  opening?: boolean;
 }
 
 export interface MediaPayload {

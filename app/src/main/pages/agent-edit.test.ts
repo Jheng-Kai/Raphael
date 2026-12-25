@@ -371,6 +371,7 @@ describe("取消 takes a message back into the composer only while its member ha
     ["nothing shown yet", {}],
     ["only its thinking and steps", { messages: [{ seq: 1, kind: "progress", text: "Looking at the page", at_ms: 1 }] }],
     ["a question card waiting for the owner", { status: "confirm", text: "May I open the page?" }],
+    ["only its opening, while it still works", { messages: [{ seq: 1, kind: "reply", text: "Checking the clock first", at_ms: 1, opening: true }] }],
   ];
   const ANSWERED: [string, Partial<AgentTurn>][] = [
     ["a reply bubble while it still works", { messages: [{ seq: 1, kind: "reply", text: "First part", at_ms: 1 }] }],

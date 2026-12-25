@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 
 import json
 import sqlite3
@@ -22,6 +22,8 @@ from .actions import is_action
 VOICE = "voice"
 UNFINISHED = ("error", "denied", "expired", "cancelled")
 _CONTEXT_UNFINISHED = (*UNFINISHED, "superseded")
+
+_OPENINGS: dict[tuple[int, int], tuple[int, frozenset[int]]] = {}
 
 
 @dataclass
@@ -502,6 +504,11 @@ class AgentHistory:
                 if data["after_turn_id"] is None:
                     del data["after_turn_id"]
                 found.setdefault(data.pop("turn_id"), []).append(data)
+        for turn_id, lines in found.items():
+            if openings := self.opening_lines(turn_id):
+                for line in lines:
+                    if line["seq"] in openings:
+                        line["opening"] = True
         return found
 
     def publish_terminal(self, turn_id, *, prefix, text, detail, status, cost_usd, replies, model, failure=None):
@@ -800,7 +807,26 @@ class AgentHistory:
         with self._conn:
             return self._delete(turn_id)
 
+    @contextmanager
+    def marking_opening(self, turn_id: int):
+        before = self._conn.execute("SELECT COALESCE(MAX(seq), 0) FROM agent_messages WHERE turn_id=?",
+                                    (turn_id,)).fetchone()[0]
+        yield
+        added = frozenset(row[0] for row in self._conn.execute(
+            "SELECT seq FROM agent_messages WHERE turn_id=? AND kind='reply' AND seq>?", (turn_id, before)))
+        turn = self._conn.execute("SELECT created_at_ms FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
+        if added and turn:
+            _OPENINGS[id(self._conn), turn_id] = (turn[0], added)
+
+    def opening_lines(self, turn_id: int) -> frozenset[int]:
+        created, lines = _OPENINGS.get((id(self._conn), turn_id), (None, frozenset()))
+        if not lines:
+            return lines
+        turn = self._conn.execute("SELECT created_at_ms, status FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
+        return lines if turn and turn[0] == created and turn[1] in ("running", "confirm") else frozenset()
+
     def _delete(self, turn_id: int) -> bool:
+        _OPENINGS.pop((id(self._conn), turn_id), None)
         self._conn.execute("UPDATE worker_tasks SET turn_id = NULL WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_messages WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_steps WHERE turn_id = ?", (turn_id,))
@@ -824,12 +850,15 @@ class AgentHistory:
 
     def answer_through(self, turn_id: int, *, placeholder: str | None = None) -> int:
         messages = self._conn.execute(
-            "SELECT kind, text, after_turn_id FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')",
+            "SELECT kind, text, after_turn_id, seq FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')",
             (turn_id,),
         )
+        openings = self.opening_lines(turn_id)
         through = 0
         has_reply = False
-        for kind, text, after in messages:
+        for kind, text, after, seq in messages:
+            if seq in openings:
+                continue
             if kind == "reply":
                 has_reply = True
                 if text == placeholder:
