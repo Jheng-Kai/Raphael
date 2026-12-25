@@ -43,19 +43,19 @@ async def test_a_follow_up_uses_the_conversation_without_the_fast_router(make_ri
     assert "NHK" in client.chat_calls[0]["messages"][1]["content"]
 
 
-async def test_public_thinking_and_progress_are_stored_before_the_tool_result(make_rig, client):
+async def test_public_thinking_and_the_opening_are_stored_before_the_tool_result(make_rig, client):
     rig = make_rig()
 
     async def finish(**kwargs):
         [turn] = await rig.turns()
-        assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "progress"]
+        assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply"]
         assert any(is_action(m["text"]) for m in turn["messages"])
         return chat(json.dumps({"prefix": "Answer", "text": "It is Friday.", "detail": ""}))
 
     client.chats = [chat(json.dumps({"thinking": "The local date will help choose today's article.", "progress": "I will check today's date."}), ("local_time", {})), finish]
     await typed(rig)
     [turn] = await rig.turns()
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "progress", "reply"]
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply", "reply"]
 
 
 async def test_show_accepts_a_url_seen_in_an_earlier_turn_and_keeps_media_json_plain(make_rig, client, monkeypatch):
@@ -118,7 +118,7 @@ async def test_only_explicit_public_fields_are_published_from_structured_narrati
     client.chats = [chat('```json\n{"thinking":"I will use the local date to choose the article.","progress":"Checking the date.","reasoning":"PRIVATE-REASONING"}\n```', ("local_time", {})), chat('{"text":"Done.","detail":""}')]
     await typed(rig)
     [turn] = await rig.turns()
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "progress", "reply"]
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply", "reply"]
     assert "PRIVATE-REASONING" not in str(turn)
 
 

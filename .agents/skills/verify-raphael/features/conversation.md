@@ -1210,8 +1210,10 @@ view and discarded with it. No RPC, migration, provider call or setting is added
 
 A reply keeps unimportant thinking text out of the way and still says the key points. What a
 CLI member says waits for the CLI's next event (`agent/cli/loop.py` `_release_held`). When a step follows,
-only one opening said before the first step becomes a bubble (「可以，我先…」), and the rest is
-`progress` in the folded work. A message the CLI marks as its answer, and the terminal result, show at once,
+only one opening said before the first step becomes a bubble (「可以，我先…」), a plain sentence included in the
+owner's private conversation (`_progress`; an API model's first note in `agent/narration.py`), and the rest is
+`progress` in the folded work. A turn typed in the app whose model is silent for 2 seconds has a first word said for
+it by the same model at its lowest effort (`agent/first_word.py`, R-TEXT-16, `tests/agent/test_first_word.py`). A message the CLI marks as its answer, and the terminal result, show at once,
 so an answer split with `<<<next message>>>` appears whole. `MESSAGE_RULES` (`agent/answers.py`) ask for one
 opening sentence before work, then an answer that opens with the result in one or two sentences, long material in a
 file or page, what is needed from the owner last in a message of its own, and at most three messages (R-TEXT-15). API and

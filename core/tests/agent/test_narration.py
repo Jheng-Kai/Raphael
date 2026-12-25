@@ -122,8 +122,8 @@ async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig
         await asyncio.wait_for(task, 5)
         [turn] = await rig.turns()
         assert turn["status"] == "cancelled" and turn["question"] == asked
-        assert all(message["kind"] != "reply" for message in turn["messages"])
-        assert any(spoken in message["text"] for message in turn["messages"])
+        [reply] = [message for message in turn["messages"] if message["kind"] == "reply"]
+        assert spoken in reply["text"]
     finally:
         if not task.done():
             task.cancel()
@@ -147,7 +147,7 @@ def test_interrupted_write_requires_checking_but_interrupted_read_does_not(kind)
     assert result_class(False, kind, writes=False) == "failed_before_effect"
 
 
-async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, client):
+async def test_the_first_tool_narration_is_a_message_and_later_ones_are_progress(make_rig, client):
     notes = []
     rig = make_rig(notify=lambda method, data: notes.append((method, data)))
     client.decisions.append(decision("answer", time=0.95))
@@ -155,8 +155,8 @@ async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, cl
     async def second(**kwargs):
         [turn] = await rig.turns()
         assert turn["status"] == "running"
-        assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["progress"]
-        assert "I will check the current time." in next(m["text"] for m in turn["messages"] if m["kind"] == "progress")
+        assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply"]
+        assert "I will check the current time." in next(m["text"] for m in turn["messages"] if m["kind"] == "reply")
         assert kwargs["messages"][-1]["role"] == "tool"
         assert any(m.get("content") == "I will check the current time." for m in kwargs["messages"])
         return chat("I will confirm the date too.", ("local_time", {}), call_id="0")
@@ -168,7 +168,7 @@ async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, cl
     result = await typed(rig)
     assert result["text"] == "It is Friday."
     [turn] = await rig.turns()
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["progress", "progress", "reply"]
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply", "progress", "reply"]
     assert turn["messages"][-1]["text"] == "《Answer. It is Friday.》"
     assert len({data["turn_id"] for method, data in notes if method == "agent.turn"}) == 1
     assert turn["cost_usd"] == pytest.approx(0.9)
@@ -285,7 +285,7 @@ async def test_a_permission_pauses_the_sequence_and_yes_continues_the_same_turn(
     assert calls == ["look", "note"]
     [turn] = await rig.turns()
     assert turn["status"] == "done"
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["progress", "progress", "reply"]
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply", "progress", "reply"]
     assert turn["cost_usd"] == pytest.approx(0.9)
     assert [m["role"] for m in client.chat_calls[1]["messages"]][-2:] == ["tool", "tool"]
 
@@ -363,7 +363,7 @@ async def test_a_resumed_turn_can_be_cancelled(make_rig, plugins, client):
     await task
     [turn] = await rig.turns()
     assert turn["status"] == "cancelled"
-    assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == []
+    assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == ["《Answer. I will save the example.》"]
     assert not turn["prefix"] and "cancel" not in json.dumps(turn["messages"]).lower() and "已取消" not in json.dumps(turn, ensure_ascii=False)
     assert turn["cost_usd"] >= 0.3
 

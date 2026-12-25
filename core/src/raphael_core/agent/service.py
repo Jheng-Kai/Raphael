@@ -66,6 +66,7 @@ from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, t
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_refusal, canonical, schema_of
 from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
+from . import first_word
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
@@ -415,6 +416,7 @@ class _Ask:
     skill_notices: list[dict] = field(default_factory=list)
     made: list[tuple[str, str]] = field(default_factory=list)
     waiting_apps: list[str] = field(default_factory=list)
+    opening: "first_word.Opening | None" = field(default=None, compare=False)
     waiting_secrets: list[str] = field(default_factory=list)
     waiting_computer: bool = False
     background_owner: bool = False
@@ -1935,7 +1937,8 @@ class AgentService:
             self._mark_latency(ask, "routing")
             self._record(ask, "answer", "", "", "running", None, ledger)
             try:
-                return await self._narrated(ask, settings, ledger)
+                with first_word.listening(self, ask, settings, ledger):
+                    return await self._narrated(ask, settings, ledger)
             except AgentFailure as error:
                 return self._failed(ask, "answer", error, ledger)
             except Exception as exc:
@@ -3237,6 +3240,7 @@ class AgentService:
             loop.refresh_tools = refresh_tools
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
+            loop.opening = first_word.opening(ask, loop)
         if isinstance(loop, CliLoop):
             loop.prompt_suggestions = bool(ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))
@@ -3403,21 +3407,9 @@ class AgentService:
             if isinstance(loop, CliLoop):
                 loop.approval_wait_s = float("inf")
             raise Stop(WAITING)
-        common = dict(model=settings.model, ledger=ledger, language=ask.language, plain=True,
-                      system=system, user=ask.text, tools=offer, progress=lambda text: None,
-                      thinking=lambda text: None, execute=execute)
-        if brain_ref(settings.model):
-            loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions, member_id=ask.speaker.id,
-                           owner_text=ask.text,
-                           conversation_id=ask.conversation_id, quota=self.quotas.record, resume_session=False,
-                           no_tools=True, only=(ASK_OWNER,) if offer else (), rate_limit_waits=(), event=lambda text: None,
-                           stall_s=CLI_SILENCE_S, tool_s=CLI_TOOL_S, **common)
-            self._cli_loops.add(loop)
-            loop.on_done = self._cli_loops.discard
-            return loop
-        loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), fallbacks=(), **common)
-        loop.system = system
-        loop.max_tokens = 1024
+        loop = self._bare_loop(ask, settings, 1024, (ASK_OWNER,) if offer else (), model=settings.model, ledger=ledger,
+                               language=ask.language, plain=True, system=system, user=ask.text, tools=offer,
+                               progress=lambda text: None, thinking=lambda text: None, execute=execute)
         return loop
 
     def _reaction_loop(self, ask, settings, ledger):
@@ -3425,20 +3417,22 @@ class AgentService:
 
         async def execute(call_id, name, args):
             raise AgentFailure("error")
-        common = dict(model=settings.model, ledger=ledger, language=ask.language, plain=True,
-                      system=reaction_prompt(ask.speaker) + self._owner_context(ask.speaker.id), user=ask.text, tools=[],
-                      progress=lambda text: None, thinking=lambda text: None, execute=execute)
+        return self._bare_loop(ask, settings, 512, (), model=settings.model, ledger=ledger, language=ask.language,
+                               plain=True, system=reaction_prompt(ask.speaker) + self._owner_context(ask.speaker.id),
+                               user=ask.text, tools=[], progress=lambda text: None, thinking=lambda text: None,
+                               execute=execute)
+
+    def _bare_loop(self, ask, settings, max_tokens, only, **common):
         if brain_ref(settings.model):
             loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions, member_id=ask.speaker.id, owner_text=ask.text,
                            conversation_id=ask.conversation_id, quota=self.quotas.record, resume_session=False,
-                           no_tools=True, only=(), rate_limit_waits=(), event=lambda text: None,
+                           no_tools=True, only=only, rate_limit_waits=(), event=lambda text: None,
                            stall_s=CLI_SILENCE_S, tool_s=CLI_TOOL_S, **common)
             self._cli_loops.add(loop)
             loop.on_done = self._cli_loops.discard
             return loop
         loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), fallbacks=(), **common)
-        loop.system = common["system"]
-        loop.max_tokens = 512
+        loop.system, loop.max_tokens = common["system"], max_tokens
         return loop
 
     @staticmethod
