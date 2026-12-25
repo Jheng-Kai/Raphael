@@ -33,6 +33,7 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
+import { messageSelection } from "../message-selection";
 import { messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
@@ -40,7 +41,7 @@ import { mountConversationScroll, passWheelUnder } from "../conversation-scroll"
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
 import { messageTooltip } from "../message-tooltip";
-import { quotedTurn, quoteHTML, selectionQuote } from "../message-quote";
+import { quoteMatch, quoteHTML, selectionQuote } from "../message-quote";
 import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
 import { ReplyPacing } from "../reply-pacing";
@@ -531,7 +532,7 @@ export function createAgent(app: AppContext, places?: {
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
-    if (visible) { members.show(); desktop.show(); }
+    if (visible) { members.show(); desktop.show(); proactive.draw(); }
   }, () => { if (visible) attachmentMedia.sync(); });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
@@ -546,7 +547,7 @@ export function createAgent(app: AppContext, places?: {
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
     void members.load();
-    void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId);
+    void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId); proactive.draw();
   });
 
   const composer = document.createElement("form");
@@ -604,7 +605,7 @@ export function createAgent(app: AppContext, places?: {
   });
   const hideTooltip = messageTooltip(el);
   const quoteCard = composer.querySelector<HTMLElement>(".cmp-quote")!;
-  const hideSelection = selectionQuote({ host: el, thread, active: () => visible,
+  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
     onQuote: quote => { composerQuote = quote; drawQuote(); focusComposer(); },
   });
@@ -2175,11 +2176,11 @@ export function createAgent(app: AppContext, places?: {
     const source = messageSource(control);
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
-    const picture = source?.picture;
+    const picture = source?.picture, scope = control.closest(whole ? ".chat-message" : ".ans-line");
     const part = whole || !source?.markdown ? undefined : pressedPart(control, composioText(source.text, composioAction(source.turn)));
-    const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
+    const words = part !== undefined ? messagePlainText(part, true, undefined, false, scope) : source ? messagePlainText(source.text, source.markdown, undefined, false, scope) : pending!.text;
     const rich = part ?? (source?.markdown ? source.text : undefined);
-    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich))); }
+    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich, scope))); }
     catch (err) { toaster.info(describeError(err)); }
   }
 
@@ -2199,13 +2200,12 @@ export function createAgent(app: AppContext, places?: {
     const owner = !source || source.key === "question";
     const message = control.closest<HTMLElement>(".chat-message");
     const items: Parameters<typeof openActions>[1][number][] = [];
-    const pointed = contextMenuTarget(), inside = !!pointed && !!message?.contains(pointed), selection = getSelection();
-    const selected = message && selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(message) ? selection.toString() : "";
+    const pointed = contextMenuTarget(), inside = !!pointed && !!message?.contains(pointed);
+    const selected = messageSelection(message);
     const near = inside ? pointed! : control;
     const form = near.closest<HTMLElement>(".rich-form");
     const piece = form ?? near.closest(".rich-block")?.querySelector<HTMLElement>(':scope > .rich-head [data-rich-act="copy-table"], :scope > .rich-head [data-rich-act="copy-source"]')
       ?? near.closest(".ans-line")?.querySelector<HTMLElement>(':scope > .message-actions [data-act="copy-message"]') ?? null;
-    const pieces = message?.querySelectorAll('.ans-line > .message-actions [data-act="copy-message"], .rich-head [data-rich-act="copy-table"], .rich-head [data-rich-act="copy-source"], .rich-form').length ?? 0;
     const whole = message?.querySelector<HTMLElement>(':scope > .message-actions:not(.part-actions) [data-act="copy-message"]') ?? control;
     const pointedFile = contextMenuTarget()?.closest<HTMLElement>(".attachment-picture[data-attachment], .attachment-file[data-act=\"attachment-open\"][data-id]");
     const pointedId = pointedFile && message?.contains(pointedFile) ? (pointedFile.dataset.attachment ?? pointedFile.dataset.id ?? "") : "";
@@ -2216,7 +2216,7 @@ export function createAgent(app: AppContext, places?: {
     if (pointedId && pointedFile!.dataset.original === "true") items.push({ id: "show-original", label: t("chat.showInExplorer"), icon: "folder" });
     if (source && !source.file) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
     if (!source?.video && !source?.file) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
-    if (!source?.picture && (selected ? pieces > 1 : partOfReply(piece, message))) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
+    if (source?.markdown && (selected ? selected.partial : partOfReply(piece, message))) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
@@ -2253,7 +2253,7 @@ export function createAgent(app: AppContext, places?: {
           .then(() => here() ? readPage(false) : undefined).finally(() => { rewinding = false; });
       }
       else if (pick === "cancel") void cancelMessage(control);
-      else if (pick === "copy" && selected) void copyButton(whole, selected);
+      else if (pick === "copy" && selected) void copyButton(whole, () => copyRich(selected.text, selected.html));
       else if (pick === "copy" && form) void copyButton(whole, form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
       else if (pick === "copy" && piece) piece.click();
       else void copyMessage(whole, true);
@@ -3092,18 +3092,18 @@ export function createAgent(app: AppContext, places?: {
     const quotedAt = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id), quote = turns.find(turn => turn.id === quotedAt)?.quote;
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
-    const source = (): AgentTurn | undefined => quotedTurn(turns.filter(turn => turn.id < quotedAt), turn =>
+    const source = (items: AgentTurn[]) => quoteMatch(items.filter(turn => turn.id < quotedAt), turn =>
       [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
         .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
-    let target = source();
-    while (!target && canLoadEarlier) {
+    let target = source(turns), pagesPastMatch = 1;
+    while (canLoadEarlier && (!target || target.rank < 3 && pagesPastMatch-- > 0)) {
       const before = oldestId(turns), page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
       if (member !== memberId() || conversation !== conversationId()) return;
       turns = mergeTurns(turns, page.turns); canLoadEarlier = page.turns.length === PAGE_SIZE && oldestId(turns) !== before;
-      target = source();
+      const older = source(threadOrder(page.turns)); if (older && older.rank > (target?.rank ?? 0)) target = older;
     }
-    if (target) { await revealTurn(target.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.id}"]`)?.scrollIntoView({block:"center"}); }
+    if (target) { await revealTurn(target.turn.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.turn.id}"]`)?.scrollIntoView({block:"center"}); }
   }
 
   onReplySpeechChanged(() => { presentationVersion++; render(); });
@@ -3303,7 +3303,7 @@ export function createAgent(app: AppContext, places?: {
         refocus();
       });
       if (slashStale) { slashStale = false; void slashMenu.refresh(); }
-      if (!wasVisible) members.show();
+      if (!wasVisible) { members.show(); proactive.drawEntry(); }
       if (!roomPane.active) desktop.show();
       else void roomPane.refresh();
       messageResize?.observe(scroller);
@@ -3352,7 +3352,7 @@ export function createAgent(app: AppContext, places?: {
       previews.pause();
       messageResize?.disconnect();
       dropResize?.disconnect();
-      members.hide();
+      members.hide(); proactive.drawEntry();
       input.dispatchEvent(new Event("blur"));
       clearTimeout(holdTimer);
       scroller.classList.remove("is-opening");

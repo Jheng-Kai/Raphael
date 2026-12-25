@@ -280,6 +280,27 @@ test("a member's message in a room and in its side thread has a Copy beside each
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
 });
 
+test("a room Copy keeps only its bubble's current ticks in plain text and HTML", async () => {
+  const text = "- [ ] First\n\n![Picture](https://images.example/a.png)\n\n- [ ] Second";
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text, created: 1, status: "done" }] });
+  const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
+  const view = await pane();
+  try {
+    const message = view.el.querySelector('[data-room-message="12"] .chat-message')!;
+    const first = message.querySelector<HTMLInputElement>(".message-task > input")!;
+    await vi.waitFor(() => expect(first.disabled).toBe(false));
+    first.click();
+    expect(first.checked).toBe(true);
+    for (const copy of message.querySelectorAll<HTMLButtonElement>('[data-act="copy-message"]')) {
+      copy.click(); await flush();
+    }
+    expect(rich.mock.calls.map(([words, html]) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      return [words, [...doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(box => box.checked)];
+    })).toEqual([["- [x] First", [true]], ["- [ ] Second", [false]]]);
+  } finally { rich.mockRestore(); view.close(); }
+});
+
 test("Read aloud follows each finished bubble in a room and its thread and disappears from both when switched off", async () => {
   const reply = { id: 12, member_id: 1, text: "Ready", created: 1, status: "done" };
   const rest = [

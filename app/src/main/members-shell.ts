@@ -13,12 +13,8 @@ import { createMemberActions } from "./member-actions";
 import { createMemberColumn } from "./member-column";
 import { createDetails, type DetailsTab } from "./member-details";
 import { createMemberSettings, type MemberSettings } from "./member-settings";
-import { setLive, useLive } from "./live-size";
-import { evenWidth, mountEdge, savedWidth, saveWidth } from "./edge-drag";
-
-const PANEL_MIN = 300, PANEL_MAX = 720, PANEL_CLOSE = 240;
-const PANE_MIN = 386;
-const PANEL_KEY = "raphael.panel.width";
+import { mountEdge } from "./edge-drag";
+import { panesFor } from "./pane-widths";
 import {
   askGroupName,
   confirmDelete,
@@ -38,6 +34,7 @@ import type { ContextRequest } from "./usage-analytics-types";
 import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
 
+const PANEL_CLOSE = 240;
 export const DETAILS_COLUMN_MIN_PX = 1440;
 const REFRESH_DELAY_MS = 300;
 
@@ -175,27 +172,21 @@ export function createMembers(host: MembersHost): MembersShell {
     reopen: () => host.app.go("agent", `member-settings:${current}`),
   });
 
-  let panelWidth = savedWidth(PANEL_KEY, PANEL_MIN, PANEL_MAX);
+  const panes = panesFor(column.el);
   const panelEdge = document.createElement("div");
   panelEdge.className = "det-edge";
   details.el.prepend(panelEdge);
-  const placePanel = (): void => {
-    useLive("--panel-live", details.el.parentElement);
-    useLive("--panel-live", details.el);
-    setLive("--panel-live", panelWidth === null ? null : `${panelWidth}px`);
-  };
+  panes.bindPanel(panelEdge, () => !details.el.hidden && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
   mountEdge(panelEdge, {
     label: t("nav.panelWidth"),
     grow: -1,
-    widthAt: x => details.el.getBoundingClientRect().right - x,
-    width: () => details.el.getBoundingClientRect().width,
+    fixed: () => details.el.getBoundingClientRect().right,
+    width: () => panes.shown("panel"),
     resize: next => {
-      if (next < PANEL_CLOSE) { setDetails(false); return false; }
-      const room = innerWidth >= 1120 ? innerWidth - (document.getElementById("nav")?.getBoundingClientRect().width ?? 0) - PANE_MIN : Infinity;
-      panelWidth = evenWidth(Math.min(PANEL_MAX, innerWidth * 0.6, Math.max(PANEL_MIN, room), Math.max(PANEL_MIN, next)));
-      placePanel();
+      if (next < Math.min(PANEL_CLOSE, panes.shown("panel"))) { setDetails(false); return false; }
+      panes.resize("panel", next);
     },
-    done: () => saveWidth(PANEL_KEY, panelWidth),
+    done: () => panes.keep("panel"),
     toggle: () => setDetails(false),
   });
 
@@ -223,7 +214,7 @@ export function createMembers(host: MembersHost): MembersShell {
       settings.draw();
     }
     drawHead();
-    placePanel();
+    panes.place();
   }
 
   async function load(fromEvent = false): Promise<void> {
@@ -381,7 +372,7 @@ export function createMembers(host: MembersHost): MembersShell {
     if (next) {
       details.el.hidden = false;
       bindPanelNavigation();
-      placePanel();
+      panes.place();
       page?.setAttribute("data-det", "open");
       details.el.classList.remove("is-in");
       void details.el.offsetWidth;
@@ -394,6 +385,7 @@ export function createMembers(host: MembersHost): MembersShell {
       const fold = (): void => {
         details.el.hidden = true;
         page?.removeAttribute("data-det");
+        panes.place();
         stopLeaving = null;
       };
       if (instant) fold();
@@ -575,12 +567,12 @@ export function createMembers(host: MembersHost): MembersShell {
   window.addEventListener("raphael:template-file", (event) => {
     void previewTemplateFile(String((event as CustomEvent<string>).detail ?? ""), createMember, null, () => {});
   });
-  onLocaleChange(() => { drawAll(); });
+  onLocaleChange(() => { panelEdge.setAttribute("aria-label", t("nav.panelWidth")); drawAll(); });
   window.addEventListener("raphael:open-room", () => settings.close());
   details.el.hidden = !open;
   if (open) bindPanelNavigation();
   column.draw();
-  placePanel();
+  panes.place();
 
   return {
     column: column.el,
@@ -623,7 +615,7 @@ export function createMembers(host: MembersHost): MembersShell {
     load,
     loaded: () => list !== null,
     ready: () => rosterReady,
-    show: () => column.draw(),
+    show: () => { column.draw(); panes.place(); },
     changed,
     detailsOpen: () => open,
     setDetails,
@@ -654,6 +646,7 @@ export function createMembers(host: MembersHost): MembersShell {
     refreshContext() { details.refreshContext(); },
     hide() {
       refreshOnShow = true;
+      panes.place();
       column.draw();
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       refreshTimer = null;

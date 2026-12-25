@@ -165,3 +165,21 @@ test("a member that said it was finished while work it handed on was open says s
   expect(peerLines([task(2, { mode: "work", state: "failed", result: "", reason: "artifact_unreadable" })])[1]!.state)
     .toBe("Incomplete · The file is there but cannot be opened");
 });
+
+test("replacing and closing a peer chat disconnects each theme observer and closes each view once", () => {
+  const observe = vi.spyOn(MutationObserver.prototype, "observe");
+  const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+  try {
+    const all = () => [task(3)], { column, line } = mount(all);
+    const closed = vi.fn();
+    const one = openPeerChat(column, line, all, people, closed)!;
+    const two = openPeerChat(column, line, all, people, closed)!;
+    expect(closed).toHaveBeenCalledOnce();
+    expect(one.el.isConnected).toBe(false);
+    two.close(); one.close(); two.close();
+    expect(closed).toHaveBeenCalledTimes(2);
+    const themes = observe.mock.contexts.filter((_, i) => observe.mock.calls[i]![0] === document.documentElement);
+    expect(themes).toHaveLength(2);
+    for (const theme of themes) expect(disconnect.mock.contexts).toContain(theme);
+  } finally { observe.mockRestore(); disconnect.mockRestore(); }
+});

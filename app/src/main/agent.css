@@ -1,6 +1,5 @@
 .page-agent, .side, .mb-scrim, .menu.mb-avpop, .menu.mb-menu, .menu.mb-toolpop, .menu.side-search, .toasts {
   --pa-det: 301px;
-  --pa-conv-min: 424px;
   --pa-pad: var(--sp-2);
   --pa-tool: 36px;
   --pa-gh-h: 24px;
@@ -630,11 +629,9 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
   .page-agent .btn.ra-tool .i { width: 20px; height: 20px; }
 }
 
-@container main (max-width: 760px) {
-  .bubble { max-width: 86%; }
-  .owner-message { max-width: 86%; }
-  .ra { max-width: 100%; }
-}
+:where(.main.is-narrow) .bubble { max-width: 86%; }
+:where(.main.is-narrow) .owner-message { max-width: 86%; }
+:where(.main.is-narrow) .ra { max-width: 100%; }
 
 @media (max-height: 700px) {
   .ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }
@@ -719,10 +716,13 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .room-side-thread .chat-message { max-width: 100%; }
 @media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-stage, .au-room-pane.has-side-thread > .page-head { margin-right: 440px; } }
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }
 @supports (margin-left: round(down, 1px, 1px)) {
-  .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), 1px)); }
+  .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2) + var(--px-slack), var(--px))); }
   .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ra-bgq, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread { margin-inline: var(--col-lead) 0; }
-  .ra { max-width: round(down, 88%, 1px); }
-  .ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px), 1px); }
-  .bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px), 1px); }
+  .ra { --reply-limit: round(down, 88% + var(--px-slack), var(--px)); max-width: var(--reply-limit); }
+  .ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px) + var(--px-slack), var(--px)); }
+  .bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px) + var(--px-slack), var(--px)); }
 }
+.thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }
+.thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }

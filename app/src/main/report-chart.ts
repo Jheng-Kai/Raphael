@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import type { ReportChart, ReportSeries, ReportStats, ReportStatus, ReportTile } from "./types";
-import { esc } from "./ui";
+import { claimTip, esc, releaseTip } from "./ui";
 
 export interface ChartPeople { colorOf(id: number): string }
 type StatusWord = (status: ReportStatus, label?: string) => string;
@@ -279,6 +279,8 @@ function tipHTML(chart: ReportChart, index: number, people: ChartPeople): string
 export function mountChartHover(root: HTMLElement, chartOf: (index: number) => ReportChart | null, people: () => ChartPeople): void {
   let tip: HTMLElement | null = null;
   const hide = (figureEl?: Element | null): void => {
+    releaseTip(hide);
+    moved = null;
     tip?.remove();
     tip = null;
     (figureEl ?? root).querySelectorAll(".is-on").forEach(item => item.classList.remove("is-on"));
@@ -289,6 +291,7 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
     const plot = box.querySelector<HTMLElement>(".rc-plot")!;
     shownAt = null;
     hide(box);
+    if (!claimTip(hide)) return;
     if (chart.type === "line" || chart.type === "area") {
       const left = pct(lineX(index, chart.labels.length));
       plot.insertAdjacentHTML("beforeend", `<span class="rc-cross" style="left:${left}"></span>`);
@@ -362,6 +365,7 @@ export function mountChartHover(root: HTMLElement, chartOf: (index: number) => R
   root.addEventListener("pointermove", event => {
     moved = { target: event.target as Element, x: event.clientX, y: event.clientY };
     if (!frame) frame = requestAnimationFrame(follow);
+    if (moved.target.closest(".rc-plot") && !claimTip(hide)) moved = null;
   });
   root.addEventListener("pointerleave", () => { moved = null; shownAt = null; hide(); });
   root.addEventListener("focusin", event => {

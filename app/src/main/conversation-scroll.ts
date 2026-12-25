@@ -12,16 +12,19 @@ export function passWheelUnder(head: HTMLElement, stage: HTMLElement): void {
   }, { passive: false });
 }
 
-export function mountConversationScroll(scroller: HTMLElement): void {
+export const NEAR_BOTTOM_PX = 80;
+
+export function mountConversationScroll(scroller: HTMLElement): () => void {
   const stage = scroller.parentElement!;
   stage.insertAdjacentHTML("beforeend", iconButton("arrowDown", t("chat.latest"), ' hidden', "conversation-latest"));
   const button = stage.lastElementChild as HTMLButtonElement;
   const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
   scroller.tabIndex = 0;
   let nearBottom = true;
+  const controller = new AbortController(), { signal } = controller;
   const observed = typeof IntersectionObserver === 'function';
   const sync = (announce = observed): void => {
-    if (!observed) nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 80;
+    if (!observed) nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= NEAR_BOTTOM_PX;
     button.hidden = scroller.hidden || (!Number(scroller.dataset.windowLater) && nearBottom);
     if (button.hidden) delete button.dataset.news;
     if (announce) scroller.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: nearBottom && !Number(scroller.dataset.windowLater) }));
@@ -31,34 +34,43 @@ export function mountConversationScroll(scroller: HTMLElement): void {
     stage.style.setProperty("--ra-dock", `${under}px`);
     button.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + under + 5)}px`;
   };
+  let intersection: IntersectionObserver | undefined, end: HTMLElement | undefined;
   if (observed) {
-    const end = document.createElement('span');
+    end = document.createElement("span");
     end.className = 'conversation-end'; end.setAttribute('aria-hidden', 'true');
-    end.style.cssText = 'display:block;height:1px;pointer-events:none;position:relative;top:var(--ra-dock,0px)';
+    end.style.cssText = 'display:block;height:0;pointer-events:none;position:relative;top:calc(var(--ra-dock, 0px) + var(--ra-foot, 0px))';
     scroller.append(end);
-    new IntersectionObserver(entries => {
+    intersection = new IntersectionObserver(entries => {
       nearBottom = entries[entries.length - 1]?.isIntersecting ?? true; sync();
-    }, { root: scroller, rootMargin: '0px 0px 80px 0px' }).observe(end);
+    }, { root: scroller, rootMargin: `0px 0px ${NEAR_BOTTOM_PX}px 0px` });
+    intersection.observe(end);
   }
-  scroller.addEventListener("conversation-news", () => { if (!button.hidden) button.dataset.news = ""; });
+  scroller.addEventListener("conversation-news", () => { if (!button.hidden) button.dataset.news = ""; }, { signal });
   button.addEventListener("click", () => {
     scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  });
-  let queued = false;
+  }, { signal });
+  let frame = 0;
   const schedule = (): void => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; sync(observed && !!Number(scroller.dataset.windowLater)); });
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; sync(observed && !!Number(scroller.dataset.windowLater)); });
   };
-  if (!observed) scroller.addEventListener("scroll", schedule, { passive: true });
-  new MutationObserver(schedule).observe(scroller, { attributes: true, attributeFilter: ["hidden", "data-window-later"] });
+  if (!observed) scroller.addEventListener("scroll", schedule, { passive: true, signal });
+  const changes = new MutationObserver(schedule);
+  changes.observe(scroller, { attributes: true, attributeFilter: ["hidden", "data-window-later"] });
+  let resize: ResizeObserver | undefined;
   if (typeof ResizeObserver === "function") {
-    const resize = new ResizeObserver(position);
+    resize = new ResizeObserver(() => { position(); if (!observed) schedule(); });
+    if (!observed) for (const child of scroller.children) resize.observe(child);
     resize.observe(scroller); resize.observe(stage);
     if (dock) resize.observe(dock);
   }
   position();
-  onLocaleChange(() => { button.setAttribute("aria-label", t("chat.latest")); button.title = t("chat.latest"); });
+  const stopLocale = onLocaleChange(() => { button.setAttribute("aria-label", t("chat.latest")); button.title = t("chat.latest"); });
   sync();
+  return () => {
+    controller.abort(); stopLocale();
+    changes.disconnect(); resize?.disconnect(); intersection?.disconnect();
+    cancelAnimationFrame(frame); end?.remove(); button.remove();
+  };
 }

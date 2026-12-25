@@ -119,8 +119,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
   pane.querySelector(".room-thread-dock")!.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
-  mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error))); });
-  mountRichContent(pane);
+  const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error))); });
+  const stopRich = mountRichContent(pane);
   const unmount = mountMessageMetadata(pane, button => {
     const message = messages.find(item => item.id === Number(button.closest<HTMLElement>("[data-side-message]")?.dataset.sideMessage));
     return message ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
@@ -141,11 +141,20 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
       return;
     }
     const said = message && message.member_id !== null ? pressedPart(button, message.text) ?? message.text : message?.text;
-    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true), messageClipboardHTML(said))).catch(error => toaster.info(describeError(error)));
+    const scope = button.closest(".ans-line") ?? button.closest(".chat-message");
+    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true, undefined, false, scope), messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error)));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });
-  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); stopSpeechChanges(); unmount(); questions.reset(); pagesHost.close(); composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot()); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
+  const close = (): void => {
+    if (!alive) return;
+    alive = false; generation++;
+    unsubscribe(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
+    questions.dispose(); pagesHost.dispose();
+    composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot());
+    composer.dispose(); media.reset(); stopReplySpeech(pane);
+    pane.remove(); host.classList.remove("has-side-thread"); changed();
+  };
   bindNavLayer(pane, () => {
     if (questions.questions().length || questionWaits(messages.flatMap(message => message.turn ? [message.turn] : []))) return;
     const draft = composer.snapshot();
@@ -160,6 +169,6 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (reopen) rememberLayerBack(leave, reopen); else leave();
   });
   pane.querySelector("[data-thread-close]")!.addEventListener("click", close);
-  try { await refresh(); composer.input.focus(); } catch (error) { close(); throw error; }
+  try { await refresh(); if (alive) composer.input.focus(); } catch (error) { close(); throw error; }
   return close;
 }

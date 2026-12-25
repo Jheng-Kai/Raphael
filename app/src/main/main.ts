@@ -63,6 +63,8 @@ import { setVideoBase } from "./timeline";
 import { sizeFieldsByScript } from "../shared/field-sizing";
 import { installWindowZoom } from "./window-zoom";
 import { setPageZoom } from "./frame-zoom";
+import { followDisplay, followWindowScale } from "./pixel-grid";
+import { followPaneWidth } from "./pane-width";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
 import { markScrolling } from "./scroll-marks";
@@ -127,6 +129,7 @@ function mountWindowChrome(): void {
   markPlatform();
   const chrome = document.getElementById("window-chrome")!;
   followConversationChrome(document.getElementById("main")!, chrome);
+  followPaneWidth(document.getElementById("main")!);
   const translate = (): void =>
     labelWindowControls(chrome, {
       controls: t("window.controls"),
@@ -146,9 +149,11 @@ function mountWindowChrome(): void {
   }
   try {
     const webview = getCurrentWebview();
-    installWindowZoom(window, (factor) => {
-      if (IS_MAC) setPageZoom(factor);
-      return webview.setZoom(factor);
+    const gridZoom = IS_MAC ? followWindowScale(getCurrentWindow()) : null;
+    if (!gridZoom) followDisplay();
+    installWindowZoom(window, async factor => {
+      await webview.setZoom(factor);
+      if (gridZoom) { setPageZoom(factor); gridZoom(factor); }
     });
   } catch (error) {
     console.warn("main: window zoom is unavailable outside Tauri", error);

@@ -21,10 +21,11 @@ export function answerOwnerPage(thread: HTMLElement, pageId: string, text: strin
 
 const rowsOf = (card: Element): HTMLButtonElement[] => [...card.querySelectorAll<HTMLButtonElement>("[data-owner-option], [data-owner-skip]")];
 
-export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): void {
+export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): () => void {
   mountMcpProposals(thread, changed);
   const busy = new Set<string>();
-  new MutationObserver(() => returnAnswers(thread)).observe(thread, { childList: true, subtree: true });
+  const observer = new MutationObserver(() => returnAnswers(thread));
+  observer.observe(thread, { childList: true, subtree: true });
   thread.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     const target = event.target as Element;
@@ -89,6 +90,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
       cardFailure(card, () => button.click());
     }).finally(() => { busy.delete(id); });
   });
+  return () => observer.disconnect();
 }
 
 export const questionWaits = (turns: readonly AgentTurn[], pending: readonly OwnerQuestion[] = []): boolean =>

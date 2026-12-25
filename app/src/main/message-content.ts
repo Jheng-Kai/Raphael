@@ -312,7 +312,7 @@ export type MessageBlock =
   | { type: "text"; source: string }
   | { type: "html"; source: string; element: HtmlElement }
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
-  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm }
+  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm | null }
   | { type: "image"; source: string; alt: string; url: string }
   | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean }
   | { type: "tasks"; source: string; items: { done: boolean; words: string }[] };
@@ -470,8 +470,8 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
     const forms: AnswerForm[] = [];
     for (const block of blocks) {
       if (block.type !== "code" || !block.complete || !/^(map|places):?$/i.test(block.info)) continue;
-      const form = parseAnswerForm(block.info, block.source);
-      if (form) { block.form = form; forms.push(form); }
+      const form = formOf(block);
+      if (form) forms.push(form);
     }
     alignPlacePins(forms);
   }
@@ -637,7 +637,11 @@ const rosterId = (roster: readonly MentionTarget[]): number => {
   return rosterIds.get(roster)!;
 };
 
-const formOf = (block: MessageBlock): AnswerForm | null => block.type === "code" && block.complete ? block.form ?? parseAnswerForm(block.info, block.source) : null;
+function formOf(block: MessageBlock): AnswerForm | null {
+  if (block.type !== "code" || !block.complete) return null;
+  if (block.form === undefined) block.form = parseAnswerForm(block.info, block.source);
+  return block.form;
+}
 
 const standsAlone = (block: MessageBlock, streaming = false): boolean => block.type === "diagram" || block.type === "image" || block.type === "code"
   && (block.complete ? !!formOf(block) : streaming && isAnswerFormKind(block.info));
@@ -691,19 +695,38 @@ export const rememberedUrls = (text: string): string[] => {
   return known ? known.split("\n") : [];
 };
 
-export function messagePlainText(text: string, markdown = false, action?: string, spoken = false): string {
+function taskStates(scope?: Element | null): Iterator<boolean> | undefined {
+  return scope && [...scope.querySelectorAll<HTMLInputElement>(".message-task > input")].map(input => input.checked).values() || undefined;
+}
+
+function setTaskStates(el: Element, states?: Iterator<boolean>): void {
+  if (!states) return;
+  for (const box of el.querySelectorAll<HTMLInputElement>('.message-task > input[type="checkbox"]')) {
+    const state = states.next();
+    if (!state.done) box.toggleAttribute("checked", state.value);
+  }
+}
+
+export function messagePlainText(text: string, markdown = false, action?: string, spoken = false, scope?: Element | null): string {
   text = publicEventText(text);
   if (!markdown) return text;
-  return parseMessageBlocks(composioText(text, action)).map(block => {
-    if (block.type === "text" || block.type === "html" || block.type === "tasks") return plainTextBlock(block, spoken);
+  const states = taskStates(scope), blocks = parseMessageBlocks(composioText(text, action));
+  const words = blocks.map(block => {
+    if (block.type === "text" || block.type === "html" || block.type === "tasks") return plainTextBlock(block, spoken, states);
     if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(source => plainTextBlock({ type: "text", source }, true)).join(", ")).join("\n");
     const form = formOf(block);
     return form ? answerFormText(form) : block.source;
-  }).join("\n");
+  });
+  return words.map((word, i) => i && !spoken && (blocks[i - 1]!.type === "table" || blocks[i]!.type === "table") ? "\n" + word : word).join("\n");
 }
 
-function plainTextBlock(block: MessageBlock, spoken: boolean): string {
+function plainTextBlock(block: MessageBlock, spoken: boolean, states?: Iterator<boolean>): string {
   const el = document.createElement("div"); el.innerHTML = blockHTML(block, "", new Set());
+  setTaskStates(el, states);
+  return plainElement(el, spoken);
+}
+
+export function plainElement(el: HTMLElement, spoken = false): string {
   el.querySelectorAll("button").forEach(button => button.remove());
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
@@ -714,6 +737,14 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
   const read = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
+    if (node instanceof HTMLTableElement) {
+      const rows = [...node.rows].map(row => [...row.cells].map(cell => (cell.textContent ?? "").replace(/\|/g, "\\|").trim()));
+      if (!rows.length) return "";
+      rows.splice(1, 0, rows[0]!.map(() => "---"));
+      const previous = (node.closest(".message-table") ?? node).previousElementSibling;
+      const gap = previous && !previous.matches(".message-table, table") ? "\n" : "";
+      return gap + rows.map(cells => "| " + cells.join(" | ") + " |").join("\n") + "\n\n";
+    }
     if (node.tagName === "BR" || node.tagName === "HR") return "\n";
     if (node.tagName === "INPUT") return spoken ? "" : node.hasAttribute("checked") ? "[x] " : "[ ] ";
     const content = [...node.childNodes].map(read).join("");
@@ -731,22 +762,29 @@ function plainTextBlock(block: MessageBlock, spoken: boolean): string {
 
 const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 
-export function messageClipboardHTML(text: string): string {
+export function messageClipboardHTML(text: string, scope?: Element | null): string {
   return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
     const form = formOf(block);
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
     return blockHTML(block, "", new Set());
-  }).join(""));
+  }).join(""), scope);
 }
 
-function clipboardHTML(html: string): string {
+export function clipboardHTML(html: string, scope?: Element | null): string {
   const el = document.createElement("div");
   el.innerHTML = html;
+  setTaskStates(el, taskStates(scope));
   el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(node => node.remove());
   el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
-  for (const node of el.querySelectorAll("*")) for (const name of node.getAttributeNames()) if (!CLIPBOARD_ATTRIBUTES.has(name)) node.removeAttribute(name);
+  for (const node of el.querySelectorAll("*")) {
+    const checkbox = node.matches('input[type="checkbox"]');
+    for (const name of node.getAttributeNames()) {
+      if (checkbox && (name === "type" || name === "checked" || name === "disabled")) continue;
+      if (!CLIPBOARD_ATTRIBUTES.has(name)) node.removeAttribute(name);
+    }
+  }
   return el.innerHTML;
 }
 

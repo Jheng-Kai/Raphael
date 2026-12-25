@@ -41,19 +41,31 @@ export function installWindowZoom(
   setZoom: (factor: number) => Promise<void>,
   storage: ZoomStorage | undefined = globalThis.localStorage,
 ): () => void {
-  let chosen = saved(storage);
-  const apply = () => void setZoom(chosen).catch((error) => console.warn("window zoom failed", error));
-  apply();
+  let chosen = saved(storage), applied = 1, busy = false;
+  const apply = async (remember: boolean): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    const factor = chosen;
+    try {
+      await setZoom(factor);
+      applied = factor;
+      if (remember) {
+        try { storage?.setItem(STORAGE_KEY, String(factor)); } catch { }
+      }
+    } catch (error) {
+      if (chosen === factor) chosen = applied;
+      console.warn("window zoom failed", error);
+    }
+    busy = false;
+    if (chosen !== applied) void apply(true);
+  };
+  void apply(false);
   const onKey = (event: Event) => {
     const action = zoomAction(event as KeyboardEvent);
     if (!action) return;
     event.preventDefault();
     chosen = nextZoom(chosen, action);
-    try {
-      storage?.setItem(STORAGE_KEY, String(chosen));
-    } catch {
-    }
-    apply();
+    void apply(true);
   };
   target.addEventListener("keydown", onKey, { capture: true });
   return () => target.removeEventListener("keydown", onKey, { capture: true });

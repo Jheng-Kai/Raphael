@@ -221,3 +221,17 @@ test("the remembered ticks keep only the most recent five hundred", async () => 
   expect(kept["old:0"]).toBeUndefined();
   expect(kept["9::0"]).toBe(true);
 });
+
+test("a chart belongs to its version, segment and message when the same table recurs", async () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  const draw = (version: number, seq: number) => {
+    root.innerHTML = ["turn:8", "turn:8:after:9"].map(key =>
+      '<li class="tn" data-id="8" data-version="' + version + '" data-key="' + key + '"><div data-seq="' + seq + '">' + replyContentHTML(TABLE) + '</div></li>').join("");
+  };
+  draw(1, 2); mountRichContent(root);
+  root.querySelectorAll<HTMLButtonElement>('[data-rich-act="table-chart"]')[1]!.click();
+  for (const [version, seq, visible] of [[2, 2, false], [1, 3, false], [1, 2, true]] as const) {
+    draw(version, seq); await frame();
+    expect([...root.querySelectorAll<HTMLElement>(".table-chart")].map(chart => !chart.hidden)).toEqual([false, visible]);
+  }
+});

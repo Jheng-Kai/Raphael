@@ -4,6 +4,8 @@ import { cardFailure } from "./card";
 import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
+import { DRAFT_EVENT } from "./composer-drafts";
+import { rowWords } from "./member-column";
 import { RAPHAEL_ID, faceHTML } from "./members";
 import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { ideaActions, newcomers, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
@@ -46,6 +48,7 @@ export interface Proactive {
   view(): ProactiveView;
   go(view: ProactiveView): void;
   draw(): void;
+  drawEntry(): void;
   load(): Promise<void>;
   follow(event: MainEvent): void;
   overview(): ProactiveOverview | null;
@@ -166,6 +169,8 @@ export function createProactive(host: ProactiveHost): Proactive {
     }
     const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
     patchHTML(entry, `${raphael ? faceHTML(raphael, 24, { moving: true }) : ""}<b>${esc(raphaelName())}</b>${lightHTML(light)}`);
+    const words = raphael && rowWords(raphael, raphael.preview);
+    entry.dataset.line = words?.text ?? ""; entry.dataset.lineKind = words?.kind ?? "";
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
     entry.hidden = !host.ready();
     entry.setAttribute("aria-current", String(open));
@@ -352,9 +357,10 @@ export function createProactive(host: ProactiveHost): Proactive {
   });
   entry.addEventListener("click", () => host.openRaphael());
   onLocaleChange(draw);
+  window.addEventListener(DRAFT_EVENT, event => { if (String((event as CustomEvent).detail).startsWith(`member:${RAPHAEL_ID}:`)) drawEntry(); });
 
   return {
-    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,
+    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,
     answering: key => busy.has(key),
     stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {

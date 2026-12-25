@@ -104,7 +104,7 @@ its wheel to the thread; PageUp, ArrowUp, Home or Shift+Space outside a field; a
 anything; from then on nothing moves the line they read, however near the bottom, until a scroll of theirs ends at the very bottom (2 px, not
 while still going up) or they press the latest button. A thread that cannot scroll up is not let go. Explicit navigation (search, quote,
 unread line, the settings page's way back) keeps its own place as before (`releaseRichScroll`). No timer and no smooth scrolling.
-The end marker's band (`conversation-scroll.ts`) is announced by its observer; a change of window announces only a window that leaves
+The observer measures 80 px from the end of the dock and foot padding, as the scroll fallback does. In `conversation-scroll.ts` a change of window announces only a window that leaves
 later turns out (not at the latest end). An opening returns to the latest window in the same task as it places the view, so repeating the
 observer's last report there (not near its end, from when the owner read higher up or the conversation was hidden) would stop the following
 for a few ms right after the opening had put the view at the bottom. Content that lands in a step of its own (code colored by `message-highlight`, loaded on demand; a
@@ -112,7 +112,7 @@ drawn diagram or its source shown; a picture's bytes or its failure) keeps the p
 true)`: the place read is taken just before the change when no correction is pending, and kept just after it), not in the next frame:
 Chromium's ResizeObserver does not report the column growing when a code block is colored (about 12 px for eleven lines), so a long
 conversation would open 12 px above its newest message and stay there, and Bombadil reads the page between frames, where a correction
-still waiting for its frame showed as a moved place. Changes drawn in a render pass keep the one correction per frame.
+still waiting for its frame showed as a moved place. One correction per frame keeps the visible paragraph or block by item key, message sequence, position and words from the first draw, even across repeats and split turns.
 
 A new reply is read from its start. A reply that grows past the view does not leave the owner at its last line, scrolling up to find where it
 began: `preserveRichScroll` arms the first reply that a draw adds after every reply already there (`[data-reply="true"]`, a room's
@@ -794,7 +794,7 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
 over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-holds its composer at the sides of its messages and header. The bubbles, the cards and the dates reach both edges of that column.
+aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
@@ -1401,7 +1401,7 @@ draws each bubble, its tables and code included, on its own `.ans-line` with its
 actions keep their distance from its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
 row when the reply opens with words. Each later bubble and every bubble after an opening card has
 `.part-actions` with the same Copy and Read aloud pair. Read aloud speaks the reply and Copy cuts
-that bubble, with its tables and code, from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply when `chat.copy` took less than it: one bubble of several, or a table or code that shares its bubble with other words (`partOfReply`, R-CLIP-02). Rooms and side threads put both buttons beside the words too. No Read aloud appears below the reply, on a card alone or while words are arriving. No react, reply or ⋯ is drawn:
+that bubble, with its tables and code, from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply when `chat.copy` took less than it: a partial selection, one bubble of several, or a table or code sharing its bubble with other words (`partOfReply`, R-CLIP-02). Rooms and side threads put both buttons beside the words too. No Read aloud appears below the reply, on a card alone or while words are arriving. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above `chat.reply` and `chat.copy` on every sent message (the owner's too, kept as `owner`), `chat.regenerate` on the
@@ -2459,7 +2459,7 @@ What a message quotes stands above its bubble, never in it, in a private convers
 (`.message-quote`), 28 px high and at most 320 px wide, the author's name (half of it at most) and the first words on one
 line, a quoted picture as a 20 px thumbnail. A message with files reads quote, files, bubble, and so does its editor. The pill may be
 wider than a short bubble; the buttons stay beside the bubble. A press on the pill jumps to the source, also when the
-quoted passage ran over several cells or blocks (`quotedTurn` in `message-quote.ts`).
+passage crosses cells, paragraphs or an open toggle in one bubble. Exact words win, then matching separators and spacing, then loose words with amounts intact (`quoteMatch`). A matching cell sequence stops paging. A weaker match allows one more page.
 
 ```powershell
 npm run look -- owner-bubble-member owner-bubble-other-member owner-bubble-light-character owner-bubble-long owner-bubble-chief owner-bubble-room link-chips --theme both --width 1120,720,1920x1080
@@ -2482,7 +2482,7 @@ Reply words, links and cells wrap long words only when necessary. Strict line br
 Japanese punctuation with the words it belongs to. Paragraphs and list items use pretty wrapping. Inline
 code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
 Words, lists, tables, code, checklists and toggles run on in one bubble with no frame of their own; a diagram, a picture still
-to load and an answer form are cards between bubbles (`standsAlone` in `message-content.ts`, R-FORM-05). A diagram ends where
+to load and an answer form are cards between bubbles. Drawing and placement share one form result per block (R-FORM-05). A diagram ends where
 the widest bubble does. Code is a quiet well in the bubble: long lines fade at the right and scroll, and its Copy lies
 over its corner, with no language named. Only a table in sight takes a bubble past that edge, up to the conversation's width less the room of
 its buttons, and the words around the table keep the shared measure. The words of a numbered and of a bulleted list begin
@@ -3095,8 +3095,8 @@ sign, grouped thousands, a decimal point or a percent; anything with a unit is w
 2-24 rows with a whole column of numbers has a `chat.tableChart` switch among its icons that shows
 the first such column as a bar chart (two columns of different units would hide the smaller),
 labelled by the first column of words, in the table's order, and back; each table keeps its own
-chart, by its conversation line and its place in it, when the reply is drawn again. `chat.copyTable`
-copies the rows as written, never the chart. A `- [ ]` item in a reply or in a room's side thread
+chart by version, segment, message and table position. Find reveals the matching cell and folded row, leaving the chart unmarked. `chat.copyTable`
+copies rows in order. Reply copies keep separate tables and ticks in both formats, including a drag from the first task label. A `- [ ]` item in a reply or in a room's side thread
 can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the newest 500, keyed by turn,
 message part and item) and put back when the reply is drawn again; the owner's own lists stay
 read-only. `form-table` reads the rows in the written order and that no column name can be pressed;
@@ -3776,7 +3776,7 @@ its own heading, its column and its contents. The same frame is moved there and 
 changes (`update_page`) loads beside the one on screen, says how tall it is while it loads and replaces it once drawn, the area keeping its scroll: the
 `page-watch` sampler of page-inplace-update and page-inplace-room-update proves one visible page at every frame and the view never shut, and `page-inplace-updated` that the conversation still holds one card, now at the next revision.
 What the member answers to a message written under the page shows under the page and nowhere else (the calm thread): its working line while it works (page-inplace-working), then
-the first words of its reply as one line (page-inplace-answered); the whole reply is in the thread, one press of the arrow away. The window tells the core which page is open before it
+its opening words across bubbles, skipping tables and code at any depth and hiding an empty line (page-inplace-answered). The whole reply is in the thread, one press of the arrow away. The window tells the core which page is open before it
 sends (`pages.viewing`, answered `{viewing}`; the look fixture records them in `window.__look.viewing`), and the core's context says "the page the owner is looking at now: page_id=…" so "here" means it.
 Checks: page-inplace (also under the names page-expanded, page-opened-whole and page-library-open) measures the place, the one frame, the absence of any dialog, scrim or ×, the arrow's size, place, name and
 surface, the folded panel, the page's pill (and that the member's gave way; a room keeps its heading), Share leading the tools at 36 px level with the arrow, the area against the pane and the sidebar, the page's frame against the view's left and right edges (within 1 px, to the window's right edge) and (R-PAGE-11) the area's bottom and the frame's bottom at the window's foot with the composer standing over it on its own surface, no band in its row (the dock transparent and taking no pointer), nothing painted behind the page (no `::before`, no `--pgv-bg`) and only a measuring `.pgv-foot` in the area, (R-PAGE-15) the composer one line (the +, the permission, the folder and branch and the model are `display: none`, the words and the send or voice button stand in one row; the look checks the pill's 52 px height within 2 px, its 660 px maximum width and its 14 px bottom gap within 1 px) and, at rest, no frame (no corner, edge or clip), the area not scrolling; page-inplace-before/-kept the thread's place, the same frame and no reload; page-inplace-escaped the draft and that nothing was sent or stopped.

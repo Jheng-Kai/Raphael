@@ -518,6 +518,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
   let generation = 0;
   let drawnWidth = 0;
   let saving = false;
+  let sizes: ResizeObserver | undefined;
 
   const labelFont = (): string => `12px ${getComputedStyle(view!.querySelector<HTMLElement>(".rp-h2") ?? view!).fontFamily}`;
 
@@ -588,7 +589,6 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
         });
       }
     });
-    new ResizeObserver(() => layout()).observe(view);
     mountChartHover(view, index => {
       const section = current?.report.sections[index];
       return section?.kind === "chart" ? section : null;
@@ -598,6 +598,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
 
   function leave(): void {
     generation++;
+    sizes?.disconnect();
     view?.replaceChildren();
     current = null;
     drawnWidth = 0;
@@ -615,6 +616,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     }
     if (mine !== generation || opened?.kind !== "report") return;
     const host = element(), place = keep ? scroller()?.scrollTop ?? 0 : 0;
+    (sizes ??= new ResizeObserver(() => layout())).observe(host);
     current = { id, rev: opened.rev, title: opened.title, report: opened.report };
     if (!host.isConnected) pages.body.replaceChildren(host);
     pages.open({ id, title: opened.title, kind: "report", opener, leave, reopen: () => { void show(id, false); }, action: { icon: "fileDown", label: t("page.report.share"), run: () => { void share(); } } });

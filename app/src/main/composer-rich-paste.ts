@@ -28,6 +28,7 @@ function codeBlocks(doc: Document): void {
     const table = section.querySelector("table");
     if (table) section.replaceWith(table); else section.remove();
   }
+  for (const section of doc.querySelectorAll("section.message-tasks")) unwrap(section);
   for (const section of doc.querySelectorAll("section.rich-block")) section.remove();
 }
 

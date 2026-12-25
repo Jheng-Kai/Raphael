@@ -58,6 +58,7 @@ export interface BackgroundQuestions {
   element: HTMLElement;
   load(): Promise<void>;
   reset(): void;
+  dispose(): void;
   redraw(): void;
   follow(event: MainEvent): void;
   questions(): readonly BackgroundQuestion[];
@@ -71,11 +72,12 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   element.hidden = true;
   let shown: BackgroundQuestion[] = [];
   const answering = new Set<string>();
-  let loads = 0;
+  let loads = 0, disposed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const drawn = new WeakMap<Element, string>();
 
   function draw(): void {
+    if (disposed) return;
     const before = new Map<string, Element>();
     for (const card of [...element.children]) before.set((card as HTMLElement).dataset.bgqCard ?? "", card);
     const cards = shown.map((q) => {
@@ -95,6 +97,8 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   }
 
   function reset(): void {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
     loads++;
     shown = [];
     answering.clear();
@@ -102,6 +106,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
   }
 
   async function load(): Promise<void> {
+    if (disposed) return;
     const mine = ++loads;
     try {
       const room = host.roomId?.();
@@ -162,8 +167,11 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
     }, REFRESH_DELAY_MS);
   }
 
-  onLocaleChange(draw);
-  onAvatarChange(draw);
+  const stopLocale = onLocaleChange(draw), stopAvatar = onAvatarChange(draw);
+  function dispose(): void {
+    disposed = true;
+    stopLocale(); stopAvatar(); reset();
+  }
 
-  return { element, load, reset, redraw: draw, follow, questions: () => shown };
+  return { element, load, reset, dispose, redraw: draw, follow, questions: () => shown };
 }

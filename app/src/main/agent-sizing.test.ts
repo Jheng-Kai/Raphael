@@ -35,8 +35,8 @@ describe("the page's responsive sizes", () => {
     expect(read("styles.css")).toContain("--sidebar-width: 300px;");
     expect(block![2]).toContain("--pa-det: 301px;");
     expect(members).toContain(".page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);");
-    expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) max(300px, min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))); }');
-    expect(block![2]).toContain("--pa-conv-min: 424px;");
+    expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) var(--panel-live, var(--pa-det)); }');
+    expect(members).not.toContain("--pa-conv-min");
   });
 
   test("the header, composer and bubbles keep one size at every width", () => {
@@ -104,7 +104,7 @@ describe("the page's responsive sizes", () => {
   });
 
   test("the panel overlays compact chat and the sidebar becomes an 88 px rail of faces under 768 px", () => {
-    expect(members).toMatch(/@media \(max-width: 1119px\) \{[^@]*\.mb-det \{ position: absolute;[^}]*width: var\(--panel-live, var\(--pa-det\)\)/);
+    expect(members).toMatch(/\.page-agent\[data-det-overlay\] > \.mb-det \{ position: absolute;[^}]*width: var\(--panel-live, var\(--pa-det\)\)/);
     expect(read("sidebar.css")).toContain("@media (max-width: 767px) { :root { --sidebar-width: 88px; } }");
     expect(read("sidebar.css")).not.toContain("translateX(-100%)");
   });
@@ -158,8 +158,8 @@ test("in a group chat a slime stands level with the last line of its last bubble
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
   expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
   expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--face-foot); }");
-  for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], ["@container main (max-width: 819px) { .au-room-pane { --actions-under: var(--actions-row); } }", room],
-    [".au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,", rich], ["@container main (max-width: 819px) {\n  .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich]] as const) expect(where).toContain(scope);
+  for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], [":where(.main.is-snug) .au-room-pane { --actions-under: var(--actions-row); }", room],
+    [".au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,", rich], [":where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich]] as const) expect(where).toContain(scope);
 });
 
 test("a reply's words keep their spacing on a page that sets no conversation sizes, such as a skill's", () => {

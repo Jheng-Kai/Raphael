@@ -8,6 +8,7 @@
   --wash: color-mix(in srgb, var(--text) 6%, transparent); --wash-soft: color-mix(in srgb, var(--text) 4%, transparent); --rise-wash: color-mix(in srgb, var(--text) 6%, var(--rise)); --icon-ink: color-mix(in srgb, var(--text) 90%, transparent);
   --window-controls-width: calc(3 * 46px); --window-controls-gap: 14px;
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --px: 1px; --px-slack: calc(1px / 4096);
   --layout-word-min: calc(7 * var(--sp-6));
   --layout-word-max: calc(10 * var(--sp-6));
   --layout-card-min: calc(9 * var(--sp-6));
@@ -209,7 +210,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .usage-t { font-size: var(--fs-xs); color: var(--text-2); }
 .usage-num { font-size: var(--fs-xs); color: var(--text-2); }
 .side-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
-.main { position: relative; overflow-x: hidden; overflow-y: auto; background: var(--content); border-left: 0; border-top: 0; min-height: 0; container: main / inline-size; scrollbar-gutter: stable; }
+.main { position: relative; overflow-x: hidden; overflow-y: auto; background: var(--content); border-left: 0; border-top: 0; min-height: 0; scrollbar-gutter: stable; }
 .main.startup-failed { grid-column: 1 / -1; border-top-left-radius: 0; }
 .main:has(> .page-agent:not([hidden])) { scrollbar-gutter: auto; }
 .page { width: 100%; max-width: var(--layout-page-max); margin: 0 auto; padding: calc(var(--window-controls-height) + 8px) 32px 40px; }
@@ -405,9 +406,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .head-actions { display: flex; gap: var(--sp-2); }
 .importbox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: var(--sp-3); }
 .importmsg { flex: 1; min-width: 180px; font-size: var(--fs-sm); }
-@container main (max-width: 600px) {
-  .addword .field, .addword .field:first-child { flex: 1 1 calc(50% - 4px); min-width: 0; }
-}
+:where(.main.is-slim) .addword .field, :where(.main.is-slim) .addword .field:first-child { flex: 1 1 calc(50% - 4px); min-width: 0; }
 .dsearch { margin-left: auto; display: flex; flex: 1; justify-content: flex-end; min-width: 160px; }
 .dsearch .field { max-width: 260px; }
 .chip { display: inline-flex; align-items: center; height: 26px; border-radius: var(--r-lg); border: 1px dashed var(--chip-edge); background: transparent; font-size: var(--fs-xs); color: var(--text); }

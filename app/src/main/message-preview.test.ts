@@ -71,3 +71,13 @@ test("a picture under a short line is measured too, so a tall picture still offe
   expect(root.firstElementChild!.classList.contains("is-clipped")).toBe(true);
   expect(root.querySelector("button")!.hidden).toBe(false);
 });
+
+test("a bubble of a turn marked far by a held edge is not measured, so the turn is not laid out for it", () => {
+  const root = document.createElement("ol"); document.body.append(root);
+  root.innerHTML = Array.from({ length: 100 }, (_, at) => `<li${at < 96 ? " data-far" : ""}><div data-expandable><div class="message-text">${"A long question about the report ".repeat(8)}</div><button data-act="expand-message" hidden></button></div></li>`).join("");
+  let reads = 0;
+  for (const text of root.querySelectorAll(".message-text")) Object.defineProperties(text, { clientHeight: { get: () => { reads++; return 100; } }, scrollHeight: { value: 400 } });
+  measureMessagePreviews(root, { all: true });
+  expect(reads).toBe(8);
+  expect(root.querySelectorAll(".is-clipped")).toHaveLength(4);
+});
