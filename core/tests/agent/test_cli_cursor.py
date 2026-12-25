@@ -323,7 +323,7 @@ async def test_cursor_streams_its_answer_tools_session_and_usage_with_only_rapha
     assert [event.text for event in events if event.kind == "message"] == ["Let me look.", "DoneDone."]
     assert [event.data for event in events if event.kind in ("tool_start", "tool_end")] == [
         {"id": "c1", "name": "routine_list", "server": "raphael"}, {"id": "c1", "name": "routine_list", "ok": True},
-        {"id": "c2", "name": "read", "server": ""}, {"id": "c2", "name": "read", "ok": False}]
+        {"id": "c2", "name": "read", "server": ""}, {"id": "c2", "name": "read", "ok": False, "rejected": True}]
     assert [event.data for event in events if event.kind == "usage"] == [USAGE]
     assert {event.text for event in events if event.kind == "session"} == {"next"}
     assert events[-1] == Event("final", "DoneDone.")
@@ -334,7 +334,8 @@ async def test_cursor_streams_its_answer_tools_session_and_usage_with_only_rapha
 async def test_a_cursor_retry_drops_the_words_of_the_attempt_it_replaced(tmp_path):
     driver, _ = cursor_driver(tmp_path, "retry")
     events = await run(driver)
-    assert [event.text for event in events if event.kind == "message"] == ["Partial", "Fresh"]
+    assert [event for event in events if event.kind in ("retry", "message")] == [
+        Event("retry"), Event("message", "Fresh", {"id": None})]
     assert events[-1] == Event("final", "Fresh")
 
 
