@@ -49,33 +49,6 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     }
     return entry;
   };
-  const title = (chip: HTMLElement): void => {
-    const url = messageUrl(chip.dataset.linkUrl);
-    if (!url || chip.dataset.linkLoaded) return;
-    chip.dataset.linkLoaded = "true";
-    const entry = read(url);
-    const paint = (result: LinkPreview | null): void => {
-      if (!active || !root.contains(chip)) { delete chip.dataset.linkLoaded; return; }
-      const shown = usable(url, result);
-      const name = chip.querySelector<HTMLElement>(".link-name");
-      if (shown?.title && name) name.textContent = shown.title;
-      chip.dataset.linkState = shown?.title ? "ready" : "unavailable";
-    };
-    if (entry.result !== undefined) paint(entry.result);
-    else void entry.promise.then(paint);
-  };
-  const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
-    for (const entry of entries) if (active && entry.isIntersecting) { observer!.unobserve(entry.target); title(entry.target as HTMLElement); }
-  }, { root, rootMargin: "160px" }) : null;
-  const fallback = (): void => {
-    if (!active || observer) return;
-    const view = root.getBoundingClientRect();
-    for (const chip of root.querySelectorAll<HTMLElement>("[data-link-title]:not([data-link-loaded])")) {
-      const box = chip.getBoundingClientRect();
-      if (box.top <= view.bottom + 160 && box.bottom >= view.top - 160) title(chip);
-    }
-  };
-
   let hover: HTMLElement | null = null, timer = 0, over: HTMLElement | null = null;
   const hide = (): void => {
     releaseTip(hide);
@@ -130,21 +103,14 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
   root.addEventListener("focusout", leave);
   root.addEventListener("pointerdown", hide);
   root.addEventListener("click", hide);
-  root.addEventListener("scroll", () => { hide(); fallback(); }, { passive: true });
+  root.addEventListener("scroll", hide, { passive: true });
   document.addEventListener("keydown", escape);
 
   return {
     sync(): void {
       active = true;
-      observer?.disconnect();
-      for (const chip of root.querySelectorAll<HTMLElement>("[data-link-title]:not([data-link-loaded])")) {
-        const entry = cache.get(pageOf(chip.dataset.linkUrl ?? ""));
-        if (entry && entry.until > Date.now() && entry.result !== undefined) title(chip);
-        else observer?.observe(chip);
-      }
       if (over && !over.isConnected) hide();
-      fallback();
     },
-    pause(): void { active = false; observer?.disconnect(); hide(); },
+    pause(): void { active = false; hide(); },
   };
 }

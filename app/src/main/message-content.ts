@@ -7,10 +7,11 @@ import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText } from "../shared/answer-forms";
 import { composioText } from "./composio-result";
-import { bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
+import { bareMail, bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
 import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, wholeItems, RULE_LINE, type MessageBlock, type TableCell } from "./message-blocks";
 import { mathHTML } from "./math-html";
-import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
+import { linkMarkHTML } from "./link-mark";
+import { connectedLogoVersion } from "./app-logos";
 
 export { parseMessageBlocks, type MessageBlock } from "./message-blocks";
 export { bareUrl, linkDestination, messageUrl, tableCells } from "./markdown-text";
@@ -140,18 +141,24 @@ export function isLocalAddress(url: string): boolean {
   return !host.includes(".") || /\.(?:local|internal|lan)$/.test(host) || /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
 }
 
-function siteMark(url: string): string {
-  const id = serviceIconOf({ name: "", url });
-  if (id && hasLogo(id)) return `<span class="link-mark logo-art" aria-hidden="true">${serviceLogoHTML(id)}</span>`;
-  if (id && id in SERVICE_ICONS) return `<span class="link-mark logo-mono" aria-hidden="true"${brandStyle(id as keyof typeof SERVICE_ICONS)}>${serviceIconSVG(id as keyof typeof SERVICE_ICONS)}</span>`;
-  return `<span class="link-mark" aria-hidden="true">${ico("link")}</span>`;
+const IDENTIFIER = /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[a-f]*\d)[0-9a-f]{8,}|(?=.*\p{L})(?=.*\d).{25,})$/iu;
+const decoded = (piece: string): string => { try { return decodeURIComponent(piece); } catch { return piece; } };
+
+export function shortAddress(url: string): string {
+  if (isLocalAddress(url)) return urlLabel(url);
+  const parsed = new URL(url), host = parsed.host.replace(/^www\./, "");
+  const pieces = parsed.pathname.split("/").map(decoded).filter(piece => piece && !IDENTIFIER.test(piece));
+  const whole = [host, ...pieces].join("/");
+  const last = pieces[pieces.length - 1];
+  if (whole.length <= 40 || !last) return whole;
+  return `${host}/…/${last.length > 32 ? last.slice(0, 31) + "…" : last}`;
 }
 
 function linkChipHTML(url: string, labelHTML: string | null, query: string): string {
-  const web = messageUrl(url), local = web && isLocalAddress(web);
-  const name = labelHTML ?? highlightHTML(local ? urlLabel(url) : web ? new URL(web).host.replace(/^www\./, "") : new URL(url).pathname, query);
+  const web = messageUrl(url);
+  const name = labelHTML ?? highlightHTML(web ? shortAddress(web) : new URL(url).pathname, query);
   return `<a class="message-link link-chip" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}"` +
-    `${web ? ` data-link-url="${esc(url)}"` : ""}${labelHTML === null ? ` data-link-bare${web && !local ? " data-link-title" : ""}` : ""} rel="noreferrer noopener">${siteMark(url)}<span class="link-name">${name}</span></a>`;
+    `${web ? ` data-link-url="${esc(url)}"` : ""}${labelHTML === null ? " data-link-bare" : ""} rel="noreferrer noopener">${web ? linkMarkHTML(web) : ""}<span class="link-name">${name}</span></a>`;
 }
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -254,6 +261,11 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const html = link(raw);
       if (html) { flush(); out += html; at += raw.length; continue; }
     }
+    if (!owner && !inLink) {
+      const address = bareMail(text, at);
+      const html = address ? link(`mailto:${address}`) : null;
+      if (html) { flush(); out += html; at += address.length; continue; }
+    }
     if (markdown && text[at] === "$" && depth < 8) {
       const end = mathEnd(text, at);
       if (end > 0) { flush(); out += `<span class="math-inline" data-math="${esc(text.slice(at + 1, end))}">${mathHTML(text.slice(at + 1, end))}</span>`; at = end + 1; continue; }
@@ -272,7 +284,11 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const html = auto ? link(auto[1]) : null;
       if (auto && html) { flush(); out += html; at += auto[0].length; continue; }
       const mail = /^<([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/.exec(rest);
-      if (mail) { plain += mail[1]; at += mail[0].length; continue; }
+      if (mail) {
+        const html = link(`mailto:${mail[1]}`);
+        if (html) { flush(); out += html; } else plain += mail[1];
+        at += mail[0].length; continue;
+      }
       const tag = htmlTagAt(text, at);
       if (tag) {
         const name = tag.name, drawn = inlineHtmlName(name);
@@ -506,7 +522,7 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
     }
     flush(); return html;
   };
-  return renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${connectedLogoVersion()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function withSharedActions(html: string, partActions: string, shared: string): string {
   const at = partActions ? html.lastIndexOf(partActions) : -1;
@@ -599,7 +615,8 @@ export function plainElement(el: HTMLElement, spoken = false, tabs = false): str
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
     const url = link.dataset.url;
     if (spoken || !url) continue;
-    link.textContent = link.hasAttribute("data-link-bare") || link.textContent === url || (messageUrl(url) && link.textContent === shortUrl(url)) ? url : `${link.textContent} (${url})`;
+    const address = url.replace(/^mailto:/i, ""), bare = link.hasAttribute("data-link-bare") || link.textContent === address;
+    link.textContent = link.textContent === url ? url : bare || (messageUrl(url) && link.textContent === shortUrl(url)) ? address : `${link.textContent} (${url})`;
   }
   const read = (node: Node, indent = ""): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";

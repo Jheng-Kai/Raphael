@@ -514,5 +514,6 @@ test("a link's marks hold to its icon and last word, and its name flows on as wo
   expect(el.querySelector(".with-marks")).toBeNull();
   const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".link-hold { white-space: nowrap; }\n.link-hold .link-name { white-space: normal; }");
-  expect(css).toContain(".link-hold .link-chip .link-mark { position: relative; display: inline; padding-inline-start: 16px; vertical-align: baseline; }");
+  expect(css).toContain(".link-chip .link-mark { position: relative; display: inline; padding-inline-start: 23px; }");
+  expect(css).toContain(".link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 13px; height: 13px; margin-top: -6.5px; }");
 });

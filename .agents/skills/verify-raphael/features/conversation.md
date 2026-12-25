@@ -429,8 +429,8 @@ native shell opening the browser.
 npm run look -- urls-card urls-member-routine card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
 ```
 
-In a reply a link and its mark are in the link colour (`--link`, a service's own logo keeps its own) over a thin underline that grows
-full under the pointer. In the owner's own bubble a link is plain words as typed, underlined in the words' colour, with no mark or title,
+In a reply a link's words take the colour of the text around them over a faint underline that grows full under the pointer, after its
+logo in a small tile; a mail address, bare or linked, is in the member's colour with no mark (`link-mark.ts`, `app-logos.ts`). In the owner's own bubble a link is plain words as typed, underlined in the words' colour, with no mark or title,
 and the preview shows only when the pointer rests on it (R-UI-82, R-LINK-02).
 
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)
@@ -2448,10 +2448,10 @@ npm run look -- composer-voice-recording composer-voice-sent composer-voice-atta
 
 ## The owner's bubble and link cards
 
-The owner's bubble in a member's own conversation wears that member's colour (`owner-bubble.ts`, set in `drawFaces` so an avatar change follows at once); Raphael is the first blue slime and its conversation wears that blue like any member's (R-UI-81), and group chats stay neutral. A reply's links are chips in its words (the site's mark, then its name; a bare
-address says its site, then the page's title once read; an address of this machine says itself once), with no row of
-link cards under the reply, and the page's preview shows under the pointer (`link-previews.ts`). Their words keep the
-reply's ink over a faint underline that grows full under the pointer (R-UI-82); the links in the owner's own bubble are plain words as
+The owner's bubble in a member's own conversation wears that member's colour (`owner-bubble.ts`, set in `drawFaces` so an avatar change follows at once); Raphael is the first blue slime and its conversation wears that blue like any member's (R-UI-81), and group chats stay neutral. A reply's links are chips in its words (the site's logo in a small tile, or a connected
+app's, then its words; a bare address says its short form, an address of this machine says itself in full), with no row of
+link cards under the reply, and the page's preview shows under the pointer (`link-previews.ts`). No page is read for a
+link's words. Their words keep the reply's ink over a faint underline that grows full under the pointer (R-UI-82); the links in the owner's own bubble are plain words as
 typed, underlined in the bubble's words colour (R-LINK-02).
 
 Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):

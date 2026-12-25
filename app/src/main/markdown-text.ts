@@ -38,6 +38,17 @@ export function bareUrl(text: string): string {
   return raw;
 }
 
+const MAIL = /[a-z0-9._%+-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![a-z0-9_@-]|\.[a-z0-9]|\/|:\S)/iy;
+const MAIL_JOINED = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}._%+\-@\/\\]/u;
+
+export function bareMail(text: string, at: number): string {
+  if (MAIL_JOINED.test(text[at - 1] ?? "")) return "";
+  MAIL.lastIndex = at;
+  const address = MAIL.exec(text)?.[0] ?? "";
+  if (!address || /(?:mailto:|\/\/[^\s<>"']*)$/i.test(text.slice(Math.max(0, at - 2048), at))) return "";
+  return address;
+}
+
 export function linkDestination(raw: string): string {
   const value = raw.trim();
   const angled = /^<([^<>\n]*)>(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/.exec(value);

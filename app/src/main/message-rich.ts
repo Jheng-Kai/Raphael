@@ -1,4 +1,6 @@
 import { findToggled, setCodeColors } from "./conversation-find-text";
+import { onConnectedLogos } from "./app-logos";
+import { paintLinkMarks } from "./link-mark";
 import { copyMessageSelection } from "./message-selection";
 import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
@@ -581,6 +583,7 @@ export function mountRichContent(root: HTMLElement): () => void {
         mountShimmers(node);
         applyTasks(node);
         applyTables(node);
+        paintLinkMarks(node);
       }
       checkPaths(newContent);
       newContent.clear();
@@ -604,6 +607,8 @@ export function mountRichContent(root: HTMLElement): () => void {
   mountShimmers(root);
   applyTasks(root);
   applyTables(root);
+  paintLinkMarks(root);
+  const stopLogos = onConnectedLogos(() => paintLinkMarks(root));
   checkPaths([root]);
   refresh();
   return () => {
@@ -611,7 +616,7 @@ export function mountRichContent(root: HTMLElement): () => void {
     anchor.controller.abort(); anchor.generation++;
     anchors.delete(root);
     cancelAnimationFrame(anchor.frame); cancelAnimationFrame(frame);
-    observer.disconnect(); theme.disconnect(); resize?.disconnect();
+    observer.disconnect(); theme.disconnect(); resize?.disconnect(); stopLogos();
     newContent.clear(); images.clear();
   };
 }
