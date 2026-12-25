@@ -511,12 +511,17 @@ class AgentHistory:
                         line["opening"] = True
         return found
 
+    def _drop_openings(self, turn_id: int, status: str) -> None:
+        if status not in ("running", "confirm"):
+            _OPENINGS.pop((id(self._conn), turn_id), None)
+
     def publish_terminal(self, turn_id, *, prefix, text, detail, status, cost_usd, replies, model, failure=None):
         cursor = self._conn.execute("UPDATE agent_turns SET prefix=?,text=?,detail=?,status=?,cost_usd=cost_usd+?,"
                                     "model=COALESCE(?,model),failure=? WHERE id=?",
                                     (prefix,text,detail,status,cost_usd,model,_failure_json(failure, status),turn_id))
         if not cursor.rowcount:
             return
+        self._drop_openings(turn_id, status)
         row = self._conn.execute('SELECT question FROM agent_turns WHERE id=?',(turn_id,)).fetchone()
         self._index(turn_id,row[0],text,detail)
         for line in replies:
@@ -550,6 +555,7 @@ class AgentHistory:
                     "SELECT question FROM agent_turns WHERE id = ?", (turn_id,)
                 ).fetchone()
                 self._index(turn_id, row[0], text, detail)
+                self._drop_openings(turn_id, status)
         return cursor.rowcount > 0
 
     def changes(self, after_id: int, turn_ids: list[int], limit: int, *, member_id: int,

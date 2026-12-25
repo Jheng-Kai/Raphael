@@ -8,6 +8,7 @@ import pytest
 from raphael_core.agent import first_word, service
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
+from raphael_core.agent.history import _OPENINGS, AgentHistory
 from raphael_core.brain.openrouter import OpenRouterError
 
 from .conftest import completion
@@ -349,6 +350,17 @@ def test_a_cli_is_asked_for_the_first_word_by_its_own_model_at_the_lowest_effort
     rig = SimpleNamespace(_cli_brains=brains)
     assert first_word.lowest_model(rig, "cli:claude:fake?effort=high") == ("chosen", "none")
     assert asked == [("cli:claude:fake?effort=high", effort)]
+
+
+@pytest.mark.parametrize("status", ["done", "cancelled", "error"])
+def test_the_opening_of_a_turn_is_dropped_from_memory_when_the_turn_ends(conn, status):
+    history = AgentHistory(conn)
+    turn = history.add(session_id="s", question="Plan my day.", route="answer", prefix="", text="", status="running")
+    with history.marking_opening(turn):
+        history.add_message(turn, "reply", "Looking.")
+    assert history.opening_lines(turn)
+    history.resolve(turn, prefix="", text="", status=status)
+    assert (id(conn), turn) not in _OPENINGS
 
 
 async def stop_at_work(rig, running):
