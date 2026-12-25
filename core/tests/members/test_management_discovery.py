@@ -235,9 +235,11 @@ def test_management_cannot_be_discovered_outside_the_owner_private_chat():
 
 
 @pytest.mark.parametrize("brain,budget", [("api", 13570), ("cli", 12790)])
-async def test_default_production_prompt_stays_below_the_measured_pre_unit_budget(setup, client, monkeypatch, brain, budget):
+async def test_default_production_prompt_stays_below_the_measured_pre_unit_budget(setup, client, tmp_path, monkeypatch, brain, budget):
     from raphael_core.memory.terms import estimate_tokens
 
+    data = tmp_path / "data"
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(data))
     rig, team = setup
     team.members.store.create_member(name="Writer", role="Writer", model="")
     captured = []
@@ -264,9 +266,9 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
     assert any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):
         assert name not in system, name
-    home = str(Path.home())
-    for form in (json.dumps(home)[1:-1], home):
-        system = system.replace(form, "HOME")
+    for folder, word in ((str(data), "DATA"), (str(Path.home()), "HOME")):
+        for form in (json.dumps(folder)[1:-1], folder):
+            system = system.replace(form, word)
     assert estimate_tokens(system + json.dumps(tools, ensure_ascii=False, separators=(",", ":"))) <= budget
 
 
