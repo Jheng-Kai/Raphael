@@ -47,7 +47,7 @@ describe("Raphael's tabs", () => {
 });
 
 describe("the proposals", () => {
-  test("each says who would do it: its slimes without Raphael, a routine, or a slime still to be made", () => {
+  test("each says who would do it: every slime whose face it shows, a routine, or a slime still to be made", () => {
     const proposals = [
       idea(1, { steps: [work(3, "小晴"), work(4, "小森"), work(0, "拉斐爾")] }),
       idea(2, { kind: "routine", steps: undefined, routine: { member_id: 4, member_name: "小森", title: "每週五進度回顧", prompt: "整理本週進度", schedule: { kind: "weekly", days: [5], time: "17:00" } } }),
@@ -55,9 +55,13 @@ describe("the proposals", () => {
     ];
     const html = paneHTML("ideas", data({ overview: overview({ proposals }) }));
     expect([...html.matchAll(/<span class="rz-row-by">([^<]*)<\/span>/g)].map(match => match[1]))
-      .toEqual([t("proactive.members", { p0: 2 }), t("proactive.routine"), t("proactive.newMember")]);
-    expect(paneHTML("ideas", data({ overview: overview({ proposals: [idea(4, { steps: [work(3, "小晴"), work(0, "拉斐爾")] })] }) })))
-      .toContain(`<span class="rz-row-by">${t("proactive.membersOne")}</span>`);
+      .toEqual([t("proactive.members", { p0: 3 }), t("proactive.routine"), t("proactive.newMember")]);
+    const said = (...ids: number[]): string => paneHTML("ideas", data({ overview: overview({ proposals: [idea(4, { steps: ids.map(id => work(id, `成員 ${id}`)) })] }) }));
+    for (const [ids, words] of [[[3, 0], t("proactive.members", { p0: 2 })], [[3, 3], t("proactive.membersOne")], [[0], ""], [[1, 2, 3, 4, 0], t("proactive.members", { p0: 5 })]] as const) {
+      expect(said(...ids)).toContain(`<span class="rz-row-by">${words}</span>`);
+    }
+    expect(said(0)).toContain('data-face="0"');
+    expect(said(1, 2, 3, 4, 0).match(/data-face=/g)).toHaveLength(3);
     expect([...html.matchAll(/data-face="(\d+)" data-size="20"/g)].map(match => match[1])).toEqual(["3", "4", "0"]);
     expect([...html.matchAll(/role="button" tabindex="0" data-rz="idea" data-idea="(\d)"/g)].map(match => match[1])).toEqual(["1", "2", "3"]);
     expect([...html.matchAll(/<button[^>]*data-rz="([^"]+)" data-idea="(\d)"/g)].map(match => `${match[1]}:${match[2]}`)).toEqual(["idea-more:1", "idea-more:2", "idea-more:3"]);
@@ -178,7 +182,8 @@ describe("Raphael's entry in the sidebar", () => {
 test("an idea's more button lies over the row's end: nothing moves under the pointer or the keyboard, and no words run under it", () => {
   const css = readFileSync("src/main/proactive.css", "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("\n.rz-row .btn.rz-more { position: absolute; right: var(--sp-3); top: calc(50% - var(--h-ctl) / 2); opacity: 0; }\n");
-  expect(css).toContain('\n@media (hover: hover) { .rz-row[data-rz="idea"]:is(:hover, :focus-within, :has(> .rz-more[aria-expanded="true"])) :is(.rz-row-by:not(:empty), .rz-row-who:has(> .rz-row-by:empty)) { visibility: hidden; } }\n');
+  expect(css).toContain('\n@media (hover: hover) { .rz-row[data-rz="idea"]:is(:hover, :focus-within, :has(> .rz-more[aria-expanded="true"])) .rz-row-who { visibility: hidden; } }\n');
+  expect(css).toContain("\n.rz-row-who { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: var(--h-ctl); }\n");
   expect(css).toContain('\n@media (hover: none) {\n  .rz-row[data-rz="idea"] { padding-right: calc(var(--h-ctl) + 2 * var(--sp-3)); }\n  .rz-row .btn.rz-more { opacity: 1; }\n}\n');
   const moving = css.split("\n").filter((line) => /:(?:hover|focus-within)[^{]*(?:rz-more|rz-row-who|rz-row-by)/.test(line));
   for (const rule of moving) expect(rule.slice(rule.lastIndexOf("{ ")), rule).not.toMatch(/width|margin|flex|padding|display/);

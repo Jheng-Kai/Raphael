@@ -125,7 +125,7 @@ test("scrolling the parent closes its child and scrolling the child keeps both o
   expect(document.getElementById("app-submenu")).toBeNull();
 });
 
-test("resize closes both levels and live text completions still follow their caret", () => {
+test("resize closes both levels and live text completions still follow their anchor", () => {
   const { row } = hoverMenu(); row.click(); window.dispatchEvent(new Event("resize"));
   expect(document.querySelector("#app-popover, #app-submenu")).toBeNull();
   const input = document.createElement("textarea"); document.body.append(input); input.focus();
@@ -179,13 +179,13 @@ test("changing a file row repositions completion even when the field stays the s
     top += 40;
     if (watched.has(composer)) resize();
     expect(parseFloat(list.style.top)).toBe(before + 40);
-    expect(list.style.minWidth).toBe("320px");
+    expect([list.style.minWidth, list.style.maxWidth]).toEqual(["340px", "340px"]);
     closeMenu();
     expect(watched.size).toBe(0);
   } finally { vi.unstubAllGlobals(); }
 });
 
-test("the list after @ or / is placed by its outer box, its lower edge 8 px above the message box and its left edge at the caret", () => {
+test("the list after @ or / is placed by its outer box, its lower edge 8 px above the message box and its left edge on the message box's", () => {
   const spies = [vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1),
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(322),
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100)];

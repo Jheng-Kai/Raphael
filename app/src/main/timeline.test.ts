@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { setReplySpeechEnabled } from "./reply-speech";
@@ -210,7 +211,7 @@ test("a paid media step shows its model and exact reported cost without a JSON e
   setLocale("zh-TW");
   const paid = step({ server: "media", tool: "image_generate", detail: JSON.stringify({model: "test/image-only", cost_usd: .042}) });
   const html = stepHTML(paid, false);
-  expect(html).toContain("模型：test/image-only · API 費用：$0.042");
+  expect(html).toContain("模型：test/image-only · API 費用：US$0.042");
   expect(html).not.toContain('cost_usd');
   expect(html).toContain('class="step-detail"');
   expect(html).not.toContain('class="step-why"');
@@ -1327,4 +1328,9 @@ test("a queued file stands directly above its actions without an empty bubble", 
     expect(owner.querySelector(".queued-actions")?.previousElementSibling?.className).toBe(question.trim() ? "bubble" : "me-files");
     expect([...owner.querySelectorAll<HTMLButtonElement>(".queued-actions button")].map(button => button.dataset.act)).toEqual(["cancel-message", "send-now"]);
   }
+});
+
+test("the mark of a receipt has one size and tone in a group's head line and in its rows", () => {
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".sys.event-line > .i, .sys.event-line .event-lead > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
 });

@@ -5,41 +5,41 @@ import type { ModelCatalog } from "./types";
 
 describe("formatPerMtok", () => {
   it("keeps two decimals for small round prices", () => {
-    expect(formatPerMtok(0.1)).toBe("$0.10");
-    expect(formatPerMtok(0.5)).toBe("$0.50");
-    expect(formatPerMtok(2.5)).toBe("$2.50");
-    expect(formatPerMtok(1)).toBe("$1.00");
+    expect(formatPerMtok(0.1)).toBe("US$0.10");
+    expect(formatPerMtok(0.5)).toBe("US$0.50");
+    expect(formatPerMtok(2.5)).toBe("US$2.50");
+    expect(formatPerMtok(1)).toBe("US$1.00");
   });
   it("shows up to three significant digits", () => {
-    expect(formatPerMtok(0.075)).toBe("$0.075");
-    expect(formatPerMtok(0.0375)).toBe("$0.0375");
-    expect(formatPerMtok(1.234)).toBe("$1.23");
-    expect(formatPerMtok(0.123456)).toBe("$0.123");
+    expect(formatPerMtok(0.075)).toBe("US$0.075");
+    expect(formatPerMtok(0.0375)).toBe("US$0.0375");
+    expect(formatPerMtok(1.234)).toBe("US$1.23");
+    expect(formatPerMtok(0.123456)).toBe("US$0.123");
   });
   it("drops decimals that say nothing for larger prices", () => {
-    expect(formatPerMtok(15)).toBe("$15");
-    expect(formatPerMtok(12.5)).toBe("$12.5");
-    expect(formatPerMtok(120.4)).toBe("$120");
+    expect(formatPerMtok(15)).toBe("US$15");
+    expect(formatPerMtok(12.5)).toBe("US$12.50");
+    expect(formatPerMtok(120.4)).toBe("US$120");
   });
   it("shows a free model as $0", () => {
-    expect(formatPerMtok(0)).toBe("$0");
+    expect(formatPerMtok(0)).toBe("US$0");
   });
 });
 
 describe("formatPerMinute", () => {
   it("has four decimals under a cent", () => {
-    expect(formatPerMinute(0.0019)).toBe("$0.0019");
-    expect(formatPerMinute(0.006)).toBe("$0.0060");
-    expect(formatPerMinute(0.0018)).toBe("$0.0018");
+    expect(formatPerMinute(0.0019)).toBe("US$0.0019");
+    expect(formatPerMinute(0.006)).toBe("US$0.0060");
+    expect(formatPerMinute(0.0018)).toBe("US$0.0018");
   });
   it("keeps two significant digits under a tenth of a cent", () => {
-    expect(formatPerMinute(0.00045)).toBe("$0.00045");
-    expect(formatPerMinute(0.0001998)).toBe("$0.00020");
+    expect(formatPerMinute(0.00045)).toBe("US$0.00045");
+    expect(formatPerMinute(0.0001998)).toBe("US$0.00020");
   });
   it("from a cent on, reads like the token prices", () => {
-    expect(formatPerMinute(0.01)).toBe("$0.01");
-    expect(formatPerMinute(0.024)).toBe("$0.024");
-    expect(formatPerMinute(0)).toBe("$0");
+    expect(formatPerMinute(0.01)).toBe("US$0.01");
+    expect(formatPerMinute(0.024)).toBe("US$0.024");
+    expect(formatPerMinute(0)).toBe("US$0");
   });
 });
 

@@ -1,3 +1,5 @@
+import { pointerMoved } from "./focus-keys";
+import { composerEdge, heldWithin } from "./composer-edge";
 import { dialogStops } from "./dialog-focus";
 import { onLocaleChange, t, translatedMessage } from "./i18n";
 import type { LayerNavigation } from "./nav-layers";
@@ -308,6 +310,7 @@ export interface FieldOptions {
   invalid?: boolean;
   disabled?: boolean;
   max?: number;
+  end?: string;
 }
 
 export function clearFieldError(field: HTMLElement, notice?: Element | null | string): void {
@@ -328,7 +331,7 @@ export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {})
     (o.pre ? `<span class="pre">${esc(o.pre)}</span>` : "") +
     `<input ${o.id ? `id="${o.id}" ` : ""}type="${o.type ?? "text"}" value="${esc(value)}" placeholder="${esc(placeholder)}" ` +
     `aria-label="${esc(o.label ?? placeholder)}"${o.num ? ' inputmode="decimal"' : ""}${o.invalid ? ' aria-invalid="true"' : ""} ` +
-    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton(o.disabled) : ""}</label>`
+    `autocomplete="off" spellcheck="false"${o.max ? ` maxlength="${o.max}"` : ""}${o.disabled ? " disabled" : ""}>${o.type === "password" ? revealButton(o.disabled) : ""}${o.end ?? ""}</label>`
   );
 }
 
@@ -675,13 +678,15 @@ export function placeMenu(reuseCompletionAnchor = false): void {
   el.style.maxHeight = "";
   const cap = el.classList?.contains("menu-scroll") ? Math.min(room, parseFloat(getComputedStyle(el).maxHeight) || room) : room;
   el.style.maxHeight = `${cap}px`;
-  const size = { width: el.offsetWidth - edge * 2, height: el.offsetHeight - edge * 2 }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
+  const drawn = typeof getComputedStyle === "function" ? parseFloat(getComputedStyle(el).width) : 0;
+  const size = { width: (drawn || el.offsetWidth) - edge * 2, height: el.offsetHeight - edge * 2 }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
   const first = menu.placement === "beside" ? el.querySelector<HTMLElement>("button, [data-menu-row]") : null;
   const inset = first ? first.getBoundingClientRect().top - el.getBoundingClientRect().top - edge : 0;
   const placement = menu.placement === "beside" ? submenuPlacement({ left: r.left + edge, right: r.right - edge, top: r.top - inset }, size, viewport) : menuPlacement(r, size, viewport, menu.placement === "start" || menu.placement === "below" || menu.placement === "pointer" || menu.placement === "above" || menu.placement === "center" || menu.placement === "right" || menu.placement === "middle" ? menu.placement : "end");
   if (cap < room) placement.maxHeight = Math.min(placement.maxHeight, cap - edge * 2);
   el.style.maxHeight = `${placement.maxHeight + edge * 2}px`;
-  el.style.left = `${placement.left - edge}px`;
+  const left = placement.left - edge;
+  el.style.left = `${menu.placement === "beside" || menu.placement === "pointer" ? left : heldWithin(anchor, left, size.width + 2 * edge)}px`;
   el.style.top = `${placement.top - edge}px`;
   if (el.querySelector(".lang-variant-sel")) {
     const width = Math.min(parseFloat(getComputedStyle(el).getPropertyValue("--variants-w")) || 0, viewport.width - 24);
@@ -804,6 +809,9 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
   if (o.label) el.setAttribute("aria-label", o.label);
   el.innerHTML = html;
   document.body.append(el);
+  el.addEventListener("pointermove", event => {
+    if (pointerMoved(event) && (event.target as Element).closest("button")) el.dataset.pointed = "";
+  });
   if (at) at.until = Infinity;
   const dismiss = parent
     ? () => {
@@ -895,13 +903,18 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
     onClose: () => { anchor.removeEventListener("keydown", keydown, true); anchor.removeAttribute("aria-activedescendant"); resize?.disconnect(); },
   });
   const state = menu!;
-  if (isSlash) el.style.minWidth = `${Math.min(360, state.rect.width, innerWidth - 16)}px`;
-  if (placement.className === "team-mentions-menu") el.dataset.teamMentions = "true";
   const composer = anchor.closest?.(".composer");
+  const fitWidth = (): void => {
+    if (!composer && !isSlash) return;
+    const width = `${Math.min(360, composerEdge(anchor).width, innerWidth - 16)}px`;
+    if (isSlash) el.style.minWidth = width;
+    if (composer) el.style.maxWidth = width;
+  };
+  fitWidth();
+  if (placement.className === "team-mentions-menu") el.dataset.teamMentions = "true";
   const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
     if (menu !== state) return;
-    const box = anchor.getBoundingClientRect();
-    if (isSlash) el.style.minWidth = `${Math.min(360, box.width, innerWidth - 16)}px`;
+    fitWidth();
     placeMenu();
   });
   resize?.observe(anchor, { box: "border-box" });

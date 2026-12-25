@@ -8,7 +8,7 @@ import { computerCardHTML } from "./computer-card";
 import { ownerQuestionHTML, permissionCardHTML } from "./permission-card";
 import { backgroundQuestionHTML } from "./background-questions";
 import { mountOwnerQuestions } from "./owner-questions";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import type { OwnerQuestion } from "./types";
 import { cardHTML, cardDisclosureHTML, cardFailure } from "./card";
 
@@ -266,4 +266,47 @@ test("the line under a lock shares its column of marks and its column of words",
   expect(css).toContain(".card-shield + .card-disclosure > .card-disclosure-toggle.btn { gap: 6px; }\n.card-shield + .card-disclosure > .card-disclosure-toggle > svg { margin-inline-start: 0; }");
   document.body.innerHTML = secretCardHTML({ id: "secret", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false });
   expect(document.querySelector(".card-shield + .card-disclosure > .card-disclosure-toggle > svg")).not.toBeNull();
+});
+
+test("beside a status that says it failed, the general line only says what is kept and to try again", () => {
+  for (const [hideStatus, key] of [[false, "cards.tryAgain"], [true, "cards.retained"]] as const) {
+    document.body.innerHTML = cardHTML({ title: "Send", status: "waiting", hideStatus });
+    const card = document.querySelector(".conversation-card")!;
+    cardFailure(card, () => {});
+    cardFailure(card, () => {});
+    expect([...card.querySelectorAll("[role=alert]")].map(node => node.textContent)).toEqual([t(key)]);
+    expect([...card.querySelectorAll(".card-status")].map(node => node.textContent)).toEqual(hideStatus ? [] : [t("cards.failed")]);
+  }
+});
+
+test("the group's dropdown in a member's draft is drawn like the fields around it, and still answers the pointer", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector: string) => css.split("\n").find(line => line.startsWith(`${selector} {`))!;
+  const field = rule(".draft-more-body .mb-fin"), pick = rule(".draft-more-body .sel");
+  expect(field).toContain("background: var(--well);");
+  expect(pick).toContain("background: var(--well);");
+  expect(pick).toContain("border: var(--hair) solid var(--field-edge);");
+  expect(pick).toContain("font-size: var(--pa-dfs);");
+  expect(field).toContain("padding-inline: calc(var(--sp-2) + 2px);");
+  expect(pick).toContain("padding-inline: calc(var(--sp-2) + 2px) 3px;");
+  expect(rule(".draft-more-body .sel:hover:not(:disabled)")).toContain("color-mix(in srgb, var(--text) 8%, var(--well))");
+});
+
+test("the monitor sign stands on an empty computer screen only, and the button keeps its name", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const gone = css.split("\n").find(line => line.includes(".desktop-wallpaper[src]"))!;
+  expect(gone).toContain("{ display: none; }");
+  const selector = gone.slice(0, gone.indexOf(" {"));
+  const shown = (picture: string): boolean => {
+    document.body.innerHTML = computerCardHTML({ id: "c", app: "", reason: "sign_in", state: "control" } as never);
+    document.querySelector(".card-computer-screen")!.insertAdjacentHTML("beforeend", picture);
+    expect(document.querySelector(".card-computer-screen > button")!.getAttribute("aria-label")).toBeTruthy();
+    return !document.querySelector(".card-computer-screen > button > .i")!.matches(selector);
+  };
+  for (const nothing of ["", '<img class="desktop-wallpaper" alt="">', '<img class="desktop-last" alt="" hidden>', "<iframe hidden></iframe>", '<div class="desktop-placeholder"></div>']) {
+    expect(shown(nothing)).toBe(true);
+  }
+  for (const picture of ['<img class="desktop-wallpaper" alt="" src="data:,w">', '<img class="desktop-last" alt="" src="data:,l">', "<iframe></iframe>"]) {
+    expect(shown(picture)).toBe(false);
+  }
 });

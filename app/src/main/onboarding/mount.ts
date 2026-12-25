@@ -16,7 +16,7 @@ import type { InventoryView } from "../apps-inventory";
 import { storePlugin } from "../plugins-data";
 import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections";
 import { openConnectionSetup } from "../connection-setup";
-import { modelRowHTML, mountModelPicker, type ModelPickerLook } from "../model-picker";
+import { modelRowHTML, mountModelPicker, type ModelPickerLook, modelDisplayName } from "../model-picker";
 import { createServices, onboardingAbilitiesHTML, syncServiceSaves } from "../services";
 import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../members";
 import { pickSlime } from "../slime";
@@ -167,7 +167,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
-  const abilitiesInnerHTML = (): string => onboardingAbilitiesHTML(abilities.view(), modelRowHTML(visionLook(), "", { label: t("speech.model"), cls: "svc-row" }), brain);
+  const abilitiesInnerHTML = (): string => onboardingAbilitiesHTML(abilities.view(), modelRowHTML(visionLook(), "", { label: t("speech.model"), cls: "svc-row" }), brain, id => modelDisplayName(typeof catalog === "object" ? catalog : null, id));
 
   const accountsError = (): string => accounts.view().chatgptError;
 

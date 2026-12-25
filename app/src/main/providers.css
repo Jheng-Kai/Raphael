@@ -1,6 +1,6 @@
 .models-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-top: var(--sp-5); }
 .models-page > .sgroup { margin: 0; }
-.pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; gap: var(--sp-3); }
 .cli-card.pv-card { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--card-pad); }
 :where(:root[data-keys]) .cli-card:has(.btn:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pv-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: 62px; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
@@ -14,6 +14,7 @@
 .slist > .row:is(.pv-item, .pv-create, .cli-card) { flex-wrap: nowrap; gap: var(--sp-3); }
 .pv .btn.pv-open { display: flex; flex: 1; min-width: 0; gap: var(--sp-3); padding: 0; border: 0; background: transparent; text-align: start; }
 .pv-item > .pv-open { min-height: 36px; }
+.pv-item > .btn.pv-open:is(:hover, :active):not(:disabled) { background: transparent; }
 .pv-create { width: 100%; }
 :is(.pv-open, .row.cli-card) > .lbl { min-width: 0; }
 :is(.pv-open, .row.cli-card) :is(.t, .d) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -74,3 +75,4 @@
 .pv-dialog .cs-dlg-head .mono.md { width: 20px; height: 20px; }
 @container providers (max-width: 560px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
+.unread-card { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }

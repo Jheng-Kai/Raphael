@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { markFindRuns } from "./conversation-find-text";
 import { expect, test, vi } from "vitest";
 import { getLocale, setLocale, t } from "./i18n";
 import { findTexts, setCodeColors } from "./conversation-find-text";
@@ -6,6 +7,7 @@ import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
 import { readFileSync } from "node:fs";
+import { eventLineHTML, eventPeopleHTML } from "./event-line";
 
 test("find navigates unmounted records without mounting the entire history", async () => {
   document.body.innerHTML = '<button></button><aside></aside><main></main>';
@@ -67,7 +69,9 @@ test("words are found across a date that is kept whole", async () => {
   const input = document.querySelector<HTMLInputElement>('input')!;
   input.value = 'due 2026-12-18 noon'; input.dispatchEvent(new Event('input'));
   await new Promise(resolve => setTimeout(resolve, 260));
-  expect(document.querySelector('mark')?.textContent).toBe('due 2026-12-18 noon');
+  expect([...document.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['due ', '2026-12-18', ' noon']);
+  expect(new Set([...document.querySelectorAll<HTMLElement>('mark')].map(mark => mark.dataset.findMatch)).size).toBe(1);
+  expect(document.querySelector('.whole-word > mark')?.textContent).toBe('2026-12-18');
   find.close();
 });
 
@@ -491,4 +495,29 @@ test.each(["clear", "close", "picture"])("Find keeps the reading pixel inside on
     expect(reading()).toBe(110);
     expect(scroll.scrollTop).toBe(action === "clear" ? 744 : 700);
   } finally { find.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); }
+});
+
+test.each([["容量", 2], ["disk.raw", 1], ["2026-12-18 noon", 1], ["）的", 1]])("finding %s around code that keeps its bracket leaves the code in place and puts the reply back as it was", (query, count) => {
+  document.body.innerHTML = '<main><div class="message-text"><p>磁碟<span class="with-marks">（<code>disk.raw</code>）</span>的容量，容量 due <span class="whole-word">2026-12-18</span> noon</p></div></main>';
+  const thread = document.querySelector<HTMLElement>("main")!, before = thread.innerHTML;
+  const found = markFindRuns(thread, query);
+  expect(found.marks).toHaveLength(count);
+  expect(thread.querySelector("code")?.textContent).toBe("disk.raw");
+  expect(thread.querySelectorAll(".whole-word, .with-marks")).toHaveLength(2);
+  found.clear();
+  expect(thread.innerHTML).toBe(before);
+});
+
+test.each([
+  ["Alex Rivera", 2], ["Alex Rivera did", 1], ["與 Alex Rivera、Rindfleischetikettierungsgesetz 完成", 1], ["fleisch", 1], ["Ben opened it", 1],
+])("finding %s on an event line marks a name drawn in parts and puts the line back as it was", (query, count) => {
+  const face = '<span aria-hidden="true"><span></span></span>';
+  document.body.innerHTML = `<main>${eventPeopleHTML("與 \u00000\u0000、\u00001\u0000 完成", [{ name: "Alex Rivera", face }, { name: "Rindfleischetikettierungsgesetz", face }])
+    }${eventPeopleHTML("\u00000\u0000 did it", [{ name: "Alex Rivera", face }])}${eventLineHTML("\u0000 opened it", face, "Ben")}</main>`;
+  const thread = document.querySelector<HTMLElement>("main")!, before = thread.innerHTML;
+  const found = markFindRuns(thread, query);
+  expect(new Set(found.marks.map(mark => mark.dataset.findMatch)).size).toBe(count);
+  expect([...thread.querySelectorAll("mark")].map(mark => mark.textContent).join("")).toBe(query.repeat(count));
+  found.clear();
+  expect(thread.innerHTML).toBe(before);
 });

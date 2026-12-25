@@ -371,7 +371,7 @@ test("a displayed formula in a reply takes the gap of every other part, none at 
 
 test("a clipped button of a wrapped row is shown, with its whole row, while the keyboard is on the row", () => {
   const rich = sheet("message-rich.css").split("\n").map(line => line.trim());
-  const row = ".au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions";
+  const row = ".au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions";
   expect(rich).toContain(`${row}:has(:focus-visible) { z-index: 1; clip-path: none; }`);
   expect(rich).toContain(`${row}:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }`);
 });
@@ -468,4 +468,51 @@ test("a rule written with spaces is a horizontal rule, never nested bullets, and
   }
   expect(parseMessageBlocks("- - one").map(block => block.type)).toEqual(["list"]);
   expect(parseMessageBlocks("* *").map(block => block.type)).toEqual(["list"]);
+});
+
+test("a short cell stays on one line in any column, and a number never leaves its unit", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("| Item | Before | Part |\n| --- | --- | --- |\n| The main disk of this computer | 130.8 GB (121.8 GiB) | CAN 收發器 |\n| Share | −4.88 GB | +2.0 個百分點 |\n| Speed | about 18 km/h on the measured road | The long description of a part |");
+  const cell = (row: number, column: number) => el.querySelectorAll("tbody tr")[row]!.children[column] as HTMLElement;
+  const whole = (node: HTMLElement) => [...node.querySelectorAll(".whole-word")].map(span => span.textContent);
+  expect(cell(0, 2).hasAttribute("data-brief")).toBe(true);
+  expect(cell(1, 1).hasAttribute("data-brief")).toBe(true);
+  expect(cell(0, 1).hasAttribute("data-brief")).toBe(false);
+  expect(whole(cell(0, 1))).toEqual(["130.8 GB", "121.8 GiB"]);
+  expect(whole(cell(2, 1))).toEqual(["18 km/h"]);
+  expect(cell(0, 1).textContent).toBe("130.8 GB (121.8 GiB)");
+  el.innerHTML = replyContentHTML("| Item |\n| --- |\n| The virtual disk (`disk.raw`) of the computer |");
+  expect([...el.querySelectorAll("td .with-marks")].map(span => span.innerHTML.replace(/<code[^>]*>/, "<code>"))).toEqual(["(<code>disk.raw</code>)"]);
+  expect(readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n")).toContain(".message-table :is(.short, [data-brief], .whole-word) { white-space: nowrap; }");
+});
+
+test.each([
+  ["a paragraph", "請開啟設定檔（`disk.raw`）然後，打開 `config.toml`，再看。"],
+  ["a list item", "- 請開啟設定檔（`disk.raw`）然後，打開 `config.toml`，再看。"],
+  ["a quote", "> 請開啟設定檔（`disk.raw`）然後，打開 `config.toml`，再看。"],
+])("in %s the marks around a short code stay on its line, and its words stay as they were", (_, source) => {
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  expect([...el.querySelectorAll(".with-marks")].map(span => span.textContent)).toEqual(["（disk.raw）", "config.toml，"]);
+  expect(el.textContent).toContain("請開啟設定檔（disk.raw）然後，打開 config.toml，再看。");
+});
+
+test("a long code in a nested list keeps its marks in one piece that is never wider than its line", () => {
+  const held = "（" + "設定檔的名稱非常長".repeat(3) + "），";
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(`- one\n  - 請開啟（\`${"設定檔的名稱非常長".repeat(3)}\`），然後儲存。`);
+  expect([...el.querySelectorAll(".with-marks")].map(span => span.textContent)).toEqual([held]);
+  expect(el.querySelector(".whole-word, .link-hold")).toBeNull();
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".with-marks { display: inline-block; max-width: 100%; }");
+  expect(css).toContain(":is(.ans, .message-details, .message-table) .with-marks code:not(pre > code) { display: inline; overflow-wrap: break-word; }");
+});
+
+test("a link's marks hold to its icon and last word, and its name flows on as words", () => {
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(`請看（[${"說明頁面的名稱很長".repeat(3)}](https://example.com/help)）。`);
+  const hold = el.querySelector(".link-hold")!;
+  expect(hold.textContent).toBe("（" + "說明頁面的名稱很長".repeat(3) + "）。");
+  expect(hold.querySelector("a.link-chip > .link-mark + .link-name")).not.toBeNull();
+  expect(el.querySelector(".with-marks")).toBeNull();
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".link-hold { white-space: nowrap; }\n.link-hold .link-name { white-space: normal; }");
+  expect(css).toContain(".link-hold .link-chip .link-mark { position: relative; display: inline; padding-inline-start: 16px; vertical-align: baseline; }");
 });

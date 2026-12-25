@@ -1,5 +1,5 @@
 import "./connection-setup.css";
-import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason } from "./card";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, holdCard } from "./card";
 import * as api from "./api";
 import { getLocale, t } from "./i18n";
 import { loadingHTML } from "./loading";
@@ -114,16 +114,18 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     const inputs = [...slot.querySelectorAll<HTMLInputElement>("[data-setup-field]")];
     const missing = inputs.find(input => plan.fields.find(field => field.name === input.dataset.setupField)?.required && !input.value.trim());
     if (missing) { missing.focus(); return; }
-    const report = cardAttempt(thread, button);
+    const report = cardAttempt(thread, button), answered = holdCard(thread, button);
     const values = Object.fromEntries(inputs.map(input => [input.dataset.setupField!, input.value]));
     inputs.forEach(input => setFieldDisabled(input, true));
     button.disabled = true;
     const failed = (message?: string): void => {
       inputs.forEach(input => setFieldDisabled(input, false)); button.disabled = false;
+      answered();
       report(message);
     };
     void connect(slot.dataset.inlineSetup!, values).then(result => {
-      if (!result.connected) failed(failureText(plan.name, result.error ?? ""));
+      if (result.connected) answered();
+      else failed(failureText(plan.name, result.error ?? ""));
     }, error => failed(cardFailureReason(error)));
   };
   const entered = (event: KeyboardEvent): void => {

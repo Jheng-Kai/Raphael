@@ -42,7 +42,7 @@ test("enabled empty providers remain in the proper group and disabled providers 
 });
 test("price fallback requires exact maker plus model identity, otherwise it is blank", () => {
   const direct = model("gpt-5", "p3"), router = { ...model("openai/gpt-5"), input_per_mtok: 1.25, output_per_mtok: 10 };
-  expect(chooserPrice(direct, [router], "answer")).toBe("$1.25 / $10");
+  expect(chooserPrice(direct, [router], "answer")).toBe("US$1.25 / US$10");
   expect(chooserPrice({ ...direct, id: "gpt-5-mini" }, [router], "answer")).toBe("");
   expect(chooserPrice({ ...direct, provider: "Other" }, [router], "answer")).toBe("");
   expect(chooserPrice(direct, [], "answer")).toBe("");
@@ -157,6 +157,21 @@ test("activating a source, model or favorite keeps focus on the same choice afte
     expect(document.activeElement?.matches('[aria-checked="true"],[aria-pressed="true"]')).toBe(true);
     picker.update({ catalog: catalog(models) });
     expect(document.activeElement).toBe(document.querySelector(selector));
+  }
+});
+
+test("a press on a star keeps the star, its row and the sources as the same elements, also once the favorites come back", () => {
+  const models = [model("a"), model("b"), model("c", "other")];
+  mount(models);
+  const find = () => [...['[data-star="b"]', '[data-model="b"]', '[data-source="openrouter"]', '[data-source="other"]'].map(each => document.querySelector(each)!),
+    document.querySelector('[data-star="b"]')!.parentElement!];
+  const before = find(), same = () => find().forEach((node, i) => expect(node).toBe(before[i]));
+  for (const starred of ["true", "false"]) {
+    (before[0] as HTMLButtonElement).click();
+    expect(before[0]!.getAttribute("aria-pressed")).toBe(starred);
+    same();
+    picker.update({ favorites: starred === "true" ? ["b"] : [], catalog: catalog(models) });
+    same();
   }
 });
 

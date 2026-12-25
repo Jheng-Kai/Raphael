@@ -168,18 +168,19 @@ test("in a group chat a slime stands level with the last line of its last bubble
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
   expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
   expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }");
-  expect(agent).toContain("padding: var(--sp-5) var(--sp-5) var(--side-fade) var(--side-lead);");
+  expect(agent).toContain("padding: var(--sp-5) var(--sp-5) var(--sp-5) var(--side-lead);");
   expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }");
-  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent);");
+  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2));");
   for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], [":where(.main.is-snug) .au-room-pane { --actions-under: var(--actions-row); }", room],
-    ["@media (hover: none) {\n  .au-room-pane.has-side-thread .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich], [":where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) > .message-actions { grid-column: 1; grid-row: auto;", rich]] as const) expect(where).toContain(scope);
+    ["@media (hover: none) {\n  .au-room-pane.has-side-thread .ans-line:has(> .shared-actions), ", rich], [":where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) { flex-direction: column; align-items: flex-start; }", rich]] as const) expect(where).toContain(scope);
+  expect(rich).toContain(":where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) > .message-actions.shared-actions { margin-inline-start: 0; }");
 });
 
 test("a side thread beside a room ends its composer and starts its first message where the room does", () => {
   expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }");
   expect(agent).toContain(".ra-stage, .room-side-thread { --pa-dock-bottom: var(--sp-3); }");
-  expect(agent).toContain("padding: var(--sp-5) var(--sp-5) var(--side-fade) var(--side-lead);");
-  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent);");
+  expect(agent).toContain("padding: var(--sp-5) var(--sp-5) var(--sp-5) var(--side-lead);");
+  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2));");
   expect(agent).toContain("margin-top: calc(-1 * (var(--sp-4) + var(--sp-1))); padding: var(--sp-5)");
   expect(agent).toContain(".room-side-thread > header > .btn { position: relative; z-index: 1; }");
 });
@@ -228,13 +229,13 @@ test("under a pointer a reply's buttons stay one row beside its bubble in a room
   const rich = read("message-rich.css").replace(/\r\n/g, "\n"), room = read("automations.css").replace(/\r\n/g, "\n");
   const hover = rich.slice(rich.indexOf("@media (hover: hover) {"), rich.indexOf("\n}\n", rich.indexOf("@media (hover: hover) {")));
   expect(hover).not.toMatch(/grid-row: auto|position: relative|\.main\.is-|has-side-thread/);
-  expect(hover).toContain(".au-room-pane .ra-body > .chat-message { --row-need: calc(2 * var(--h-ctl-sm) + 3 * var(--sp-1) + 3 * var(--h-message-action)); }");
-  expect(hover).toContain(".au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(2 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--h-message-action)); }");
-  expect(hover).toContain("grid-template-columns: max-content minmax(0, max-content); }");
+  expect(hover).toContain(".au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1)); }");
+  expect(hover).toContain(".au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1)); }");
+  expect(hover).toContain("grid-template-columns: minmax(0, max-content); }");
   expect(hover).toContain(".au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }");
   expect(hover).toContain("> .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }");
-  expect(hover).toContain("> .ans-line ~ .message-actions { flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }");
-  expect(hover).toContain("> .ans-line ~ .message-actions::after { margin-inline-start: 0; }");
+  expect(hover).toContain("> .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }");
+  expect(hover).toContain("> .ans-line > .shared-actions::after { margin-inline-start: 0; }");
   expect(room).toContain("@media (hover: none) {\n.au-room-pane.has-side-thread { --actions-under: var(--actions-row); }");
 });
 

@@ -1,3 +1,4 @@
+import { formatBytes } from "./format";
 import { t } from "./i18n";
 import type { TurnAttachment } from "./types";
 import { esc, ico, iconButton, type IconName } from "./ui";
@@ -70,7 +71,7 @@ export function fileKind(mime: string, mac = IS_MAC): "image" | "video" | "audio
 }
 export function fileSize(size?: number): string {
   if (size === undefined) return "";
-  return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : size >= 1024 ? `${Math.ceil(size / 1024)} KB` : `${size} B`;
+  return formatBytes(size >= 1024 * 1024 || size < 1024 ? size : Math.ceil(size / 1024) * 1024);
 }
 const fileExt = (name: string): string => name.includes(".") ? name.split(".").pop()!.toUpperCase() : "";
 function fileMark(file: Pick<TurnAttachment, "name" | "mime">): IconName {

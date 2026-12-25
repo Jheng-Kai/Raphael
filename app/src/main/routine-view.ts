@@ -11,10 +11,11 @@ export function routineViewHTML(routine: Shown, members: readonly Member[]): str
   const member = members.find(item => item.id === routine.member_id);
   const status = routine.when || routine.last_error ? routineStatusHTML(routine) : "";
   const failed = !!(routine.last_failed && routine.last_error);
+  const times = failed && routine.when && !routine.when.webhook ? routineStatusHTML({ ...routine, last_error: "" }) : "";
   return `<div class="slist">` +
     row(esc(t("auto.when")), "", routineSentenceHTML(routine), { cls: "rv-when" }) +
     (member ? row(esc(t("completion.kindMember")), "", `${faceHTML(member, 20)}<span>${esc(member.name)}</span>`, { cls: "rv-who" }) : "") +
-    (status ? `<div class="row rv-status${failed ? " is-failed" : ""}">${failed ? st("err", "").replace("</span></span>", () => `</span>${status}</span>`) : `<p>${status}</p>`}</div>` : "") + `</div>` +
+    (status ? `<div class="row rv-status${failed ? " is-failed" : ""}">${failed ? `${times ? `<p>${times}</p>` : ""}${st("err", routine.last_error!)}` : `<p>${status}</p>`}</div>` : "") + `</div>` +
     `<section class="sgroup"><h3>${esc(t("members.instructions"))}</h3><div class="slist"><p class="rv-prompt">${linkedText(routine.prompt)}</p></div></section>`;
 }
 

@@ -5,6 +5,21 @@
 :is(.message-products, .message-places, .message-shipment) :is([data-point], button, a.btn) { user-select: none; }
 .shop-compare > .shop-item { flex: 1 0 min(10rem, 70%); }
 .shop-rail > .shop-item { flex: 0 0 min(82%, 16em); }
+.message-products :is(.shop-compare, .shop-rail) { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, auto); }
+.message-products .shop-compare { grid-auto-columns: minmax(min(10rem, 70%), 1fr); }
+.message-products .shop-rail { grid-auto-columns: min(82%, 16em); }
+.message-products :is(.shop-compare, .shop-rail) > .shop-item { display: grid; grid-template-rows: subgrid; grid-row: 1 / -1; grid-template-columns: minmax(0, 1fr); }
+.message-products :is(.shop-compare, .shop-rail) > .shop-item > .shop-info { display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); grid-row: 2 / -1; justify-items: start; }
+.message-products :is(.shop-title, .shop-price, .shop-rating, .shop-rest) { grid-column: 1; }
+.message-products .shop-title { grid-row: 1; }
+.message-products .shop-price { grid-row: 2; }
+.message-products .shop-rating { grid-row: 3; }
+.message-products .shop-rest { grid-row: 4; }
+.message-products .shop-wide :is(.shop-title, .shop-price, .shop-rating, .shop-rest) { grid-row: auto; }
+.shop-rest { display: flex; flex-direction: column; align-items: flex-start; align-self: stretch; gap: var(--sp-1); min-width: 0; }
+.shop-rest > * { max-width: 100%; }
+.shop-deal { display: inline-flex; flex-wrap: wrap; column-gap: var(--sp-2); }
+.shop-deal > * { white-space: nowrap; }
 .shop-wide > .shop-item { flex-direction: row; align-items: flex-start; gap: var(--sp-4); }
 .shop-photo { display: grid; flex: none; place-items: center; position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); background: var(--surface-2); color: var(--text-3); }
 .shop-wide .shop-photo { width: 38%; aspect-ratio: 1; }
@@ -20,7 +35,7 @@
 .shop-price { font-variant-numeric: tabular-nums; }
 .shop-price b { color: var(--text); font-weight: var(--weight-semibold); font-size: var(--fs-md); }
 .shop-off { color: var(--chart-1); font-weight: var(--weight-semibold); }
-.shop-links { margin-block-start: auto; padding-block-start: var(--sp-2); }
+.shop-links { margin-block-start: auto; padding-block-start: var(--sp-2); align-self: stretch; }
 .shop-links .btn, .shop-options .btn { min-width: 0; max-width: 100%; text-decoration: none; white-space: normal; line-height: 1.4; }
 .shop-links .shop-store { color: var(--text-2); background: var(--surface-2); border-color: transparent; }
 .shop-options { margin-block-start: var(--sp-2); }
@@ -35,7 +50,7 @@
 .shop-steps { display: flex; list-style: none; margin: var(--sp-3) 0; padding: 0; color: var(--text-3); font-size: var(--fs-xs); }
 .shop-steps > li { position: relative; flex: 1; min-width: 0; padding: var(--sp-4) var(--sp-1) 0; line-height: 1.4; text-align: center; }
 .shop-steps > li::before, .shop-steps > li + li::after { position: absolute; content: ""; background: var(--edge); }
-.shop-steps > li::before { width: var(--sp-2); height: var(--sp-2); top: 0; left: calc(50% - var(--sp-1)); border-radius: var(--r-pill); }
+.shop-steps > li::before { width: var(--dot-8); height: var(--dot-8); top: 0; left: calc(50% - var(--sp-1)); border-radius: var(--r-pill); }
 .shop-steps > li + li::after { height: 1px; top: var(--sp-1); right: calc(50% + var(--sp-1)); width: calc(100% - var(--sp-2)); }
 .shop-steps > :is(.shop-done, [aria-current])::before, .shop-steps > :is(.shop-done, [aria-current])::after { background: var(--chart-1); }
 .shop-steps > [aria-current] { color: var(--text); }

@@ -191,7 +191,7 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
   const whole = Math.min(1, series.reduce((sum, s) => sum + s.total, 0));
   const { api_usd, plan_usd, unpriced } = data.spend;
   const notes = (plan_usd > 0 ? `<p class="ua-note" data-ua-split>${esc(t("usage.splitNote", { p0: formatUsd(api_usd), p1: formatUsd(plan_usd) }))}</p>` : "") +
-    (unpriced > 0 ? `<p class="ua-note" data-ua-unpriced>${esc(t("usage.unpriced", { p0: count(unpriced) }))}</p>` : "");
+    (unpriced > 0 ? `<p class="ua-note" data-ua-unpriced>${esc(t(unpriced === 1 ? "usage.unpricedOne" : "usage.unpriced", { p0: count(unpriced) }))}</p>` : "");
   return `<div class="ua-card ua-cost" data-ua-card="cost">` +
     `<div class="ua-head"><div class="ua-sum"><strong class="num">${esc(formatUsd(data.cost_by[v.group].total))}</strong>` +
     `<span class="num">${esc(`${shortDay(days[0])} – ${shortDay(days[days.length - 1])}`)}</span></div>${by}</div>` +

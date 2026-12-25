@@ -84,6 +84,7 @@ test("connection proposals show one reason above the form through a failed retry
     expect(thread.querySelectorAll("[role=alert]")).toHaveLength(1);
     expect(thread.querySelector(".card-head + [role=alert]")?.textContent).toBe(text);
     expect(thread.textContent).not.toContain(t("cards.retained"));
+    expect(thread.textContent).not.toContain(t("cards.tryAgain"));
   };
   reason(t("mcp.missingSecret"));
   thread.querySelector<HTMLButtonElement>("[data-mcp-operation=test]")!.click();

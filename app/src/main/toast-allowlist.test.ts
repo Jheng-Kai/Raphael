@@ -41,7 +41,7 @@ const actionKeys = [
   "agent.title", "conn.relogin", "ui.001",
 ];
 const lookupKeys = [
-  "card.needsComposioKey", "card.notConfigured", "conn.emptyInstalled",
+  "card.needsComposioKey", "card.notConfigured", "card.openConnections", "conn.emptyInstalled",
   "conn.err.auth", "conn.err.denied", "conn.err.error", "conn.err.gone", "conn.err.invalid_request",
   "conn.err.missing_secret", "conn.err.network", "conn.err.not_found", "conn.err.protocol",
   "conn.err.timeout", "conn.err.toolkit_not_allowed", "missing.accessibility", "missing.accessibilityAdd", "missing.allowance",

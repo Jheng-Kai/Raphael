@@ -225,3 +225,14 @@ test("the shopping scene replies render every shop layout with local picture fix
     expect(formsPlainText(text)).not.toContain("```");
   }
 });
+
+test("products stand level: name, price, rating and shop share their rows, and a discount stays with its struck price", () => {
+  const root = draw("products", { items: [{ ...bag, old_price: 40 }, { ...bag, title: "Second" }] });
+  const items = [...root.querySelectorAll(".shop-compare > .shop-item > .shop-info")];
+  expect(items).toHaveLength(2);
+  for (const info of items) expect([...info.children].map(child => child.className).filter(name => name !== "shop-rating")).toEqual(["shop-title", "shop-price", "shop-rest"]);
+  expect(root.querySelector(".shop-deal > s + .shop-off")).not.toBeNull();
+  const css = readFileSync("src/main/cards-shop.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".message-products :is(.shop-compare, .shop-rail) > .shop-item { display: grid; grid-template-rows: subgrid;");
+  expect(css).toContain(".message-products :is(.shop-compare, .shop-rail) > .shop-item > .shop-info { display: grid; grid-template-rows: subgrid;");
+});

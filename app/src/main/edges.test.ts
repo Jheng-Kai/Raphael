@@ -74,6 +74,14 @@ test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px
   expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
   expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 var(--sp-2) 8px");
+  expect(rule(sidebar, ".side .side-foot"), "the update row stands over its neighbours as far as they stand apart").toContain("gap: var(--sp-2)");
+  expect(rule(sidebar, ".sidebar-foot-row")).toContain("gap: var(--sp-2)");
+});
+
+test("Raphael's dot on the folded list stands in the column of the other dots", () => {
+  const right = (css: string, selector: string) => /right: ([^;]+);/.exec(rule(css, selector))![1];
+  expect(right(read("proactive.css"), ":root[data-sidebar-collapsed] .side .mb-top .rz-entry .mb-dot"))
+    .toBe(right(read("sidebar.css"), ":root[data-sidebar-collapsed] .side .mb-row .mb-dot"));
 });
 
 test("the marks of Connect apps start at the edge of its title, its search and its chips, and only a row's hover reaches past it, by the same 12 px on both sides", () => {

@@ -170,6 +170,22 @@ test("while work runs the field sends message after message and stops nothing", 
   expectStop();
 });
 
+test.each([0, 3])("Enter after a press in member %s's conversation sends what the box holds", async member => {
+  mount(); await flush(); await choose(member, member ? 31 : 1);
+  agent.el.hidden = false;
+  const input = $<HTMLTextAreaElement>(".cmp-input"), scroll = $(".ra-scroll");
+  input.value = "Ship it";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(scroll.tabIndex).toBe(0);
+  scroll.focus();
+  document.getSelection()!.collapse(input.querySelector("p")!.firstChild!, 7);
+  const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  scroll.dispatchEvent(event);
+  await flush();
+  expect(event.defaultPrevented).toBe(true);
+  expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["Ship it"]);
+});
+
 test("a quick voice turn replaces recognition with the transcript while the answer is pending", async () => {
   mount("toggle"); await flush(); await choose(0, 1);
   emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });

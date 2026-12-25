@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 vi.mock("./api", () => ({ core: vi.fn() }));
 import * as api from "./api";
 import { createMessageSearch } from "./message-search";
+import { litRows } from "./lit-row";
 import { setLocale } from "./i18n";
 
 test("a result is its words over the member's name and the time, escapes markup, marks the match and navigates to the turn", async () => {
@@ -82,12 +83,14 @@ test("a found reply that marks a teammate with a member link shows the teammate'
 test.each(["data-member", "data-search-new"])("late messages keep the chosen %s result in place", async attr => {
   vi.mocked(api.core).mockResolvedValue({ turns: [{ id: 9, member_id: 3, question: "cobalt", text: "", created_at_ms: 1 }] });
   const host = document.body.appendChild(document.createElement("div"));
-  const lookup = createMessageSearch(host, { face: () => "", name: () => "Sample", open: vi.fn() });
+  const lit = litRows(host);
+  const lookup = createMessageSearch(host, { face: () => "", name: () => "Sample", open: vi.fn(), drawn: query => lit.drawn(query) });
   lookup.draw("cobalt", '<button data-member="3">Member</button>', '<button data-search-new>New</button>');
   const selected = host.querySelector<HTMLElement>(`[${attr}]`)!;
   selected.focus();
   await vi.waitFor(() => expect(host.querySelector("mark")).not.toBeNull());
   expect(document.activeElement).toBe(selected);
+  expect([...host.querySelectorAll("[data-lit]")]).toEqual([selected]);
   expect(host.querySelector<HTMLElement>("button:nth-of-type(2)")?.dataset.messageResult).toBe("9");
   host.remove();
 });

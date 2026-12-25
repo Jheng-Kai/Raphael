@@ -711,7 +711,7 @@ export function checkRendered(name, context = {}) {
       require(style.whiteSpace === 'nowrap' && style.textOverflow === 'ellipsis' && description.scrollWidth > description.clientWidth, "the long skill description is one truncated line");
       require(document.querySelectorAll('.skl-pack').length === 3, 'one row per package, not per skill');
       require(rowOf('set:1').querySelector('.skl-count')?.textContent.trim() === '7 個技能' && !document.querySelector('.skl-skill'), 'pstack is one folded row that says how many skills it holds');
-      require(accessOf('set:1') === '還沒給任何人' && accessOf('pack:2') === '小晴、小森' && accessOf('skill:3') === '整個團隊', `who may use each is said on its row (${accessOf('set:1')} / ${accessOf('pack:2')} / ${accessOf('skill:3')})`);
+      require(accessOf('set:1') === '還沒給任何人' && accessOf('pack:2') === '小晴和小森' && accessOf('skill:3') === '整個團隊', `who may use each is said on its row (${accessOf('set:1')} / ${accessOf('pack:2')} / ${accessOf('skill:3')})`);
       require(!rowOf('skill:3').querySelector('.skl-count, [data-skl="open"]') && rowOf('skill:3').querySelector('[data-skl="open-skill"] .d')?.textContent.startsWith('把會議逐字稿整理成決議與待辦'), 'a skill alone is one row, its words under its name, that opens its own page');
     }
     const packageUpdate = page => {
@@ -886,7 +886,7 @@ export function checkRendered(name, context = {}) {
         const calls = window.__look.calls.filter(call => call.method === 'skills.library.update' && call.params.key === 'pack:2');
         require(calls.length === 1 && Array.isArray(calls[0].params.access) && calls[0].params.access.length === 0, 'the core was told: nobody');
         require(window.__look.calls.every(call => !/delete|members\.update|members\.remove/.test(call.method)), 'no character was touched');
-      } else require(foot.getAttribute('aria-disabled') === 'false' && anchor.textContent.trim() === '小晴、小森', 'the package is for the two it named, and 移除所有人 can take them away');
+      } else require(foot.getAttribute('aria-disabled') === 'false' && anchor.textContent.trim() === '小晴和小森', 'the package is for the two it named, and 移除所有人 can take them away');
     }
     if (['skill-library-import', 'skill-library-import-link', 'skill-library-import-over'].includes(name)) {
       const dlg = document.querySelector('.mb-dialog.skl-dlg'), panel = dlg?.querySelector('.skl-import'), field = panel?.querySelector('#skl-input');
@@ -899,7 +899,7 @@ export function checkRendered(name, context = {}) {
       require(!dlg.querySelector('.mb-dlg-act, .action-row, hr, .rule, .menu, [aria-haspopup]'), 'no footer, no rule line, no menu: nothing at the foot');
       require(visible(field) && field.tagName === 'INPUT' && field.type === 'text' && field.placeholder === '或貼上網址' && panel.querySelectorAll('textarea, input').length === 1, 'one single-line field says 或貼上網址');
       const go = panel.querySelector('[data-skl="import-go"]');
-      require(visible(go) && go.classList.contains('icon') && go.getAttribute('aria-label') === '匯入' && go.disabled === !field.value.trim(), 'a small inline action beside it waits for something to send');
+      require(visible(go) && go.classList.contains('icon') && go.getAttribute('aria-label') === '匯入' && go.closest('.field') === field.closest('.field') && go.disabled === !field.value.trim(), 'a round button inside the field at its end waits for something to send');
       require(!/拉斐爾/.test(panel.textContent), 'no permanent link to Raphael');
       require(!/\.zip|SKILL\.md|GitHub|skills\.sh|Git/.test(panel.textContent), 'no format is named');
       const wide = dlg.getBoundingClientRect(), z = zone.getBoundingClientRect(), box = field.closest('.skl-url').getBoundingClientRect();
@@ -1023,7 +1023,7 @@ export function checkRendered(name, context = {}) {
       const said = document.querySelector('.skl-import .skl-error'), words = said?.textContent.trim() ?? '';
       const expected = {
         'clash-single': ['pdf-read', 'pdf', '重新命名或刪除'], 'clash-package': ['tdd', 'pstack', 'office-kit', '重新命名或刪除'],
-        'size': ['assets/demo-video.mp4', '256.0 MB'], 'repo': ['owner/missing'], 'network': ['GitHub', '網路'], 'document': ['skills/bad/SKILL.md', '第 4 行'],
+        'size': ['assets/demo-video.mp4', '256 MB'], 'repo': ['owner/missing'], 'network': ['GitHub', '網路'], 'document': ['skills/bad/SKILL.md', '第 4 行'],
         'needs-files': ['actions/how.md', '改選技能所在的資料夾'],
         'git-sign-in': ['gitlab.example.com', 'SSH 金鑰'], 'git-host-key': ['gitlab.example.com', 'ssh gitlab.example.com', '終端機'],
         'git-network': ['gitlab.example.com', '公司 VPN'], 'git-missing': ['沒有安裝 Git', '安裝'],
@@ -1518,7 +1518,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'slack-draft') {
       const card=document.querySelector('[data-draft-kind="slack"]');
-      require(visible(card) && card.textContent.includes('需要你確認'), 'Slack uses the shared approval draft card');
+      require(visible(card) && card.querySelector('.card-status')?.textContent.trim() === '可以傳送', 'Slack uses the shared approval draft card');
       require(card.querySelector('[data-mail-field="to"]')?.value==='#研究討論' && !card.querySelector('[data-mail-field="subject"]'), 'channel and body replace email-only fields');
       require(calls.some(call=>call.method==='integrations.draft_save' && call.params.body.includes('週五')), 'owner edits persist through the existing versioned draft boundary');
       require(!calls.some(call=>call.method==='integrations.draft_send'), 'editing never sends');
@@ -3341,7 +3341,7 @@ export function checkRendered(name, context = {}) {
     } else if (note?.classList.contains('is-repair')) {
       const reply = [...note.closest('.tn').querySelectorAll('.chat-message[data-reply]')].find(visible);
       require(visible(reply) && reply.textContent.trim().length > 4, 'the reply says what is missing in visible words');
-      require(note.querySelectorAll('button').length === 1 && note.textContent.trim() === '開啟設定', 'under it, only the one repair');
+      require(note.querySelectorAll('button').length === 1 && note.textContent.trim() === (note.querySelector('[data-missing-repair="store"], [data-missing-repair="connections"]') ? '開啟「連結應用程式」' : '開啟設定'), 'under it, only the one repair');
       require(reply.getBoundingClientRect().bottom <= note.getBoundingClientRect().top + 1, 'the repair comes after the reply');
       if (name === 'missing-card') {
         const card = note.closest('.conversation-card');
@@ -4751,7 +4751,7 @@ export function checkRendered(name, context = {}) {
       const wash = getComputedStyle(probe).backgroundColor; probe.remove();
       require(entry.matches(':hover') && style.backgroundColor === wash, `under the pointer it brightens with the wash of the sidebar's rows (${style.backgroundColor} vs ${wash})`);
       const dot = entry.querySelector('.mb-dot');
-      require(visible(dot) && dot.getBoundingClientRect().right <= box.right && dot.getBoundingClientRect().top >= box.top, "its orange dot stays inside the square");
+      require(visible(dot) && dot.getBoundingClientRect().right <= box.right && dot.getBoundingClientRect().top >= box.top && [...document.querySelectorAll('#nav .mb-row .mb-dot')].every(other => !visible(other) || Math.abs(other.getBoundingClientRect().right - dot.getBoundingClientRect().right) < 0.5), "its orange dot stays inside the square, in the column of the other dots");
       return { check: name, width: round(box.width), radius: style.borderTopLeftRadius };
     }
     if (name === "proactive-ideas" || name === "proactive-idea-dismissed" || name === "proactive-idea-skipped") {
@@ -4864,7 +4864,7 @@ export function checkRendered(name, context = {}) {
       const card = shown('.thread .rz-ask[data-rz-waiting="create_member"]')[0];
       const fields = [...card.querySelectorAll('.card-field')].map(row => [words(row.children[0]), words(row.children[1])]);
       require(fields.map(row => row[0]).join() === "名稱,職責,工作方式,群組,可用工具,界線", `the card lists what would be created (${fields.map(row => row[0]).join()})`);
-      require(fields[0][1] === "市場觀察員" && fields[4][1] === "網頁搜尋, 讀取網頁", "with the draft's own values");
+      require(fields[0][1] === "市場觀察員" && fields[4][1] === "網頁搜尋和讀取網頁", "with the draft's own values");
       require(words(card.querySelector('[data-rz="approve"]')) === "建立" && label(card.querySelector('[data-rz="decline"]')) === "不要建立", "建立, and a close that declines");
       require(words(card.querySelector('.card-status')), "its status has a word");
       require(states() === "done,wait,todo,todo", `the step waits and nothing after it runs (${states()})`);
@@ -7460,6 +7460,14 @@ export function checkRendered(name, context = {}) {
       }
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
+    for (const layer of document.querySelectorAll('#app-popover')) {
+      const anchor = document.querySelector('[aria-controls="app-popover"]'), strip = anchor?.closest('.pending-questions'), side = strip ? "right" : "left";
+      const composer = strip ? anchor.closest('.ra-stage')?.querySelector(':scope > .ra-dock > .composer') : layer.matches('.completion-menu, .composer-plus') && anchor?.closest('.composer');
+      if (!composer || !shown(layer)) continue;
+      const box = layer.getBoundingClientRect(), dock = composer.getBoundingClientRect();
+      require(Math.abs(box[side] - dock[side]) <= 0.5 && box.width <= dock.width + 0.5, `what is open over the message box stands on its ${side} edge and is no wider: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
+      edges.push({ where: "the open list", left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)] });
+    }
     for (const dock of document.querySelectorAll('.ra-dock, .room-thread-dock')) {
       const composer = dock.querySelector(':scope > .composer');
       if (!shown(composer)) continue;
@@ -8520,23 +8528,15 @@ export function checkRendered(name, context = {}) {
     const at = name === "team-mentions" ? input.value.lastIndexOf('@', input.selectionStart) : name === "slash-after-words" ? input.value.lastIndexOf('/', input.selectionStart) : 0;
     if (name === "slash-after-words") require(at > 0 && menu.classList.contains('slash-menu'), "the slash menu opens for a slash after other words");
     require(at >= 0, "a completion character is present");
-    const before = input.value.slice(0, at), prefix = before.split('\n').at(-1);
-    const style = getComputedStyle(input), field = input.getBoundingClientRect(), box = menu.getBoundingClientRect();
-    const context = document.createElement('canvas').getContext('2d');
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const spacing = parseFloat(style.letterSpacing) || 0;
-    const expected = field.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + context.measureText(prefix).width + prefix.length * spacing - input.scrollLeft;
-    require(Math.abs(box.left - expected) <= 24, `menu starts beside the completion character: ${box.left} versus ${expected}`);
-    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-    const lineTop = field.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + (before.split('\n').length - 1) * lineHeight - input.scrollTop;
-    require(box.bottom <= lineTop + 4 || box.top >= lineTop + lineHeight - 4, "the menu sits above or below its text line");
+    const box = menu.getBoundingClientRect(), dock = input.closest('.composer').getBoundingClientRect();
+    require(box.bottom <= dock.top - 7.5 || box.top >= dock.bottom, "the menu stands clear of the message box");
     require(box.left >= 8 && box.right <= innerWidth - 8, "the menu stays inside the viewport");
     for (const item of menu.querySelectorAll('button')) {
       require(!item.querySelector('.ck'), "text completions do not reserve an empty icon/check column");
       const lead = item.querySelector('.mlead'), first = lead ?? item.querySelector('.mt'), itemBox = item.getBoundingClientRect();
       require(first && first.getBoundingClientRect().left - itemBox.left <= 12 && (!lead || lead.childElementCount > 0), "a completion starts at the row padding with its face, mark or text");
     }
-    return { check: name, menuLeft: box.left, characterX: expected, delta: Math.abs(box.left - expected) };
+    return { check: name, menuLeft: box.left };
   }
   if (name === "slash-app-first") {
     const rows = [...document.querySelectorAll('#app-popover.slash-menu [data-value]')];
@@ -9695,7 +9695,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "page-gone") {
     const failed = document.querySelector(".pg-failed");
-    require(failed && !failed.hidden, "the page that failed shows it");
+    require(failed && !failed.hidden && !failed.closest(".pg-card").querySelector(".card-status"), "the page that failed shows it, and says it once: no status beside its title");
     const said = failed.firstElementChild, well = failed.querySelector(".pg-fallback");
     require(said?.matches('.card-body[role="alert"]') && said.textContent.includes("這個頁面打不開"), "it says first that the page cannot open");
     require(well && visible(well) && well.textContent.includes("NT$ 1,280"), "then what it knows of the page");
@@ -9810,7 +9810,7 @@ export function checkRendered(name, context = {}) {
   if (name === "composer-model-off") {
     const off = document.querySelector(".cb-menu .cb-now small.is-off");
     require(visible(off) && off.textContent.trim() === "OpenRouter 未連上", `the choice says its provider is off: ${off?.textContent}`);
-    require(document.querySelector(".cb-menu .cb-pick-name span")?.textContent.trim() === "GPT-6 Sol", "and the model chosen stays shown");
+    require(document.querySelector(".cb-menu .cb-pick-name span")?.textContent.trim() === "GPT-6 Sol", "and the model chosen stays shown"); require(!document.querySelector(".cb-menu .mc-range, .cb-menu .cb-effort") && visible(document.querySelector('.cb-menu .cb-connect[data-missing-resource="openrouter"]')), "with no depth to set and one button that connects its source");
     const chip = document.querySelector(".composer .cmp-model .mp-source.is-off");
     require(!chip || getComputedStyle(chip).color !== getComputedStyle(document.querySelector(".composer .cmp-model .mp-tname")).color, "the chip says it in the warning colour");
     return { check: name };
@@ -12582,7 +12582,7 @@ export function checkRendered(name, context = {}) {
     if (name === "card-composio-missing") {
       require(card.dataset.cardState === "failed" && state.includes("還沒有 Composio 金鑰"), `the card says what is missing (${state})`);
       const footer = action.filter(button => button.closest('footer')), close = card.querySelector('.card-head [data-card-failed-close]');
-      require(footer.length === 1 && footer[0].dataset.act === "card-settings" && footer[0].textContent.trim() === "開啟連接設定", "the card offers the place to add it");
+      require(footer.length === 1 && footer[0].dataset.act === "card-settings" && footer[0].textContent.trim() === "開啟「連結應用程式」", "the card offers the place to add it");
       require(visible(close) && !close.textContent.trim(), "a local close is the × at its top right, with no 「關閉」 under it");
       return { check: name, state };
     }

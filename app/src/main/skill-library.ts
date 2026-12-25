@@ -1,3 +1,4 @@
+import { formatBytes, listText } from "./format";
 import { fromIme } from "../shared/ime";
 import { searchOnCommit } from "./composition";
 import { core, membersList, pickImportSource } from "./api";
@@ -50,7 +51,7 @@ const CAUSES = {
   name: "skillLib.badName", skill: "skillLib.invalidDocument", source: "skillLib.unsupported", unsupported: "skillLib.unsupported",
 } as const satisfies Record<string, MessageKey>;
 const MAX_FILE = 128 * 1024 * 1024;
-const tooLarge = (name: string, size: number): string => t("skillLib.sizeUpload", { p0: name, p1: bytesText(size), p2: bytesText(MAX_FILE) });
+const tooLarge = (name: string, size: number): string => t("skillLib.sizeUpload", { p0: name, p1: formatBytes(size), p2: formatBytes(MAX_FILE) });
 const SKIPPED_FOLDERS = new Set(["node_modules", ".git", "__pycache__", "__MACOSX"]);
 const leftover = (name: string): boolean => name === ".DS_Store" || name.startsWith("._");
 const ACCESS_SEARCH_FROM = 6;
@@ -60,7 +61,7 @@ export function accessText(access: Access, members: LibraryMember[]): string {
   if (access === "all") return t("vault.everyone");
   if (!access.length) return t("skillLib.nobody");
   const names = access.map(id => members.find(m => m.id === id)?.name).filter((name): name is string => !!name);
-  return names.length <= 2 ? names.join("、") : t("skillLib.people", { count: names.length });
+  return names.length <= 2 ? listText(names) : t("skillLib.people", { count: names.length });
 }
 
 const busyAttr = (p: LibraryPackage, v: SkillLibraryView): string => v.refreshing.has(p.key) ? " disabled" : "";
@@ -93,7 +94,7 @@ const descriptionOf = (p: LibraryPackage): string =>
 
 function packageHTML(p: LibraryPackage, v: SkillLibraryView): string {
   const plugin = isPlugin(p);
-  const count = plugin ? '<span class="skl-count">' + esc(t("skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
+  const count = plugin ? '<span class="skl-count">' + esc(t(p.skills.length === 1 ? "skillLib.countOne" : "skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
   const words = libraryLabelHTML(p.name, descriptionOf(p), count);
   const name = plugin
     ? '<button type="button" class="btn skl-open" data-skl="open" data-key="' + esc(p.key) + '">' + words + '</button>'
@@ -158,7 +159,7 @@ function skippedHTML(v: SkillLibraryView, key?: string): string {
   const skipped = v.skipped;
   if (!skipped?.items.length || (key !== undefined && skipped.key !== key)) return "";
   const items = skipped.items.map(item => `<li>${esc(item.held_by ? t("skillLib.leftOutIn", { p0: item.name, p1: item.held_by }) : item.name)}</li>`).join("");
-  return `<div class="skl-skipped" role="status"><p>${esc(t("skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
+  return `<div class="skl-skipped" role="status"><p>${esc(t(skipped.items.length === 1 ? "skillLib.leftOutOne" : "skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
 }
 
 function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, notice: string): string {
@@ -221,8 +222,8 @@ function importBodyHTML(v: SkillLibraryView): string {
     `<div class="skl-zone"><span class="skl-zone-icon" aria-hidden="true">${ico("upload")}</span>` +
     `<p class="skl-zone-words">${esc(t("skillLib.dropWords"))}</p>` +
     btn(esc(t("skillLib.choose")), "sm", ' data-skl="pick"') + `</div>` +
-    `<div class="skl-url">${fieldHTML(address, v.draft, { id: "skl-input", icon: "link", label: address })}` +
-    iconBtn("arrowRight", t("skillLib.import"), ` data-skl="import-go"${v.draft.trim() ? "" : " disabled"}`) + `</div>` +
+    `<div class="skl-url">${fieldHTML(address, v.draft, { id: "skl-input", icon: "link", label: address,
+      end: iconBtn("arrowRight", t("skillLib.import"), ` data-skl="import-go"${v.draft.trim() ? "" : " disabled"}`, "field-go") })}</div>` +
     (v.error ? `<p class="skl-error" role="alert">${esc(v.error)}</p>` : "") +
     (v.error && v.alone ? btn(esc(t("skillLib.alone")), "sm skl-alone", ' data-skl="import-alone"') : "") +
     `</div>`;
@@ -257,20 +258,13 @@ interface Detail {
   host?: string; skill?: string; held_by?: string; incoming?: string; why?: string; files?: string[];
 }
 
-const bytesText = (bytes = 0): string => {
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes, unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return `${unit ? value.toFixed(1) : value} ${units[unit]}`;
-};
-
 function reasonText(kind: string, d: Detail): string | null {
   const file = d.file ?? "";
   switch (`${kind}.${d.reason ?? ""}`) {
-    case "size.file": return t("skillLib.sizeFile", { p0: file || "SKILL.md", p1: bytesText(d.size), p2: bytesText(d.limit) });
-    case "size.package": return t("skillLib.sizePackage", { p0: file, p2: bytesText(d.limit) });
+    case "size.file": return t("skillLib.sizeFile", { p0: file || "SKILL.md", p1: formatBytes(d.size ?? 0), p2: formatBytes(d.limit ?? 0) });
+    case "size.package": return t("skillLib.sizePackage", { p0: file, p2: formatBytes(d.limit ?? 0) });
     case "size.files": return t("skillLib.sizeFiles", { p0: String(d.limit ?? "") });
-    case "size.upload": return t("skillLib.sizeUpload", { p0: file, p1: bytesText(d.size), p2: bytesText(d.limit) });
+    case "size.upload": return t("skillLib.sizeUpload", { p0: file, p1: formatBytes(d.size ?? 0), p2: formatBytes(d.limit ?? 0) });
     case "size.listing": case "size.scan": case "size.depth": return t("skillLib.sizeListing");
     case "download.network": return t("skillLib.downNetwork");
     case "download.timeout": return t("skillLib.downTimeout");
@@ -296,7 +290,7 @@ function reasonText(kind: string, d: Detail): string | null {
     case "source.path": case "source.unreadable": case "io.disk": return t("skillLib.unreadable", { p0: file });
     case "source.redirect": case "source.insecure": case "source.invalid": case "source.empty": case "source.not_skill_file":
     case "source.file_type": return t("skillLib.unsupported");
-    case "source.needs_files": return t("skillLib.needsFiles", { p0: (d.files?.length ? d.files : [file]).slice(0, 3).join(", ") });
+    case "source.needs_files": return t("skillLib.needsFiles", { p0: listText((d.files?.length ? d.files : [file]).slice(0, 3).map(String)) });
     default: return null;
   }
 }

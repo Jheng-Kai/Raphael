@@ -45,12 +45,12 @@ export const head = (title: string, step?: Exclude<GuideStep, "welcome" | "slime
 
 const tick = (word: string): string => `<span class="ob-tick" role="img" aria-label="${esc(word)}">${ico("check")}</span>`;
 
-function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; on?: string; wide?: boolean; entry?: boolean; why?: string }): string {
+function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; on?: string; wide?: boolean; entry?: boolean; why?: string; short?: string }): string {
   const line = o.lineHTML ?? (o.line ? esc(o.line) : "");
   return (
     `<div class="ob-tile${o.wide || o.entry ? " wide" : ""}${o.entry ? " entry" : ""}${o.on ? " on" : ""}" data-item="${esc(o.id)}">` +
     `<span class="ob-ic">${o.mark}</span>` +
-    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why ? " is-state" : ""}"${o.why ? ` title="${esc(o.why)}"` : ""}${o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
+    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why || o.short ? " is-state" : ""}"${o.why || o.short ? ` title="${esc(o.why || o.short!)}"` : ""}${o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
     `${o.why ? `<span class="ob-sr" id="ob-why-${esc(o.id)}">${esc(o.why)}</span>` : ""}</span>` +
     `<span class="ob-ctl">${o.control ?? ""}${o.on && !o.wide && !o.entry ? tick(o.on) : ""}</span>` +
     `</div>`
@@ -267,7 +267,7 @@ function serviceTile(s: StoreService, v: ServicesState): string {
   const mark = entryIcon(s, "md");
   const own = ownServerForm(s.id);
   if (v.waiting === s.id) {
-    return tile({ id: s.id, mark, name: s.name, lineHTML: st("idle", t("onboarding.connWaiting")), control: btn(esc(t("common.cancel")), "sm", ' data-ob="conn-cancel"') });
+    return tile({ id: s.id, mark, name: s.name, lineHTML: st("idle", t("onboarding.connWaiting")), short: t("onboarding.connWaiting"), control: btn(esc(t("common.cancel")), "sm", ' data-ob="conn-cancel"') });
   }
   if (own && v.server?.id === s.id) return serverTile(s, mark, own, v.server);
   if (s.server_id !== null) {

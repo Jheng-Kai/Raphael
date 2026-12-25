@@ -1,4 +1,5 @@
 import { ownerQuestionBring } from "./api";
+import { flushAnchor } from "./composer-edge";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { readingArea } from "./reading-area";
@@ -64,10 +65,13 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
     const button = (event.target as Element).closest<HTMLButtonElement>("button");
     if (!button || busy) return;
     if (cards.length === 1) void bring(cards[0]);
-    else openMenu(button, cards.map(card => ({ value: card.id, label: card.title })), "", id => {
-      const card = cards.find(item => item.id === id);
-      if (card) void bring(card);
-    });
+    else {
+      const edge = flushAnchor(button.getBoundingClientRect());
+      openMenu(button, cards.map(card => ({ value: card.id, label: card.title })), "", id => {
+        const card = cards.find(item => item.id === id);
+        if (card) void bring(card);
+      }, undefined, [], { anchorRect: () => edge });
+    }
   });
   scroller.addEventListener("scroll", schedule, { passive: true });
   new MutationObserver(schedule).observe(thread, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-card-state", "data-owner-turn"] });

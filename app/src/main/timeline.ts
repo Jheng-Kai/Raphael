@@ -19,7 +19,7 @@ import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secr
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
 
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { knownCatalog } from "./brain-lists";
 import { modelDisplayName } from "./model-picker";
 import { composioAction, composioText, isComposioTool } from "./composio-result";
@@ -35,7 +35,7 @@ import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
-import { formatUsd } from "./format";
+import { formatNumber, formatUsd, listText } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 import { appLogo } from "./app-logos";
@@ -201,8 +201,8 @@ export function reasonText(step: AgentStep): string {
 
 export function formatDuration(ms: number): string {
   const safe = Math.max(0, ms);
-  if (safe < 50) return t("agent.seconds", { p0: "<0.1" });
-  if (safe < 10_000) return t("agent.seconds", { p0: (Math.round(safe / 100) / 10).toFixed(1) });
+  if (safe < 50) return t("agent.seconds", { p0: `<${formatNumber(0.1, 1)}` });
+  if (safe < 10_000) return t("agent.seconds", { p0: formatNumber(Math.round(safe / 100) / 10, 1, 1) });
   const seconds = Math.round(safe / 1000);
   if (seconds < 60) return t("agent.seconds", { p0: seconds });
   return t("agent.minutes", { p0: Math.floor(seconds / 60), p1: String(seconds % 60).padStart(2, "0") });
@@ -418,7 +418,7 @@ function stepsBodyHTML(turn: AgentTurn, state: TimelineState, open: boolean): st
 function stepsLineHTML(turn: AgentTurn, state: TimelineState): string {
   const open = stepsOpen(turn, state);
   const { lead, time, failed } = summaryText(turn, state.nowMs);
-  const bad = failed ? t("agent.stepsFailed", { p0: failed }) : "";
+  const bad = failed ? t(failed === 1 ? "agent.stepsFailedOne" : "agent.stepsFailed", { p0: failed }) : "";
   const words = [lead, time, bad].filter(Boolean).join(" · ");
   const summary = btn(
     `<span class="steps-chev">${ico("right")}</span><span>${esc(lead)}</span>` +
@@ -435,7 +435,7 @@ function taskCardHTML(turn: AgentTurn, state: TimelineState): string {
   const live = isLive(task);
   const open = stepsOpen(turn, state);
   const { lead, time, failed } = summaryText(turn, state.nowMs);
-  const bad = failed ? t("agent.stepsFailed", { p0: failed }) : "";
+  const bad = failed ? t(failed === 1 ? "agent.stepsFailedOne" : "agent.stepsFailed", { p0: failed }) : "";
   const words = [lead, live ? "" : time, bad].filter(Boolean).join(" · ");
   const ended = state.ended.has(task.id);
   const waiting = task.state === "waiting";
@@ -1045,9 +1045,9 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
   return new Map(groups.map(group => {
     if (group.lines.length < 2) return [group.seq, group.lines.join("")];
     const people = [...group.names.values()].slice(0, 3);
-    const slots = people.map((_, index) => `\u0000${index}\u0000`);
-    if (group.names.size > 3) slots.push(t("event.groupOthers", {p0: group.names.size - 3}));
-    const names = new Intl.ListFormat(getLocale(), {style: "long", type: "conjunction"}).format(slots);
+    const shown = people.map(person => person.name);
+    if (group.names.size > 3) shown.push(t(group.names.size === 4 ? "event.groupOthersOne" : "event.groupOthers", {p0: group.names.size - 3}));
+    const names = listText(shown, (name, index) => index < people.length ? `\u0000${index}\u0000` : name);
     return [group.seq, `<details class="handoff-event event-group" data-event-group="${turn.id}:${group.seq}"><summary>${eventPeopleHTML(t("event.group", {p0: group.lines.length, p1: names}), people)}</summary><div class="handoff-detail">${group.lines.join("")}</div></details>`];
   }));
 }

@@ -64,6 +64,9 @@
   .au-room-thread .tn > .me:has(.me-files + .bubble > .message-text > .message-code:last-child):not(:has(.message-expand:not([hidden]))) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-bpy) + var(--sp-3) + 12px); }
   .au-room-thread .tn > .me:has(.me-files + .bubble > .message-text > .message-table:last-child):not(:has(.message-expand:not([hidden]))) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-bpy) + var(--sp-3) + var(--sp-2) + 12px); }
 }
+@media (hover: none) {
+  .au-room-pane.has-side-thread .tn > .ra > .ra-body > .chat-message > .ans-line > .message-actions.part-actions.shared-actions, :where(.main.is-snug) .au-room-pane .tn > .ra > .ra-body > .chat-message > .ans-line.ans-line > .message-actions.part-actions.shared-actions { anchor-name: none; }
+}
 .au-room-thread .room-turn { white-space: nowrap; }
 .au-rooms-section { border-top: 1px solid var(--line); margin-top: var(--sp-4); padding: var(--sp-2) 0; }
 .au-room-row { position: relative; display: flex; align-items: center; margin: var(--sp-1) 0; }
@@ -82,12 +85,15 @@
 
 .event-line { flex-wrap: wrap; justify-content: center; column-gap: 6px; row-gap: 0; text-align: center; }
 .event-people { max-width: 100%; }
-.event-person { display: inline; overflow-wrap: anywhere; }
+.event-person { display: inline; white-space: nowrap; overflow-wrap: anywhere; }
+.event-rest { white-space: normal; }
+.event-rest.is-cut { word-break: break-all; }
+.event-lead { display: inline-block; white-space: nowrap; }
 .event-person.is-word-gap { margin-inline-end: .25em; }
 .sys .event-person > b[style] { color: var(--person-accent); }
-.event-person > :first-child { display: inline-block; vertical-align: middle; margin-inline-end: 4px; }
+.event-lead > * { display: inline-block; vertical-align: middle; margin-inline-end: 4px; }
 .sys.event-line, .bot-renamed { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); }
-.sys.event-line > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }
+.sys.event-line > .i, .sys.event-line .event-lead > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }
 .event-line > .is-colon { margin-inline-end: -.4em; }
 .event-state::before { content: "·"; margin-inline-end: 6px; }
 .conversation-event-line, .handoff-event > summary { display: flex; justify-content: center; }

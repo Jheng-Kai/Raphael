@@ -503,7 +503,17 @@ it("the filters stand from the first frame with room for counts they do not say 
   expect(filters()).toEqual([["all", ""], ["login", ""], ["contact", ""], ["card", ""]]);
   await controller.load();
   expect(filters()).toEqual([["all", "3"], ["login", "1"], ["contact", "1"], ["card", "1"]]);
-  expect(readFileSync("src/main/vault.css", "utf8")).toMatch(/^\.vault \.tabs \.n \{ min-width: 2ch; \}/m);
+  expect(readFileSync("src/main/vault.css", "utf8")).not.toMatch(/\.tabs \.n[^}]*min-width/);
+});
+
+it("the room kept for a count not read yet is as wide as the count read last, one digit when none was", async () => {
+  const twelve = Array.from({ length: 12 }, (_, id) => ({ id, kind: "login", label: `L${id}` }));
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockImplementation(async () => ({ entries: twelve }));
+  await createVault(document.createElement("div"), () => {}).load();
+  const root = document.createElement("div");
+  root.innerHTML = vaultHTML(createVault(root, () => {}).view());
+  expect([...root.querySelectorAll('[data-vault="filter"] .n')].map(n => n.textContent)).toEqual(["\u2007\u2007", "\u2007\u2007", "\u2007", "\u2007"]);
 });
 
 it("preview and import lock every vault control immediately and return focus after failure", async () => {

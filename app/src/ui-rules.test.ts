@@ -38,7 +38,7 @@ test("reply bubbles, block cards and the table minimum share one width (R-FORM-0
   const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{[^}]*container-type: inline-size;/);
   expect(agent).toContain("--reply-width: min(var(--pa-bw), 88cqi, 100cqi - 82px);");
-  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
+  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.ans-line:has\(> \.shared-actions\)[^{]*\{[^}]*flex-direction: column;/);
   expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
   expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
   expect(rich).toMatch(/\.ans > \.message-text > \* \{ max-width: calc\(var\(--reply-width, 100%\) - 2 \* var\(--pa-bpx, 0px\)\);/);
@@ -443,6 +443,7 @@ describe("buttons", () => {
       "styles.css: .window-close:hover", "styles.css: .window-close:active",
       ...["light", "dark"].flatMap(tone => [":hover", ":active"].map(state => `page-view.css: :root[data-page-tone="${tone}"] .window-chrome .window-button:not(.window-close)${state}`)),
       "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-prev:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-prev:active:not(:disabled)",
+      "styles.css: .field .btn.icon.field-go:hover:not(:disabled)", "styles.css: .field .btn.icon.field-go:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
       "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
       "agent.css: .mb-chat[data-member-bubble] .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled)",
@@ -597,7 +598,7 @@ describe("icons", () => {
 
   test("an icon is shown at 16 to 20 px, in a menu at 15, never smaller but for the marks named here", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
-    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"], [".sys.event-line .event-lead > .i", "var(--fs-xs)"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
         .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
@@ -758,6 +759,12 @@ test("a Settings section's title starts where its card's words start: every styl
   expect(shared).toMatch(/^\.sgroup > h2 \{ margin: 0 0 var\(--sp-2\) var\(--card-pad\); \}$/m);
   expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline-start: var\(--card-pad\); border-inline-end-width: 0; \}$/m);
   expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
+});
+
+test("a button filling a row that opens draws no ground of its own", () => {
+  for (const [file, button] of [["providers", ".pv-item > .btn.pv-open"], ["member-settings", ".ms-row > .btn.ms-open"], ["skill-library", ".skl .btn:is(.skl-open, .skl-doc-open)"]]) {
+    expect(read(join(MAIN, file + ".css")), file).toContain(`\n${button}:is(:hover, :active):not(:disabled) { background: transparent; }`);
+  }
 });
 
 test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {
@@ -947,4 +954,44 @@ test("the placeholder of Settings stands where the page will: the same heading l
   expect(sheet).toMatch(/^\.settings-skeleton \{ margin-top: var\(--sp-2\); [^}]*gap: var\(--sp-5\); \}/m);
   expect(sheet).toMatch(/^\.skeleton-card \{ padding: 0 var\(--card-pad\); border-radius: var\(--r-card\); border: var\(--hair\) solid var\(--chip-edge\);/m);
   expect(sheet).toMatch(/^\.skeleton-row \{[^}]*min-height: 56px; \}/m);
+});
+
+test("every round mark up to 16 px is a whole number of device pixels", () => {
+  type Side = { px: number; snapped: boolean };
+  const rules = mainFiles.concat(overlaySheets).filter((file) => file.endsWith(".css")).flatMap((file) =>
+    [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)].map((match) => ({ file: rel(file), selector: match[1].trim(), body: match[2] })));
+  const declared = (body: string, name: string): string | undefined => [...body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)].filter((match) => match[1] === name).slice(-1)[0]?.[2].trim();
+  const variables = new Map<string, string[]>();
+  for (const { body } of rules) for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) variables.set(match[1], [...(variables.get(match[1]) ?? []), match[2].replace("!important", "").trim()]);
+  const sides = (value: string, depth = 0): Side[] => {
+    const token = value.match(/^var\(--dot-(\d+)\)$/);
+    if (token) return [{ px: Number(token[1]), snapped: true }];
+    const literal = value.match(/^(\d+(?:\.\d+)?)px$/);
+    if (literal) return [{ px: Number(literal[1]), snapped: false }];
+    const less = value.match(/^calc\((var\(--[\w-]+\)) - (\d+)px\)$/);
+    if (less) return sides(less[1], depth).map((side) => ({ px: side.px - Number(less[2]), snapped: false }));
+    const variable = value.match(/^var\((--[\w-]+)\)$/);
+    return variable && depth < 4 ? (variables.get(variable[1]) ?? []).flatMap((next) => sides(next, depth + 1)) : [];
+  };
+  const parts = (selector: string): string[] => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
+  const names = (selector: string): string[] => selector.match(/\.[\w-]+|::?[\w-]+|(?<![\w.#:\[="-])[a-z]+(?![\w-])/g) ?? [];
+  const pseudo = (selector: string): string => selector.match(/::[\w-]+$/)?.[0] ?? "";
+  const circles = rules.filter(({ body }) => /^(?:var\(--r-pill\)|50%|999px)$/.test(declared(body, "border-radius") ?? "")).flatMap(({ selector }) => parts(selector));
+  const last = (selector: string): string => selector.split(/\s*[>+~]\s*(?![^()]*\))|\s+(?![^()]*\))/).slice(-1)[0];
+  const covers = (circle: string, selector: string): boolean => names(last(circle)).length > 0 && pseudo(circle) === pseudo(selector) && names(last(circle)).every((name) => names(last(selector)).includes(name)) && names(circle).every((name) => names(selector).includes(name));
+  const round = (selector: string): boolean => circles.some((circle) => covers(circle, selector));
+  const pictures = [".mb-av-pic", ".av.mb-av"];
+  const loose = rules.flatMap(({ file, selector, body }) => {
+    const size = [declared(body, "width"), declared(body, "height")];
+    if (size.some((value) => value === undefined) || !parts(selector).some((part) => round(part) && !pictures.includes(part))) return [];
+    const [width, height] = size.map((value) => sides(value!));
+    const small = (side: Side) => side.px > 0 && side.px <= 16;
+    return width.some(small) && height.some(small) && [...width, ...height].some((side) => small(side) && !side.snapped) ? [`${file}: ${selector}`] : [];
+  });
+  expect(loose).toEqual([]);
+  const styles = read(join(MAIN, "styles.css"));
+  for (const [token, px] of styles.matchAll(/--dot-(\d+)/g)) {
+    expect(styles).toContain(`${token}: ${px}px;`);
+    expect(styles).toContain(`${token}: round(nearest, ${px}px, var(--px));`);
+  }
 });

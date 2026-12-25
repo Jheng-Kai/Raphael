@@ -927,7 +927,7 @@ export function createSettings(app: AppContext): SettingsPage {
     }
     if (pane === "usage" && analysis.click(target)) return;
 
-    if (target.closest("[data-cli], [data-cli-disconnect], [data-chatgpt], [data-chatgpt-disconnect]")) { void cliBrains.click(target); return; }
+    if (target.closest("[data-cli], [data-cli-disconnect], [data-cli-retry], [data-chatgpt], [data-chatgpt-disconnect]")) { void cliBrains.click(target); return; }
     if (providers.click(target)) return;
     const choose = target.closest<HTMLElement>(".sel");
     if (choose && !choose.closest(".vault, .skl, #svc-dialog")) {

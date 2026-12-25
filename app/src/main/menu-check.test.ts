@@ -25,8 +25,21 @@ test("a menu under a dropdown is never narrower than a menu and as wide as a wid
   expect(css).toMatch(/\.menu \{[^}]*min-width: max\(202px, var\(--menu-from, 0px\)\);/);
 });
 
-test("the chosen row is lit until the pointer is on a row", () => {
-  expect(css).toMatch(/\.menu:not\(\.lang-menu, :has\(button:hover\)\) \.menu-choice\[role="menuitemradio"\]\[aria-checked="true"\] \{ background: var\(--hover\); \}/);
+test("the chosen row is lit until the pointer has moved onto a row, and stays dark from then until the menu closes", () => {
+  const anchor = document.body.appendChild(document.createElement("button"));
+  openMenu(anchor, [{ value: "a", label: "A" }, { value: "b", label: "B" }], "a", () => {});
+  const menu = document.getElementById("app-popover")!;
+  const move = (target: Element, movementY: number) => target.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { movementX: 0, movementY }));
+  const row = menu.querySelectorAll("button")[1]!;
+  move(row, 0);
+  move(menu, 3);
+  expect(menu.hasAttribute("data-pointed")).toBe(false);
+  move(row, 3);
+  menu.innerHTML = "<button>another page</button>";
+  expect(menu.hasAttribute("data-pointed")).toBe(true);
+  expect(css).toContain('.menu:not(.lang-menu, [data-pointed], :has(button:hover)) .menu-choice[role="menuitemradio"][aria-checked="true"] { background: var(--hover); }');
+  const brain = readFileSync(join(import.meta.dirname, "composer-brain.css"), "utf8");
+  for (const chosen of ['.cb-source[aria-pressed="true"]', '.cb-row[aria-checked="true"]']) expect(brain).toContain(`.menu:not([data-pointed], :has(button:hover)) ${chosen} { background: var(--hover); }`);
 });
 
 test("letters cycle through enabled menu names but leave a menu with a field alone", () => {

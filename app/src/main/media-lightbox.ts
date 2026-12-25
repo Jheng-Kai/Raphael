@@ -8,7 +8,8 @@ import { pictureFeedback } from "./picture-feedback";
 import { forgetPicture, isKept, knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
 import { core } from "./api";
 
-const DOUBLE_PRESS_ZOOM = 2.5;
+const PRESS_ZOOM_LEAST = 2;
+const DRAG_SLOP = 4;
 const PICTURES = '[data-act="attachment-image"], [data-act="lightbox"], .cmp-pic';
 
 const pictureSrc = (button: HTMLElement): string => button.querySelector("img")?.getAttribute("src") ?? "";
@@ -204,23 +205,41 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
 }
 
 export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => void {
-  let scale = 1, x = 0, y = 0, held: { id: number; x: number; y: number } | null = null;
+  let scale = 1, x = 0, y = 0, dragged = false;
+  let held: { id: number; x: number; y: number; fromX: number; fromY: number } | null = null;
   let loaded = false;
   img.addEventListener("load", () => { loaded = true; });
   img.addEventListener("error", () => { loaded = false; });
   const ready = (): boolean => loaded && !img.hidden && !!img.getAttribute("src");
-  const set = (next: number, nx: number, ny: number): void => {
-    scale = Math.min(ZOOM_IN_MOST, Math.max(1, next));
-    const width = card.clientWidth, height = card.clientHeight;
-    x = Math.min(0, Math.max(width - width * scale, nx));
-    y = Math.min(0, Math.max(height - height * scale, ny));
-    img.style.transform = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+  const own = (): number => img.naturalWidth / img.clientWidth || 1;
+  const most = (): number => Math.max(ZOOM_IN_MOST, own());
+  const room = (): { left: number; top: number; width: number; height: number } => {
+    const box = card.getBoundingClientRect(), around = getComputedStyle(card.parentElement!);
+    const above = parseFloat(around.paddingTop) || 0, below = parseFloat(around.paddingBottom) || 0;
+    return { left: -box.left, top: above - box.top, width: window.innerWidth, height: window.innerHeight - above - below };
+  };
+  const within = (offset: number, size: number, start: number, space: number): number =>
+    size > space ? Math.min(start, Math.max(start + space - size, offset)) : start + (space - size) / 2;
+  const set = (next: number, nx: number, ny: number, eased = false): void => {
+    scale = Math.min(most(), Math.max(1, next));
+    if (scale > 1) {
+      const space = room();
+      x = within(nx, card.clientWidth * scale, space.left, space.width);
+      y = within(ny, card.clientHeight * scale, space.top, space.height);
+    } else x = y = 0;
+    const shape = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+    card.toggleAttribute("data-eased", eased && shape !== img.style.transform);
+    img.style.transform = shape;
     card.toggleAttribute("data-zoomed", scale > 1);
     if (scale > 1 && card.querySelector(".lb-edge:focus")) card.querySelector<HTMLElement>('[data-lb="close"]')?.focus();
   };
-  const zoomAt = (factor: number, px: number, py: number): void => {
-    const next = Math.min(ZOOM_IN_MOST, Math.max(1, scale * factor)), ratio = next / scale;
-    set(next, px - (px - x) * ratio, py - (py - y) * ratio);
+  const zoomAt = (factor: number, px: number, py: number, eased = false): void => {
+    const next = Math.min(most(), Math.max(1, scale * factor)), ratio = next / scale;
+    set(next, px - (px - x) * ratio, py - (py - y) * ratio, eased);
+  };
+  const pressZoom = (): number => {
+    const space = room(), fit = Math.min(space.width / card.clientWidth, space.height / card.clientHeight);
+    return Math.min(most(), Math.max(PRESS_ZOOM_LEAST, own(), fit || 1));
   };
   const at = (event: MouseEvent): [number, number] => {
     const box = card.getBoundingClientRect();
@@ -228,19 +247,28 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
   };
   const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
   card.addEventListener("wheel", event => { if (!ready()) return; event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
-  img.addEventListener("dblclick", event => { if (!ready()) return; event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
+  img.addEventListener("click", event => {
+    if (!ready() || dragged || event.detail > 1) return;
+    if (scale > 1) set(1, 0, 0, true);
+    else zoomAt(pressZoom(), ...at(event), true);
+  });
+  img.addEventListener("transitionend", () => card.removeAttribute("data-eased"));
   img.addEventListener("dragstart", event => { if (scale > 1) event.preventDefault(); });
   img.addEventListener("pointerdown", event => {
-    if (scale === 1 || event.button !== 0 || held) return;
-    event.preventDefault();
+    if (event.button !== 0 || held) return;
+    dragged = false;
+    if (scale > 1) event.preventDefault();
     try { img.setPointerCapture(event.pointerId); } catch { }
-    held = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    card.dataset.panning = "";
+    held = { id: event.pointerId, x: event.clientX, y: event.clientY, fromX: event.clientX, fromY: event.clientY };
   });
   img.addEventListener("pointermove", event => {
     if (!held || event.pointerId !== held.id) return;
+    if (!dragged && Math.hypot(event.clientX - held.fromX, event.clientY - held.fromY) <= DRAG_SLOP) return;
+    dragged = true;
+    if (scale === 1) return;
     const dx = event.clientX - held.x, dy = event.clientY - held.y;
     held = { ...held, x: event.clientX, y: event.clientY };
+    card.dataset.panning = "";
     set(scale, x + dx, y + dy);
   });
   const drop = (event: PointerEvent): void => {
@@ -254,7 +282,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
     const moves: Record<string, [number, number]> = { ArrowLeft: [-ARROW_PX, 0], ArrowRight: [ARROW_PX, 0], ArrowUp: [0, -ARROW_PX], ArrowDown: [0, ARROW_PX] };
     if (event.key === "+" || event.key === "=") zoomAt(ZOOM_STEP, ...middle());
     else if (event.key === "-" || event.key === "_") zoomAt(1 / ZOOM_STEP, ...middle());
-    else if (event.key === "0") set(1, 0, 0);
+    else if (event.key === "0") set(1, 0, 0, true);
     else if (moves[event.key] && scale > 1) set(scale, x + moves[event.key]![0], y + moves[event.key]![1]);
     else return;
     event.preventDefault();

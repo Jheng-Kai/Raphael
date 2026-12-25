@@ -115,7 +115,7 @@ export function createDraftPanel(host: DraftPanelHost): DraftPanelController {
   function primaryLabel(): string {
     const count = currentDrafts.length || currentGroups.length;
     const allCreate = currentDrafts.length > 0 && currentDrafts.every((d) => d.member_id === undefined || d.member_id === null);
-    return allCreate ? t("members.draftCreateCount", { p0: count }) : t("members.draftSaveCount", { p0: count });
+    return allCreate ? t("members.draftCreateCount", { p0: count }) : t(count === 1 ? "members.draftSaveCountOne" : "members.draftSaveCount", { p0: count });
   }
 
   function draftRowHTML(draft: MemberDraft, choices: Choice[]): string {

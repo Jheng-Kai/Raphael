@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { createLinkPreviews } from "./link-previews";
 import { messageTooltip } from "./message-tooltip";
@@ -151,4 +153,12 @@ test("a tooltip or popover replaces a link preview before, during and after its 
     point(link); await vi.advanceTimersByTimeAsync(400);
     expect(tips()).toEqual([]);
   } finally { previews.pause(); closeMenu(); }
+});
+
+test("a link in a reply is in the link colour with a thin underline that grows full under the pointer", () => {
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8");
+  expect(css).toContain("\n:is(.ans, .message-details, .message-table) .message-link { color: var(--link); text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }");
+  expect(css).toContain("\n:is(.ans, .message-details, .message-table) .message-link:hover { text-decoration-color: currentColor; }");
+  expect(css).toContain("\n.link-chip .link-mark { display: inline-flex; vertical-align: -3px; margin-inline-end: var(--sp-1); color: inherit; }");
+  expect(css).toContain("\n.link-chip .link-mark.logo-mono[style] { color: var(--brand); }");
 });

@@ -149,9 +149,10 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   function setBodyState(live: Live, state: "loading" | "ready" | "failed"): void {
     const card = cardOf(live);
     if (!card) return;
-    const pill = card.querySelector(".card-status")!;
-    const next = state === "failed" ? "failed" : "ready";
-    if (!pill.classList.contains(`is-${next}`)) pill.outerHTML = cardStatusHTML(next);
+    const pill = card.querySelector(".card-status");
+    if (state === "failed") pill?.remove();
+    else if (!pill) card.querySelector(".card-heading")!.insertAdjacentHTML("afterend", cardStatusHTML("ready"));
+    else if (!pill.classList.contains("is-ready")) pill.outerHTML = cardStatusHTML("ready");
     const body = card.querySelector<HTMLElement>(".pg-body")!;
     body.dataset.state = state;
     body.hidden = state === "failed";

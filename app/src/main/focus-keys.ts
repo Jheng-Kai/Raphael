@@ -2,6 +2,8 @@ export const KEYS_ATTRIBUTE = "data-keys";
 export const POINTER_ATTRIBUTE = "data-pointing";
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta"]);
 
+export const pointerMoved = (event: PointerEvent): boolean => !!(event.movementX || event.movementY);
+
 export function installFocusKeys(doc: Document = document): () => void {
   const root = doc.documentElement;
   const onKey = (event: KeyboardEvent): void => {
@@ -27,7 +29,7 @@ export function installFocusKeys(doc: Document = document): () => void {
     root.setAttribute(POINTER_ATTRIBUTE, "");
   };
   const onMove = (event: PointerEvent): void => {
-    if (!event.movementX && !event.movementY) return;
+    if (!pointerMoved(event)) return;
     if (!root.hasAttribute(POINTER_ATTRIBUTE) && event.target instanceof Element && event.target.closest("button")) root.setAttribute(POINTER_ATTRIBUTE, "");
   };
   doc.addEventListener("keydown", onKey, true);

@@ -154,6 +154,13 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number> }
 
+const MARKS_AND_CHIP = /([(\[{（「『《【〔〈“‘]{0,8})(<code\b[^>]*>(?:[^<]|<\/?mark[^>]*>)*<\/code>|<a class="message-link[^"]*"[^>]*>.*?<\/a>|<button type="button" class="btn team-file[^"]*"[^>]*>.*?<\/button>)([)\]}）」』》】〕〉”’，。、；：！？,.;:!?]*)/g;
+const keepMarks = (html: string): string => html.replace(MARKS_AND_CHIP, (whole, opening: string, chip: string, closing: string) => {
+  const link = chip.startsWith("<a ");
+  if (!(opening || closing) || (link && !chip.includes("link-chip"))) return whole;
+  return `<span class="${link ? "link-hold" : "with-marks"}">${whole}</span>`;
+});
+
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
@@ -301,7 +308,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     }
     plain += text[at++];
   }
-  flush(); return depth ? out : out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"');
+  flush(); return depth ? out : keepMarks(out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"'));
 }
 
 function textHTML(text: string, words: (line: string) => string, tight = false): string {
@@ -324,6 +331,8 @@ function textHTML(text: string, words: (line: string) => string, tight = false):
 }
 
 const SHORT_CELL = 12;
+const NUMBER_AND_UNIT = /<[^>]*>|(?<![\d.,])[+\-−±]?\d(?:[\d.,]*\d)?[ \u00a0][\p{L}%‰°][\p{L}\p{N}%‰°/]{0,5}(?![\p{L}\p{N}])/gu;
+const keepUnits = (html: string): string => html.replace(NUMBER_AND_UNIT, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`);
 let cellHost: HTMLTemplateElement | undefined;
 const shownWords = (html: string): string => {
   const host = cellHost ??= document.createElement("template");
@@ -385,7 +394,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : drawnWords(source);
-      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}">${content}</${tag}>`;
+      const brief = !short[i] && [...text(source)].length <= SHORT_CELL;
+      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}"${brief ? " data-brief" : ""}>${keepUnits(content)}</${tag}>`;
     };
     const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
     const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;
@@ -475,6 +485,12 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
     flush(); return html;
   };
   return renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+}
+export function withSharedActions(html: string, partActions: string, shared: string): string {
+  const at = partActions ? html.lastIndexOf(partActions) : -1;
+  if (at < 0) return html + shared;
+  const row = partActions.replace('class="message-actions part-actions"', 'class="message-actions part-actions shared-actions"').replace(/<\/div>$/, "") + shared.replace(/^<div class="message-actions">/, "").replace(/(class="btn )icon"/g, '$1icon row"');
+  return html.slice(0, at) + row + html.slice(at + partActions.length);
 }
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];

@@ -220,3 +220,13 @@ test("the pill that shows more stands a row's distance under the last row, its w
   expect(css).toContain('.rich-form :is([data-rich-act="card-more"], .trip-more):not([hidden]) { display: flex; width: max-content; margin: var(--sp-2) 0 0 calc(-1 * var(--sp-2)); padding-inline: calc(var(--sp-2) - var(--hair)); }');
   expect(readFileSync("src/main/cards-travel.css", "utf8")).not.toContain(".trip-more {");
 });
+
+test("a label of two figures never breaks before its slash or before a hyphen that belongs to its word", () => {
+  const original = getLocale();
+  try {
+    setLocale("de");
+    const names = [...draw("stock").querySelectorAll(".data-stats dt")].map(node => node.textContent);
+    expect(names).toContain("52-Wochen-Hoch\u00a0/\u00a0-Tief");
+    expect(names).toContain("Tageshoch\u00a0/\u00a0-tief");
+  } finally { setLocale(original); }
+});

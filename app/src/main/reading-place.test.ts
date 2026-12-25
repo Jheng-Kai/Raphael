@@ -790,20 +790,21 @@ test("the stylesheet gives the column, the composer and the draft no place of th
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });
 
-test("the thread fades out above the composer in every conversation and is gone at its top edge, by the scroll area's own mask and never by a band of the dock, and a thread at its end rests clear of the fade (R-UI-193)", () => {
+test("words keep their full strength down to the composer and pass under it in every conversation, clipped beside its corners and never faded or banded at the foot (R-UI-193)", () => {
   const sheets = readdirSync(__dirname).filter(name => name.endsWith(".css")).map(name => ({ name, css: readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "") }));
   const css = sheets.find(sheet => sheet.name === "agent.css")!.css;
   expect(css).toMatch(/\n\.ra-stage \{[^}]*position: relative;/);
   const scroll = css.match(/\n\.ra-scroll \{([^}]*)\}/)![1];
-  expect(scroll).toContain("--ra-foot: 62px; --ra-fade: 46px; --ra-lead-fade: 0px");
+  expect(scroll).toContain("--ra-foot: var(--sp-5); --ra-lead-fade: 0px");
   expect(scroll).toContain("margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot))");
-  expect(scroll).toContain("scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--ra-fade)); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade), var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade)), transparent calc(100% - var(--ra-dock, 0px)))");
+  expect(scroll).toContain("scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--sp-2)); clip-path: inset(0 0 var(--pa-cmp-r) 0); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade));");
+  expect(css).not.toContain("--ra-fade");
   expect(sheets.find(sheet => sheet.name === "conversations.css")!.css).toContain(".mb-chat .ra-scroll { --ra-lead-fade: calc(var(--row-lead) + var(--sp-2)); padding-top: calc(var(--row-lead) + var(--find-room, 0px)); scroll-padding-top: calc(var(--ra-lead-fade) + var(--find-room, 0px)); }");
   expect(sheets.find(sheet => sheet.name === "proactive.css")!.css).toContain("> .ra-stage:not(:has(> .pending-questions:not([hidden]))) > .ra-scroll { --ra-lead-from: calc(var(--row-lead) - var(--sp-5) + var(--sp-1)); --ra-lead-fade: var(--row-lead); }");
   expect(css).toContain("\n.ra-dock { position: absolute; inset-inline: 0; bottom: var(--pa-dock-bottom); z-index: 2; padding: 0 var(--pa-dock-x); pointer-events: none; }");
   expect(css).toContain("\n.ra-dock > * { pointer-events: auto; }");
   const short = css.match(/@media \(max-height: 700px\) \{([\s\S]*?)\n\}/)![1];
-  expect(short).toContain(".ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }");
+  expect(short).toContain(".ra-scroll { --ra-foot: var(--sp-3); }");
   expect(short).toContain(".ra-stage, .room-side-thread { --pa-dock-bottom: var(--sp-3); }");
   expect(sheets.find(sheet => sheet.name === "page-view.css")!.css).toMatch(/\.ra-stage\.is-page > \.ra-dock \{ grid-area: 2 \/ 1; position: relative; bottom: auto;/);
   for (const { name, css: sheet } of sheets) {

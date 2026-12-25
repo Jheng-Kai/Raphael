@@ -53,6 +53,6 @@ test("the main pane is not a query container, which would style the whole conver
 test("each pane limit changes a layout that uses it", () => {
   const css = (file: string) => readFileSync("src/main/" + file, "utf8").replace(/\r\n/g, "\n");
   expect(css("agent.css")).toMatch(/\.main\.can-split-thread\) \.au-room-pane\.has-side-thread > \.ra-stage:not\(\.room-side-thread\) \{ margin-right: var\(--side-thread-width\)/);
-  expect(css("message-rich.css")).toMatch(/\.main\.is-snug\) \.au-room-pane [^{]+> \.message-actions \{ grid-column: 1; grid-row: auto;/);
+  expect(css("message-rich.css")).toMatch(/\.main\.is-snug\) \.au-room-pane [^{]+> \.message-actions\.shared-actions \{ margin-inline-start: 0; \}/);
   expect(css("styles.css")).toMatch(/\.main\.is-slim\) \.addword \.field[^{]*\{ flex: 1 1 calc\(50% - 4px\)/);
 });

@@ -38,5 +38,5 @@ export function pastStep(step: AgentStep): string {
   if (words.includes("read")) return t("work.read");
   if (words.some(word => ["edit", "patch"].includes(word))) return t("work.edit");
   if (words.includes("write")) return t("work.write");
-  return t("work.tools", {p0: 1});
+  return t("work.tools");
 }

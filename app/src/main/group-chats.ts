@@ -27,8 +27,9 @@ import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
 import { openActions, SEP } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
+import { flushAnchor } from "./composer-edge";
 import { sendToRoom } from "./room-outbox";
-import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML, withSharedActions } from "./message-content";
 import { followRichScroll, mountRichContent, preserveRichScroll, richScrollFollows, releaseRichScroll } from "./message-rich";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
 import { messageExpandHTML, measureMessagePreviews, messagePreviewMeasure } from "./message-preview";
@@ -45,7 +46,7 @@ import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { mountOwnerQuestions, questionWaits } from "./owner-questions";
 import { mountPendingQuestions } from "./pending-questions";
-import { composioAction } from "./composio-result";
+import { composioAction, composioText } from "./composio-result";
 import { mountPages } from "./page-card";
 import { carryTyped } from "./secret-card";
 import { carryMoved } from "./typed-carry";
@@ -91,7 +92,7 @@ const changed = (): void => { for (const listener of listeners) listener(); };
 const responderChoices = (list: MembersList, selected: Set<number>) => [
   { value: "auto", label: t("rooms.autoResponder") },
   ...chiefFirst(list.members, primaryIdOf(list)).filter(m => selected.has(m.id)).map(m => ({ value: `member:${m.id}`, label: m.name })),
-  { value: "everyone", label: t("team.everyone") },
+  { value: "everyone", label: t("rooms.everyoneResponds") },
 ];
 const memberRowsHTML = (list: MembersList, selected: Set<number>): string =>
   `<div class="room-list" role="group" aria-label="${esc(t("rooms.members"))}">${chiefFirst(list.members, primaryIdOf(list)).map(m =>
@@ -380,8 +381,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   let meetingPanel: HTMLElement | undefined;
   meetingRow.addEventListener("click", () => {
     if (meetingPanel?.isConnected) { closeMenu(); return; }
-    meetingPanel = openPopover(meetingRow.querySelector("button")!, boardHTML(), {
-      className: "menu room-meeting-board", role: "dialog", label: t("rooms.board"), onClose: () => { meetingPanel = undefined; },
+    const toggle = meetingRow.querySelector("button")!, edge = flushAnchor(toggle.getBoundingClientRect());
+    meetingPanel = openPopover(toggle, boardHTML(), {
+      anchorRect: () => edge, className: "menu room-meeting-board", role: "dialog", label: t("rooms.board"), onClose: () => { meetingPanel = undefined; },
     });
     meetingPanel.focus();
   });
@@ -512,7 +514,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     ]);
     const addressable=mentionTargets(list);
     const quoteWords = (message: RoomMessage): string => {
-      const text = message.member_id === null ? message.text : plainReplies(replyMessages(message.text)).join("\n");
+      const text = roomMessageParts(message).join("\n");
       return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>~|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
     };
     const replyQuoteHTML = (source: RoomMessage["reply_reference"]): string => {
@@ -564,9 +566,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const member=person(m.member_id),owner=m.member_id===null,parts=roomMessageParts(m),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
       const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
       const drawn=!owner&&parts.some(part=>part.trim()),bubbleActions=drawn?partActionsHTML(m.status!=="running"):"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
-      const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t("rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
+      const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t(m.reply_count === 1 ? "rooms.threadCountOne" : "rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
       const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
-      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>`<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+replyContentHTML(part,"",undefined,undefined,bubbleActions,bubbleActions,addressable),m.reactions):replyContentHTML(part,"",undefined,undefined,bubbleActions,bubbleActions,addressable)}${index===parts.length-1?rowActions+metadata:""}</div>`).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>{const said=replyContentHTML(part,"",undefined,undefined,bubbleActions,bubbleActions,addressable),last=index===parts.length-1,content=last?withSharedActions(said,bubbleActions,rowActions):said;return `<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+content,m.reactions):content}${last?metadata:""}</div>`;}).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
     }) }; }).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
     renderedMessages.retain(new Set(grouped.map(({entry}) => entryKey(entry))));
     const changed = patchThread(thread, wanted, drawn, {
@@ -775,10 +777,14 @@ export function createRoomsSection(
     patchHTML(el, html);
   };
   window.addEventListener(DRAFT_EVENT, event => { if (/^room:/.test(String((event as CustomEvent).detail)) && el.isConnected) draw(); });
+  function previewWords(room: Room): string {
+    const words = replyBody(room.preview ?? "");
+    return room.preview_member_id == null ? words : composioText(words);
+  }
   function rowOf(room: Room): string {
         const name = room.is_team ? t("rooms.team") : room.name;
         const unsent = plainLine(unsentWords("room", room.id));
-        const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(replyBody(room.preview ?? "")));
+        const words = unsent ? t("members.draft", { p0: unsent }) : room.waiting ? t("members.waitingShort") : ((room.preview && room.preview_member_id !== undefined ? `${room.preview_member_id === null ? t("rooms.owner") : list?.members.find(m => m.id === room.preview_member_id)?.name ?? t("members.title")}：` : "") + plainLine(previewWords(room)));
         return `<div class="au-room-row" data-k="room:${room.id}"><button type="button" class="nav mb-row" data-k="room-open:${room.id}" data-room="${room.id}" aria-current="${active() && selectedRoom === room.id}">${roomAvatarHTML(room,list,40)}<span class="mb-row-main"><span class="mb-row-t"><b>${esc(name)}</b>${room.pinned ? ico("pin") : ""}</span>${words && `<span class="mb-row-p${unsent ? " is-draft" : room.waiting ? " is-wait" : ""}">${esc(words)}</span>`}</span>${lightHTML(lightOf(room, active() && selectedRoom === room.id), !!room.waiting && !unsent)}</button>${room.id ? iconButton("more", t("members.more",{p0:name}), ` data-room-more="${room.id}" data-k="room-more:${room.id}" aria-haspopup="menu" aria-expanded="false"`, "au-room-more") : ""}</div>`;
   }
   const load = async (fromEvent=false, readRooms=true): Promise<void> => {

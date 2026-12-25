@@ -61,6 +61,7 @@ test("a press lists the members at work, the ones waiting for the owner first, a
   const rows = [...document.querySelectorAll<HTMLElement>(".menu-choice")];
   expect(rows.map(row => row.dataset.value)).toEqual(["3", "1"]);
   expect(rows.every(row => row.querySelector(".av"))).toBe(true);
+  expect(rows.map(row => row.querySelector<HTMLElement>(".status-row-dot")!.hidden)).toEqual([false, false]);
   rows[1]!.click();
   expect(open).toHaveBeenCalledWith(1, null);
 });
@@ -86,6 +87,19 @@ test("finished work the owner has not opened is listed before 工作中 under �
   expect(rows.map(row => row.dataset.value)).toEqual(["2", "1", "4", "3"]);
   expect(rows.map(row => row.querySelector<HTMLElement>(".status-row-dot")?.dataset.kind)).toEqual(["failed", "done", "done", "busy"]);
   expect([...document.querySelectorAll(".menu-head")].map(head => head.textContent)).toEqual(["等你", "完成", "工作中"]);
+  expect(rows.map(row => row.querySelector<HTMLElement>(".status-row-dot")!.hidden)).toEqual([false, false, false, false]);
+  const css = readFileSync(join(__dirname, "agent.css"), "utf8");
+  expect(css).not.toMatch(/\.status-row-dot(\[data-kind="busy"\])? \{[^}]*background/);
+});
+
+test("a list where everyone is working has no dot and no place for one", async () => {
+  const { button } = mount(() => people());
+  setSlimeState(1, "working");
+  setSlimeState(2, "thinking");
+  await flush();
+  button.click();
+  const rows = [...document.querySelectorAll<HTMLElement>(".menu-choice")];
+  expect(rows.map(row => row.querySelector<HTMLElement>(".status-row-dot")!.hidden)).toEqual([true, true]);
 });
 
 test("with only finished work left the label names who finished", async () => {

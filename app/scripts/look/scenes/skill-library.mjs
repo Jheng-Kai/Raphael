@@ -59,7 +59,7 @@ export default [
     wait('.skl-access-menu [data-access="none"][aria-disabled="true"]'), check("skill-library-access-clear")], { skillMembers: 25 }),
   scene("skill-library-import", "匯入 opens the importer: a dashed drop zone with one button, one line for an address, nothing at the foot", [
     ...importing, check("skill-library-import")]),
-  scene("skill-library-import-link", "An address pasted in the line waits for its small arrow or Enter", [
+  scene("skill-library-import-link", "An address pasted in the line waits for the round button in the field or Enter", [
     ...importing, type("#skl-input", "https://example.com/team-handbook"), check("skill-library-import-link")]),
   scene("skill-library-import-over", "A file dragged over the importer lights the drop zone", [
     ...importing, dropFile(".skl-import", "pstack.zip", { mime: "application/zip", hold: true }), wait(".skl-zone.is-over"), check("skill-library-import-over")]),

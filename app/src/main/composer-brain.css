@@ -3,11 +3,11 @@
 .cb-body { display: flex; flex-direction: column; }
 .cb-body[hidden], .cb-now[hidden] { display: none; }
 .menu .cb-source { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-item); text-align: left; }
-.menu:not(:has(button:hover)) .cb-source[aria-pressed="true"] { background: var(--hover); }
+.menu:not([data-pointed], :has(button:hover)) .cb-source[aria-pressed="true"] { background: var(--hover); }
 .cb-source .mono { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; margin: 0; }
 .cb-source .mono .logo, .cb-source .mono svg { width: 16px; height: 16px; }
 .menu .cb-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-item); text-align: left; }
-.menu:not(:has(button:hover)) .cb-row[aria-checked="true"] { background: var(--hover); }
+.menu:not([data-pointed], :has(button:hover)) .cb-row[aria-checked="true"] { background: var(--hover); }
 .cb-name { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); min-width: 0; padding-block: 2px; }
 .cb-name b { overflow: hidden; color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-regular); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .cb-name small { overflow: hidden; color: var(--text-2); font-size: var(--fs-2xs); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
@@ -34,6 +34,8 @@
 .menu .cb-add:hover { background: var(--hover); }
 .cb-add .i { flex: none; width: var(--menu-icon); height: var(--menu-icon); margin-inline: calc((16px - var(--menu-icon)) / 2); color: var(--text-2); }
 .cb-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-3); text-align: center; }
+.cb-depth-slot:empty { display: none; }
+.cb-now-who > .cb-connect { display: flex; width: fit-content; margin: var(--sp-2) auto 0; }
 .cb-now-top { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: start; }
 .menu .cb-src, .menu .cb-fast, .menu .cb-persist { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; }
 .menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover { background: transparent; }

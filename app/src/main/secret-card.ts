@@ -1,5 +1,5 @@
 import { cardSave } from "./api";
-import { cardAttempt, cardFailureReason, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
+import { cardAttempt, cardFailureReason, holdCard, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
 import { NAME, eventLineHTML } from "./event-line";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
@@ -146,7 +146,7 @@ export async function saveSecret(thread: HTMLElement, button: HTMLElement): Prom
   if (!field || inputs.some(input => input.readOnly || !input.value.trim())) return;
   const user = card.querySelector<HTMLInputElement>("[data-login-user]");
   const value = user ? JSON.stringify({ username: user.value, password: field.value }) : field.value;
-  const failed = cardAttempt(thread, button);
+  const failed = cardAttempt(thread, button), answered = holdCard(thread, button);
   for (const input of inputs) input.readOnly = true;
   syncSecretSave(button);
   let saved = false;
@@ -162,6 +162,7 @@ export async function saveSecret(thread: HTMLElement, button: HTMLElement): Prom
       if (saved) input.value = "";
       input.readOnly = false;
     }
+    answered();
     if (current) syncSecretSave(current);
   }
 }

@@ -690,3 +690,30 @@ test("provider refresh preserves a backward selection in model search and replac
   click('[data-pv="replace"]');
   await refresh('.pv-field input[type="password"]');
 });
+
+test("the directory's cards are as high as their own words, the last group's like the others", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/main/providers.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.pv-grid \{[^}]*grid-auto-rows: max-content;/m);
+});
+
+test("repairing a provider that is turned off goes to its button that turns it on", async () => {
+  api.providersList.mockResolvedValue({ providers: [{ ...connected, enabled: false }] });
+  const panel = mount(); await panel.load();
+  panel.openRepair(connected.id);
+  expect(document.activeElement).toBe(root.querySelector(`[data-pv="enable"][data-id="${connected.id}"]`));
+  expect(root.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test("providers that cannot be read are one card with one line and Retry, and no card that cannot be used", async () => {
+  document.body.append(root);
+  api.providersList.mockRejectedValueOnce(new Error("fixture"));
+  const panel = mount(); await panel.load();
+  const section = root.querySelector(".pv")!;
+  expect(section.textContent).toBe(t("models.providers") + t("providers.unread") + t("providers.retry"));
+  expect([...section.querySelectorAll("button")].map(button => button.disabled)).toEqual([false]);
+  const retry = section.querySelector<HTMLButtonElement>('.unread-card [data-pv="retry"]')!;
+  retry.focus(); retry.click(); await flush();
+  expect(root.querySelector(".unread-card")).toBeNull();
+  expect(document.activeElement?.closest(".pv")).not.toBeNull();
+});

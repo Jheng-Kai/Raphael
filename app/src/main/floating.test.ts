@@ -174,9 +174,6 @@ test("under forced colours the row the keyboard stands on has a system-colour ou
 
 test("the member search lights one row, and the last input decides which", () => {
   const css = strip(read("members.css"));
-  const lit = /\n(\.side-search:has\(\.side-search-input:focus\)[^{]*) \{ background: var\(--hover\); \}/.exec(css)![1]!;
-  const dark = /\n(:root:not\(\[data-pointing\]\)[^{]*) \{ background: transparent; \}/.exec(css)![1]!;
-  expect(lit).toContain(":root:not([data-pointing]) .side-search:has(.side-search-input:focus) .side-search-rows > button:first-of-type");
-  expect(dark).toContain("button:hover:not(:first-of-type)");
-  expect(dark).toContain(".side-search:has(.side-search-rows > button:focus) .side-search-rows > button:hover:not(:focus)");
+  expect(css).toContain(".menu.side-search .side-search-rows > button:hover { background: transparent; }\n.menu.side-search .side-search-rows > button[data-lit] { background: var(--hover); }");
+  expect(css).not.toMatch(/side-search-rows[^{}]*:(first-of-type|focus)/);
 });

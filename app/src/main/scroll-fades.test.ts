@@ -30,8 +30,8 @@ test("each scrolling mask reserves its full fade in the direction of focus trave
     const end = property(padding, "scroll-padding-" + (inline ? "inline-end" : "bottom")) ?? values[values.length - 1];
     if (selector === ".ra-scroll") {
       expect(property(bodyOf(".mb-chat .ra-scroll"), "scroll-padding-top")).toContain("var(--ra-lead-fade)");
-      expect(end).toBe("calc(var(--ra-dock, 0px) + var(--ra-fade))");
-      expect(mask).toContain("var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade))");
+      expect(end).toBe("calc(var(--ra-dock, 0px) + var(--sp-2))");
+      expect(mask).toBe("linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade))");
       continue;
     }
     const first = mask.match(/var\(--text\) (var\([^)]+\)|[\d.]+px)/)?.[1];

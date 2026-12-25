@@ -1304,7 +1304,7 @@ undelivered screenshots), split into all, pages, media and files. member-panel-w
   alone, or none yet: pages; pictures, videos and audio; documents, archives and other files. A chip of a kind
   the member has not delivered shows one quiet line in the cards' place (`members.libraryNoPages` / `members.libraryNoMedia` / `members.libraryNoFiles`; `members.libraryAll` keeps `members.panelNoFiles`,
   loading and failed keep theirs), centred in a card of its own. The pressed chip is the light one (the accent fill with dark
-  words in the dark theme, inverted in the light), the others soft. Links are never listed (a link is no deliverable), so there is no link chip. The kind is set by the core (`members/library.py::_kind`): the mime type decides media,
+  words in the dark theme, inverted in the light), the others soft. One line in every language; where they do not fit, the row scrolls sideways with arrows and a fade (`chip-scroll.ts`). Links are never listed (a link is no deliverable), so there is no link chip. The kind is set by the core (`members/library.py::_kind`): the mime type decides media,
   and when the host's mime table does not know a type (Windows has none for .webp, an upload can arrive as
   application/octet-stream) the extension does, so a picture, a recording, an archive (.tgz, .zst) or a document is never filed
   under `members.libraryFiles` by mistake.

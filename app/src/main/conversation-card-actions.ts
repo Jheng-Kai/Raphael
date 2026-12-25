@@ -1,6 +1,6 @@
 import * as api from "./api";
 import { mountInlineConnectionSetup } from "./connection-setup";
-import { cardAttempt, cardFailureReason } from "./card";
+import { cardAttempt, cardFailureReason, holdCard } from "./card";
 import { chatCardAction } from "./chat-cards";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -10,7 +10,7 @@ import { toaster } from "./ui";
 
 
 async function answerRunPermission(thread: HTMLElement, act: HTMLButtonElement): Promise<void> {
-  const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act);
+  const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act), answered = holdCard(thread, act);
   const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
   const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
   for (const button of buttons) button.disabled = true;
@@ -19,6 +19,8 @@ async function answerRunPermission(thread: HTMLElement, act: HTMLButtonElement):
   } catch (error) {
     if (!failed(cardFailureReason(error))) toaster.info(describeError(error));
     for (const button of buttons) button.disabled = false;
+  } finally {
+    answered();
   }
 }
 
@@ -61,8 +63,8 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
     else if (action === "card-resume") call = api.cardResume(id);
     else if (action === "card-save") { void saveSecret(thread, button); return; }
     else return;
-    const failed = cardAttempt(thread, button);
+    const failed = cardAttempt(thread, button), answered = holdCard(thread, button);
     button.disabled = true;
-    void call.catch(error => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; });
+    void call.catch(error => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; answered(); });
   });
 }

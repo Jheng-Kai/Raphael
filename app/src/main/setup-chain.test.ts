@@ -101,7 +101,7 @@ describe("the quiet lines about events", () => {
     const read = (file: string): string => readFileSync(join(__dirname, file), "utf8");
     const lines = read("automations.css");
     expect(lines).toContain(".sys.event-line, .bot-renamed { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); }");
-    expect(lines).toContain(".sys.event-line > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
+    expect(lines).toContain(".sys.event-line > .i, .sys.event-line .event-lead > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
     expect(lines).toContain(".event-line > .is-colon { margin-inline-end: -.4em; }");
     expect(read("conversations.css")).toContain(".page-agent .ra-body > :is(.timeline-event, .event-group) { margin-block: calc(var(--pa-gap) - var(--sp-1)); }");
     expect(eventLineHTML(`學會了：${NAME}`, "", "a")).toContain('<span class="is-colon">學會了：</span>');

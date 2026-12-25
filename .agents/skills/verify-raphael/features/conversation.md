@@ -141,11 +141,12 @@ the screen moves, a held place stays held and a scroll of the person's own in th
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
-presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
-thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
+presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. Words keep their full strength down to the
+composer's top edge and pass under it: there is no fade at the lower end, and the scroll area is clipped `--pa-cmp-r` above its foot so
+nothing shows beside the composer's corners or in the strip under it. The scroll area's mask fades the thread in from the window's top
+to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
-with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
+with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, and Jump to latest (32 px) stands 5 px above it.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
@@ -184,7 +185,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 24 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded. A conversation opened again sets them in the same frame and asks nothing. In `generated-image-failed` the filename and a retry appear in place. Opening it retries once and shows loading feedback | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL; once loaded it zooms with the wheel, a double press or + - 0 and pans when dragged inside it. During loading and failure only the picture arrows turn. Retry starts an unzoomed frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and the strips at the window's sides also turn pictures: a strip shows the picture beside, pale, and a little brighter when pointed at. When zoomed the keys pan and the strips hide. The viewer is dark in both themes, with a bare × and copy at the window's top right. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture shows its name and offers another try without blocking the next picture (`samePictures`, R-MEDIA-07). In a conversation, group and side thread, turn to a failed picture and retry in the viewer. On closing, its message shows the same decoded picture without another read. A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it decodes (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture | Lightbox | the thread's URL; once loaded one press zooms in about the point pressed and the next goes back, the wheel and + - 0 zoom too, and a zoomed picture uses the window between the top rail and the foot, under a dark fade there, and pans when dragged. During loading and failure only the picture arrows turn. Retry starts an unzoomed frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and the strips at the window's sides also turn pictures: a strip shows the picture beside, pale, and a little brighter when pointed at. When zoomed the keys pan and the strips hide. The viewer is dark in both themes, with a bare × and copy at the window's top right. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture shows its name and offers another try without blocking the next picture (`samePictures`, R-MEDIA-07). In a conversation, group and side thread, turn to a failed picture and retry in the viewer. On closing, its message shows the same decoded picture without another read. A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it decodes (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -427,6 +428,9 @@ native shell opening the browser.
 ```powershell
 npm run look -- urls-card urls-member-routine card-permission-waiting card-question-waiting card-message-waiting card-connect-failed card-sheet details-routine-view routine-view-failed room-status-board template-review-pages link-chips --theme both --width 1120,720,1920x1080
 ```
+
+In a reply a link and its mark are in the link colour (`--link`, a service's own logo keeps its own) over a thin underline that grows
+full under the pointer. In the owner's own bubble it keeps the words' colour (R-UI-82, R-LINK-02).
 
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)
 
@@ -835,7 +839,7 @@ npm run look -- conversation-share chat search --theme both --width 1120,720,192
 ## The status light
 
 The left of a member conversation's top row is the status list (status-light.ts, R-HEAD-01): one icon whose tooltip
-names who waits, works or finished. A press lists them in the shared menu with a coloured dot each: `status.groupNeeds` ("Waiting for you"; waiting for the
+names who waits, works or finished. A press lists them in the shared menu, the waiting, failed and finished ones with a coloured dot and the working ones without: `status.groupNeeds` ("Waiting for you"; waiting for the
 owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation and shows its member in the sidebar: a folded folder that holds it opens and its row, when not wholly in view, scrolls to the middle of the list (`reveal`, R-SIDE-09, as every other way of opening a member does). A row for one of Raphael's tasks carries the task's title beside Raphael's face, and marking the task done takes the row out. It
 follows `slime-activity`, told by slime.ts whenever a member's live state changes, the roster's `waiting` and `unread`,
 and the conversation's actual opening path. The menu leaves the header dot on while any conversation
@@ -864,7 +868,7 @@ fixed and centred 8 px under the pill, with its original width and no margins. T
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
-restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint. Check both fades while scrolling and growing the composer. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
+restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint. Check the fade at the head while scrolling, and words passing under the composer unfaded as it grows. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
 A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
 is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
 (member, room, room row) fail when a question shows both.
@@ -1407,7 +1411,7 @@ styles.css, for a right click anywhere on the message, Shift+F10 and the Menu ke
 the reactions above `chat.reply` and `chat.copy` on every sent message (the owner's too, kept as `owner`), `chat.regenerate` on the
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
-the last is not drawn again. The room's reactions, thread and reply controls follow Copy and Read aloud beside the last bubble
+the last is not drawn again. The room's reactions, thread and reply controls stand in one box with the last bubble's Copy and Read aloud
 at every width under a pointer (see [Team and rooms](team-and-rooms.md)).
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
@@ -1520,7 +1524,7 @@ npm run look -- plain-bot-chat centred-system-events --theme both --width 1120,7
 
 Keep reports and result PNGs: answer/attachment, expanded work, open menus/dialogs,
 quoted draft and highlighted search target. Inspect action-menu placement and
-composer clearance at 720. Slash commands use the slash's measured text rectangle, start-aligned above the line with a below-line fallback. The slash-commands scene checks its left edge within 24px of the character. The chat scene also checks 15px message type on a 22px line,
+composer clearance at 720. The lists after @ and / stand 8px above the message box, their left edge on the box's (R-MENU-02), with a fallback under it. The `thread-edges` check measures that edge within half a pixel on every main-entry scene that leaves a list or the + menu open. The chat scene also checks 15px message type on a 22px line,
 bubble corners of half that line and the padding (19px), an answer with only a hairline (R-UI-162) and the original Raphael emblem and other members' 40px faces. Owner
 messages use the bubble colors; assistant messages use a raised surface. Every thread reads plainly
 (R-UI-42): the core stores Raphael's replies and progress as its 《prefix。…》 line, split over messages when long,
@@ -1736,7 +1740,7 @@ connected (or its sign-in expired), the brain calls `connect_app`. The turn show
 and calls nothing else. Connect (`integrations.card_connect`) answers at once and signs in in the background
 through the owner's own Google authorization (loopback, PKCE, `state`) or Composio; Cancel
 (`integrations.card_cancel`) ends it. The card reads pending, authorizing, connected with the real tool count,
-failed with its reason (Open Connections when nothing is set up), cancelled, or expired after 24 hours; an expired
+failed with its reason (Open Connect apps when nothing is set up), cancelled, or expired after 24 hours; an expired
 grant shows Reconnect. When every card of the turn is connected, the request runs once more in the same thread as a
 `connector` turn: one centred line with the app's mark names the apps in place of the typed words, the apps'
 tools are offered, and an action the task did before its card is refused if repeated with the same arguments. A
@@ -1939,7 +1943,7 @@ npm run look -- page-state-kept page-state-restored page-product page-buy page-e
 npm run look -- composer-model-small composer-model-favorites composer-model-sources composer-model-same composer-model-long composer-model-none composer-model-none-add composer-model-off settings-models-fresh chooser-openrouter-off settings-provider-directory settings-provider-directory-stt settings-provider-editor settings-provider-editor-refused settings-provider-editor-local settings-provider-editor-saved settings-provider-editor-settings composer-model-menu composer-model-alias model-sync model-sync-member settings-chatgpt-row composer-model-arrives member-brain-saved --theme both --width 1120,720,1920x1080
 ```
 
-The guide's AI tools step and Settings › `providers.title` ("Models") share the same provider dialog (R-PROV-TEST-01, R-PROV-EDITOR-01).
+The guide's AI tools step and Settings › `providers.title` ("Models") share the same provider dialog (R-PROV-TEST-01, R-PROV-EDITOR-01). A choice whose source is off shows in the composer's card with that source's mark, `chooser.off` and one `providers.connect` ("Connect") button, without depth or ruler (`composer-model-off`).
 `settings-provider-editor` shows setup for OpenAI, with a key link on its label row and one Connect button.
 `settings-provider-editor-refused` uses the synthetic key `look-refused-key` and shows an error below the fields.
 `settings-provider-editor-local` shows LM Studio setup with an address and no key field.
@@ -2857,7 +2861,7 @@ selection `composer-rich-toolbar.ts`, Markdown `composer-rich-markdown.ts`, past
 after the words changed), so drafts, history, dictation, the @ and / menus, the attachments and the send are unchanged. The owner's
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
-(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`).
+(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`). A press on a button of the conversation may leave the focus on its scrolling area with the text cursor still in the box; Enter and Shift+Enter then act as in the box (`composer-rich-enter.ts`, R-COMPOSER-ENTER-01).
 
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
@@ -3227,7 +3231,7 @@ for the owner; group-chats.test.ts, peer-chat.test.ts and core tests/background/
 
 ## Review: one group state and scroll intent
 
-The group summary chooses one state in every locale: waiting for the owner, otherwise unfinished, otherwise running; completed work has no state label. Latin names have a CSS gap before Chinese list joins; localized text remains unchanged. Menu scroll intent is handled by the shared ui.ts layer. Outside wheel, touchmove and page-scrolling keys dismiss every level; scrolling inside either menu preserves its own scrolling. Resize dismisses the frozen menus; programmatic/layout scrolling preserves them. Live text completions alone follow their caret anchor. The work-event storm, redraw and unchanged-DOM guarantees remain covered.
+The group summary chooses one state in every locale: waiting for the owner, otherwise unfinished, otherwise running; completed work has no state label. In Chinese a Latin name is spaced from the list's joining word in the text; a CSS gap stands where the sentence runs straight on after a Latin name. Menu scroll intent is handled by the shared ui.ts layer. Outside wheel, touchmove and page-scrolling keys dismiss every level; scrolling inside either menu preserves its own scrolling. Resize dismisses the frozen menus; programmatic/layout scrolling preserves them. Live text completions alone follow their caret anchor. The work-event storm, redraw and unchanged-DOM guarantees remain covered.
 
 ```powershell
 npm run look -- handoff-group handoff-group-done handoff-group-many handoff-group-long handoff-group-open handoff-group-room menu-wheel-closes menu-resize-closes menu-hide-control menu-settings-redraw menu-pointer-return menu-move-hover menu-move-picked menu-move-keyboard menu-move-flip menu-move-diagonal centred-system-events --theme both --width 1120,720,1920x1080
@@ -3756,7 +3760,7 @@ proves the note has no reserved space before a page requests placement.
 A page that failed (page-gone) is an empty state of the card, in the preview's place and as tall as it (R-PAGE-02):
 `page.failed` ("This page could not open."), what the page said (its fallback text, the member's plain words) in a well, and `page.retry` stand together,
 centred in that area with no blank gap, the one place a card's button is not at its right (R-CARD-01). The check measures the
-centring, the card's height against a ready one and that the × makes it no taller (a blank gap, or the page's words alone beside `cards.failed` ("Could not complete") reading as a success, fails it). The × that puts it away (R-UI-117) joins
+centring, the card's height against a ready one and that the × makes it no taller (a blank gap, or a status beside the title that says the failure a second time, fails it). The × that puts it away (R-UI-117) joins
 the heading only while the page failed: a hidden × there would be taken by the shared failure of a link the
 page could not open (`cardFailure`), which would be left with no × to put it away. A failed page keeps its words and
 × when its line is drawn again, and `page.retry` takes the × away while it opens. The card-shell check requires every ×
@@ -3837,7 +3841,7 @@ lets a style sheet hold the page back for three seconds, then puts it back with 
 media once it has come (measured: the page draws at about 3.5 s; with a host that answers after 5 s the style sheet applies then).
 The card (`page-card.ts`) is ready on the page's first message or its `load`, whichever is first; a line drawn again while the page
 is on its way stays the placeholder; and a page silent for 15 seconds (`DRAW_MS`) shows "This page could not be shown." (`page.notDrawn`, all
-15 locales) with `page.retry` and a failed pill, and stands after all if it draws later. page-card.test.ts and core
+15 locales) with `page.retry` and no status beside its title, and stands after all if it draws later. page-card.test.ts and core
 tests/agent/test_pages.py hold it; no look scene covers a silent host yet (the look fixture's pages are `data:` documents that
 load nothing from elsewhere), and the real app with a silent font host was not run.
 

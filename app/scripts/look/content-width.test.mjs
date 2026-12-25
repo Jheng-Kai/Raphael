@@ -102,6 +102,39 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
+it("rejects a list or a + menu that stands off its message box's left edge", () => {
+  for (const kind of ["completion-menu", "composer-plus"]) {
+    const browser = new Window(), doc = browser.document;
+    doc.body.innerHTML = `<form class="composer"><textarea aria-controls="app-popover"></textarea></form><div id="app-popover" class="menu ${kind}"></div>`;
+    const form = doc.querySelector('form'), layer = doc.querySelector('#app-popover');
+    const measure = (element, left, width) => { element.getBoundingClientRect = () => ({ left, right: left + width, width, top: 0, bottom: 40, height: 40 }); };
+    measure(form, 501, 768); measure(layer, 513, 360);
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
+    try {
+      expect(() => checkRendered('thread-edges')).toThrow(/stands on its left edge and is no wider: 513-873 against 501-1269/);
+      measure(layer, 501, 360);
+      expect(checkRendered('thread-edges').edges.map(edge => edge.where)).toEqual(["the open list"]);
+      measure(form, 501, 320);
+      expect(() => checkRendered('thread-edges')).toThrow(/is no wider/);
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+  }
+});
+
+it("rejects a popover opened from a strip over the message box that ends beside its right edge", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-stage"><div class="pending-questions"><button aria-controls="app-popover"></button></div><div class="ra-dock"><form class="composer"></form></div></div><div id="app-popover" class="menu"></div>';
+  const measure = (element, left, width) => { element.getBoundingClientRect = () => ({ left, right: left + width, width, top: 0, bottom: 40, height: 40 }); };
+  measure(doc.querySelector('form'), 501, 768); measure(doc.querySelector('#app-popover'), 910, 360);
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
+  try {
+    expect(() => checkRendered('thread-edges')).toThrow(/stands on its right edge and is no wider: 910-1270 against 501-1269/);
+    measure(doc.querySelector('#app-popover'), 909, 360);
+    expect(checkRendered('thread-edges').edges.map(edge => edge.where)).toEqual(["the open list"]);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
 it.each([
   ["conversation", 176, 768],
   ["Raphael", 32, 656],

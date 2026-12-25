@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { parseMarkdown, serializeMarkdown } from "./composer-rich-markdown";
 import { ownerMessageHTML, replyContentHTML } from "./message-content";
@@ -209,4 +211,14 @@ describe("the owner's bubble and a reply draw what the composer writes", () => {
     expect(owner.querySelector("details > summary")?.textContent).toBe("Title");
     expect(owner.querySelector(".math-inline")).not.toBeNull();
   });
+});
+
+test("code in the message box stands on the ground code has in a bubble, never on the box's own colour", () => {
+  const sheet = (name: string) => readFileSync(join(import.meta.dirname, name), "utf8").replace(/\r\n/g, "\n");
+  const rich = sheet("composer-rich.css");
+  const ground = /\.message-code:not\(\.message-diagram\) \{[^}]*?background: ([^;]+);/.exec(sheet("message-rich.css"))![1];
+  for (const selector of [".cmp-input code", ".cmp-input pre", ".cmp-input .cmp-math-block", ".cmp-input tr:first-child > :is(td, th)"]) {
+    const rule = rich.split("\n").find(line => line.startsWith(`${selector} {`))!;
+    expect(rule, selector).toContain(`background: ${ground};`);
+  }
 });

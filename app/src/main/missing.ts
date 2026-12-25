@@ -154,6 +154,7 @@ export interface Missing {
 }
 
 const repairs = new Set(["models", "connections", "store", "search", "read", "vision", "pdf", "computer", "dictation"]);
+const APPS_PAGE = new Set(["connections", "store"]);
 type MissingKey = Exclude<Extract<MessageKey, `missing.${string}`>, "missing.accessibility" | "missing.accessibilityAdd" |
   "missing.databaseRecoveryPath" | "missing.databaseRecoveryBackup"> | "conn.emptyInstalled";
 const messages: Record<string, MissingKey> = {
@@ -237,7 +238,7 @@ function repairButton(value: Missing): string {
   const repair = value.repair && repairs.has(value.repair) ? value.repair : null;
   if (!repair) return "";
   const resource = value.requirement === "image_generation" ? "image" : value.requirement === "video_generation" ? "video" : value.resource;
-  return btn(esc(t("missing.open")), "sm", ` data-missing-repair="${esc(repair)}" data-missing-resource="${esc(resource)}"`);
+  return btn(esc(t(APPS_PAGE.has(repair) ? "card.openConnections" : "missing.open")), "sm", ` data-missing-repair="${esc(repair)}" data-missing-resource="${esc(resource)}"`);
 }
 
 export function showCoreDown(missing: Missing, doc: Document = document): void {

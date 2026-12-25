@@ -57,6 +57,8 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
     return [name, Math.min(...inks.map((ink) => +ratio(palette[ink], blend(palette.text, share, palette["reply-surface"])).toFixed(2)))];
   }));
   if (Object.keys(washes).length !== 3 || Object.values(contrast.replyParts).some((value) => value < 4.5)) process.exitCode = 1;
+  contrast.replyLinks = Object.fromEntries(["reply-surface", "reply-foot"].map((surface) => [surface, +ratio(palette.link, palette[surface]).toFixed(2)]));
+  if (Object.values(contrast.replyLinks).some((value) => value < 4.5)) process.exitCode = 1;
   const fills = ["accent", "accent-hover", "accent-pressed"];
   const minimum = Math.min(...fills.map((fill) => ratio(palette["on-accent"], palette[fill])));
   contrast["on-accent"] = { foreground: palette["on-accent"], fill: palette.accent, ratio: +ratio(palette["on-accent"], palette.accent).toFixed(2), minimum: +minimum.toFixed(2) };

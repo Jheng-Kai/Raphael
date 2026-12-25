@@ -9,7 +9,9 @@
 .desktop-panel:not([data-expanded]) .desktop-under { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-1); padding-top: var(--sp-2); }
 .desktop-panel:not([data-expanded]) .desktop-under:not(:has(> :not([hidden]))) { display: none; }
 .desktop-panel[data-expanded] :is(.desktop-stand, .desktop-under) { display: contents; }
-.desktop-caption { margin: 0; color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
+.desktop-under > p, .desktop-notes > p, .desktop-notes .missing-note { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.desktop-under > p, .desktop-notes > p { margin: 0; }
+.desktop-caption { text-align: center; }
 .desktop-caption[data-certificate] { padding-inline: var(--sp-2); text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
 .btn.desktop-open { position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
 .btn.desktop-open:is(:hover, :active):not(:disabled) { border-color: transparent; background: transparent; }
@@ -26,7 +28,7 @@
 .desktop-panel:not([data-expanded]) :is(.desktop-foot, .desktop-notes) { display: contents; }
 .desktop-panel:not([data-expanded]) :is(.desktop-teach-missing, .desktop-recording, .desktop-request, .desktop-review, .desktop-try, .desktop-actions),
 .desktop-panel:not([data-expanded]) .desktop-bar { display: none; }
-.desktop-request { margin: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.desktop-request { overflow-wrap: anywhere; }
 .desktop-screen { position: relative; width: 100%; aspect-ratio: 1280 / 900; overflow: clip; background: var(--content); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-lg); }
 .desktop-screen iframe, [data-card-desktop-screen] iframe, [data-card-screen] iframe { position: relative; z-index: 1; display: block; width: calc(100% * var(--frame-zoom, 1)); height: calc(100% * var(--frame-zoom, 1)); border: 0; color-scheme: normal; }
 .desktop-panel {
@@ -104,11 +106,15 @@
   .host-browser-tab-title { width: 0; }
 }
 iframe[data-desktop-stream][hidden] { display: block !important; position: absolute; inset: 0; visibility: hidden; }
-.desktop-recording { margin: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.desktop-recording { overflow-wrap: anywhere; }
 .desktop-try { display: flex; gap: var(--sp-2); }
 .desktop-try .btn:focus-visible { outline-offset: -2px; }
 .desktop-try input { min-width: 0; height: var(--h-field); flex: 1; }
 .desktop-review { min-width: 0; }
+.desktop-review > .mp-card { display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; height: 100%; }
+.desktop-review > .mp-card > .ms-fields { flex: 1; min-height: calc(var(--sp-6) * 4); grid-template-rows: minmax(0, 1fr); }
+.desktop-review .ms-fields > label { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.desktop-review .ms-fields .mb-ta { height: 100%; min-height: 0; resize: none; }
 .desktop-placeholder { position: relative; min-height: 100%; pointer-events: none; }
 .desktop-panel:not([data-expanded]) .desktop-screen:not([data-host-browser]):has(.desktop-placeholder:not([hidden])) { display: flex; align-items: stretch; }
 .desktop-panel:not([data-expanded]) .desktop-placeholder { width: 100%; }
@@ -116,7 +122,6 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .page-agent .conversation-card.computer-card:not(.is-floating):is([data-work-state="waiting_control"], [data-card-state="control"]) { width: 100%; max-width: none; }
 .conversation-card .card-computer-screen:is([data-card-desktop-screen], [data-card-screen]) { aspect-ratio: 1280 / 900; background: var(--desktop-frame-bg); }
 .card-computer-screen > .desktop-last { object-fit: cover; }
-.desktop-notice { margin: 0; color: var(--text-2); }
 @media (prefers-reduced-motion: no-preference) {
   [data-desktop-stream]:not([hidden]) { animation: desktop-stream-in 240ms ease-out backwards; }
   @keyframes desktop-stream-in { from { opacity: 0; } to { opacity: 1; } }
@@ -144,7 +149,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 }
 .desktop-panel[data-expanded] .desktop-screen { box-shadow: none; border-radius: var(--r-md); background: var(--desktop-frame-bg); }
 .desktop-panel[data-expanded]:has(.desktop-review:not([hidden])) .desktop-screen { display: none; }
-.desktop-panel[data-expanded] .desktop-review { box-sizing: border-box; align-content: start; overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--panel); }
+.desktop-panel[data-expanded] .desktop-review { box-sizing: border-box; grid-template-rows: minmax(0, 1fr); overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--panel); }
 .desktop-panel[data-expanded] .desktop-foot { grid-area: 2 / 1; display: grid; grid-template-rows: var(--desktop-lines) var(--desktop-controls); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); }
 .desktop-notes { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; overscroll-behavior: contain; justify-items: center; gap: var(--sp-1); width: 100%; min-width: 0; text-align: center; }
 :root[data-desktop-watch] .desktop-notes:not(:has(> :not(.desktop-teach-missing, [hidden]))),
@@ -185,7 +190,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 :is(.desktop-mode, .desktop-actions) .btn.sm:is([data-desktop="return"], [data-desktop="discard-teach"]):active:not(:disabled) { background: color-mix(in srgb, var(--text) 22%, var(--surface-2)); }
 :is(.desktop-mode, .desktop-actions) .btn.sm:disabled { border-color: color-mix(in srgb, var(--text) 40%, var(--content)); background: color-mix(in srgb, var(--text) 40%, var(--content)); }
 
-.desktop-docker-setup { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; padding-inline: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
+.desktop-docker-setup { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; text-align: center; gap: var(--sp-1) var(--sp-2); padding-inline: var(--sp-2); }
 .desktop-computer-choice { min-width: 0; }
 .desktop-computer-choice .sel { max-width: min(100%, 260px); }
 .btn.desktop-docker-help { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--link); font: inherit; text-align: start; white-space: normal; }

@@ -23,4 +23,4 @@
 .modal-body > h1 + .sgroup, .modal-body > h1 + div > .sgroup:first-child { margin-top: var(--sp-5); }
 .set-account > h2 + .sgroup { margin-top: 0; }
 
-.lang-row > .sel { flex: none; max-width: calc(52% + var(--sp-6)); margin-inline-end: var(--sp-1); }
+.lang-row > .sel { flex: 0 1 auto; min-width: 0; max-width: none; margin-inline-end: var(--sp-1); }

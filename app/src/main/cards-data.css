@@ -49,6 +49,6 @@
 .score-team + .score-team { margin-top: var(--sp-2); }
 .score-status { flex: 1 1 9em; min-width: 0; text-align: end; }
 .score-status[data-status=live] { font-weight: var(--weight-semibold); }
-.score-status[data-status=live]::before { content: ""; display: inline-block; width: var(--sp-2); height: var(--sp-2); margin-inline-end: var(--sp-1); background: var(--chart-3); border-radius: var(--r-pill); }
+.score-status[data-status=live]::before { content: ""; display: inline-block; width: var(--dot-8); height: var(--dot-8); margin-inline-end: var(--sp-1); background: var(--chart-3); border-radius: var(--r-pill); }
 .score-badge { display: grid; place-items: center; width: var(--h-ctl-sm); height: var(--h-ctl-sm); background: var(--surface-2); color: var(--text-2); border-radius: var(--r-pill); font-size: var(--fs-xs); position: relative; }
 .score-logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--panel); }

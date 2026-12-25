@@ -253,3 +253,25 @@ test("a panel folded away for a page comes back to the place its tab was read to
   expect(shell.details.dataset.detailsTab).toBe("library");
   expect(scroll.scrollTop).toBe(125);
 });
+
+test("choosing a Library chip keeps the arrow of a row that does not fit", async () => {
+  const {shell} = mount(1120);
+  await shell.load();
+  shell.select(1);
+  shell.setDetails(true);
+  shell.details.querySelector<HTMLButtonElement>('[data-tab="library"]')!.click();
+  await vi.waitFor(() => expect(shell.details.querySelector(".lib-filters")).not.toBeNull());
+  const chips = shell.details.querySelector<HTMLElement>(".lib-filters > [data-chip-scroll]")!;
+  Object.defineProperties(chips, { scrollWidth: { value: 280 }, clientWidth: { value: 270 } });
+  shell.details.querySelector<HTMLButtonElement>('[data-lib-filter="media"]')!.click();
+  expect(shell.details.querySelector(".lib-filters")!.hasAttribute("data-more-after")).toBe(true);
+});
+
+test("the palette lists the people before the commands", async () => {
+  const {shell} = mount(1120);
+  await shell.load();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, metaKey: false, cancelable: true }));
+  const rows = [...document.querySelectorAll<HTMLElement>("#app-popover [data-command]")].map(row => row.dataset.command!);
+  expect(rows.slice(0, 3)).toEqual(["person:1", "person:2", "find"]);
+  expect([...document.querySelectorAll("#app-popover .side-search-label")].map(label => label.textContent)).toEqual(["團隊", "指令"]);
+});
