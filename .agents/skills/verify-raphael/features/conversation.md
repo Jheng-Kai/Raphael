@@ -677,8 +677,9 @@ Enter, the call held), `message-edit-picture` the message opened in its bubble b
 The actions are not the message's first column, centred on the whole of picture and bubble (`.owner-content`, one grid item in a private conversation, a room and its side thread:
 `withFilesHTML`). The message keeps its own layout (R-UI-149) and the actions are anchored to the bubble
 (`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, level with its last line, `anchor-scope` per message),
-out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. The message keeps their exact room free at its left
-(`--beside`: Copy, Copy and Edit, a room's three buttons, a side thread's two), so the bubble is as wide as without a picture; a picture may use that room. A
+out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. The buttons stand in a column of no width and hang out
+into the free room at the left, so the bubble keeps one width whatever buttons it has: an Edit that appears or goes never wraps the words again.
+Only a side thread keeps their room free (`--beside`, its two buttons), and a picture may use that room. A
 `display: contents` box or a three-column subgrid would leave the actions at the picture's left edge or squeeze the bubble.
 A message of pictures only keeps them beside the pictures. `owner-picture-actions` (on `owner-picture-short`, `owner-picture-long`, `owner-pictures-four`, `owner-pictures-twelve`, `owner-pictures-mixed` (with a document), `message-edit-picture`
 and the room's `room-files-words-sent`) draws the same words and actions without a picture in the same column and requires the actions to end where the bubble begins at the same gap, to be within the
