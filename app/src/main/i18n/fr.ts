@@ -1,4 +1,5 @@
 import { proactiveFr } from "./proactive-catalogs";
+import { updateFr } from "./update-catalogs";
 import { rewindFr } from "./rewind-catalogs";
 import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const fr = {
   "services.why.visionSame": "Le modèle de chaque membre lit ses images ; s'il ne le peut pas, le modèle de réponse les lit, ou choisissez-en un autre ici.",
   "services.why.visionModel": "Ce modèle lit les images seulement pour un membre dont le modèle ne le peut pas.",
   "update.openReleases": "Ouvrir la page des versions",
-  "update.waiting": "La mise à jour démarrera dès que les membres auront terminé",
   "update.cancel": "Annuler la mise à jour",
   "update.unavailable": "La mise à jour est indisponible dans cette version",
   "update.versionError": "La version signée ne correspond pas. Les mises à jour anciennes ou rejouées sont refusées",
@@ -2311,5 +2311,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...permissionFr,
+  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...updateFr, ...permissionFr,
 } satisfies Messages;

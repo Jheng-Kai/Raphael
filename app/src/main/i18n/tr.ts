@@ -1,4 +1,5 @@
 import { proactiveTr } from "./proactive-catalogs";
+import { updateTr } from "./update-catalogs";
 import { rewindTr } from "./rewind-catalogs";
 import { permissionTr } from "./permission-catalogs";
 import { tourTr } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const tr = {
   "services.why.visionSame": "Her üyenin modeli kendi görsellerini okur; okuyamazsa yanıt modeli okur ya da buradan başka bir model seçin.",
   "services.why.visionModel": "Bu model görselleri yalnızca kendi modeli okuyamayan bir üye için okur.",
   "update.openReleases": "Sürümler sayfasını aç",
-  "update.waiting": "Üyeler işlerini bitirince güncellenir",
   "update.cancel": "Güncellemeyi iptal et",
   "update.unavailable": "Bu derlemede güncelleme kullanılamıyor",
   "update.versionError": "İmzalı sürüm eşleşmiyor. Eski veya yeniden sunulan güncellemeler reddedilir",
@@ -2311,5 +2311,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...permissionTr,
+  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...updateTr, ...permissionTr,
 } satisfies Messages;

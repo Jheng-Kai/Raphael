@@ -1,4 +1,5 @@
 import { proactiveRu } from "./proactive-catalogs";
+import { updateRu } from "./update-catalogs";
 import { rewindRu } from "./rewind-catalogs";
 import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const ru = {
   "services.why.visionSame": "Модель участника сама читает изображения; если не умеет, их читает модель ответа, или выберите здесь другую.",
   "services.why.visionModel": "Эта модель читает изображения только для участника, чья модель этого не умеет.",
   "update.openReleases": "Открыть страницу выпусков",
-  "update.waiting": "Обновление начнётся, когда участники закончат работу",
   "update.cancel": "Отменить обновление",
   "update.unavailable": "В этой сборке обновления недоступны",
   "update.versionError": "Подписанная версия не совпадает. Старые или повторно отправленные обновления отклоняются",
@@ -2311,5 +2311,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...permissionRu,
+  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...updateRu, ...permissionRu,
 } satisfies Messages;

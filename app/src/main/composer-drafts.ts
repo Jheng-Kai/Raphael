@@ -1,8 +1,9 @@
 import type { DictationBaseline } from "./composer-learning";
 import type { MessageQuote, TurnAttachment, WireAttachment } from "./types";
 import { plainWords } from "./composer-rich-markdown";
+import { DRAFT_STORAGE_KEY, removedDraft } from "./startup-snapshot";
 
-export const DRAFT_STORAGE_KEY = "raphael.composer.drafts";
+export { DRAFT_STORAGE_KEY };
 export interface DraftWords<Q> { text: string; quote?: Q; pageId?: string }
 
 function stored(): Record<string, DraftWords<unknown>> {
@@ -22,7 +23,7 @@ export const DRAFT_EVENT = "raphael:composer-draft";
 export function writeDraftWords<Q>(key: string, draft?: DraftWords<Q>): void {
   try {
     const values = stored();
-    if (draft && (draft.text || draft.quote)) values[key] = draft; else delete values[key];
+    if (draft && !removedDraft(key) && (draft.text || draft.quote)) values[key] = draft; else delete values[key];
     if (Object.keys(values).length) localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(values));
     else localStorage.removeItem(DRAFT_STORAGE_KEY);
   } catch { }

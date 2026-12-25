@@ -1,4 +1,5 @@
 import { proactiveVi } from "./proactive-catalogs";
+import { updateVi } from "./update-catalogs";
 import { rewindVi } from "./rewind-catalogs";
 import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const vi = {
   "services.why.visionSame": "Mô hình của mỗi thành viên tự đọc ảnh; nếu không đọc được, mô hình trả lời sẽ đọc, hoặc chọn mô hình khác ở đây.",
   "services.why.visionModel": "Mô hình này chỉ đọc ảnh cho thành viên mà mô hình của họ không đọc được.",
   "update.openReleases": "Mở trang phát hành",
-  "update.waiting": "Sẽ cập nhật khi các thành viên làm xong",
   "update.cancel": "Hủy cập nhật",
   "update.unavailable": "Bản dựng này không hỗ trợ cập nhật",
   "update.versionError": "Phiên bản có chữ ký không khớp. Từ chối bản cập nhật cũ hoặc phát lại",
@@ -2311,5 +2311,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...permissionVi,
+  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...updateVi, ...permissionVi,
 } satisfies Messages;

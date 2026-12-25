@@ -86,12 +86,16 @@ function answered(): void {
   coreAnswered();
 }
 
+let rosterRead = 0;
+
 function ask<T>(method: string, params: object): Promise<T> {
+  const roster = method === "members.list" && !("panel_member_id" in params) ? ++rosterRead : undefined;
   const asked = invoke<T>("core_call", { method, params });
   trackCoreCall(asked);
   const call = asked.then(answer => {
     answered();
-    remember(method, params, answer);
+    if (method === "members.delete") rosterRead++;
+    if (roster === undefined || roster === rosterRead) remember(method, params, answer);
     return answer;
   });
   if (!method.startsWith("members.") || method === "members.picture") return call;

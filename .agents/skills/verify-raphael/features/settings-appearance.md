@@ -123,7 +123,8 @@ Both states use Raphael's blue for the outline and icon, and the normal text col
 Waiting and error rows have the ordinary border. The row is one 30 px line of 13 px words on a hairline (half a pixel on a
 dense screen); a longer line ends in …, and an error, in the quieter text colour, gives its full text in the tooltip.
 About lists no release notes. A download keeps going while bytes arrive and fails after 60 s with none (`download_while_moving`).
-Waiting for members keeps the cancel control in place.
+Waiting for members or dictation keeps the cancel control in place beside `update.waiting`.
+A press during a check continues when the check finishes. Failed installations show `update.installError`.
 Screen readers also hear the version. The collapsed sidebar shows the blue download icon alone.
 A newer database starts the update by itself on its startup screen (R-START-08).
 
@@ -133,7 +134,7 @@ npm run look -- sidebar-update settings-owner about --theme both --width 1120,72
 
 Raphael downloads its updates with no setting. A minute after it starts and every five minutes after that the shell checks
 https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json and downloads a newer signed version; the sidebar then shows
-Restart to update, and only that press installs it, as soon as every member is idle, opening again. A scheduled check never installs;
+Restart to update. After a press, Raphael waits for idle members and for dictation to finish pasting and restoring the clipboard, then installs and reopens. A scheduled check never installs;
 the startup screen's update for newer data is the one that needs no press (R-START-08). A desktop app gets no push from the release feed, so the five-minute check is how a release reaches it.
 About names the version once, at its top, with no update section, switch or releases-page action.
 The release-assets test rejects the former owner in updater configurations and publication.

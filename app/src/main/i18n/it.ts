@@ -1,4 +1,5 @@
 import { proactiveIt } from "./proactive-catalogs";
+import { updateIt } from "./update-catalogs";
 import { rewindIt } from "./rewind-catalogs";
 import { permissionIt } from "./permission-catalogs";
 import { tourIt } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const it = {
   "services.why.visionSame": "Il modello di ogni membro legge le sue immagini; se non può, le legge il modello di risposta, oppure scegline qui un altro.",
   "services.why.visionModel": "Questo modello legge le immagini solo per un membro il cui modello non può.",
   "update.openReleases": "Apri pagina dei rilasci",
-  "update.waiting": "L'aggiornamento partirà quando i membri avranno finito",
   "update.cancel": "Annulla aggiornamento",
   "update.unavailable": "Gli aggiornamenti non sono disponibili in questa build",
   "update.versionError": "La versione firmata non corrisponde. Gli aggiornamenti vecchi o riproposti sono rifiutati",
@@ -2311,5 +2311,5 @@ export const it = {
   "report.allWellNoLimit": "《Avviso. Tutto bene.》",
   "usage.weeklyOpus": "Limite settimanale · Opus",
   "usage.weeklySonnet": "Limite settimanale · Sonnet",
-  ...tourIt, ...analysisIt, ...proactiveIt, ...rewindIt, ...permissionIt,
+  ...tourIt, ...analysisIt, ...proactiveIt, ...rewindIt, ...updateIt, ...permissionIt,
 } satisfies Messages;
