@@ -110,8 +110,8 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     else void entry.promise.then(draw);
   };
   const enter = (event: Event): void => {
-    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a.link-chip");
-    if (!chip || !active || chip === over) return;
+    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a[data-link-url]");
+    if (!chip || !active || chip === over || (event.type === "focusin" && !chip.classList.contains("link-chip"))) return;
     hide();
     const url = messageUrl(chip.dataset.linkUrl);
     if (!url || isLocalAddress(url) || !claimTip(hide, chip)) return;
@@ -119,7 +119,7 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     timer = window.setTimeout(() => show(chip, url), HOVER_MS);
   };
   const leave = (event: Event): void => {
-    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a.link-chip");
+    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a[data-link-url]");
     const to = (event as PointerEvent | FocusEvent).relatedTarget as Node | null;
     if (chip && chip === over && !(to && chip.contains(to))) hide();
   };

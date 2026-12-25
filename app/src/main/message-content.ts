@@ -111,6 +111,10 @@ function plainHTML(text: string, query: string): string {
   return highlightHTML(text, query).replace(WHOLE_WORD, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`);
 }
 
+const ownerLinkHTML = (address: string, words: string): string =>
+  `<a class="message-link" href="${esc(address)}" data-act="open-url" data-url="${esc(address)}"` +
+  `${messageUrl(address) ? ` data-link-url="${esc(address)}"` : ""} rel="noreferrer noopener">${words}</a>`;
+
 export function ownerTextHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
   const tokens = /https?:\/\/|(?<!\S)\/\S+/gi;
   const words = (plain: string): string => mentionsHTML(plain, mentions, value => plainHTML(value, query));
@@ -124,7 +128,7 @@ export function ownerTextHTML(text: string, query: string, mentions: readonly Me
     html += words(text.slice(from, start));
     const label = highlightHTML(raw, query);
     html += url
-      ? `<a class="message-link" href="${esc(url)}" data-act="open-url" data-url="${esc(url)}" rel="noreferrer noopener">${label}</a>`
+      ? ownerLinkHTML(raw, label)
       : `<a class="message-link" href="#skill-${id}" data-act="open-owner-skill" data-skill="${id}">${label}</a>`;
     from = tokens.lastIndex = start + raw.length;
   }
@@ -174,7 +178,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     return linkChipHTML(url, label === undefined || !label.trim() ? null : labelHTML ?? highlightHTML(label, query), query);
   };
   while (at < text.length) {
-    if (markdown && text.startsWith("\\![", at)) {
+    if (markdown && !owner && text.startsWith("\\![", at)) {
       const end = text.indexOf(")", at + 3);
       plain += text.slice(at + 1, end < 0 ? text.length : end + 1); at = end < 0 ? text.length : end + 1; continue;
     }
@@ -187,10 +191,10 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       if (end > at + marker.length) {
         let code = text.slice(at + marker.length, end);
         if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
-        flush(); out += inLink ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
+        flush(); out += inLink || owner ? `<code>${highlightHTML(code, query)}</code>` : pathHTML(code, query); at = end + marker.length; continue;
       }
     }
-    if (markdown && text.startsWith("![", at)) {
+    if (markdown && !owner && text.startsWith("![", at)) {
       const image = imageAt(text, at);
       if (!inLink && image && isAttachmentLink(image.target)) { flush(); out += pictureLinkHTML(image.target, image.label, files, query); at = image.end; continue; }
       const middle = text.indexOf("](", at + 2);
@@ -205,11 +209,20 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         else if (text[middle] === "[") brackets++;
         else if (text[middle] === "]" && --brackets === 0) break;
       }
-      if (brackets) { at++; continue; }
+      if (brackets) { if (owner) plain += "["; at++; continue; }
       if (text[middle + 1] === "(") {
         let end = middle + 2, level = 1;
         for (; end < text.length && level; end++) { if (text[end] === "(") level++; if (text[end] === ")") level--; }
-        if (!level) {
+        if (!level && owner) {
+          if (text[at - 1] === "!" && text[at - 2] !== "\\") { plain += text.slice(at, end); at = end; continue; }
+          const destination = linkDestination(text.slice(middle + 2, end - 1));
+          if (messageLinkUrl(destination)) {
+            const label = text.slice(at + 1, middle);
+            flush(); out += ownerLinkHTML(destination, label.trim() ? inline(label, query, true, urls, depth + 1, mentions, files, owner, true) : highlightHTML(destination, query));
+            at = end; continue;
+          }
+        }
+        else if (!level) {
           const destination = linkDestination(text.slice(middle + 2, end - 1));
           const file = fileUrlPath(destination);
           const target = file?.path ?? destination;
@@ -232,11 +245,12 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
             out += words + pathHTML(target, query, true, base || undefined, file?.lines); at = end; continue;
           }
         }
-        else { plain += text.slice(at + 1, middle) + " "; at = middle + 2; continue; }
+        else if (!owner) { plain += text.slice(at + 1, middle) + " "; at = middle + 2; continue; }
       }
     }
     const raw = /^https?:\/\//i.test(text.slice(at, at + 8)) ? bareUrl(text.slice(at)) : "";
     if (raw) {
+      if (owner) { plain += raw; at += raw.length; continue; }
       const html = link(raw);
       if (html) { flush(); out += html; at += raw.length; continue; }
     }
@@ -244,11 +258,15 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
       const end = mathEnd(text, at);
       if (end > 0) { flush(); out += `<span class="math-inline" data-math="${esc(text.slice(at + 1, end))}">${mathHTML(text.slice(at + 1, end))}</span>`; at = end + 1; continue; }
     }
-    if (markdown && !inLink) {
+    if (markdown && !owner && !inLink) {
       const path = barePath(text, at);
-      if (path && !owner?.skills?.has(path.slice(1).toLowerCase())) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
+      if (path) { flush(); out += pathHTML(path, query, false); at += path.length; continue; }
     }
-    if (markdown && text[at] === "<") {
+    if (markdown && owner && depth < 8 && /^<u>/i.test(text.slice(at, at + 3))) {
+      const length = text.slice(at + 3).search(/<\/u>/i);
+      if (length > 0) { flush(); out += `<u>${inline(text.slice(at + 3, at + 3 + length), query, true, urls, depth + 1, mentions, files, owner, inLink)}</u>`; at += length + 7; continue; }
+    }
+    if (markdown && !owner && text[at] === "<") {
       const rest = text.slice(at);
       const auto = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
       const html = auto ? link(auto[1]) : null;
@@ -302,7 +320,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
         at = end + marker.length; continue;
       }
     }
-    if (markdown && text[at] === "&") {
+    if (markdown && !owner && text[at] === "&") {
       const entity = entityAt(text, at);
       if (entity) { plain += entity.char; at += entity.length; continue; }
     }
@@ -311,9 +329,9 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
   flush(); return depth ? out : keepMarks(out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"'));
 }
 
-function textHTML(text: string, words: (line: string) => string, tight = false): string {
+function textHTML(text: string, words: (line: string) => string, tight = false, typed = false): string {
   const lines = text.split("\n");
-  let out = "", paragraph: string[] = [];
+  let out = "", paragraph: string[] = [], blanks = 0;
   const flush = (): void => {
     if (paragraph.length) out += tight ? paragraph.join("<br>") : `<p>${paragraph.join("<br>")}</p>`;
     paragraph = [];
@@ -322,9 +340,13 @@ function textHTML(text: string, words: (line: string) => string, tight = false):
     const line = lines[i];
     const heading = /^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?$/.exec(line);
     if (heading) { flush(); out += `<h${heading[1].length}>${words(heading[2])}</h${heading[1].length}>`; }
-    else if (RULE_LINE.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
-    else if (!line.trim()) flush();
-    else paragraph.push(words(lines[i + 1]?.trim() ? hardBreakText(line) : line));
+    else if (RULE_LINE.test(line) || (!typed && /^\s*<hr\s*\/?>\s*$/i.test(line))) { flush(); out += "<hr>"; }
+    else if (!line.trim()) { flush(); blanks++; continue; }
+    else {
+      if (typed && !paragraph.length && out && blanks > 1) paragraph.push(...Array<string>(blanks - 1).fill(""));
+      paragraph.push(words(!typed && lines[i + 1]?.trim() ? hardBreakText(line) : line));
+    }
+    blanks = 0;
   }
   flush();
   return out;
@@ -350,7 +372,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
   }
   const words = (line: string): string => inline(line, query, true, urls, 0, mentions, files, owner);
-  if (block.type === "text") return textHTML(block.source, words);
+  if (block.type === "text") return textHTML(block.source, words, false, !!owner);
   if (block.type === "math") return `<div class="math-display" data-math="${esc(block.latex)}">${mathHTML(block.latex, true)}</div>`;
   if (block.type === "quote") return `<blockquote>${block.blocks.map(draw).join("")}</blockquote>`;
   if (block.type === "list") {
@@ -361,7 +383,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
       const ticked = goesOn?.done !== undefined;
       const classes = [(task || ticked) && "message-task", apart && "is-apart", !tight && "has-blocks", goesOn && "goes-on", goesOn?.done && "is-done"].filter(Boolean).join(" ");
       const box = task ? `<input type="checkbox" disabled${task.done ? " checked" : ""} aria-label="${esc(task.words)}">` : "";
-      const line = (source: string): string => task || ticked ? `<span>${textHTML(source, words, true)}</span>` : textHTML(source, words, true);
+      const line = (source: string): string => task || ticked ? `<span>${textHTML(source, words, true, !!owner)}</span>` : textHTML(source, words, true, !!owner);
       const body = blocks.map(child => tight && child === first ? line(first.source) : draw(child)).join("");
       return `<li${classes ? ` class="${classes}"` : ""}>${box}${body}</li>`;
     });
@@ -409,7 +431,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
   if (block.type === "details") {
     if (depth >= 24) return `<p>${highlightHTML(block.source, query)}</p>`;
     const found = !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-    const parsed = parseMessageBlocks(block.body);
+    const parsed = parseMessageBlocks(block.body, 0, false, !!owner);
     const body = (copying ? wholeItems(parsed) : parsed).map(inner => ["text", "html", "quote", "list", "math"].includes(inner.type)
       ? `<div class="message-text">${draw(inner)}</div>` : draw(inner)).join("");
     return `<details class="rich-block message-details" data-source="${esc(block.source)}"${(toggleStates.get(block.source) ?? (block.open || found)) ? " open" : ""}><summary>${inline(block.summary, query, true, urls, 0, mentions, files, owner)}</summary><div class="details-body">${body}</div></details>`;
@@ -417,8 +439,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
   if (block.type === "tasks") return `<section class="rich-block message-tasks" data-source="${esc(block.source)}"><ul>${block.items.map(item =>
     `<li class="message-task"><input type="checkbox" disabled${item.done ? " checked" : ""} aria-label="${esc(item.words)}"><span>${inline(item.words, query, true, urls, 0, mentions, files, owner)}</span></li>`).join("")}</ul></section>`;
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
-  const diagram = block.type === "diagram";
-  const form = formOf(block);
+  const diagram = !owner && block.type === "diagram";
+  const form = owner ? null : formOf(block);
   if (form) return answerFormHTML(form, block.source);
   const showSource = diagram && !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
   return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t("chat.diagramFallback"))}</p>` : ""}</section>`;
@@ -430,7 +452,7 @@ export const messageHTML = (text: string, query = "", markdown = false, mentions
 export const inlineMarkdownHTML = (text: string): string => inline(text, "", true, new Set());
 
 export function ownerMessageHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
-  return parseMessageBlocks(text).map(block => blockHTML(block, query, new Set(), undefined, 0, { mentions, skills })).join("");
+  return parseMessageBlocks(text, 0, false, true).map(block => blockHTML(block, query, new Set(), undefined, 0, { mentions, skills })).join("");
 }
 
 const finished = new Map<string, string>();

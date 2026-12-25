@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createLinkPreviews } from "./link-previews";
 import { messageTooltip } from "./message-tooltip";
 import { closeMenu, openPopover } from "./ui";
-import { replyContentHTML } from "./message-content";
+import { ownerMessageHTML, replyContentHTML } from "./message-content";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); document.body.innerHTML = ""; });
 const settle = async (): Promise<void> => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
@@ -97,6 +97,26 @@ test("the page's preview shows under the pointer after a moment, only bounded pi
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   expect(document.querySelector(".link-hover")).toBeNull();
   expect(b!.getAttribute("aria-describedby")).toBe("context");
+  previews.pause();
+});
+
+test("a link in the owner's bubble reads its page only when the pointer rests on it, never on sight or focus", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  vi.useFakeTimers();
+  const root = document.createElement("div"); document.body.append(root);
+  root.getBoundingClientRect = () => ({ top: 0, bottom: 800 }) as DOMRect;
+  root.innerHTML = ownerMessageHTML("https://example.com/a and [b](https://example.com/b)", "", []);
+  const fetch = vi.fn(async (url: string) => ({ url, site: "Example", title: "Article", description: "Summary", thumbnail: null }));
+  const previews = createLinkPreviews(root, fetch); previews.sync();
+  const [a] = [...root.querySelectorAll<HTMLElement>("a.message-link")];
+  a!.dispatchEvent(new Event("focusin", { bubbles: true }));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(fetch).not.toHaveBeenCalled();
+  a!.dispatchEvent(new Event("pointerover", { bubbles: true }));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("https://example.com/a");
+  expect(document.querySelector(".link-hover .preview-title")?.textContent).toBe("Article");
+  expect(a!.textContent).toBe("https://example.com/a");
   previews.pause();
 });
 

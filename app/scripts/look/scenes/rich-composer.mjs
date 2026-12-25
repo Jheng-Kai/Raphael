@@ -69,7 +69,7 @@ export default [
     [member(1), wait('.tn[data-id="703"] .owner-message .bubble ol ul'), check("composer-rich-bubble-lists")], sentThread(SENT_LISTS, 0)),
   scene("composer-rich-bubble-blocks", "Sent numbers past 9, tasks in the bubble's colours, and bubbles that start with a quote or hold only a code card, on the bubble's own padding",
     [member(1), wait('.tn[data-id="707"] .owner-message .bubble .message-code'), check("composer-rich-bubble-blocks")], sentThread(SENT_BLOCKS, 4)),
-  scene("composer-rich-bubble-marks", "Sent marks, a table card, a toggle, a display equation and a divider, drawn again as a reply draws them, on the bubble's own padding",
+  scene("composer-rich-bubble-marks", "Sent marks, a table card, a toggle, a display equation and a divider, drawn again as the box showed them, on the bubble's own padding",
     [member(1), wait('.tn[data-id="711"] .owner-message .bubble .math-display .katex'), check("composer-rich-bubble-marks")], sentThread(SENT_MARKS, 8)),
   scene("composer-rich-room", "A group's composer takes the same typing shortcuts", [room(1), typing("#room-message", "## 會議", SHIFT, "1. 開場", SHIFT, "討論", SHIFT, SHIFT, "> 結論先寫下來"), wait("#room-message blockquote"), check("composer-rich-room")]),
   scene("composer-rich-keys", "Ctrl+B, I, U, Shift+S, E and Shift+H make the words typed bold, italic, underlined, struck, code and highlighted, and Ctrl+B does not fold the sidebar", [member(1), ...keys,

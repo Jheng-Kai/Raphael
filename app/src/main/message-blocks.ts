@@ -57,7 +57,9 @@ function htmlTable(source: string, inner: string): MessageBlock | null {
     align: Array.from({ length: width }, () => "left"), htmlRows: { head, body } };
 }
 
-function htmlBlock(source: string, element: HtmlElement): MessageBlock {
+const TOGGLE_HTML: ReadonlySet<string> = new Set(["details", "summary"]);
+
+function htmlBlock(source: string, element: HtmlElement, paired?: ReadonlySet<string>): MessageBlock {
   const { name, inner } = element;
   if (name === "pre") {
     const code = htmlChildren(inner, ["code"]);
@@ -65,7 +67,7 @@ function htmlBlock(source: string, element: HtmlElement): MessageBlock {
   }
   if (name === "details") {
     const tag = htmlTagAt(inner, inner.search(/\S/));
-    const summary = tag?.name === "summary" ? htmlElementAt(inner, tag) : null;
+    const summary = tag?.name === "summary" ? htmlElementAt(inner, tag, paired) : null;
     return { type: "details", source, summary: (summary?.inner ?? "").replace(/\s*\n\s*/g, " ").trim(),
       body: inner.slice(summary?.end ?? 0).trim(), open: false };
   }
@@ -108,7 +110,7 @@ interface ListItem {
   blocks: MessageBlock[];
 }
 
-function listRun(lines: string[], start: number, first: RegExpExecArray, depth: number): { blocks: MessageBlock[]; end: number } {
+function listRun(lines: string[], start: number, first: RegExpExecArray, depth: number, owner: boolean): { blocks: MessageBlock[]; end: number } {
   const indent = first[1].length, ordered = !!first[3], blocks: MessageBlock[] = [];
   let items: ListItem[] = [], i = start, number = Number(first[3] ?? 1), apart = false;
   let from = number, oneNumber = true;
@@ -147,12 +149,12 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
       body.push(line.slice(Math.min(width, spaces)));
     }
     if (i === lines.length && end + 1 < i) while (++end < i) body.push("");
-    const children = parseMessageBlocks(body.join("\n"), depth + 1, true);
+    const children = parseMessageBlocks(body.join("\n"), depth + 1, true, owner);
     let item: ListItem = { apart: apart && !!items.length, blocks: [], task: task ? { done: task[1] !== " ", words: task[2] } : undefined };
     const goesOn = { done: item.task?.done };
     let shown = false;
     for (const child of children) {
-      if (!standsAlone(child)) { item.blocks.push(child); continue; }
+      if (owner || !standsAlone(child)) { item.blocks.push(child); continue; }
       shown ||= !!item.blocks.length;
       add(item);
       flush();
@@ -207,12 +209,17 @@ export function previewSource(text: string): string {
   return parseMessageBlocks(text).map(words).join("\n");
 }
 
-export function parseMessageBlocks(text: string, depth = 0, inItem = false): MessageBlock[] {
+export function parseMessageBlocks(text: string, depth = 0, inItem = false, owner = false): MessageBlock[] {
   const normalized = text.replace(/\r\n?/g, "\n"), lines = normalized.split("\n");
   let offset = 0;
   const offsets = lines.map(line => { const start = offset; offset += line.length + 1; return start; });
   const blocks: MessageBlock[] = [], pending: string[] = [];
-  const flush = (): void => { const source = pending.join("\n").trim(); if (source) blocks.push({ type: "text", source }); pending.length = 0; };
+  const flush = (): void => {
+    const joined = pending.join("\n");
+    const source = owner ? joined.replace(/^(?:[ \t]*\n)+/, "").trimEnd() : joined.trim();
+    if (source) blocks.push({ type: "text", source });
+    pending.length = 0;
+  };
   for (let i = 0; i < lines.length; i++) {
     const fence = MARKDOWN_FENCE.exec(lines[i]);
     if (fence) {
@@ -224,7 +231,7 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
     }
     const tasks = !inItem && taskRun(lines, i);
     if (tasks && tasks.block.items.every(item => {
-      const body = parseMessageBlocks(item.words, depth + 1, true);
+      const body = parseMessageBlocks(item.words, depth + 1, true, owner);
       return body.length === 1 && singleParagraph(body[0]);
     })) {
       flush(); blocks.push(tasks.block); i = tasks.end; continue;
@@ -233,13 +240,13 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
       flush();
       const start = i, body = [lines[i].replace(QUOTE, "")];
       while (i + 1 < lines.length && QUOTE.test(lines[i + 1])) body.push(lines[++i].replace(QUOTE, ""));
-      blocks.push({ type: "quote", source: lines.slice(start, i + 1).join("\n"), blocks: parseMessageBlocks(body.join("\n"), depth + 1) });
+      blocks.push({ type: "quote", source: lines.slice(start, i + 1).join("\n"), blocks: parseMessageBlocks(body.join("\n"), depth + 1, false, owner) });
       continue;
     }
     const item = depth < 8 && !RULE_LINE.test(lines[i]) && LIST_ITEM.exec(lines[i]);
     if (item) {
       flush();
-      const list = listRun(lines, i, item, depth);
+      const list = listRun(lines, i, item, depth, owner);
       blocks.push(...list.blocks);
       i = list.end;
       continue;
@@ -277,7 +284,14 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
         tokens.lastIndex = markdownCodeEnd(lines[i], start);
         continue;
       }
-      if (token[0] === "![") {
+      if (owner) {
+        const tag = token[0] === "<" && !lines[i].slice(0, start).trim() ? htmlTagAt(normalized, at) : null;
+        const element = tag?.name === "details" ? htmlElementAt(normalized, tag, TOGGLE_HTML) : null;
+        if (element) {
+          end = element.end;
+          block = htmlBlock(normalized.slice(at, end), element, TOGGLE_HTML);
+        }
+      } else if (token[0] === "![") {
         const image = imageAt(lines[i], start);
         const url = image && messageUrl(image.target);
         if (image && url) {

@@ -430,7 +430,8 @@ npm run look -- urls-card urls-member-routine card-permission-waiting card-quest
 ```
 
 In a reply a link and its mark are in the link colour (`--link`, a service's own logo keeps its own) over a thin underline that grows
-full under the pointer. In the owner's own bubble it keeps the words' colour (R-UI-82, R-LINK-02).
+full under the pointer. In the owner's own bubble a link is plain words as typed, underlined in the words' colour, with no mark or title,
+and the preview shows only when the pointer rests on it (R-UI-82, R-LINK-02).
 
 ## A model's link to a file it delivered is that file's chip (R-MSG-LINK-01)
 
@@ -2450,8 +2451,8 @@ npm run look -- composer-voice-recording composer-voice-sent composer-voice-atta
 The owner's bubble in a member's own conversation wears that member's colour (`owner-bubble.ts`, set in `drawFaces` so an avatar change follows at once); Raphael is the first blue slime and its conversation wears that blue like any member's (R-UI-81), and group chats stay neutral. A reply's links are chips in its words (the site's mark, then its name; a bare
 address says its site, then the page's title once read; an address of this machine says itself once), with no row of
 link cards under the reply, and the page's preview shows under the pointer (`link-previews.ts`). Their words keep the
-reply's ink over a faint underline that grows full under the pointer (R-UI-82); the links in the owner's own bubble stand
-underlined in the bubble's words colour (R-LINK-02).
+reply's ink over a faint underline that grows full under the pointer (R-UI-82); the links in the owner's own bubble are plain words as
+typed, underlined in the bubble's words colour (R-LINK-02).
 
 Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):
 8 px above and below, 14 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
@@ -2863,7 +2864,8 @@ TipTap editor (ProseMirror underneath) mounted on `.cmp-input` (`composer-rich-f
 selection `composer-rich-toolbar.ts`, Markdown `composer-rich-markdown.ts`, paste `composer-rich-paste.ts`, node views
 `composer-rich-views.ts`, equations `math-html.ts`). It answers as the textarea it replaced (`value` is the Markdown, offsets are the Markdown's, `input` is said once
 after the words changed), so drafts, history, dictation, the @ and / menus, the attachments and the send are unchanged. The owner's
-bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
+bubble, in a conversation, a group and a side thread, shows what the field showed (`ownerMessageHTML`, R-COMPOSER-RICH-05): the
+field's blocks and marks are drawn, and addresses, paths, HTML, entities, picture Markdown and diagram or chart code stay as typed; a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
 (`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`). A press on a button of the conversation may leave the focus on its scrolling area with the text cursor still in the box; Enter and Shift+Enter then act as in the box (`composer-rich-enter.ts`, R-COMPOSER-ENTER-01).
 
@@ -3202,7 +3204,7 @@ npm run look -- peer-chat peer-chat-close handoff-group handoff-group-open hando
 
 An underscore touching a letter, digit or CJK character is part of the word, so `connections_list` or `COMPOSIO_SEARCH_TOOLS` in a
 reply or in a message handed between members keeps every underscore and nothing turns italic (`inline` in `message-content.ts`);
-`_word_` at a word boundary and `**bold**` still draw. The owner's own words were never Markdown. `message-identifiers` shows the
+`_word_` at a word boundary and `**bold**` still draw. `message-identifiers` shows the
 owner's bubble and a member's reply with such names, `message-identifiers-peer` the hand-off conversation; both check that no word
 is italic and that the names read as written. `rich-chief`, `rich-member`, `rich-room` and `peer-chat` show that the rest of the Markdown is unchanged.
 
