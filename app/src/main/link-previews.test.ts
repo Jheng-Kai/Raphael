@@ -188,7 +188,7 @@ test("a link's words take the colour around them over one faint line that grows 
   expect(styles).toContain("--mark-radius: 5px;");
   expect(styles).toContain("\n.message-link { overflow-wrap: anywhere; color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; cursor: pointer; }");
   expect(styles).toContain("\n.message-link:hover { text-decoration-color: currentColor; }");
-  expect(agent).toContain("\n.link-chip, .link-chip:hover { text-decoration: none; }");
+  expect(agent).toContain("\n.message-link.link-chip, .message-link.link-chip:hover { text-decoration: none; }");
   expect(agent).toContain("\n.link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; }");
   expect(agent).toContain("\n.link-chip:hover .link-name { text-decoration-color: currentColor; }");
   expect(agent).toContain("\n.link-chip { font-weight: var(--weight-medium); }");
