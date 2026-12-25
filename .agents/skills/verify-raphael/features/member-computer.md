@@ -24,8 +24,8 @@ never takes focus on the owner's desktop. On a Mac it runs in Chrome's headless 
 no window at all, and pages still see the ordinary Chrome of a Mac (`RAPHAEL_MAC_HEADED=1`
 brings the window back). A JavaScript dialog that blocks a tab is reported at once, and the member
 answers it with browser_dialog (never with a sign-in, code or payment). A page's download lands in
-`.raphael/downloads` of the work folder, which git ignores, and the next Chrome result names it by its file name and
-attaches it to the conversation (R-COMP-HOST-10), never saying the folder.
+`.raphael/downloads` of the work folder, which git ignores, and the turn that started it gets the file card
+or a failure notice even if the download finishes after the answer (R-COMP-HOST-10).
 No one answers a browser prompt there, so none waits: a page's permission requests are settled
 before it runs (storage access granted; notifications, location, camera, microphone, clipboard
 reading and the rest refused), and a passkey or security-key request ends at once with
@@ -2553,8 +2553,9 @@ page. No screen shows it.
 ## A download is a file card
 
 R-COMP-HOST-10. A file a member downloads in Raphael Chrome is a card in its turn, opened from the conversation, and
-what the member reads and says names the file and that it is attached, never a folder, a path or git. The core test
-drives a real download event into a member's tab and reads the result, the file card data of the turn and the note;
+a download in progress is only described as attached once saved. Offline tests cover events from hidden frames,
+popups and reused tabs, the short wait, late cards on the original turn, and failed downloads. The member sees
+the file name without a path or a folder. The core tests read the result, the file card data and the note, and
 the vitest draws the turn's card; the scene `download-card` shows it and presses it.
 
 ```powershell

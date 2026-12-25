@@ -152,6 +152,40 @@ class HandbackCards:
         self.needs_owner: Callable[[int], None] | None = None
         self._wait_ms = wait_ms
 
+    def download_task_turn(self, member, task_id):
+        row = self._conn.execute(
+            "SELECT turn_id FROM worker_tasks WHERE id=? AND member_id=? AND state NOT IN ('cancelled','stopped')",
+            (task_id, member)).fetchone()
+        return row[0] if row else None
+
+    def download_turn(self, member, batch):
+        from ..agent.history import AgentHistory
+        from ..services.attachment_store import turn_scope
+
+        if batch.task_id is not None and self.download_task_turn(member, batch.task_id) != batch.turn_id:
+            return None
+        turn = AgentHistory(self._conn).get(batch.turn_id)
+        if (turn and turn.member_id == member and turn_scope(turn) == batch.scope
+                and turn.status not in ("cancelled", "withdrawn", "superseded", "denied", "expired")):
+            return turn
+        return None
+
+    def download_finished(self, member, batch, file):
+        from ..agent.history import AgentHistory
+        from ..agent.persona import phrase
+
+        turn = self.download_turn(member, batch)
+        if turn is None:
+            return
+        if file["attached"]:
+            kind = "media"
+            text = json.dumps({"attachment": {key: file[key] for key in ("id", "name", "mime", "size")}}, ensure_ascii=False)
+        else:
+            kind = "reply"
+            text = f'{file["name"]} — {phrase(batch.language, "error")}'
+        if AgentHistory(self._conn).add_message(turn.id, kind, text) and self._notify:
+            self._notify("agent.turn", {"turn_id": turn.id, "member_id": member})
+
     def register(self, router) -> None:
         router.register("integrations.card_done", self._done)
         router.register("integrations.card_stop", self._stop)
