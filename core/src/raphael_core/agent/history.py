@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 import json
+import logging
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -19,9 +20,12 @@ from .conversations import Conversations
 from .public_events import event_text
 from .actions import is_action
 
+logger = logging.getLogger(__name__)
+
 VOICE = "voice"
 UNFINISHED = ("error", "denied", "expired", "cancelled")
 _CONTEXT_UNFINISHED = (*UNFINISHED, "superseded")
+Addition = tuple[int, str, dict[str, str] | None]
 
 
 @dataclass
@@ -58,13 +62,13 @@ class Turn:
     steering: bool = False
     queue_seq: int | None = None
     read_id: int | None = None
-    additions: list[tuple[int, str]] = field(default_factory=list)
+    additions: list[Addition] = field(default_factory=list)
     joined: int | None = None
     skills: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def added(self) -> list[str]:
-        return [words for _, words in self.additions]
+        return [words for _, words, _ in self.additions]
 
 
 def is_unfinished(turn: Turn) -> bool:
@@ -133,6 +137,13 @@ def _failure_json(value, status):
     return json.dumps(failure) if failure else None
 
 
+def _stored_quote(value):
+    try:
+        return quote_from_wire(json.loads(value)) if value else None
+    except (ValueError, TypeError, RpcError):
+        return None
+
+
 def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
     if "steering" in data:
@@ -143,10 +154,7 @@ def _to_turn(row: sqlite3.Row) -> Turn:
         data["failure"] = public_failure(json.loads(data["failure"])) if data.get("failure") and data["status"] == "error" else None
     except (ValueError, TypeError):
         data["failure"] = None
-    try:
-        data["quote"] = quote_from_wire(json.loads(data["quote"])) if data.get("quote") else None
-    except (ValueError, TypeError, RpcError):
-        data["quote"] = None
+    data["quote"] = _stored_quote(data.get("quote"))
     return Turn(**data)
 
 
@@ -444,31 +452,35 @@ class AgentHistory:
             lines = [m for m in saved.get(turn.id, []) if m["kind"] != "thinking" and not (m["kind"] == "event" and is_action(m["text"]))]
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
             turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
-            for read_id, words in added.get(turn.id, []):
+            for read_id, words, quote in added.get(turn.id, []):
                 after = max((n for n, m in enumerate(lines, 1) if m.get("after_turn_id", turn.id) < read_id), default=0)
-                turn.additions.append((after, words))
+                turn.additions.append((after, words, quote))
             turn.joined = joined.get(turn.id)
         return turns
 
     def added_messages(self, turn_id: int) -> list[str]:
-        added, _ = self._steered_words([turn_id])
-        return [words for _, words in added.get(turn_id, [])]
+        try:
+            added, _ = self._steered_words([turn_id])
+        except sqlite3.Error as exc:
+            logger.warning("Could not read the messages added during the turn: %s", type(exc).__name__)
+            return []
+        return [words for _, words, _ in added.get(turn_id, [])]
 
-    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[tuple[int, str]]], dict[int, int]]:
-        added: dict[int, list[tuple[int, str]]] = {}
+    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[Addition]], dict[int, int]]:
+        added: dict[int, list[Addition]] = {}
         joined: dict[int, int] = {}
         ids = sorted(set(turn_ids))
         for start in range(0, len(ids), 400):
             chunk = ids[start : start + 400]
             marks = ",".join("?" * len(chunk))
             for row in self._conn.execute(
-                "SELECT i.turn_id, i.steered_into, t.question, json_extract(i.payload_json,'$.read_id') AS read_id"
+                "SELECT i.turn_id, i.steered_into, t.question, t.quote, json_extract(i.payload_json,'$.read_id') AS read_id"
                 " FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
                 f" WHERE i.outcome='steered' AND i.steered_into IS NOT NULL AND (i.turn_id IN ({marks}) OR i.steered_into IN ({marks}))"
                 " ORDER BY read_id, i.seq", (*chunk, *chunk),
             ):
                 if row["turn_id"] not in joined and row["question"].strip():
-                    added.setdefault(row["steered_into"], []).append((row["read_id"] or 0, row["question"]))
+                    added.setdefault(row["steered_into"], []).append((row["read_id"] or 0, row["question"], _stored_quote(row["quote"])))
                 joined[row["turn_id"]] = row["steered_into"]
         return added, joined
 
@@ -943,10 +955,7 @@ class AgentHistory:
             lines = json.loads(row["messages"] or "[]")
         except ValueError:
             lines = []
-        try:
-            quote = quote_from_wire(json.loads(row["quote"])) if row["quote"] else None
-        except (ValueError, TypeError, RpcError):
-            quote = None
+        quote = _stored_quote(row["quote"])
         try:
             failure = public_failure(json.loads(row["failure"])) if row["failure"] and row["status"] == "error" else None
         except (ValueError, TypeError):

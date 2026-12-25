@@ -360,3 +360,58 @@ async def test_legacy_yes_no_decision_survives_without_duplicate_inline_card(mak
     assert any("Consent card" in fact and "denied" in fact for fact in facts)
     reloaded = PermissionCards(conn, now_ms=lambda: NOW_MS)
     assert reloaded.store.get(result["confirm"]["id"]).state == "denied"
+
+
+def test_folded_cards_keep_open_requests_and_the_newest_decisions_in_read_order(conn):
+    history = AgentHistory(conn, lambda: NOW_MS)
+    ids = [turn(history) for _ in range(24)]
+    pairing(conn, ids[2], "pending", who="Still waiting")
+    pairing(conn, ids[3], "pending", who="Too late", expires=NOW_MS - 1)
+    pairing(conn, ids[4], who="Label: pending")
+    insert(conn, "email_drafts", id="letter", turn_id=ids[4], origin_turn_id=ids[4], author_id=0, holder_id=0,
+           language="en", state="draft", version=1, digest="example", kind="email", subject="Open letter",
+           body="Private body", created_at_ms=NOW_MS, updated_at_ms=NOW_MS)
+    for i in ids[5:]:
+        pairing(conn, i, who=f"Contact {i}")
+    conversation = Conversation(conn, None, now_ms=lambda: NOW_MS)
+    conversation.threshold_cap = 1500
+    conversation._save("Plans", ids[-1])
+    summary = conversation.context().summary
+    assert "Still waiting" in summary and "Open letter" in summary and "Private body" not in summary
+    assert "Too late" not in summary and "Label: pending" not in summary
+    assert summary.index(f"Contact {ids[-2]}") < summary.index(f"Contact {ids[-1]}")
+    assert f'Contact {ids[5]}"' not in summary
+    with conn:
+        conn.execute("UPDATE messaging_pairing_cards SET state='approved' WHERE turn_id=?", (ids[2],))
+    assert "Still waiting" not in conversation.context().summary
+    assert "Still waiting" in turn_text(history.recent(24)[2], detail=False)
+
+
+def test_open_cards_do_not_displace_the_newest_finished_card_or_cut_each_other_off(conn, monkeypatch):
+    from raphael_core.worker import guards
+
+    monkeypatch.setattr(guards, "MAX_RESULT_CHARS", 300)
+    history = AgentHistory(conn, lambda: NOW_MS)
+    ids = [turn(history) for _ in range(15)]
+    pairing(conn, ids[2], who="Recent decision")
+    for i in ids[3:]:
+        pairing(conn, i, "pending", who=f"Open request {i}")
+    conversation = Conversation(conn, None, now_ms=lambda: NOW_MS)
+    conversation.threshold_cap = 1500
+    conversation._save("Plans", ids[-1])
+    summary = conversation.context().summary
+    assert "Recent decision" in summary
+    assert summary.count("Open request") == len(ids[3:]) and "cut_short" not in summary
+
+
+def test_finished_card_tokens_count_towards_the_next_fold(conn):
+    history = AgentHistory(conn, lambda: NOW_MS)
+    ids = [turn(history) for _ in range(4)]
+    conversation = Conversation(conn, None, now_ms=lambda: NOW_MS)
+    conversation._save("Plans", ids[-1])
+    conversation.threshold_cap = 1500
+    for i in range(16):
+        history.add(session_id=str(i), question="字" * 89, route="answer", prefix="", text="", status="done")
+    assert conversation.fold_due() is None
+    pairing(conn, ids[-1], who="Latest decision")
+    assert conversation.fold_due() is not None

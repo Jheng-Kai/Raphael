@@ -10,6 +10,7 @@ from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import is_readable
 from raphael_core.agent.policy import CONFIRM_TIMEOUT_S, Action, Tier
 from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT
+from raphael_core.agent.service import _Ask
 from raphael_core.brain.openrouter import Completion
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.memory.service import MemoryService
@@ -184,8 +185,7 @@ async def test_compact_answers_no_question_the_member_asked(make_rig):
     rig.service._background = SimpleNamespace(owner_questions=SimpleNamespace(
         close_for_message=lambda **fields: said.append(fields["said"]), for_turns=lambda ids: {}))
     for text in ("/compact", "Monday"):
-        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app",
-                                                            conversation_id=1, speaker=SimpleNamespace(id=0)))
+        rig.service._close_waiting_question(_Ask("message", text, "en", source="app", conversation_id=1))
     assert said == ["Monday"]
 
 
