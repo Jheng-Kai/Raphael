@@ -41,7 +41,7 @@ import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messageSelection } from "../message-selection";
 import { disclosureQuoteTexts, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
-import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
+import { mountRichContent, preserveRichScroll, holdRichPlace, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
@@ -2363,6 +2363,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const editSendable = (text: string, draft: ComposerDraft): boolean => draft.missing.length === 0 && typedQuestion(text, draft.files.length > 0) !== null;
+  const holdBubble = (turnId?: number): void => holdRichPlace(scroller, () => thread.querySelector(`.tn[data-id="${turnId}"] .owner-message :is(.owner-content, .bubble)`), render);
 
   async function editInBubble(turn: AgentTurn): Promise<void> {
     if (state.bubbleEditing?.turnId === turn.id) { focusEditor(); return; }
@@ -2380,21 +2381,20 @@ export function createAgent(app: AppContext, places?: {
     });
     shownVersions.delete(versionKey(turnId));
     state.bubbleEditing = { turnId, text: carried.text, missing: carried.missing, sendable: editSendable(carried.text, carried) };
-    render();
+    holdBubble(turnId);
     focusEditor();
   }
 
   function closeEditor(redraw = true): void {
     if (!state.bubbleEditing && !bubbleEdit) return;
-    state.bubbleEditing = null; bubbleEdit = null;
-    if (redraw) render();
+    const turnId = state.bubbleEditing?.turnId; state.bubbleEditing = null; bubbleEdit = null;
+    if (redraw) holdBubble(turnId);
   }
 
   function focusEditor(): void {
     const field = thread.querySelector<HTMLTextAreaElement>("[data-edit-input]");
     if (!field) return;
-    field.focus({ preventScroll: true });
-    field.setSelectionRange(field.value.length, field.value.length);
+    field.focus({ preventScroll: true }); field.setSelectionRange(field.value.length, field.value.length);
     field.closest("[data-msg-editor]")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -2764,7 +2764,7 @@ export function createAgent(app: AppContext, places?: {
           bubbleEdit.draft.missing.splice(Number(act.dataset.index), 1);
           state.bubbleEditing.missing = [...bubbleEdit.draft.missing];
           state.bubbleEditing.sendable = editSendable(state.bubbleEditing.text, bubbleEdit.draft);
-          render(); focusEditor();
+          holdBubble(state.bubbleEditing.turnId); focusEditor();
         }
         break;
       case "version-previous":

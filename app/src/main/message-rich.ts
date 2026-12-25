@@ -271,7 +271,12 @@ export function preserveRichScroll(root: HTMLElement, change: () => void, now = 
   if (now && !state.follows && !state.correction) selectAnchor(root, state);
   const before = state.follows && root.querySelector(".tn") ? replyKeys(root) : null;
   const draw = state.drawing = { immediate: now };
+  const top = state.follows ? undefined : root.scrollTop;
   try { change(); } finally { state.drawing = undefined; }
+  if (top !== undefined && root.scrollTop < top) {
+    root.scrollTop = top;
+    state.scrollTop += root.scrollTop - top;
+  }
   if (before) {
     const old = new Set(before), after = replyKeys(root);
     const last = after.reduce((found, key, at) => old.has(key) ? at : found, -1);
@@ -300,11 +305,22 @@ function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace,
   if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
   if (!anchor || state.position === undefined) return;
   trace?.elements.push(`${state.turnId ?? state.roomId ?? 'content'}:${anchor.tagName.toLowerCase()}.${anchor.className}`);
-  const after = anchor.getBoundingClientRect().top, delta = after - state.position;
-  if (Math.abs(delta) >= 1) root.scrollTop = state.scrollTop + delta;
-  state.scrollTop += delta;
+  const after = anchor.getBoundingClientRect().top, from = root.scrollTop;
+  const shift = after - state.position + from - state.scrollTop;
+  if (Math.abs(shift) >= 1) root.scrollTop += shift;
+  state.scrollTop = root.scrollTop;
   state.node = anchor;
-  state.position = after - delta;
+  state.position = after - (state.scrollTop - from);
+}
+export function holdRichPlace(root: HTMLElement, find: () => Element | null, change: () => void): void {
+  const top = find()?.getBoundingClientRect().top;
+  preserveRichScroll(root, change, true);
+  const after = find()?.getBoundingClientRect().top;
+  if (top === undefined || after === undefined) return;
+  const state = readingAnchor(root);
+  root.scrollTop += after - top;
+  state.reply = undefined; state.held = true;
+  selectAnchor(root, state);
 }
 
 let renderQueue: Promise<void> = Promise.resolve();
