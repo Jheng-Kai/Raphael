@@ -1,6 +1,6 @@
 import * as api from "./api";
-import { cardFailure, cardHTML } from "./card";
-import { describeError } from "./format";
+import { cardAttempt, cardFailureReason, cardHTML, holdCard } from "./card";
+import { describeError, listText } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { type MemberTemplate, type ScanFinding, reviewNotes } from "./member-templates";
@@ -33,8 +33,8 @@ function pairingCardHTML(card: PairingCard): string {
 function templateCardHTML(card: TemplateCard): string {
   const blocked = card.findings.some((finding) => finding.kind === "secret");
   const on = (act: string): string => ` data-act="${act}" data-template-card="${esc(card.id)}"`;
-  const facts = [t("cards.templateSkills", { p0: card.skills }),
-    card.connections.length ? t("cards.templateNeeds", { p0: card.connections.join("、") }) : ""].filter(Boolean);
+  const facts = [t(card.skills === 1 ? "cards.templateSkillsOne" : "cards.templateSkills", { p0: card.skills }),
+    card.connections.length ? t("cards.templateNeeds", { p0: listText(card.connections) }) : ""].filter(Boolean);
   const row = (icon: "repeat" | "minus", name: string, line: string): string =>
     `<div class="tpl-row">${ico(icon)}<div class="tpl-row-t"><b>${esc(name)}</b><span>${esc(line)}</span></div></div>`;
   const rows = card.routines.map((routine) => row("repeat", routine.title, routineText(routine))).join("") +
@@ -86,8 +86,9 @@ export function chatCardAction(act: HTMLElement): boolean {
   const card = act.closest<HTMLElement>(".conversation-card");
   const busy = (on: boolean): void => { for (const button of card?.querySelectorAll<HTMLButtonElement>(".card-actions button") ?? []) button.disabled = on; };
   const run = (work: () => Promise<unknown>): void => {
+    const failed = cardAttempt(document.body, act), answered = holdCard(document.body, act);
     busy(true);
-    void work().catch((error) => { if (!cardFailure(card, () => run(work))) toaster.info(describeError(error)); }).finally(() => busy(false));
+    void work().catch((error) => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { busy(false); answered(); });
   };
   if (kind === "bot-link") {
     const platform = act.dataset.platform as keyof typeof BOT_SETUP_URLS | undefined;
@@ -113,16 +114,18 @@ export function chatCardAction(act: HTMLElement): boolean {
     return true;
   }
   if (kind === "template-share") {
+    const answered = holdCard(document.body, act);
     busy(true);
     void api.core<{ share_url: string }>("members.template_card_share", { id: template })
       .then(async ({ share_url }) => { await copyButton(act, share_url); },
         () => toaster.info(t("cards.templateLinkFailed")))
-      .finally(() => busy(false));
+      .finally(() => { busy(false); answered(); });
     return true;
   }
   if (kind === "template-unshare") {
+    const answered = holdCard(document.body, act);
     busy(true);
-    void api.core("members.template_card_unshare", { id: template }).catch(() => toaster.info(t("cards.templateUnshareFailed"))).finally(() => busy(false));
+    void api.core("members.template_card_unshare", { id: template }).catch(() => toaster.info(t("cards.templateUnshareFailed"))).finally(() => { busy(false); answered(); });
     return true;
   }
   return false;

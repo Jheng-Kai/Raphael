@@ -3,7 +3,7 @@ import { onLocaleChange, t } from "../i18n";
 
 import * as api from "../api";
 import { ImportError, countKnown, decodeWordFile, parseWordFile } from "../dictionary-import";
-import { describeError } from "../format";
+import { describeError, listText } from "../format";
 import { LearnHints, editorName } from "../learn-hint";
 import { loadingHTML } from "../loading";
 import { confirmDelete } from "../member-dialogs";
@@ -34,7 +34,7 @@ const wordChip = (entry: DictionaryEntry): string =>
   `<div class="wchip wrow${isAuto(entry) ? " auto" : ""}" data-id="${entry.id}">` +
   (isAuto(entry) ? t("dictionary.004", { p0: ico("sparkle") }) : "") +
   `<div class="wtext"><span class="word">${esc(entry.word)}</span>` +
-  (heardAs(entry).length > 0 ? t("dictionary.005", { p0: esc(heardAs(entry).join("、")) }) : "") +
+  (heardAs(entry).length > 0 ? t("dictionary.005", { p0: esc(listText(heardAs(entry))) }) : "") +
   `</div><span class="acts">${iconBtn("trash", t("dictionary.006", { p0: entry.word }), ' data-act="word-delete"', "", { danger: true })}</span></div>`;
 
 export interface DictionaryPage extends Page {
@@ -171,7 +171,7 @@ export function createDictionary(app: AppContext): DictionaryPage {
     if (!staged) return;
     bindNavLayer(importBox, cancelImport, { step: () => true });
     const fresh = staged.words.length - staged.known;
-    importMessage.textContent = staged.known > 0 ? t("dictionary.026", { p0: fresh, p1: staged.known }) : t("dictionary.027", { p0: fresh });
+    importMessage.textContent = staged.known > 0 ? t(fresh === 1 ? "dictionary.026One" : "dictionary.026", { p0: fresh, p1: staged.known }) : t(fresh === 1 ? "dictionary.027One" : "dictionary.027", { p0: fresh });
   }
 
   function importError(err: unknown): string {

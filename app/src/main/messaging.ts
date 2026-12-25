@@ -1,4 +1,4 @@
-import { visibilityGate, windowVisible } from "./window-visibility";
+import { visibilityGate } from "./window-visibility";
 
 import * as api from "./api";
 import { describeError } from "./format";
@@ -7,7 +7,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { confirmDelete } from "./member-dialogs";
 import { monogram, serviceIconSVG } from "./service-icons";
 import { iconHTML } from "./service-mark";
-import { actionRow, btn, copyButton, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
+import { clearFieldError, actionRow, btn, copyButton, esc, fieldHTML, ico, iconButton, note, row, st, tg, toaster } from "./ui";
 
 const POLL_MS = 3000;
 export const BOTFATHER_URL = "https://t.me/BotFather";
@@ -79,33 +79,28 @@ function setupRows(v: MessagingView, kind: MessagingKind): string[] {
   ];
 }
 
-const telegramDisconnect = (busy: boolean): string =>
-  iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true });
-
 function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): string[] {
   const off = v.busy ? " disabled" : "";
   const pending = s.pending.map((p) => {
     const who = p.name || t("msg.tg.someone");
     const minutes = Math.max(1, Math.ceil(p.expires_in_s / 60));
     const codeData = ` data-code="${esc(p.code)}"`;
-    const copy = kind === "telegram" ? "" : iconButton("copy", t("setup.copy"), ` data-msg="copy-code"${codeData}`);
     return row(
-      `<span class="msg-pair"><span class="code msg-code">${esc(p.code)}</span><span class="msg-who">${esc(who)}</span>` +
-        `<span class="msg-mins num" title="${esc(t("msg.tg.pendingLead", { p0: who, p1: minutes }))}">${ico("clock")}${esc(t("msg.tg.minutes", { p0: minutes }))}</span></span>`,
+      `<span class="msg-pair">${mark(kind)}<span class="msg-who">${esc(who)}</span></span>` +
+      `<span class="msg-mins num" title="${esc(t("msg.tg.pendingLead", { p0: who, p1: minutes }))}">${ico("clock")}${esc(t("msg.tg.minutes", { p0: minutes }))}</span>`,
       "",
-      copy + iconButton("x", t("msg.tg.rejectCode", { p0: p.code }), ` data-msg="reject"${codeData}${off}`) +
-        iconButton("check", t("msg.tg.approveCode", { p0: p.code }), ` data-msg="approve"${codeData}${off}`, "pri"),
-      { cls: kind === "telegram" ? "msg-sub" : "msg-sub msg-pending" },
+      `<span class="msg-code-line"><span class="code msg-code">${esc(p.code)}</span>${iconButton("copy", t("setup.copy"), ` data-msg="copy-code"${codeData}`)}</span>` +
+        `<span class="msg-answers">${btn(esc(t("cards.pairDeny")), "sm", ` data-msg="reject"${codeData} aria-label="${esc(t("msg.tg.rejectCode", { p0: p.code }))}"${off}`)}` +
+        `${btn(esc(t("cards.pairAllow")), "sm pri", ` data-msg="approve"${codeData} aria-label="${esc(t("msg.tg.approveCode", { p0: p.code }))}"${off}`)}</span>`,
+      { cls: "msg-sub msg-pending" },
     );
   });
-  const people = s.allowed.map((u, index) => {
+  const people = s.allowed.map((u) => {
     const name = u.name || String(u.user_id);
     return row(
       `<span class="msg-pair"><span class="msg-avatar" aria-hidden="true">${monogram(name)}</span><span class="msg-who" title="${esc(String(u.user_id))}">${esc(name)}</span></span>`,
       "",
-      kind === "telegram"
-        ? (index === s.allowed.length - 1 ? telegramDisconnect(v.busy) : "")
-        : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${u.user_id}"${off}`, "", { danger: true }),
+      kind === "telegram" ? "" : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${u.user_id}"${off}`, "", { danger: true }),
       { cls: "msg-sub msg-person" },
     );
   });
@@ -120,7 +115,11 @@ export function messagingHTML(v: MessagingView): string {
   if (v.status === "loading") {
     return group([row(headName(title(kind), "", kind), "", `<span class="spin" role="status" aria-label="${esc(t("conn.loading"))}"></span>`, { cls: "msg-head" })]);
   }
-  if (v.status === "failed") return group([row(headName(title(kind), "", kind), "", "", { cls: "msg-head" }), note(st("err", words("msg.loadFailed", kind)), ' role="alert"')]);
+  if (v.status === "failed") {
+    const retry = btn(esc(t("members.profile.retry")), "sm", ` data-msg="retry" data-k="msg-retry:${kind}" aria-label="${esc(t("members.profile.retry"))} ${title(kind)}"`);
+    return group([row(headName(title(kind), "", kind), "", retry, { cls: "msg-head" }),
+      note(esc(t("msg.loadFailed", {p0: title(kind)})), ' role="alert"')]);
+  }
   if (!v.status.connected) return group(setupRows(v, kind));
   const s = v.status;
   const { dot, label, fault } = state(s, kind);
@@ -133,16 +132,16 @@ export function messagingHTML(v: MessagingView): string {
   const head = row(
     telegram ? name : `<button type="button" class="btn msg-open" data-msg="expand" aria-expanded="${open}">${name}</button>`,
     "",
-    (telegram && !s.allowed.length ? telegramDisconnect(v.busy) : "") + toggle,
+    toggle,
     { cls: "msg-head" },
   );
-  const disconnect = telegram ? [] : [row(
+  const disconnect = row(
     esc(words("msg.tg.disconnectTitle", kind)),
     esc(t("msg.tg.disconnectAbout")),
-    actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect"${v.busy ? " disabled" : ""}` } }),
-    {},
-  )];
-  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), ...disconnect] : [])];
+    actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect" aria-label="${esc(words("msg.tg.disconnectTitle", kind))}"${v.busy ? " disabled" : ""}` } }),
+    { cls: "msg-disconnect" },
+  );
+  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), disconnect] : [])];
   const waiting = open && !s.pending.length && !s.allowed.length ? `<p class="foot">${esc(t("msg.tg.waitingLead", { p0: bot }).split("Telegram").join(title(kind)))}</p>` : "";
   return group(rows, waiting);
 }
@@ -151,11 +150,12 @@ export const busySetupButton = (label: string, attrs: string, busy: boolean): st
   btn((busy ? `<span class="spin" aria-hidden="true"></span>` : "") + esc(label), "sm", attrs + (busy ? ' disabled aria-busy="true"' : ""));
 
 export function chatChannelsHTML(views: readonly (readonly [MessagingKind, MessagingView])[], busy: (intent: `setup-${MessagingKind}`) => boolean = () => false): string {
-  const connected = ([, v]: readonly [MessagingKind, MessagingView]): boolean => typeof v.status === "object" && v.status.connected;
-  const setUp = views.filter(connected).map(([kind, v]) => messagingHTML({ ...v, kind })).join("");
-  const rows = views.filter((entry) => !connected(entry)).map(([kind, v]) =>
+  const separate = ([, v]: readonly [MessagingKind, MessagingView]): boolean =>
+    v.status === "failed" || typeof v.status === "object" && v.status.connected;
+  const channels = views.filter(separate).map(([kind, v]) => messagingHTML({ ...v, kind })).join("");
+  const rows = views.filter(entry => !separate(entry)).map(([kind, v]) =>
     row(headName(title(kind), "", kind), "", v.status === "loading" ? `<span class="spin" role="status" aria-label="${esc(t("conn.loading"))}"></span>` : busySetupButton(t("members.setUp"), ` data-det="setup" data-intent="setup-${kind}" data-k="det-setup:${kind}" aria-label="${esc(`${t("members.setUp")} ${title(kind)}`)}"`, busy(`setup-${kind}`)), { cls: "msg-head", attrs: ` data-msg-kind="${kind}"` }));
-  return setUp + (rows.length ? `<section class="sgroup msg msg-chat-setup"><div class="slist">${rows.join("")}</div></section>` : "");
+  return channels + (rows.length ? `<section class="sgroup msg msg-chat-setup"><div class="slist">${rows.join("")}</div></section>` : "");
 }
 
 export interface MessagingHost {
@@ -237,12 +237,15 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   };
   const view = (): MessagingView => ({ status, token, connecting, tokenError, busy, expanded, ...(ownTokenId ? { tokenId } : {}) });
 
-  const poll = visibilityGate(() => void refresh(), () => poller !== undefined && host.visible());
+  let poll: ReturnType<typeof visibilityGate> | undefined;
 
   function schedule(): void {
     clearInterval(poller);
     poller = undefined;
-    if (typeof status === "object" && status.connected && status.enabled) poller = setInterval(poll.run, POLL_MS);
+    if (typeof status === "object" && status.connected && status.enabled) {
+      poll ??= visibilityGate(() => void load(), () => poller !== undefined && host.visible());
+      poller = setInterval(poll.run, POLL_MS);
+    }
   }
 
   function take(next: TelegramStatus): void {
@@ -253,29 +256,20 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     if (!same) redraw();
   }
 
-  async function refresh(): Promise<void> {
-    if (!host.visible() || !windowVisible()) return;
-    const mine = ++loads;
-    try {
-      const next = await ops.status();
-      if (mine === loads && !busy && next && typeof next === "object") take(next);
-    } catch {
-    }
-  }
-
   async function load(): Promise<void> {
+    if (!host.visible() || busy || connecting) return;
     const mine = ++loads;
     try {
       const next = await ops.status();
-      if (mine !== loads) return;
-      if (!next || typeof next !== "object") throw new Error("no status");
-      status = next;
-      schedule();
+      if (mine !== loads || busy || connecting) return;
+      if (typeof next?.connected !== "boolean") throw new Error("no status");
+      take(next);
     } catch {
-      if (mine !== loads) return;
-      if (typeof status !== "object") status = "failed";
+      if (mine !== loads || busy || connecting) return;
+      status = "failed";
+      schedule();
+      redraw();
     }
-    redraw();
   }
 
   async function connect(): Promise<void> {
@@ -286,11 +280,13 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       }
       return;
     }
+    const mine = ++loads;
     connecting = true;
     tokenError = null;
     redraw();
     try {
       const reply = await ops.connect(token.trim());
+      if (mine !== loads) return;
       if (reply.ok) {
         token = "";
         status = reply.status;
@@ -299,6 +295,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
         tokenError = reply.reason === "network" ? "msg.tg.networkError" : "msg.tg.badToken";
       }
     } catch (err) {
+      if (mine !== loads) return;
       toaster.info(describeError(err));
     }
     connecting = false;
@@ -306,15 +303,19 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   }
 
   async function act(work: () => Promise<TelegramStatus | null>): Promise<void> {
+    if (busy || connecting) return;
+    const mine = ++loads;
     busy = true;
     redraw();
     try {
       const next = await work();
+      if (mine !== loads) return;
       if (next) {
         status = next;
         schedule();
       }
     } catch (err) {
+      if (mine !== loads) return;
       toaster.info(describeError(err));
     }
     busy = false;
@@ -325,6 +326,13 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     const button = target.closest<HTMLElement>("[data-msg]");
     if (!button) return false;
     switch (button.dataset.msg) {
+      case "retry":
+        if (status === "failed") {
+          status = "loading";
+          redraw();
+          void load();
+        }
+        return true;
       case "setup-link":
         void api.openLink(SETUP_URLS[kind]).catch((err) => toaster.info(describeError(err)));
         return true;
@@ -380,8 +388,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     token = el.value;
     if (tokenError) {
       tokenError = null;
-      el.closest(".msg")?.querySelectorAll(".note[role=alert]").forEach((n) => n.remove());
-      el.closest("label")?.removeAttribute("data-invalid");
+      clearFieldError(el, ".msg-token-row");
     }
     return true;
   }
@@ -397,6 +404,10 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   function reset(): void {
     clearInterval(poller);
     poller = undefined;
+    poll?.stop();
+    poll = undefined;
+    status = "loading";
+    busy = connecting = false;
     token = "";
     tokenError = null;
     expanded = null;

@@ -13,23 +13,24 @@ from .test_live_replies import bodies
 from .test_memory_turns import memory  # noqa: F401
 
 
-async def test_five_narrated_tool_rounds_write_no_reply_before_a_real_message(make_rig, client):
+async def test_five_narrated_tool_rounds_write_one_opening_before_a_real_message(make_rig, client):
     wall_time = LOCAL_NOW
     rig = make_rig(now=lambda: wall_time)
+    note = "Checking another source and routing around a file error."
     async def narration(**kwargs):
         nonlocal wall_time
         wall_time += timedelta(seconds=1)
-        assert bodies(rig) == []
-        return chat("Checking another source and routing around a file error.", ("local_time", {}))
+        assert bodies(rig) in ([], [note])
+        return chat(note, ("local_time", {}))
     async def important(**kwargs):
-        assert bodies(rig) == []
+        assert bodies(rig) == [note]
         return chat(json.dumps({"progress": "Checking.", "messages": ["The source confirms the deadline."]}), ("local_time", {}))
     async def final(**kwargs):
-        assert bodies(rig) == ["The source confirms the deadline."]
+        assert bodies(rig) == [note, "The source confirms the deadline."]
         return chat("The complete result.")
     client.chats = [narration] * 5 + [important, final]
     await typed(rig)
-    assert bodies(rig) == ["The source confirms the deadline.", "The complete result."]
+    assert bodies(rig) == [note, "The source confirms the deadline.", "The complete result."]
     assert rig.conn.execute("SELECT COUNT(*) FROM agent_messages WHERE kind='progress'").fetchone()[0] >= 5
 
 
@@ -40,21 +41,21 @@ async def test_cli_completed_narration_stays_progress_and_final_is_written_once(
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
     async def run(driver, **kwargs):
-        assert "Never narrate steps" in kwargs["system"]
+        assert "Steps, retries and tool trouble are never messages" in kwargs["system"]
         for index in range(5):
             text = f"Checking source {index}."
             yield Event("text_delta", text)
             yield Event("message", text, data={"id": str(index)})
-            assert bodies(rig) == []
+            assert bodies(rig) == (["Checking source 0."] if index else [])
             yield Event("tool_start", data={"id": str(index), "name": "local_time"})
             yield Event("tool_end", data={"id": str(index), "ok": True})
-            assert bodies(rig) == []
+            assert bodies(rig) == ["Checking source 0."]
         yield Event("message", "The result.", data={"id": "answer", "final": True})
-        assert bodies(rig) == ["The result."]
+        assert bodies(rig) == ["Checking source 0.", "The result."]
         yield Event("final", "The result.")
     monkeypatch.setattr(cli.Driver, "run", run)
     await typed(rig)
-    assert bodies(rig) == ["The result."]
+    assert bodies(rig) == ["Checking source 0.", "The result."]
 
 
 @pytest.mark.parametrize("content", ["Checking.", '{"text":"Checking."}', '{"progress":"Checking."}', '{"messages":[],"text":"Checking."}'])
@@ -74,7 +75,7 @@ async def test_structured_lookup_narration_stays_progress(make_rig, client, memo
     async def final(**kwargs):
         assert bodies(rig) == []
         assert rig.conn.execute("SELECT 1 FROM agent_messages WHERE kind='progress'").fetchone()
-        assert "Never narrate steps" in kwargs["system"]
+        assert "Steps, retries and tool trouble are never messages" in kwargs["system"]
         return completion({"text": "The result."})
     client.decisions.append(decision("chat"))
     client.replies = [completion({"text": "Checking earlier messages.", "need": {"search": "earlier"},

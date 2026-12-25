@@ -1,5 +1,23 @@
 # Connections and MCP
 
+R-SKILL-17. Follow a link to a packaged skill. Check the package page, the focused skill button and Enter to open its document.
+
+R-SKILL-42. Update a standalone skill on its page. Check the changed text, then reopen it with a failed read and check that only the failure appears.
+
+R-CONNECT-21. Reopen the key dialog during a save. Type a second key and check its value and Save after the first write completes.
+
+R-APPS-02. In an account page start a sign-in and check Add another account while waiting and after cancellation.
+
+R-APPS-01. Remove the last app from `connect-apps-connected`, page through search results, then open an app and return in one step.
+
+R-APPS-01. In `connect-apps` hover a clipped description while a notice, menu or other tip is visible. Only a fresh hover after it clears may show the description.
+
+R-CONNECT-19. In the server import dialog edit during preview and try another preview immediately. Fail a long import and check that the error is visible, the choices remain and a change clears the error.
+
+R-APPS-02. On `connect-app-connected` fail an account refresh. The page notice with Retry replaces every account status, including a prior failure.
+
+R-APPS-01. In `connect-apps` scroll before the first visit to an app, then return and try a second app. Repeat from `connect-apps-connected`. Each new page starts at the top and each Back restores its list.
+
 ## Approval for a new or changed MCP tool
 
 R-CONNECT-08. The model reads only descriptor text that was approved or that the app ships; a call never runs on a changed
@@ -9,7 +27,7 @@ refresh, a new sign-in or an edit that keeps a server's address keeps a changed 
 added tool with its new text, held and never offered with it; the model reads only a tool that matches what was approved, and a
 held tool is a stub in the app's own words under a neutral name (the server's name and a number), so no word of it, its name
 included, reaches a model, the harness's tool list or the words of a refused call. The app's page in Connect apps lists a held
-tool apart from the switches with the card and one Allow button that approves exactly the version the card showed (the
+tool apart from the switches with the whole card (never cut) and one Allow button that approves exactly the version the card showed (the
 button sends the card's fingerprint; a version that changed since is refused), with no conversation turn. A call to a stub
 asks on the same card; after a yes it is offered with its approved text. A file saved by a release keeps every tool and asks
 nothing.
@@ -119,32 +137,42 @@ recommended apps are in one place, not split into `conn.tab.installed` and a sto
 categories (`conn.all` "All", `store.group.communication` "Communication", `store.group.productivity` "Productivity", `store.group.development` "Development" and so on), with no count of what the catalogue holds (R-APPS-01, R-APPS-02, R-FLOAT-01).
 
 - The dialog is one view: the title at the left and, before the round close, a quiet chip with the marks of up to four connected apps and
-  `conn.have` ("N connected", N is the core's count; with nothing connected the chip is not there; with no number to give it says only `conn.haveSome` ("Connected"));
+  `conn.have` ("N connected", N is the core's count. Saved apps with zero or unknown count have a neutral `conn.apps` button. With no saved apps there is no button);
   a search `conn.searchApps` ("Search apps") over the whole catalog with `conn.addMenu` ("Add") beside it; one row of chips (`conn.all`, the first five categories, `conn.moreCategories` ("More") with the
   rest; a chip that does not fit moves into `conn.moreCategories`, the row never wraps or scrolls); then, under `conn.all`, `conn.recommendedFor` ("Recommended for you") and a section of six apps for each
   category, each with `common.showAll` ("See all") (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
   search replaces the sections and ignores the chip; no count of the catalogue is anywhere.
-- A row is the app's mark on a white 40 px tile, its name, and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or a check mark with `conn.tab.installed`. The row opens
+- A row is the app's mark on a white 40 px tile, its name with one line under it saying what the app does (a tooltip only while the line is cut), and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or `conn.tab.installed` in quiet words. The row opens
   the app's page; `conn.connect` runs the existing flow (sign-in, key form, the conversation for n8n, own Google and developer apps).
-- The chip opens the list of the connected apps in the same dialog (rows with tile, name, line and switch; `conn.apps` and `conn.notConnected`
-  headings as before), behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
+- The chip opens the management list in the same dialog. Each row has a tile, name, line and switch under the headings from the first reading.
+  A positive count on the chip gives the list the title `conn.tab.installed` ("Connected"). Otherwise the chip and list both say `conn.apps` ("Apps").
+  Check the 17 px title over the rows and the same name in the middle of the bar after scrolling. In `connected-apps-unreadable`, both titles stay neutral and the list offers Retry.
+  Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
 - A connected row is pressable: the mark, the name, the line and the gap open the app's page (the page the main view's row opens),
-  the switch only turns the app on or off; a row under the pointer has the pointer and `--float-hover` clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
-  list's title row and every app's page) uses the shared 36 px back button with an 18 px glyph, on the ✕'s line and beside the separate title in the connected list. Scenes
+  the switch only turns the app on or off; a row under the pointer has the pointer and a 5 percent fill 12 px clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
+  list's title row and every app's page) uses the shared back button, a 20 px chevron in a 36 px place, at the left of the page's bar (R-UI-182), on the ✕'s line. Scenes
   `connect-apps-connected-rows` (a real press on each part of a row, the keyboard, the switch, the hover) and `connect-app-from-row`; the check
   `connect-back` is on every scene that shows the chevron.
 - The owner's own list (Gmail, Google Calendar and Google Drive from Composio, an MCP server of their own, Notion, Hugging Face and GitHub built in,
   all on, no heading) is the fixture `OWNER_LIST` in `scenes/connect-apps.mjs`: `connected-owner-rows` presses the line, the name, the mark, the empty end and the top edge
   of all seven (real `page.mouse` presses, each must open that app's own page), `-loaded` after every app's tools were read and after a `ConnectionsChanged`, `-late` and
   `-failed` with the tools slow or failing (`toolsLate`, `toolsFail`), `-straddled` with the core's event arriving between the button going down and coming up
-  (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`).
-- The check mark with `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
+  (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`). Repeat after searching, choosing a category and scrolling
+  beyond the first 24 rows. An unchanged reading leaves the pressed row and focus in place. Scrolling through
+  cached results never repeats matching or ranking, and reaching the end stops even the scroll measurements.
+- The words `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
   On an app's own page it stays words: its destination would be the page itself.
-- An app's page replaces the view. The shared round back and close buttons stand alone on the header's centre line. On the row under it are the mark on a 56 px white tile, the name and,
-  ending the row on the same centre line, `conn.connect` (white, round) or, when connected, a check mark with `conn.tab.installed` and its ⋯ before its rightmost switch; a paragraph; accounts; for a connected app
-  a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`) of 38 px rows; the latest actions and
-  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
+- An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark, the name and `conn.connect` once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
+  ending the row on the same centre line, `conn.connect` (white, round) or, when connected, `conn.tab.installed` in quiet words and its ⋯ before its rightmost switch; a paragraph; the accounts card with a badge for each status; for a connected app
+  a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`, and for a server of the owner's own `conn.form.command` and `conn.form.env`) of 38 px rows, each card a hairline with no fill under a small label; the latest actions and
+  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. A sign-in keeps its page. Its state, the row and the marks follow the current inventory.
+  Turn off a working app, then return to the catalog. Its mark and Connected badge must be gone. A duplicate or an
+  app without tools has neither. If details or inventory fail, open the app. Check the error and Retry with no Connect
+  action in the page or bar. Retry restores the current state in place. `conn.tryIt` opens the conversation with its
   example after whatever waits in the composer (R-WORDS-01).
+- Open the menu on a built-in app and on a managed app. Both have Disconnect with a matching confirmation.
+  A custom server has Test, Edit and Delete. During a slow refresh, keep the list expanded. The previous tools
+  stay visible with both kind and individual switches disabled. Refresh reads `conn.refreshing` until the read ends.
 - The colour rule for everything that floats (R-FLOAT-01, with the dialog layer `--dialog` of R-FLOAT-03): `--float`, `--float-edge`, `--float-ctl`, `--float-hover`, `--float-sel`,
   `--float-on-sel` in styles.css, one scope (`:where(.menu, .modal, .mb-dialog, ...)`) that points the ordinary tokens at them, and the
   `float-surface` check appended to the scenes of its consumers: delete question (`member-delete-ask`), a context menu
@@ -180,9 +208,9 @@ Marks and inner cards:
 
 Three layers in every dialog (R-FLOAT-03): the outermost, outside the dialog, is the deepest colour, then the inner layer, then the content:
 
-- The window under the scrim is the darkest, the dialog and its nav (`--dialog`: dark #121212, light #fcfcfc) the middle, and the cards
-  and groups on it (`--float`: dark #1f1f1f with a #2b2b2b hairline, light white with #e5e5e5) the lightest, in the same order of lightness in both themes.
-  Menus and popovers stand on `--float`. Settings' groups (`.slist`) and an app's `conn.info` and `conn.toolsHeading` boxes (`.cs-box`) are the cards; the `conn.connect` buttons and
+- The window under the scrim is the darkest, the dialog and its nav (`--dialog`: dark #121212, light #f8f8f8) the middle, and the cards
+  and groups on it (`--panel`, with a `--chip-edge` hairline: dark #393939, light #d6d6d6, and 16 px corners) the lightest, in the same order of lightness in both themes.
+  Menus, popovers and the small dialogs (`.mb-dialog`, `.cs-dialog`, 442 px wide) stand on `--float` (dark #1f1f1f, light white). Settings' groups (`.slist`) and an app's `conn.info` and `conn.toolsHeading` boxes (`.cs-box`) are the cards; the `conn.connect` buttons and
   chips of the list are `--float-ctl` on the dialog itself.
 - The `dialog-layers` check (`DIALOG_LAYER_SCENES` in `scenes/index.mjs`: `profile`, `appearance`, `models`, `usage`, `safety`, `connect-apps`,
   `connect-apps-connected`, `connect-app-oauth`, `connect-app-connected`) reads the computed colours of the scrim over the page, the dialog, its nav and a
@@ -214,6 +242,8 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
   and then `account.remove` ("Remove"). A row that is not connected (`conn.acct.waiting`, `conn.acct.expired`, `conn.acct.revoked`, `conn.acct.failed`, or not enabled) is removed at once; a connected one asks the app's
   delete question first (`account.removeConfirm`, "Remove <name>?", one sentence, `conn.cancel` and a red primary `account.remove`); the last connected account is the app, so its `account.remove` is the app's own
   disconnect (the red dialog asks `confirm.disconnectTitle` ("Disconnect Gmail?") with `conn.cancel` and a red primary `conn.disconnect` ("Disconnect"); no menu changes its words). `account.add` ("Add another account") stays as it is.
+- Check Save in the Composio key and account name dialogs (R-CONNECT-21) with an empty field, spaces alone,
+  a restored or existing value and a failed save. Only a nonblank value enables Save, and it stays disabled during a write.
 - For R-ACCT-05, sign in to two Gmail accounts, open the Gmail page from Connect apps and check that each account row
   shows Gmail and its provider address. Use the first row's menu to remove it and check that the second remains connected.
   In a member turn, `connections_list` and the Composio execution tool identify both active accounts by their IDs and
@@ -229,6 +259,8 @@ A sign-in cancelled half way can be removed, so no useless accounts pile up, and
 - A sign-in that was given up leaves no account: the core gives back (Composio and the list) the account of a flow that was cancelled, closed,
   failed or ran out, and any waiting one older than ten minutes when the list is read. `look` cannot prove that (the core is a mock there):
   `core/tests/test_connector_accounts.py` does, and the scene `accounts-card` shows the list after the core gave the old one back.
+- Let a sign-in time out from the catalog, then from the page. The quiet `conn.loginFail.timeout` line belongs
+  to the initiating row or page, with no toast. Retry clears it immediately.
 - A waiting sign-in holds nothing back: the waiting row says `conn.loggingIn` ("Sign in in your browser…") with an enabled `conn.cancel` (a Composio one too), every other `conn.connect`
   stays pressable, and pressing another one ends the waiting one at the core first (`integrations.connect_cancel`).
 - `account.remove` of a waiting row works while its sign-in waits (R-ACCT-03): the core ends that sign-in and removes the row at once, and another account's `account.remove` does not queue behind a waiting sign-in. The mock core of `look` cannot prove it (it holds no connector lock); `core/tests/test_connector_accounts.py::test_removing_the_account_whose_sign_in_is_waiting_ends_that_sign_in_and_removes_it_at_once` does. The window's `account.remove` on a not-connected row is a plain call that waits for the core's answer. Nothing else the window sends queues behind a waiting sign-in either (disconnecting another app, `members.rename`, a switch, reading tools): the sign-in holds the connector lock only to set up and to finish, and disconnecting the app it waits for ends it (`test_nothing_else_of_the_connections_waits_behind_a_sign_in_that_waits`). The built-in Google sign-in takes the lock the same way (to set up and to finish, never for its two minutes in the browser): a second one asked for meanwhile is told it is busy, and a cancel, a timeout, the core closing, changing the Google settings and disconnecting Google each end it with nothing half written (`test_cancelling_a_google_sign_in_ends_it_and_leaves_nothing_half_written`, `test_closing_the_core_ends_a_sign_in_that_waits_and_leaves_nothing_half_written`).
@@ -398,15 +430,25 @@ name, one-line description, switch and detail chevron. Managed bridge
 servers are not duplicate rows. Tool switches are grouped by write/read in the
 detail. Disconnect (a custom server: delete) lives in the detail overflow and asks in the red dialog (`connections-delete`, `connector-uninstalled`).
 Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reachable.
+In `connections-test`, the result comes into view without scrolling by hand. Start at a fractional scroll offset,
+keep a field focused, and check that the field and caret stay visible. Change any input during or after Test. The result
+must disappear until a new test of those values. Test and Save send the same fields and argument list (R-CONNECT-20).
+Try Command with Arguments on the next line. The result can move above Command to keep both visible.
+Start Test with the keyboard. Focus stays with Test unless the owner moves it to another control.
+In `connections-paste-preview`, edit the JSON during or after Preview. The choices disappear and Import stays disabled
+until another preview has checked candidates. In `connections-discover`, deselect one server and fail the import.
+The choices remain, with the error beside them. Try again and check that only the checked IDs are sent (R-CONNECT-19).
 An edit to another server needs its headers typed again, as a model provider moved to another server needs its key (R-SECRET-02).
 
-The rows sit under two headings: `conn.apps` ("Apps") (their tools can be called now) and `conn.notConnected` ("Not connected")
-(waiting for sign-in, failed, a duplicate of another connection, all tools off or
-unreadable, each with its reason). An app is connected only when its tools
+The first reading groups the rows under `conn.apps` ("Apps"), `conn.notConnected` ("Not connected") and
+`conn.off` ("Turned off"). Empty sections have no heading. When all apps work the list needs no section title.
+Turn on the last app under Turned off. Its switch and line update in place. Once the inventory confirms
+the connection, the line reads `conn.tab.installed` ("Connected"). The rows and headings keep their order
+until the list opens again.
+An unreadable inventory keeps one list and offers Retry. An app is connected only when its tools
 can be called now, and the core defines that once (`integrations/inventory.py`); the
 Settings > Connections tab's number and its installed rows
-all show that one count. An unreadable inventory shows 「—」 instead of a number (the
-entry's accessible name says it cannot be read), and an app whose state cannot be read
+all show that one count. An unreadable inventory leaves the management button neutral with no number, and an app whose state cannot be read
 says `conn.state.unknown` ("Cannot be read") on its row.
 An app's detail shows its account(s) by status, `conn.tools.enabled` ("N/M tools on") with a switch per
 tool, signing in again and, in the overflow, disconnect. Sharing an app is not offered
@@ -769,11 +811,10 @@ may scroll. The results fill the allocated flex space with layout and size
 containment, so their intrinsic height does not expand the fixed toolbar shell.
 Search, empty results and the optional key setup retain that layout.
 
-The custom MCP form keeps its trust notice and actions below the fields scrollport.
+The custom MCP form is a page of the dialog: the way back and its name in the bar, the fields scrolling, and a foot bar with the trust notice as a quiet note left of the actions.
 Fields have bottom padding and scroll padding so revealing the final field leaves
-it and the environment variables fully above the footer. Header Add, input fields,
-trust notice and footer actions reserve the same scrollbar gutter; the rendered
-checks require their right edges to match without horizontal overflow.
+it and the environment variables fully above the footer. The fields and the foot share their right edge; the rendered checks require it,
+without horizontal overflow.
 
 A pending chat connection card shows its app name and Connect action without a
 helper line (R-UI-02). Reconnect errors, authorization status and tool counts remain
@@ -943,14 +984,14 @@ among them) and need a developer app of the owner's own. Nothing in the store is
   normal browser sign-in with the auth config in the session (`auth_configs`). Missing or wrong fields are
   `needs_key`, `needs_own_app`, `key_rejected`; a Composio key that is missing or refused is `missing_key`. Giving the app
   back deletes the account and the auth config and starts the session again (a session update only adds auth configs).
-- Window: `connection-setup.ts` is the one form (store `conn.join` and the chat card's `card.enterKey` / `card.setupApp`: "Enter key" / "Set up app"): masked
+- Window: `connection-setup.ts` is the one form (the chat card's `card.enterKey` / `card.setupApp`: "Enter key" / "Set up app"): masked
   fields for what the service asks, the catalog's guide link when it has one, the redirect address with a copy button
   for a developer app, and one line that Composio keeps it. It writes no steps of its own: the chat card's `setup.where` ("Where to get it")
   adds only the steps its member passed to `connect_app` as `guide` (1 to 8 lines, with an https source seen in the
   conversation, else `source_not_seen` / `bad_guide`), stored on the card (`connect_cards.guide`, `data-guide` on the
   slot), with a link named by the source's host (R-CONNECT-CHAT-05). With neither, the card has no `setup.where`. A row of the
-  store says `setup.needsKey` / `setup.needsOwnApp` ("Needs an API key" / "Needs your own developer app") in words; no `conn.join` is disabled for want of anything. Without a Composio key
-  the store row says so and its button adds the key.
+  store says nothing of what the app asks for, and no `conn.join` is disabled for want of anything: for a key or a developer
+  app, `conn.join` hands over to the conversation.
 - Chat (R-CONNECT-CHAT-01): `connect-app:<slug>` tells Raphael to call `connect_app` and explain the returned setup
   guide in the owner's language. When Composio needs a key, `request_secret` with `connection: "composio"` opens a
   secure card in the conversation. Saving uses the same connector vault as Settings and resumes setup for the app.
@@ -965,7 +1006,7 @@ among them) and need a developer app of the owner's own. Nothing in the store is
 npm run look -- plugins-store-needs plugins-store-needs-page plugins-setup-key plugins-setup-own-app connector-key connector-app connector-key-form connector-key-sent connector-key-rejected connector-failed-continued --theme both --width 1120,720,1920x1080
 ```
 
-`plugins-store-needs` requires the words on each row and no disabled `conn.join`; the `setup-*` checks require masked
+`plugins-store-needs` requires that no row says what it asks and that no `conn.join` is disabled; the `setup-*` checks require masked
 fields, the catalog's guide link and no made-up steps, the redirect address for a developer app, a key that is in no page text and no call
 but the one that adds the app, and an emptied masked field after a refusal; `card-*` checks require the same for the chat.
 
@@ -1022,7 +1063,7 @@ layout above it within one pixel.
 
 The shared private/room MCP proposal card edits the name, command or URL, arguments and secret names. Secret values use SecretCards and the vault. Test initializes and discovers tools while disabled, groups read/write tools, then enables the tested revision and continues the original request. Stdio uses the existing local-command decisions. Edits invalidate discovery; cancellation settles secret cards too. Saving public fields has the shared stable-click check and the card has no inner scroll panel or JSON editor.
 
-The proposal keeps the connector-card mark, metadata and button styles. Its public URL/command form uses shared field controls and a 520px maximum width so local-command choices fit; it reflows within the same conversation column. Secret entry remains the original narrower SecretCard.
+The proposal keeps the connector-card mark, metadata and button styles. Its public URL/command form uses shared field controls and the shared card width (at most 560 px) so local-command choices fit; it reflows within the same conversation column. Secret entry remains the original narrower SecretCard.
 
 connections_list/manage_connection share Settings' existing backend services. API, CLI tools/list and running background offers refresh at the next model step; execution still checks the current grant. Managed tool slugs remain subject to the existing envelope and draft-only policy.
 
@@ -1068,11 +1109,11 @@ look, judge, native providers and live models are outside this offline repair.
 
 ## One button per row, one way back, one mark, a search that finds the name (R-UI-154, R-UI-155, R-APPS-SEARCH-01, R-APPS-MARK-01)
 
-A row of Connect Apps is one button with `conn.connect`, a check mark with `conn.tab.installed` or its switch on its fill, whose round corners the list never cuts; the connected
-list's chevron and title are one back button; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
+A row of Connect Apps is one button with `conn.connect`, the plain word `conn.tab.installed` or its switch on its fill, whose round corners the list never cuts; the connected
+list has the shared back button at the left of its bar and its title in the middle; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
 A publisher is never a name in that order: every managed app has Composio as its publisher, so a search for 「composio」 ranked two
 thousand apps level with one another; it counts only with the ids and other names that hold the query (`storeNameRank`). A search
-that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): a check mark with `conn.tab.installed` when its key is
+that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): the plain word `cards.templateSaved` ("Saved") when its key is
 there, `plugins.configure` ("Add Composio key") when not, and its row opens the key's dialog either way.
 
 ```powershell

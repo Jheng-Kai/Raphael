@@ -59,10 +59,14 @@ test("the thumbnails are squares of one token size in rows that wrap at the bubb
   expect(css).toContain(".attachment-thumbs .attachment-picture img { height: 100%; max-height: none; object-fit: cover; }");
 });
 
-test("one picture keeps its own shape within 420 by 420 px, never enlarged, and its button is the picture's own size (R-UI-149)", () => {
+test("one picture keeps its own shape within 420 by 200 px, never enlarged, close to its bubble, and its button is the picture's own size (R-UI-149)", () => {
   const css = readFileSync("src/main/agent.css", "utf8");
   expect(css).toContain(".attachment-grid:not(.is-multiple) > .attachment-image { justify-self: end; width: fit-content; max-width: 100%; }");
-  expect(css).toContain(".attachment-grid:not(.is-multiple) .attachment-picture img { width: auto; height: auto; max-width: 100%; max-height: 420px; }");
+  expect(css).toContain(".attachment-grid:not(.is-multiple) .attachment-picture img { width: auto; height: auto; max-width: 100%; max-height: calc(2 * var(--pa-pic) + var(--sp-2)); }");
+  expect(css).toMatch(/\.me-files \{[^}]*width: 420px; max-width: 100%;/);
+  expect(css).toMatch(/\n\.owner-content \{[^}]*gap: var\(--sp-1\);/);
+  expect(css).toContain(".owner-content:has(> .me-files > :is(.attachment-file, .attachment-audio):last-child) { gap: var(--sp-3); }");
+  expect(css).toMatch(/\.attachment-picture::after \{[^}]*inset: 0; border: var\(--hair\) solid [^}]*pointer-events: none; \}/);
   expect(css).toContain(".btn.attachment-picture:hover:not(:disabled), .btn.attachment-picture:active:not(:disabled) { background: transparent; }");
 });
 
@@ -83,7 +87,7 @@ test("the actions of a message with pictures stand against its bubble, never aga
   expect(beside(false)).toEqual(["copy-message"]);
   expect(beside(true)).toEqual(["copy-message", "edit-message"]);
   expect(readFileSync("src/main/styles.css", "utf8")).toContain(".btn.icon.row { width: var(--h-ctl-sm);");
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(bottom); translate: 0 -100%; }");
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }");
   expect(css).not.toContain("display: contents");
   expect(css).not.toContain("grid-template-columns: subgrid");
   expect(parse(pendingTurnHTML("", "app", { face: () => "" }, pictures(2))).querySelector(".owner-content > .bubble")).toBeNull();
@@ -101,18 +105,35 @@ test("pictures and video have no visible filename, size, or separate information
   expect(player.querySelector('.mp[data-mp="video"] [data-mp-act="toggle"]')).not.toBeNull();
 });
 
-test("a quote stays at the top of the text bubble below the owner's media", () => {
+test("a quote stands above the owner's media and the text bubble, never inside the bubble", () => {
   const root = parse(pendingTurnHTML("Question", "app", { face: () => "" }, [image], {
     id: "pending", time: 1000, quote: { text: "Selected passage", author: "You" },
   }));
   const owner = root.querySelector(".owner-content")!;
   expect([...owner.children].map(node => node.className)).toEqual(["me-files", "bubble"]);
-  expect(owner.querySelector(".bubble")!.firstElementChild?.className).toBe("message-quote");
-  expect(owner.querySelector(".bubble .message-quote")!.textContent).toBe("YouSelected passage");
+  expect(owner.previousElementSibling?.className).toBe("message-quote");
+  expect(root.querySelectorAll(".message-quote")).toHaveLength(1);
+  expect(root.querySelector(".message-quote")!.textContent).toBe("YouSelected passage");
   expect(owner.querySelector(".bubble .message-text")!.textContent).toBe("Question");
 });
 
-test("audio has one pill with controls; documents open from their whole card", () => {
+test("a file's card draws its page and keeps the end of a long name in sight, with the whole name in its words", () => {
+  const css = readFileSync("src/main/agent.css", "utf8");
+  const parts = (name: string, mime = "application/pdf"): string[] => [...parse(sentFileHTML({ ...file, name, mime })).querySelectorAll(".me-file-t > span")].map(node => node.textContent!);
+  expect(parts("report.pdf")).toEqual(["report", ".pdf"]);
+  expect(parts("notes.2026-11-11.final.docx")).toEqual(["notes.2026-11-11.final", ".docx"]);
+  expect(parts("Makefile")).toEqual(["Makefile", ""]);
+  expect(parts(".profile")).toEqual([".profile", ""]);
+  expect(parts("Summary. All the findings")).toEqual(["Summary. All the findings", ""]);
+  const card = parse(sentFileHTML({ ...file, name: "a <b>.pdf" }));
+  expect(card.querySelector(".me-file-t")!.textContent).toBe("a <b>.pdf");
+  expect(card.querySelector(".attachment-icon")!.getAttribute("data-mark")).toBe("fileText");
+  expect(css).toContain(".me-file-t > span { flex: none; white-space: pre; }");
+  expect(css).toContain(".me-file-t > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }");
+  expect(css).toMatch(/:is\(\.btn\.attachment-file, \.attachment-audio\) \{[^}]*width: 356px; max-width: 100%; min-height: 73px;/);
+});
+
+test("audio has one card with controls; documents open from their whole card", () => {
   const sound = parse(sentFileHTML(audio));
   expect(sound.querySelector('.attachment-audio [data-mp-act="toggle"]')).not.toBeNull();
   expect(sound.querySelector('input[type="range"].mp-seek')).not.toBeNull();

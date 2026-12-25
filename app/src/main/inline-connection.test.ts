@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { connectorCardHTML } from "./connector-card";
 import { mountInlineConnectionSetup } from "./connection-setup";
 import { setLocale, t } from "./i18n";
@@ -37,6 +38,24 @@ test("the card shows the catalog's guide link and, word for word, the steps its 
   thread.querySelector<HTMLButtonElement>('[data-dlg="source"]')!.click();
   thread.querySelector<HTMLButtonElement>('[data-dlg="guide"]')!.click();
   await vi.waitFor(() => expect(api.openExternalUrl.mock.calls).toEqual([["https://help.sample.example/api-keys"], ["https://docs.sample.example/keys"]]));
+  controller.disconnect();
+});
+
+test("a card that asks for one value puts its field and button in one row with a lock only on the note", async () => {
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "API Key", secret: true, required: true }], guide_url: null, app_url: null, redirect_url: null });
+  const thread = document.createElement("div"); document.body.append(thread);
+  thread.innerHTML = sampleCard();
+  const controller = mountInlineConnectionSetup(thread, vi.fn());
+  await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
+  const slot = thread.querySelector("[data-inline-setup]")!;
+  expect(slot.classList.contains("is-row")).toBe(true);
+  expect(slot.querySelector("[data-setup-field]")!.getAttribute("placeholder")).toBe("API Key");
+  expect(slot.querySelector(".cn-label")!.textContent).toBe("API Key");
+  expect(slot.querySelectorAll(".field > svg")).toHaveLength(0);
+  const {readFileSync}=await import("node:fs"), {resolve}=await import("node:path");
+  const css=readFileSync(resolve(import.meta.dirname,"card.css"),"utf8");
+  expect(css).toMatch(/\.conversation-card \.inline-connection-setup\.is-row \{ display: flex; flex-wrap: wrap; align-items: flex-end;/);
+  expect(css).toMatch(/\.inline-connection-setup\.is-row > \.card-actions \{ flex: 0 0 auto; margin-inline-start: auto; \}/);
   controller.disconnect();
 });
 
@@ -99,6 +118,23 @@ test("conversation key setup stays inline and sends secrets only to its own conn
   controller.disconnect();
 });
 
+test("Enter in a setup field sends again what the card's own Save sends", async () => {
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }] });
+  const thread = document.createElement("div"); document.body.append(thread);
+  thread.innerHTML = connectorCardHTML({ id: "enter", app: "sample", name: "Sample", state: "pending", needs: "key", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
+  const connect = vi.fn(async () => ({ connected: false, error: "key_rejected" }));
+  const controller = mountInlineConnectionSetup(thread, connect);
+  await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
+  const field = thread.querySelector<HTMLInputElement>("[data-setup-field]")!; field.value = "synthetic-entered-key";
+  const enter = () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  enter();
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  enter();
+  await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+  controller.disconnect();
+});
+
 test("an own server's card asks for its address and token from the card itself and sends them only to its connection", async () => {
   const thread = document.createElement("div"); document.body.append(thread);
   thread.innerHTML = connectorCardHTML({ id: "n8n-card", app: "n8n", name: "n8n", state: "pending", needs: "own_server", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false,
@@ -149,21 +185,64 @@ test("a secret card folds its catalog guide link and never reads the typed key f
  expect(api.connectorsToolkit).toHaveBeenCalledWith('sample'); controller.disconnect();
 });
 
-test("a failed guide opens a local retry without submitting the typed secret", async () => {
-  const {secretCardHTML} = await import("./secret-card");
+test("a failed guide is retried by its own button without submitting the typed secret", async () => {
+  const { secretCardHTML, carryTyped } = await import("./secret-card");
+  const { patchThread } = await import("./thread-diff");
   api.connectorsToolkit.mockResolvedValue({slug:"sample", name:"Sample", needs:"key", fields:[], guide_url:"https://example.invalid/keys"});
   api.openExternalUrl.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue(undefined);
   const thread = document.createElement("div"); document.body.append(thread);
-  thread.innerHTML = secretCardHTML({id:"guide", name:"Sample", secret:"API_KEY", state:"pending", error:null, expires_at_ms:0, resumed:false});
+  const html = secretCardHTML({id:"guide", name:"Sample", secret:"API_KEY", state:"pending", error:null, expires_at_ms:0, resumed:false});
+  const drawn = new WeakMap<Element, string>();
+  const redraw = (n: number) => patchThread(thread, [{ key: "key", html: `<div>${n}${html}</div>` }], drawn, {
+    carry(old, fresh) {
+      const restore = carryTyped(old, fresh);
+      return () => { old.replaceWith(fresh); restore(); };
+    },
+  });
+  redraw(1);
   const connect = vi.fn(), controller = mountInlineConnectionSetup(thread, connect);
   await vi.waitFor(() => expect(thread.querySelector("[data-secret-guide-open]")).not.toBeNull());
   const field = thread.querySelector<HTMLInputElement>("[data-secret-input]")!; field.value = "synthetic-unsent-key";
   thread.querySelector<HTMLButtonElement>("[data-card-disclosure]")!.click();
   thread.querySelector<HTMLButtonElement>("[data-secret-guide-open]")!.click();
-  await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
-  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  redraw(2);
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  redraw(3);
+  expect(thread.querySelector(".card-detail")?.hasAttribute("hidden")).toBe(false);
+  expect(thread.querySelector<HTMLInputElement>("[data-secret-input]")?.value).toBe(field.value);
+  thread.querySelector<HTMLButtonElement>("[data-secret-guide-open]")!.click();
   await vi.waitFor(() => expect(api.openExternalUrl).toHaveBeenCalledTimes(2));
   expect(field.value).toBe("synthetic-unsent-key"); expect(connect).not.toHaveBeenCalled();
   expect(JSON.stringify(api.openExternalUrl.mock.calls)).not.toContain("synthetic-unsent-key");
   controller.disconnect();
+});
+
+test("the footer takes no space after setup loads or moves and returns for a visible action", async () => {
+  const css = readFileSync(`${import.meta.dirname}/card.css`, "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card > footer.card-actions:not(:has(> :not([hidden]))) { display: none; }");
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }] });
+  const thread = document.body.appendChild(document.createElement("div"));
+  const before = thread.appendChild(document.createElement("div"));
+  before.innerHTML = sampleCard();
+  const { carryInlineSetup } = await import("./connection-setup");
+  const actions = () => thread.querySelectorAll(".conversation-card > footer.card-actions > :not([hidden])");
+  expect(actions()).toHaveLength(1);
+  const controller = mountInlineConnectionSetup(thread, vi.fn());
+  try {
+    await vi.waitFor(() => expect(before.querySelector("input")).not.toBeNull());
+    expect(actions()).toHaveLength(0);
+    const after = document.createElement("div");
+    after.innerHTML = sampleCard();
+    const restore = carryInlineSetup(before, after);
+    before.before(after); restore(); before.remove();
+    expect(actions()).toHaveLength(0);
+    after.querySelector("footer")!.append(document.createElement("button"));
+    expect(actions()).toHaveLength(1);
+  } finally { controller.disconnect(); }
+});
+
+test("the blocks inside a card's setup disclosure stand apart", () => {
+  const css = readFileSync(`${import.meta.dirname}/connection-setup.css`, "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".inline-connection-setup .card-detail > * + * { margin-top: var(--sp-3); }");
 });

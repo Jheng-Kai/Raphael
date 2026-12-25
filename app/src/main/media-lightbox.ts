@@ -1,12 +1,15 @@
+import { trapDialogTab } from "./dialog-focus";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
-import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
-import { knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
+import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor, wheelPixels } from "./diagram-zoom";
+import { pictureFeedback } from "./picture-feedback";
+import { forgetPicture, isKept, knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
 import { core } from "./api";
 
-const DOUBLE_PRESS_ZOOM = 2.5;
+const PRESS_ZOOM_LEAST = 2;
+const DRAG_SLOP = 4;
 const PICTURES = '[data-act="attachment-image"], [data-act="lightbox"], .cmp-pic';
 
 const pictureSrc = (button: HTMLElement): string => button.querySelector("img")?.getAttribute("src") ?? "";
@@ -59,17 +62,14 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
       ev.stopImmediatePropagation();
       close();
     } else if (ev.key === "Tab") {
-      const stops = [...card.querySelectorAll<HTMLElement>("button:not(:disabled)")].filter(stop => getComputedStyle(stop).display !== "none");
-      const active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
-      if (!first || !last) return;
-      if (ev.shiftKey && (active === first || !card.contains(active))) { ev.preventDefault(); last.focus(); }
-      else if (!ev.shiftKey && (active === last || !card.contains(active))) { ev.preventDefault(); first.focus(); }
+      trapDialogTab(ev, card);
     }
   };
   scrim.addEventListener("click", (ev) => {
     if ((ev.target as Element).closest('[data-lb="close"]')) close();
   });
   document.addEventListener("keydown", onKey, true);
+  scrim.addEventListener("wheel", event => { if (event.ctrlKey) event.preventDefault(); }, { passive: false });
   document.body.append(scrim);
   closing = close;
   stopOutside = registerDismissal(card, close, undefined, undefined, {
@@ -79,14 +79,14 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
+export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: string) => Promise<string | undefined>, pictures = samePictures(button), at = pictures.indexOf(button)): void {
   const multiple = at >= 0 && pictures.length > 1;
   const bar = multiple ? `<div class="lb-foot">${iconButton("left", turnLabel("prev"), ' data-lb="prev"')}<span role="status"></span>${iconButton("right", turnLabel("next"), ' data-lb="next"')}</div>` : "";
   const page = document.documentElement.dataset;
   let tone: string | undefined;
   const card = openLightbox(button, button.dataset.title ?? "", `<img class="lb-img" alt="">${bar}`, {
     onClose: () => { if (tone) page.pageTone = tone; else delete page.pageTone; },
-    reopen: () => openMediaLightbox(button, src, pictures, at),
+    reopen: () => openMediaLightbox(button, src, load, pictures, at),
     returnFocus: () => button,
   });
   tone = page.pageTone;
@@ -113,13 +113,52 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
     };
     edge.replaceChildren();
     if (known) peek(known);
-    else void mediaUrl(pictureId(picture), readStored).then(peek, () => {});
+    else if (load && STORED_ID.test(pictureId(picture))) {
+      if (!picture.querySelector(".picture-error")) void load(pictureId(picture)).then(url => { if (url) peek(url); }, () => {});
+    } else void mediaUrl(pictureId(picture), readStored).then(peek, () => {});
   };
+  let turn = 0;
+  const name = (): string => button.dataset.title || button.querySelector("img")?.alt || "";
+  const showRetry = (loading = false): void => {
+    resetZoom();
+    img.hidden = true;
+    img.removeAttribute("src");
+    let retry = card.querySelector<HTMLButtonElement>('[data-lb="retry"]');
+    if (!retry) {
+      retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn lb-retry";
+      retry.dataset.lb = "retry";
+      img.after(retry);
+      retry.addEventListener("click", function () { if (!this.hasAttribute("aria-busy")) showRetry(true); });
+    }
+    pictureFeedback(retry, name(), loading ? "loading" : "failed");
+    if (!loading) return;
+    const mine = ++turn, id = pictureId(button);
+    void (load ? load(id) : mediaUrl(id, readStored)).then(url => {
+      if (mine !== turn || !card.isConnected) return;
+      if (!url) { showRetry(); return; }
+      src = url;
+      resetZoom();
+      draw();
+    }, () => { if (mine === turn && card.isConnected) showRetry(); });
+  };
+  img.addEventListener("error", () => {
+    const id = pictureId(button);
+    if (!card.isConnected || !STORED_ID.test(id) || !src || img.getAttribute("src") !== src) return;
+    forgetPicture(id, src);
+    src = "";
+    showRetry();
+  });
   const draw = (): void => {
-    const focused = document.activeElement, title = button.dataset.title ?? "", id = pictureId(button);
+    const focused = document.activeElement, title = name(), id = pictureId(button);
     card.parentElement!.setAttribute("aria-label", title || t("agent.viewImage"));
     img.alt = title;
-    img.src = src;
+    const retry = card.querySelector('[data-lb="retry"]');
+    if (retry && retry === focused) close.focus();
+    retry?.remove();
+    if (!src && STORED_ID.test(id)) showRetry(!!load);
+    else { img.hidden = false; img.src = src; }
     card.querySelector(".lb-copy")?.remove();
     if (id) {
       close.insertAdjacentHTML("beforebegin", iconButton("copy", t("chat.copyImage"), ' data-lb="copy"', "lb-copy"));
@@ -135,7 +174,6 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
     else if (focused && !focused.isConnected) (focused.matches(".lb-copy") ? card.querySelector<HTMLElement>(".lb-copy") ?? close : close).focus();
   };
   draw();
-  let turn = 0;
   const step = (side: string): void => {
     const next = beside(side);
     if (!foot || !next) return;
@@ -150,8 +188,9 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
       draw();
     };
     const known = knownSrc(next), id = pictureId(next);
-    if (known || !STORED_ID.test(id)) show(known);
-    else void mediaUrl(id, readStored).then(show, () => show(pictureSrc(next)));
+    if (load && STORED_ID.test(id) && (!isKept(id) || next.querySelector(".picture-error"))) show("");
+    else if (known || !STORED_ID.test(id)) show(known);
+    else void mediaUrl(id, readStored).then(show, () => show(""));
   };
   card.addEventListener("click", event => {
     const side = (event.target as Element).closest<HTMLElement>('[data-lb="prev"], [data-lb="next"]')?.dataset.lb;
@@ -166,39 +205,78 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
 }
 
 export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => void {
-  let scale = 1, x = 0, y = 0, held: { id: number; x: number; y: number } | null = null;
-  const set = (next: number, nx: number, ny: number): void => {
-    scale = Math.min(ZOOM_IN_MOST, Math.max(1, next));
-    const width = card.clientWidth, height = card.clientHeight;
-    x = Math.min(0, Math.max(width - width * scale, nx));
-    y = Math.min(0, Math.max(height - height * scale, ny));
-    img.style.transform = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+  let scale = 1, x = 0, y = 0, dragged = false;
+  let held: { id: number; x: number; y: number; fromX: number; fromY: number } | null = null;
+  let loaded = false;
+  img.addEventListener("load", () => { loaded = true; });
+  img.addEventListener("error", () => { loaded = false; });
+  const ready = (): boolean => loaded && !img.hidden && !!img.getAttribute("src");
+  const own = (): number => img.naturalWidth / img.clientWidth || 1;
+  const most = (): number => Math.max(ZOOM_IN_MOST, own());
+  const room = (): { left: number; top: number; width: number; height: number } => {
+    const box = card.getBoundingClientRect(), around = getComputedStyle(card.parentElement!);
+    const above = parseFloat(around.paddingTop) || 0, below = parseFloat(around.paddingBottom) || 0;
+    return { left: -box.left, top: above - box.top, width: window.innerWidth, height: window.innerHeight - above - below };
+  };
+  const within = (offset: number, size: number, start: number, space: number): number =>
+    size > space ? Math.min(start, Math.max(start + space - size, offset)) : start + (space - size) / 2;
+  const set = (next: number, nx: number, ny: number, eased = false): void => {
+    scale = Math.min(most(), Math.max(1, next));
+    if (scale > 1) {
+      const space = room();
+      x = within(nx, card.clientWidth * scale, space.left, space.width);
+      y = within(ny, card.clientHeight * scale, space.top, space.height);
+    } else x = y = 0;
+    const shape = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+    card.toggleAttribute("data-eased", eased && shape !== img.style.transform);
+    img.style.transform = shape;
     card.toggleAttribute("data-zoomed", scale > 1);
     if (scale > 1 && card.querySelector(".lb-edge:focus")) card.querySelector<HTMLElement>('[data-lb="close"]')?.focus();
   };
-  const zoomAt = (factor: number, px: number, py: number): void => {
-    const next = Math.min(ZOOM_IN_MOST, Math.max(1, scale * factor)), ratio = next / scale;
-    set(next, px - (px - x) * ratio, py - (py - y) * ratio);
+  const zoomAt = (factor: number, px: number, py: number, eased = false): void => {
+    const next = Math.min(most(), Math.max(1, scale * factor)), ratio = next / scale;
+    set(next, px - (px - x) * ratio, py - (py - y) * ratio, eased);
+  };
+  const pressZoom = (): number => {
+    const space = room(), fit = Math.min(space.width / card.clientWidth, space.height / card.clientHeight);
+    return Math.min(most(), Math.max(PRESS_ZOOM_LEAST, own(), fit || 1));
   };
   const at = (event: MouseEvent): [number, number] => {
     const box = card.getBoundingClientRect();
     return [event.clientX - box.left, event.clientY - box.top];
   };
   const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
-  card.addEventListener("wheel", event => { event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
-  img.addEventListener("dblclick", event => { event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
+  card.parentElement!.addEventListener("wheel", event => {
+    event.preventDefault();
+    if (!ready()) return;
+    if (event.ctrlKey) { zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); return; }
+    if (scale === 1) return;
+    const pixels = (delta: number): number => wheelPixels(delta, event.deltaMode, card.clientHeight);
+    const turned = event.shiftKey && !event.deltaX;
+    set(scale, x - pixels(turned ? event.deltaY : event.deltaX), y - pixels(turned ? 0 : event.deltaY));
+  }, { passive: false });
+  img.addEventListener("click", event => {
+    if (!ready() || dragged) return;
+    if (scale > 1) set(1, 0, 0, true);
+    else zoomAt(pressZoom(), ...at(event), true);
+  });
+  img.addEventListener("transitionend", () => card.removeAttribute("data-eased"));
   img.addEventListener("dragstart", event => { if (scale > 1) event.preventDefault(); });
   img.addEventListener("pointerdown", event => {
-    if (scale === 1 || event.button !== 0 || held) return;
-    event.preventDefault();
+    if (event.button !== 0 || held) return;
+    dragged = false;
+    if (scale > 1) event.preventDefault();
     try { img.setPointerCapture(event.pointerId); } catch { }
-    held = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    card.dataset.panning = "";
+    held = { id: event.pointerId, x: event.clientX, y: event.clientY, fromX: event.clientX, fromY: event.clientY };
   });
   img.addEventListener("pointermove", event => {
     if (!held || event.pointerId !== held.id) return;
+    if (!dragged && Math.hypot(event.clientX - held.fromX, event.clientY - held.fromY) <= DRAG_SLOP) return;
+    dragged = true;
+    if (scale === 1) return;
     const dx = event.clientX - held.x, dy = event.clientY - held.y;
     held = { ...held, x: event.clientX, y: event.clientY };
+    card.dataset.panning = "";
     set(scale, x + dx, y + dy);
   });
   const drop = (event: PointerEvent): void => {
@@ -208,16 +286,17 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
   };
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) img.addEventListener(name, drop);
   card.addEventListener("keydown", event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!ready() || event.ctrlKey || event.metaKey || event.altKey) return;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-ARROW_PX, 0], ArrowRight: [ARROW_PX, 0], ArrowUp: [0, -ARROW_PX], ArrowDown: [0, ARROW_PX] };
     if (event.key === "+" || event.key === "=") zoomAt(ZOOM_STEP, ...middle());
     else if (event.key === "-" || event.key === "_") zoomAt(1 / ZOOM_STEP, ...middle());
-    else if (event.key === "0") set(1, 0, 0);
+    else if (event.key === "0") set(1, 0, 0, true);
     else if (moves[event.key] && scale > 1) set(scale, x + moves[event.key]![0], y + moves[event.key]![1]);
     else return;
     event.preventDefault();
   });
   return () => {
+    loaded = false;
     if (held && img.hasPointerCapture(held.id)) img.releasePointerCapture(held.id);
     held = null;
     delete card.dataset.panning;

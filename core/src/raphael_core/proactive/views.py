@@ -49,11 +49,13 @@ class Views:
                 return {"kind": "card" if here else "elsewhere", **who}
             if step.state == "fail":
                 tried = set(step.tried)
+                candidates = [] if step.kind != "work" else [
+                    {"id": speaker.id, "name": speaker.name, "tried": speaker.id in tried}
+                    for speaker in self._members.roster()][:6]
                 return {"kind": "stuck", "step_id": step.id, "step_kind": step.kind,
-                        "text": say(language, "stuck", step=step.goal, reason=step.result or say(language, "reason_failed")),
-                        "candidates": [] if step.kind != "work" else [
-                            {"id": speaker.id, "name": speaker.name, "tried": speaker.id in tried}
-                            for speaker in self._members.roster()][:6]}
+                        "text": say(language, "stuck" if candidates else "stopped", step=step.goal,
+                                    reason=step.result or say(language, "reason_failed")),
+                        "candidates": candidates}
         return None
 
     def job_view(self, job: Job, steps: list[Step] | None = None, *, full: bool = True) -> dict:

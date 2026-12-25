@@ -51,6 +51,18 @@ test("only pending off-screen questions float; visible and answered cards do not
   await vi.waitFor(() => expect(row.hidden).toBe(true));
 });
 
+test("questions under the header fade or behind the dock keep their reminder", async () => {
+  const { scroll, position } = setup();
+  scroll.style.scrollPaddingTop = "104px";
+  scroll.style.scrollPaddingBottom = "118px";
+  const row = document.querySelector<HTMLElement>(".pending-questions")!;
+  for (const [top, visible] of [[-40, false], [4, false], [5, true], [281, true], [282, false], [330, false]] as const) {
+    position(top);
+    await new Promise(requestAnimationFrame);
+    expect(row.hidden, String(top)).toBe(visible);
+  }
+});
+
 test("one press brings once, refreshes history and scrolls to the moved card", async () => {
   const view = setup(); view.position(-200);
   const card = view.thread.querySelector<HTMLElement>("[data-owner-question]")!;
@@ -120,10 +132,17 @@ test("a member's conversation and a room press the same row, and nothing else ca
 test("the pill of a waiting card stands under the row of a waiting question, in the stylesheet that places both", () => {
   const css = readFileSync(join(__dirname, "conversations.css"), "utf8").replace(/\r\n/g, "\n");
   const cardCss = readFileSync(join(__dirname, "card.css"), "utf8");
-  expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--pa-top\) \+ var\(--sp-2\)\)/);
-  expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
-  expect(css).toMatch(/\.ra-find:not\(\[hidden\]\) \+ \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
-  expect(css).toMatch(/--pq-row: calc\(var\(--h-ctl-sm\) \+ 2 \* var\(--sp-2\)\)/);
+  expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--row-lead, var\(--pa-top\)\) \+ var\(--find-room, 0px\) \+ var\(--sp-2\)\)/);
+  expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions \{ order: -2; \}/);
+  expect(css).toMatch(/~ \.card-float \{ position: relative; top: auto; order: -1; flex: none; align-self: flex-start; box-sizing: border-box; height: calc\(var\(--h-menu\) \+ var\(--sp-2\)\); margin-block: var\(--sp-2\) calc\(-1 \* \(var\(--h-menu\) \+ 2 \* var\(--sp-2\)\)\); \}/);
   expect(css).toMatch(/\.pending-questions \{[^}]*padding: var\(--sp-2\)/);
   expect(readFileSync(join(__dirname, "card-float.ts"), "utf8")).toMatch(/o\.stage\.append\(pill\)/);
+});
+
+test("the strip stands right under the header as a 28px control, and the messages run up to it and fade under it", () => {
+  const css = readFileSync(join(__dirname, "conversations.css"), "utf8");
+  expect(css).toContain("margin-top: calc(var(--row-lead) + var(--find-room, 0px) + 2px - var(--sp-2)); padding-bottom: 0;");
+  expect(css).toContain(".pending-questions .btn.pending-question { height: var(--h-tab); min-height: var(--h-tab); }");
+  expect(css).toContain(".mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .pending-questions { margin-top: 0; }");
+  expect(css).toContain(".mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .ra-scroll { --row-lead: var(--sp-3); --find-room: 0px; --ra-lead-fade: var(--sp-3); }");
 });

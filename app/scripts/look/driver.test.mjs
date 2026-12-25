@@ -190,3 +190,14 @@ describe("start-up order", () => {
     expect(startupOrderProblem([call("members.list", 0, 60), call("rooms.list", 5, 70), call("models.catalog", 400, 460), call("brains.cli", 470)], step)).toBe("brains.cli was never answered");
   });
 });
+
+it("opens the edge menu on a member who is not the main one, the only kind that can move to a group", async () => {
+  const asked = [];
+  const page = {
+    $eval: async selector => { asked.push(selector); return { x: 1, y: 2 }; },
+    mouse: { click: async () => {} },
+    waitForSelector: async selector => { asked.push(selector); },
+  };
+  await perform(page, { action: "menu-edge" });
+  expect(asked).toEqual(['.mb-col [data-member-item="2"]', '#app-popover [data-pick="move"]']);
+});

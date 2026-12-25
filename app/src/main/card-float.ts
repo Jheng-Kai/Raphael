@@ -1,25 +1,16 @@
+import { CARD_CLOSE, cardKey, nameCardClose } from "./card";
 import { t } from "./i18n";
+import { readingArea } from "./reading-area";
 import { releaseRichScroll } from "./message-rich";
 import { bindNavLayer } from "./nav-layers";
-import { cardFloatInk, memberColor } from "./owner-bubble";
+import { memberColor, ownerBubble } from "./owner-bubble";
 import { ico } from "./ui";
 
 export const waitingCard = (card: HTMLElement): boolean =>
-  card.dataset.cardState === "asked" || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card;
+  card.dataset.ownerKind !== "ask_owner" &&
+  (card.dataset.cardState === "asked" || !!card.querySelector(":scope > .card-failure[data-waiting]") || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card);
 
 const FLASH_MS = 1200;
-const CLOSE = ":scope > .card-head .card-close";
-const CARD_IDS = ["ownerQuestion", "connector", "secretCard", "permissionCard", "computerCard", "desktopWork", "mailCard", "mailOffer", "mcpProposal", "pairingCard"] as const;
-
-function cardKey(card: HTMLElement): string | undefined {
-  const kind = CARD_IDS.find(key => card.dataset[key]);
-  if (kind) return `${kind}:${card.dataset[kind]}`;
-  const closeId = card.querySelector<HTMLElement>(CLOSE)?.dataset.cardClose;
-  if (closeId) return `close:${closeId}`;
-  const line = card.closest<HTMLElement>("[data-key]");
-  if (line) return `line:${line.dataset.key}:${Array.from(line.querySelectorAll(".conversation-card")).indexOf(card)}`;
-}
-
 export function mountCardFloat(o: {
   stage: HTMLElement;
   scroller: HTMLElement;
@@ -38,19 +29,38 @@ export function mountCardFloat(o: {
   const backButton = pill.querySelector<HTMLButtonElement>(".card-float-back")!;
   const title = pill.querySelector<HTMLElement>(".card-float-title")!;
 
-  let card: HTMLElement | null = null;
+  let card: HTMLElement | null = null, key: string | undefined;
   let place: HTMLElement | null = null;
   let away = false;
+  let restoreMargins: (() => void) | undefined;
   let restoreClose: (() => void) | undefined;
   const poppedKeys = new Set<string>();
   const poppedCards = new WeakSet<HTMLElement>();
   let pop: Animation | undefined;
-  const watch = typeof IntersectionObserver === "function"
-    ? new IntersectionObserver(entries => {
-        const entry = entries.find(item => item.target === (place ?? card));
-        if (entry) { away = !entry.isIntersecting; draw(); }
-      }, { root: o.scroller })
-    : null;
+  let watch: IntersectionObserver | undefined, margin = "";
+  function watchArea(): void {
+    const target = place ?? card;
+    if (!target) return;
+    const view = readingArea(o.scroller);
+    if (typeof IntersectionObserver !== "function") {
+      const box = target.getBoundingClientRect();
+      away = !view.height || box.bottom <= view.top || box.top >= view.bottom;
+      draw();
+      return;
+    }
+    const rootMargin = `${-view.insetTop}px 0px ${-view.insetBottom}px 0px`;
+    if (watch && margin === rootMargin) return;
+    margin = rootMargin;
+    watch?.disconnect();
+    const current = new IntersectionObserver(entries => {
+      const entry = entries.find(item => item.target === (place ?? card));
+      if (watch !== current || !entry) return;
+      away = !entry.isIntersecting || entry.intersectionRect?.height === 0;
+      draw();
+    }, { root: o.scroller, rootMargin, threshold: [0, Number.EPSILON] });
+    watch = current;
+    watch.observe(target);
+  }
 
   function words(): void {
     const back = t("cardFloat.back");
@@ -60,17 +70,12 @@ export function mountCardFloat(o: {
   }
 
   function tint(current: HTMLElement): void {
-    const member = o.memberOfCard(current);
-    const isRaphael = member.id === 0;
-    const color = (isRaphael ? getComputedStyle(o.stage).getPropertyValue("--raphael-color").trim() : "") || memberColor(member);
-    const { ink, maxMix } = cardFloatInk(color);
-    pill.style.setProperty("--card-float-fill", isRaphael ? "var(--raphael-color)" : color);
-    pill.style.setProperty("--card-float-ink", ink);
-    pill.style.setProperty("--card-float-mix", `${maxMix * 100}%`);
+    const { fill, words } = ownerBubble(memberColor(o.memberOfCard(current)));
+    pill.style.setProperty("--card-float-fill", fill);
+    pill.dataset.words = words;
   }
 
   function popOnce(current: HTMLElement): void {
-    const key = cardKey(current);
     if (key ? poppedKeys.has(key) : poppedCards.has(current)) return;
     if (key) poppedKeys.add(key);
     else poppedCards.add(current);
@@ -89,11 +94,13 @@ export function mountCardFloat(o: {
 
   function land(): void {
     if (place) {
+      restoreMargins?.();
+      restoreMargins = undefined;
       restoreClose?.();
       restoreClose = undefined;
       if (card) {
         card.classList.remove("is-floating");
-        for (const name of ["--float-top", "--float-left", "--float-width"]) card.style.removeProperty(name);
+        for (const name of ["--float-top", "--float-left", "--float-width", "--float-height"]) card.style.removeProperty(name);
         watch?.observe(card);
       }
       watch?.unobserve(place);
@@ -103,35 +110,46 @@ export function mountCardFloat(o: {
     openButton.setAttribute("aria-expanded", "false");
   }
 
+  function position(): void {
+    if (!place || !card) return;
+    const under = pill.getBoundingClientRect(), pane = (pill.offsetParent ?? o.stage).getBoundingClientRect();
+    const view = readingArea(o.scroller), edge = 8;
+    const natural = parseFloat(place.style.width);
+    const width = Math.min(natural, pane.width ? Math.max(0, pane.width - 2 * edge) : natural);
+    const top = under.bottom + edge;
+    const centred = (under.left + under.right - width) / 2;
+    const left = Math.max(pane.left + edge, Math.min(centred, pane.right - edge - width));
+    card.style.setProperty("--float-top", `${top}px`);
+    card.style.setProperty("--float-left", `${left}px`);
+    card.style.setProperty("--float-width", `${width}px`);
+    card.style.setProperty("--float-height", `${Math.max(0, view.bottom - top)}px`);
+  }
+
   function lift(): void {
     if (!card || place) return;
     finishPop();
     const box = card.getBoundingClientRect();
-    const under = pill.getBoundingClientRect();
     place = document.createElement("div");
     place.className = "card-float-place";
-    place.style.height = `${Math.round(box.height)}px`;
+    const style = getComputedStyle(card), inline = card.style;
+    const margins = ["margin-top", "margin-right", "margin-bottom", "margin-left"].map(name => {
+      place!.style.setProperty(name, style.getPropertyValue(name));
+      return [name, inline.getPropertyValue(name), inline.getPropertyPriority(name)] as const;
+    });
+    place.style.height = `${box.height}px`;
+    place.style.width = `${box.width}px`;
+    place.style.maxWidth = "100%";
+    restoreMargins = () => {
+      for (const [name, value, priority] of margins) inline.setProperty(name, value, priority);
+    };
+    inline.margin = "0";
     card.before(place);
     watch?.unobserve(card);
     watch?.observe(place);
-    card.style.setProperty("--float-top", `${Math.round(under.bottom + 8)}px`);
-    const pane = (pill.offsetParent ?? document.documentElement).getBoundingClientRect();
-    const edge = 8, centred = (under.left + under.right) / 2 - box.width / 2;
-    const left = Math.max(pane.left + edge, Math.min(centred, pane.right - edge - box.width));
-    card.style.setProperty("--float-left", `${Math.round(left)}px`);
-    card.style.setProperty("--float-width", `${Math.round(box.width)}px`);
+    position();
     card.classList.add("is-floating");
-    const close = card.querySelector<HTMLElement>(CLOSE);
-    if (close) {
-      const attrs = ["aria-label", "title"].map(name => [name, close.getAttribute(name)] as const);
-      for (const [name] of attrs) close.setAttribute(name, t("cardFloat.collapse"));
-      restoreClose = () => {
-        for (const [name, value] of attrs) {
-          if (value === null) close.removeAttribute(name);
-          else close.setAttribute(name, value);
-        }
-      };
-    }
+    const close = card.querySelector<HTMLElement>(CARD_CLOSE);
+    if (close && !close.hasAttribute("data-card-dismiss")) restoreClose = nameCardClose(close, "collapse");
     openButton.setAttribute("aria-expanded", "true");
   }
 
@@ -149,19 +167,27 @@ export function mountCardFloat(o: {
   function sync(): void {
     const cards = [...o.thread.querySelectorAll<HTMLElement>(".conversation-card")].filter(waitingCard);
     const next = cards[cards.length - 1] ?? null;
-    if (next === card && card?.isConnected) { draw(); return; }
+    const nextKey = next ? cardKey(next) : undefined;
+    const keep = place && key && key === nextKey;
+    key = nextKey;
+    if (next === card && card?.isConnected) { watchArea(); draw(); return; }
+    const scroll = card?.scrollTop ?? 0;
     land();
     if (card) watch?.unobserve(card);
     card = next;
-    away = false;
-    if (card) watch?.observe(card);
+    away = !!keep;
+    if (card) {
+      if (watch) watch.observe(card);
+      if (keep) { lift(); card.scrollTop = scroll; }
+      watchArea();
+    }
     draw();
   }
 
   o.thread.addEventListener("click", event => {
     if (!place || !(event.target instanceof Element)) return;
     const close = event.target.closest(".card-close");
-    if (!close || close !== card?.querySelector(CLOSE)) return;
+    if (!close || close !== card?.querySelector(CARD_CLOSE) || card.querySelector(":scope > .card-failure")) return;
     event.preventDefault();
     event.stopPropagation();
     land();
@@ -178,7 +204,25 @@ export function mountCardFloat(o: {
     setTimeout(() => target.classList.remove("is-flash"), FLASH_MS);
   });
   bindNavLayer(pill, () => { land(); openButton.focus({ preventScroll: true }); }, { active: () => !!place, restore: () => () => openButton.click() });
-  window.addEventListener("resize", land);
+  const layout = (): void => { watchArea(); position(); };
+  window.addEventListener("resize", layout);
+  if (typeof IntersectionObserver !== "function") o.scroller.addEventListener("scroll", watchArea, { passive: true });
+  if (typeof ResizeObserver === "function") {
+    const resize = new ResizeObserver(layout);
+    for (const node of [o.stage, o.scroller, pill]) resize.observe(node);
+    const rows = new MutationObserver(changes => {
+      for (const change of changes) {
+        for (const node of change.addedNodes) if (node instanceof Element && node.matches(".pending-questions")) resize.observe(node);
+        for (const node of change.removedNodes) if (node instanceof Element && node.matches(".pending-questions")) resize.unobserve(node);
+      }
+      layout();
+    });
+    rows.observe(o.stage, { childList: true });
+    for (const row of o.stage.querySelectorAll(":scope > .pending-questions")) resize.observe(row);
+    const dock = o.stage.querySelector(":scope > .ra-dock"), find = o.stage.previousElementSibling;
+    if (dock) resize.observe(dock);
+    if (find?.matches(".ra-find")) resize.observe(find);
+  }
 
   let queued = false;
   const later = (): void => {
@@ -187,7 +231,6 @@ export function mountCardFloat(o: {
     requestAnimationFrame(() => { queued = false; sync(); });
   };
   new MutationObserver(later).observe(o.thread, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-card-state", "class"] });
-  new MutationObserver(() => { if (!pill.hidden) later(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   sync();
   return { sync: later };
 }

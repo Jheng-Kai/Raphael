@@ -798,7 +798,7 @@ class IntegrationsService:
                 **({"last_used_at": entry.last_used_at} if entry.last_used_at else {})}
 
     async def _inventory(self, params: dict) -> dict:
-        return read_inventory(self.connections).wire()
+        return read_inventory(self.connections, reasons=True).wire()
 
     def missing_secrets(self, ref: str) -> tuple[ServerConfig, list[tuple[str, str]]] | None:
         servers = [server for server in self._config.servers() if not server.managed_by]

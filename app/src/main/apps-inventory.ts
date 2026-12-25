@@ -17,7 +17,7 @@ export function countText(inventory: InventoryView): string {
 
 export function entryLabel(inventory: InventoryView): string {
   const count = connectedCount(inventory);
-  if (count !== null) return t("nav.appsCount", { p0: count });
+  if (count !== null) return t(count === 1 ? "nav.appsCountOne" : "nav.appsCount", { p0: count });
   return countUnknown(inventory) ? t("nav.appsUnknown") : t("nav.apps");
 }
 
@@ -25,8 +25,9 @@ export const appOf = (inventory: InventoryView, id: string): InventoryApp | unde
   typeof inventory === "object" ? inventory.apps.find((app) => app.id === id) : undefined;
 
 export function isConnected(inventory: InventoryView, id: string): boolean | null {
+  if (typeof inventory !== "object" || inventory.state === "unknown") return null;
   const app = appOf(inventory, id);
-  return app ? app.connected : null;
+  return app && app.state !== "unknown" ? app.connected : null;
 }
 
 export function whyNot(state: AppState): "conn.state.duplicate" | "conn.state.noTools" | "conn.state.unknown" | null {

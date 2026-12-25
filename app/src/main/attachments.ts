@@ -1,6 +1,7 @@
+import { formatBytes } from "./format";
 import { t } from "./i18n";
 import type { TurnAttachment } from "./types";
-import { esc, ico, iconButton } from "./ui";
+import { esc, ico, iconButton, type IconName } from "./ui";
 import * as api from "./api";
 import { audioPlayerHTML, videoPlayerHTML } from "./media-player";
 import { IS_MAC } from "../shared/platform";
@@ -70,23 +71,31 @@ export function fileKind(mime: string, mac = IS_MAC): "image" | "video" | "audio
 }
 export function fileSize(size?: number): string {
   if (size === undefined) return "";
-  return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : size >= 1024 ? `${Math.ceil(size / 1024)} KB` : `${size} B`;
+  return formatBytes(size >= 1024 * 1024 || size < 1024 ? size : Math.ceil(size / 1024) * 1024);
 }
-export function fileIcon(file: Pick<TurnAttachment, "name" | "mime">): string {
-  const kind = fileKind(file.mime);
-  if (kind !== "file") return ico(kind === "audio" ? "voice" : kind === "video" ? "play" : "image");
-  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase().slice(0, 6) : "";
-  const mark = /^(HTML?)$/.test(ext) || file.mime === "text/html" ? "report"
+const fileExt = (name: string): string => name.includes(".") ? name.split(".").pop()!.toUpperCase() : "";
+function fileMark(file: Pick<TurnAttachment, "name" | "mime">): IconName {
+  const kind = fileKind(file.mime), ext = fileExt(file.name);
+  if (kind !== "file") return kind === "audio" ? "voice" : kind === "video" ? "play" : "image";
+  return /^(HTML?)$/.test(ext) || file.mime === "text/html" ? "report"
     : /^(PDF|DOCX?|XLSX?|PPTX?|ODT|ODS|ODP|RTF|TXT|MD|CSV|TSV|JSON)$/.test(ext) ? "fileText"
       : /^(ZIP|7Z|RAR|TAR|GZ|BZ2|XZ|TGZ)$/.test(ext) ? "fileArchive" : "file";
-  return `<span class="attachment-icon" data-mark="${mark}">${ico(mark)}<small>${esc(ext)}</small></span>`;
+}
+export function fileIcon(file: Pick<TurnAttachment, "name" | "mime">): string {
+  const mark = fileMark(file);
+  return fileKind(file.mime) !== "file" ? ico(mark)
+    : `<span class="attachment-icon" data-mark="${mark}">${ico(mark)}<small>${esc(fileExt(file.name).slice(0, 6))}</small></span>`;
+}
+export const pageIcon = (mark: IconName): string => `<span class="attachment-icon" data-mark="${mark}">${ico(mark)}</span>`;
+function fileNameHTML(name: string): string {
+  const dot = name.lastIndexOf("."), split = dot > 0 && name.length - dot <= 8 ? dot : name.length;
+  return `<span class="me-file-t"><span>${esc(name.slice(0, split))}</span><span>${esc(name.slice(split))}</span></span>`;
 }
 export function draftFileHTML(file: { name: string; mime: string; size?: number }, removeAttrs: string): string {
+  const name = `<span class="cmp-chip-t">${esc(file.name)}</span>`, remove = `<button type="button" class="chip-x" ${removeAttrs}>${ico("x")}</button>`;
   if (fileKind(file.mime) === "image") return `<button type="button" class="btn cmp-pic" data-act="attachment-image" aria-label="${esc(file.name)}">` +
-    `<img class="cmp-thumb" alt="" width="56" height="56"></button><button type="button" class="chip-x" ${removeAttrs}>${ico("x")}</button>`;
-  return `<span class="cmp-tile">${fileIcon(file)}</span>` +
-    `<span class="attachment-name"><span class="cmp-chip-t">${esc(file.name)}</span><small>${esc(fileSize(file.size))}</small></span>` +
-    `<button type="button" class="chip-x" ${removeAttrs}>${ico("x")}</button>`;
+    `<img class="cmp-thumb" alt="" width="16" height="16">${name}</button>${remove}`;
+  return `<span class="cmp-tile" title="${esc(`${file.name} · ${fileSize(file.size)}`)}">${fileIcon(file)}</span>${name}${remove}`;
 }
 export function sentFileHTML(file: TurnAttachment, options: { open?: boolean } = {}): string {
   const kind = fileKind(file.mime);
@@ -99,12 +108,11 @@ export function sentFileHTML(file: TurnAttachment, options: { open?: boolean } =
   if ((id || source) && kind === "image") return `<div class="me-file attachment-image"><button type="button" class="btn attachment-picture" data-act="attachment-image"${attrs}${original} aria-label="${esc(file.name)}"><img${src} alt="${esc(file.name)}"${attrs}></button></div>`;
   if ((id || source) && kind === "video") return videoPlayerHTML(`${src}${attrs}`, file.name, open);
   if ((id || source) && kind === "audio") return audioPlayerHTML(`${src}${attrs}`, file.name, open);
-  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase() : "";
-  const details = [fileSize(file.size), ext].filter(Boolean).join(" · ");
-  return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"${original}` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${fileIcon(file)}<span class="attachment-name"><span class="me-file-t">${esc(file.name)}</span><small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
+  const details = [fileSize(file.size), fileExt(file.name)].filter(Boolean).join(" · ");
+  return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"${original}` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${pageIcon(fileMark(file))}<span class="attachment-name">${fileNameHTML(file.name)}<small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
 }
 
-export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (files: File[]) => void): () => void {
+export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (files: File[]) => void) {
   let depth = 0;
   const reset = (): void => { depth = 0; overlay.hidden = true; };
   const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -137,10 +145,25 @@ export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (f
   window.addEventListener("dragend", reset);
   window.addEventListener("drop", reset);
   window.addEventListener("blur", reset);
-  return reset;
+  return {
+    reset,
+    dispose() {
+      reset();
+      target.removeEventListener("dragenter", enter);
+      target.removeEventListener("dragover", over);
+      target.removeEventListener("dragleave", leave);
+      target.removeEventListener("drop", drop);
+      window.removeEventListener("dragend", reset);
+      window.removeEventListener("drop", reset);
+      window.removeEventListener("blur", reset);
+    },
+  };
 }
 
-export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, add: (files: File[]) => void): { measure(): void; reset(): void } {
+export const FRAME_DRAG = "frame-file-drag";
+const FRAME_DRAG_WAIT_MS = 600;
+
+export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, add: (files: File[]) => void) {
   const overlay = document.createElement("div");
   overlay.className = "attachment-drop";
   overlay.hidden = true;
@@ -148,13 +171,43 @@ export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, a
   overlay.innerHTML = `${ico("file")}<span></span>`;
   stage.append(overlay);
   const measure = (): void => {
+    if (overlay.hidden) delete overlay.dataset.framed;
     const label = overlay.querySelector("span")!, words = t("agent.dropFiles");
     if (label.textContent !== words) label.textContent = words;
-    overlay.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - control().getBoundingClientRect().top + 12)}px`;
+    const foot = `${Math.max(12, stage.getBoundingClientRect().bottom - control().getBoundingClientRect().top + 12)}px`;
+    overlay.style.bottom = foot;
+    overlay.style.setProperty("--drop-foot", foot);
   };
   stage.addEventListener("dragenter", measure, true);
   stage.addEventListener("dragover", measure, true);
-  return { measure, reset: mountFileDrop(stage, overlay, add) };
+  const drop = mountFileDrop(stage, overlay, add);
+  let unmet: number | undefined;
+  const met = (): void => window.clearTimeout(unmet);
+  const framed = (event: Event): void => {
+    event.stopPropagation();
+    met();
+    drop.reset();
+    measure();
+    overlay.dataset.framed = "";
+    overlay.hidden = false;
+    unmet = window.setTimeout(drop.reset, FRAME_DRAG_WAIT_MS);
+  };
+  stage.addEventListener(FRAME_DRAG, framed);
+  stage.addEventListener("dragenter", met, true);
+  stage.addEventListener("dragover", met, true);
+  return {
+    measure, reset: drop.reset,
+    dispose() {
+      met();
+      stage.removeEventListener(FRAME_DRAG, framed);
+      stage.removeEventListener("dragenter", met, true);
+      stage.removeEventListener("dragover", met, true);
+      stage.removeEventListener("dragenter", measure, true);
+      stage.removeEventListener("dragover", measure, true);
+      drop.dispose();
+      overlay.remove();
+    },
+  };
 }
 
 export function bindFilePaste(input: HTMLTextAreaElement, add: (files: File[]) => void, fit: () => void, names: () => readonly string[] = () => []): void {

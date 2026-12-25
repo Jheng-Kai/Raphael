@@ -2,7 +2,7 @@
 
 ## Work and files in the member panel
 
-Details places newest member work before the existing routines and conversation list in Details (R-PANEL-01/02). A row opens its existing result and keeps stop/rerun in the shared contextual menu. Library lists recorded artifacts/pages and a bounded local workspace/team snapshot through shared file chips, grouped This week / Earlier with Show more. Empty sections use one sentence. New files remain at their existing location; browsing creates no task, computer or filesystem content. Output-folder preferences and delivery permissions remain governed by R-OUTPUT-01. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the selected two-theme/three-size matrix and evidence scope.
+Details shows routines and messaging (R-PANEL-01/02). Library lists up to 100 delivered items grouped by recency. Filter by pages, media or files. Open a picture in the viewer and a page beside the sidebar. Empty sections use one sentence. New files remain at their existing location; browsing creates no task, computer or filesystem content. Output-folder preferences and delivery permissions remain governed by R-OUTPUT-01. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the selected two-theme/three-size matrix and evidence scope.
 
 ## Calm conversations
 
@@ -46,8 +46,9 @@ shared arrow-key menu controls. Escape restores the originating control. Open
 the composer's folder menu to manage projects. A paused routine's reason appears in the
 member's existing details list; review it and enable through the existing editor.
 The keyboard palette and the member search are one card in the middle of the
-dimmed window, with the same field and rows: a person has its face, a command
-the icon of its button and its keys at the right.
+dimmed window, with the same field and rows in named groups, the people first. One
+row is lit, stays lit when the pointer leaves, and Enter runs it: a person has its
+face, a command the icon of its button and its keys at the right.
 
 ## Driving it with look
 
@@ -88,6 +89,7 @@ member's Alt navigation does not switch between group rooms.
 ## Routine tests and timezone preference
 
 General adds a searchable IANA timezone preference; blank means auto-detect.
+Each row of its menu leads with the zone's offset and the chosen one has its check at the right end.
 Changing it affects new schedules. Each saved routine keeps its original zone.
 The setting uses the existing settings.set boundary; owner activity reports the
 browser-detected zone through members.viewing, never through Home reads or model tools.

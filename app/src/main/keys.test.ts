@@ -5,7 +5,7 @@ describe("labels", () => {
   test("the default dictation and question keys", () => {
     expect(keyLabel("AltRight")).toBe("右 Alt");
     expect(keyLabel("AltLeft")).toBe("左 Alt");
-    expect(keyLabel("Space")).toBe("Space");
+    expect(keyLabel("Space")).toBe("空白鍵");
     expect(keyLabel("KeyV")).toBe("V");
   });
 

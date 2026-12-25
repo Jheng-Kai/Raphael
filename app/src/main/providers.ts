@@ -1,3 +1,5 @@
+import { keepView } from "./repaint";
+import { deferRepaint } from "./composition";
 import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
 import * as api from "./api";
@@ -81,8 +83,7 @@ export function description(kind: ProviderKind): string {
   return t(POPULAR.includes(kind.kind) || kind.kind === "bifrost" ? "providers.modelGateway" : "providers.cloudInference");
 }
 
-function directoryHTML(v: ProvidersView, lead = ""): string {
-  const roleNote = ROLE_NOTES[v.role ?? ""]?.();
+function directoryResults(v: ProvidersView): string {
   const groups = (["official", "gateway", "local"] as const).map((group) => {
     const kinds = v.kinds.filter((k) => k.group === group && fitsRole(k, v.role) && k.name.toLowerCase().includes((v.kindQuery ?? "").trim().toLowerCase()));
     if (group === "gateway") kinds.sort((a, b) => {
@@ -97,10 +98,15 @@ function directoryHTML(v: ProvidersView, lead = ""): string {
         btn(esc(action), "", ` data-pv="add" data-id="${esc(k.kind)}" data-k="pv-add:${esc(k.kind)}" aria-label="${esc(action + " " + k.name)}"${(k.available || connected) && !v.busy ? "" : " disabled"}`) + `</div>`;
     }).join("") + `</div></section>` : "";
   }).join("");
+  return groups || `<p class="empty-card" role="status">${esc(t("providers.noMatches"))}</p>`;
+}
+
+function directoryHTML(v: ProvidersView, lead = ""): string {
+  const roleNote = ROLE_NOTES[v.role ?? ""]?.();
   return `<div class="cs-scrim" data-pv="scrim" data-dialog="provider:add"><div class="cs-dialog pv-dialog pv-catalog pv-dir" id="pv-dialog" role="dialog" aria-modal="true" aria-labelledby="pv-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head"><h2 id="pv-title">${esc(t("providers.add"))}</h2>${ROLE_LABELS[v.role ?? ""] ? `<span class="pv-for">${esc(t("chooser.slot", { name: ROLE_LABELS[v.role!]() }))}</span>` : ""}<span class="sp"></span>${headerCloseButton(t("providers.close"), ' data-pv="close" data-k="pv-close" data-nav-back')}</div>` +
     `<div class="pv-scroll">${roleNote ? `<p class="note">${esc(roleNote)}</p>` : ""}${fieldHTML(t("providers.searchKinds"), v.kindQuery ?? "", { id: "pv-kind-search", icon: "search" })}` +
-    `<div class="pv-directory">${(v.kindQuery ?? "").trim() ? "" : lead}${groups || `<p class="note" role="status">${esc(t("providers.noMatches"))}</p>`}</div></div></div></div>`;
+    `<div class="pv-directory">${(v.kindQuery ?? "").trim() ? "" : lead}${directoryResults(v)}</div></div></div></div>`;
 }
 const errorText = (error: ProvidersView["error"]): string => t(error === "account" ? "providers.invalidAccount" : "providers.error");
 function validAccount(value: string): boolean {
@@ -155,7 +161,7 @@ function dialogHTML(v: ProvidersView, lead = ""): string {
     `<div class="cs-dlg-head">${back}<span class="ic">${providerMark(kind.kind)}</span><h2 id="pv-title">${esc(name)}</h2><span class="sp"></span>${action}${headerCloseButton(t("providers.close"), ` data-pv="close" data-k="pv-close"${open.view === "settings" ? "" : " data-nav-back"}${disabled}`)}</div>` +
     (open.view === "models" ? modelsHTML(v, kind) :
       `<div class="pv-body"><div class="pv-setup">${fieldsHTML(v, kind)}<div class="pv-feedback">${feedbackHTML(v, kind)}</div></div></div>` +
-      `<div class="pv-footer">${formActionHTML(v)}</div>`) + "</div></div>";
+      `<div class="pv-footer cs-dlg-act">${formActionHTML(v)}</div>`) + "</div></div>";
 }
 
 function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
@@ -163,7 +169,7 @@ function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
   const result = models ? v.result : v.formResult;
   if (models && v.testing) return `<p class="pv-test-status note" role="status">${esc(t("providers.connecting"))}</p>`;
   if (!result && !v.error) return "";
-  if (result?.ok && !v.error) return `<p class="pv-test-status note is-ok" role="status">${esc(t("providers.modelCount", { p0: result.models }))}</p>`;
+  if (result?.ok && !v.error) return `<p class="pv-test-status note is-ok" role="status">${esc(t(result.models === 1 ? "providers.modelCountOne" : "providers.modelCount", { p0: result.models }))}</p>`;
   const credential = credentialField(kind);
   const errorKey = result?.kind === "auth" ? (credential === "service_account" ? "providers.authAccount" : "providers.auth") :
     result?.kind === "offline" ? "providers.offline" : "providers.error";
@@ -181,15 +187,17 @@ function modelsHTML(v: ProvidersView, kind: ProviderKind): string {
     `<div class="pv-model-scroll"><div class="pv-model-list">${modelListHTML(v)}</div>${another}</div></div>`;
 }
 function modelListHTML(v: ProvidersView): string {
-  if (!v.models.length) return "";
+  if (!v.models.length) return v.result?.ok && !v.testing && !v.error ? `<p class="empty-card" role="status">${esc(t("chooser.empty"))}</p>` : "";
   const query = v.query.toLowerCase();
-  return `<ul>` + v.models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(query) || findsName([m.name, m.id], query)).map((m) =>
+  const found = v.models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(query) || findsName([m.name, m.id], query));
+  if (!found.length) return `<p class="empty-card" role="status">${esc(t("conn.noMatch"))}</p>`;
+  return `<ul>` + found.map((m) =>
     `<li><span class="pv-model-name">${esc(m.name)}</span><span class="pv-model-id">${esc(m.id)}</span>${m.context_warning ? `<span class="pv-context-warning">${esc(t("providers.contextWarning"))}</span>` : ""}</li>`).join("") + `</ul>`;
 }
 
 function statusNote(provider: ModelProvider): string {
   if (!provider.enabled) return t("providers.off");
-  if (provider.status === "ok") return t("providers.count", { p0: provider.models });
+  if (provider.status === "ok") return t(provider.models === 1 ? "providers.countOne" : "providers.count", { p0: provider.models });
   return t(provider.status === "auth" ? "providers.auth" : provider.status === "offline" ? "providers.offline" : "providers.unknown");
 }
 
@@ -199,18 +207,19 @@ export function providersHTML(v: ProvidersView): string {
     (p.enabled ? "" : btn(esc(t("providers.enable")), "sm", ` data-pv="enable" data-id="${esc(p.id)}" data-k="pv-enable:${esc(p.id)}" aria-label="${esc(t("providers.switch", { p0: p.name }))}"${v.busy ? " disabled" : ""}`)) +
     `</div>`);
   const add = btn(`<span class="ic">${ico("plus")}</span><span class="lbl"><span class="t">${esc(t("providers.add"))}</span><span class="d">${esc(t("providers.addNote"))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "row row-open pv-open pv-create", ` data-pv="directory" data-k="pv-directory" aria-haspopup="dialog"${v.state === "ready" && !v.busy ? "" : " disabled"}`);
-  return `<section class="sgroup pv"><h2>${esc(t("models.providers"))}</h2>` +
-    (v.state === "ready" ? "" : v.state === "failed" ? `<p class="note" role="status">${esc(t("providers.error"))}</p>` : `<p class="note">${spinnerHTML(t("providers.loading"))}</p>`) +
+  const head = `<section class="sgroup pv"><h2>${esc(t("models.providers"))}</h2>`;
+  if (v.state === "failed") return head + `<div class="empty-card unread-card" role="alert"><span>${esc(t("providers.unread"))}</span>` +
+    btn(esc(t("providers.retry")), "sm", ' data-pv="retry" data-k="pv-retry"') + `</div></section>`;
+  return head + (v.state === "ready" ? "" : `<p class="note">${spinnerHTML(t("providers.loading"))}</p>`) +
     `<div class="slist">${v.state === "ready" ? rows.join("") : ""}${add}</div>` +
-    (v.error && !v.open && !v.adding ? `<p class="note" role="alert">${esc(errorText(v.error))}</p>` : "") +
-    (v.state === "failed" ? btn(esc(t("providers.retry")), "", ' data-pv="retry" data-k="pv-retry"') : "") + `</section>`;
+    (v.error && !v.open && !v.adding ? `<p class="note" role="alert">${esc(errorText(v.error))}</p>` : "") + `</section>`;
 }
 
 export function providersAddHTML(v: ProvidersView, lead = ""): string {
   return dialogHTML(v, lead);
 }
 
-export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; }
+export interface ProvidersHost { root: HTMLElement; visible(): boolean; redraw(): void; directoryLead?(role?: string): string; }
 export function createProviders(host: ProvidersHost) {
   let state = emptyProvidersView();
   let stopOutside: (() => void) | null = null;
@@ -263,13 +272,12 @@ export function createProviders(host: ProvidersHost) {
     for (const input of host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input[type="password"], .pv-field textarea')) input.value = "";
   }
   const redraw = (carryForm = true) => {
-    if (!host.visible()) return;
+    if (!host.visible() || carryForm && deferRepaint(redraw, host.root)) return;
     const inputs = [...host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input:not([type="file"]), .pv-field textarea')];
     const drafts = new Map((carryForm ? inputs : []).map((input) => [input.id, input.value]));
-    const active = document.activeElement as HTMLElement | null;
-    const scroll = carryForm ? host.root.querySelector(".pv-body")?.scrollTop : undefined;
-    const modelScroll = carryForm ? host.root.querySelector(".pv-model-scroll")?.scrollTop : undefined;
-    const selection = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : null;
+    const dialog = host.root.querySelector<HTMLElement>("#pv-dialog");
+    const restore = carryForm && dialog ? keepView(dialog, ["id", "data-k"], [".pv-body", ".pv-model-scroll"]) : null;
+    const focused = dialog?.contains(document.activeElement);
     host.redraw();
     if ((state.open || state.adding) && !stopOutside) {
       stopOutside = registerDismissal(() => host.root.querySelector<HTMLElement>("#pv-dialog"), close, () => !state.busy, undefined,
@@ -287,15 +295,12 @@ export function createProviders(host: ProvidersHost) {
     } else if (!state.open && !state.adding) { stopOutside?.(); stopOutside = null; }
     for (const input of host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input:not([type="file"]), .pv-field textarea')) {
       if (drafts.has(input.id)) input.value = drafts.get(input.id)!;
-      if (active?.id === input.id) { input.focus(); if (selection) input.setSelectionRange(selection[0], selection[1]); }
     }
     syncForm();
-    if (scroll !== undefined) { const body = host.root.querySelector(".pv-body"); if (body) body.scrollTop = scroll; }
-    if (modelScroll !== undefined) { const list = host.root.querySelector(".pv-model-scroll"); if (list) list.scrollTop = modelScroll; }
-    if (active && host.root.querySelector("#pv-dialog")) {
-      const fresh = [...host.root.querySelectorAll<HTMLElement>("[id], [data-k]")].find((el) => active.id ? el.id === active.id : active.dataset.k && el.dataset.k === active.dataset.k);
-      (fresh && !(fresh instanceof HTMLButtonElement && fresh.disabled) ? fresh : host.root.querySelector<HTMLElement>("#pv-dialog"))?.focus();
-      if (fresh?.id === "pv-model-search" && fresh instanceof HTMLInputElement && selection) fresh.setSelectionRange(selection[0], selection[1]);
+    const next = host.root.querySelector<HTMLElement>("#pv-dialog");
+    if (next && restore) {
+      const control = restore(next);
+      if (focused && (!control || control.matches(":disabled"))) next.focus({ preventScroll: true });
     }
   };
   async function load() {
@@ -307,6 +312,12 @@ export function createProviders(host: ProvidersHost) {
       if (state.open?.id && !state.providers.some((p) => p.id === state.open?.id)) close();
     } catch { if (mine !== loads) return; state = { ...state, state: "failed" }; }
     redraw();
+  }
+  async function retry(button: HTMLElement): Promise<void> {
+    const document = button.ownerDocument, held = document.activeElement === button;
+    await load();
+    if (!held || document.activeElement !== document.body) return;
+    host.root.querySelector<HTMLElement>('[data-pv="retry"], .pv button:not(:disabled)')?.focus({ preventScroll: true });
   }
   function focusModels(): void {
     host.root.querySelector<HTMLElement>("#pv-model-search")?.focus();
@@ -474,7 +485,11 @@ export function createProviders(host: ProvidersHost) {
     openRepair(id: string): void {
       if (id === "connect" || id.startsWith("connect:")) { directory(id.slice("connect:".length)); return; }
       const provider = state.providers.find(p => p.id === id);
-      if (provider) {
+      if (provider && !provider.enabled) {
+        const enable = host.root.querySelector<HTMLElement>(`[data-pv="enable"][data-id="${CSS.escape(id)}"]`);
+        enable?.scrollIntoView?.({ block: "center" });
+        enable?.focus();
+      } else if (provider) {
         show(provider.kind, provider.id);
         showSettings();
         (host.root.querySelector<HTMLElement>('[data-pv="replace"]') ?? host.root.querySelector<HTMLElement>('#pv-dialog input, #pv-dialog textarea'))?.focus();
@@ -504,7 +519,7 @@ export function createProviders(host: ProvidersHost) {
       if (button.dataset.pv === "file") host.root.querySelector<HTMLInputElement>(".pv-file")?.click();
       if (button.dataset.pv === "save" || button.dataset.pv === "connect") void save();
       if (button.dataset.pv === "remove") void remove();
-      if (button.dataset.pv === "retry") void load();
+      if (button.dataset.pv === "retry") void retry(button);
       if (button.dataset.pv === "docs") {
         const url = kindOf(state)?.docs_url;
         const open = state.open;
@@ -523,10 +538,8 @@ export function createProviders(host: ProvidersHost) {
     input(target: Element): void {
       if (target instanceof HTMLInputElement && target.id === "pv-kind-search") {
         state.kindQuery = target.value;
-        const selection = [target.selectionStart, target.selectionEnd] as const;
-        redraw();
-        const fresh = host.root.querySelector<HTMLInputElement>("#pv-kind-search");
-        fresh?.focus(); fresh?.setSelectionRange(...selection);
+        const directory = host.root.querySelector(".pv-directory");
+        if (directory) directory.innerHTML = (state.kindQuery.trim() ? "" : host.directoryLead?.(state.role) ?? "") + directoryResults(state);
         return;
       }
       if (target.closest(".pv-field") && state.open) {

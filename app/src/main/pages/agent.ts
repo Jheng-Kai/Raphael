@@ -1,9 +1,10 @@
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
+import { appendSpeech, withSpeech } from "../spoken-draft";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardDisclosureHTML, cardFailure, cardHTML, cardPromptText } from "../card";
-import { patchThread, threadLineIdentity } from "../thread-diff";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText, holdCard, showDisclosure } from "../card";
+import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
 import { composioAction, composioText } from "../composio-result";
@@ -13,6 +14,8 @@ import { eventRead } from '../event-read';
 import { cancelGesture } from "../../shared/cancel-gesture";
 import { openActions } from "../member-column";
 import { modelMissingHTML } from "../models-notice";
+import { publicEventText } from "../public-event";
+import { FindRecords } from "../find-records";
 import { mountConversationFind } from "../conversation-find";
 import { mountStatusLight } from "../status-light";
 import { liveStates } from "../slime";
@@ -20,9 +23,11 @@ import { mountCardFloat } from "../card-float";
 import { openRoutineView } from "../routine-view";
 import { createAttachmentMedia } from "../attachment-media";
 import { adoptPicture } from "../media-cache";
-import { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileMime, fileKind, mountStageDrop } from "../attachments";
+import { cancelFile, composerFiles, filePreview, filesReady, keepFileReads } from "../composer-files";
+import { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachmentLimit, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileMime, fileKind, mountStageDrop } from "../attachments";
 import { closeMediaLightbox, openMediaLightbox } from "../media-lightbox";
 import { keepReadingPlace } from "../reading-place";
+import { pendingSend } from "../composer-send";
 import { wholeLinks } from "../composer-links";
 import { mountSlashMenu } from "../slash-menu";
 import { appCommandOf, runAppCommand, sentAsMessage } from "../app-commands";
@@ -33,14 +38,15 @@ import { plainReplies } from "../../shared/anime";
 import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
-import { messageClipboardHTML, messagePlainText, pressedPart } from "../message-content";
+import { messageSelection } from "../message-selection";
+import { disclosureQuoteTexts, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
 import { messageTooltip } from "../message-tooltip";
-import { quoteHTML, selectionQuote } from "../message-quote";
+import { quoteMatch, quoteHTML, selectionQuote } from "../message-quote";
 import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
 import { ReplyPacing } from "../reply-pacing";
@@ -54,7 +60,7 @@ import { cardTurns, livePlan, outHTML, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
-import { carryTyped } from "../secret-card";
+import { carryTyped, saveSecret, syncSecretSave } from "../secret-card";
 import { carryMoved } from "../typed-carry";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
@@ -64,7 +70,8 @@ import { mountPages } from "../page-card";
 import { menuReactionsHTML, mountMessageMetadata, ownReaction } from "../message-metadata";
 import { MORE_EMOJI, openEmojiPicker } from "../emoji-picker";
 import { mountMailActions } from "../mail-actions";
-import { answerOwnerPage, mountOwnerQuestions, questionWaits } from "../owner-questions";
+import { keepPageAnswer, pageAnswers } from "../page-answers";
+import { mountOwnerQuestions, questionWaits } from "../owner-questions";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
@@ -110,7 +117,7 @@ import { closeAndPress } from "../dismissals";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
-import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot, openWaitingFileMenu } from "../chat-composer";
+import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerFailure, composerHTML, drawTaskSlot, openWaitingFileMenu } from "../chat-composer";
 import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountComposerBrain } from "../composer-brain";
 import { mountComposerFolder } from "../composer-folder";
@@ -221,7 +228,7 @@ export function createAgent(app: AppContext, places?: {
   reportSlot.className = "sr-slot";
   thread.after(reportSlot);
   let reportFrom = 0;
-  keepReadingPlace(scroller, ".thread > li");
+  const reading = keepReadingPlace(scroller, ".thread > li");
   const none = el.querySelector<HTMLElement>(".ra-none")!;
   const wait = el.querySelector<HTMLElement>(".ra-wait")!;
   const dock = el.querySelector<HTMLElement>(".ra-dock")!;
@@ -292,9 +299,8 @@ export function createAgent(app: AppContext, places?: {
   const desktop = mountDesktopViewer(members.details, () => screenOf(), {
     timeline: el.querySelector<HTMLElement>(".thread")!, conversation: () => conversationId(),
     name: () => members.nameOf(screenOf()),
-    face: () => members.faceOf(screenOf(), 22),
     closePanel: () => members.setDetails(false),
-    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
+    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => !members.settings.isOpen() && members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     detailsOpen: () => members.detailsOpen(),
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => void send({ text }),
@@ -336,13 +342,14 @@ export function createAgent(app: AppContext, places?: {
     },
   });
   const raphaelMember = () => members.roster().find(member => member.id === RAPHAEL_ID);
+  const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
   const proactive = createProactive({
-    el, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
+    el: memberChat, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
     sidebarTop: members.column.querySelector<HTMLElement>(".mb-top"),
     ready: () => named,
     raphael: raphaelMember,
     inRaphael: () => members.current() === RAPHAEL_ID,
-    shown: () => visible && windowVisible() && !roomPane.active,
+    shown: () => visible && windowVisible() && currentRoomId() === null,
     conversation: () => chosenConversations.get(members.current()),
     mainConversation: () => raphaelMember()?.main_conversation_id ?? conversationCache.get(RAPHAEL_ID)?.find(item => item.is_default && !item.task)?.id,
     feedUnread: () => { const raphael = raphaelMember(); return !!raphael && unreadFromIn(raphael, raphael.main_conversation_id ?? undefined) !== null; },
@@ -431,10 +438,9 @@ export function createAgent(app: AppContext, places?: {
         saveComposerDraft();
         const transient = composerKey === `${member}:main` && chosen === undefined ? restored.get(composerKey) : undefined;
         if (transient && !restored.has(draftKey()) && !readDraftWords(`member:${draftKey()}`)) {
-          restored.set(draftKey(), transient);
+          keepDraft(draftKey(), transient);
           setNotSent(draftKey(), notSent.get(composerKey));
           discardComposerDraft(composerKey);
-          writeDraftWords(`member:${draftKey()}`, { text: wholeLinks(transient.text), quote: transient.quote });
         }
         input.value = ""; files = []; missingFiles = []; composerQuote = undefined;
         loadComposerDraft(); drawQuote(); drawFile(); fit();
@@ -531,12 +537,11 @@ export function createAgent(app: AppContext, places?: {
   const inRaphael = (): boolean => memberId() === RAPHAEL_ID;
   drawConversation();
 
-  const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
   let peer: PeerChatView | null = null;
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
-    if (visible) { members.show(); desktop.show(); }
+    if (visible) { showDrop(); members.show(); desktop.show(); proactive.draw(); }
   }, () => { if (visible) attachmentMedia.sync(); });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
@@ -545,13 +550,15 @@ export function createAgent(app: AppContext, places?: {
     unreadFrom = null;
     unreadCaptured = false;
     openingThread = true;
+    reading.cancel();
     if (!roomPane.active) input.value = input.value;
     desktop.hide(true);
-    el.classList.add("is-room"); memberChat.hidden = true;
+    hideDrop(); el.classList.add("is-room"); memberChat.hidden = true;
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
     void members.load();
-    void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId);
+    fileSend.cancel();
+    void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId); proactive.draw();
   });
 
   const composer = document.createElement("form");
@@ -597,10 +604,10 @@ export function createAgent(app: AppContext, places?: {
     const chip = (event.target as Element).closest<HTMLElement>(".cmp-chip[data-file]"), file = files.find(item => String(item.id) === chip?.dataset.file);
     if (!chip || !file) return;
     event.preventDefault();
-    openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, file, () => { files = files.filter(item => item !== file); drawFile(); });
+    openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, file, () => removeFile(file.id));
   });
   mountComposerPlus(attachButton, {
-    input, member: () => members.member(), update: (id, patch) => members.update(id, patch),
+    input, member: () => members.member(), update: members.update,
     pickFiles: () => { picker.value = ""; picker.click(); },
     browseApps: () => app.go("settings", "connections"),
     manage: tab => { app.go("agent", `member-settings:${memberId()}`); members.settings.showNavView(tab); },
@@ -609,7 +616,7 @@ export function createAgent(app: AppContext, places?: {
   });
   const hideTooltip = messageTooltip(el);
   const quoteCard = composer.querySelector<HTMLElement>(".cmp-quote")!;
-  const hideSelection = selectionQuote({ host: el, thread, active: () => visible,
+  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
     onQuote: quote => { composerQuote = quote; drawQuote(); focusComposer(); },
   });
@@ -674,10 +681,9 @@ export function createAgent(app: AppContext, places?: {
       void readSignin();
     },
   });
-  const measureAllMessages = messagePreviewMeasure(thread);
-  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages) : null;
+  const measureAllMessages = messagePreviewMeasure(thread, scroller);
+  const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   void document.fonts?.ready.then(measureAllMessages);
-  scroller.addEventListener("conversation-measure", () => measureMessagePreviews(thread, { all: true }));
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
   let outgoing: Outgoing[] = [];
@@ -715,18 +721,23 @@ export function createAgent(app: AppContext, places?: {
   let composerQuote: MessageQuote | undefined;
   const drafts = new Map<string, ComposerDraft>();
   const restored = new Map<string, ComposerDraft>();
-  const notSent = new Map<string, { reason: string | null; retry: () => void }>();
+  const notSent = new Map<string, { reason: string | null; retry?: () => void }>();
   const draftKey = (member = memberId(), conversation = conversationId()): string => `${member}:${conversation ?? "main"}`;
   let composerKey = draftKey();
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   function saveComposerDraft(): void {
     clearTimeout(draftTimer);
     if (composerKey === "deleted") return;
-    keepDraft(composerKey, { text: input.value, files: files.filter(file => !file.pending), missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId });
+    keepDraft(composerKey, { answer: answers.sent, text: input.value, files: [...files], missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId });
   }
   function keepDraft(key: string, draft: ComposerDraft | undefined): void {
-    if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote)) restored.set(key, draft);
+    if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote || draft.answer)) restored.set(key, draft);
     else restored.delete(key);
+    if (draft) {
+      const save = () => { if (restored.get(key) === draft) keepDraft(key, draft); };
+      keepPageAnswer(draft, save);
+      keepFileReads(draft, save);
+    }
     writeDraftWords(`member:${key}`, draft ? { text: wholeLinks(draft.text), quote: draft.quote, pageId: draft.pageId } : undefined);
   }
   function savedDraft(key: string): ComposerDraft | undefined {
@@ -737,29 +748,19 @@ export function createAgent(app: AppContext, places?: {
     composerKey = draftKey();
     input.dispatchEvent(new Event("composer-draft-restored"));
     const saved = savedDraft(composerKey);
+    answers.restore(saved?.answer);
     if (saved) {
       restoreDraft(saved, false);
       input.setSelectionRange(input.value.length, input.value.length);
     }
     drawNotSent();
   }
-  function discardComposerDraft(key: string): void {
-    restored.delete(key); writeDraftWords(`member:${key}`);
-    setNotSent(key);
-  }
-  function setNotSent(key: string, failure?: { reason: string | null; retry: () => void }): void {
+  function discardComposerDraft(key: string): void { keepDraft(key, undefined); setNotSent(key); }
+  function setNotSent(key: string, failure?: { reason: string | null; retry?: () => void }): void {
     if (failure) notSent.set(key, failure); else notSent.delete(key);
     if (key === composerKey) drawNotSent();
   }
-  function drawNotSent(): void {
-    composer.querySelector(".composer-failure")?.remove();
-    const key = composerKey, failure = notSent.get(key);
-    if (!failure) return;
-    const failed = document.createElement("div"); failed.className = "composer-failure"; failed.setAttribute("role", "alert");
-    failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
-    composer.prepend(failed);
-    cardFailure(failed.firstElementChild, () => { setNotSent(key); failure.retry(); }, () => setNotSent(key), failure.reason);
-  }
+  const drawNotSent = (key = composerKey): void => composerFailure(composer, notSent.get(key), () => { answers.dismiss(); setNotSent(key); });
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
   let bubbleEdit: { key: string; draft: ComposerDraft } | null = null, rewinding = false, rewinds = 0;
@@ -768,10 +769,14 @@ export function createAgent(app: AppContext, places?: {
   const versionKey = (turnId: number): string => `${draftKey()}:${turnId}`;
   const retracted = new Set<string>();
   let attachmentEpoch = 0;
-  let attaching = 0;
-  let attachQueue: Promise<void> = Promise.resolve();
-  const { measure: measureDrop, reset: resetDrop } = mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
-  const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureDrop) : null;
+  const reads = composerFiles(composer, (file, failed) => {
+    if (failed) files = files.filter(item => item !== file);
+    drawFile();
+  });
+  let drop: ReturnType<typeof mountStageDrop> | undefined;
+  const showDrop = () => drop ??= mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
+  const hideDrop = () => { drop?.dispose(); drop = undefined; };
+  const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(() => drop?.measure()) : null;
   const fileChips = new Map<number, HTMLElement>();
   let question: AgentQuestion | null = null;
   const questions = new Map<string, { prompt: AgentQuestion; owner: number }>();
@@ -788,8 +793,8 @@ export function createAgent(app: AppContext, places?: {
   let searching = false;
   const drawnHTML = new WeakMap<Element, string>();
   const pagesHost = mountPages(thread, { place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
-    shell: { fold: () => members.foldForPage(), unfold: () => members.unfoldAfterPage() } });
-  mountOwnerQuestions(thread, () => { void load(false); });
+    shell: { fold() { fileSend.sync(); members.foldForPage(); }, unfold() { fileSend.sync(); members.unfoldAfterPage(); }, face: size => members.faceOf(memberId(), size) } });
+  mountOwnerQuestions(thread, () => { void load(false); }, () => { const member = memberId(), conversation = conversationId(); return { origin: composer, giveBack: text => giveBack({ text, files: [], missing: [] }, member, conversation, false) }; });
   const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, () => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [], revealTurn);
   let newestDrawn = 0;
   let drewOnce = false;
@@ -892,10 +897,20 @@ export function createAgent(app: AppContext, places?: {
     drawQuote();
   }
 
-  const sendable = (): boolean => !files.some(file => file.pending) && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
+  const fileSend = pendingSend(sendButton, () => ({ files, text: input.value, visit: attachmentEpoch, destination: draftKey(), quote: composerQuote, draftPage: pageDraft.pageId, openPage: pagesHost.shown()?.id }));
+  const answerPage = () => pageDraft.pageId ?? pagesHost.shown()?.id;
+  const answers = pageAnswers(thread, {
+    words: () => ({ text: input.value, pageId: pageDraft.pageId }), changed: fit,
+    answerText: () => typedQuestion(wholeLinks(input.value)),
+    clear() { input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); },
+    failed: (reason, retry) => setNotSent(composerKey, { reason, retry }),
+    settled(refreshThread) { saveComposerDraft(); if (refreshThread) void load(false); },
+  });
+  const sendable = (): boolean => !answers.pending && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
 
   function drawFile(): void {
-    sendButton.disabled = !sendable();
+    reads.watch(files);
+    fit();
     if (!files.length && !missingFiles.length && fileChip.hidden && !fileChip.childElementCount) return;
     const label = esc(t("agent.unattach"));
     for (const [id, chip] of fileChips) {
@@ -938,7 +953,8 @@ export function createAgent(app: AppContext, places?: {
     chip.innerHTML = draftFileHTML(file, `data-act="unattach-file" data-file="${file.id}"`);
     const thumb = chip.querySelector<HTMLImageElement>(".cmp-thumb");
     if (thumb) {
-      if (file.preview) { thumb.src = file.preview; chip.dataset.preview = file.preview; }
+      const preview = filePreview(file);
+      if (preview) { thumb.src = preview; chip.dataset.preview = preview; }
       else if (file.stored_id) void api.attachmentSource(file.stored_id).then(url => { if (thumb.isConnected) thumb.src = url; }).catch(() => {});
       else thumb.src = `data:${file.mime};base64,${file.data}`;
     }
@@ -1050,7 +1066,7 @@ export function createAgent(app: AppContext, places?: {
 
   const editable = (turn: AgentTurn): boolean => ownerEditable(turn, lastOwnerId() === turn.id);
 
-  const renderedTurns = new ThreadRenderCache();
+  const renderedTurns = new ThreadRenderCache(), findRecords = new FindRecords();
   let presentationVersion = 0;
   const answeredNextSteps = new Map<string, number>();
   function lines(): { key: string; html: string; turnId?: number }[] {
@@ -1168,12 +1184,8 @@ export function createAgent(app: AppContext, places?: {
     else previews.pause();
     desktop.sync();
     pagesHost.sync();
-    measureMessages();
-    updateLiveTimes(thread);
-  }
-
-  function measureMessages(): void {
     measureMessagePreviews(thread);
+    updateLiveTimes(thread);
   }
 
   const historyRevisions = new WeakMap<AgentTurn, number>();
@@ -1184,6 +1196,7 @@ export function createAgent(app: AppContext, places?: {
   }
   function historyStamp(items: AgentTurn[]): string {
     const ids = new Set(items.map(turn => turn.id));
+    findRecords.retain(ids);
     for (const id of historyVersions.keys()) if (!ids.has(id)) historyVersions.delete(id);
     return items.map(turn => {
       let revision = historyRevisions.get(turn);
@@ -1307,7 +1320,7 @@ export function createAgent(app: AppContext, places?: {
     if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || targetTurn !== undefined || members.settings.isOpen()) return;
     openingThread = false;
     releaseRichScroll(scroller);
-    if (!openUnread(scroller)) followRichScroll(scroller);
+    if (!memberChat.dataset.rzView && !openUnread(scroller)) followRichScroll(scroller);
     holdOpening();
   }
   const OPEN_HOLD_MS = 1500;
@@ -1609,8 +1622,8 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
+    if (nextStep === undefined && sendable() && fileSend.defer(filesReady(files), () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
-    if (nextStep === undefined && (attaching || files.some(file => file.pending))) return;
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
     const command = nextStep === undefined && !files.length && !composerQuote ? appCommandOf(input.value) : null;
     if (command && !sentAsMessage(command)) {
@@ -1629,14 +1642,10 @@ export function createAgent(app: AppContext, places?: {
     prediction.clear();
     reportSlot.replaceChildren();
     proactive.leavePane();
-    if (nextStep === undefined && !command && pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
-      clearTimeout(draftTimer); discardComposerDraft(composerKey);
-      input.value = "";
-      input.dispatchEvent(new Event("composer-draft-restored"));
-      fit();
-      return;
-    }
-    setNotSent(composerKey);
+    const page = answerPage();
+    if (answers.pending) return;
+    if (!nextStep) { answers.dismiss(); setNotSent(composerKey); }
+    if (nextStep === undefined && !command && page && !files.length && !composerQuote && answers.send(page, text)) return;
     const pageTold = pagesHost.sent();
     if (libraryReturn && pagesHost.shown()) {
       libraryReturn.spoke = true;
@@ -1677,8 +1686,7 @@ export function createAgent(app: AppContext, places?: {
       if (!outgoing.includes(mine)) return;
       outgoing = outgoing.filter((item) => item !== mine);
       if (nextStep === undefined) giveBack(draft, member, sentConversation);
-      const reason = describeError(err);
-      setNotSent(draftKey(member, sentConversation), { reason: reason === t("missing.unknown") ? null : reason, retry: () => void send(nextStep) });
+      setNotSent(draftKey(member, sentConversation), { reason: cardFailureReason(err) ?? null, retry: () => void send(nextStep) });
       render();
       return;
     }
@@ -1694,6 +1702,7 @@ export function createAgent(app: AppContext, places?: {
   function fit(): void {
     const disabled = !sendable();
     if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
+    fileSend.sync();
   }
 
   let example = "";
@@ -1711,74 +1720,24 @@ export function createAgent(app: AppContext, places?: {
     if (input.selectionStart !== end || input.selectionEnd !== end) input.setSelectionRange(end, end);
   }
 
-  async function attachAll(list: readonly File[]): Promise<void> {
+  function removeFile(id: number): void {
+    const removed = files.find(file => file.id === id);
+    if (removed) cancelFile(removed);
+    files = files.filter(file => file.id !== id);
+    drawFile();
+  }
+
+  function attachAll(list: readonly File[]): void {
     prediction.clear();
-    const epoch = attachmentEpoch;
-    const placed: { file: File; id: number; mime: string; name: string }[] = [];
-    for (const file of list) {
-      const place = placeFile(file, attachmentType(file));
-      if (place === "stop") break;
-      if (place) placed.push(place);
-    }
+    const placed = reads.add(list, files, file => ({ ...file, id: ++fileIds }), true);
     if (!placed.length) return;
+    files = [...files, ...placed];
+    for (const { name, mime } of placed) {
+      const missing = missingFiles.findIndex(item => item.name === name && item.mime === mime);
+      if (missing >= 0) missingFiles.splice(missing, 1);
+    }
     drawFile();
     input.focus();
-    attaching++;
-    composer.setAttribute("aria-busy", "true");
-    attachQueue = attachQueue.then(async () => {
-      for (const place of placed) {
-        if (epoch !== attachmentEpoch) break;
-        await readPlaced(place, epoch);
-      }
-    }).finally(() => {
-      attaching--;
-      if (!attaching) composer.removeAttribute("aria-busy");
-    });
-    await attachQueue;
-  }
-
-  function placeFile(file: File, mime: string): { file: File; id: number; mime: string; name: string } | "stop" | null {
-    const name = file.name.trim() || `image.${mime.slice(mime.indexOf("/") + 1)}`;
-    const refusal = attachRefusal(files.length, mime, file.size, files.reduce((sum, item) => sum + (item.size ?? 0), 0));
-    if (refusal === "count") {
-      toaster.info(t("agent.attachTooMany", { p0: ATTACH_MAX }));
-      return "stop";
-    }
-    if (refusal === "size") {
-      toaster.info(t("agent.attachTooBig", { p0: name, p1: attachmentLimit(mime) / 1024 / 1024 }));
-      return null;
-    }
-    if (refusal === "total") {
-      toaster.info(t("agent.attachTotal", { p0: TOTAL_MAX_BYTES / 1024 / 1024 }));
-      return null;
-    }
-    if (refusal === "empty") {
-      toaster.info(t("agent.attachUnreadable", { p0: name }));
-      return null;
-    }
-    const id = ++fileIds;
-    const preview = fileKind(mime) === "image" ? URL.createObjectURL(file) : undefined;
-    files = [...files, { id, name, mime, size: file.size, data: "", pending: true, ...(preview ? { preview } : {}) }];
-    const missing = missingFiles.findIndex(item => item.name === name && item.mime === mime);
-    if (missing >= 0) missingFiles.splice(missing, 1);
-    return { file, id, mime, name };
-  }
-
-  async function readPlaced(place: { file: File; id: number; mime: string; name: string }, epoch: number): Promise<void> {
-    const kept = (): boolean => epoch === attachmentEpoch && files.some(file => file.id === place.id);
-    let attached: WireAttachment;
-    try {
-      attached = await readComposerFile(place.file, place.mime, kept);
-    } catch {
-      if (!kept()) return;
-      files = files.filter(file => file.id !== place.id);
-      drawFile();
-      toaster.info(t("agent.attachUnreadable", { p0: place.name }));
-      return;
-    }
-    if (!kept()) return;
-    files = files.map(file => file.id === place.id ? { ...attached, id: place.id, name: place.name, mime: place.mime, size: place.file.size } : file);
-    drawFile();
   }
 
   let listening = false, listeningRun = 0;
@@ -1805,18 +1764,34 @@ export function createAgent(app: AppContext, places?: {
   function handOverComposer(member: number): void {
     const conversation = voiceConversation;
     if (!listening || voiceMember !== member || conversation === undefined || handedRun === listeningRun) return;
-    if (member !== memberId() || conversation !== conversationId() || missingFiles.length > 0) return;
-    if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
-    if (!input.value.trim() && !files.length && !composerQuote) return;
+    const key = draftKey(member, conversation);
+    const fromPage = () => key === composerKey ? pageDraft.pageId : savedDraft(key)?.pageId;
+    if (!fromPage()) {
+      if (key !== composerKey || missingFiles.length > 0) return;
+      if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
+      if (!input.value.trim() && !files.length && !composerQuote) return;
+    }
     handedRun = listeningRun;
     const handing = (async (): Promise<void> => {
-      if (attaching) await attachQueue;
-      if (member !== memberId() || conversation !== conversationId()) return;
+      if (!fromPage() && files.some(file => file.pending)) await filesReady(files);
+      if (fromPage()) {
+        try {
+          await api.agentVoiceDraft(member, conversation, speech => {
+            if (key !== composerKey) keepDraft(key, withSpeech(savedDraft(key) ?? { text: "", files: [], missing: [] }, speech));
+            else { appendSpeech(input, speech); correctionLearning.seed(input.value, speech); saveComposerDraft(); }
+          });
+        } catch (error) {
+          await api.cancelSession().catch(() => {});
+          toaster.info(describeError(error));
+        }
+        return;
+      }
+      if (key !== composerKey) return;
       const sending = files, quote = composerQuote, draft: ComposerDraft = { text: input.value, files: sending, missing: [], quote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
       let taken = false;
       try { taken = await api.agentVoiceComposed(typedQuestion(wholeLinks(input.value), true) ?? "", wireAttachments(sending), member, conversation, quote); }
       catch (err) { toaster.info(describeError(err)); }
-      if (!taken) return;
+      if (!taken || key !== composerKey || pageDraft.pageId || draft.text !== input.value || sending !== files || quote !== composerQuote) return;
       voiceDraft = { draft, member, conversation };
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       correctionLearning.clear();
@@ -1871,11 +1846,12 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> {
+  async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[], action?: HTMLElement): Promise<void> {
     if (!question || answering) return;
     if (always && !question.always) return;
     if (approved && (armsAt.get(question.id) ?? 0) > Date.now()) return;
     const id = question.id;
+    const failed = action && cardAttempt(thread, action);
     answeringQuestions.add(id);
     answering = true;
     noButton.disabled = alwaysButton.disabled = yesButton.disabled = true;
@@ -1896,7 +1872,8 @@ export function createAgent(app: AppContext, places?: {
         redrawCards();
       }
       if (question?.id !== id) return;
-      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? (hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); });
+      if (failed) { failed(cardFailureReason(err)); return; }
+      cardFailure((hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); }, undefined, cardFailureReason(err));
     }
   }
 
@@ -1905,15 +1882,11 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const finder = mountConversationFind({ bar: find, thread, scroll: scroller,
-    records: () => turnWindow.before || turnWindow.after ? turns.map(turn => ({ key: `turn:${turn.id}`,
-      texts: [turn.question, ...(turn.messages?.length ? turn.messages.filter(message => ["reply", "event"].includes(message.kind)).map(message => messagePlainText(message.text, true, composioAction(turn))) : [messagePlainText(turn.text, true, composioAction(turn))])] })) : undefined,
-    reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
-    revealWork: id => {
-      state.thinkingOpen.set(id, true);
-      const shown = lines().filter(line => line.turnId === id), drawn = thread.querySelectorAll(`.tn[data-id="${id}"]`);
-      const line = shown[shown.length - 1], node = drawn[drawn.length - 1];
-      if (line && node) drawnHTML.set(node, threadLineIdentity(line.html));
+    records: () => {
+      if (!turnWindow.before && !turnWindow.after) return;
+      return findRecords.turns(startedTurns(turns).filter(visibleTurn).map(shownTurn), state, look());
     },
+    reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
     changed: open => {
       if (open === searching) return;
       searching = open;
@@ -1943,11 +1916,7 @@ export function createAgent(app: AppContext, places?: {
     if (!visible) return;
     const action = (event as CustomEvent<string>).detail;
     if (action === "find") {
-      if (roomPane.active) {
-        const input = roomPane.el.querySelector<HTMLInputElement>('.ra-find:not([hidden]) input');
-        if (input) input.focus();
-        else roomPane.find();
-      }
+      if (roomPane.active) roomPane.find();
       else finder.open();
       return;
     }
@@ -1962,6 +1931,7 @@ export function createAgent(app: AppContext, places?: {
   function forgetTurns(): void {
     pacing.flush();
     turns = [];
+    findRecords.clear();
     state.stopping.clear();
     state.sendingNow.clear();
     forgetReruns(state, turns);
@@ -1998,10 +1968,7 @@ export function createAgent(app: AppContext, places?: {
   function drawBackgroundQuestions(): void {
     waiting = mountBackgroundQuestions(backgroundSlot, {
       memberId: memberId(),
-      asker: () => {
-        const member = members.member();
-        return { face: faceHTML(member, 22, { cls: "bgq-face" }), name: inRaphael() ? null : member.name };
-      },
+      asker: () => inRaphael() ? null : members.member().name,
       changed: () => members.changed(),
     });
   }
@@ -2015,13 +1982,14 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function switchThread(): void {
+    reading.cancel();
     rememberThread();
     drawQuotas();
     prediction.clear();
     predictionNotices.clear();
     predictionTurn = 0;
     stopReplySpeech(el);
-    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); renderedThread = [];
+    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
     unreadCaptured = true;
     openingThread = true;
@@ -2039,7 +2007,7 @@ export function createAgent(app: AppContext, places?: {
     loads++;
     attachmentEpoch++;
     attachmentMedia.reset();
-    resetDrop();
+    drop?.reset();
     const known = targetTurn === undefined ? remembered.get(threadKey()) : undefined;
     shownThread = known ? threadKey() : "";
     turns = known?.turns ?? [];
@@ -2091,7 +2059,7 @@ export function createAgent(app: AppContext, places?: {
     const next = Boolean(list.hidden);
     list.hidden = !next;
     box.classList.toggle("is-open", next);
-    button.setAttribute("aria-expanded", String(next));
+    showDisclosure(button, next);
     if (!Number.isNaN(id)) {
       if (next) details.add(id);
       else details.delete(id);
@@ -2123,7 +2091,7 @@ export function createAgent(app: AppContext, places?: {
 
   function openLightbox(button: HTMLElement, localSrc?: string): void {
     const src = localSrc ?? safeMediaSrc(button.dataset.src, true);
-    if (src) openMediaLightbox(button, src);
+    if (src) openMediaLightbox(button, src, attachmentMedia.picture);
   }
 
   function rememberLine(control: HTMLElement): void {
@@ -2160,6 +2128,7 @@ export function createAgent(app: AppContext, places?: {
     if (key === "question") return { turn, key, text: turn.question, markdown: false };
     const message = turn.messages?.find(item => String(item.seq) === key);
     if (key !== "reply" && !message) return null;
+    if (message?.kind === "event") return { turn, key, text: publicEventText(message), markdown: false };
     if (message?.kind === "media") {
       const picture = mediaPicture(message.text);
       if (picture) return { turn, key, text: pictureQuote(picture), markdown: false, picture };
@@ -2180,11 +2149,11 @@ export function createAgent(app: AppContext, places?: {
     const source = messageSource(control);
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
-    const picture = source?.picture;
+    const picture = source?.picture, scope = control.closest(whole ? ".chat-message" : ".ans-line");
     const part = whole || !source?.markdown ? undefined : pressedPart(control, composioText(source.text, composioAction(source.turn)));
-    const words = part !== undefined ? messagePlainText(part, true) : source ? messagePlainText(source.text, source.markdown) : pending!.text;
     const rich = part ?? (source?.markdown ? source.text : undefined);
-    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich))); }
+    const words = !source ? pending!.text : source.key === "question" ? source.text : messagePlainText(rich ?? source.text, source.markdown, undefined, false, scope);
+    try { await copyButton(control, picture ? () => copyStoredPicture(picture.id ?? "", picture.name) : rich === undefined ? words : () => copyRich(words, messageClipboardHTML(rich, scope))); }
     catch (err) { toaster.info(describeError(err)); }
   }
 
@@ -2204,13 +2173,12 @@ export function createAgent(app: AppContext, places?: {
     const owner = !source || source.key === "question";
     const message = control.closest<HTMLElement>(".chat-message");
     const items: Parameters<typeof openActions>[1][number][] = [];
-    const pointed = contextMenuTarget(), inside = !!pointed && !!message?.contains(pointed), selection = getSelection();
-    const selected = message && selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(message) ? selection.toString() : "";
+    const pointed = contextMenuTarget(), inside = !!pointed && !!message?.contains(pointed);
+    const selected = messageSelection(message);
     const near = inside ? pointed! : control;
     const form = near.closest<HTMLElement>(".rich-form");
     const piece = form ?? near.closest(".rich-block")?.querySelector<HTMLElement>(':scope > .rich-head [data-rich-act="copy-table"], :scope > .rich-head [data-rich-act="copy-source"]')
       ?? near.closest(".ans-line")?.querySelector<HTMLElement>(':scope > .message-actions [data-act="copy-message"]') ?? null;
-    const pieces = message?.querySelectorAll('.ans-line > .message-actions [data-act="copy-message"], .rich-head [data-rich-act="copy-table"], .rich-head [data-rich-act="copy-source"], .rich-form').length ?? 0;
     const whole = message?.querySelector<HTMLElement>(':scope > .message-actions:not(.part-actions) [data-act="copy-message"]') ?? control;
     const pointedFile = contextMenuTarget()?.closest<HTMLElement>(".attachment-picture[data-attachment], .attachment-file[data-act=\"attachment-open\"][data-id]");
     const pointedId = pointedFile && message?.contains(pointedFile) ? (pointedFile.dataset.attachment ?? pointedFile.dataset.id ?? "") : "";
@@ -2221,7 +2189,7 @@ export function createAgent(app: AppContext, places?: {
     if (pointedId && pointedFile!.dataset.original === "true") items.push({ id: "show-original", label: t("chat.showInExplorer"), icon: "folder" });
     if (source && !source.file) items.push({ id: "reply", label: t("chat.reply"), icon: "reply" });
     if (!source?.video && !source?.file) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
-    if (!source?.picture && (selected || piece) && pieces > 1) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
+    if (owner ? selected || piece : source?.markdown && (selected ? selected.partial : partOfReply(piece, message))) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
@@ -2258,7 +2226,7 @@ export function createAgent(app: AppContext, places?: {
           .then(() => here() ? readPage(false) : undefined).finally(() => { rewinding = false; });
       }
       else if (pick === "cancel") void cancelMessage(control);
-      else if (pick === "copy" && selected) void copyButton(whole, selected);
+      else if (pick === "copy" && selected) void copyButton(whole, owner ? selected.text : () => copyRich(selected.text, selected.html));
       else if (pick === "copy" && form) void copyButton(whole, form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
       else if (pick === "copy" && piece) piece.click();
       else void copyMessage(whole, true);
@@ -2270,7 +2238,7 @@ export function createAgent(app: AppContext, places?: {
       };
       if (lead === MORE_EMOJI) openEmojiPicker(control, reactions, react);
       else react(lead);
-    } } : undefined);
+    } } : undefined, "below");
   }
 
   async function continueTurn(id: number): Promise<void> {
@@ -2614,6 +2582,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function cardAction(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act), answered = holdCard(thread, act);
     const id = act.dataset.card ?? "";
     (act as HTMLButtonElement).disabled = true;
     try {
@@ -2626,13 +2595,9 @@ export function createAgent(app: AppContext, places?: {
         }
       }
     } catch (err) {
-      if (!cardFailure(act.closest(".conversation-card"), () => { void cardAction(act); })) toaster.info(describeError(err));
+      if (!failed(cardFailureReason(err))) toaster.info(describeError(err));
       (act as HTMLButtonElement).disabled = false;
-    }
-  }
-
-  async function cardSetup(act: HTMLElement): Promise<void> {
-    act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
+    } finally { answered(); }
   }
 
   mountInlineConnectionSetup(thread, async (id, fields) => {
@@ -2640,26 +2605,8 @@ export function createAgent(app: AppContext, places?: {
     return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state), error: result.card.error ?? undefined };
   });
 
-  async function secretSave(act: HTMLElement): Promise<void> {
-    const field = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("input[data-secret-input]");
-    if (!field || !field.value.trim()) return;
-    const username = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
-    const value = username ? JSON.stringify({ username: username.value, password: field.value }) : field.value;
-    field.disabled = true;
-    (act as HTMLButtonElement).disabled = true;
-    try {
-      if ((await api.cardSave(act.dataset.card ?? "", value)).saved) {
-        field.value = "";
-        if (username) username.value = "";
-      }
-    } catch (err) {
-      cardFailure(act.closest(".conversation-card"), () => { field.focus(); });
-    } finally {
-      field.disabled = false;
-    }
-  }
-
   async function taskCardAction(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act), answered = holdCard(thread, act);
     const id = act.dataset.card ?? "";
     const buttons = [...(act.closest(".connector-card")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
     for (const button of buttons) button.disabled = true;
@@ -2671,9 +2618,9 @@ export function createAgent(app: AppContext, places?: {
     } catch (err) {
       const card = act.closest(".conversation-card");
       const message = card?.classList.contains("computer-card") ? t(act.dataset.act === "card-stop" ? "memberComputer.stopFailed" : "memberComputer.returnFailed") : undefined;
-      cardFailure(card, () => { void taskCardAction(act); }, undefined, message);
+      failed(message ?? cardFailureReason(err));
       for (const button of buttons) button.disabled = false;
-    }
+    } finally { answered(); }
   }
 
   async function permissionAnswer(act: HTMLElement): Promise<void> {
@@ -2681,25 +2628,24 @@ export function createAgent(app: AppContext, places?: {
     const id = act.dataset.card ?? "";
     const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
     if (act.dataset.source === "run") {
-      const card = act.closest<HTMLElement>(".permission-card");
+      const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act), answered = holdCard(thread, act);
       const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       for (const button of buttons) button.disabled = true;
       try {
         await api.permissionAnswer(choice, id, card?.dataset.digest ?? "");
       } catch (err) {
-        cardFailure(card, () => { void permissionAnswer(act); });
+        failed(cardFailureReason(err));
         for (const button of buttons) button.disabled = false;
-      }
+      } finally { answered(); }
       return;
     }
     if (question?.id !== id) return;
     if (act.dataset.act === "perm-never") {
       try { await api.settingsSet("local_commands_mode", "never"); }
       catch (err) { toaster.info(describeError(err)); return; }
-      await answer(false);
-    } else await answer(choice !== "deny", choice === "always");
+      await answer(false, false, undefined, undefined, act);
+    } else await answer(choice !== "deny", choice === "always", undefined, undefined, act);
   }
-
 
   mountMessageMetadata(thread, control => {
     const source = messageSource(control);
@@ -2713,9 +2659,7 @@ export function createAgent(app: AppContext, places?: {
 
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLInputElement>("input[data-secret-input], input[data-login-user]");
-    const save = field?.closest(".secret-card")?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
-    const inputs = field?.closest(".secret-card")?.querySelectorAll<HTMLInputElement>("input");
-    if (inputs && save) save.disabled = [...inputs].some(input => !input.value.trim());
+    if (field) syncSecretSave(field);
   });
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLTextAreaElement>("[data-edit-input]");
@@ -2917,8 +2861,7 @@ export function createAgent(app: AppContext, places?: {
         break;
       case "unattach-file": {
         const id = Number(act.dataset.file);
-        files = files.filter((file) => file.id !== id);
-        drawFile();
+        removeFile(id);
         input.focus();
         break;
       }
@@ -2927,7 +2870,7 @@ export function createAgent(app: AppContext, places?: {
         void cardAction(act);
         break;
       case "card-setup":
-        void cardSetup(act);
+        act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
         break;
       case "card-settings":
         app.go("settings", "repair:store:composio");
@@ -2943,7 +2886,7 @@ export function createAgent(app: AppContext, places?: {
         chatCardAction(act);
         break;
       case "card-save":
-        void secretSave(act);
+        void saveSecret(thread, act);
         break;
       case "card-resume":
       case "card-takeover":
@@ -2985,7 +2928,7 @@ export function createAgent(app: AppContext, places?: {
   });
   cancelGesture().register(() => {
     const task = composerTask();
-    return visible && !roomPane.active && task ? {
+    return visible && !roomPane.active && !fileSend.busy && task ? {
       key: task.key, immediate: task.key.startsWith("listening:") || task.key.startsWith("voice:"), button: voiceButton, hint: t("common.cancelAgain"),
       cancel: () => { void (listening ? api.cancelSession() : stopComposerTask()).catch(error => toaster.info(describeError(error))); },
     } : null;
@@ -3001,7 +2944,7 @@ export function createAgent(app: AppContext, places?: {
   cancelGesture().register(() => bubbleEditTarget(true));
   input.addEventListener("input", () => { fit(); clearTimeout(draftTimer); draftTimer = setTimeout(() => { if (el.isConnected) saveComposerDraft(); }, 300); });
   members.bindMentions(input);
-  bindComposerHistory(input, () => api.agentSent({ member_id: memberId() }));
+  bindComposerHistory(input, () => api.agentSent({ member_id: memberId() }), pageDraft);
   picker.addEventListener("change", () => {
     const chosen = Array.from(picker.files ?? []);
     if (chosen.length > 0) void attachAll(chosen);
@@ -3104,18 +3047,18 @@ export function createAgent(app: AppContext, places?: {
     const quotedAt = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id), quote = turns.find(turn => turn.id === quotedAt)?.quote;
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
-    const source = (): AgentTurn | undefined => newestMatch(turns, turn => turn.id < quotedAt &&
-      [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
-        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
-        ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })].some(text => text.includes(quote.text)));
-    let target = source();
-    while (!target && canLoadEarlier) {
+    const source = (items: AgentTurn[]) => quoteMatch(items.filter(turn => turn.id < quotedAt), turn =>
+      [turn.question, ...disclosureQuoteTexts(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
+        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true), ...disclosureQuoteTexts(text, composioAction(turn))]),
+        ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
+    let target = source(turns), pagesPastMatch = 1;
+    while (canLoadEarlier && (!target || target.rank < 3 && pagesPastMatch-- > 0)) {
       const before = oldestId(turns), page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
       if (member !== memberId() || conversation !== conversationId()) return;
       turns = mergeTurns(turns, page.turns); canLoadEarlier = page.turns.length === PAGE_SIZE && oldestId(turns) !== before;
-      target = source();
+      const older = source(threadOrder(page.turns)); if (older && older.rank > (target?.rank ?? 0)) target = older;
     }
-    if (target) { await revealTurn(target.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.id}"]`)?.scrollIntoView({block:"center"}); }
+    if (target) { await revealTurn(target.turn.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.turn.id}"]`)?.scrollIntoView({block:"center"}); }
   }
 
   onReplySpeechChanged(() => { presentationVersion++; render(); });
@@ -3299,7 +3242,8 @@ export function createAgent(app: AppContext, places?: {
       if (!wasVisible) beginOpening();
       visible = true;
       if (!wasVisible) readPredictionSetting();
-      if (settingsFor !== null) prediction.clear();
+      if (settingsFor !== null) { reading.cancel(); prediction.clear(); }
+      if (settingsFor === members.current()) { members.openSettings(); if (roomPane.active) roomPane.close(); desktop.sync(); }
       if (arg === "computer") { if (roomPane.active) roomPane.close(); members.computer(); }
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
       const draft = draftText(arg);
@@ -3309,20 +3253,18 @@ export function createAgent(app: AppContext, places?: {
       void load(false).then(() => {
         if (visible && !scroller.hidden && (!wasVisible || draft !== null)) {
           if (openingThread) finishOpening();
-          else if (unreadFrom === null) scroller.scrollTop = scroller.scrollHeight;
+          else if (unreadFrom === null && !memberChat.dataset.rzView) scroller.scrollTop = scroller.scrollHeight;
         }
         if (visible && listening && voiceMember === memberId() && !question) drawComposerTask();
         refocus();
       });
       if (slashStale) { slashStale = false; void slashMenu.refresh(); }
-      if (!wasVisible) members.show();
+      if (!wasVisible) { members.show(); proactive.drawEntry(); }
       if (!roomPane.active) desktop.show();
       else void roomPane.refresh();
       messageResize?.observe(scroller);
-      dropResize?.observe(stage);
-      dropResize?.observe(composer);
-      dropResize?.observe(askCard);
-      dropResize?.observe(draftPanel.el);
+      if (!roomPane.active) showDrop();
+      for (const target of [stage, composer, askCard, draftPanel.el]) dropResize?.observe(target);
       if (!wasVisible) void members.load();
       if (!wasVisible) void proactive.load();
       if (settingsFor === null && (!wasVisible || leavingSettings)) {
@@ -3341,9 +3283,10 @@ export function createAgent(app: AppContext, places?: {
         })
         .catch(() => {});
       drawBackgroundQuestions();
-      if (settingsFor !== null && settingsFor === members.current()) { if (roomPane.active) roomPane.close(); members.openSettings(); }
     },
     hide() {
+      reading.cancel();
+      roomPane.cancelReading();
       prediction.clear();
       predictionNotices.clear();
       stopReplySpeech(el);
@@ -3357,14 +3300,15 @@ export function createAgent(app: AppContext, places?: {
       pacing.flush();
       loadedThread = false;
       visible = false;
+      fileSend.cancel();
       cancelGesture().sync();
       closeMediaLightbox();
-      resetDrop();
+      hideDrop();
       attachmentMedia.reset();
       previews.pause();
       messageResize?.disconnect();
       dropResize?.disconnect();
-      members.hide();
+      members.hide(); proactive.drawEntry();
       input.dispatchEvent(new Event("blur"));
       clearTimeout(holdTimer);
       scroller.classList.remove("is-opening");

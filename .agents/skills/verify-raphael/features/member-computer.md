@@ -832,9 +832,10 @@ R-PANEL-08. After a failed demonstration the red line, `teach.discard` ("Discard
 not over it or in a far corner, and there is no file-changes view
 (R-COMP-UNDO-01). In the larger view (`desktop-viewer.ts`, `.desktop-shell`) the screen, the skill
 review (`.desktop-review`) and one foot (`.desktop-foot`)
-share one width: `min(100cqw, (100cqh - --desktop-foot) * 1280 / 900)` of the shell, a size container.
-The foot holds `.desktop-notes` (request, failure, privacy line, missing-computer note, the trial input),
-centred and wrapping, then `.desktop-bar`: three columns with the pill (`.desktop-dock`) in the middle on
+share one width. Fit the 1280 × 900 picture after reserving the foot and, when present, the browser toolbar.
+The 100.3 px foot follows an 8 px gap. The 56.3 px notes (one line and the row that tries a saved skill) are a tab stop only when a long request, caption or warning makes them scroll;
+then check the 36 px controls after another 8 px gap. The bar never scrolls (`desktop-foot.ts` measures): what
+does not fit moves into ⋯ (discard first), then the watching label keeps only its mark, and a window too narrow for the language's longest set of controls reserves a second row, with the demonstration's pill under the other. The pill (`.desktop-dock`) sits on
 the screen's centre line and the demonstration's pill (`.desktop-actions`: Discard quiet, review or Stop
 recording filled) right beside it. The review takes the screen's place in a box of its
 size that scrolls on its own.
@@ -842,29 +843,27 @@ While the draft is written the teach button is hidden and the line alone says so
 only a notice under its screen (the foot is `display: contents` there).
 
 How to get to it: open a member's computer tab, enlarge the screen, take control, then ⋯ → `teach.start` ("Teach a task")
-(press it again to stop; `teachFails` in the mock makes the draft fail). The ⋯ menu lists that one entry only:
-there is no file-changes entry or view (R-COMP-UNDO-01); a member undoes its file changes when asked in chat
+(press it again to stop; `teachFails` in the mock makes the draft fail). The ⋯ menu also offers `desktop.sendFile` (Send file to computer).
+There is no file-changes entry or view (R-COMP-UNDO-01). A member undoes its file changes when asked in chat
 with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly `teach.start` and `desktop.sendFile` (R-COMP-FILE-01), and no file-changes entry.
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
-proportions and is centred; every line, the pill and the actions lie inside its horizontal span, below it,
-inside the window and uncut; none overlap; the foot starts within 24 px of the screen; the pill is on the
-screen's centre line; lines are centred.
+proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard, including the sign-in caption. The controls have one 36 px row, two where reserved, and the bar's `scrollWidth`
+is not larger than its `clientWidth`. With room the first pill is centred.
 
 ```powershell
 npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft desktop-teach-saved desktop-teach-shared desktop-teach-discard desktop-teach-try computer-menu-teach-only takeover-bar takeover-menu desktop-watch desktop-viewer desktop-owner desktop-panel desktop-unavailable --theme both --width 1120,720,1920x1080
 ```
 
-Gotchas: `--desktop-foot` is a fixed reserve (88 px: one line and the pill; a second line borrows the
-shell's bottom padding); a foot taller than that aligns the block to the top (`align-content: safe center`)
-rather than overlap, so a new kind of line under the screen needs the reserve rechecked at 1920x1080 and
-720. `level-takeover` wants the screen at least the window's height less 160 px at 1920x1080 (932 px). Long languages wrap the action pill
-inside its half instead of moving the pill. The real failure behind it (the draft step after a
+In a Mac window the review's Back starts 80 screen points plus 12 CSS px from the left, or 12 CSS px in full screen.
+The fixed reserve includes one 20.3 px line, a 4 px gap, the 32 px row that tries a skill, the controls and two 8 px gaps.
+Compare the screen with no note, each note and a 300-character request at the same window size.
+The real failure behind it (the draft step after a
 recording) is a core question; this section covers only where it is said.
 
 ### The sign-in card and an honest pill (R-PANEL-09)
 
-A sign-in page must be readable in the card (not a 480 px card with a 16:9 frame around a 1280 x 900 screen), and the
+A sign-in page must be readable in the card (not a 520 px card with a 16:9 frame around a 1280 x 900 screen), and the
 pill never says `desktop.operating` ("You are in control") while the owner's input reaches nothing. A card that hands the computer over (`desktop-timeline.ts`
 waiting_control, `computer-card.ts` control) is as wide as the conversation with a screen at the computer's
 proportions (CSS in `desktop-viewer.css`, the one exception to R-CARD-01). Its screen and `cards.takeover` ("Take over") call `acquire()`:
@@ -880,7 +879,7 @@ npm run look -- desktop-takeover desktop-takeover-owner desktop-takeover-done de
 
 `computer-takeover` asserts the card fills its column, its screen is 1280 / 900 and the stream fills it;
 `computer-takeover-owner` asserts the larger view holds the frame, the pill reads `desktop.operating` ("You are in control") with `desktop.done` ("I'm done") and
-synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from 480 px.
+synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from the 560 px limit.
 
 ## Image layer 6: the desktop's picture, its keys, a lost X server
 
@@ -1304,17 +1303,17 @@ undelivered screenshots), split into all, pages, media and files. member-panel-w
 - A row of chips under the tabs, always `members.libraryAll` / `members.libraryPages` / `members.libraryMedia` / `members.libraryFiles` ("All" / "Pages" / "Media" / "Files") in that order, also for a member with one kind
   alone, or none yet: pages; pictures, videos and audio; documents, archives and other files. A chip of a kind
   the member has not delivered shows one quiet line in the cards' place (`members.libraryNoPages` / `members.libraryNoMedia` / `members.libraryNoFiles`; `members.libraryAll` keeps `members.panelNoFiles`,
-  loading and failed keep theirs), under the group labels' inset. The pressed chip is the light one (the accent fill with dark
-  words in the dark theme, inverted in the light), the others soft. Links are never listed (a link is no deliverable), so there is no link chip. The kind is set by the core (`members/library.py::_kind`): the mime type decides media,
+  loading and failed keep theirs), centred in a card of its own. The pressed chip is the light one (the accent fill with dark
+  words in the dark theme, inverted in the light), the others soft. One line in every language; where they do not fit, the row scrolls sideways with arrows and a fade (`chip-scroll.ts`). Links are never listed (a link is no deliverable), so there is no link chip. The kind is set by the core (`members/library.py::_kind`): the mime type decides media,
   and when the host's mime table does not know a type (Windows has none for .webp, an upload can arrive as
   application/octet-stream) the extension does, so a picture, a recording, an archive (.tgz, .zst) or a document is never filed
   under `members.libraryFiles` by mistake.
 - A quiet label per recency group, newest first: `format.001`, `format.002`, `members.libraryWeek`, `members.libraryOlder` ("Today", "Yesterday", "Past week", "Older") (a group with nothing in it is not drawn); the label
   starts where a row's mark does. Each group's items are one rounded card (the second surface, a hairline edge, 12 px radius,
-  8 px inside).
-- Each item is one 36 px row: a 20 px mark and the title (ellipsis), nothing else. A delivered picture's mark is its own rounded
-  20 px thumbnail (loaded through `attachments.get` like a chat's; one with no stored copy keeps the picture icon); every other
-  kind has its own icon (page: the document with bars, document, archive, video, audio, file). Delivered file names are data
+  4 px inside).
+- Each item is one 36 px row: a 24 px mark and the 13 px title (ellipsis), nothing else. A delivered picture's mark is its own rounded
+  24 px thumbnail (loaded through `attachments.get` like a chat's; one with no stored copy keeps the picture icon); every other
+  kind has its own 20 px icon (page: the document with bars, document, archive, video, audio, file). Delivered file names are data
   for the look audit's language check (`.lib-title`).
 - Everything at once up to the core's bound of 100, scrolling inside the panel; there is no "Show more" control.
   The empty and failed sentences stand under the four chips.
@@ -1350,9 +1349,10 @@ cover the absent computer's bare screen and the SSH editor opened from the setti
 
 ## Three-tab member panel and local engine recovery
 
-A clear Details / Library / Computer hierarchy that explains the actual unavailable-computer reason. This section is the authority on the landing panel and the first-build caption of this panel.
-
-R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and all offline states. Enter from the conversation title for Details; use the monitor for Computer. Gear retains identity, memory, skills, commands and voice. The panel reads the existing private worker-task lane (including delegated private work), newest first. Tasks open their existing results and stop/rerun through the row menu. Library uses the shared team-file chip; file handles are scoped to the selected member's local workspace/team folder, with recorded artifacts/pages retained even without a running computer. Remote volumes are never scanned as local paths. The current scan is capped at 500 entries, depth 3, 100 visible files and 100 task/page/artifact records; ordinary Show more advances by 12.
+R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and offline states.
+Open Details from the conversation title for routines and messaging. Library filters up to 100 delivered items
+by kind and groups them by recency. It keeps pages and recorded files available without a running computer.
+Computer is the third tab. The gear opens member settings, including computer location and maintenance.
 
 The preview keeps a quiet wallpaper while the computer is offline. Computer settings show the lifecycle state and the location control. Owner engine recovery starts the installed local app and reports readiness without creating a computer. A member's own tool call can also start Docker Desktop and wait up to 120 s (R-PANEL-04). Status reads never start the engine.
 
@@ -1362,7 +1362,8 @@ notice, waiting spinner) inside its card, the rows with one side inset and one l
 starts. `member-panel-*` checks measure the cards' width, frame, fill, padding, label start and row heights at every size; Details
 still carries no computer (R-PANEL-06), the computer is the third tab and its preview is not a Details row.
 
-Consistency comparisons use the existing ui.tabs plain variant, shared fileChipHTML, btn and openMenu. The three member tabs fill the panel to keep equal navigation targets; Connections retains its compact counted tabs within Settings. Work menus have only the applicable action, while maintenance retains its wider descriptive rows and takeover retains its icons. These contextual differences reuse the existing components and tokens. Engine readiness uses the existing viewer notice with role=status and neutral text; failures retain role=alert. Offline recovery buttons retain the screen's existing dark contrast treatment over the wallpaper, while Enlarge and Take control use ordinary panel buttons below it.
+Use the shared tabs to check the selected state and arrow keys. Check the neutral status under the preview
+and the setup action there when Docker is missing. The wallpaper stays clear of recovery controls.
 
 ```powershell
 npm run look -- member-panel-details member-panel-details-empty member-panel-library member-panel-library-empty member-panel-computer-live member-panel-computer-asleep member-panel-computer-starting member-panel-computer-waking member-panel-computer-updating member-panel-computer-repairing member-panel-computer-docker-stopped member-panel-computer-docker-missing member-panel-computer-remote member-panel-computer-image-missing member-panel-docker-start member-panel-remote-location member-panel-location-hover computer-state-sleeping desktop-absent desktop-watch desktop-watch-collapse computer-maintenance-menu takeover-menu connections team-file-reply --theme both --width 1120,720,1920x1080
@@ -1426,7 +1427,7 @@ Synthetic zh-TW matrix, both themes and 1120/720/1920x1080:
 npm run look -- computer-maintenance-menu computer-maintenance-restart computer-maintenance-update computer-maintenance-repair computer-maintenance-reset computer-maintenance-reset-done computer-sleep-menu computer-state-sleeping computer-state-waking computer-state-updating computer-state-repairing computer-low-disk desktop-panel takeover-menu --theme both --width 1120,720,1920x1080
 ```
 
-Compare the maintenance rows and sleep choice with other grouped settings cards. The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
+Compare the maintenance rows and sleep choice with other grouped settings cards. Refuse a sleep change, check the failure message and try again from the last confirmed duration (R-COMP-CHOICE-01). The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
 
 The existing read-only SSH repair consumer also remains mapped separately; it is
 not part of the selected lifecycle capture:
@@ -1438,7 +1439,7 @@ npm run look -- desktop-host-repair --theme both --width 1120,720,1920x1080
 
 ## Smooth computer work and private inline sign-in
 
-The details screen has a separate Enlarge icon. It carries the existing iframe
+The whole screen is one button. Its accessible name and tooltip say whether a press wakes the computer, starts Docker Desktop, prepares its image, retries a connection or opens the larger view (R-PANEL-04). The larger view carries the existing iframe
 into the window area beside the sidebar, retains no member-specific expansion,
 preserves the guest aspect ratio through noVNC scaleViewport and never acquires
 input. Its thin bar reuses the current public action words, Stop and collapse;
@@ -1768,26 +1769,13 @@ asset folders through wallpaper.py --generate. The byte ceiling is 20,000, with
 the largest current SVG approximately 15,000 bytes. No embedded/external images,
 text, scripts, CSS or modern SVG features are shipped.
 
-Preparation keeps the running preview's aspect ratio and its picture (centred).
-The member's shared face has local working motion at 64px (96px expanded), with
-Raphael's emblem retained. The frame-token translucent pill holds only the
-current localized stage, a real percent when supplied and the first-build line
-while building. Existing stopped/error/install words and controls stay on small
-legible surfaces. The retained wallpaper remains behind the connected iframe;
-CSS fades the stream for 240ms only without reduced motion. patchHTML retains
-the working face and unchanged renewals touch nothing.
+Preparation keeps the running preview's aspect ratio and centred wallpaper. The screen stays bare
+through starting, building and preparing, including with a custom wallpaper. Check the localized
+state in computer settings. No face, progress, build output, recovery control or heading covers
+the wallpaper. The stream fades in over it for 240 ms when reduced motion is off (R-UI-93/94).
+The desktop-starting, desktop-building and desktop-preparing scenes check the screen in each state.
+The desktopHour fixture holds the local time steady for the preview and the synthetic display.
 
-The existing desktop-starting/building/preparing scenes retain the no-blank-stream
-and content-containment checks, replacing three numbered steps/indeterminate
-progress with the current stage and real-percent assertions. desktopHour fixes
-the local fixture date independently of the host time zone. The synthetic RFB
-uses that same parent date for its wallpaper. Desktop-viewer tests cover both
-data-card-desktop-screen and data-card-screen consumers.
-
-The shared card-shell look check retains its no-face contract everywhere except
-the computer screen's explicit desktop-preparation > desktop-boot-face (R-UI-93).
-The ordinary card.test.ts shell fixtures are face-free. The first-build pill does not overflow at 1120/720: the three-language build
-and first-build words are short and the pill spacing tight, so the 64px face and ratio hold.
 desktop-boot-card covers the tool-card data-card-screen consumer; desktop-boot-inline
 covers the timeline data-card-desktop-screen consumer. desktop-boot-connect changes
 only the mock native readiness, then waits for the real poll/iframe connection. It
@@ -1800,23 +1788,17 @@ Selected matrix, both themes at 1120,720,1920x1080:
 npm run look -- desktop-starting desktop-building desktop-preparing desktop-wallpaper-day desktop-wallpaper-night desktop-boot-inline desktop-boot-card desktop-boot-connect desktop-boot-raphael desktop-own-wallpaper desktop-own-wallpaper-card desktop-stopped desktop-unavailable desktop-absent desktop-panel desktop-viewer --theme both --width 1120,720,1920x1080
 ```
 
-Compare the full-size preparation and day and night images and the preview/emblem
-with the shared member-header face. Offline look evidence does not prove the
-XFCE loader or guest timezone.
+Compare the preview and enlarged wallpaper by day and night. Offline evidence cannot verify
+the XFCE loader or guest time zone.
 
 ## Three computer levels
 
-The monitor is always an icon entry and turns purple only for a running computer.
-Details opens on the screen/caption, direct routine rows and conversations. The
-gear leads to existing identity, fields and resources; Back returns through that
-hierarchy. Skills and slash-command templates retain their distinct editors.
-Routine pausing is saved inside the ordinary editor, never on the landing row.
-An unprovisioned computer is omitted; unavailable/install/preparation
-states retain their existing localized words and repair/start actions.
+Details opens on routines and messaging. Open the gear for the profile, skills and commands.
+The switch beside a routine changes whether it runs. Open the row to read it.
+Use the Computer tab for the preview and enlarge the screen to take control.
 
 Screen and conversation-card takeover carry the existing iframe into a full-window
-view. Its thin bar uses the member face/name, explicit handback and shared action
-menu for files and teaching. Existing restore confirmation/review token and
+view. The control row offers handback and a menu for file transfer and teaching. The
 teaching privacy/draft/save/discard/try flows remain authoritative. Handback closes
 the owned stream, releases its current nonce once and retains the conversation
 position. Refreshes with unchanged data preserve nodes, animation, focus, menus
@@ -1900,7 +1882,7 @@ Every nested exec/file call retains the member grant, target and owner-control c
 
 ## Teach by demonstration
 
-The member computer has one Teach a task / Stop recording button. Starting uses
+The member computer has one Teach a task / Stop recording button. More follows that button, including when disabled or hidden. Back lets the owner resume the unsaved draft (R-PANEL-08). Starting uses
 the existing input lease and shows a persistent privacy line and one-press discard.
 The member's own available computer can record in either mode. Shared recordings use only the current seat's window list and clipped RFB picture, never canvas-wide accessibility or desktop calls. Docker absent,
 stopped computers and previews retain their existing prerequisite controls.
@@ -2273,7 +2255,7 @@ The UI side is R-PANEL-06 (the computer is the third tab only; Details has no co
 
 ## The computer is the third tab only, and the quiet thread
 
-R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds the routines, for Raphael its conversations, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
+R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds routines, including presets for Raphael, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
 member and in every state of the computer; no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
 no `computer-row.ts` (the model the viewer published and the row drew), no `rowShown` (the stream the viewer opened unseen while
 Details was open), no `member-computer-open` event or download / start words of a row, no `woken`
@@ -2485,7 +2467,7 @@ npm run look -- computer-key-card computer-key-card-work computer-key-saved comp
 ```
 
 Compare the key card with the login card and chat-secret-masked at the same theme/width: the same shell, one masked
-field, and no value in the markup, text or recorded calls. The variable key uses a horizontal field and Save row and a quiet status dot beside the title. The × withdraws its own request and restores the original message to the composer; computer-key-card-work shows the same card on work the member handed itself, whose × answers the waiting question and where no `common.cancel` stands outside the card. Core: `tests/computer/test_computer_keys.py`,
+field, and no value in the markup, text or recorded calls. The variable key uses a horizontal field and Save row (the field keeps at least 160 px, and a Save that no longer fits beside it wraps to the right end) and a quiet status dot beside the title. The × withdraws its own request and restores the original message to the composer; computer-key-card-work shows the same card on work the member handed itself, whose × answers the waiting question and where no `common.cancel` stands outside the card. Core: `tests/computer/test_computer_keys.py`,
 `tests/evaluate/test_card_tools.py`, `tests/brain/test_db.py`. App: `secret-card.test.ts`, `vault.test.ts`,
 `desktop-viewer.test.ts`, `desktop-paste-page.test.ts`; Rust: `cargo test paste::clipboard`. Not proved offline: a paste
 into a real container and a real Credential Manager write.

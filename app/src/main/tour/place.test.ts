@@ -118,6 +118,14 @@ test("one short line of words leaves Raphael standing taller than its bubble, cl
   expect(tiny.slime.left).toBeGreaterThanOrEqual(EDGE);
 });
 
+test("one short line under a button at the window's top stands Raphael wholly below the button, at its left edge", () => {
+  const spot = { left: 136, top: 12, width: 36, height: 36 };
+  const placed = placeGroup({ ...base, bubble: { width: 283, height: 46 }, slime: 64, spot, clear: [spot], prefer: ["below"], align: "start" });
+  expect([placed.side, placed.slime.left]).toEqual(["below", spot.left]);
+  expect(placed.slime.top).toBeGreaterThanOrEqual(bottom(spot));
+  expect(placed.slime.top).toBeGreaterThanOrEqual(EDGE_TOP);
+});
+
 test("the offer stands over the account button at its left edge", () => {
   const face: Box = { left: 16, top: 856, width: 44, height: 44 };
   const found = placeGroup({ ...base, spot: face, prefer: ["above"], align: "start" });

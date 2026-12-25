@@ -17,7 +17,3 @@ export function reduce(state: FlowState, event: FlowEvent): FlowState {
   const step = STEPS[event.type === "NEXT" ? at + 1 : at - 1];
   return step ? { ...state, step } : state;
 }
-
-export function segments(state: Pick<FlowState, "step">): { total: number; current: number } {
-  return { total: STEPS.length - 1, current: STEPS.indexOf(state.step) - 1 };
-}

@@ -82,6 +82,16 @@ const MAX_ADOPTED_CHARS = 48 * 1024 * 1024;
 const adopted = new Map<string, string>();
 let adoptedChars = 0;
 
+export function forgetPicture(id: string, url: string): void {
+  if (urls.get(id) !== url) return;
+  urls.delete(id);
+  forgetBlob(id, url);
+  const entry = kept.get(id);
+  if (entry) { kept.delete(id); keptBytes -= entry.bytes; }
+  const copy = adopted.get(id);
+  if (copy) { adopted.delete(id); adoptedChars -= copy.length; }
+}
+
 export function adoptPicture(id: string, url: string, image: HTMLImageElement): void {
   if (!STORED_ID.test(id) || urls.has(id) || !image.naturalWidth) return;
   remember(id, url);
@@ -92,10 +102,7 @@ export function adoptPicture(id: string, url: string, image: HTMLImageElement): 
     const [oldest, old] = adopted.entries().next().value!;
     adopted.delete(oldest);
     adoptedChars -= old.length;
-    if (urls.get(oldest) !== old) continue;
-    urls.delete(oldest);
-    const entry = kept.get(oldest);
-    if (entry) { kept.delete(oldest); keptBytes -= entry.bytes; }
+    forgetPicture(oldest, old);
   }
 }
 

@@ -190,7 +190,7 @@ test("places follow map pin numbers even when reordered and keep links separate 
   invalid("places", { items: [{ ...cafe, pin: 2 }, { ...cafe, pin: 2 }] });
 });
 
-test("all three shop fences preserve escaped source and stay quiet while streaming", () => {
+test("all three shop fences preserve escaped source, and an open one is a card only when whole", () => {
   const attack = '<img onerror="alert(1)"><script>bad()</script>';
   for (const [kind, item] of [["products", bag], ["shipment", order], ["places", cafe]] as const) {
     const data = { title: attack, source: attack, items: [item] };
@@ -203,9 +203,11 @@ test("all three shop fences preserve escaped source and stay quiet while streami
     invalid(kind, { ...data, title: "x".repeat(24000) });
     invalid(kind, { ...data, buy: true });
     const open = fence(kind, data).slice(0, -3);
-    expect(replyContentHTML(open, "", true)).toContain("answer-form-pending");
-    expect(replyContentHTML(open)).toContain("<pre>");
-    expect(formsPlainText(open)).toBe(open);
+    expect(replyContentHTML(open)).toContain(`message-${kind}`);
+    expect(formsPlainText(open)).not.toContain("```");
+    const torn = open.slice(0, -3);
+    expect(replyContentHTML(torn)).toContain("<pre>");
+    expect(formsPlainText(torn)).toBe(torn);
   }
 });
 
@@ -222,4 +224,15 @@ test("the shopping scene replies render every shop layout with local picture fix
     for (const image of root.querySelectorAll("img")) expect(fixture.imageResponses[image.src]).toBeTruthy();
     expect(formsPlainText(text)).not.toContain("```");
   }
+});
+
+test("products stand level: name, price, rating and shop share their rows, and a discount stays with its struck price", () => {
+  const root = draw("products", { items: [{ ...bag, old_price: 40 }, { ...bag, title: "Second" }] });
+  const items = [...root.querySelectorAll(".shop-compare > .shop-item > .shop-info")];
+  expect(items).toHaveLength(2);
+  for (const info of items) expect([...info.children].map(child => child.className).filter(name => name !== "shop-rating")).toEqual(["shop-title", "shop-price", "shop-rest"]);
+  expect(root.querySelector(".shop-deal > s + .shop-off")).not.toBeNull();
+  const css = readFileSync("src/main/cards-shop.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".message-products :is(.shop-compare, .shop-rail) > .shop-item { display: grid; grid-template-rows: subgrid;");
+  expect(css).toContain(".message-products :is(.shop-compare, .shop-rail) > .shop-item > .shop-info { display: grid; grid-template-rows: subgrid;");
 });

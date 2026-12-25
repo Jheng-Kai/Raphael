@@ -1,5 +1,9 @@
 # Dictation
 
+R-DICT-HEAT-01. Switch between German, French and English with more than ten thousand dictated words. Check the same grouping in totals and day readings.
+
+R-DICT-HEAT-01. Hover an older day, leave it and Tab into the heatmap. Check the latest day, then use Home, hover another date and refresh. The keyboard date survives.
+
 Settings › Dictation & shortcuts starts with the Dictation switch (on by default). Off hides the account-menu destination, the tray's history and add-word items and the dictation shortcuts and releases their keys. The Raphael voice shortcut stays as it is, so the microphone and the speech models stay in use while it is set; with no voice shortcut either, the microphone check and the automatic speech-model downloads stop. Turning it on restores the saved shortcuts (R-DICT-SWITCH-01). Check by hand: turn it off, press the dictation key in another app (it types normally), press the voice key (Raphael listens), turn it on again (dictation works with the same keys).
 
 ## The voice is ready soon after the start
@@ -90,9 +94,9 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
 
 Settings > Dictation > `transcription.title` ("Languages you speak") opens one picker with every language on one row (checked or not, up to five). A
 language with several written forms (中文: 台灣、香港、簡體、粵語; English; Español) ends its row with a dropdown naming the form
-in use or the default form when unchecked (`data-variant-menu`). It is the settings rows' own dropdown (`.sel`, the rule of settings-polish.css): its value and a
-chevron with no box, fill or pill, at rest or under the pointer, where only its words brighten, as the card's `transcription.title` ("Languages you speak") and
-`settings.055` ("Dictation mode") do; it keeps the app's keyboard ring rather than a menu item's. The dropdown, or Right on it, opens the forms in a
+in use or the default form when unchecked (`data-variant-menu`). It is a `.sel` without the box of a settings row's dropdown: its value and a
+chevron in the secondary text colour, with no frame, fill or pill at rest, under the pointer or while its forms are open, where only its words brighten to the
+text colour; it keeps the app's keyboard ring rather than a menu item's. The mark of a chosen language stands before its name. The dropdown, or Right on it, opens the forms in a
 submenu beside the picker (`placement: "beside"`, `variantMenuHTML`), so the list never grows or jumps. A pick closes the submenu (`closeSubmenus`) and keeps the picker open.
 Pressing a language row updates its check, the form, the selected count and the Settings summary together (R-UI-175).
 The core rules hold: one form per language, the order is the priority.
@@ -125,8 +129,8 @@ npm run look -- dictation-languages dictation-language-variant-hover dictation-l
 
 `dictation-languages` hovers 中文's row and checks that every dropdown stands on its lit row with no fill or frame;
 `dictation-language-variant-hover` points at 中文's dropdown and checks that it has no fill, frame or shadow at rest or under
-the pointer, is written as the `settings.055` ("Dictation mode") dropdown at rest, brightens to the colour of the `transcription.title` ("Languages you speak") open dropdown, has the same
-chevron, and never covers the language's name; `dictation-language-variant-focus` presses Tab from 中文 and checks that its
+the pointer, is written in the size of the `settings.055` ("Dictation mode") dropdown and in the secondary text colour at rest, brightens to the text colour, has the
+card dropdowns' chevron, and never covers the language's name; `dictation-language-variant-focus` presses Tab from 中文 and checks that its
 dropdown draws the app's ring (a 2 px outline 2 px outside, no inset frame or fill), whole inside the list.
 `dictation-language-untick` presses the checked Chinese row with its Taiwan written forms submenu open. It checks that
 the submenu closes, the row is unchecked and its dropdown shows the default form, the count falls to one, and English
@@ -567,7 +571,7 @@ is called with automatic language detection (no hint): a forced zh would bend En
 
 ## How to get to it (user POV)
 
-Choose Dictation, then use the compact horizontal Overview/History/Dictionary tabs beside the title: the app's shared plain tabs (ui.ts `tabs`, the same as Connect apps), never a look of their own. Every return to Dictation opens on Overview, whichever tab was last chosen; nothing is kept between visits. Left/Right/Home/End change the selected tab while retaining keyboard focus; legacy history/dictionary deep links remain available. The overview's small words (card labels, the activity sum, the heatmap axis and legend, shortcut names) are medium weight in the secondary ink rather than thin grey. Four separate stat cards form a 2 by 2 left grid; shortcuts stand beside them in the right column, end with them and share the header tabs' right edge, and the activity heatmap runs under both. At 720 the order is totals, shortcuts, activity. A heatmap day under the pointer says its words in the app's own tip above it (below it near the window's top, always inside the window) and is outlined; the pointer leaving the day, a key or a scroll puts the words away (R-DICT-HEAT-01). Nothing on the `nav.dictation` pages answers only a press: a day is no button (the pointer stays an arrow), pressing it adds nothing and no history opens from the grid; history rows, dictionary words and icon buttons already light under the pointer, and icon buttons say their name in their tooltip. A month that begins in the heatmap's last two weeks ends its name at the grid's right edge instead of running past it, and nothing of a `nav.dictation` page goes past the line under its tabs. Settings > Dictation configures recognition; the shortcuts change in the `keys.editTitle` dialog that the card and Settings both open. Actual dictation
+Choose Dictation, then use the compact horizontal Overview/History/Dictionary tabs beside the title: the app's shared plain tabs (ui.ts `tabs`, the same as Connect apps), never a look of their own. Every return to Dictation opens on Overview, whichever tab was last chosen; nothing is kept between visits. Left/Right/Home/End change the selected tab while retaining keyboard focus; legacy history/dictionary deep links remain available. The overview's small words (card labels, the activity sum, the heatmap axis and legend) are regular weight in the secondary ink; shortcut names are regular in the words' ink. Four separate stat cards (a small grey label over its figure, as tall as their words) stand in one row, two rows of two when the page is narrower than 700 px; the activity card and then the shortcuts card follow below on the same edges. The cards wear the Settings cards' fill and edge in both themes. A heatmap day under the pointer says its words in the app's own tip above it (below it near the window's top, always inside the window) and is outlined; the pointer leaving the day or a scroll puts the words away (R-DICT-HEAT-01). Tab reaches the chart once when it has readings. Check the same tip and spoken reading on the latest recorded date. Use Up and Down for one day, Left and Right for one week, Home for the first reading and End for the last. Check a zero day, an edge and a refresh while focused. Escape clears the reading without moving focus. Tab leaves the grid. Nothing on the `nav.dictation` pages answers only a press: a day is no button (the pointer stays an arrow), pressing it adds nothing and no history opens from the grid; history rows, dictionary words and icon buttons already light under the pointer, and icon buttons say their name in their tooltip. A month that begins in the heatmap's last two weeks ends its name at the grid's right edge instead of running past it, and nothing of a `nav.dictation` page goes past the line under its tabs. Settings > Dictation configures recognition; the shortcuts change in the `keys.editTitle` dialog that the card and Settings both open. Actual dictation
 begins with the configured global key while a target field has focus.
 
 The Dictionary toolbar has the word filters and search, with the matching terms in the grid below
@@ -604,7 +608,7 @@ private field contents, keystrokes, pasted text or passwords for correction lear
 The four composer-learning scenes seed synthetic dictation through the existing native event
 boundary, correct "Sample Too" to "SampleToolX", and send through the real composer.
 They assert exactly one dictionary.learn call with the complete correction, exactly one
-localized notice clear of the composer, and the single gold-emblem / bare-plane slot before and after send.
+localized notice clear of the composer, and the single microphone / send slot before and after send.
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 
@@ -691,10 +695,8 @@ differences are intentional; the shared button height, palette and type remain.
 
 ## Overview layout and microphone locale
 
-Overview totals always use a 2 by 2 grid. At the 760px dictation-container threshold,
-shortcuts occupy the right column starting beside the first total; activity follows
-the totals in the left column. Narrow order is totals, shortcuts, activity. History
-and dictionary CSS keep their rules. Locale sweep excludes known OS microphone device
+Overview totals stand four in one row from a 676px dictation container (a tile of about 160px), and two by two below
+it. The order is totals, activity, shortcuts, all on the page's left and right edges. Locale sweep excludes known OS microphone device
 names (full or the displayed prefix before a parenthesized driver) only within
 [data-k=mic], [data-ob=mic] or .mic-ctl controls. Automatic and surrounding app copy
 remain checked. Names outside those controls remain checked.

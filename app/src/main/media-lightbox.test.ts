@@ -12,6 +12,7 @@ const open = (): { card: HTMLElement; img: HTMLImageElement } => {
   document.body.append(button);
   openMediaLightbox(button, "data:image/png;base64,AA==");
   const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   Object.defineProperties(card, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
   return { card, img: card.querySelector<HTMLImageElement>(".lb-img")! };
 };
@@ -25,43 +26,117 @@ const near = (got: [number, number, number], want: [number, number, number]): vo
 
 afterEach(() => { closeMediaLightbox(); document.body.innerHTML = ""; });
 
-test("a picture opened large zooms about the pointer with the wheel, a double press or the keys, never below its frame, pans when dragged, and goes back on a double press or 0", () => {
+const press1 = (img: HTMLElement, x: number, y: number, detail = 1): void => {
+  pointer(img, "pointerdown", x, y);
+  pointer(img, "pointerup", x, y);
+  img.dispatchEvent(at(new MouseEvent("click", { bubbles: true, cancelable: true, detail }), x, y));
+};
+const sized = (img: HTMLImageElement, natural: number): void => {
+  Object.defineProperties(img, { naturalWidth: { value: natural, configurable: true }, clientWidth: { value: 400, configurable: true } });
+};
+const wheeled = (target: HTMLElement, init: WheelEventInit, x = 350, y = 240): WheelEvent => {
+  const event = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }), x, y);
+  Object.defineProperties(event, { ctrlKey: { value: !!init.ctrlKey }, shiftKey: { value: !!init.shiftKey } });
+  target.dispatchEvent(event);
+  return event;
+};
+const window_ = (width: number, height: number, card: HTMLElement): void => {
+  vi.stubGlobal("innerWidth", width);
+  vi.stubGlobal("innerHeight", height);
+  card.parentElement!.style.padding = "50px 0px 30px";
+  card.getBoundingClientRect = () => new DOMRect((width - 400) / 2, 50 + (height - 80 - 300) / 2, 400, 300);
+};
+
+test("a picture opened large zooms in on one press and out on the next, however quick, about the pointer with a pinch or the keys, the wheel moves it, uses the whole window, and pans when dragged", () => {
   const { card, img } = open();
-  const wheel = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }), 100, 50);
-  img.dispatchEvent(wheel);
-  expect(wheel.defaultPrevented).toBe(true);
-  near(view(img), [-20, -10, 1.2]);
+  window_(700, 580, card);
+  sized(img, 400);
+  const pinch = wheeled(img, { ctrlKey: true, deltaY: -100 * Math.log(1.2) });
+  expect(pinch.defaultPrevented).toBe(true);
+  near(view(img), [-40, -30, 1.2]);
   expect(card.hasAttribute("data-zoomed")).toBe(true);
-
-  pointer(img, "pointerdown", 200, 150);
-  expect(card.dataset.panning).toBe("");
-  pointer(img, "pointermove", 180, 140);
-  pointer(img, "pointerup", 180, 140);
-  near(view(img), [-40, -20, 1.2]);
-  expect(card.dataset.panning).toBeUndefined();
-  pointer(img, "pointerdown", 0, 0); pointer(img, "pointermove", 900, 900); pointer(img, "pointerup", 900, 900);
-  near(view(img), [0, 0, 1.2]);
-
-  img.dispatchEvent(at(new MouseEvent("dblclick", { bubbles: true, cancelable: true }), 10, 10));
+  expect(card.hasAttribute("data-eased")).toBe(false);
+  press1(img, 500, 300);
   expect(img.style.transform).toBe("");
   expect(card.hasAttribute("data-zoomed")).toBe(false);
-  img.dispatchEvent(at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }), 100, 50));
-  expect(img.style.transform).toBe("");
-  pointer(img, "pointerdown", 200, 150);
-  expect(card.dataset.panning).toBeUndefined();
+  expect(card.hasAttribute("data-eased")).toBe(true);
+  img.dispatchEvent(new Event("transitionend"));
+  expect(card.hasAttribute("data-eased")).toBe(false);
 
-  img.dispatchEvent(at(new MouseEvent("dblclick", { bubbles: true, cancelable: true }), 40, 30));
-  near(view(img), [-60, -45, 2.5]);
+  press1(img, 300, 200);
+  near(view(img), [-150, -100, 2]);
+  expect(card.hasAttribute("data-eased")).toBe(true);
+  press1(img, 300, 200, 2);
+  expect(img.style.transform).toBe("");
+  expect(card.hasAttribute("data-eased")).toBe(true);
+  press1(img, 300, 200, 3);
+  near(view(img), [-150, -100, 2]);
+  expect(card.hasAttribute("data-eased")).toBe(true);
+
+  expect(wheeled(img, { deltaY: 40 }).defaultPrevented).toBe(true);
+  near(view(img), [-150, -140, 2]);
+  expect(card.hasAttribute("data-eased")).toBe(false);
+  wheeled(img, { deltaX: 30 });
+  near(view(img), [-180, -140, 2]);
+  wheeled(img, { deltaY: 20, shiftKey: true });
+  near(view(img), [-200, -140, 2]);
+  wheeled(img, { deltaX: -10, shiftKey: true });
+  near(view(img), [-190, -140, 2]);
+  wheeled(img, { deltaY: -1, deltaMode: 1 });
+  near(view(img), [-190, -140 + 100 / 3, 2]);
+  wheeled(img, { deltaY: 1, deltaMode: 2 });
+  near(view(img), [-190, -200, 2]);
+  wheeled(img, { deltaX: -1000, deltaY: -1000 });
+  near(view(img), [-150, -100, 2]);
+
+  pointer(img, "pointerdown", 500, 300);
+  expect(card.dataset.panning).toBeUndefined();
+  pointer(img, "pointermove", 497, 298);
+  near(view(img), [-150, -100, 2]);
+  pointer(img, "pointermove", 480, 290);
+  expect(card.dataset.panning).toBe("");
+  pointer(img, "pointerup", 480, 290);
+  img.dispatchEvent(at(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }), 480, 290));
+  near(view(img), [-170, -110, 2]);
+  expect(card.dataset.panning).toBeUndefined();
+  expect(card.hasAttribute("data-eased")).toBe(false);
+  pointer(img, "pointerdown", 0, 0); pointer(img, "pointermove", 900, 900); pointer(img, "pointerup", 900, 900);
+  near(view(img), [-150, -100, 2]);
+  pointer(img, "pointerdown", 900, 900); pointer(img, "pointermove", 0, 0); pointer(img, "pointerup", 0, 0);
+  near(view(img), [-250, -200, 2]);
+
   card.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true }));
   expect(img.style.transform).toBe("");
+  expect(card.hasAttribute("data-eased")).toBe(true);
   card.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true }));
   near(view(img), [-50, -37.5, 1.25]);
+  expect(card.hasAttribute("data-eased")).toBe(false);
   card.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
-  near(view(img), [-10, -37.5, 1.25]);
-  for (let i = 0; i < 20; i++) card.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true }));
+  near(view(img), [-50, -37.5, 1.25]);
+  card.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true }));
+
+  expect(wheeled(img, { deltaY: -100 }).defaultPrevented).toBe(true);
+  expect(img.style.transform).toBe("");
+  expect(wheeled(card.parentElement!, { deltaY: -100 }).defaultPrevented).toBe(true);
+  pointer(img, "pointerdown", 500, 300); pointer(img, "pointermove", 540, 300); pointer(img, "pointerup", 540, 300);
+  img.dispatchEvent(at(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }), 540, 300));
+  expect(img.style.transform).toBe("");
+  vi.unstubAllGlobals();
+});
+
+test("one press goes to the picture's own size or fills the window, and the keys reach that far", () => {
+  const { card, img } = open();
+  window_(2000, 1280, card);
+  sized(img, 400);
+  press1(img, 1000, 600);
   expect(view(img)[2]).toBe(4);
-  card.dispatchEvent(new KeyboardEvent("keydown", { key: "-", bubbles: true, cancelable: true }));
-  expect(view(img)[2]).toBeCloseTo(3.2, 6);
+  press1(img, 1000, 600);
+  sized(img, 2400);
+  press1(img, 1000, 600);
+  expect(view(img)[2]).toBe(6);
+  for (let i = 0; i < 9; i++) card.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true }));
+  expect(view(img)[2]).toBe(6);
+  vi.unstubAllGlobals();
 });
 
 const pictureButton = (src: string): string => `<button type="button" class="btn attachment-picture" data-act="attachment-image"><img src="${src}" alt=""></button>`;
@@ -172,6 +247,7 @@ test("the foot stays available while zoomed and turning resets the picture witho
   expect(bar).not.toBeNull();
   const next = bar!.querySelector<HTMLButtonElement>('[data-lb="next"]')!;
   next.focus();
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   press("+");
   expect(card.hasAttribute("data-zoomed")).toBe(true);
   expect(document.activeElement).toBe(next);
@@ -182,6 +258,7 @@ test("the foot stays available while zoomed and turning resets the picture witho
   expect(foot()).toBe(bar);
   expect(card.hasAttribute("data-zoomed")).toBe(false);
   expect(document.activeElement).toBe(bar!.querySelector('[data-lb="prev"]'));
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   press("+");
   expect(view(card.querySelector(".lb-img")!)[2]).toBe(1.25);
 });
@@ -327,11 +404,12 @@ test("a picture the cache cannot name is read whole, only the last turn asked fo
 
   vi.mocked(api.attachmentSource).mockRejectedValueOnce(new Error("no path"));
   vi.mocked(api.core).mockRejectedValueOnce(new Error("gone"));
-  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${storedButton(stored("g"))}${pictureButton("three.png")}</div>`;
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${storedButton(stored("8"))}${pictureButton("three.png")}</div>`;
   openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "one.png");
   press("ArrowRight");
   await vi.waitFor(() => expect(edges()).toHaveLength(2));
   expect(shown()).toBe("");
+  expect(document.querySelector("[data-lb=retry]")?.textContent).toContain(t("members.panelReadFailed"));
   press("ArrowRight");
   expect(shown()).toBe("three.png");
   vi.mocked(api.attachmentSource).mockImplementation(async id => `full-${id}`);
@@ -377,16 +455,18 @@ test("turning keeps the viewer still, and Tab and a press on the picture keep th
   expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toContain(".mb-scrim.media-lightbox.again { animation: none; }");
 });
 
-test("the wheel zooms over the edges too, and a zoom while an edge holds the focus moves it to close", () => {
+test("over an edge the wheel does nothing at the fitted size and a pinch zooms, and a zoom while the edge holds the focus moves it to close", () => {
   document.body.innerHTML = `<div class="me">${pictureButton("a.png")}${pictureButton("b.png")}</div>`;
   openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
   const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   Object.defineProperties(card, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
   const edge = card.querySelector<HTMLElement>(".lb-next")!;
   edge.focus();
-  const wheel = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }), 380, 150);
-  edge.dispatchEvent(wheel);
-  expect(wheel.defaultPrevented).toBe(true);
+  expect(wheeled(edge, { deltaY: -100 }, 380, 150).defaultPrevented).toBe(true);
+  expect(card.hasAttribute("data-zoomed")).toBe(false);
+  expect(document.activeElement).toBe(edge);
+  expect(wheeled(edge, { ctrlKey: true, deltaY: -10 }, 380, 150).defaultPrevented).toBe(true);
   expect(card.hasAttribute("data-zoomed")).toBe(true);
   expect(document.activeElement).toBe(card.querySelector('[data-lb="close"]'));
 });
@@ -396,10 +476,10 @@ test("the viewer is dark in both themes, with bare close and copy at the window'
   const rule = (selector: string): string => { const at = css.indexOf(`\n${selector} {`); expect(at, selector).toBeGreaterThan(-1); return css.slice(at).split("}")[0]!; };
   const scrim = rule(".mb-scrim.media-lightbox");
   for (const part of ["--lb-rail: calc(36px + 2 * var(--sp-2));", "--focus: var(--photo-mark);", "padding: calc(var(--window-controls-height) + var(--lb-rail)) var(--lb-side) var(--lb-rail);",
-    "background: color-mix(in srgb, var(--photo-ground) 96%, transparent);"]) expect(scrim).toContain(part);
+    "background: var(--photo-ground);"]) expect(scrim).toContain(part);
   expect(rule(".media-lightbox .lb-img")).toContain("max-width: min(1400px, calc(100vw - 2 * var(--lb-side))); max-height: calc(100vh - var(--window-controls-height) - 2 * var(--lb-rail));");
-  expect(rule(".media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy)")).toContain("position: fixed; top: calc(var(--window-controls-height) + var(--sp-2)); right: var(--sp-3);");
-  expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *)")).toContain("background: transparent; box-shadow: none; color: var(--photo-edge);");
+  expect(rule(".media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy)")).toContain("position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3);");
+  expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *)")).toContain("border-radius: var(--r-pill); background: transparent; box-shadow: none; color: var(--photo-edge);");
   expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *):hover:not(:disabled)")).toContain("background: transparent; color: var(--photo-mark);");
   const strip = rule(".media-lightbox .lb-card > .btn.lb-edge");
   for (const part of ["position: fixed;", "top: calc(var(--window-controls-height) + var(--lb-rail)); bottom: var(--lb-rail);", "width: var(--lb-side);", "overflow: hidden;"]) expect(strip).toContain(part);
@@ -408,10 +488,81 @@ test("the viewer is dark in both themes, with bare close and copy at the window'
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; }");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:focus-visible { outline-offset: -2px; }");
   expect(css).toContain(".media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }");
+  expect(css).toContain(".media-lightbox .lb-card:is([data-zoomed], [data-eased]) { overflow: visible; border-radius: 0; background: transparent; }");
+  expect(css).toContain(".media-lightbox .lb-img { cursor: zoom-in; }");
+  expect(css).toContain(".media-lightbox .lb-card[data-zoomed] .lb-img { cursor: zoom-out; }");
+  expect(rule(".media-lightbox .lb-card[data-zoomed]::before")).toContain("height: calc(var(--window-controls-height) + var(--lb-rail) + 24px);");
+  expect(rule(".media-lightbox .lb-card[data-zoomed]::after")).toContain("height: calc(var(--lb-rail) + 24px);");
   const opacity = (selector: string): number => Number(/opacity: ([\d.]+);/.exec(rule(selector))?.[1]);
   expect(opacity(".media-lightbox .lb-edge > img")).toBeLessThan(0.35);
   expect(opacity(".media-lightbox .lb-edge:is(:hover, :focus-visible) > img")).toBeGreaterThan(opacity(".media-lightbox .lb-edge > img") + 0.15);
   expect(opacity(".media-lightbox .lb-edge:is(:hover, :focus-visible) > img")).toBeLessThan(0.7);
   expect(rule(".media-lightbox .lb-foot")).toContain("position: fixed; left: 50%; bottom: var(--sp-2); translate: -50% 0;");
   expect(css).not.toMatch(/\[data-zoomed\][^{]*\.lb-foot\s*\{[^}]*display: none/);
+});
+
+test("a failed picture in the viewer keeps its name and can be retried in place", async () => {
+  const api = await import("./api");
+  const id = "9".repeat(32) + ".png";
+  vi.mocked(api.attachmentSource).mockResolvedValueOnce("full-" + id);
+  document.body.innerHTML = `<div class="me">${pictureButton("first.png")}<button data-act="attachment-image" data-attachment="${id}"><img alt="Plan.png"></button></div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".attachment-picture")!, "first.png");
+  press("ArrowRight");
+  await vi.waitFor(() => expect(shown()).toBe("full-" + id));
+  const img = document.querySelector<HTMLImageElement>(".lb-img")!;
+  img.dispatchEvent(new Event("error"));
+  const retry = document.querySelector<HTMLButtonElement>(".lb-card [data-lb=retry]")!;
+  expect(retry.textContent).toContain("Plan.png");
+  expect(retry.textContent).toContain(t("members.panelReadFailed"));
+  expect(img.hidden).toBe(true);
+  vi.mocked(api.attachmentSource).mockResolvedValueOnce("new-address");
+  retry.focus();
+  retry.click();
+  expect(retry.querySelector(".spin")?.getAttribute("aria-label")).toBe(t("common.loading"));
+  await vi.waitFor(() => expect(shown()).toBe("new-address"));
+  expect(img.hidden).toBe(false);
+  expect(retry.isConnected).toBe(false);
+  expect(document.activeElement).toBe(document.querySelector(".lb-close"));
+  press("ArrowLeft");
+  expect(shown()).toBe("first.png");
+});
+
+test("zoom waits for a visible picture while arrows still turn past loading and failure", async () => {
+  const api = await import("./api"), id = "0".repeat(32) + ".jpg";
+  document.body.innerHTML = `<div class="me"><button data-act="attachment-image" data-attachment="${id}"><img alt="A"></button>${pictureButton("next.png")}</div>`;
+  const show = () => openMediaLightbox(document.querySelector<HTMLElement>("[data-act]")!, "start.png");
+  const attempt = () => {
+    const card = document.querySelector<HTMLElement>(".lb-card")!;
+    const wheel = new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150});
+    (card.querySelector(".lb-retry") ?? card).dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(card.hasAttribute("data-zoomed")).toBe(false);
+    for (const target of [card.querySelector(".lb-retry") ?? card, card.parentElement!]) {
+      const pinch = Object.defineProperty(new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150}), "ctrlKey", {value: true});
+      target.dispatchEvent(pinch);
+      expect(pinch.defaultPrevented).toBe(true);
+    }
+    press("+");
+    expect(card.hasAttribute("data-zoomed")).toBe(false);
+    expect(edges()).toHaveLength(1);
+  };
+  show(); attempt();
+  const image = document.querySelector<HTMLImageElement>(".lb-img")!;
+  image.dispatchEvent(new Event("error"));
+  attempt();
+  vi.mocked(api.attachmentSource).mockResolvedValueOnce("fresh");
+  document.querySelector<HTMLButtonElement>(".lb-retry")!.click();
+  attempt();
+  await vi.waitFor(() => expect(shown()).toBe("fresh"));
+  attempt();
+  image.dispatchEvent(new Event("load"));
+  expect(view(image)[2]).toBe(1);
+  press("+");
+  expect(view(image)[2]).toBeGreaterThan(1);
+  image.dispatchEvent(new Event("error"));
+  attempt(); press("ArrowRight");
+  expect(shown()).toBe("next.png");
+  expect(view(image)[2]).toBe(1);
+  attempt(); press("ArrowLeft");
+  await vi.waitFor(() => expect(shown()).not.toBe("next.png"));
 });

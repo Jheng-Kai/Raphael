@@ -5,7 +5,7 @@ import { getLocale, t } from "./i18n";
 import { providerMark } from "./provider-marks";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, MainEvent } from "./types";
-import { btn, esc, iconButton } from "./ui";
+import { btn, dotted, esc, iconButton } from "./ui";
 import { CLIS } from "./cli-list";
 
 export { CLIS };
@@ -55,13 +55,13 @@ const askDisconnect = (name: string): Promise<boolean> =>
   confirmDelete(name, { words: { title: t("confirm.disconnectTitle", { p0: name }), hint: t("brains.disconnectHint", { p0: name }), action: t("brains.disconnect") } });
 const accountRow = (mark: string, name: string, status: string, action: string, directory: boolean, attrs = ""): string =>
   `<div class="${directory ? "pv-card" : "row row-open"} cli-card"${attrs}><span class="ic">${providerMark(mark)}</span>` +
-  `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(status)}</span></span>${action}</div>`;
+  `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(dotted(status))}</span></span>${action}</div>`;
 
 function chatgptCardHTML(v: CliBrainsView, k = ""): string {
   const account = v.chatgpt;
   const signing = !!account?.signing_in;
   const signedIn = !!account?.signed_in && !signing;
-  const status = v.state !== "ready" ? t(v.state === "loading" ? "common.loading" : "missing.cli") :
+  const status = v.state !== "ready" ? t("common.loading") :
     signing ? t("brains.chatgptSigning") : !signedIn ? t("brains.signedOut") :
     account?.plan_scope_granted === false ? t("brains.chatgptNoPlan") : [t("brains.usingPlan"), account?.email].filter(Boolean).join(" · ");
   const action = v.state !== "ready" ? "" : signing ?
@@ -71,21 +71,26 @@ function chatgptCardHTML(v: CliBrainsView, k = ""): string {
   return accountRow("openai", "ChatGPT", status, action, !!k, " data-chatgpt-card");
 }
 export function cliBrainsHTML(v: CliBrainsView): string {
-  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2><div class="slist">` + cliCardsHTML(v) + `</div>${v.error ? `<p class="note" role="alert">${esc(t("missing.cli"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
+  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2>` + (v.state === "failed" ? unreadCard() : `<div class="slist">${cliCardsHTML(v)}</div>`) + `${v.error ? `<p class="note" role="alert">${esc(t("missing.unknown"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
 }
+
+const unreadCard = (k = ""): string =>
+  `<div class="empty-card unread-card" role="alert"><span>${esc(t("brains.unread"))}</span>${btn(esc(t("providers.retry")), "sm", ` data-cli-retry data-k="${k}cli-retry"`)}</div>`;
 
 const ROLE_SUBSCRIPTIONS: Record<string, readonly string[]> = { cleanup: ["chatgpt"], image: ["codex"], stt: [], video: [] };
 
 export function cliDirectoryHTML(v: CliBrainsView, role = ""): string {
   const only = ROLE_SUBSCRIPTIONS[role];
   const cards = cliCardsHTML(v, "dir:", only);
-  return cards ? `<section class="sgroup"><h3>${esc(t("brains.accounts"))}</h3><p class="note pv-group-note">${esc(t("providers.subscriptionsNote"))}</p><div class="pv-grid">` + cards + `</div></section>` : "";
+  if (!cards) return "";
+  return `<section class="sgroup"><h3>${esc(t("brains.accounts"))}</h3>` + (v.state === "failed" ? unreadCard("dir:") :
+    `<p class="note pv-group-note">${esc(t("providers.subscriptionsNote"))}</p><div class="pv-grid">${cards}</div>`) + `</section>`;
 }
 
 function cliCardsHTML(v: CliBrainsView, k = "", only?: readonly string[]): string {
   return (!only || only.includes("chatgpt") ? chatgptCardHTML(v, k) : "") + CLIS.filter((known) => !only || only.includes(known.id)).map((known) => {
     const cli = v.clis.find((c) => c.id === known.id);
-    const status = v.state !== "ready" ? t(v.state === "loading" ? "common.loading" : "missing.cli") :
+    const status = v.state !== "ready" ? t("common.loading") :
       t(cli?.disconnected ? "brains.disconnected" : !cli?.installed ? "brains.missing" : cli.available ? "brains.ready" : "brains.signedOut");
     const version = cli?.available ? cli.version?.match(/\d+(?:\.\d+)+(?:[-+][\w.-]+)?/)?.[0] : null;
     const label = t(cli?.installed ? "brains.connect" : "brains.install");
@@ -146,6 +151,12 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
       },
     });
   }
+  async function retry(button: HTMLButtonElement): Promise<void> {
+    const document = button.ownerDocument, held = document.activeElement === button;
+    await load();
+    if (!held || document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-k="${button.dataset.k}"], .cli-accounts button:not(:disabled)`)?.focus({ preventScroll: true });
+  }
   async function chatgptClick(button: HTMLButtonElement): Promise<void> {
     if (button.dataset.chatgptDisconnect !== undefined) {
       if (await askDisconnect("ChatGPT")) await api.chatgptSignOut().catch(() => undefined).then(load);
@@ -168,6 +179,8 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     stop() { if (timer) clearInterval(timer); timer = null; generation++; },
     followEvent(event: MainEvent) { if (event.type === "BrainsChanged" && host.visible()) void load(); },
     async click(target: Element): Promise<boolean> {
+      const again = target.closest<HTMLButtonElement>("button[data-cli-retry]");
+      if (again) { await retry(again); return true; }
       const account = target.closest<HTMLButtonElement>("button[data-chatgpt], button[data-chatgpt-disconnect]");
       if (account) { await chatgptClick(account); return true; }
       const button = target.closest<HTMLButtonElement>("button[data-cli], button[data-cli-disconnect]");

@@ -1,5 +1,13 @@
 # Group chats and folders
 
+## Generated names
+
+Open a new group with a long chief name, then add members. A combined emoji or accented character at the limit stays whole or is omitted along with any trailing separator. A typed name stays when participants change (R-ROOM-NAME-01).
+
+## Saving a group
+
+During creation or a participants or roles update, try a second submit, changing a member, Cancel, Escape and Close. The choices wait for the reply. On failure the name and draft choices remain, the chief stays fixed and retry is available (R-MEMBER-SAVE-01).
+
 ## Room cards, side-thread pages and the composer's voice (R-ROOM-15, R-ROOM-16, R-COMPOSER-02)
 
 - `mountConversationCardActions` (rooms and side threads) sends pairing, template, computer-suggestion and bot-link buttons
@@ -8,7 +16,7 @@
   (`conversationCardsHTML`), since the room's background question list answers them. A computer suggestion whose setup
   needs the container engine installed is only passed to the core.
 - Retry on a key that failed to save focuses its field, the key still in it, so it can be checked with the eye and fixed.
-- A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load.
+- A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load. Drag a file onto a reply. Only the side thread shows the drop target and takes the file. Close and reopen the thread, room and private conversation in turn. Each closed target loses its overlay and listeners and the next drop adds one copy.
 - `setTaskState` cancels voice that is starting or being written out when the conversation starts working, so Send and the
   voice button work once it is idle.
 
@@ -135,13 +143,14 @@ raw `{"text","detail"}` envelope.
 
 There is no Team page, route or spatial canvas.
 The global sidebar owns folder creation, rename, collapse, member moves and order.
-Member brain display remains in the details panel. The plus offers new members
+Details shows routines and messaging channels. The plus offers new members
 and group chats. Everyone is the existing all-member `is_team` room in the room list.
 Opening an uncreated Everyone entry creates it once through production rooms.create.
-Composite room avatars use two or three participants' own faces consistently.
-Each 40px composite contains complete round faces with their own avatar background
-and a 2px ring matching the normal, hovered or selected row, or the header surface.
-Keep header and sidebar geometry identical; never crop the composite as one circle.
+A group's avatar in the list draws up to four participants' own faces in one 36px square (`--side-face`),
+each face 56% of it, overlapping, with no backing and no ring; a group of one takes the whole square.
+The header pill draws its faces at 24px, each overlapping the one before by 6px.
+A group's header pill draws at most four faces, the chief first, then a quiet +n whose tooltip names the
+rest, then the name; check it with 2, 4, 9 and 24 members in a narrow and a wide window.
 
 Keep the existing room composer, mentions, roles, Stop, reply references, source
 events and durable handoffs. The same AgentService owns member work.
@@ -149,19 +158,23 @@ events and durable handoffs. The same AgentService owns member work.
 A room message carries no speaker name:
 the face beside it says who spoke, its name in the face's tooltip and for a screen reader (the author
 stays in the markup, visually hidden); a message with nothing else in its meta line has no meta line.
-The face stands beside the message, never above it, small (24 px) at its lower left, by its last
-bubble. Whom a message answers is quoted at the top of its bubble
-(a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, the
-source's name over its first words (two lines at most, Markdown marks dropped), a press jumps to it; a source that
+The face stands beside the message, never above it, small (24 px) at its lower left, level with the last
+line of its last bubble of words, also with cards under it, or at the foot of its last card when there are no words (R-ROOM-17); of the owner's messages in a row only the
+last shows the owner's face. Whom a message answers is quoted above its bubble
+(a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, one
+outlined pill with the source's name and its first words on one line (Markdown marks dropped), a press jumps to it; a source that
 is gone says so without a name. The side thread lays its replies out the same way.
-Each finished text bubble in either view has Read aloud immediately after Copy when speech is on
-(R-UI-189). The message's other controls stay in their own row. The room and side thread tests in
+Each finished bubble in either view has Read aloud immediately after Copy when speech is on
+(R-UI-189). The message's other controls follow them in one row beside the bubble at every width; the bubble gives up the
+room that row needs, down to 240 px. They stand in a row under it under a message with a card, and on a screen without hover
+with the side thread open or in a main area of 819 px or less. A right click opens the pressed bubble’s or picture’s actions once with the shared message actions. Only the latter appear between bubbles. The menu fits beside the pointer. Shift+F10 or the Menu key opens it at the focused bubble’s edge or the last bubble. Escape restores focus. Text fields keep their own menus.
+The room and side thread tests in
 `group-chats.test.ts` cover split bubbles and switching speech off. Checks: `room-discussion`,
 `room-replies`, `room-reply-owner`, `room-reply-peer`, `room-reply-source-missing`.
 That hidden name is placed absolutely, so the thread (`.ra-scroll`) is its box: were it not the box, it would take the
 stage instead, escape the clip at its depth in a long room and stretch the main area, and the wheel past
 the last message would scroll the whole room away. Scene: `room-long-reply-wheel`; R-UI-62.
-The room's right-click dialogs `rooms.members` ("Participants") and `rooms.roles` ("Room roles") (and the new room dialog) are one list of rows
+The room's right-click dialogs `rooms.members` ("Participants") and `rooms.roles` ("Group roles") (and the new room dialog) are one list of rows
 (`.room-list`): each member's face and name, a check on the right of a chosen member,
 a pressed state for a reader and the selected fill on a chosen row, as Safety's member rows have it
 (R-UI-174); in `rooms.roles` each row carries its role as a bare dropdown on the right.
@@ -240,11 +253,15 @@ npm run look -- sidebar-owner-upload sidebar-owner-crop sidebar-owner-crop-held 
 
 The picture crop dialog (owner photo and Raphael's picture share it) shows the whole picture under a
 square frame: the left button drags the picture or, on a corner, resizes the frame; the wheel zooms;
-the thirds show only while the button is held; there is no slider.
+the thirds show only while the button is held; there is no slider. On a 160 px stage try all four corners of 3:1 and 1:3 pictures. The 48 px square can shrink and grow again.
 
 ## Gotchas
 
 Synthetic IPC does not establish native persistence, provider or design acceptance.
+
+## Group choices
+
+Change the group, responder and role. Compare each tip with the selected name. Assign a second moderator and check the first moderator's role and tip both return to participant.
 
 ## Folded room receipts
 

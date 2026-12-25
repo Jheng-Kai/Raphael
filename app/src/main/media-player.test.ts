@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { setLocale } from "./i18n";
 import { audioPlayerHTML, bindPlayer, clock, videoPlayerHTML } from "./media-player";
 
 afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); });
@@ -122,6 +123,19 @@ test("the speed is chosen from the app's menu, the current one checked", () => {
   expect(rate.getAttribute("aria-label")).toBe("播放速度 1.5×");
 });
 
+test("the speed is written with the language's decimal mark", () => {
+  setLocale("de");
+  try {
+    const { player, media } = mount(audioPlayerHTML("", "memo.m4a"));
+    const rate = player.querySelector<HTMLElement>('[data-mp-act="rate"]')!;
+    rate.click();
+    const half = document.querySelector<HTMLElement>('#app-popover .menu-choice[data-value="0.5"]')!;
+    expect(half.textContent).toBe("0,5×");
+    half.click(); media.dispatchEvent(new Event("ratechange"));
+    expect(rate.textContent).toBe("0,5×");
+  } finally { setLocale("zh-TW"); }
+});
+
 test("full screen is the lightbox with the same video where it was, and leaving it gives the time back", () => {
   const { player, media } = mount(videoPlayerHTML(' src="http://raphael-media.localhost/clip.mp4"', "tour.mp4"));
   media.currentTime = 12;
@@ -152,4 +166,10 @@ test("the sound set in full screen is the thread player's sound after it, as the
   other.media.volume = 1;
   void other.media.play();
   expect(other.media.volume).toBeCloseTo(0.25);
+});
+
+test("black covers the whole window behind a video in full screen, with light window buttons", () => {
+  const css = readFileSync("src/main/agent.css", "utf8");
+  expect(css).toMatch(/:has\(> \.lb-video\) \{[^}]*background: var\(--photo-ground\); \}/);
+  expect(css).toContain(":root:has(.media-lightbox > .lb-video) .window-chrome .window-button { color: var(--caption-ink-on-dark); }");
 });

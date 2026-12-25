@@ -58,29 +58,52 @@ test("every character and colour marks send, stop and its computer at 3:1 on bot
   expect(memberAccent("#7c3aed")).toBe("light-dark(#7c3aed, #7c3aed)");
 });
 
-test("a switch that is on wears the member's colour and its knob stands off it in both themes, a light slime's knob is dark", () => {
+test("a switch that is on wears the bubble's pair, lifted on black only where that fill would sink into the panel", () => {
   const KNOB = { "var(--on-tint-light)": "#ffffff", "var(--on-tint-dark)": "#0a0a0a" } as Record<string, string>;
+  const lifted = new Set<string>();
   for (const colour of everySlime()) {
-    const [, trackLight, trackDark] = memberSwitch(colour).track.match(/^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/)!;
-    const [, knobLight, knobDark] = memberSwitch(colour).knob.match(/^light-dark\((var\(--on-tint-(?:light|dark)\)), (var\(--on-tint-(?:light|dark)\))\)$/)!;
-    expect(trackLight, colour).toBe(ownerBubble(colour).fill);
-    expect(ratio(KNOB[knobLight!]!, trackLight!), `${colour} knob on ${trackLight} in the light theme`).toBeGreaterThanOrEqual(3);
-    expect(ratio(KNOB[knobDark!]!, trackDark!), `${colour} knob on ${trackDark} in the dark theme`).toBeGreaterThanOrEqual(3);
-    expect(ratio(trackDark!, "#161616"), `${colour} track on the black panel`).toBeGreaterThanOrEqual(3);
+    const { track, knob } = memberSwitch(colour), bubble = ownerBubble(colour);
+    const [, onLight, onDark] = track.match(/^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/)!;
+    expect(onLight, colour).toBe(bubble.fill);
+    if (onDark !== bubble.fill) lifted.add(colour);
+    expect(ratio(onDark!, "#161616"), `${colour} track on the black panel`).toBeGreaterThanOrEqual(3);
+    expect(knob, colour).toBe(`var(--on-tint-${bubble.words})`);
+    for (const on of [onLight!, onDark!]) expect(ratio(KNOB[knob]!, on), `${colour} knob on ${on}`).toBeGreaterThanOrEqual(3);
   }
-  expect(memberSwitch("#FFC83C").knob).toBe("light-dark(var(--on-tint-dark), var(--on-tint-dark))");
-  expect(memberSwitch("#D5D9D6").knob).toBe("light-dark(var(--on-tint-dark), var(--on-tint-dark))");
-  expect(memberSwitch("#905AFB").knob).toBe("light-dark(var(--on-tint-light), var(--on-tint-light))");
-  expect(memberSwitch(memberColor({ id: 0 }))).toEqual(memberSwitch(RAPHAEL_COLOR));
+  for (const colour of lifted) expect(ratio(ownerBubble(colour).fill, "#161616"), colour).toBeLessThan(3);
+  expect(memberSwitch("#FFC83C")).toEqual({ track: "light-dark(#ffc83c, #ffc83c)", knob: "var(--on-tint-dark)" });
+  expect(memberSwitch("#D5D9D6").knob).toBe("var(--on-tint-dark)");
+  expect(memberSwitch("#905AFB").knob).toBe("var(--on-tint-light)");
+  const raphael = ownerBubble(RAPHAEL_COLOR).fill;
+  expect(memberSwitch(memberColor({ id: 0 }))).toEqual({ track: `light-dark(${raphael}, ${raphael})`, knob: "var(--on-tint-light)" });
 });
 
 test("only a member's panel and settings page wear the colour on switches, the rest of the app keeps its own", () => {
   const css = readFileSync(join(__dirname, "styles.css"), "utf8");
-  expect(css).toContain('[data-member-switch] .tg[aria-checked="true"] { background: var(--member-switch); border-color: var(--member-accent); }');
+  expect(css).toContain('[data-member-switch] .tg[aria-checked="true"] { background: var(--member-switch); }');
   expect(css).toContain('[data-member-switch] .tg[aria-checked="true"]::after { background: var(--member-knob); }');
   const source = readFileSync(join(__dirname, "pages", "agent.ts"), "utf8");
   expect(source).toContain("for (const place of [members.details, members.settings.el]) {");
   expect(source).toContain('"--member-knob": knob');
   expect(source).toContain("if (place.style.getPropertyValue(name) !== value) place.style.setProperty(name, value);");
   for (const file of ["owner-settings.ts", "member-store.ts"]) expect(readFileSync(join(__dirname, file), "utf8"), file).not.toContain("memberSwitch");
+});
+
+test("under the pointer the round button in a member's colour is a step lighter in dark, darker in light, one more while pressed, and its sign still reads", () => {
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const mixed = (name: string): number => Number(css.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--member-bubble\\) (\\d+)%, light-dark\\(var\\(--on-tint-dark\\), var\\(--on-tint-light\\)\\)\\);`))![1]);
+  const hover = mixed("round-hover"), press = mixed("round-press");
+  expect(press).toBeLessThan(hover);
+  expect(css).toContain(".composer .cmp-bar .cmp-pair .btn:is(:hover, :active, [aria-expanded=\"true\"]):not(:disabled) { background: var(--round-hover, var(--accent-hover));");
+  expect(css).toContain(".composer .cmp-bar .cmp-pair .btn:active:not(:disabled) { background: var(--round-press, var(--accent-hover)); filter: var(--round-dim, brightness(0.9)); }");
+  const mix = (fill: string, other: string, share: number): string => `#${[1, 3, 5].map(at => Math.round(parseInt(fill.slice(at, at + 2), 16) * share / 100 + parseInt(other.slice(at, at + 2), 16) * (1 - share / 100)).toString(16).padStart(2, "0")).join("")}`;
+  const named = ["sky", "lavender", "coral", "tangerine", "ochre", "leaf", "teal", "ocean", "orchid", "charcoal", "ruby", "peach", "gold", "lime", "emerald", "cyan", "cobalt", "violet", "raspberry", "rose"].map(name => slimeColorOf({ id: 1, avatar: `slime:${name}` }));
+  for (const colour of [...everySlime(), ...named]) {
+    const { fill, words } = ownerBubble(colour);
+    for (const toward of [WORDS.dark, WORDS.light]) for (const share of [hover, press]) {
+      const under = mix(fill, toward, share);
+      expect(under).not.toBe(fill);
+      expect(ratio(under, WORDS[words]), `${colour} at ${share}% as ${under}`).toBeGreaterThanOrEqual(3);
+    }
+  }
 });

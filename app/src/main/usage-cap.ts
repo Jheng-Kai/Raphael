@@ -1,22 +1,20 @@
-import { parseLimit } from "./format";
+import { formatLimit, parseLimit } from "./format";
 import { t } from "./i18n";
 import { type Choice, closeMenu, esc, fieldHTML, menuIsOpenFor, openPopover, patchHTML, placeMenu, tabs, toaster } from "./ui";
 
 export type CapMode = "none" | "set";
-
-const limitText = (limit: number): string => (Number.isInteger(limit) ? String(limit) : limit.toFixed(2));
 
 export const CAP_MODES = (): Choice[] => [
   { value: "none", label: t("usage.noCap") },
   { value: "set", label: t("usage.setCap") },
 ];
 
-export function usageCapHTML(o: { mode: CapMode; draft: string; invalid: boolean }): string {
+export function usageCapHTML(o: { mode: CapMode; draft: string; invalid: boolean; failure?: string }): string {
   return `<h3>${esc(t("common.monthlyLimit"))}</h3>` +
     tabs(CAP_MODES().map(mode => ({ id: mode.value, label: mode.label, attrs: ` data-cap-mode="${mode.value}" data-k="usage-cap-mode:${mode.value}"` })),
       o.mode, { label: t("common.monthlyLimit"), kind: "filter" }) +
     (o.mode === "set" ? fieldHTML("", o.draft, { id: "limit-input", pre: "US$", num: true, label: t("common.monthlyLimit"), invalid: o.invalid }) : "") +
-    (o.invalid ? `<p class="cap-error" role="alert">${esc(t("common.limitInvalid"))}</p>` : "");
+    (o.invalid || o.failure ? `<p class="cap-error" role="alert">${esc(o.invalid ? t("common.limitInvalid") : o.failure!)}</p>` : "");
 }
 
 export interface UsageCap {
@@ -25,28 +23,42 @@ export interface UsageCap {
   follow(anchor: HTMLElement | null): void;
 }
 
-export function createUsageCap(o: { limit(): number | null; save(limit: number | null): Promise<void> }): UsageCap {
+export function createUsageCap(o: { limit(): number | null; save(limit: number | null): Promise<string> }): UsageCap {
   let panel: HTMLElement | null = null;
-  let mode: CapMode = "none", draft = "", invalid = false;
+  let mode: CapMode = "none", draft = "", invalid = false, failure = "";
+  let refused: number | null | undefined;
   let moving = false;
 
   const draw = (): void => {
     if (!panel) return;
-    patchHTML(panel, usageCapHTML({ mode, draft, invalid }));
+    patchHTML(panel, usageCapHTML({ mode, draft, invalid, failure }));
     placeMenu();
   };
 
-  const commit = (): void => {
+  const store = (limit: number | null): void => {
+    void o.save(limit).then(why => {
+      if (!why) return;
+      refused = limit;
+      if (!panel) { toaster.info(why); return; }
+      failure = why;
+      const saved = o.limit();
+      if (limit === null && saved !== null) { mode = "set"; draft = formatLimit(saved); }
+      draw();
+    });
+  };
+
+  const commit = (again = false): void => {
     if (mode !== "set" || draft.trim() === "") return;
     const limit = parseLimit(draft);
     invalid = limit === null;
+    failure = "";
     if (limit === null) { if (panel) draw(); else toaster.info(t("common.limitInvalid")); return; }
     draw();
-    if (limit !== o.limit()) void o.save(limit);
+    if (limit !== o.limit() && (again || limit !== refused)) store(limit);
   };
 
   function show(anchor: HTMLElement, focus: "choice" | "field" | null): void {
-    panel = openPopover(anchor, usageCapHTML({ mode, draft, invalid }), {
+    panel = openPopover(anchor, usageCapHTML({ mode, draft, invalid, failure }), {
       className: "menu usage-cap", role: "dialog", label: t("common.monthlyLimit"),
       anchorRect: () => {
         const gear = anchor.getBoundingClientRect(), card = anchor.closest(".spend-card")?.getBoundingClientRect();
@@ -65,17 +77,17 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
       const choose = (event.target as Element).closest<HTMLElement>("[data-cap-mode]");
       const value = choose?.dataset.capMode;
       if (value !== "none" && value !== "set" || value === mode) return;
-      mode = value; invalid = false;
-      if (value === "none") { draft = ""; draw(); focusIn("choice"); if (o.limit() !== null) void o.save(null); }
-      else { draft = o.limit() === null ? "" : limitText(o.limit()!); draw(); focusIn("field"); }
+      mode = value; invalid = false; failure = "";
+      if (value === "none") { draft = ""; draw(); focusIn("choice"); if (o.limit() !== null) store(null); }
+      else { draft = o.limit() === null ? "" : formatLimit(o.limit()!); draw(); focusIn("field"); }
     });
     here.addEventListener("keydown", (event) => {
       const input = event.target as HTMLInputElement;
-      if (input.id === "limit-input" && event.key === "Enter" && !event.isComposing) { event.preventDefault(); draft = input.value; commit(); }
+      if (input.id === "limit-input" && event.key === "Enter" && !event.isComposing) { event.preventDefault(); draft = input.value; commit(true); }
     });
     here.addEventListener("input", (event) => {
       const input = event.target as HTMLInputElement;
-      if (input.id === "limit-input") draft = input.value;
+      if (input.id === "limit-input") { draft = input.value; refused = undefined; }
     });
     here.addEventListener("change", (event) => {
       const input = event.target as HTMLInputElement;
@@ -94,7 +106,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
     toggle(anchor) {
       if (panel && menuIsOpenFor(anchor)) { closeMenu(); anchor.focus({ preventScroll: true }); return; }
       const limit = o.limit();
-      mode = limit === null ? "none" : "set"; draft = limit === null ? "" : limitText(limit); invalid = false;
+      mode = limit === null ? "none" : "set"; draft = limit === null ? "" : formatLimit(limit); invalid = false; failure = ""; refused = undefined;
       show(anchor, "choice");
     },
     open: () => panel !== null,

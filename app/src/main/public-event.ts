@@ -1,6 +1,7 @@
 import { t } from "./i18n";
 
-export function publicEventText(text: string): string {
+export function publicEventText({ kind, text }: { kind: string; text: string }): string {
+  if (kind !== "event") return text;
   if (!/^[\s]*[\[{]/.test(text)) return text;
   try {
     const event = JSON.parse(text);

@@ -4,11 +4,12 @@ import { checkFrame, checkRendered } from "./checks.mjs";
 import { pageBand, pageCovered } from "./page-band.mjs";
 import { idleCost, paintedSlime, slimeBoard, slimeParts, slimePointer, slimeSharp } from "./slime-board.mjs";
 import { eventStorm } from "./event-storm.mjs";
-import { placesProblems, slimePlaces } from "./slime-places.mjs";
+import { placesProblems, slimeEyes, slimePlaces } from "./slime-places.mjs";
 import { sendProbe } from "./send-probe.mjs";
+import { panelCards } from "./panel-cards.mjs";
 import { typingProbe } from "./typing-probe.mjs";
 import { dragProbe } from "./drag-probe.mjs";
-import { resizeProbe } from "./resize-probe.mjs";
+import { installReadingProbe, resizeProbe } from "./resize-probe.mjs";
 import { followProbe } from "./follow-probe.mjs";
 import { animationAudit, motionCost, motionDetails } from "./motion-cost.mjs";
 
@@ -255,7 +256,7 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "menu-edge": {
-      const row = await page.$eval('.mb-col [data-member-item="1"]', el => { const box = el.getBoundingClientRect(); return { x: box.right - 6, y: box.top + box.height / 2 }; });
+      const row = await page.$eval('.mb-col [data-member-item="2"]', el => { const box = el.getBoundingClientRect(); return { x: box.right - 6, y: box.top + box.height / 2 }; });
       await page.mouse.click(row.x, row.y, { button: "right" });
       await page.waitForSelector('#app-popover [data-pick="move"]', { visible: true });
       break;
@@ -671,6 +672,7 @@ export async function perform(page, step, evidenceDirectory) {
       if(result.failures.length) throw Object.assign(new Error(`Non-compositable endless motion: ${JSON.stringify(result)}`),{assertion:result});
       return result;
     }
+    case "slime-eyes": return await page.evaluate(slimeEyes, step.expect);
     case "slime-places": {
       const result = await page.evaluate(slimePlaces), problems = placesProblems(result, step.expect);
       if (problems.length) throw Object.assign(new Error(`Slimes move in the wrong places: ${problems.join("; ")} | ${JSON.stringify(result)}`), { assertion: result });
@@ -760,7 +762,12 @@ export async function perform(page, step, evidenceDirectory) {
       await scrim?.dispose();
       break;
     }
-    case "check": return page.evaluate(checkRendered, step.name);
+    case "check": {
+      if (/^reading-(line|place)-before$/.test(step.name)) await page.evaluate(installReadingProbe);
+      const result = await page.evaluate(checkRendered, step.name);
+      if (/^member-panel-(?:details|library)/.test(step.name)) await page.evaluate(panelCards, step.name);
+      return result;
+    }
     case "slider-stop": {
       const element = await visible(step.selector);
       const { at, stops } = await element.evaluate((range, level) => {
@@ -923,7 +930,7 @@ export async function perform(page, step, evidenceDirectory) {
           const composer = [...document.querySelectorAll(".page-agent .ra-dock > .composer")].find(node => node.checkVisibility());
           if (column && composer && document.querySelector(".edge-shield")) {
             const box = column.getBoundingClientRect(), dock = composer.getBoundingClientRect(), view = scroller.getBoundingClientRect();
-            samples.push({ lead: box.left - (view.left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)), col: box.width, pane: scroller.clientWidth, room: scroller.clientWidth - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0), left: box.left - dock.left, right: box.right - dock.right });
+            samples.push({ lead: box.left - (view.left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)), col: box.width, pane: view.width, room: view.width - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0), left: box.left - dock.left, right: box.right - dock.right });
           }
           window.__dragLoop = requestAnimationFrame(tick);
         };

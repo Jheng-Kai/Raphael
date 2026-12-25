@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeMenu, openMenu, submenuCorridor } from "./ui";
 
@@ -104,16 +105,27 @@ test.each(["wheel", "touchmove", "PageDown", "PageUp", "Home", "End", "ArrowDown
   expect(document.querySelector("#app-popover, #app-submenu")).toBeNull();
 });
 
-test("scroll input inside either menu preserves both levels and programmatic scroll leaves them still", () => {
+test("scrolling the parent closes its child and scrolling the child keeps both open", () => {
   const { parent, row } = hoverMenu(); row.click(); const child = document.getElementById("app-submenu")!;
   const at = [parent.style.top, parent.style.left, child.style.top, child.style.left];
-  for (const panel of [parent, child]) for (const input of ["wheel", "touchmove", "scroll"]) panel.dispatchEvent(new Event(input, { bubbles: true }));
+  for (const panel of [parent, child]) for (const input of ["wheel", "touchmove"]) panel.dispatchEvent(new Event(input, { bubbles: true }));
+  child.dispatchEvent(new Event("scroll"));
   document.dispatchEvent(new Event("scroll"));
   expect(document.getElementById("app-popover")).toBe(parent); expect(document.getElementById("app-submenu")).toBe(child);
   expect([parent.style.top, parent.style.left, child.style.top, child.style.left]).toEqual(at);
+  child.querySelector<HTMLElement>("button")!.focus();
+  parent.dispatchEvent(new Event("scroll"));
+  expect(child.isConnected).toBe(false);
+  expect(document.activeElement).toBe(row);
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  vi.useFakeTimers();
+  pointer(row);
+  parent.dispatchEvent(new Event("scroll"));
+  vi.advanceTimersByTime(121);
+  expect(document.getElementById("app-submenu")).toBeNull();
 });
 
-test("resize closes both levels and live text completions still follow their caret", () => {
+test("resize closes both levels and live text completions still follow their anchor", () => {
   const { row } = hoverMenu(); row.click(); window.dispatchEvent(new Event("resize"));
   expect(document.querySelector("#app-popover, #app-submenu")).toBeNull();
   const input = document.createElement("textarea"); document.body.append(input); input.focus();
@@ -142,4 +154,94 @@ test("Tab or an outside activation closes both menu levels and restores the comp
   show(); outside.click();
   expect(document.querySelector("#app-popover, #app-submenu")).toBeNull();
   expect(document.activeElement).toBe(anchor);
+});
+
+test("changing a file row repositions completion even when the field stays the same size", () => {
+  const watched = new Set<Element>();
+  let resize!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe(target: Element) { watched.add(target); }
+    disconnect() { watched.clear(); }
+  });
+  try {
+    const composer = document.body.appendChild(document.createElement("form"));
+    composer.className = "composer";
+    const input = composer.appendChild(document.createElement("textarea"));
+    input.getBoundingClientRect = () => new DOMRect(100, 400, 320, 24);
+    let top = 320;
+    composer.getBoundingClientRect = () => new DOMRect(90, top, 340, 460 - top);
+    openMenu(input, [{ value: "a", label: "Sample" }], "", () => {}, undefined, [], {
+      completion: true, className: "slash-menu", anchorRect: () => new DOMRect(100, composer.getBoundingClientRect().top - 4, 1, 1),
+    });
+    const list = document.getElementById("app-popover")!;
+    const before = parseFloat(list.style.top);
+    top += 40;
+    if (watched.has(composer)) resize();
+    expect(parseFloat(list.style.top)).toBe(before + 40);
+    expect([list.style.minWidth, list.style.maxWidth]).toEqual(["340px", "340px"]);
+    closeMenu();
+    expect(watched.size).toBe(0);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test("the list after @ or / is placed by its outer box, its lower edge 8 px above the message box and its left edge on the message box's", () => {
+  const spies = [vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1),
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(322),
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100)];
+  const input = document.body.appendChild(document.createElement("textarea"));
+  openMenu(input, [{ value: "a", label: "Sample" }], "", () => {}, undefined, [], {
+    completion: true, className: "slash-menu", placement: "start", anchorRect: () => new DOMRect(100, 596, 1, 80),
+  });
+  const list = document.getElementById("app-popover")!;
+  expect([list.style.left, parseFloat(list.style.top) + 102]).toEqual(["100px", 600 - 8]);
+  closeMenu();
+  for (const spy of spies) spy.mockRestore();
+});
+
+test("a submenu stands 2 px beside its menu, outer edge to outer edge, on either side", () => {
+  const drawn = vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(182);
+  const at = (left: number): number => {
+    const { parent, row } = hoverMenu();
+    parent.getBoundingClientRect = () => ({ left, right: left + 212, top: 94, bottom: 200, width: 212, height: 106 } as DOMRect);
+    row.click();
+    const from = parseFloat(document.getElementById("app-submenu")!.style.left);
+    closeMenu();
+    return from;
+  };
+  expect(at(94)).toBe(94 + 212 + 2);
+  const flipped = innerWidth - 220;
+  expect(at(flipped) + 182).toBe(flipped - 2);
+  drawn.mockRestore(); width.mockRestore();
+});
+
+test("a long list counts an entry with a source under its description at the height it is drawn at", () => {
+  const input = document.body.appendChild(document.createElement("textarea"));
+  openMenu(input, Array.from({ length: 70 }, (_, at) => ({ value: `${at}`, label: `Sample ${at}`, desc: "Words", source: "Toolkit" })), "", () => {}, undefined, [], { completion: true, className: "slash-menu" });
+  const list = document.getElementById("app-popover")!;
+  const drawn = list.querySelectorAll("button").length;
+  expect((list.lastElementChild as HTMLElement).style.height).toBe(`${(70 - drawn) * (48 + 18 + 2)}px`);
+  const css = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".menu .mtd > .msource { font-size: var(--fs-xs); line-height: 18px; }");
+  expect(css).toContain(".menu button > .mt ~ .msource { flex: none; max-width: 60%;");
+});
+
+test("a member's menus are at most 322 px wide", () => {
+  expect(readFileSync("src/main/members.css", "utf8").replace(/\r\n/g, "\n")).toContain(".menu.mb-avpop, .menu.mb-menu { max-width: min(322px, calc(100vw - 16px)); }");
+});
+
+test("a notice's words are 13 px on a 20 px line, and a link's card names its site quietly at 13 px under a 14 px title", () => {
+  const styles = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n"), agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(styles).toMatch(/\n\.toast \{[^}]*border-radius: calc\(var\(--h-field\) \/ 2 \+ 1px\);[^}]*font-size: var\(--fs-xs\); line-height: 20px;/);
+  expect(agent).toContain(".preview-site { font: var(--fs-xs)/1.5 var(--ui); color: var(--text-2); }");
+  expect(agent).toContain(".preview-title { font: 500 var(--fs-sm)/1.6 var(--ui); color: var(--text); }");
+  expect(agent).toContain(".preview-description { font: var(--fs-xs)/1.6 var(--ui); color: var(--text-2); }");
+});
+
+test("Raphael's chosen tab keeps a mark with forced colours, as the shared tabs do", () => {
+  const css = readFileSync("src/main/proactive.css", "utf8").replace(/\r\n/g, "\n");
+  const forced = css.slice(css.indexOf("@media (forced-colors: active) {"));
+  expect(forced).toContain('.rz-tab[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(forced).toContain(':where(:root[data-keys]) .rz-tab[aria-selected="true"]:focus-visible { outline-color: HighlightText; }');
 });

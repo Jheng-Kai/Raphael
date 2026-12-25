@@ -1,3 +1,4 @@
+import { carryCardFailures } from "./card";
 import { mountShimmers } from "./shimmer";
 
 export interface ThreadLine { key: string; html: string; turnId?: number }
@@ -39,7 +40,7 @@ function handoffSkeleton(html: string): string {
 const LIVE_TOOLTIP = /(class="live-presence"[^>]*?) data-tooltip="[^"]*"/g;
 const LIVE_LABEL = /(<span class="live-action[^"]*">)[^<]*/g;
 
-const FILLED_IN = 'input, textarea, [data-inline-setup], [data-owner-option][aria-checked="true"], [data-card-disclosure][aria-expanded="true"]';
+const FILLED_IN = 'input, textarea, [data-inline-setup], [data-owner-option][aria-checked="true"], [aria-current="true"].question-choice, [data-card-disclosure][aria-expanded="true"]';
 
 let lastSkeleton = ["", ""];
 function liveSkeleton(html: string): string {
@@ -154,6 +155,7 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
   }
   for (const node of [...thread.children]) if (!keep.has(node)) { node.remove(); gone.push(node); changed = true; }
   if (options.moved) for (const old of gone.filter(node => node.querySelector(FILLED_IN))) for (const { node, own } of fresh) if (own !== old) options.moved(old, node, active);
+  if (changed) carryCardFailures(thread);
   if (focusKey) {
     const target = thread.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focusKey)}"]`);
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });

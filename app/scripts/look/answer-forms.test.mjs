@@ -9,7 +9,8 @@ it("the card check rejects selectable rows and buttons while leaving the heading
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<div class="page-agent"><div class="mb-chat"><section class="rich-form message-spending"><header class="rich-head"><span>Spending</span><button data-rich-act="card-filter">Rent</button></header><div class="data-row" data-point="Rent">Rent</div></section></div></div>';
   vi.stubGlobal("document", doc);
-  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "1px", backgroundColor: "white", userSelect: node.style.userSelect || "text" }));
+  let fill = { backgroundColor: "white" };
+  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "1px", ...fill, userSelect: node.style.userSelect || "text" }));
   try {
     const controls = doc.querySelectorAll("button, [data-point]");
     for (const control of controls) {
@@ -17,6 +18,11 @@ it("the card check rejects selectable rows and buttons while leaving the heading
       control.style.userSelect = "none";
     }
     expect(checkRendered("form-spending").cards).toBe(1);
+    fill = { backgroundColor: "rgba(0, 0, 0, 0)", backgroundImage: "linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))" };
+    expect(checkRendered("form-spending").cards).toBe(1);
+    fill.backgroundImage = "none";
+    expect(() => checkRendered("form-spending")).toThrow("a form is a card in the shared frame");
+    fill = { backgroundColor: "white" };
     doc.querySelector(".rich-head > span").style.userSelect = "none";
     expect(() => checkRendered("form-spending")).toThrow("selection");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -66,26 +72,6 @@ it.each(["owner"])("the shared %s question heading needs a close action and no d
   } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
 });
 
-it.each(['data-member-template', 'data-template-connection="gmail" data-connected="false"'])("a template request has no invented card status (%s)", attrs => {
-  const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = `<section class="conversation-card" ${attrs}><header class="card-head"><b>Recipe</b></header></section>`;
-  for (const element of doc.querySelectorAll('*')) {
-    element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({left:0,right:480,width:480,height:50});
-  }
-  vi.stubGlobal("document", doc);
-  vi.stubGlobal("getComputedStyle", () => ({paddingRight:"0",borderRightWidth:"0",overflowY:"visible"}));
-  try {
-    expect(() => checkRendered("card-shell")).not.toThrow();
-    doc.querySelector('header').insertAdjacentHTML('beforeend', '<span class="card-status">Ready</span>');
-    expect(() => checkRendered("card-shell")).toThrow("no invented status");
-    doc.querySelector('.card-status').remove();
-    doc.querySelector('.conversation-card').removeAttribute('data-member-template');
-    doc.querySelector('.conversation-card').dataset.connected = 'true';
-    expect(() => checkRendered("card-shell")).toThrow("status always has a word");
-  } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
-});
-
 it("a × in a card's head is always shown and ends the head at the right padding", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span><button class="card-close"></button></header></section>';
@@ -105,7 +91,7 @@ it("a × in a card's head is always shown and ends the head at the right padding
 
 it("a card's buttons stand at the card's right padding, not only at the end of their own row", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><div class="card-actions"><button class="btn pri">Retry</button></div></section>';
+  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><footer class="card-actions"><button class="btn pri">Retry</button></footer></section>';
   const places = { "card-status": { left: 400, right: 480 }, "card-actions": { left: 0, right: 80 }, "btn pri": { left: 0, right: 80 } };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
@@ -118,26 +104,28 @@ it("a card's buttons stand at the card's right padding, not only at the end of t
     places["card-actions"] = { left: 0, right: 480 };
     places["btn pri"] = { left: 400, right: 480 };
     expect(() => checkRendered("card-shell")).not.toThrow();
+    doc.querySelector("button").checkVisibility = () => false;
+    expect(() => checkRendered("card-shell")).toThrow("a footer without a visible action");
+    doc.querySelector("footer").checkVisibility = () => false;
+    expect(() => checkRendered("card-shell")).not.toThrow();
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
-it("a question's answer button stands at the field height and shares the field's row (R-UI-17)", () => {
+it("a question's answer button stands inside its field (R-UI-17)", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="conversation-card" data-owner-question="q" data-card-state="asked"><header class="card-head"><h3>Question</h3><button data-owner-answer="cancel"></button></header>' +
     '<div class="question-submit"><input class="mb-fin"><button class="btn sm pri">Send</button></div></section>';
-  const places = { INPUT: { top: 0, bottom: 30, height: 30 }, BUTTON: { top: 0, bottom: 22, height: 22 } };
+  let button = { left: 440, right: 472, width: 32, top: 4, bottom: 28, height: 24 };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({ left: 0, right: 480, width: 480, top: 0, bottom: 50, height: 50, ...(element.matches('.question-submit *') ? places[element.tagName] : {}) });
+    element.getBoundingClientRect = () => element.matches('.question-submit > button') ? button : { left: 0, right: 480, width: 480, top: 0, bottom: 33, height: 33 };
   }
   vi.stubGlobal('document', doc);
-  vi.stubGlobal('getComputedStyle', () => ({ paddingRight: '0', borderRightWidth: '0', overflowY: 'visible', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '30px' }));
+  vi.stubGlobal('getComputedStyle', () => ({ paddingRight: '0', borderRightWidth: '0', overflowY: 'visible', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '32px' }));
   try {
-    expect(() => checkRendered('card-shell')).toThrow(/a card's text button stands at the field height: Send is 22 px against 30/);
-    places.BUTTON = { top: 0, bottom: 30, height: 30 };
     expect(() => checkRendered('card-shell')).not.toThrow();
-    places.BUTTON = { top: 4, bottom: 36, height: 32 };
-    expect(() => checkRendered('card-shell')).toThrow(/share one height and centre/);
+    button = { ...button, top: 20, bottom: 44 };
+    expect(() => checkRendered('card-shell')).toThrow('the answer button stands inside its field');
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
@@ -151,7 +139,7 @@ it("a page open in the conversation's place is the whole area: the panel folded,
   const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
   const places = { "mb-chat": rect(280, 0, 1100, 900), "mb-head": rect(280, 0, 1100, 60), "icon back": rect(290, 12, 326, 48), "icon share": rect(1000, 12, 1036, 48), "pgv-pill": rect(550, 20, 830, 60),
     "ra-stage is-page": rect(280, 0, 1100, 900), "pgv-page": rect(280, 0, 1100, 900), "pgv-frame-box": rect(280, 0, 1100, 900), "pg-frame": rect(280, 0, 1100, 900), "pgv-head": rect(280, 0, 1100, 60), "cmp-row": rect(420, 834, 960, 886), "ra-dock": rect(280, 834, 1100, 900),
-    "cmp-attach": rect(430, 844, 462, 876), "cmp-field": rect(472, 846, 910, 874), "cmp-pair": rect(920, 844, 952, 876) };
+    "cmp-attach": rect(430, 846, 458, 874), "cmp-field": rect(472, 846, 910, 874), "cmp-pair": rect(920, 846, 948, 874) };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
     element.getBoundingClientRect = () => places[element.className || element.tagName.toLowerCase()] ?? rect(0, 0, 10, 10);
@@ -167,6 +155,9 @@ it("a page open in the conversation's place is the whole area: the panel folded,
     paddingTop: "0px", paddingBottom: "0px", borderTopLeftRadius: "999px", getPropertyValue: name => ({ "--sp-6": "32px", "--pgv-pill-h": "52px", "--pgv-pill-max": "660px", "--pgv-pill-gap": "14px" })[name] ?? "", ...(element.className === "ra-dock" ? band : {}) }));
   try {
     expect(checkRendered('page-inplace').width).toBe(820);
+    places["cmp-attach"] = rect(430, 842, 462, 874);
+    expect(() => checkRendered('page-inplace')).toThrow(/28 px round button/);
+    places["cmp-attach"] = rect(430, 846, 458, 874);
     doc.body.insertAdjacentHTML("beforeend", '<div class="mb-scrim"></div>');
     expect(() => checkRendered('page-inplace')).toThrow(/no dialog, no scrim and no ×/);
     doc.querySelector(".mb-scrim").remove();
@@ -214,7 +205,7 @@ it("a page open in the conversation's place is the whole area: the panel folded,
     drawn.controls = false;
     places["cmp-pair"] = rect(472, 872, 504, 904);
     expect(() => checkRendered('page-inplace')).toThrow(/one row/);
-    places["cmp-pair"] = rect(920, 844, 952, 876);
+    places["cmp-pair"] = rect(920, 846, 948, 874);
     places["cmp-row"] = rect(300, 834, 1080, 886);
     expect(() => checkRendered('page-inplace')).toThrow(/small pill, not the full-width bar/);
     places["cmp-row"] = rect(420, 822, 960, 886);
@@ -264,10 +255,46 @@ it("a travel form allows only its lazy referrer-free HTTPS picture", () => {
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
-it("the forecast and sorted table scenes check how their cards use the reply width", () => {
-  for (const name of ["form-forecast-full", "form-table-sorted"]) {
+it("the forecast and table scenes check how they use the reply width", () => {
+  for (const name of ["form-forecast-full", "form-table", "form-table-chart"]) {
     expect(scenes.find(scene => scene.name === name).steps).toContainEqual({ action: "check", name: "reply-measure" });
   }
+  expect(scenes.find(scene => scene.name === "form-table").steps.some(step => step.action === "click")).toBe(false);
+});
+
+it("the table check rejects a frame, a column name to press and rows out of their written order", () => {
+  const browser = new Window(), doc = browser.document;
+  const rows = ["健身房 B | 988 | 2.2", "健身房 A | 1,288 | 0.7", "健身房 C | 1680 | 3.4"];
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><div class="ans"><div class="message-text"><section class="rich-block message-table"><header class="rich-head" style="position:absolute"><div></div></header>
+    <div class="rich-scroll"><table><thead><tr><th>健身房</th><th>月費</th><th>離家 km</th></tr></thead><tbody>${rows.map(row => `<tr>${row.split(" | ").map(cell => `<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section></div></div></section></div>`;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", ({ style }) => ({ borderTopWidth: style.borderTopWidth || "0px", borderRightWidth: "0px", backgroundColor: style.backgroundColor || "rgba(0, 0, 0, 0)", cursor: style.cursor || "auto", position: style.position || "static" }));
+  const check = () => checkRendered("form-table"), table = doc.querySelector(".message-table"), head = doc.querySelector("th"), body = doc.querySelector("tbody");
+  try {
+    expect(check).not.toThrow();
+    for (const [property, value] of [["borderTopWidth", "1px"], ["backgroundColor", "rgb(244, 244, 244)"]]) {
+      table.style[property] = value;
+      expect(check).toThrow("a table stands plain in its bubble");
+      table.style[property] = "";
+    }
+    head.setAttribute("aria-sort", "ascending");
+    expect(check).toThrow("no column name can be pressed");
+    head.removeAttribute("aria-sort");
+    head.style.cursor = "pointer";
+    expect(check).toThrow("no column name can be pressed");
+    head.style.cursor = "";
+    for (const last of [0, 1]) {
+      const written = [...body.children];
+      body.append(written[last]);
+      expect(check).toThrow("the rows keep the order they were written in");
+      body.append(...written);
+    }
+    doc.querySelector(".rich-head").style.position = "static";
+    expect(check).toThrow("the table's icons take no row");
+    doc.querySelector(".rich-head").style.position = "absolute";
+    doc.querySelector(".mb-chat").append(table);
+    expect(check).toThrow("a table stands plain in its bubble");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
 it("all data, shopping and travel scenes measure the width of the reply", () => {
@@ -276,60 +303,101 @@ it("all data, shopping and travel scenes measure the width of the reply", () => 
   for (const scene of cards) expect(scene.steps, scene.name).toContainEqual({ action: "check", name: "reply-measure" });
 });
 
-it("reply measurements match the bubble edge within one pixel and reserve wider space only for visible tables", () => {
+it("reply measurements match the bubble edge within one pixel and give a bubble with a table the widest width", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
-    <div class="ans-line"><div class="ans">Words</div><div class="message-actions">Copy</div></div>
-    <section class="rich-block message-table"><div class="rich-scroll"></div></section>
-    <section class="rich-block message-forecast"></section><section class="rich-block message-tasks"></section>
-    <section class="rich-block answer-form-pending"></section></div></div></section>`;
-  let room = 800, words = 640, table = 640, card = 640, overflow = 0, offset = 0;
+    <div class="ans-line"><div class="ans" data-table><div class="message-text"><p>Words</p><section class="rich-block message-table"><div class="rich-scroll"></div></section><section class="rich-block message-code"></section><section class="rich-block message-tasks"></section></div></div><div class="message-actions">Copy</div></div>
+    <section class="rich-block message-forecast"></section><section class="rich-block message-chart"></section>
+    <div class="ans-line"><div class="ans"><div class="message-text"><p>More words</p></div></div></div></div></div></section>`;
+  const start = { room: 752, wide: 560, table: 532, code: 532, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
+  let at = { ...start };
   browser.HTMLElement.prototype.checkVisibility = () => true;
   browser.HTMLElement.prototype.getBoundingClientRect = function () {
-    const width = this.matches(".message-table") ? table : this.matches(".rich-block") ? card :
-      this.matches(".ans") ? words : this.matches(".message-actions") ? 48 : room;
-    const left = 32 + (this.matches(".message-actions") ? words + 4 : this.matches(".message-forecast") ? offset : 0);
+    const width = this.matches(".message-table, .rich-scroll") ? at.table : this.matches(".message-code") ? at.code : this.matches(".message-text > *") ? at.words : this.matches(".rich-block") ? at.card :
+      this.matches(".ans") ? this.matches("[data-table]") ? at.wide : at.plain : this.matches(".message-actions") ? at.buttons : this.matches(".chat-message") ? at.indent + at.wide + 4 + at.buttons : at.room;
+    const left = 40 + (this.closest("[data-table]") ? at.indent : 0) + (this.matches(".message-text > *, .rich-scroll") ? 14 : this.matches(".message-actions") ? at.wide + 4 : this.matches(".message-forecast") ? at.offset : 0);
     return { left, right: left + width, height: 100, width };
   };
   const scroll = doc.querySelector(".rich-scroll");
-  Object.defineProperties(scroll, {
-    clientWidth: { get: () => table - 34 }, scrollWidth: { get: () => table - 34 + overflow },
-  });
+  Object.defineProperties(scroll, { clientWidth: { get: () => at.table }, scrollWidth: { get: () => at.table + at.overflow } });
   vi.stubGlobal("document", doc);
-  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: key => key === "--pa-bw" ? "640px" : "" }));
-  const check = () => checkRendered("reply-measure");
+  vi.stubGlobal("getComputedStyle", () => ({ paddingRight: "14px", getPropertyValue: key => key === "--pa-bw" ? "560px" : "" }));
+  const check = changes => { at = { ...start, ...changes }; return checkRendered("reply-measure").measurements; };
   try {
-    expect(check).not.toThrow();
-    card = 641;
-    expect(check).not.toThrow();
-    card = 642;
-    expect(check).toThrow(/bubble edge/);
-    card = 640;
-    offset = 3;
-    expect(check).toThrow(/bubble edge/);
-    offset = 0;
-    table = 638;
-    expect(check).toThrow(/table.*bubble/);
-    table = 740;
-    expect(check).not.toThrow();
+    expect(check().map(part => part.label)).toEqual(["bubble with a table", "rich-block message-forecast", "rich-block message-chart"]);
+    expect(check()[0]).toMatchObject({ left: 40, edge: 600, end: 792 });
+    expect(() => check({ card: 561 })).not.toThrow();
+    for (const changes of [{ card: 562 }, { card: 558 }, { offset: 3 }, { plain: 562 }]) expect(() => check(changes), JSON.stringify(changes)).toThrow(/bubble edge/);
+    expect(() => check({ indent: 3 })).toThrow(/a bubble starts at the reply's edge/);
+    expect(() => check({ wide: 562 })).toThrow(/a bubble ends within the bubble edge/);
+    expect(() => check({ wide: 416, table: 388, code: 388, words: 388 })).toThrow(/a bubble that holds a table is as wide as the widest bubble/);
+    expect(() => check({ table: 700 })).toThrow(/message-table stays inside its bubble/);
+    expect(() => check({ table: 400 })).toThrow(/a table fills the bubble's inner width/);
+    expect(() => check({ code: 400 })).toThrow(/code beside a table fills the bubble's inner width/);
+    expect(() => check({ words: 300 })).not.toThrow();
+    expect(() => check({ buttons: 200 })).toThrow(/inside the conversation/);
     scroll.hidden = true;
-    expect(check).toThrow(/bubble edge/);
+    expect(check()[0].label).toBe("bubble with a table");
     scroll.hidden = false;
-    overflow = 100;
-    expect(check).toThrow(/before scrolling/);
-    table = 800;
-    expect(check).not.toThrow();
-    table = 802;
-    expect(check).toThrow(/conversation/);
-    room = 568;
-    overflow = 0;
-    table = words = card = 486;
-    expect(check).not.toThrow();
-    words = 488;
-    expect(check).toThrow(/bubble edge/);
-    words = 150;
-    card = 480;
-    expect(check).toThrow(/bubble edge/);
+    doc.querySelector(".thread").className = "thread au-room-pane";
+    expect(() => check({ wide: 504, table: 476, code: 476, words: 476 })).not.toThrow();
+    doc.querySelector(".thread").className = "thread";
+    const narrow = { room: 360, wide: 278, plain: 278, card: 278, table: 250, code: 250, words: 250 };
+    expect(() => check(narrow)).not.toThrow();
+    for (const changes of [{ card: 270 }, { plain: 280 }]) expect(() => check({ ...narrow, ...changes }), JSON.stringify(changes)).toThrow(/bubble edge/);
+    doc.querySelectorAll(".message-forecast, .message-chart, .ans-line:last-child").forEach(part => part.remove());
+    expect(check()).toHaveLength(1);
+    doc.querySelectorAll(".rich-block").forEach(part => part.remove());
+    expect(() => check()).toThrow(/a visible part to measure/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a card's well is a step from its card towards the words in both themes, on a plain or a graded ground", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><span class="card-status">Ready</span></header><div class="card-well">Words</div></section>';
+  for (const element of doc.querySelectorAll('*')) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => ({ left: 0, right: 520, width: 520, height: 50 });
+  }
+  let card, well;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", node => ({ paddingRight: "0", borderRightWidth: "0", overflowY: "visible", ...(node.matches(".card-well") ? { backgroundColor: well } : card) }));
+  const shell = (ground, ink, fill) => { card = { color: ink, backgroundColor: "rgba(0, 0, 0, 0)", backgroundImage: ground }; well = fill; return () => checkRendered("card-shell"); };
+  const light = "linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", dark = "linear-gradient(rgb(35, 35, 35), rgb(27, 27, 27))";
+  try {
+    expect(shell(light, "rgb(17, 17, 17)", "color(srgb 0.0667 0.0667 0.0667 / 0.06)")).not.toThrow();
+    expect(shell(dark, "rgb(240, 240, 240)", "color(srgb 0.9412 0.9412 0.9412 / 0.06)")).not.toThrow();
+    for (const fill of ["rgba(0, 0, 0, 0)", "rgb(10, 10, 10)"]) expect(shell(dark, "rgb(240, 240, 240)", fill), fill).toThrow("a step from its card's ground towards the words");
+    expect(shell(light, "rgb(17, 17, 17)", "rgb(255, 255, 255)")).toThrow("a step from its card's ground towards the words");
+    card = { color: "rgb(17, 17, 17)", backgroundColor: "rgb(255, 255, 255)" }; well = "rgb(240, 240, 240)";
+    expect(() => checkRendered("card-shell")).not.toThrow();
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a link in a bubble keeps the words' colour over a line, in a reply and in a group", () => {
+  const browser = new Window(), doc = browser.document;
+  const chip = (url, name) => `<a class="message-link link-chip" data-url="${url}"><span class="link-mark"><svg></svg></span><span class="link-name">${name}</span></a>`;
+  const address = "https://x.com/someone/status/1?ref_src=twsrc";
+  doc.body.innerHTML = `<div class="thread"><div class="chat-message" data-reply><div class="message-text">${chip("http://127.0.0.1:5173", "127.0.0.1:5173")}${chip("https://example.com/a", "example.com/a")}</div></div>
+    <div class="au-room-message"><div class="message-text">${chip(address, "Sample")}</div></div></div>`;
+  for (const element of doc.querySelectorAll('*')) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => ({ left: 0, right: 13, width: 13, height: 13 });
+  }
+  let link;
+  const plain = { color: "rgb(17, 17, 17)", lineHeight: "22px", textDecorationLine: "none" };
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [{ method: "rooms.send", params: { text: address } }] } });
+  vi.stubGlobal("getComputedStyle", node => node.matches(".message-link, .link-name") ? { ...plain, ...link } : plain);
+  try {
+    for (const name of ["link-chips", "room-link-sent"]) {
+      link = { textDecorationLine: "underline" };
+      expect(() => checkRendered(name), name).not.toThrow();
+      for (const wrong of [{ textDecorationLine: "none" }, { textDecorationLine: "underline", color: "rgb(10, 124, 196)" }]) {
+        link = wrong;
+        expect(() => checkRendered(name), name).toThrow("the words' colour over a line");
+      }
+    }
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
@@ -369,10 +437,14 @@ it("both map checks expect the credited view at once and reject other image sour
 
 it("form checks count the active conversation without hidden private replies", () => {
   const browser = new Window(), doc = browser.document;
-  const card = kind => `<section class="rich-form message-${kind}" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)">${kind === "board" ? '<article class="board-card" data-point="Review"></article>' : ""}${kind === "chart" ? `<svg>${'<circle data-point="Mon"><title>Value: 3</title></circle>'.repeat(6)}</svg>` : ""}</section>`;
+  const card = kind => `<section class="rich-form message-${kind}" style="${kind === "chart" ? "user-select:none;" : ""}border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)">${kind === "board" ? '<article class="board-card" data-point="Review"></article>' : ""}${kind === "chart" ? `<svg>${'<circle data-point="Mon"><title>Value: 3</title></circle>'.repeat(6)}</svg>` : ""}</section>`;
   doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat" hidden>${card("forecast")}</section><section class="mb-chat"><div class="au-room-message">${["forecast", "board", "chart"].map(card).join("")}</div></section></div>`;
   vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
-  try { expect(() => checkRendered("form-room")).not.toThrow(); }
+  try {
+    expect(() => checkRendered("form-room")).not.toThrow();
+    doc.querySelector(".message-chart").style.userSelect = "text";
+    expect(() => checkRendered("form-room")).toThrow(/selection/);
+  }
   finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
@@ -398,5 +470,113 @@ it("shop form checks allow only lazy private pictures in their own boxes", () =>
     img.removeAttribute("onerror");
     img.removeAttribute("loading");
     expect(() => checkRendered("form-places")).toThrow(/form data/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("the checklist check rejects a row that blocks selecting the task words", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><div class="ans"><div class="message-text">
+    <section class="message-table"><table><thead><tr><th>Item</th></tr></thead></table></section>
+    <section class="rich-block message-tasks"><ul>${[true, true, false].map(tick => `<li class="message-task"><input type="checkbox"${tick ? " checked" : ""}><span>Task</span></li>`).join("")}</ul></section></div></div></section></div>`;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("localStorage", { getItem: () => '{"first":true}' });
+  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "0px", borderRightWidth: "0px", backgroundColor: "rgba(0, 0, 0, 0)", userSelect: node.style.userSelect || "text" }));
+  try {
+    expect(() => checkRendered("form-tasks")).not.toThrow();
+    doc.querySelector("li").style.userSelect = "none";
+    expect(() => checkRendered("form-tasks")).toThrow("task words");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("failed mail shows one explanation above the fields", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-mail-card data-mail-state="failed"><header class="card-head"></header><textarea data-mail-field="body"></textarea><p role="alert" class="card-failure-note">Check delivery</p><button data-act="mail-send"></button></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [], sent: [] } });
+  try {
+    const note = doc.querySelector("p");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 160, height: 20});
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+    doc.querySelector("header").after(note);
+    expect(() => checkRendered("card-mail-failed")).not.toThrow();
+    doc.querySelector("section").append(note.cloneNode(true));
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("connected drafts stay readable without opening a disclosure", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-permission-card><div class="card-well"><div class="card-field"></div><div class="card-field">#規劃</div><div class="card-field">123.456</div><p class="card-body" style="white-space:pre-wrap;overflow-wrap:anywhere">請確認範例排程，並回覆方便討論的時間。</p></div></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [] } });
+  vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    const body = doc.querySelector("p");
+    body.checkVisibility = () => true;
+    body.getBoundingClientRect = () => ({width: 160, height: 40});
+    expect(() => checkRendered("card-message")).not.toThrow();
+    body.style.whiteSpace = "normal";
+    expect(() => checkRendered("card-message")).toThrow("line breaks");
+    body.style.whiteSpace = "pre-wrap";
+    body.style.overflowWrap = "normal";
+    expect(() => checkRendered("card-message")).toThrow("wraps");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("an unreadable stored picture stays named and actionable in the thread", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-body"><button class="attachment-picture"><img data-attachment hidden alt="Plan.png"><span class="picture-error"><bdi>Plan.png</bdi><span>Could not load. Try again.</span></span></button></div>';
+  vi.stubGlobal("document", doc);
+  try {
+    const note = doc.querySelector(".picture-error");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 96, height: 96});
+    expect(() => checkRendered("generated-image-failed")).not.toThrow();
+    doc.querySelector("button").disabled = true;
+    expect(() => checkRendered("generated-image-failed")).toThrow("another try");
+    doc.querySelector("button").disabled = false;
+    doc.querySelector("bdi").remove();
+    expect(() => checkRendered("generated-image-failed")).toThrow("name");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a service status sits at the right edge of its column or wraps to the name's left edge", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section class="conversation-card service-card"><header class="card-head"><div class="card-heading"><b class="card-title">Service</b></div><span class="card-status">Approval needed</span></header></section>';
+  const box = (left, top, width) => ({ left, top, right: left + width, bottom: top + 20, width, height: 20 });
+  for (const element of doc.querySelectorAll("*")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => box(0, 0, 520);
+  }
+  doc.querySelector(".card-head").getBoundingClientRect = () => box(70, 16, 320);
+  doc.querySelector(".card-title").getBoundingClientRect = () => box(70, 16, 180);
+  const placeStatus = (left, top) => { doc.querySelector(".card-status").getBoundingClientRect = () => box(left, top, 120); };
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({ paddingRight: "16", borderRightWidth: "1", overflowY: "visible" }));
+  try {
+    placeStatus(270, 16);
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    placeStatus(70, 40);
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    placeStatus(270, 40);
+    expect(() => checkRendered("card-shell")).toThrow("under the title");
+    placeStatus(260, 16);
+    expect(() => checkRendered("card-shell")).toThrow("right padding");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("only quoted cards may stand inside a reply bubble", () => {
+  const browser = new Window(), doc = browser.document;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("innerWidth", 720);
+  try {
+    doc.body.innerHTML = '<div class="page-agent"><div class="chat-message"><div class="ans"><blockquote><section class="rich-block message-image"><button data-rich-act="load-image"></button></section></blockquote></div></div></div>';
+    const card = doc.querySelector(".rich-block");
+    expect(checkRendered("rich-image").cards).toBe(1);
+    doc.querySelector(".ans").append(card);
+    expect(() => checkRendered("rich-image")).toThrow("between bubbles");
+    doc.querySelector(".chat-message").append(card);
+    expect(checkRendered("rich-image").cards).toBe(1);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

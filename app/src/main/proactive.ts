@@ -1,17 +1,19 @@
 import "./proactive.css";
 import * as api from "./api";
-import { cardFailure } from "./card";
+import { cardAttempt, cardFailureReason, carryCardFailures } from "./card";
 import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
+import { rowWords } from "./member-column";
 import { RAPHAEL_ID, faceHTML } from "./members";
+import { lookAgain } from "./slime-eyes";
 import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { ideaActions, newcomers, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
 import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
 import { lightHTML, lightName } from "./sidebar-light";
 import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
-import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
+import { backButton as backHTML, closeMenu, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
@@ -47,6 +49,7 @@ export interface Proactive {
   view(): ProactiveView;
   go(view: ProactiveView): void;
   draw(): void;
+  drawEntry(): void;
   load(): Promise<void>;
   follow(event: MainEvent): void;
   overview(): ProactiveOverview | null;
@@ -98,6 +101,9 @@ export function createProactive(host: ProactiveHost): Proactive {
   const entry = document.createElement("button");
   entry.type = "button"; entry.className = "rz-entry"; entry.hidden = true;
   host.sidebarTop?.prepend(entry);
+  host.sidebarTop?.addEventListener("sidebar-draw", drawEntry);
+  const nameTip = (): void => { entry.title = document.documentElement.hasAttribute("data-sidebar-collapsed") ? "" : raphaelName(); };
+  new MutationObserver(nameTip).observe(document.documentElement, { attributeFilter: ["data-sidebar-collapsed"] });
 
   const allTasks = (): ProactiveTask[] => [...(overview?.active ?? []), ...(overview?.ended ?? []), ...extra.values(), ...plans.values()];
   const taskOf = (conversation: number | undefined): ProactiveTask | undefined =>
@@ -183,10 +189,17 @@ export function createProactive(host: ProactiveHost): Proactive {
       try { localStorage.setItem(SEEN_KEY, String(newestIdea(overview))); } catch { }
     }
     const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
-    patchHTML(entry, `${raphael ? faceHTML(raphael, 24, { moving: true }) : ""}<b>${esc(raphaelName())}</b>${lightHTML(light)}`);
+    patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light, true)}`);
+    const words = raphael && rowWords(raphael, raphael.preview);
+    entry.dataset.line = words?.text ?? "";
+    if (words?.question === undefined) delete entry.dataset.question;
+    else entry.dataset.question = words.question;
+    entry.dataset.name = raphaelName();
+    nameTip();
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
     entry.hidden = !host.ready();
     entry.setAttribute("aria-current", String(open));
+    lookAgain();
   }
 
   function draw(): void {
@@ -198,7 +211,10 @@ export function createProactive(host: ProactiveHost): Proactive {
     if (pane) host.el.dataset.rzView = pane; else delete host.el.dataset.rzView;
     if (mode === "nav") {
       tabs.setAttribute("aria-label", raphaelName());
+      const focused = tabs.contains(document.activeElement);
       patchHTML(tabs, tabsHTML(view, overview, host.feedUnread()));
+      for (const tab of tabs.querySelectorAll<HTMLElement>('[role="tab"]')) tab.tabIndex = tab.dataset.view === view ? 0 : -1;
+      if (focused) tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
     if (task) {
       patchHTML(pill, taskPillHTML(task));
@@ -207,7 +223,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     const data = { overview, endedOpen, leaving: (id: number) => leaving.has(id), away: (id: number) => away.get(id) === "leaving", face: host.face };
     for (const id of PANES) {
       panes[id].hidden = pane !== id;
-      if (pane === id) patchHTML(panes[id], paneHTML(id, data));
+      if (pane === id) { patchHTML(panes[id], paneHTML(id, data)); carryCardFailures(panes[id]); }
     }
     drawEntry();
     drawPlan();
@@ -229,11 +245,16 @@ export function createProactive(host: ProactiveHost): Proactive {
     draw();
   }
 
-  async function act(key: string, run: () => Promise<unknown>, card?: Element | null): Promise<void> {
+  async function act(key: string, run: () => Promise<unknown>, control?: HTMLElement): Promise<void> {
     if (busy.has(key)) return;
+    const failed = control && cardAttempt(host.column, control);
     busy.add(key); host.redraw(); draw();
     try { await run(); }
-    catch (error) { if (!cardFailure(card ?? null, () => { void act(key, run, card); })) toaster.info(describeError(error)); }
+    catch (error) {
+      busy.delete(key);
+      host.redraw(); draw();
+      if (!failed?.(cardFailureReason(error))) toaster.info(describeError(error));
+    }
     busy.delete(key);
     await load();
     host.refresh();
@@ -303,7 +324,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   function answerQuestion(button: HTMLElement, holder: HTMLElement): void {
     const local = button.closest<HTMLElement>(".permission-card [data-act]");
     const task = Number((local ? local.closest<HTMLElement>("[data-task]") : button)?.dataset.task);
-    const id = local ? local.dataset.card ?? "" : button.dataset.id ?? "";
+    const id = local ? local.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard ?? "" : button.dataset.id ?? "";
     if (!Number.isInteger(task) || !id) return;
     const choice = local?.dataset.act;
     const approved = local ? choice === "perm-always" || choice === "perm-once" : button.dataset.bgq === "yes";
@@ -311,8 +332,9 @@ export function createProactive(host: ProactiveHost): Proactive {
     void act(holder.dataset.rzKey ?? `question:${id}`, async () => {
       const reply = await api.core<{ status: string }>("background.answer", { task_id: task, question_id: id, approved,
         ...(local && digest ? { digest, always: choice === "perm-always", never: choice === "perm-never" } : {}) });
-      if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
-    }, holder.querySelector(".conversation-card"));
+      if (reply.status === "approved_not_saved") toaster.info(t("perm.notSaved"));
+      else if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
+    }, button);
   }
 
   function click(event: MouseEvent): boolean {
@@ -326,8 +348,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     const control = target.closest<HTMLElement>("[data-rz]");
     if (!control || (control as HTMLButtonElement).disabled) return false;
     const taskId = Number(control.dataset.task), stepId = Number(control.dataset.step);
-    const card = control.closest(".conversation-card");
-    const step = (method: string, more: object): void => { void act(`${taskId}:${stepId}`, () => api.core(method, { task_id: taskId, ...more }), card); };
+    const step = (method: string, more: object): void => { void act(`${taskId}:${stepId}`, () => api.core(method, { task_id: taskId, ...more }), control); };
     switch (control.dataset.rz) {
       case "view": go(control.dataset.view as ProactiveView); break;
       case "back": go(from); break;
@@ -364,6 +385,17 @@ export function createProactive(host: ProactiveHost): Proactive {
     else if (event.type === "MembersChanged" || (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === RAPHAEL_ID)) draw();
   }
 
+  tabs.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+        !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const items = [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')], at = items.indexOf(event.target as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (at + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+    go(items[next].dataset.view as ProactiveView);
+  });
   for (const pane of Object.values(panes)) pane.addEventListener("keydown", event => {
     const row = (event.target as Element).closest<HTMLElement>('.rz-row[role="button"]');
     if (row && event.target === row && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); row.click(); }
@@ -372,7 +404,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   onLocaleChange(draw);
 
   return {
-    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member), taskState: id => taskById(id)?.state, proposalOf, click,
+    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member), taskState: id => taskById(id)?.state, proposalOf, click,
     answering: key => busy.has(key),
     stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {

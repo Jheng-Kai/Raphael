@@ -276,6 +276,14 @@ async def test_a_connectors_ready_tools_are_exactly_the_ones_the_gate_lets_throu
     assert managed.ready_tools_of(managed.store.connectors["composio:slack"]) == []
 
 
+def test_the_window_learns_why_a_connection_failed_and_the_members_context_does_not():
+    entries = [{"id": "a", "name": "A", "enabled": True, "status": "error", "error": "timeout", "tools": 0, "state": "error"},
+               {"id": "b", "name": "B", "enabled": True, "status": "error", "error": "auth", "tools": 0, "state": "needs_sign_in"}]
+    window = inventory.read_inventory(lambda: entries, reasons=True)
+    assert [app.get("error") for app in window.apps] == ["timeout", None]
+    assert all("error" not in app for app in inventory.read_inventory(lambda: entries).apps)
+
+
 def test_a_connections_mark_is_its_public_https_logo_and_nothing_else():
     from raphael_core.integrations.inventory import public_app
     base = {"id": "composio:outlook", "name": "Outlook", "enabled": True, "state": "ready", "tools": 3}

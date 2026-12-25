@@ -1,7 +1,10 @@
 import "./slime.css";
 import { t } from "./i18n";
+import { startBlinking } from "./slime-blink";
 import { motionStrips } from "./slime-cels";
-import { celsOf, eyePath, loopState, LOOPS, sample, easing } from "./slime-motion";
+import { DOTS, dotsHTML, leaveDots, startDots, type Shade } from "./slime-dots";
+import { calm, changeEyes, eyesHTML, followPointer, lookAgain } from "./slime-eyes";
+import { celsOf, loopState, LOOPS, sample, easing } from "./slime-motion";
 import { crownedId } from "./crown";
 import { currentSlimeId } from "./slime-ids";
 
@@ -29,7 +32,7 @@ const GROUPS = {
 } as const;
 type ColourGroup = keyof typeof GROUPS;
 
-function nearestGroup(hex: string): ColourGroup {
+export function nearestGroup(hex: string): ColourGroup {
   const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
   const high = Math.max(r, g, b), low = Math.min(r, g, b), light = (high + low) / 2, span = high - low;
   const saturation = span === 0 ? 0 : span / (1 - Math.abs(2 * light - 1));
@@ -69,9 +72,11 @@ const FULL_BEARD = "M 12 54 C 16 54 19 58 21 63 Q 30 67 40 66 L 60 66 Q 70 67 79
 const FULL_BEARD_STRANDS = "M 22 72 Q 24 80 22 86 M 31 73 Q 33 82 31 90 M 41 73 Q 43 84 42 93 M 50 73 Q 51 86 50 96 M 59 73 Q 57 84 58 93 M 69 73 Q 67 82 69 90 M 78 72 Q 76 80 78 86";
 const MUSTACHE = "M 50 63 C 43 58 31 59 24 68 C 28 73 36 72 41 70 C 45 68 48 67 50 67 Z M 50 63 C 57 58 69 59 76 68 C 72 73 64 72 59 70 C 55 68 52 67 50 67 Z";
 const MUSTACHE_SHINE = "M 46 62.5 C 40 60.5 33 61.5 28 66 C 34 63 40 62.5 45 64 Z M 54 62.5 C 60 60.5 67 61.5 72 66 C 66 63 60 62.5 55 64 Z";
+const ownEyes = (eyes: string): string => `<g class="slime-own-eyes">${eyes}</g>`;
 const SPIRIT_MASK = `<g transform="translate(50 0) scale(0.85 1) translate(-50 0)">` +
   fill("M19 51 C19 36 32 28 50 29 C69 28 81 37 81 51 C81 66 65 79 52 82 Q50 83 48 82 C33 78 19 65 19 51Z", "#F8F3E9") +
-  fill("M28 34 Q31 37 37 41 Q43 46 39 49 Q31 51 35 55 Q37 59 39 61 Q32 58 31 54 Q29 50 35 48 Q40 47 37 44 Q31 39 28 34Z M72 34 Q69 37 63 41 Q57 46 61 49 Q69 51 65 55 Q63 59 61 61 Q68 58 69 54 Q71 50 65 48 Q60 47 63 44 Q69 39 72 34Z M21 60 Q29 57 35 62 Q50 74 65 62 Q71 57 79 60 Q73 60 70 63 Q73 66 70 71 Q71 66 67 64 Q51 77 34 65 Q30 65 29 71 Q27 66 30 62 Q27 60 21 61Z", "#635866") +
+  ownEyes(fill("M28 34 Q31 37 37 41 Q43 46 39 49 Q31 51 35 55 Q37 59 39 61 Q32 58 31 54 Q29 50 35 48 Q40 47 37 44 Q31 39 28 34Z M72 34 Q69 37 63 41 Q57 46 61 49 Q69 51 65 55 Q63 59 61 61 Q68 58 69 54 Q71 50 65 48 Q60 47 63 44 Q69 39 72 34Z", "#635866")) +
+  fill("M21 60 Q29 57 35 62 Q50 74 65 62 Q71 57 79 60 Q73 60 70 63 Q73 66 70 71 Q71 66 67 64 Q51 77 34 65 Q30 65 29 71 Q27 66 30 62 Q27 60 21 61Z", "#635866") +
   fill("M46.8 56 A3.2 3.2 0 1 0 53.2 56 A3.2 3.2 0 1 0 46.8 56Z", "#C84247") + "</g>";
 const SCARF_END = "M 58 72 Q 72 75 83 66 Q 86 72 79 76 Q 86 78 89 85 Q 79 85 72 79 Q 65 79 58 76 Z";
 const TAIL = {
@@ -355,7 +360,7 @@ const CHARACTERS = {
     marks: fill("M 24 40 Q 50 30 76 40 L 76 44 Q 50 34 24 44 Z", "#E19C00") + fill("M 50 33 L 53 36.5 L 50 40 L 47 36.5 Z", "#0076F5") +
       fill("M 26 64 Q 38 70 50 64 Q 62 70 74 64 Q 72 78 62 81 L 56 84 L 50 87 L 44 84 L 38 81 Q 28 78 26 64 Z", "#E6E1DA") + fill(dots([[44, 82, 1.8], [56, 82, 1.8]]), "#E19C00"),
   },
-  turtle: { group: "gray", color: "#B4B8C0", marks: fill("M 50 33 C 34 33 22 39 22 52 C 22 65 34 74 50 76 Z", "#F4F1EA") + fill("M 32 51 Q 38 45 46 50 Q 39 54 32 51 Z", "#24222A") + BARE_RIGHT_EYE, masked: true },
+  turtle: { group: "gray", color: "#B4B8C0", marks: fill("M 50 33 C 34 33 22 39 22 52 C 22 65 34 74 50 76 Z", "#F4F1EA") + ownEyes(fill("M 32 51 Q 38 45 46 50 Q 39 54 32 51 Z", "#24222A") + BARE_RIGHT_EYE), masked: true },
   pumpkin: { group: "gray", color: "#9EA3B0",
     marks: fill(HOOD, "#F4F1E7") + fill("M 20 46 Q 26 30 50 28 Q 74 30 80 46 Q 74 33 50 31 Q 26 33 20 46 Z", "#E19C00") +
       fill("M 48 64 H 52 V 68 H 56 V 72 H 52 V 80 H 48 V 72 H 44 V 68 H 48 Z", "#E19C00"),
@@ -442,13 +447,14 @@ const drawings = new Map<string, { back: string; worn: string }>();
 const drawingIds = new Map<string, string>();
 
 function strips(state: SlimeState, drawing: {back: string; worn: string}): [string,string] {
-  return loopState(state) ? motionStrips(state,BODY,eyePath(state),drawing.back,drawing.worn) : ['',''];
+  return loopState(state) ? motionStrips(state,BODY,drawing.back,drawing.worn) : ['',''];
 }
 
-interface SlimeDrawing { now?: Date; state?: SlimeState; delay?: number; tempo?: number; since?: number; member?: number; crown?: boolean; moving?: boolean }
+export type Moving = boolean | "eyes";
+interface SlimeDrawing { now?: Date; state?: SlimeState; delay?: number; tempo?: number; since?: number; member?: number; crown?: boolean; moving?: Moving }
 
 export function slimeSVG(slime: Slime, { now = new Date(), state = "idle", delay = 0, tempo = 1, since, member, crown = false, moving = false }: SlimeDrawing = {}): string {
-  hearThePointer();
+  listen();
   const look: Pick<Face, "color" | "back" | "marks" | "masked"> = "character" in slime ? CHARACTERS[slime.character] : { color: COLORS[slime.color] };
   const hat = "character" in slime || crown ? null : seasonalHat(now);
   const dressed = (look.marks ?? "") + (hat ? loose(`<g transform="translate(0 ${HAT_LIFT})">${HATS[hat]}</g>`, 50, 30, 0.6) : "");
@@ -464,20 +470,21 @@ export function slimeSVG(slime: Slime, { now = new Date(), state = "idle", delay
   let drawingId = drawingIds.get(key);
   if (!drawingId) { drawingId=String(drawings.size);drawingIds.set(key,drawingId);drawings.set(drawingId,{back,worn}); }
   if (!moving) state = state === "sleeping" ? "sleeping" : "idle";
-  const [bodyStrip,eyeStrip] = moving ? strips(state,drawings.get(drawingId)!) : ['',''];
+  const still = !moving || moving === "eyes";
+  const [bodyStrip,eyeStrip] = still ? ['',''] : strips(state,drawings.get(drawingId)!);
   const aside = member !== undefined && Math.abs(member) % 2 === 1 ? 3 : -3;
   const body = `<g class="slime-press"><g class="slime-settle"><g class="slime-counterturn"><g class="slime-motion">` +
     (back ? `<g class="slime-back">${back}</g>` : "") + correction(`<path d="${BODY}" fill="var(--slime-color)" class="slime-body"/>`) + `<g class="slime-marks">${worn}</g>` +
-    `<g class="slime-face" transform="${FACE_SCALE}"><g class="slime-follow"><g class="slime-look"><g class="slime-counterturn"><g class="slime-gaze" fill="none" stroke="#fff" stroke-linecap="round"><path class="slime-eyes" d="${eyePath(state)}"/></g></g></g></g></g>` +
+    `<g class="slime-face" transform="${FACE_SCALE}"><g class="slime-follow"><g class="slime-look"><g class="slime-counterturn"><g class="slime-gaze" fill="none" stroke="#fff" stroke-linecap="round">${eyesHTML(state)}</g></g></g></g></g>` +
     `</g></g></g></g>`;
-  if (!moving) return `<span class="slime-surface"${maskAttribute} data-slime-still="${member ?? ''}" data-slime-drawing="${drawingId}" data-slime-reuse="${drawingId}:${look.color}:still:${member ?? ''}" data-state="${state}" aria-hidden="true" style="--slime-color:${look.color}"><svg class="slime" viewBox="4 11 92 92" data-state="${state}" aria-hidden="true" focusable="false" style="--slime-color:${look.color};--slime-aside:${aside}px">${body}</svg></span>`;
-  return `<span class="slime-surface"${maskAttribute} data-slime-drawing="${drawingId}" data-slime-reuse="${drawingId}:${look.color}:${tempo}:${member ?? ''}" data-state="${state}" aria-hidden="true" style="--slime-color:${look.color};--slime-delay:${delay}ms;--slime-tempo:${tempo}">${bodyStrip}<svg class="slime" viewBox="4 11 92 92" data-slime-mounted="${performance.now()}" data-state="${state}"${member === undefined ? "" : ` data-slime-member="${member}"`} aria-hidden="true" focusable="false" style="--slime-color:${look.color};--slime-delay:${delay}ms;--slime-tempo:${tempo};--slime-aside:${aside}px${since === undefined ? "" : `;--slime-since:${since}ms`}">` +
+  if (still) return `<span class="slime-surface"${maskAttribute} data-slime-still="${member ?? ''}"${moving ? ` data-slime-eyes="${member ?? ''}"` : ""} data-slime-drawing="${drawingId}" data-slime-reuse="${drawingId}:${look.color}:${moving || "still"}:${member ?? ''}" data-state="${state}" aria-hidden="true" style="--slime-color:${look.color}"><svg class="slime" viewBox="4 11 92 92" data-state="${state}" aria-hidden="true" focusable="false" style="--slime-color:${look.color};--slime-aside:${aside}px">${body}</svg></span>`;
+  return `<span class="slime-surface"${maskAttribute} data-slime-drawing="${drawingId}" data-slime-reuse="${drawingId}:${look.color}:${tempo}:${member ?? ''}" data-state="${state}" aria-hidden="true" style="--slime-color:${look.color};--slime-delay:${delay}ms;--slime-tempo:${tempo}${since === undefined ? "" : `;--slime-since:${since}ms`}">${bodyStrip}${state === "thinking" ? dotsHTML(shadeOf(look.color)) : ""}<svg class="slime" viewBox="4 11 92 92" data-slime-mounted="${performance.now()}" data-state="${state}"${member === undefined ? "" : ` data-slime-member="${member}"`} aria-hidden="true" focusable="false" style="--slime-color:${look.color};--slime-delay:${delay}ms;--slime-tempo:${tempo};--slime-aside:${aside}px">` +
     body + `</svg>${eyeStrip}</span>`;
 }
 
 let hearing = false;
 
-function luminance(hex: string): number {
+export function luminance(hex: string): number {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return NaN;
   const channel = (at: number): number => {
     const value = parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -487,6 +494,7 @@ function luminance(hex: string): number {
 }
 
 export const isDark = (hex: string): boolean => luminance(hex) < 0.1;
+const shadeOf = (hex: string): Shade => isDark(hex) ? "dark" : luminance(hex) > 0.66 ? "pale" : "";
 const isWhite = (hex: string): boolean => luminance(hex) > 0.83;
 const wearsDark = (marks: string): boolean => [...marks.matchAll(/fill="(#[0-9A-Fa-f]{6})"/g)].some(([, hex]) => isDark(hex!));
 
@@ -500,55 +508,11 @@ function whiteParts(marks: string): string {
   return kept ? parts : "";
 }
 
-export const GAZE_REACH = { x: 3.5, y: 3 } as const;
-
-export function gazeToward(dx: number, dy: number, size: number, reach = 2): { x: number; y: number } {
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0 || size <= 0) return { x: 0, y: 0 };
-  const strength = Math.min(1, distance / (size * reach));
-  const round = (value: number): number => Math.round(value * 10) / 10 || 0;
-  return { x: round((dx / distance) * GAZE_REACH.x * strength), y: round((dy / distance) * GAZE_REACH.y * strength) };
-}
-
-const HOVER_PLACES = ".mb-item, .mb-pinned, .mb-slime-characters";
-
-let pointer: { x: number; y: number; target: Element | null } | null = null;
-let gazeFrame = 0;
-
-function gaze(): void {
-  gazeFrame = 0;
-  for (const surface of document.querySelectorAll<HTMLElement>(".slime-surface:not([data-offscreen])")) {
-    const area = surface.closest(HOVER_PLACES) ? surface.closest<HTMLElement>("button") ?? surface : null;
-    const looking = pointer !== null && (!area || (pointer.target !== null && area.contains(pointer.target)));
-    const box = looking ? surface.getBoundingClientRect() : null;
-    if (!pointer || !box || box.width === 0) {
-      if (surface.dataset.slimeGazing === undefined) continue;
-      delete surface.dataset.slimeGazing;
-      surface.style.removeProperty("--slime-gaze-x");
-      surface.style.removeProperty("--slime-gaze-y");
-      continue;
-    }
-    const eyes = gazeToward(pointer.x - (box.left + box.width / 2), pointer.y - (box.top + box.height / 2), box.width, area ? 0.5 : 2);
-    surface.style.setProperty("--slime-gaze-x", `${eyes.x}px`);
-    surface.style.setProperty("--slime-gaze-y", `${eyes.y}px`);
-    surface.dataset.slimeGazing = "";
-  }
-}
-
-function lookAgain(next: { x: number; y: number; target: Element | null } | null): void {
-  if (next === null && pointer === null) return;
-  pointer = next;
-  if (!gazeFrame) gazeFrame = requestAnimationFrame(gaze);
-}
-
-function hearThePointer(): void {
+function listen(): void {
   if (hearing || typeof document === "undefined") return;
   hearing = true;
-  document.addEventListener("pointermove", event => {
-    lookAgain(event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY, target: event.target instanceof Element ? event.target : null });
-  }, { passive: true });
-  document.addEventListener("pointerout", event => { if (!event.relatedTarget) lookAgain(null); });
-  window.addEventListener("blur", () => lookAgain(null));
+  followPointer();
+  startBlinking();
   document.addEventListener("animationend", event => {
     if (event.animationName === 'slime-idle-hide') {
       const svg=(event.target as Element).closest<SVGElement>('svg.slime');
@@ -572,7 +536,7 @@ interface SlimeClock {
   reveal?: Animation;
   surface: HTMLElement; drawingKey: string; drawing?: { back: string; worn: string }; pending: boolean;
   mounting?: Mounting;
-  settle: SVGElement; look: SVGElement; motion: SVGElement; gaze: SVGElement; eyes: SVGElement;
+  settle: SVGElement; look: SVGElement; motion: SVGElement; gaze: SVGElement;
   marks: { part: SVGElement; bridge: SVGElement; give: number }[];
 }
 const clocks = new WeakMap<SVGElement, SlimeClock>();
@@ -586,11 +550,10 @@ function clockOf(svg: SVGElement): SlimeClock {
     sampled: Number.isFinite(size) && size <= 72, transitionUntil: 0,
     delay: parseFloat(svg.style.getPropertyValue('--slime-delay')) || 0,
     tempo: parseFloat(svg.style.getPropertyValue('--slime-tempo')) || 1,
-    since: parseFloat(svg.style.getPropertyValue('--slime-since')) || 0,
+    since: parseFloat(surface.style.getPropertyValue('--slime-since')) || 0,
     surface, drawingKey, drawing: drawings.get(drawingKey), pending: false,
     settle: svg.querySelector<SVGElement>('.slime-settle')!, look: svg.querySelector<SVGElement>('.slime-look')!,
     motion: svg.querySelector<SVGElement>('.slime-motion')!, gaze: svg.querySelector<SVGElement>('.slime-gaze')!,
-    eyes: svg.querySelector<SVGElement>('.slime-eyes')!,
     marks: [...svg.querySelectorAll<SVGElement>('.slime-mark')].map(part => ({ part,
       bridge: part.closest<SVGElement>('.slime-correction')!, give: parseFloat(part.style.getPropertyValue('--mark-give')) || 1 })) };
   clocks.set(svg, clock);
@@ -623,8 +586,8 @@ function statePose(clock: SlimeClock, kind: 'body' | 'eyes' | 'mark', now: numbe
   const state = clock.state, elapsed = now - clock.mounted;
   let pose;
   if (loopState(state)) {
-    const loop = LOOPS[state], period = (kind === 'eyes' ? loop.eyes : kind === 'mark' && state === 'thinking' ? 3.6 : loop.body) * clock.tempo * 1000;
-    const lag = kind === 'mark' ? state === 'thinking' ? 140 : state === 'searching' ? 120 : 0 : 0;
+    const loop = LOOPS[state], period = (kind === 'eyes' ? loop.eyes : loop.body) * clock.tempo * 1000;
+    const lag = kind === 'mark' && state === 'searching' ? 120 : 0;
     const phase = Math.max(0, elapsed - clock.delay - lag) / period;
     const cels = celsOf(state, kind);
     const sampled = clock.sampled && now >= clock.transitionUntil ? Math.floor(((phase % 1) + 1) % 1 * cels) / cels : phase;
@@ -651,7 +614,7 @@ function bridgePose(part: SVGElement, now: number): DOMMatrix {
 function startFrom(part: SVGElement, pose: DOMMatrix, now: number, duration = 320): void {
   for (const animation of settling.get(part)?.animations ?? []) animation.cancel();
   settling.delete(part);
-  if (pose.isIdentity || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+  if (pose.isIdentity || calm()) {
     part.classList.remove('slime-in-between'); return;
   }
   const e = (pose.a + pose.d) / 2, f = (pose.a - pose.d) / 2, g = (pose.b + pose.c) / 2, h = (pose.b - pose.c) / 2;
@@ -699,8 +662,8 @@ function enter(svg: SVGElement, state: SlimeState, visible = true): void {
   if (clock.state !== state) {
     svg.dataset.state = svg.dataset.moved = state;
     surface.dataset.state = state;
-    clock.eyes.setAttribute('d', eyePath(state));
     clock.state = state;
+    if (state === 'thinking') startDots(svg, shadeOf(surface.style.getPropertyValue('--slime-color')));
   }
   for (const strip of surface.querySelectorAll(':scope > .slime-loop')) strip.remove();
   clock.pending = !visible;
@@ -760,7 +723,7 @@ function mountSlice(job: Mounting): void {
   const elapsed = Math.max(0, performance.now() - clock.mounted);
   const delay = clock.delay - elapsed;
   for (const part of surface.querySelectorAll<HTMLElement>('.slime-cels, .slime-eye-cels, .slime-blink-cels')) part.style.animationDelay = `${delay}ms`;
-  const lag = state === 'thinking' ? 140 : state === 'searching' ? 120 : 0;
+  const lag = state === 'searching' ? 120 : 0;
   for (const part of surface.querySelectorAll<HTMLElement>('.slime-prop-cels')) part.style.animationDelay = `${delay + lag}ms`;
   if (svg.dataset.transitioning) {
     for (const root of job.roots) root.style.animationDelay = `${-elapsed}ms`;
@@ -781,7 +744,7 @@ function continueMount(): boolean {
 
 function holdVector(svg: SVGElement, clock: SlimeClock, duration: number): void {
   clock.reveal?.cancel(); clock.reveal = undefined;
-  if (typeof svg.animate !== 'function' || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  if (typeof svg.animate !== 'function' || calm()) return;
   clock.transitionUntil = performance.now() + duration;
   const reveal = svg.animate([{visibility:'visible'},{visibility:'visible'}], {duration});
   clock.reveal = reveal;
@@ -796,7 +759,18 @@ function holdVector(svg: SVGElement, clock: SlimeClock, duration: number): void 
 export function showSlime(surface: Element): void {
   if (document.visibilityState === "hidden" || surface.closest("[hidden], details:not([open])")) return;
   const svg = surface.querySelector<SVGElement>("svg.slime");
-  if (svg) admitStrips(svg, clockOf(svg));
+  if (!svg) return;
+  const clock = clockOf(svg);
+  if (clock.state === 'thinking') resumeDots(svg, clock);
+  admitStrips(svg, clock);
+}
+function resumeDots(svg: SVGElement, clock: SlimeClock): void {
+  const now = performance.now();
+  clock.since -= now - clock.mounted;
+  clock.mounted = now;
+  svg.dataset.slimeMounted = String(now);
+  clock.surface.style.setProperty('--slime-since', `${clock.since}ms`);
+  startDots(svg, shadeOf(clock.surface.style.getPropertyValue('--slime-color')));
 }
 function admitStrips(svg: SVGElement, clock: SlimeClock): void {
   if (!clock.pending) return;
@@ -814,13 +788,15 @@ function scheduleStrips(): void {
     if (!continueMount()) for (const svg of pendingStrips) {
       pendingStrips.delete(svg);
       const clock = clockOf(svg);
-      if (!svg.isConnected || !clock.pending || document.visibilityState === 'hidden' || svg.closest('[data-offscreen], [hidden], details:not([open])')) continue;
+      if (!svg.isConnected || !clock.pending || !inSight(svg)) continue;
       enter(svg, clock.state);
       break;
     }
     if (pendingStrips.size || mounts.length) scheduleStrips();
   });
 }
+
+const inSight = (face: Element): boolean => document.visibilityState !== 'hidden' && !face.closest('[data-offscreen], [hidden], details:not([open])');
 
 export function handOver(svg: SVGElement, state: SlimeState): void {
   handOverTogether([svg], state);
@@ -832,7 +808,10 @@ function handOverTogether(svgs: SVGElement[], state: SlimeState): void {
     const clock = clockOf(svg);
     if (clock.state === state) continue;
     clock.reveal?.cancel(); clock.reveal = undefined;
-    if (document.visibilityState === 'hidden' || svg.closest('[data-offscreen], [hidden], details:not([open])')) {
+    const seen = inSight(svg), thought = clock.state === 'thinking' ? now - clock.mounted - clock.since : 0;
+    changeEyes(clock.gaze, state, seen && thought < DOTS.wait + DOTS.eyes);
+    if (clock.state === 'thinking') leaveDots(svg, seen ? thought : 0);
+    if (!seen) {
       clock.mounted = now; clock.since = 0;
       enter(svg, state, false); delete svg.dataset.transitioning; continue;
     }
@@ -842,14 +821,14 @@ function handOverTogether(svgs: SVGElement[], state: SlimeState): void {
     enter(svg, state, false);
     clock.mounted = now; clock.since = 0;
     clock.transitionUntil = now + (state === 'error' ? 1600 : 320);
-    svg.style.setProperty('--slime-since', '0ms');
-    svg.style.animationName = 'none';
+    clock.surface.style.setProperty('--slime-since', '0ms');
+    svg.style.animationName = state === 'thinking' ? '' : 'none';
     if (loopState(state)) holdVector(svg, clock, clock.transitionUntil-now);
     const parts = [clock.motion, clock.gaze, ...clock.marks.map(mark => mark.part)];
     for (const [index, part] of parts.entries()) {
       if (loopState(state)) {
-        const loop = LOOPS[state], period = (index === 1 ? loop.eyes : index > 1 && state === 'thinking' ? 3.6 : loop.body) * clock.tempo * 1000;
-        const lag = index > 1 ? state === 'thinking' ? 140 : state === 'searching' ? 120 : 0 : 0;
+        const loop = LOOPS[state], period = (index === 1 ? loop.eyes : loop.body) * clock.tempo * 1000;
+        const lag = index > 1 && state === 'searching' ? 120 : 0;
         part.style.animationDelay = `${(clock.delay + lag) % period}ms`;
       } else part.style.removeProperty('animation-delay');
     }
@@ -861,8 +840,39 @@ function handOverTogether(svgs: SVGElement[], state: SlimeState): void {
   }
 }
 
+function turnPicture(face: HTMLElement, state: SlimeState): void {
+  if (face.dataset.state === state) return;
+  const svg = face.querySelector<SVGElement>('svg.slime')!;
+  face.dataset.state = svg.dataset.state = state;
+  changeEyes(svg.querySelector('.slime-gaze')!, state, inSight(face));
+}
+
+const HOLD_MS = 700;
+const HELD_STEPS: readonly SlimeState[] = ["working", "searching", "computer", "waiting"];
+const held = new Map<number, { state: SlimeState; timer: ReturnType<typeof setTimeout> }>();
+const movingFaces = (id: number): SVGElement[] => [...document.querySelectorAll<SVGElement>(`svg.slime[data-slime-member="${id}"]`)];
+const dotsShow = (svg: SVGElement): boolean => {
+  const clock = clockOf(svg);
+  return clock.state === 'thinking' && inSight(svg) && performance.now() - clock.mounted - clock.since >= DOTS.wait;
+};
+
+function handOverMember(id: number, state: SlimeState): void {
+  if (held.get(id)?.state === state) return;
+  clearTimeout(held.get(id)?.timer);
+  held.delete(id);
+  const faces = movingFaces(id);
+  if (!HELD_STEPS.includes(state) || !faces.some(dotsShow)) { handOverTogether(faces, state); return; }
+  held.set(id, { state, timer: setTimeout(() => {
+    held.delete(id);
+    handOverTogether(movingFaces(id), state);
+    lookAgain();
+  }, HOLD_MS) });
+}
+
 const paint = (id: number, state: SlimeState): void => {
-  handOverTogether([...document.querySelectorAll<SVGElement>(`svg.slime[data-slime-member="${id}"]`)], state);
+  handOverMember(id, state);
+  for (const face of document.querySelectorAll<HTMLElement>(`[data-slime-eyes="${id}"]`)) turnPicture(face, state);
+  lookAgain();
 };
 
 export function followSlimeRoster(members: readonly { id: number; activity?: string; activity_label?: string; waiting?: boolean }[]): void {
@@ -909,16 +919,22 @@ export function setSlimeState(id: number, state: SlimeState, label?: string): vo
 const delayOf = (seed: number, now: number): number => -Math.round(now + (Math.abs(seed) % 7) * 777);
 const tempoOf = (seed: number): number => Number((0.94 + (Math.abs(seed * 37) % 13) * 0.01).toFixed(2));
 
-export function slimeFaceHTML(member: SlimeFacts & { avatar?: string | null }, size: number, cls = "", moving = false): string {
+export function presenceAttributes(id: number): string {
+  const label = labels.get(id) ?? "";
+  return `data-presence-member="${id}"${label ? ` data-tooltip="${label.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""}`;
+}
+
+export function slimeFaceHTML(member: SlimeFacts & { avatar?: string | null }, size: number, cls = "", moving: Moving = false): string {
   const slime = parseSlime(member.avatar) ?? { color: defaultColor(member.id) };
   const rest = restingState(member, Date.now());
   resting.set(member.id, rest);
-  const label = labels.get(member.id) ?? "";
-  const frame = `<span class="av mb-av mb-av-slime${cls ? ` ${cls}` : ""}" data-presence-member="${member.id}"${label ? ` data-tooltip="${label.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : ""} style="--av:${Math.round(size)}px" aria-hidden="true">`;
+  const frame = `<span class="av mb-av mb-av-slime${cls ? ` ${cls}` : ""}" ${presenceAttributes(member.id)} style="--av:${Math.round(size)}px" aria-hidden="true">`;
   if (!moving) return frame + slimeSVG(slime, { state: rest, member: member.id, crown: member.crowned ?? member.id === crownedId() }) + `</span>`;
-  const state = member.waiting ? "blocked" : activity.get(member.id) ?? rest, now = performance.now(), start = began.get(member.id);
+  const holding = moving === true && held.has(member.id), now = performance.now();
+  const state = holding ? "thinking" : member.waiting ? "blocked" : activity.get(member.id) ?? rest;
+  const start = holding ? now - DOTS.wait - DOTS.shrink : began.get(member.id);
   return frame +
-    slimeSVG(slime, { state, member: member.id, crown: member.crowned ?? member.id === crownedId(), delay: delayOf(member.id, now), tempo: tempoOf(member.id), since: start === undefined ? undefined : -Math.round(now - start), moving: true }) + `</span>`;
+    slimeSVG(slime, { state, member: member.id, crown: member.crowned ?? member.id === crownedId(), delay: delayOf(member.id, now), tempo: tempoOf(member.id), since: start === undefined ? undefined : -Math.round(now - start), moving }) + `</span>`;
 }
 
 const OFF_SEASON = new Date(2000, 5, 1);

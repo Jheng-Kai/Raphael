@@ -1,4 +1,5 @@
 import { deliverySteps, directions, discount, placeLine, placeNumber, productLine, shipmentLine, type Place, type Product, type Shipment, type ShopForm } from "../shared/cards-shop";
+import { formatAmount, formatDay, formatPercent } from "./format";
 import { getLocale, t } from "./i18n";
 import { esc, ico, iconButton } from "./ui";
 import "./cards-shop.css";
@@ -20,15 +21,15 @@ function options(label: string, choices?: string[]): string {
 }
 
 function product(p: Product, point: Point): string {
-  const money = (value: number) => esc(value.toLocaleString(getLocale(), { style: "currency", currency: p.currency, currencyDisplay: "code", maximumFractionDigits: 6 }));
+  const money = (value: number) => esc(formatAmount(value, p.currency));
   const price = p.sold_out ? `<s>${money(p.price)}</s><b>${esc(t("forms.soldOut"))}</b>` : `<b>${money(p.price)}</b>`;
-  const deal = p.old_price ? `<s>${money(p.old_price)}</s><span class="shop-off">▼ ${discount(p.price, p.old_price)}%</span>` : "";
+  const deal = p.old_price ? `<span class="shop-deal"><s>${money(p.old_price)}</s> <span class="shop-off">▼ ${esc(formatPercent(discount(p.price, p.old_price)))}</span></span>` : "";
   return `<article class="shop-item" tabindex="0"${point(p.title, productLine(p))}>${photo(p.photo)}` +
     `<div class="shop-info"><strong class="shop-title" title="${esc(p.title)}">${esc(p.title)}</strong>` +
-    `<div class="shop-price">${price}${deal}</div>${rating(p.rating)}` +
+    `<div class="shop-price">${price}${deal}</div>${rating(p.rating)}<div class="shop-rest">` +
     `${options(t("forms.size"), p.sizes)}${options(t("forms.colour"), p.colours)}` +
     (p.about ? `<div class="shop-about"><b>${esc(t("forms.about"))}</b> ${esc(p.about)}</div>` : "") +
-    `<div class="shop-links">${link(p.url, p.store, "btn sm shop-store")}</div></div></article>`;
+    `<div class="shop-links">${link(p.url, p.store, "btn sm shop-store")}</div></div></div></article>`;
 }
 
 function row<T>(items: T[], render: (item: T, index: number) => string, group?: string): string {
@@ -47,7 +48,7 @@ function shipment(s: Shipment, point: Point): string {
   const active = steps.indexOf(s.status);
   const timeline = steps.map((step, index) =>
     `<li data-status="${step}"${index === active ? ' aria-current="step"' : index < active ? ' class="shop-done"' : ""}>${esc(t(statusLabel[step]))}</li>`).join("");
-  const arrival = s.arrival && new Date(`${s.arrival}T12:00:00`).toLocaleDateString(getLocale(), { dateStyle: "medium" });
+  const arrival = s.arrival && formatDay(s.arrival);
   return `<article class="shop-order" tabindex="0"${point(s.order, shipmentLine(s))}>` +
     `<div class="shop-order-head"><strong>${esc(s.store)}</strong><span>#${esc(s.order)}</span>` +
     iconButton("copy", t("forms.copyOrder"), ` data-rich-act="copy-order" data-order="${esc(s.order)}"`) + "</div>" +

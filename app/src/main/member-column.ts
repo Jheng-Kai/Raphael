@@ -1,13 +1,18 @@
+import { searchOnCommit } from "./composition";
 import { DRAFT_EVENT, unsentWords } from "./composer-drafts";
 import { createRoomsSection, openNewGroupChat } from "./group-chats";
 import { t } from "./i18n";
 import { createMessageSearch } from "./message-search";
+import { litRows } from "./lit-row";
+import { findsName } from "./find-match";
+import { searchIconHTML, searchLabelHTML } from "./shortcuts";
+import { lookAgain } from "./slime-eyes";
 import { movedGroup, movedMember } from "./member-order";
-import { lightHTML, lightOf } from "./sidebar-light";
+import { lightHTML, lightName, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
 import type { Member, MembersList } from "./types";
 import { type ConfirmWords, confirmDelete } from "./member-dialogs";
-import { closeMenu, esc, ico, iconButton, openPopover } from "./ui";
+import { closeMenu, closeMenuAndFocus, esc, ico, iconButton, openPopover } from "./ui";
 import { shortcutText } from "./keys";
 
 export interface ColumnView {
@@ -20,30 +25,38 @@ export interface ColumnView {
   fresh: ReadonlySet<number>;
 }
 
-const memberDot = (member: Member, v: Pick<ColumnView, "current" | "active">): string =>
-  lightHTML(lightOf(member, v.active !== false && member.id === v.current));
+const memberLight = (member: Member, v: Pick<ColumnView, "current" | "active">) =>
+  lightOf(member, v.active !== false && member.id === v.current);
+
+export function rowWords(member: Member, last: string | undefined): { text: string; kind: "" | "is-draft" | "is-wait"; question?: string } {
+  const unsent = plainLine(unsentWords("member", member.id));
+  if (unsent) return { text: t("members.draft", { p0: unsent }), kind: "is-draft" };
+  const { text, waiting, question } = previewOf(member, last);
+  return { text, kind: waiting ? "is-wait" : "", question };
+}
 
 function pinnedTileHTML(member: Member, v: ColumnView, top: boolean): string {
-  const role = memberRole(member);
+  const role = memberRole(member), words = rowWords(member, v.previews.get(member.id)), light = memberLight(member, v);
+  const label = [member.name, role, light && lightName(light)].filter(Boolean).join(" · ");
+  const question = words.question === undefined ? "" : ` data-question="${esc(words.question)}"`;
   return (
     `<div class="mb-item" data-member-item="${member.id}" draggable="true">` +
-    `<button type="button" class="nav mb-row mb-tile${top ? " mb-chief" : ""}" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}" aria-label="${esc(role ? `${member.name} · ${role}` : member.name)}">` +
-    faceHTML(member, 64, { moving: true }) + `<b>${esc(member.name)}</b>${memberDot(member, v)}</button>` +
+    `<button type="button" class="nav mb-row mb-tile${top ? " mb-chief" : ""}" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}" data-line="${esc(words.text)}"${question} aria-label="${esc(label)}">` +
+    faceHTML(member, 64, { moving: true }) + `<b>${esc(member.name)}</b>${lightHTML(light, true)}</button>` +
     iconButton("more", t("members.more", { p0: member.name }), ` data-member-more="${member.id}" aria-haspopup="menu" aria-expanded="false" data-k="member-more:${member.id}"`, "mb-more") +
     `</div>`
   );
 }
 
 export function memberRowHTML(member: Member, v: Pick<ColumnView, "current" | "active" | "previews" | "fresh"> & { list?: ColumnView["list"] }): string {
-  const unsent = plainLine(unsentWords("member", member.id));
-  const preview = unsent ? { text: t("members.draft", { p0: unsent }), waiting: false } : previewOf(member, v.previews.get(member.id));
-  const dot = memberDot(member, v);
+  const words = rowWords(member, v.previews.get(member.id));
+  const dot = lightHTML(memberLight(member, v), words.kind === "is-wait");
   return (
     `<div class="mb-item${v.fresh.has(member.id) ? " is-new" : ""}" data-member-item="${member.id}" draggable="true">` +
     `<button type="button" class="nav mb-row" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}">` +
     faceHTML(member, 40, { moving: true }) +
     `<span class="mb-row-main"><span class="mb-row-t"><b>${esc(member.name)}</b></span>` +
-    (preview.text ? `<span class="mb-row-p${unsent ? " is-draft" : preview.waiting ? " is-wait" : ""}">${esc(preview.text)}</span>` : "") +
+    (words.text ? `<span class="mb-row-p${words.kind && ` ${words.kind}`}">${esc(words.text)}</span>` : "") +
     `</span>${dot}</button>` +
     iconButton("more", t("members.more", { p0: member.name }), ` data-member-more="${member.id}" aria-haspopup="menu" aria-expanded="false" data-k="member-more:${member.id}"`, "mb-more") +
     `</div>`
@@ -74,22 +87,22 @@ function sectionHTML(section: MemberSection, v: ColumnView, headed: boolean): st
 
 export const HIDDEN_SECTION = -1;
 
-function hiddenSectionHTML(hidden: readonly Member[], v: ColumnView): string {
+function hiddenSectionHTML(hidden: readonly Member[], v: ColumnView, rooms: readonly string[]): string {
   const open = v.unfolded?.has(HIDDEN_SECTION) === true, name = t("members.hiddenSection");
-  return `<section class="mb-sec mb-hidden" data-group="hidden" data-open="${open}"${hidden.length ? "" : " data-empty"}>` +
-    `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span><span class="mb-gcount">${hidden.length}</span>` +
+  return `<section class="mb-sec mb-hidden" data-group="hidden" data-open="${open}"${hidden.length || rooms.length ? "" : " data-empty"}>` +
+    `<div class="mb-ghead"><span class="mb-gname">${esc(name)}</span><span class="mb-gcount">${hidden.length + rooms.length}</span>` +
     iconButton("down", t("members.toggleGroup", { p0: name }), ` data-group-fold="${HIDDEN_SECTION}" aria-expanded="${open}" data-k="group-fold:hidden"`, "mb-fold") +
     `</div><div class="mb-gbody"${open ? "" : " inert"}><div class="mb-gclip">${hidden.map((member) => memberRowHTML(member, v)).join("")}` +
-    `<div class="mb-hidden-rooms" data-hidden-rooms></div></div></div></section>`;
+    `<div class="mb-hidden-rooms" data-hidden-rooms data-k="hidden-rooms">${rooms.join("")}</div></div></div></section>`;
 }
 
-export function columnHTML(v: ColumnView): string {
+export function columnHTML(v: ColumnView, rooms: readonly string[] = []): string {
   const chiefId = primaryIdOf(v.list), all = chiefFirst(v.list?.members ?? [], chiefId), top = all.find(m => m.id === chiefId);
   const pinned = all.filter(m => m.pinned && (m.id === chiefId || !m.hidden));
   const sections = memberSections({ members: all.filter(m => !m.pinned), groups: v.list?.groups ?? [] }, "", chiefId);
   const chief = top ? memberRowHTML(top, v).replace('class="nav mb-row"', 'class="nav mb-row mb-chief"') : "";
   const hidden = all.filter(m => m.hidden && m.id !== chiefId);
-  return (pinned.length ? `<div class="mb-pinned">${pinned.map(m => pinnedTileHTML(m, v, m.id === chiefId)).join("")}</div>` : "") + (top?.pinned ? "" : chief) + sections.map((section) => sectionHTML(section, v, section.group !== null || sections.length > 1)).join("") + hiddenSectionHTML(hidden, v);
+  return (pinned.length ? `<div class="mb-pinned">${pinned.map(m => pinnedTileHTML(m, v, m.id === chiefId)).join("")}</div>` : "") + (top?.pinned ? "" : chief) + sections.map((section) => sectionHTML(section, v, section.group !== null || sections.length > 1)).join("") + hiddenSectionHTML(hidden, v, rooms);
 }
 
 export interface ColumnHost {
@@ -117,11 +130,11 @@ export interface MemberColumn {
   menu(id: number, anchor: HTMLElement): void;
 }
 
-export interface ActionItem { disabled?: string; id: string; label: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
+export interface ActionItem { disabled?: string | boolean; id: string; label: string; keys?: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
 export const SEP = "-";
 
 export function openActions(anchor: HTMLElement, items: readonly (ActionItem | typeof SEP)[], onPick: (id: string, row: HTMLElement) => void,
-  lead?: { html: string; onPick(value: string): void }): void {
+  lead?: { html: string; onPick(value: string): void }, placement?: "below"): void {
   const el = openPopover(
     anchor,
     (lead?.html ?? "") + items
@@ -129,33 +142,31 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
         (item) => item === SEP ? `<div class="menu-sep" role="separator"></div>` :
           `<button type="button" role="menuitem"${item.danger ? ' class="danger"' : ""} tabindex="-1" data-pick="${esc(item.id)}"${item.disabled ? ' disabled aria-disabled="true"' : ""}${item.ask ? " data-confirm" : ""}${item.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ""}>` +
           `<span class="ck">${item.icon ? ico(item.icon) : ""}</span>` +
-          (item.disabled ? `<span class="mtd"><span class="mt">${esc(item.label)}</span><span class="mdesc">${esc(item.disabled)}</span></span>`
-            : `<span class="mt">${esc(item.label)}</span>`) + (item.submenu ? ico("right") : "") + "</button>",
+          (typeof item.disabled === "string" && item.disabled ? `<span class="mtd"><span class="mt">${esc(item.label)}</span><span class="mdesc">${esc(item.disabled)}</span></span>`
+            : `<span class="mt">${esc(item.label)}</span>`) + (item.keys ? `<span class="mtrail">${esc(item.keys)}</span>` : "") + (item.submenu ? ico("right") : "") + "</button>",
       )
       .join(""),
-    { className: "menu mb-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined,
+    { className: "menu mb-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined, placement,
       navigation: { step: direction => direction === "forward" } },
   );
   el.addEventListener("click", (e) => {
     const led = lead && (e.target as Element).closest<HTMLElement>("[data-lead]");
-    if (led) { closeMenu(); anchor.focus({ preventScroll: true }); lead.onPick(led.dataset.lead ?? ""); return; }
+    if (led) { closeMenuAndFocus(anchor); lead.onPick(led.dataset.lead ?? ""); return; }
     const pick = (e.target as Element).closest<HTMLElement>("[data-pick]");
     if (!pick || pick.hasAttribute("disabled")) return;
     const id = pick.dataset.pick ?? "";
     const words = items.find((item): item is ActionItem => item !== SEP && item.id === id)?.ask;
     if (pick.hasAttribute("data-confirm") && words) {
-      closeMenu();
-      anchor.focus({ preventScroll: true });
+      closeMenuAndFocus(anchor);
       void confirmDelete("", { words }).then(yes => { if (yes) onPick(id, pick); });
       return;
     }
     if (!pick.hasAttribute("aria-haspopup")) {
-      closeMenu();
-      anchor.focus({ preventScroll: true });
+      closeMenuAndFocus(anchor);
     }
     onPick(id, pick);
   });
-  el.querySelector<HTMLElement>("button")?.focus();
+  el.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
 }
 
 export function memberMenu(id: number, anchor: HTMLElement, host: Pick<ColumnHost, "view" | "moveMember" | "deleteMember" | "memberAction">): void {
@@ -192,12 +203,16 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     `<div class="mb-top" data-window-drag>${iconButton("search", t("chat.searchAll"), ' data-col="search" aria-haspopup="dialog"', "mb-tool")}` +
     `${iconButton("plus", t("members.add"), ' data-col="add" aria-haspopup="menu" aria-expanded="false"', "mb-tool")}</div>` +
     `<nav class="mb-scroll"><div class="mb-list"></div></nav>`;
-  const rooms = createRoomsSection(() => host.view().active !== false);
-  el.querySelector(".mb-scroll")!.append(rooms);
   const searchButton = el.querySelector<HTMLElement>('[data-col="search"]')!;
   const addButton = el.querySelector<HTMLElement>('[data-col="add"]')!;
   const list = el.querySelector<HTMLElement>(".mb-list")!;
   const nav = el.querySelector<HTMLElement>(".mb-scroll")!;
+  let hiddenRooms: string[] = [];
+  const rooms = createRoomsSection(() => host.view().active !== false, {
+    host: list,
+    draw(rows) { hiddenRooms = rows; drawList(); },
+  });
+  nav.append(rooms);
   const folded = new Set<number>();
   const unfolded = new Set<number>();
   try { for (const id of JSON.parse(localStorage.getItem("raphael.sidebar.folders") ?? "[]")) if (Number.isInteger(id) && id !== HIDDEN_SECTION) folded.add(id); } catch { }
@@ -217,12 +232,17 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     addButton.title = t("members.add");
     searchButton.setAttribute("aria-label", t("chat.searchAll"));
     searchButton.title = t("chat.searchAll");
+    for (const part of [el.querySelector(".mb-top")!, rooms]) part.dispatchEvent(new Event("sidebar-draw"));
+    drawList();
+  }
+
+  function drawList(): void {
     const focusKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-k]");
     const key = focusKey && list.contains(focusKey) ? focusKey.dataset.k : undefined;
-    search.draw("", columnHTML({ ...host.view(), folded, unfolded }));
-    rooms.dispatchEvent(new Event("sidebar-draw"));
+    search.draw("", columnHTML({ ...host.view(), folded, unfolded }, hiddenRooms));
     const focused = key ? list.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`) : null;
     if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
+    lookAgain();
   }
 
   function toggleFold(id: number): boolean {
@@ -244,7 +264,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     const row = rowOf();
     if (!row) return;
     const box = row.getBoundingClientRect(), view = nav.getBoundingClientRect();
-    if (box.top >= view.top && box.bottom <= view.bottom) return;
+    if (!box.height || box.top >= view.top && box.bottom <= view.bottom) return;
     nav.scrollTop += box.top + box.height / 2 - (view.top + view.height / 2);
   }
 
@@ -271,7 +291,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       openActions(
         addButton,
         [
-          { id: "member", label: t("members.newMember") + "  " + shortcutText(["Primary", "N"]), icon: "plus" },
+          { id: "member", label: t("members.newMember"), keys: shortcutText(["Primary", "N"]), icon: "plus" },
           { id: "group", label: t("members.newGroup"), icon: "folder" },
           ...(primaryIdOf(host.view().list) === null ? [] : [{ id: "group-chat", label: t("members.sideNewGroupChat"), icon: "chat" as const }]),
           { id: "member-store", label: t("store.title"), icon: "store" },
@@ -283,6 +303,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
           else if (host.newGroupChat) host.newGroupChat();
           else void openNewGroupChat();
         },
+        undefined, "below",
       );
   });
   el.addEventListener("click", (e) => {
@@ -387,40 +408,42 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
   function searchRowsHTML(words: string): string {
     const view = host.view();
     const members = chiefFirst(view.list?.members ?? [], primaryIdOf(view.list)).filter(m => !m.hidden && memberMatches(m, words));
-    if (!members.length) return `<p class="mb-none">${esc(t("members.noMatch"))}</p>`;
-    return members.map(m => `<button type="button" class="nav side-search-row" data-member="${m.id}">${faceHTML(m, 28)}` +
-      `<span class="side-search-main"><b>${esc(m.name)}</b><span>${esc(previewOf(m, view.previews.get(m.id)).text)}</span></span></button>`).join("");
+    return members.length ? searchLabelHTML(t("chat.members")) + members.map(m => `<button type="button" class="nav side-search-row" data-member="${m.id}">${faceHTML(m, 32)}` +
+      `<span class="side-search-main"><b>${esc(m.name)}</b><span>${esc(previewOf(m, view.previews.get(m.id)).text)}</span></span></button>`).join("") : "";
+  }
+
+  function searchNewHTML(words: string): string {
+    const label = t("members.newMember");
+    return words.trim() && !findsName([label], words) ? "" : searchLabelHTML(t("completion.commands")) +
+      `<button type="button" class="nav side-search-row" data-search-new>${searchIconHTML("plus")}<span class="side-search-main"><b>${esc(label)}</b></span></button>`;
   }
 
   function openSearch(anchor: HTMLElement): void {
     if (document.querySelector(".side-search")) { closeMenu(); return; }
     const panel = openPopover(anchor,
       `<label class="side-search-field">${ico("search")}<input type="search" class="side-search-input" autocomplete="off" spellcheck="false"></label>` +
-      `<div class="side-search-rows"></div>` +
-      `<button type="button" class="nav side-search-new" data-search-new>${ico("plus")}<span>${esc(t("members.newMember"))}</span></button>`,
+      `<div class="side-search-rows"></div>`,
       {
         className: "menu side-search", role: "dialog", label: t("chat.searchAll"),
         placement: "middle",
-        onKey: event => {
-          if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return false;
-          panel.querySelector<HTMLButtonElement>(".side-search-rows button")?.click();
-          return true;
-        },
+        onKey: event => lit.key(event),
       });
     const input = panel.querySelector<HTMLInputElement>("input")!;
     input.placeholder = t("chat.searchAll"); input.setAttribute("aria-label", t("chat.searchAll"));
     const rows = panel.querySelector<HTMLElement>(".side-search-rows")!;
     const leave = (): void => closeMenu();
+    const lit = litRows(rows);
     const lookup = createMessageSearch(rows, {
       name: id => memberOf(host.view().list, id)?.name ?? "",
       face: id => {
         const member = memberOf(host.view().list, id);
-        return member ? faceHTML(member, 28) : "";
+        return member ? faceHTML(member, 32) : "";
       },
       open: (member, conversation, turn) => { leave(); host.openMessage?.(member, conversation, turn); },
+      drawn: query => lit.drawn(query),
     });
-    const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value));
-    input.addEventListener("input", redraw);
+    const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value), searchNewHTML(input.value));
+    searchOnCommit(input, redraw);
     panel.addEventListener("click", event => {
       const target = event.target as Element;
       if (target.closest("[data-search-new]")) { leave(); host.newMember(null); return; }

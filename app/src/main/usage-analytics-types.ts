@@ -15,19 +15,11 @@ export type UsageRange = "7d" | "30d";
 export interface UsageAnalytics {
   range: UsageRange;
   days: string[];
-  cost_by: { purpose: UsageBreakdown; model: UsageBreakdown; provider: UsageBreakdown; billing: UsageBreakdown };
+  cost_by: { purpose: UsageBreakdown; model: UsageBreakdown; provider: UsageBreakdown; billing: UsageBreakdown; member: UsageBreakdown };
   spend: { api_usd: number; plan_usd: number; unpriced: number };
-  members: { id: number; name: string; role: string; turns: number; cost_usd: number; plan_usd: number; share: number; models: { model: string; turns: number; cost_usd: number | null }[] }[];
-  tools: UsageBreakdown;
-  messages_by: { model: UsageBreakdown; source: UsageBreakdown };
 }
 
 export type SpendPart = "system" | "tools" | "skills" | "memory" | "messages" | "tool_results" | "harness" | "output" | "unknown";
-export interface SpendByPart {
-  range: UsageRange;
-  since_ms?: number | null;
-  parts: { part: SpendPart; name: string | null; tokens: number; cost_usd: number; reported_cost_usd: number }[];
-}
 export interface PromptMakeup {
   estimated?: boolean;
   system?: number;

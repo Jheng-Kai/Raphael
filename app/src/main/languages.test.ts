@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { LOCALES, setLocale } from "./i18n";
 import { ico } from "./ui";
@@ -198,4 +200,22 @@ test("every interface language has a dictation language of the core's list, and 
   expect(dictationLanguagesFor("zh-CN")).toEqual(["zh-CN"]);
   expect(dictationLanguagesFor("ru")).toEqual(["en-US"]);
   expect(dictationLanguagesFor("unknown")).toEqual(["en-US"]);
+});
+
+test("the chip of a language's written forms points beside, and the long list fades where it goes on", () => {
+  expect(languagePanelHTML(GROUPS, [])).toContain(`${ico("right")}</button>`);
+  const css = readFileSync(join(import.meta.dirname, "styles.css"), "utf8");
+  expect(css).toContain(".lang-panel .lang-list { padding-bottom: var(--sp-5); scroll-padding-block: var(--sp-5); mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--sp-5)), transparent); }");
+  expect(css).toContain(".lang-panel .lang-list[data-under] {");
+});
+
+test("the chip's chevron turns round when its forms open on the left", () => {
+  const css = readFileSync(join(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('.lang-panel[data-opens="left"] .lang-variant-sel .i { rotate: 180deg; }');
+  expect(css).toContain(".menu.lang-variant-menu { width: var(--variants-w);");
+});
+
+test("a written form takes the free room of its row before it is cut, and never pushes the language's name", () => {
+  expect(readFileSync(join(__dirname, "settings-polish.css"), "utf8")).toContain(".lang-row > .sel { flex: 0 1 auto; min-width: 0; max-width: none; margin-inline-end: var(--sp-1); }");
+  expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toContain(".lang-row > .lang-item { flex: 1 0 auto; width: auto; }");
 });

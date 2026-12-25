@@ -173,7 +173,7 @@ async def test_history_places_steered_words_after_the_progress_they_answered_and
     release.set()
     result = await first
     kinds = [m["kind"] for m in rig.history.messages([result["turn_id"]])[result["turn_id"]] if m["kind"] != "event"]
-    assert kinds == ["thinking", "progress", "progress", "reply"]
+    assert kinds == ["thinking", "reply", "progress", "reply"]
     await typed(rig, "What comes next?")
     [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
                 if m["role"] == "user" and "Review the project" in str(m["content"])]

@@ -34,10 +34,11 @@ def grouped(rows, days, labels=None):
     indices = {day: i for i, day in enumerate(days)}
     for day, key, value in rows:
         values[key][indices[day]] += value
-    ranked = sorted(values, key=lambda key: (-sum(values[key]), key))
+    ranked = sorted((key for key in values if key != "__other__"), key=lambda key: (-sum(values[key]), key))
     total = sum(sum(v) for v in values.values())
-    if len(ranked) > 5:
-        values["__other__"] = [sum(values[key][i] for key in ranked[5:]) for i in range(len(days))]
+    rest = ranked[5:]
+    if rest or "__other__" in values:
+        values["__other__"] = [values["__other__"][i] + sum(values[key][i] for key in rest) for i in range(len(days))]
         ranked = [*ranked[:5], "__other__"]
     return {"total": total, "series": [
         {"key": key, "label": (labels or {}).get(key, key), "values": values[key], "total": sum(values[key]),
@@ -249,7 +250,9 @@ class UsageAnalytics:
                     pass
             return pid
 
-        cost_rows = {key: [] for key in ("purpose", "model", "provider", "billing")}
+        member_info = {row[0]: (row[1], row[2]) for row in self.conn.execute("SELECT id,name,role FROM members")}
+        member_labels = {"0": "Raphael", **{str(mid): name for mid, (name, _) in member_info.items()}}
+        cost_rows = {key: [] for key in ("purpose", "model", "provider", "billing", "member")}
         spent = {"api_usd": 0.0, "plan_usd": 0.0, "unpriced": 0}
         plan_of = defaultdict(float)
         prices = {}
@@ -268,12 +271,12 @@ class UsageAnalytics:
                     cost += plan
             model = model.partition("?effort=")[0] if model else model
             for key, value in (("purpose", purpose), ("model", model), ("provider", provider(model)),
-                               ("billing", billing)):
+                               ("billing", billing),
+                               ("member", str(member) if str(member) in member_labels else "__other__")):
                 cost_rows[key].append((day(at), value or "unknown", cost))
         turns = list(self.conn.execute(
             f"SELECT {performer_sql('t')},model,source,cost_usd,created_at_ms FROM agent_turns t"
             " WHERE created_at_ms >= ? AND created_at_ms < ?", bounds))
-        member_info = {row[0]: (row[1], row[2]) for row in self.conn.execute("SELECT id,name,role FROM members")}
         members = {}
         for mid, model, source, cost, at in turns:
             model = model.partition("?effort=")[0] if model else model
@@ -323,7 +326,7 @@ class UsageAnalytics:
         return {
             "range": params["range"], "start_day": days[0], "end_day": days[-1],
             "days": days, "tz": str(zone or now.astimezone().tzinfo), "today_day": today.isoformat(),
-            "cost_by": {key: grouped(rows, days, provider_labels if key == "provider" else None)
+            "cost_by": {key: grouped(rows, days, {"provider": provider_labels, "member": member_labels}.get(key))
                         for key, rows in cost_rows.items()},
             "spend": spent,
             "members": sorted(members.values(), key=lambda m: (m["id"] != 0, -m["cost_usd"] - m["plan_usd"], -m["turns"],

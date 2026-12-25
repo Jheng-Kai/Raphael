@@ -1,3 +1,4 @@
+import { pageIcon } from "./attachments";
 import { backgroundQuestionHTML } from "./background-questions";
 import { cardHTML, waitingCloseHTML } from "./card";
 import { t } from "./i18n";
@@ -5,6 +6,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { plainLine } from "./members";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState, ProactiveWaiting } from "./types";
 import { btn, esc, ico } from "./ui";
+import { listText } from "./format";
 
 export interface PlanLook {
   face(id: number, size: number): string;
@@ -60,7 +62,7 @@ function createCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, 
   const ids = ` data-task="${task.id}" data-step="${waiting.step_id}"${busy ? " disabled" : ""}`;
   const rows = Object.entries(FIELD_WORDS).map(([field, key]) => {
     const raw = waiting.fields[field];
-    const value = Array.isArray(raw) ? raw.join(", ") : raw ?? "";
+    const value = Array.isArray(raw) ? listText(raw) : raw ?? "";
     return value ? fieldHTML(plain(key), value) : "";
   }).join("");
   return cardHTML({
@@ -79,7 +81,7 @@ function stuckCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, {
     btn(esc(t("proactive.assign", { p0: person.name })) + (person.tried ? `<small>${esc(t("proactive.tried"))}</small>` : ""), "sm",
       ` data-rz="assign" data-member="${person.id}"${ids}${off}`)).join("");
   return cardHTML({
-    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), statusInHeading: true, body: waiting.text,
+    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), hideStatus: !waiting.candidates.length, body: waiting.text,
     actions: people,
     cls: "permission-card rz-ask rz-stuck", attrs: ` data-rz-waiting="stuck" data-rz-key="${task.id}:${waiting.step_id}"`,
   });
@@ -100,8 +102,7 @@ export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   if (waiting.kind === "create_member") return createCardHTML(plan, waiting, busy);
   if (waiting.kind === "stuck") return stuckCardHTML(plan, waiting, busy);
   if (waiting.kind === "elsewhere") return elsewhereCardHTML(plan, waiting);
-  const asker = { face: look.face(waiting.member_id, 22), name: waiting.member_name || null };
-  return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, asker)}</div>`;
+  return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, waiting.member_name)}</div>`;
 }
 
 export const planHTML = (plan: ProactiveTask, look: PlanLook): string => stepsHTML(plan, look) + waitingHTML(plan, look);
@@ -128,7 +129,7 @@ export interface ProposalStands { away?: ProposalAway; start?: string; makes?: s
 export type ProposalOf = (proposalId: number) => ProposalStands;
 
 const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = ""): string =>
-  `<button type="button" class="btn attachment-file rz-link"${attrs}>${ico(icon)}` +
+  `<button type="button" class="btn attachment-file rz-link"${attrs}>${pageIcon(icon)}` +
   `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(plainLine(reason))}</small>` : ""}</span></button>`;
 
 const proposalStands = (event: FeedEvent, proposalOf?: ProposalOf): ProposalStands | undefined =>

@@ -25,7 +25,7 @@ export function stopOffscreenSlimes(root: ParentNode & Node = document.body): ()
   });
   lines.observe(root, { childList: true, subtree: true });
   const resume = (): void => {
-    if (document.visibilityState !== "hidden") for (const surface of root.querySelectorAll(`${SURFACE}[data-slime-pending]:not([data-offscreen])`)) showSlime(surface);
+    if (document.visibilityState !== "hidden") for (const surface of root.querySelectorAll(`${SURFACE}:is([data-slime-pending], [data-state="thinking"]):not([data-offscreen])`)) showSlime(surface);
   };
   document.addEventListener("visibilitychange", resume);
   return () => { lines.disconnect(); sight.disconnect(); document.removeEventListener("visibilitychange", resume); };

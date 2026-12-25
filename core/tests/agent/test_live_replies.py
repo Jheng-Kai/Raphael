@@ -138,7 +138,7 @@ async def test_only_explicit_public_reply_fields_are_published(make_rig, client)
                                     "reasoning": "PRIVATE", "tool_output": "RAW"}), ("local_time", {})),
                     chat(json.dumps({"text": "Complete.", "detail": "Receipt"}))]
     await typed(rig)
-    assert bodies(rig) == ["Complete."]
+    assert bodies(rig) == ["Checking.", "Complete."]
     assert all("PRIVATE" not in text and "RAW" not in text for text in replies(rig))
 
 

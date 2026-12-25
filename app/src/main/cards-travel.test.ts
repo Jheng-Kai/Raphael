@@ -131,8 +131,8 @@ for (const [kind, item] of Object.entries(examples)) {
       expect(formsPlainText(raw)).toBe(raw);
       expect(replyContentHTML(raw)).toContain("<pre>");
     }
-    expect(replyContentHTML(text.slice(0, -3))).toContain("<pre>");
-    expect(replyContentHTML(text.slice(0, -3), "", true)).toContain("answer-form-pending");
+    expect(replyContentHTML(text.slice(0, -3))).toContain(`message-${kind}`);
+    expect(replyContentHTML(text.slice(0, -6))).toContain("<pre>");
     expect(parseAnswerForm(kind, JSON.stringify({ items: Array(25).fill(item) }))).toBeNull();
     expect(parseAnswerForm(kind, JSON.stringify({ items: [item] }) + " ".repeat(24000))).toBeNull();
   });
@@ -174,7 +174,7 @@ test("flights group each leg, disclose fees above fares and expand beyond eight"
   expect(legs[1].textContent).toContain("Homebound");
   expect(legs[0].querySelectorAll(".trip-row:not([hidden])")).toHaveLength(8);
   const row = legs[0].querySelector<HTMLElement>(".trip-row")!;
-  for (const word of ["Sky", "SFO", "TPE", "22:00", "05:00", "15", "NRT", "USD", "No change fee"]) expect(row.textContent).toContain(word);
+  for (const word of ["Sky", "SFO", "TPE", "22:00", "05:00", "15", "NRT", "US$", "No change fee"]) expect(row.textContent).toContain(word);
   const details = row.querySelector<HTMLElement>(".trip-rules")!;
   expect(details.hidden).toBe(true);
   row.querySelector<HTMLButtonElement>("button")!.click();
@@ -193,7 +193,7 @@ test("hotels cycle one gallery, compare two or three stays and scroll four with 
   expect(root.querySelector(".trip-picture:not([hidden]) img")?.getAttribute("src")).toBe(photo + "2");
   root.querySelector<HTMLButtonElement>('[data-trip-step="-1"]')!.click();
   expect(root.textContent).toContain("1 / 2");
-  for (const word of ["Bay", "4.5/5", "81", "Marina", "1 km", "100", "210", "2027-02-11"]) expect(root.textContent).toContain(word);
+  for (const word of ["Bay", "4.5/5", "81", "Marina", "1 km", "100", "210", "Feb 11, 2027"]) expect(root.textContent).toContain(word);
   for (const length of [2, 3]) expect(mount("hotels", Array(length).fill(hotel)).querySelectorAll(".trip-compare .trip-row")).toHaveLength(length);
   const four = mount("hotels", [{ name: "Port", sold_out: true, check_in: hotel.check_in, check_out: hotel.check_out }, hotel, hotel, hotel]);
   expect(four.querySelectorAll(".trip-rail .trip-row")).toHaveLength(4);
@@ -222,4 +222,32 @@ test("events group movie showtimes by venue day and reveal only that day's extra
   expect(days[0].querySelectorAll("time:not([hidden])")).toHaveLength(10);
   expect(days[1].querySelectorAll("time")).toHaveLength(1);
   expect(days[1].querySelector(".trip-more")).toBeNull();
+});
+
+test("opening a flight's details leaves its price and link at the top right", () => {
+  const css = readFileSync("src/main/cards-travel.css", "utf8");
+  expect(css).toMatch(/\.trip-fare \{ grid-column: -2; grid-row: 1;/);
+  expect(css).not.toMatch(/:has\(\.trip-rules[^)]*\)\) \.trip-fare/);
+});
+
+test("only distant gallery and event pictures take the plain travel picture height", () => {
+  const sheet = document.head.appendChild(document.createElement("style"));
+  const css = readFileSync(__dirname + "/cards-travel.css", "utf8").replace(/\r\n/g, "\n");
+  const width = 560;
+  sheet.textContent = css.replace("clamp(10rem, 42cqi, 18rem)", `${width * 0.42}px`);
+  document.body.innerHTML = '<ol class="thread"><li><div class="trip-list"><div class="trip-gallery"><span class="trip-picture"></span></div></div><div class="message-events"><div class="trip-list"><span class="trip-picture"></span></div></div><div class="trip-carrier"><span class="trip-picture"></span></div></li></ol>';
+  const row = document.querySelector("li")!;
+  const heights = () => [...row.querySelectorAll(".trip-picture")].map(picture => getComputedStyle(picture).height);
+  try {
+    const before = heights();
+    expect(before.slice(0, 2)).toEqual(["235.2px", "235.2px"]);
+    row.toggleAttribute("data-far", true);
+    const far = heights();
+    expect(far[0]).toBe(far[1]);
+    expect(far[0]).toMatch(/^(?:10rem|160px)$/);
+    expect(far[0]).not.toBe(before[0]);
+    expect(far[2]).toBe(before[2]);
+    row.removeAttribute("data-far");
+    expect(heights()).toEqual(before);
+  } finally { sheet.remove(); document.body.replaceChildren(); }
 });

@@ -1,7 +1,5 @@
 export const analysisZh = {
   "analysis.detailed": "詳細分析", "analysis.detailedHelp": "在成員側欄加上分析分頁，看每個對話的上下文和每次請求。",
-  "analysis.partsTitle": "花費去向",
-  "analysis.colTokens": "Tokens",
   "analysis.system": "系統提示",
   "analysis.toolsBuiltin": "內建工具定義",
   "analysis.toolsConnected": "連接的工具定義",
@@ -25,7 +23,6 @@ export const analysisZh = {
   "analysis.free": "剩餘空間",
   "analysis.summarizeAt": "對話紀錄超過 {p0} tokens 時，較早的對話會整理成摘要",
   "analysis.noRequest": "這段對話還沒有請求紀錄",
-  "analysis.since": "從 {p0} 起才逐項記錄，更早的請求不列入",
   "analysis.usedOfLimit": "已用 {p0}，上限 {p1} tokens",
   "analysis.window": "模型視窗 {p0}",
   "analysis.windowDefault": "模型視窗 {p0}（預設值：這個模型沒有回報視窗）",
@@ -39,16 +36,14 @@ export const analysisZh = {
   "analysis.limit": "上限",
   "analysis.limitMark": "上限 {p0} tokens",
   "analysis.trendTitle": "上下文走勢",
-  "analysis.trendSum": "最近 {p0} 次請求，最高 {p1} tokens",
+  "analysis.trendSum": "最近 {p0} 次請求的最高值",
   "analysis.trendChart": "每次請求用掉的上下文",
-  "analysis.partsChart": "各部分的 tokens 比例",
   "slash.skillDoctor": "看每個技能佔多少上下文、用過幾次", "skillReport.title": "技能清單", "skillReport.budget": "佔 {p0} / {p1} tokens（模型視窗的 1%）", "skillReport.uses": "用過 {p0} 次", "skillReport.never": "從未用過", "skillReport.nameOnly": "只列名字", "skillReport.hint": "從未用過的技能可以在成員設定的「技能」關掉，先關佔最多的", "skillReport.none": "沒有啟用的技能",
 } as const;
 type Words = Record<keyof typeof analysisZh, string>;
 
 export const analysisZhCN: Words = {
   "analysis.detailed": "详细分析", "analysis.detailedHelp": "在成员侧栏加上分析标签页，查看每个对话的上下文和每次请求。",
-  "analysis.partsTitle": "花费去向", "analysis.colTokens": "Tokens",
   "analysis.system": "系统提示", "analysis.toolsBuiltin": "内置工具定义", "analysis.toolsConnected": "连接的工具定义",
   "analysis.skills": "技能", "analysis.messages": "对话内容", "analysis.toolResult": "工具结果：{p0}",
   "analysis.harness": "CLI 自带内容", "analysis.output": "输出", "analysis.unknown": "未细分",
@@ -57,16 +52,15 @@ export const analysisZhCN: Words = {
   "analysis.input": "未缓存输入", "analysis.reasoning": "推理",
   "analysis.requestTitle": "这次请求", "analysis.estimated": "各部分是估计值，加起来等于这次请求的提示",
   "analysis.tab": "分析", "analysis.toolResults": "工具结果", "analysis.free": "剩余空间",
-  "analysis.summarizeAt": "对话记录超过 {p0} tokens 时，较早的对话会整理成摘要", "analysis.noRequest": "这段对话还没有请求记录", "analysis.since": "从 {p0} 起才逐项记录，更早的请求不计入",
+  "analysis.summarizeAt": "对话记录超过 {p0} tokens 时，较早的对话会整理成摘要", "analysis.noRequest": "这段对话还没有请求记录",
   "analysis.usedOfLimit": "已用 {p0}，上限 {p1} tokens", "analysis.window": "模型窗口 {p0}", "analysis.windowDefault": "模型窗口 {p0}（默认值：这个模型没有报告窗口）", "analysis.limitRule": "上限是窗口的 {p0}", "analysis.limitApi": "到了上限，这一轮会把较早的步骤整理成摘要，并缩短旧的工具结果", "analysis.limitCliSelf": "到了上限，CLI 会在同一轮里自己把较早的对话整理成摘要再继续；下一轮开始时也会先检查一次", "analysis.limitCli": "到了上限，下一轮开始时会先把较早的对话整理成摘要：能自己整理的 CLI 保留会话，其他的换新的 CLI 会话；同一轮里不检查，可能超过",
   "analysis.compacted": "整理成摘要 {p0} 次", "analysis.compactedAt": "整理后", "analysis.afterNote": "已整理成摘要，下一次请求发出后才有实际大小",
-  "analysis.limit": "上限", "analysis.limitMark": "上限 {p0} tokens", "analysis.trendTitle": "上下文走势", "analysis.trendSum": "最近 {p0} 次请求，最高 {p1} tokens", "analysis.trendChart": "每次请求用掉的上下文", "analysis.partsChart": "各部分的 tokens 比例",
+  "analysis.limit": "上限", "analysis.limitMark": "上限 {p0} tokens", "analysis.trendTitle": "上下文走势", "analysis.trendSum": "最近 {p0} 次请求的最高值", "analysis.trendChart": "每次请求用掉的上下文",
   "slash.skillDoctor": "查看每个技能占多少上下文、用过几次", "skillReport.title": "技能清单", "skillReport.budget": "占 {p0} / {p1} tokens（模型窗口的 1%）", "skillReport.uses": "用过 {p0} 次", "skillReport.never": "从未用过", "skillReport.nameOnly": "只列名字", "skillReport.hint": "从未用过的技能可以在成员设置的“技能”里关闭，先关占用最多的", "skillReport.none": "没有启用的技能",
 };
 
 export const analysisJa: Words = {
   "analysis.detailed": "詳細分析", "analysis.detailedHelp": "メンバーパネルに分析タブを追加し、会話ごとのコンテキストと各リクエストを表示します。",
-  "analysis.partsTitle": "支出の内訳", "analysis.colTokens": "トークン",
   "analysis.system": "システムプロンプト", "analysis.toolsBuiltin": "組み込みツールの定義", "analysis.toolsConnected": "接続したツールの定義",
   "analysis.skills": "スキル", "analysis.messages": "会話", "analysis.toolResult": "ツールの結果: {p0}",
   "analysis.harness": "CLI が自分で送った内容", "analysis.output": "出力", "analysis.unknown": "内訳なし",
@@ -75,16 +69,15 @@ export const analysisJa: Words = {
   "analysis.input": "キャッシュ外の入力", "analysis.reasoning": "推論",
   "analysis.requestTitle": "今回のリクエスト", "analysis.estimated": "各項目は推定値で、合計は今回のリクエストのプロンプトと一致します",
   "analysis.tab": "分析", "analysis.toolResults": "ツール結果", "analysis.free": "空き",
-  "analysis.summarizeAt": "{p0} トークンを超えると、それ以前の会話は要約されます", "analysis.noRequest": "この会話にはまだリクエストの記録がありません", "analysis.since": "{p0} から項目別に記録しています。それ以前のリクエストは含まれません",
+  "analysis.summarizeAt": "{p0} トークンを超えると、それ以前の会話は要約されます", "analysis.noRequest": "この会話にはまだリクエストの記録がありません",
   "analysis.usedOfLimit": "{p0} 使用 / 上限 {p1} トークン", "analysis.window": "モデルのウィンドウ {p0}", "analysis.windowDefault": "モデルのウィンドウ {p0}（既定値: このモデルはウィンドウを報告していません）", "analysis.limitRule": "上限はウィンドウの {p0} です", "analysis.limitApi": "上限に達すると、このターンのうちに古いステップを要約し、古いツール結果を短くします", "analysis.limitCliSelf": "上限に達すると、CLI が同じターンの中で古い会話を自分で要約してから続けます。次のターンの開始時にも確認します", "analysis.limitCli": "上限に達すると、次のターンの開始時に古い会話を要約します。自分で要約できる CLI はセッションを保ち、それ以外は新しい CLI セッションに切り替えます。同じターンの中では確認しないため、超えることがあります",
   "analysis.compacted": "要約 {p0} 回", "analysis.compactedAt": "要約後", "analysis.afterNote": "要約しました。実際のサイズは次のリクエストの後に表示されます",
-  "analysis.limit": "上限", "analysis.limitMark": "上限 {p0} トークン", "analysis.trendTitle": "コンテキストの推移", "analysis.trendSum": "直近 {p0} 回のリクエスト、最大 {p1} トークン", "analysis.trendChart": "リクエストごとのコンテキスト使用量", "analysis.partsChart": "項目ごとのトークンの割合",
+  "analysis.limit": "上限", "analysis.limitMark": "上限 {p0} トークン", "analysis.trendTitle": "コンテキストの推移", "analysis.trendSum": "直近 {p0} 回のリクエストの最大値", "analysis.trendChart": "リクエストごとのコンテキスト使用量",
   "slash.skillDoctor": "各スキルが使うコンテキストと使用回数を見る", "skillReport.title": "スキル一覧", "skillReport.budget": "{p0} / {p1} tokens（モデルウィンドウの 1%）", "skillReport.uses": "{p0} 回使用", "skillReport.never": "未使用", "skillReport.nameOnly": "名前のみ", "skillReport.hint": "未使用のスキルはメンバー設定の「スキル」でオフにできます。大きいものから", "skillReport.none": "オンのスキルはありません",
 };
 
 export const analysisEn: Words = {
   "analysis.detailed": "Detailed analysis", "analysis.detailedHelp": "Adds an Analysis tab to the member panel with each conversation's context and requests.",
-  "analysis.partsTitle": "Where the spend went", "analysis.colTokens": "Tokens",
   "analysis.system": "System prompt", "analysis.toolsBuiltin": "Built-in tool definitions", "analysis.toolsConnected": "Connected tool definitions",
   "analysis.skills": "Skills", "analysis.messages": "Conversation", "analysis.toolResult": "Tool result: {p0}",
   "analysis.harness": "Sent by the CLI itself", "analysis.output": "Output", "analysis.unknown": "Not broken down",
@@ -93,16 +86,15 @@ export const analysisEn: Words = {
   "analysis.input": "Uncached input", "analysis.reasoning": "Reasoning",
   "analysis.requestTitle": "This request", "analysis.estimated": "The parts are estimates that add up to this request's prompt",
   "analysis.tab": "Analysis", "analysis.toolResults": "Tool results", "analysis.free": "Free space",
-  "analysis.summarizeAt": "Once the conversation passes {p0} tokens, its earlier part is summarized", "analysis.noRequest": "No request recorded in this conversation yet", "analysis.since": "Recorded part by part since {p0}; earlier requests are left out",
+  "analysis.summarizeAt": "Once the conversation passes {p0} tokens, its earlier part is summarized", "analysis.noRequest": "No request recorded in this conversation yet",
   "analysis.usedOfLimit": "{p0} used of the {p1}-token limit", "analysis.window": "Model window {p0}", "analysis.windowDefault": "Model window {p0} (the default: this model reports no window)", "analysis.limitRule": "The limit is {p0} of the window", "analysis.limitApi": "At the limit, this turn summarizes its earlier steps and shortens old tool results", "analysis.limitCliSelf": "At the limit, the CLI summarizes the earlier conversation itself within the turn and goes on; the next turn also checks first", "analysis.limitCli": "At the limit, the next turn starts by summarizing the earlier conversation: a CLI that can do it itself keeps its session, any other starts a new CLI session; nothing checks within a turn, so it can go over",
   "analysis.compacted": "Summaries: {p0}", "analysis.compactedAt": "After the summary", "analysis.afterNote": "Summarized; the real size shows after the next request",
-  "analysis.limit": "Limit", "analysis.limitMark": "Limit {p0} tokens", "analysis.trendTitle": "Context over time", "analysis.trendSum": "Last {p0} requests, at most {p1} tokens", "analysis.trendChart": "Context used by each request", "analysis.partsChart": "Share of tokens by part",
-  "slash.skillDoctor": "See what each skill costs in context and how often it is used", "skillReport.title": "Skill listing", "skillReport.budget": "{p0} of {p1} tokens (1% of the model's window)", "skillReport.uses": "Used {p0} times", "skillReport.never": "Never used", "skillReport.nameOnly": "Name only", "skillReport.hint": "Turn off skills you never use in the member's Skills settings, largest first", "skillReport.none": "No skills turned on",
+  "analysis.limit": "Limit", "analysis.limitMark": "Limit {p0} tokens", "analysis.trendTitle": "Context over time", "analysis.trendSum": "Highest of the last {p0} requests", "analysis.trendChart": "Context used by each request",
+  "slash.skillDoctor": "What each skill costs in context and how often it is used", "skillReport.title": "Skill listing", "skillReport.budget": "{p0} of {p1} tokens (1% of the model's window)", "skillReport.uses": "Used {p0} times", "skillReport.never": "Never used", "skillReport.nameOnly": "Name only", "skillReport.hint": "Turn off skills you never use in the member's Skills settings, largest first", "skillReport.none": "No skills turned on",
 };
 
 export const analysisKo: Words = {
   "analysis.detailed": "상세 분석", "analysis.detailedHelp": "멤버 패널에 분석 탭을 추가해 대화별 컨텍스트와 각 요청을 보여 줍니다.",
-  "analysis.partsTitle": "지출 내역", "analysis.colTokens": "토큰",
   "analysis.system": "시스템 프롬프트", "analysis.toolsBuiltin": "기본 도구 정의", "analysis.toolsConnected": "연결된 도구 정의",
   "analysis.skills": "스킬", "analysis.messages": "대화", "analysis.toolResult": "도구 결과: {p0}",
   "analysis.harness": "CLI가 직접 보낸 내용", "analysis.output": "출력", "analysis.unknown": "세부 내역 없음",
@@ -111,16 +103,15 @@ export const analysisKo: Words = {
   "analysis.input": "캐시되지 않은 입력", "analysis.reasoning": "추론",
   "analysis.requestTitle": "이번 요청", "analysis.estimated": "각 항목은 추정치이며 합계는 이번 요청의 프롬프트와 같습니다",
   "analysis.tab": "분석", "analysis.toolResults": "도구 결과", "analysis.free": "남은 공간",
-  "analysis.summarizeAt": "{p0} 토큰을 넘으면 앞선 대화가 요약됩니다", "analysis.noRequest": "이 대화에는 아직 요청 기록이 없습니다", "analysis.since": "{p0}부터 항목별로 기록했습니다. 그 이전 요청은 포함되지 않습니다",
+  "analysis.summarizeAt": "{p0} 토큰을 넘으면 앞선 대화가 요약됩니다", "analysis.noRequest": "이 대화에는 아직 요청 기록이 없습니다",
   "analysis.usedOfLimit": "{p0} 사용 / 한도 {p1} 토큰", "analysis.window": "모델 창 {p0}", "analysis.windowDefault": "모델 창 {p0} (기본값: 이 모델은 창 크기를 알려 주지 않습니다)", "analysis.limitRule": "한도는 창의 {p0}입니다", "analysis.limitApi": "한도에 이르면 이번 턴에서 이전 단계를 요약하고 오래된 도구 결과를 줄입니다", "analysis.limitCliSelf": "한도에 이르면 CLI가 같은 턴 안에서 이전 대화를 직접 요약하고 이어서 작업합니다. 다음 턴을 시작할 때도 먼저 확인합니다", "analysis.limitCli": "한도에 이르면 다음 턴을 시작할 때 이전 대화를 요약합니다. 스스로 요약할 수 있는 CLI는 세션을 유지하고, 그렇지 않은 CLI는 새 CLI 세션을 시작합니다. 한 턴 안에서는 확인하지 않아 넘을 수 있습니다",
   "analysis.compacted": "요약 {p0}회", "analysis.compactedAt": "요약 후", "analysis.afterNote": "요약했습니다. 실제 크기는 다음 요청 후에 표시됩니다",
-  "analysis.limit": "한도", "analysis.limitMark": "한도 {p0} 토큰", "analysis.trendTitle": "컨텍스트 추이", "analysis.trendSum": "최근 {p0}번의 요청, 최대 {p1} 토큰", "analysis.trendChart": "요청마다 사용한 컨텍스트", "analysis.partsChart": "항목별 토큰 비율",
+  "analysis.limit": "한도", "analysis.limitMark": "한도 {p0} 토큰", "analysis.trendTitle": "컨텍스트 추이", "analysis.trendSum": "최근 {p0}번의 요청 중 최댓값", "analysis.trendChart": "요청마다 사용한 컨텍스트",
   "slash.skillDoctor": "각 스킬이 차지하는 컨텍스트와 사용 횟수 보기", "skillReport.title": "스킬 목록", "skillReport.budget": "{p0} / {p1} tokens (모델 창의 1%)", "skillReport.uses": "{p0}회 사용", "skillReport.never": "사용한 적 없음", "skillReport.nameOnly": "이름만", "skillReport.hint": "사용한 적 없는 스킬은 멤버 설정의 '스킬'에서 끌 수 있습니다. 큰 것부터", "skillReport.none": "켜진 스킬이 없습니다",
 };
 
 export const analysisEs: Words = {
   "analysis.detailed": "Análisis detallado", "analysis.detailedHelp": "Añade una pestaña Análisis al panel del miembro con el contexto y las solicitudes de cada conversación.",
-  "analysis.partsTitle": "En qué se gastó", "analysis.colTokens": "Tokens",
   "analysis.system": "Prompt del sistema", "analysis.toolsBuiltin": "Definiciones de herramientas integradas", "analysis.toolsConnected": "Definiciones de herramientas conectadas",
   "analysis.skills": "Habilidades", "analysis.messages": "Conversación", "analysis.toolResult": "Resultado de herramienta: {p0}",
   "analysis.harness": "Enviado por la propia CLI", "analysis.output": "Salida", "analysis.unknown": "Sin desglose",
@@ -129,16 +120,15 @@ export const analysisEs: Words = {
   "analysis.input": "Entrada sin caché", "analysis.reasoning": "Razonamiento",
   "analysis.requestTitle": "Esta solicitud", "analysis.estimated": "Las partes son estimaciones que suman el prompt de esta solicitud",
   "analysis.tab": "Análisis", "analysis.toolResults": "Resultados de herramientas", "analysis.free": "Espacio libre",
-  "analysis.summarizeAt": "Pasados {p0} tokens, la conversación anterior se resume", "analysis.noRequest": "Aún no hay solicitudes registradas en esta conversación", "analysis.since": "Registrado por partes desde {p0}; las solicitudes anteriores no se incluyen",
+  "analysis.summarizeAt": "Pasados {p0} tokens, la conversación anterior se resume", "analysis.noRequest": "Aún no hay solicitudes registradas en esta conversación",
   "analysis.usedOfLimit": "{p0} usados de un límite de {p1} tokens", "analysis.window": "Ventana del modelo: {p0}", "analysis.windowDefault": "Ventana del modelo: {p0} (valor predeterminado: este modelo no informa su ventana)", "analysis.limitRule": "El límite es el {p0} de la ventana", "analysis.limitApi": "Al llegar al límite, este turno resume sus pasos anteriores y acorta los resultados de herramientas antiguos", "analysis.limitCliSelf": "Al llegar al límite, la CLI resume por sí misma la conversación anterior dentro del mismo turno y sigue; el siguiente turno también lo comprueba al empezar", "analysis.limitCli": "Al llegar al límite, el siguiente turno empieza resumiendo la conversación anterior: una CLI que puede hacerlo por sí misma mantiene su sesión y las demás abren una sesión nueva; dentro de un turno no se comprueba, así que puede superarse",
   "analysis.compacted": "Resúmenes: {p0}", "analysis.compactedAt": "Tras el resumen", "analysis.afterNote": "Resumido; el tamaño real aparece tras la próxima solicitud",
-  "analysis.limit": "Límite", "analysis.limitMark": "Límite: {p0} tokens", "analysis.trendTitle": "Contexto a lo largo del tiempo", "analysis.trendSum": "Últimas {p0} solicitudes, como máximo {p1} tokens", "analysis.trendChart": "Contexto usado en cada solicitud", "analysis.partsChart": "Proporción de tokens por parte",
-  "slash.skillDoctor": "Ver cuánto contexto ocupa cada habilidad y cuántas veces se usa", "skillReport.title": "Lista de habilidades", "skillReport.budget": "{p0} de {p1} tokens (1 % de la ventana del modelo)", "skillReport.uses": "Usada {p0} veces", "skillReport.never": "Nunca usada", "skillReport.nameOnly": "Solo el nombre", "skillReport.hint": "Desactiva las habilidades que nunca usas en Habilidades del miembro, empezando por las más grandes", "skillReport.none": "No hay habilidades activadas",
+  "analysis.limit": "Límite", "analysis.limitMark": "Límite: {p0} tokens", "analysis.trendTitle": "Contexto a lo largo del tiempo", "analysis.trendSum": "Máximo de las últimas {p0} solicitudes", "analysis.trendChart": "Contexto usado en cada solicitud",
+  "slash.skillDoctor": "Cuánto contexto ocupa cada habilidad y cuánto se usa", "skillReport.title": "Lista de habilidades", "skillReport.budget": "{p0} de {p1} tokens (1 % de la ventana del modelo)", "skillReport.uses": "Usada {p0} veces", "skillReport.never": "Nunca usada", "skillReport.nameOnly": "Solo el nombre", "skillReport.hint": "Desactiva las habilidades que nunca usas en Habilidades del miembro, empezando por las más grandes", "skillReport.none": "No hay habilidades activadas",
 };
 
 export const analysisFr: Words = {
   "analysis.detailed": "Analyse détaillée", "analysis.detailedHelp": "Ajoute un onglet Analyse au panneau du membre, avec le contexte et les requêtes de chaque conversation.",
-  "analysis.partsTitle": "Où est passée la dépense", "analysis.colTokens": "Jetons",
   "analysis.system": "Prompt système", "analysis.toolsBuiltin": "Définitions des outils intégrés", "analysis.toolsConnected": "Définitions des outils connectés",
   "analysis.skills": "Compétences", "analysis.messages": "Conversation", "analysis.toolResult": "Résultat d'outil : {p0}",
   "analysis.harness": "Envoyé par la CLI elle-même", "analysis.output": "Sortie", "analysis.unknown": "Non détaillé",
@@ -147,16 +137,15 @@ export const analysisFr: Words = {
   "analysis.input": "Entrée hors cache", "analysis.reasoning": "Raisonnement",
   "analysis.requestTitle": "Cette requête", "analysis.estimated": "Les parties sont des estimations dont la somme donne le prompt de cette requête",
   "analysis.tab": "Analyse", "analysis.toolResults": "Résultats d’outils", "analysis.free": "Espace libre",
-  "analysis.summarizeAt": "Au-delà de {p0} tokens, la conversation antérieure est résumée", "analysis.noRequest": "Aucune requête enregistrée dans cette conversation pour l’instant", "analysis.since": "Enregistré partie par partie depuis {p0} ; les requêtes antérieures ne sont pas comptées",
+  "analysis.summarizeAt": "Au-delà de {p0} tokens, la conversation antérieure est résumée", "analysis.noRequest": "Aucune requête enregistrée dans cette conversation pour l’instant",
   "analysis.usedOfLimit": "{p0} utilisés sur une limite de {p1} tokens", "analysis.window": "Fenêtre du modèle : {p0}", "analysis.windowDefault": "Fenêtre du modèle : {p0} (valeur par défaut : ce modèle n’indique pas sa fenêtre)", "analysis.limitRule": "La limite est {p0} de la fenêtre", "analysis.limitApi": "À la limite, ce tour résume ses étapes précédentes et raccourcit les anciens résultats d’outils", "analysis.limitCliSelf": "À la limite, le CLI résume lui-même la conversation antérieure au sein du tour, puis continue ; le tour suivant vérifie aussi d'abord", "analysis.limitCli": "À la limite, le tour suivant commence par résumer la conversation antérieure : un CLI capable de le faire lui-même garde sa session, les autres ouvrent une nouvelle session ; rien n'est vérifié au sein d'un tour, la limite peut donc être dépassée",
   "analysis.compacted": "Résumés : {p0}", "analysis.compactedAt": "Après le résumé", "analysis.afterNote": "Résumé ; la taille réelle s'affiche après la prochaine requête",
-  "analysis.limit": "Limite", "analysis.limitMark": "Limite : {p0} tokens", "analysis.trendTitle": "Contexte au fil du temps", "analysis.trendSum": "{p0} dernières requêtes, au plus {p1} tokens", "analysis.trendChart": "Contexte utilisé par chaque requête", "analysis.partsChart": "Part des tokens par élément",
-  "slash.skillDoctor": "Voir le contexte occupé par chaque compétence et combien de fois elle sert", "skillReport.title": "Liste des compétences", "skillReport.budget": "{p0} sur {p1} tokens (1 % de la fenêtre du modèle)", "skillReport.uses": "Utilisée {p0} fois", "skillReport.never": "Jamais utilisée", "skillReport.nameOnly": "Nom seul", "skillReport.hint": "Désactivez les compétences jamais utilisées dans Compétences du membre, les plus grandes d'abord", "skillReport.none": "Aucune compétence activée",
+  "analysis.limit": "Limite", "analysis.limitMark": "Limite : {p0} tokens", "analysis.trendTitle": "Contexte au fil du temps", "analysis.trendSum": "Maximum des {p0} dernières requêtes", "analysis.trendChart": "Contexte utilisé par chaque requête",
+  "slash.skillDoctor": "Voir le contexte et l’usage de chaque compétence", "skillReport.title": "Liste des compétences", "skillReport.budget": "{p0} sur {p1} tokens (1 % de la fenêtre du modèle)", "skillReport.uses": "Utilisée {p0} fois", "skillReport.never": "Jamais utilisée", "skillReport.nameOnly": "Nom seul", "skillReport.hint": "Désactivez les compétences jamais utilisées dans Compétences du membre, les plus grandes d'abord", "skillReport.none": "Aucune compétence activée",
 };
 
 export const analysisDe: Words = {
   "analysis.detailed": "Detaillierte Analyse", "analysis.detailedHelp": "Fügt dem Mitgliederbereich einen Tab Analyse mit dem Kontext und den Anfragen jeder Unterhaltung hinzu.",
-  "analysis.partsTitle": "Wofür ausgegeben wurde", "analysis.colTokens": "Tokens",
   "analysis.system": "Systemprompt", "analysis.toolsBuiltin": "Definitionen integrierter Tools", "analysis.toolsConnected": "Definitionen verbundener Tools",
   "analysis.skills": "Skills", "analysis.messages": "Unterhaltung", "analysis.toolResult": "Tool-Ergebnis: {p0}",
   "analysis.harness": "Von der CLI selbst gesendet", "analysis.output": "Ausgabe", "analysis.unknown": "Nicht aufgeschlüsselt",
@@ -165,16 +154,15 @@ export const analysisDe: Words = {
   "analysis.input": "Eingabe ohne Cache", "analysis.reasoning": "Schlussfolgern",
   "analysis.requestTitle": "Diese Anfrage", "analysis.estimated": "Die Teile sind Schätzungen, die zusammen den Prompt dieser Anfrage ergeben",
   "analysis.tab": "Analyse", "analysis.toolResults": "Tool-Ergebnisse", "analysis.free": "Freier Platz",
-  "analysis.summarizeAt": "Ab {p0} Tokens wird das frühere Gespräch zusammengefasst", "analysis.noRequest": "In diesem Gespräch ist noch keine Anfrage erfasst", "analysis.since": "Seit {p0} einzeln erfasst; frühere Anfragen sind nicht enthalten",
+  "analysis.summarizeAt": "Ab {p0} Tokens wird das frühere Gespräch zusammengefasst", "analysis.noRequest": "In diesem Gespräch ist noch keine Anfrage erfasst",
   "analysis.usedOfLimit": "{p0} belegt, Grenze {p1} Tokens", "analysis.window": "Modellfenster {p0}", "analysis.windowDefault": "Modellfenster {p0} (Standardwert: dieses Modell meldet kein Fenster)", "analysis.limitRule": "Die Grenze ist {p0} des Fensters", "analysis.limitApi": "An der Grenze fasst diese Runde frühere Schritte zusammen und kürzt alte Tool-Ergebnisse", "analysis.limitCliSelf": "Am Limit fasst das CLI das frühere Gespräch innerhalb der Runde selbst zusammen und macht weiter; die nächste Runde prüft zuerst ebenfalls", "analysis.limitCli": "Am Limit fasst der nächste Durchgang zuerst das frühere Gespräch zusammen: Ein CLI, das das selbst kann, behält seine Sitzung, alle anderen beginnen eine neue Sitzung; innerhalb einer Runde wird nichts geprüft, daher kann es überschritten werden",
   "analysis.compacted": "Zusammenfassungen: {p0}", "analysis.compactedAt": "Nach der Zusammenfassung", "analysis.afterNote": "Zusammengefasst; die echte Größe erscheint nach der nächsten Anfrage",
-  "analysis.limit": "Grenze", "analysis.limitMark": "Grenze {p0} Tokens", "analysis.trendTitle": "Kontext im Verlauf", "analysis.trendSum": "Letzte {p0} Anfragen, höchstens {p1} Tokens", "analysis.trendChart": "Von jeder Anfrage belegter Kontext", "analysis.partsChart": "Anteil der Tokens nach Teil",
-  "slash.skillDoctor": "Sehen, wie viel Kontext jeder Skill belegt und wie oft er genutzt wird", "skillReport.title": "Skill-Liste", "skillReport.budget": "{p0} von {p1} Tokens (1 % des Modellfensters)", "skillReport.uses": "{p0}-mal genutzt", "skillReport.never": "Nie genutzt", "skillReport.nameOnly": "Nur Name", "skillReport.hint": "Nie genutzte Skills in den Skills des Mitglieds ausschalten, die größten zuerst", "skillReport.none": "Keine Skills eingeschaltet",
+  "analysis.limit": "Grenze", "analysis.limitMark": "Grenze {p0} Tokens", "analysis.trendTitle": "Kontext im Verlauf", "analysis.trendSum": "Höchstwert der letzten {p0} Anfragen", "analysis.trendChart": "Von jeder Anfrage belegter Kontext",
+  "slash.skillDoctor": "Kontextbedarf und Nutzung jedes Skills ansehen", "skillReport.title": "Skill-Liste", "skillReport.budget": "{p0} von {p1} Tokens (1 % des Modellfensters)", "skillReport.uses": "{p0}-mal genutzt", "skillReport.never": "Nie genutzt", "skillReport.nameOnly": "Nur Name", "skillReport.hint": "Nie genutzte Skills in den Skills des Mitglieds ausschalten, die größten zuerst", "skillReport.none": "Keine Skills eingeschaltet",
 };
 
 export const analysisPtBR: Words = {
   "analysis.detailed": "Análise detalhada", "analysis.detailedHelp": "Adiciona uma aba Análise ao painel do membro com o contexto e as solicitações de cada conversa.",
-  "analysis.partsTitle": "Para onde foi o gasto", "analysis.colTokens": "Tokens",
   "analysis.system": "Prompt do sistema", "analysis.toolsBuiltin": "Definições das ferramentas integradas", "analysis.toolsConnected": "Definições das ferramentas conectadas",
   "analysis.skills": "Habilidades", "analysis.messages": "Conversa", "analysis.toolResult": "Resultado da ferramenta: {p0}",
   "analysis.harness": "Enviado pela própria CLI", "analysis.output": "Saída", "analysis.unknown": "Sem detalhamento",
@@ -183,16 +171,15 @@ export const analysisPtBR: Words = {
   "analysis.input": "Entrada sem cache", "analysis.reasoning": "Raciocínio",
   "analysis.requestTitle": "Esta solicitação", "analysis.estimated": "As partes são estimativas que somam o prompt desta solicitação",
   "analysis.tab": "Análise", "analysis.toolResults": "Resultados de ferramentas", "analysis.free": "Espaço livre",
-  "analysis.summarizeAt": "Passados {p0} tokens, a conversa anterior é resumida", "analysis.noRequest": "Nenhuma solicitação registrada nesta conversa ainda", "analysis.since": "Registrado por partes desde {p0}; solicitações anteriores não entram",
+  "analysis.summarizeAt": "Passados {p0} tokens, a conversa anterior é resumida", "analysis.noRequest": "Nenhuma solicitação registrada nesta conversa ainda",
   "analysis.usedOfLimit": "{p0} usados de um limite de {p1} tokens", "analysis.window": "Janela do modelo: {p0}", "analysis.windowDefault": "Janela do modelo: {p0} (padrão: este modelo não informa a janela)", "analysis.limitRule": "O limite é {p0} da janela", "analysis.limitApi": "No limite, este turno resume as etapas anteriores e encurta resultados antigos de ferramentas", "analysis.limitCliSelf": "Ao atingir o limite, o CLI resume sozinho a conversa anterior dentro da mesma rodada e continua; a próxima rodada também verifica no início", "analysis.limitCli": "Ao atingir o limite, a próxima rodada começa resumindo a conversa anterior: um CLI que consegue fazê-lo sozinho mantém a sessão e os demais abrem uma sessão nova; dentro de uma rodada nada é verificado, então o limite pode ser ultrapassado",
   "analysis.compacted": "Resumos: {p0}", "analysis.compactedAt": "Após o resumo", "analysis.afterNote": "Resumido; o tamanho real aparece após a próxima solicitação",
-  "analysis.limit": "Limite", "analysis.limitMark": "Limite: {p0} tokens", "analysis.trendTitle": "Contexto ao longo do tempo", "analysis.trendSum": "Últimas {p0} solicitações, no máximo {p1} tokens", "analysis.trendChart": "Contexto usado por cada solicitação", "analysis.partsChart": "Parcela de tokens por parte",
-  "slash.skillDoctor": "Ver quanto contexto cada habilidade ocupa e quantas vezes é usada", "skillReport.title": "Lista de habilidades", "skillReport.budget": "{p0} de {p1} tokens (1% da janela do modelo)", "skillReport.uses": "Usada {p0} vezes", "skillReport.never": "Nunca usada", "skillReport.nameOnly": "Só o nome", "skillReport.hint": "Desative as habilidades que você nunca usa em Habilidades do membro, começando pelas maiores", "skillReport.none": "Nenhuma habilidade ativada",
+  "analysis.limit": "Limite", "analysis.limitMark": "Limite: {p0} tokens", "analysis.trendTitle": "Contexto ao longo do tempo", "analysis.trendSum": "Máximo das últimas {p0} solicitações", "analysis.trendChart": "Contexto usado por cada solicitação",
+  "slash.skillDoctor": "Quanto contexto cada habilidade ocupa e quanto é usada", "skillReport.title": "Lista de habilidades", "skillReport.budget": "{p0} de {p1} tokens (1% da janela do modelo)", "skillReport.uses": "Usada {p0} vezes", "skillReport.never": "Nunca usada", "skillReport.nameOnly": "Só o nome", "skillReport.hint": "Desative as habilidades que você nunca usa em Habilidades do membro, começando pelas maiores", "skillReport.none": "Nenhuma habilidade ativada",
 };
 
 export const analysisIt: Words = {
   "analysis.detailed": "Analisi dettagliata", "analysis.detailedHelp": "Aggiunge una scheda Analisi al pannello del membro con il contesto e le richieste di ogni conversazione.",
-  "analysis.partsTitle": "Dove è andata la spesa", "analysis.colTokens": "Token",
   "analysis.system": "Prompt di sistema", "analysis.toolsBuiltin": "Definizioni degli strumenti integrati", "analysis.toolsConnected": "Definizioni degli strumenti collegati",
   "analysis.skills": "Competenze", "analysis.messages": "Conversazione", "analysis.toolResult": "Risultato dello strumento: {p0}",
   "analysis.harness": "Inviato dalla CLI stessa", "analysis.output": "Output", "analysis.unknown": "Senza dettaglio",
@@ -201,16 +188,15 @@ export const analysisIt: Words = {
   "analysis.input": "Input senza cache", "analysis.reasoning": "Ragionamento",
   "analysis.requestTitle": "Questa richiesta", "analysis.estimated": "Le parti sono stime che sommate danno il prompt di questa richiesta",
   "analysis.tab": "Analisi", "analysis.toolResults": "Risultati degli strumenti", "analysis.free": "Spazio libero",
-  "analysis.summarizeAt": "Oltre {p0} token, la conversazione precedente viene riassunta", "analysis.noRequest": "Ancora nessuna richiesta registrata in questa conversazione", "analysis.since": "Registrato voce per voce da {p0}; le richieste precedenti non sono incluse",
+  "analysis.summarizeAt": "Oltre {p0} token, la conversazione precedente viene riassunta", "analysis.noRequest": "Ancora nessuna richiesta registrata in questa conversazione",
   "analysis.usedOfLimit": "{p0} usati su un limite di {p1} token", "analysis.window": "Finestra del modello: {p0}", "analysis.windowDefault": "Finestra del modello: {p0} (valore predefinito: questo modello non indica la finestra)", "analysis.limitRule": "Il limite è il {p0} della finestra", "analysis.limitApi": "Al limite, questo turno riassume i passi precedenti e accorcia i vecchi risultati degli strumenti", "analysis.limitCliSelf": "Al limite, il CLI riassume da solo la conversazione precedente all'interno del turno e prosegue; anche il turno successivo controlla all'inizio", "analysis.limitCli": "Al limite, il turno successivo inizia riassumendo la conversazione precedente: un CLI che sa farlo da solo mantiene la sessione, gli altri aprono una sessione nuova; entro un turno non si controlla nulla, quindi il limite può essere superato",
   "analysis.compacted": "Riassunti: {p0}", "analysis.compactedAt": "Dopo il riassunto", "analysis.afterNote": "Riassunto; la dimensione reale compare dopo la prossima richiesta",
-  "analysis.limit": "Limite", "analysis.limitMark": "Limite: {p0} token", "analysis.trendTitle": "Contesto nel tempo", "analysis.trendSum": "Ultime {p0} richieste, al massimo {p1} token", "analysis.trendChart": "Contesto usato da ogni richiesta", "analysis.partsChart": "Quota di token per parte",
-  "slash.skillDoctor": "Vedere quanto contesto occupa ogni competenza e quante volte viene usata", "skillReport.title": "Elenco delle competenze", "skillReport.budget": "{p0} di {p1} token (1% della finestra del modello)", "skillReport.uses": "Usata {p0} volte", "skillReport.never": "Mai usata", "skillReport.nameOnly": "Solo nome", "skillReport.hint": "Disattiva le competenze mai usate in Competenze del membro, partendo dalle più grandi", "skillReport.none": "Nessuna competenza attiva",
+  "analysis.limit": "Limite", "analysis.limitMark": "Limite: {p0} token", "analysis.trendTitle": "Contesto nel tempo", "analysis.trendSum": "Massimo delle ultime {p0} richieste", "analysis.trendChart": "Contesto usato da ogni richiesta",
+  "slash.skillDoctor": "Vedi il contesto e gli usi di ogni competenza", "skillReport.title": "Elenco delle competenze", "skillReport.budget": "{p0} di {p1} token (1% della finestra del modello)", "skillReport.uses": "Usata {p0} volte", "skillReport.never": "Mai usata", "skillReport.nameOnly": "Solo nome", "skillReport.hint": "Disattiva le competenze mai usate in Competenze del membro, partendo dalle più grandi", "skillReport.none": "Nessuna competenza attiva",
 };
 
 export const analysisRu: Words = {
   "analysis.detailed": "Подробный анализ", "analysis.detailedHelp": "Добавляет вкладку «Анализ» в панель участника: контекст и запросы каждого разговора.",
-  "analysis.partsTitle": "На что ушли расходы", "analysis.colTokens": "Токены",
   "analysis.system": "Системный промпт", "analysis.toolsBuiltin": "Описания встроенных инструментов", "analysis.toolsConnected": "Описания подключённых инструментов",
   "analysis.skills": "Навыки", "analysis.messages": "Разговор", "analysis.toolResult": "Результат инструмента: {p0}",
   "analysis.harness": "Отправлено самим CLI", "analysis.output": "Вывод", "analysis.unknown": "Без разбивки",
@@ -219,16 +205,15 @@ export const analysisRu: Words = {
   "analysis.input": "Ввод без кэша", "analysis.reasoning": "Рассуждение",
   "analysis.requestTitle": "Этот запрос", "analysis.estimated": "Части — это оценки, в сумме равные промпту этого запроса",
   "analysis.tab": "Анализ", "analysis.toolResults": "Результаты инструментов", "analysis.free": "Свободно",
-  "analysis.summarizeAt": "После {p0} токенов ранняя часть разговора сжимается в сводку", "analysis.noRequest": "В этом разговоре пока нет записанных запросов", "analysis.since": "По частям записывается с {p0}; более ранние запросы не учитываются",
+  "analysis.summarizeAt": "После {p0} токенов ранняя часть разговора сжимается в сводку", "analysis.noRequest": "В этом разговоре пока нет записанных запросов",
   "analysis.usedOfLimit": "Использовано {p0} из лимита {p1} токенов", "analysis.window": "Окно модели: {p0}", "analysis.windowDefault": "Окно модели: {p0} (по умолчанию: модель не сообщает своё окно)", "analysis.limitRule": "Лимит — {p0} окна", "analysis.limitApi": "На лимите этот ход сжимает ранние шаги в сводку и укорачивает старые результаты инструментов", "analysis.limitCliSelf": "При достижении предела CLI сам делает сводку прежнего разговора внутри хода и продолжает; следующий ход тоже начинается с проверки", "analysis.limitCli": "При достижении предела следующий ход начинается со сводки прежнего разговора: CLI, который умеет делать это сам, сохраняет сеанс, остальные начинают новый сеанс; внутри хода проверки нет, поэтому предел может быть превышен",
   "analysis.compacted": "Сводок: {p0}", "analysis.compactedAt": "После сводки", "analysis.afterNote": "Сводка готова; реальный размер появится после следующего запроса",
-  "analysis.limit": "Лимит", "analysis.limitMark": "Лимит: {p0} токенов", "analysis.trendTitle": "Контекст во времени", "analysis.trendSum": "Последние запросы: {p0}, максимум {p1} токенов", "analysis.trendChart": "Контекст каждого запроса", "analysis.partsChart": "Доля токенов по частям",
-  "slash.skillDoctor": "Посмотреть, сколько контекста занимает каждый навык и как часто он используется", "skillReport.title": "Список навыков", "skillReport.budget": "{p0} из {p1} токенов (1% окна модели)", "skillReport.uses": "Использован {p0} раз", "skillReport.never": "Ни разу не использован", "skillReport.nameOnly": "Только имя", "skillReport.hint": "Неиспользуемые навыки можно отключить в разделе «Навыки» участника, начиная с самых больших", "skillReport.none": "Нет включённых навыков",
+  "analysis.limit": "Лимит", "analysis.limitMark": "Лимит: {p0} токенов", "analysis.trendTitle": "Контекст во времени", "analysis.trendSum": "Максимум за последние запросы: {p0}", "analysis.trendChart": "Контекст каждого запроса",
+  "slash.skillDoctor": "Контекст и частота использования каждого навыка", "skillReport.title": "Список навыков", "skillReport.budget": "{p0} из {p1} токенов (1 % окна модели)", "skillReport.uses": "Использований: {p0}", "skillReport.never": "Ни разу не использован", "skillReport.nameOnly": "Только имя", "skillReport.hint": "Неиспользуемые навыки можно отключить в разделе «Навыки» участника, начиная с самых больших", "skillReport.none": "Нет включённых навыков",
 };
 
 export const analysisVi: Words = {
   "analysis.detailed": "Phân tích chi tiết", "analysis.detailedHelp": "Thêm thẻ Phân tích vào bảng thành viên với ngữ cảnh và các yêu cầu của từng cuộc trò chuyện.",
-  "analysis.partsTitle": "Chi phí đã dùng vào đâu", "analysis.colTokens": "Token",
   "analysis.system": "Lời nhắc hệ thống", "analysis.toolsBuiltin": "Định nghĩa công cụ tích hợp", "analysis.toolsConnected": "Định nghĩa công cụ đã kết nối",
   "analysis.skills": "Kỹ năng", "analysis.messages": "Cuộc trò chuyện", "analysis.toolResult": "Kết quả công cụ: {p0}",
   "analysis.harness": "Do chính CLI gửi", "analysis.output": "Đầu ra", "analysis.unknown": "Chưa chia nhỏ",
@@ -237,16 +222,15 @@ export const analysisVi: Words = {
   "analysis.input": "Đầu vào không qua bộ nhớ đệm", "analysis.reasoning": "Suy luận",
   "analysis.requestTitle": "Yêu cầu này", "analysis.estimated": "Các phần là ước tính, cộng lại bằng lời nhắc của yêu cầu này",
   "analysis.tab": "Phân tích", "analysis.toolResults": "Kết quả công cụ", "analysis.free": "Còn trống",
-  "analysis.summarizeAt": "Khi vượt {p0} token, phần trò chuyện trước đó sẽ được tóm tắt", "analysis.noRequest": "Cuộc trò chuyện này chưa có yêu cầu nào được ghi lại", "analysis.since": "Ghi theo từng phần từ {p0}; các yêu cầu trước đó không được tính",
+  "analysis.summarizeAt": "Khi vượt {p0} token, phần trò chuyện trước đó sẽ được tóm tắt", "analysis.noRequest": "Cuộc trò chuyện này chưa có yêu cầu nào được ghi lại",
   "analysis.usedOfLimit": "Đã dùng {p0} trên giới hạn {p1} token", "analysis.window": "Cửa sổ của mô hình: {p0}", "analysis.windowDefault": "Cửa sổ của mô hình: {p0} (mặc định: mô hình này không báo cửa sổ)", "analysis.limitRule": "Giới hạn là {p0} của cửa sổ", "analysis.limitApi": "Khi chạm giới hạn, lượt này tóm tắt các bước trước và rút gọn kết quả công cụ cũ", "analysis.limitCliSelf": "Khi chạm giới hạn, CLI tự tóm tắt hội thoại cũ ngay trong lượt rồi làm tiếp; lượt sau cũng kiểm tra trước khi bắt đầu", "analysis.limitCli": "Khi chạm giới hạn, lượt sau sẽ bắt đầu bằng việc tóm tắt hội thoại cũ: CLI tự tóm tắt được thì giữ nguyên phiên, các CLI khác mở phiên mới; trong một lượt không kiểm tra nên có thể vượt giới hạn",
   "analysis.compacted": "Số lần tóm tắt: {p0}", "analysis.compactedAt": "Sau khi tóm tắt", "analysis.afterNote": "Đã tóm tắt; kích thước thực hiện sau yêu cầu tiếp theo",
-  "analysis.limit": "Giới hạn", "analysis.limitMark": "Giới hạn {p0} token", "analysis.trendTitle": "Ngữ cảnh theo thời gian", "analysis.trendSum": "{p0} yêu cầu gần nhất, cao nhất {p1} token", "analysis.trendChart": "Ngữ cảnh mỗi yêu cầu đã dùng", "analysis.partsChart": "Tỷ lệ token theo phần",
-  "slash.skillDoctor": "Xem mỗi kỹ năng chiếm bao nhiêu ngữ cảnh và được dùng bao nhiêu lần", "skillReport.title": "Danh sách kỹ năng", "skillReport.budget": "{p0} / {p1} tokens (1% cửa sổ của mô hình)", "skillReport.uses": "Đã dùng {p0} lần", "skillReport.never": "Chưa từng dùng", "skillReport.nameOnly": "Chỉ tên", "skillReport.hint": "Tắt các kỹ năng chưa từng dùng trong mục Kỹ năng của thành viên, bắt đầu từ cái lớn nhất", "skillReport.none": "Chưa bật kỹ năng nào",
+  "analysis.limit": "Giới hạn", "analysis.limitMark": "Giới hạn {p0} token", "analysis.trendTitle": "Ngữ cảnh theo thời gian", "analysis.trendSum": "Cao nhất trong {p0} yêu cầu gần nhất", "analysis.trendChart": "Ngữ cảnh mỗi yêu cầu đã dùng",
+  "slash.skillDoctor": "Ngữ cảnh mỗi kỹ năng chiếm và số lần dùng", "skillReport.title": "Danh sách kỹ năng", "skillReport.budget": "{p0} / {p1} tokens (1% cửa sổ của mô hình)", "skillReport.uses": "Đã dùng {p0} lần", "skillReport.never": "Chưa từng dùng", "skillReport.nameOnly": "Chỉ tên", "skillReport.hint": "Tắt các kỹ năng chưa từng dùng trong mục Kỹ năng của thành viên, bắt đầu từ cái lớn nhất", "skillReport.none": "Chưa bật kỹ năng nào",
 };
 
 export const analysisTh: Words = {
   "analysis.detailed": "การวิเคราะห์โดยละเอียด", "analysis.detailedHelp": "เพิ่มแท็บวิเคราะห์ในแผงสมาชิก แสดงบริบทและคำขอของแต่ละบทสนทนา",
-  "analysis.partsTitle": "ค่าใช้จ่ายไปที่ไหน", "analysis.colTokens": "โทเค็น",
   "analysis.system": "พรอมต์ระบบ", "analysis.toolsBuiltin": "คำจำกัดความเครื่องมือในตัว", "analysis.toolsConnected": "คำจำกัดความเครื่องมือที่เชื่อมต่อ",
   "analysis.skills": "ทักษะ", "analysis.messages": "บทสนทนา", "analysis.toolResult": "ผลลัพธ์เครื่องมือ: {p0}",
   "analysis.harness": "ส่งโดย CLI เอง", "analysis.output": "เอาต์พุต", "analysis.unknown": "ไม่ได้แยกย่อย",
@@ -255,16 +239,15 @@ export const analysisTh: Words = {
   "analysis.input": "อินพุตที่ไม่ผ่านแคช", "analysis.reasoning": "การให้เหตุผล",
   "analysis.requestTitle": "คำขอนี้", "analysis.estimated": "แต่ละส่วนเป็นค่าประมาณ รวมกันเท่ากับพรอมต์ของคำขอนี้",
   "analysis.tab": "วิเคราะห์", "analysis.toolResults": "ผลลัพธ์ของเครื่องมือ", "analysis.free": "พื้นที่ว่าง",
-  "analysis.summarizeAt": "เมื่อเกิน {p0} โทเคน บทสนทนาก่อนหน้าจะถูกสรุป", "analysis.noRequest": "บทสนทนานี้ยังไม่มีคำขอที่บันทึกไว้", "analysis.since": "บันทึกแยกส่วนตั้งแต่ {p0} คำขอก่อนหน้านั้นไม่นับรวม",
+  "analysis.summarizeAt": "เมื่อเกิน {p0} โทเคน บทสนทนาก่อนหน้าจะถูกสรุป", "analysis.noRequest": "บทสนทนานี้ยังไม่มีคำขอที่บันทึกไว้",
   "analysis.usedOfLimit": "ใช้ไป {p0} จากขีดจำกัด {p1} โทเค็น", "analysis.window": "หน้าต่างของโมเดล {p0}", "analysis.windowDefault": "หน้าต่างของโมเดล {p0} (ค่าเริ่มต้น: โมเดลนี้ไม่ได้แจ้งขนาดหน้าต่าง)", "analysis.limitRule": "ขีดจำกัดคือ {p0} ของหน้าต่าง", "analysis.limitApi": "เมื่อถึงขีดจำกัด รอบนี้จะสรุปขั้นตอนก่อนหน้าและย่อผลลัพธ์เครื่องมือเก่า", "analysis.limitCliSelf": "เมื่อถึงขีดจำกัด CLI จะสรุปบทสนทนาก่อนหน้าเองภายในรอบเดียวกันแล้วทำต่อ รอบถัดไปก็จะตรวจสอบก่อนเริ่มด้วย", "analysis.limitCli": "เมื่อถึงขีดจำกัด รอบถัดไปจะเริ่มด้วยการสรุปบทสนทนาก่อนหน้า CLI ที่สรุปเองได้จะใช้เซสชันเดิมต่อ ส่วน CLI อื่นจะเริ่มเซสชันใหม่ ภายในรอบเดียวกันไม่มีการตรวจสอบ จึงอาจเกินขีดจำกัดได้",
   "analysis.compacted": "สรุปแล้ว {p0} ครั้ง", "analysis.compactedAt": "หลังสรุป", "analysis.afterNote": "สรุปแล้ว ขนาดจริงจะแสดงหลังคำขอถัดไป",
-  "analysis.limit": "ขีดจำกัด", "analysis.limitMark": "ขีดจำกัด {p0} โทเค็น", "analysis.trendTitle": "บริบทตามเวลา", "analysis.trendSum": "คำขอล่าสุด {p0} ครั้ง สูงสุด {p1} โทเค็น", "analysis.trendChart": "บริบทที่แต่ละคำขอใช้", "analysis.partsChart": "สัดส่วนโทเค็นตามส่วน",
+  "analysis.limit": "ขีดจำกัด", "analysis.limitMark": "ขีดจำกัด {p0} โทเค็น", "analysis.trendTitle": "บริบทตามเวลา", "analysis.trendSum": "สูงสุดจากคำขอล่าสุด {p0} ครั้ง", "analysis.trendChart": "บริบทที่แต่ละคำขอใช้",
   "slash.skillDoctor": "ดูว่าแต่ละทักษะใช้บริบทเท่าไรและถูกใช้กี่ครั้ง", "skillReport.title": "รายการทักษะ", "skillReport.budget": "{p0} / {p1} tokens (1% ของหน้าต่างโมเดล)", "skillReport.uses": "ใช้แล้ว {p0} ครั้ง", "skillReport.never": "ยังไม่เคยใช้", "skillReport.nameOnly": "แค่ชื่อ", "skillReport.hint": "ปิดทักษะที่ไม่เคยใช้ได้ในหัวข้อทักษะของสมาชิก เริ่มจากอันที่ใหญ่ที่สุด", "skillReport.none": "ไม่มีทักษะที่เปิดอยู่",
 };
 
 export const analysisId: Words = {
   "analysis.detailed": "Analisis terperinci", "analysis.detailedHelp": "Menambahkan tab Analisis ke panel anggota dengan konteks dan permintaan tiap percakapan.",
-  "analysis.partsTitle": "Ke mana biaya terpakai", "analysis.colTokens": "Token",
   "analysis.system": "Prompt sistem", "analysis.toolsBuiltin": "Definisi alat bawaan", "analysis.toolsConnected": "Definisi alat yang terhubung",
   "analysis.skills": "Keahlian", "analysis.messages": "Percakapan", "analysis.toolResult": "Hasil alat: {p0}",
   "analysis.harness": "Dikirim oleh CLI sendiri", "analysis.output": "Keluaran", "analysis.unknown": "Tidak dirinci",
@@ -273,16 +256,15 @@ export const analysisId: Words = {
   "analysis.input": "Masukan tanpa cache", "analysis.reasoning": "Penalaran",
   "analysis.requestTitle": "Permintaan ini", "analysis.estimated": "Bagian-bagian ini perkiraan yang jumlahnya sama dengan prompt permintaan ini",
   "analysis.tab": "Analisis", "analysis.toolResults": "Hasil alat", "analysis.free": "Ruang kosong",
-  "analysis.summarizeAt": "Setelah {p0} token, percakapan sebelumnya diringkas", "analysis.noRequest": "Belum ada permintaan tercatat di percakapan ini", "analysis.since": "Dicatat per bagian sejak {p0}; permintaan sebelumnya tidak dihitung",
+  "analysis.summarizeAt": "Setelah {p0} token, percakapan sebelumnya diringkas", "analysis.noRequest": "Belum ada permintaan tercatat di percakapan ini",
   "analysis.usedOfLimit": "{p0} terpakai dari batas {p1} token", "analysis.window": "Jendela model: {p0}", "analysis.windowDefault": "Jendela model: {p0} (bawaan: model ini tidak melaporkan jendelanya)", "analysis.limitRule": "Batasnya {p0} dari jendela", "analysis.limitApi": "Saat mencapai batas, giliran ini meringkas langkah sebelumnya dan memendekkan hasil alat yang lama", "analysis.limitCliSelf": "Saat mencapai batas, CLI merangkum sendiri percakapan sebelumnya dalam giliran yang sama lalu melanjutkan; giliran berikutnya juga memeriksa lebih dulu", "analysis.limitCli": "Saat mencapai batas, giliran berikutnya dimulai dengan merangkum percakapan sebelumnya: CLI yang bisa merangkum sendiri tetap memakai sesinya, CLI lain memulai sesi baru; dalam satu giliran tidak ada pemeriksaan, jadi batas bisa terlampaui",
   "analysis.compacted": "Ringkasan: {p0}", "analysis.compactedAt": "Setelah ringkasan", "analysis.afterNote": "Sudah diringkas; ukuran sebenarnya muncul setelah permintaan berikutnya",
-  "analysis.limit": "Batas", "analysis.limitMark": "Batas {p0} token", "analysis.trendTitle": "Konteks dari waktu ke waktu", "analysis.trendSum": "{p0} permintaan terakhir, paling banyak {p1} token", "analysis.trendChart": "Konteks yang dipakai tiap permintaan", "analysis.partsChart": "Porsi token per bagian",
-  "slash.skillDoctor": "Lihat berapa banyak konteks yang dipakai tiap keahlian dan seberapa sering dipakai", "skillReport.title": "Daftar keahlian", "skillReport.budget": "{p0} dari {p1} token (1% jendela model)", "skillReport.uses": "Dipakai {p0} kali", "skillReport.never": "Belum pernah dipakai", "skillReport.nameOnly": "Nama saja", "skillReport.hint": "Matikan keahlian yang tidak pernah dipakai di Keahlian anggota, mulai dari yang terbesar", "skillReport.none": "Tidak ada keahlian yang aktif",
+  "analysis.limit": "Batas", "analysis.limitMark": "Batas {p0} token", "analysis.trendTitle": "Konteks dari waktu ke waktu", "analysis.trendSum": "Tertinggi dari {p0} permintaan terakhir", "analysis.trendChart": "Konteks yang dipakai tiap permintaan",
+  "slash.skillDoctor": "Konteks dan pemakaian tiap keterampilan", "skillReport.title": "Daftar keahlian", "skillReport.budget": "{p0} dari {p1} token (1% jendela model)", "skillReport.uses": "Dipakai {p0} kali", "skillReport.never": "Belum pernah dipakai", "skillReport.nameOnly": "Nama saja", "skillReport.hint": "Matikan keahlian yang tidak pernah dipakai di Keahlian anggota, mulai dari yang terbesar", "skillReport.none": "Tidak ada keahlian yang aktif",
 };
 
 export const analysisTr: Words = {
   "analysis.detailed": "Ayrıntılı analiz", "analysis.detailedHelp": "Üye paneline her sohbetin bağlamını ve isteklerini gösteren bir Analiz sekmesi ekler.",
-  "analysis.partsTitle": "Harcama nereye gitti", "analysis.colTokens": "Token",
   "analysis.system": "Sistem istemi", "analysis.toolsBuiltin": "Yerleşik araç tanımları", "analysis.toolsConnected": "Bağlı araç tanımları",
   "analysis.skills": "Beceriler", "analysis.messages": "Konuşma", "analysis.toolResult": "Araç sonucu: {p0}",
   "analysis.harness": "CLI'nin kendisinin gönderdiği", "analysis.output": "Çıktı", "analysis.unknown": "Ayrıntılanmamış",
@@ -291,9 +273,9 @@ export const analysisTr: Words = {
   "analysis.input": "Önbelleksiz girdi", "analysis.reasoning": "Akıl yürütme",
   "analysis.requestTitle": "Bu istek", "analysis.estimated": "Parçalar tahmindir ve toplamları bu isteğin istemine eşittir",
   "analysis.tab": "Analiz", "analysis.toolResults": "Araç sonuçları", "analysis.free": "Boş alan",
-  "analysis.summarizeAt": "{p0} token aşılınca önceki sohbet özetlenir", "analysis.noRequest": "Bu sohbette henüz kayıtlı istek yok", "analysis.since": "{p0} tarihinden beri parça parça kaydediliyor; önceki istekler dahil değil",
+  "analysis.summarizeAt": "{p0} token aşılınca önceki sohbet özetlenir", "analysis.noRequest": "Bu sohbette henüz kayıtlı istek yok",
   "analysis.usedOfLimit": "{p0} kullanıldı, sınır {p1} token", "analysis.window": "Model penceresi: {p0}", "analysis.windowDefault": "Model penceresi: {p0} (varsayılan: bu model penceresini bildirmiyor)", "analysis.limitRule": "Sınır, pencerenin {p0} kadarıdır", "analysis.limitApi": "Sınıra gelince bu tur önceki adımları özetler ve eski araç sonuçlarını kısaltır", "analysis.limitCliSelf": "Sınıra ulaşıldığında CLI önceki konuşmayı aynı tur içinde kendisi özetler ve devam eder; bir sonraki tur da başlarken denetler", "analysis.limitCli": "Sınıra ulaşıldığında bir sonraki tur önceki konuşmayı özetleyerek başlar: bunu kendisi yapabilen bir CLI oturumunu korur, diğerleri yeni bir CLI oturumu başlatır; bir tur içinde denetim yapılmaz, bu yüzden sınır aşılabilir",
   "analysis.compacted": "Özet: {p0}", "analysis.compactedAt": "Özetten sonra", "analysis.afterNote": "Özetlendi; gerçek boyut bir sonraki istekten sonra görünür",
-  "analysis.limit": "Sınır", "analysis.limitMark": "Sınır {p0} token", "analysis.trendTitle": "Zaman içinde bağlam", "analysis.trendSum": "Son {p0} istek, en fazla {p1} token", "analysis.trendChart": "Her isteğin kullandığı bağlam", "analysis.partsChart": "Bölümlere göre token payı",
-  "slash.skillDoctor": "Her becerinin bağlamda ne kadar yer tuttuğunu ve kaç kez kullanıldığını gör", "skillReport.title": "Beceri listesi", "skillReport.budget": "{p0} / {p1} token (model penceresinin %1'i)", "skillReport.uses": "{p0} kez kullanıldı", "skillReport.never": "Hiç kullanılmadı", "skillReport.nameOnly": "Yalnızca ad", "skillReport.hint": "Hiç kullanılmayan becerileri üyenin Beceriler ayarından kapatın, en büyüklerden başlayarak", "skillReport.none": "Açık beceri yok",
+  "analysis.limit": "Sınır", "analysis.limitMark": "Sınır {p0} token", "analysis.trendTitle": "Zaman içinde bağlam", "analysis.trendSum": "Son {p0} isteğin en yükseği", "analysis.trendChart": "Her isteğin kullandığı bağlam",
+  "slash.skillDoctor": "Her becerinin bağlamda tuttuğu yer ve kullanım sayısı", "skillReport.title": "Beceri listesi", "skillReport.budget": "{p0} / {p1} token (model penceresinin %1'i)", "skillReport.uses": "{p0} kez kullanıldı", "skillReport.never": "Hiç kullanılmadı", "skillReport.nameOnly": "Yalnızca ad", "skillReport.hint": "Hiç kullanılmayan becerileri üyenin Beceriler ayarından kapatın, en büyüklerden başlayarak", "skillReport.none": "Açık beceri yok",
 };

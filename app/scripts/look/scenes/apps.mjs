@@ -7,7 +7,7 @@ const open = [click("#nav .sidebar-apps"), wait('.modal-scrim[data-standalone="c
 const DEVICE_CODE = { type: "DeviceCode", catalog_id: "github", name: "GitHub", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900 };
 const deviceCode = [
   ...open, wait(".cs-card"), type("#conn-search", "github"), wait('[data-conn="open-store"][data-id="github"]'), click('[data-conn="open-store"][data-id="github"]'),
-  wait('.cs-page [data-conn="join"][data-id="github"]'), click('.cs-page [data-conn="join"][data-id="github"]'), wait(".cs-page .cs-wait"),
+  wait('.cs-app [data-conn="join"][data-id="github"]'), click('.cs-app [data-conn="join"][data-id="github"]'), wait(".cs-page .cs-wait"),
   { action: "main-event", event: DEVICE_CODE }, wait(".dl-dialog .dl-code"), check("device-code"),
 ];
 
@@ -69,8 +69,8 @@ export default [
     servers: base.servers.slice(0, 1),
     skills,
   }),
-  scene("connected-apps-unreadable", "A core that cannot list the apps: the chip says only 「已連結」 and gives no number, and the apps stay one list", [
-    ...open, click('[data-conn="connected"]'), wait('[data-k="cs-open:composio:notion"]'), check("apps-unreadable"),
+  scene("connected-apps-unreadable", "An unreadable inventory leaves a neutral Apps button and offers a retry without a count", [
+    ...open, wait('[data-conn="retry-connections"]'), check("apps-unreadable"), click('[data-conn="connected"]'), wait('[data-k="cs-open:composio:notion"]'), check("apps-unreadable-list"),
   ], { inventoryUnreadable: true, managedConnectors: [notion(), google], servers: base.servers.slice(0, 1), skills }),
   scene("connections-app-switch", "The app switch has two states and preserves all 18 tool exclusions when disabled and enabled", [
     ...open, click('[data-conn="connected"]'), wait('.cs-linked'), check("connections-binary"), appSwitch("true"), click('[data-conn="enable"][data-id="github"]'), appSwitch("false"),
@@ -130,7 +130,7 @@ export default [
     ...deviceCode, { action: "main-event", event: { type: "DeviceDone", catalog_id: "github" } }, waitGone(".dl-dialog"), check("device-code-done"),
   ], { pluginsConnecting: true }),
   scene("device-code-cancelled", "取消 on the code ends the sign-in at the core: GitHub's page has 連結 again", [
-    ...deviceCode, click('.dl-dialog [data-dlg="cancel"]'), wait('.cs-page [data-conn="join"][data-id="github"]'), check("device-code-cancelled"),
+    ...deviceCode, click('.dl-dialog [data-dlg="cancel"]'), wait('.cs-app [data-conn="join"][data-id="github"]'), check("device-code-cancelled"),
   ], { pluginsConnecting: true }),
   scene("device-code-chat", "A code that a chat's card asked for stands over the conversation the same way", [
     member(1), { action: "main-event", event: DEVICE_CODE }, wait(".dl-dialog .dl-code"), check("device-code"),

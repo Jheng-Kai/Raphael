@@ -1,26 +1,58 @@
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { chartLegendHTML, chartSVG } from "./message-forms";
 
 import type { AnswerForm } from "../shared/answer-forms";
 
 type Chart = Extract<AnswerForm, { kind: "chart" }>;
-export type TableSort = { col: number; dir: "ascending" | "descending" };
 
 const KEPT = 200;
-export const tableSorts = new Map<string, TableSort>();
 export const tableCharts = new Set<string>();
 
-function keep<K>(store: Map<K, unknown> | Set<K>, key: K): void {
-  store.delete(key);
-  if (store.size >= KEPT) store.delete(store.keys().next().value as K);
+function rememberChart(table: string, shown: boolean): void {
+  tableCharts.delete(table);
+  if (!shown) return;
+  if (tableCharts.size >= KEPT) tableCharts.delete(tableCharts.keys().next().value!);
+  tableCharts.add(table);
 }
-export function rememberSort(table: string, sort: TableSort | undefined): void {
-  keep(tableSorts, table);
-  if (sort) tableSorts.set(table, sort);
+
+const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
+
+export function tableKey(block: HTMLElement): string | undefined {
+  const line = block.closest<HTMLElement>(".tn");
+  if (!line) return;
+  const id = TABLE_LINES.find(name => line.dataset[name]);
+  if (!id && !line.dataset.key) return;
+  const message = block.closest<HTMLElement>("[data-seq], [data-room-part]") ?? line;
+  return JSON.stringify([id, id && line.dataset[id], line.dataset.key, line.dataset.peerFrom, line.dataset.version ?? "1",
+    message.dataset.seq ?? message.dataset.roomPart, [...message.querySelectorAll(".message-table")].indexOf(block)]);
 }
-export function rememberChart(table: string, shown: boolean): void {
-  keep(tableCharts, table);
-  if (shown) tableCharts.add(table);
+
+export function showChart(block: HTMLElement, shown: boolean): void {
+  block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
+  block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
+  block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
+}
+
+export function setTableChart(block: HTMLElement, shown: boolean): void {
+  const key = tableKey(block);
+  if (key) rememberChart(key, shown);
+  showChart(block, shown);
+}
+
+export function revealTableCell(mark: HTMLElement, restore: Map<HTMLElement, () => void>): void {
+  for (let node = mark.parentElement; node; node = node.parentElement) {
+    const part = node;
+    if (part.matches("tr[hidden], tbody[hidden], thead[hidden]")) {
+      restore.set(part, () => { part.hidden = true; });
+      part.hidden = false;
+    }
+    if (!part.matches(".message-table")) continue;
+    const chart = part.querySelector<HTMLElement>(":scope > .table-chart");
+    if (!chart) continue;
+    const key = tableKey(part);
+    if (!chart.hidden || key && tableCharts.has(key)) restore.set(part, () => showChart(part, true));
+    if (!chart.hidden) showChart(part, false);
+  }
 }
 
 export function cellNumber(text: string): number | undefined {
@@ -34,27 +66,12 @@ export function cellNumber(text: string): number | undefined {
 export const numericColumn = (rows: readonly string[][], col: number): boolean =>
   rows.length > 0 && rows.every(row => cellNumber(row[col] ?? "") !== undefined);
 
-export function sortedOrder(rows: readonly string[][], sort: TableSort): number[] {
-  const numeric = numericColumn(rows, sort.col), words = new Intl.Collator(getLocale(), { numeric: true, sensitivity: "base" });
-  const sign = sort.dir === "ascending" ? 1 : -1;
-  return rows.map((_, i) => i).sort((a, b) => {
-    const x = rows[a]![sort.col] ?? "", y = rows[b]![sort.col] ?? "";
-    return sign * (numeric ? cellNumber(x)! - cellNumber(y)! : words.compare(x, y)) || a - b;
-  });
-}
-
-export function nextSort(current: TableSort | undefined, col: number): TableSort | undefined {
-  if (current?.col !== col) return { col, dir: "ascending" };
-  return current.dir === "ascending" ? { col, dir: "descending" } : undefined;
-}
-
 export const TABLE_CHART_ROWS = 24;
-export function tableChart(headers: readonly string[], rows: readonly string[][], prefer?: number): Chart | null {
+export function tableChart(headers: readonly string[], rows: readonly string[][]): Chart | null {
   if (rows.length < 2 || rows.length > TABLE_CHART_ROWS) return null;
   const cols = headers.map((_, i) => i), numeric = cols.filter(i => numericColumn(rows, i));
   const label = cols.find(i => !numeric.includes(i));
-  const values = numeric.filter(i => i !== label);
-  const col = prefer !== undefined && values.includes(prefer) ? prefer : values[0];
+  const col = numeric.find(i => i !== label);
   if (col === undefined) return null;
   const word = (text: string, fallback: string): string => (text.trim() || fallback).slice(0, 160);
   return {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
-import { routineSentenceHTML } from "./members";
+import { routineSentenceHTML, routineStatus, routineStatusHTML } from "./members";
 import { routineLineHTML } from "./timeline";
 import { ico } from "./ui";
 import type { Routine, AgentTurn } from "./types";
@@ -67,4 +67,34 @@ test("a step of Raphael's own, in the task's conversation, is headed by its goal
   const named = document.querySelector(".routine-origin")!.textContent;
   document.body.innerHTML = step(7, null);
   expect([document.querySelector(".routine-origin")!.textContent, document.querySelector("button")]).toEqual([named, null]);
+});
+
+test("a routine's facts that wrap take their dot with them, so no line ends with one", () => {
+  const html = routineSentenceHTML({ schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" } as never });
+  expect(html).toContain(" ·\u00a009:00–22:00");
+});
+
+const LOCALES = ["en", "zh-TW", "zh-CN", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "id", "vi", "th", "tr"] as const;
+
+test.each(LOCALES)("a routine's date and time stay in one piece in %s", locale => {
+  setLocale(locale);
+  const whole = () => [...document.querySelectorAll(".routine-stamp")].map(el => el.textContent);
+  document.body.innerHTML = routineSentenceHTML({ schedule: { kind: "once", start_date: "2026-12-20", time: "09:00", timezone: "Asia/Tokyo" } });
+  expect(whole()).toEqual(["2026-12-20 09:00"]);
+  document.body.innerHTML = routineSentenceHTML({ schedule: { kind: "monthly", day: 31, time: "08:00" } });
+  expect(whole()).toEqual([document.querySelector(".routine-object")!.textContent]);
+  const when = { app: "Gmail", event: { tool: "t", arguments: {}, items: "m", id: "id" }, filter: {} } as never;
+  const routine = { when, last_checked: 1792807200000, last_run: 1792803600000 };
+  document.body.innerHTML = routineStatusHTML(routine);
+  expect(whole()).toHaveLength(2);
+  expect(document.body.textContent).toBe(routineStatus(routine));
+  for (const stamp of whole()) expect(stamp).toMatch(/\d{2}\D\d{2}$/);
+  document.body.innerHTML = routineStatusHTML({ ...routine, last_run: routine.last_checked });
+  expect(whole()).toHaveLength(2);
+  expect(document.querySelector(".routine-stamp .routine-stamp")).toBeNull();
+});
+
+test("a date's one piece is not broken by the panel row's rules for its lines", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".routine-stamp, .mb-rt .mb-rt-main span span.routine-stamp { color: inherit; white-space: nowrap; }");
 });

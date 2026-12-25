@@ -423,10 +423,10 @@ def roster_prompt(team: Team | None, speaker: Speaker, language: str, *, window:
                    "relevant. Scripts use the local command tool with its ordinary approval rules; guidance grants no authority:\n" + data)
     if not speaker.is_raphael:
         prompt += "\n" + ("Reply style: conversational. Keep replies short, plain and conversational, with no padding. "
-                              "Usually use one message; use several only when the content is naturally separate. "
                               "Ask a follow-up question only when it helps the conversation."
                               if speaker.reply_style == "conversational" else
-                              "Reply style: full. Give a complete answer with enough explanation and useful structure for the task.")
+                              "Reply style: full. Say the answer and its one best reason, as in a chat: one or two sentences, "
+                              "two short paragraphs when it needs more. Offer the rest instead of writing it.")
     return prompt
 
 

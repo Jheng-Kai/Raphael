@@ -5,10 +5,13 @@ import type { AgentTurn, Member, ProactiveOverview, ProactiveProposal, Proactive
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
 
+import { writeDraftWords } from "./composer-drafts";
 import { setLocale, t } from "./i18n";
 import { overflowAt } from "./context-menu";
 import { createProactive, type ProactiveHost } from "./proactive";
 import { feedCardHTML, waitingHTML, type PlanLook } from "./proactive-cards";
+import { railCard } from "./rail-card";
+import { toaster } from "./ui";
 import { raphaelName } from "./raphael";
 
 const MAIN = 10;
@@ -46,6 +49,7 @@ function mount(options: { raphael?: boolean; conversation?: number; ready?: bool
     openRaphael: vi.fn(), openMember: vi.fn(), redraw: vi.fn(), refresh: vi.fn(), reread: vi.fn(),
   } satisfies ProactiveHost;
   const proactive = createProactive(host);
+  host.column.addEventListener("click", proactive.click);
   const press = (selector: string): boolean => proactive.click({ target: $(selector) } as unknown as MouseEvent);
   return { proactive, host, state, press };
 }
@@ -60,8 +64,25 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 
 const light = (): string | undefined => $("#side > .rz-entry").querySelector<HTMLElement>(".mb-dot")?.dataset.light;
 
+test("Raphael's tabs keep one tab stop and follow arrows and both ends across redraws", async () => {
+  const { proactive } = mount();
+  await proactive.load();
+  const selected = () => $('.rz-tab[aria-selected="true"]');
+  selected().focus();
+  for (const [key, view] of [["ArrowLeft", "tasks"], ["ArrowRight", "feed"], ["ArrowRight", "ideas"], ["End", "tasks"], ["Home", "feed"]]) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    selected().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(proactive.view()).toBe(view);
+    expect([...document.querySelectorAll<HTMLElement>(".rz-tab")].filter(tab => tab.tabIndex === 0)).toEqual([selected()]);
+    expect(document.activeElement).toBe(selected());
+    proactive.follow({ type: "MembersChanged" });
+    expect(document.activeElement).toBe(selected());
+  }
+});
+
 describe("Raphael's entry at the top of the sidebar", () => {
-  test("stays hidden until the roster is read, then holds Raphael's moving face, name and light, never a count, and opens Raphael", async () => {
+  test("stays hidden until the roster is read, then holds Raphael's moving face and light under Raphael's name, no words or count, and opens Raphael", async () => {
     answers["proactive.overview"] = () => overview({ active: [task(1, "needs"), task(2, "review"), task(3, "running")], counts: { proposals: 2, active: 3, waiting: 1 } });
     const { proactive, host, state } = mount({ raphael: false, ready: false });
     proactive.draw();
@@ -71,8 +92,10 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.ready = true;
     await proactive.load();
     expect(entry.hidden).toBe(false);
-    expect(entry.textContent).toBe(raphaelName());
-    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, ""]);
+    expect([entry.textContent, entry.querySelector("b")]).toEqual(["", null]);
+    expect(entry.dataset.name).toBe(raphaelName());
+    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, raphaelName()]);
+    expect(entry.querySelector<HTMLElement>(".av")!.style.getPropertyValue("--av")).toBe("28px");
     expect(light()).toBe("waiting");
     expect(entry.querySelector<HTMLElement>('[data-presence-member="0"] .slime-surface[data-slime-reuse]')).not.toBeNull();
     expect($(".rz-tabs").hidden).toBe(true);
@@ -82,6 +105,67 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.raphael = true;
     proactive.draw();
     expect(entry.getAttribute("aria-current")).toBe("true");
+  });
+
+  test("the rail card leaves the waiting label to Raphael and still describes a full question", () => {
+    const { proactive, state } = mount();
+    const root = document.documentElement, hide = railCard($("#side"));
+    root.setAttribute("data-sidebar-collapsed", "");
+    root.setAttribute("data-keys", "");
+    try {
+      for (const preview of ["", "Which day?"]) {
+        state.member = { ...state.member, waiting: true, preview };
+        proactive.draw();
+        const entry = $(".rz-entry");
+        vi.spyOn(entry.querySelector(".av")!, "getBoundingClientRect").mockReturnValue(new DOMRect(30, 20, 28, 28));
+        entry.focus();
+        expect(entry.getAttribute("aria-label")).toContain(t("members.waitingShort"));
+        const line = $(".rail-card > span");
+        expect(line.textContent).toBe(preview ? t("members.waiting", { p0: preview }) : t("members.waitingShort"));
+        expect(line.getAttribute("aria-hidden")).toBe("true");
+        expect(entry.querySelector(".mb-dot")?.hasAttribute("aria-label")).toBe(false);
+        expect($(".rail-card").getAttribute("aria-label")).toBe(preview || null);
+        expect(entry.getAttribute("aria-describedby")).toBe(preview ? "rail-card" : null);
+        entry.blur();
+      }
+    } finally {
+      hide();
+      root.removeAttribute("data-keys");
+      root.removeAttribute("data-sidebar-collapsed");
+    }
+  });
+
+  test("keeps the line a member's row would show, for the rail's card: the words not yet sent as they are typed, a question that waits, or the last line (R-SIDE-10)", () => {
+    const { proactive, state } = mount();
+    const line = (): string | undefined => $(".rz-entry").dataset.line;
+    proactive.draw();
+    expect(line()).toBe("");
+    state.member = { ...state.member, preview: "今天有\n三件事" }; proactive.draw();
+    expect(line()).toBe("今天有 三件事");
+    writeDraftWords("member:0:main", { text: "好" });
+    $("#side").dispatchEvent(new Event("sidebar-draw"));
+    expect(line()).toBe(t("members.draft", { p0: "好" }));
+    writeDraftWords("member:0:main");
+    $("#side").dispatchEvent(new Event("sidebar-draw"));
+    expect(line()).toBe("今天有 三件事");
+    state.member = { ...state.member, waiting: true }; proactive.draw();
+    expect(line()).toBe(t("members.waiting", { p0: "今天有 三件事" }));
+    expect($(".rz-entry").hasAttribute("data-line-kind")).toBe(false);
+  });
+});
+
+describe("Raphael's tip", () => {
+  test("its name shows as a tip while the list is open, and not on the folded rail", async () => {
+    const { proactive } = mount({ raphael: false });
+    await proactive.load();
+    const entry = $<HTMLButtonElement>("#side > .rz-entry");
+    expect(entry.title).toBe(raphaelName());
+    document.documentElement.setAttribute("data-sidebar-collapsed", "");
+    await Promise.resolve();
+    expect(entry.title).toBe("");
+    document.documentElement.removeAttribute("data-sidebar-collapsed");
+    await Promise.resolve();
+    expect(entry.title).toBe(raphaelName());
   });
 });
 
@@ -506,6 +590,21 @@ describe("a task's conversation", () => {
     expect(sent("proactive.step_answer")).toHaveLength(2);
   });
 
+  test("an approval that could not be remembered says it applied once", async () => {
+    const notice = vi.spyOn(toaster, "info").mockImplementation(() => {});
+    answers["background.answer"] = () => ({ status: "approved_not_saved" });
+    const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "Save a note", tier: null, created_at_ms: 0, expires_at_ms: 0,
+      permission: { id: "q1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "sample", always: true, state: "pending", expires_at_ms: 0 } as const };
+    const { proactive, press } = mount({ conversation: 50 });
+    await proactive.load();
+    $("#column").insertAdjacentHTML("beforeend", waitingHTML(task(5, "needs", { waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "Alex", question } }), LOOK));
+    press('[data-act="perm-always"]');
+    await flush();
+    expect(sent("background.answer")).toEqual([{ task_id: 930, question_id: "q1", approved: true, digest: "sample", always: true, never: false }]);
+    expect(notice).toHaveBeenCalledExactlyOnceWith(t("perm.notSaved"));
+    notice.mockRestore();
+  });
+
   test("a member's question is answered through the background answer of that member's own task", async () => {
     answers["background.answer"] = params => ({ status: params.approved ? "approved" : "denied" });
     const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "要寄出這封信嗎", tier: null, created_at_ms: 0, expires_at_ms: 0 };
@@ -562,4 +661,30 @@ describe("a task's conversation", () => {
     await again(still.proactive);
     expect(document.querySelector(".rz-burst, .is-leaving")).toBeNull();
   });
+});
+
+test("a failed step keeps the chosen member through busy and later redraws", async () => {
+  const { proactive, host } = mount({ conversation: 50 });
+  const drawn = new WeakMap<Element, string>(), thread = document.createElement("ol");
+  thread.className = "thread";
+  host.column.append(thread);
+  const { patchThread } = await import("./thread-diff");
+  const people = [{ id: 1, name: "Sam", tried: false }, { id: 2, name: "Pat", tried: false }];
+  let count = 0;
+  host.redraw.mockImplementation(() => {
+    const html = waitingHTML(task(5, "needs", { waiting: { kind: "stuck", step_id: 12, step_kind: "work", text: "Choose", candidates: people } }), { ...LOOK, answering: proactive.answering });
+    patchThread(thread, [{ key: "plan", html: `<li>${++count}${html}</li>` }], drawn);
+  });
+  answers["proactive.step_assign"] = () => { throw new Error("offline"); };
+  await proactive.load();
+  $('[data-rz="assign"][data-member="2"]').click();
+  await flush();
+  people.reverse();
+  host.redraw();
+  expect(thread.querySelectorAll("[data-card-retry]")).toHaveLength(1);
+  answers["proactive.step_assign"] = () => ({});
+  $("[data-card-retry]").click();
+  await flush();
+  expect(sent("proactive.step_assign")).toEqual(Array(2).fill({ task_id: 5, step_id: 12, member_id: 2 }));
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, stepsHTML, taskCountText, taskStandsText, waitingHTML, type PlanLook, type ProposalOf, type ProposalStands } from "./proactive-cards";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState } from "./types";
@@ -73,13 +73,39 @@ describe("what a task waits for", () => {
     expect(html).toContain('data-rz-waiting="create_member" data-rz-key="5:12"');
     expect([...html.matchAll(/<div class="card-field"><span>([^<]+)<\/span><span>([^<]+)<\/span>/g)].map(match => [match[1], match[2]])).toEqual([
       [t("proactive.field.name"), "市場觀察員"], [t("proactive.field.role"), "追蹤競品"],
-      [t("proactive.field.tools"), "web_search, web_read"], [t("proactive.field.limits"), "只讀取"],
+      [t("proactive.field.tools"), "web_search 和 web_read"], [t("proactive.field.limits"), "只讀取"],
     ]);
     expect(html).toContain('data-rz="approve" data-task="5" data-step="12"');
     expect(html).toContain('data-rz="decline" data-task="5" data-step="12"');
     expect(html).toContain(`aria-label="${t("proactive.decline")}"`);
     const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "5:12" });
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
+  });
+
+  test("the fields' values begin on one line beside one label column", () => {
+    const css = readFileSync(join(import.meta.dirname, "proactive.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".rz-ask .card-well { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }");
+    expect(css).toContain(".rz-ask .card-well .card-field { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding: 8px 12px; }");
+    expect(css).toContain(".rz-ask .card-well .card-field > span:first-child { color: var(--text-3); white-space: nowrap; }");
+  });
+
+  test("a stuck step with nobody to pick has no state word and nothing to press", () => {
+    const stuck = (candidates: { id: number; name: string; tried: boolean }[]): string =>
+      waitingHTML(task({ state: "needs", waiting: { kind: "stuck", step_id: 12, step_kind: "create_member", text: "沒有建立", candidates } }), LOOK);
+    const nobody = stuck([]);
+    expect(nobody).not.toContain("card-status");
+    expect(nobody).not.toContain("<button");
+    expect(nobody).toContain("沒有建立");
+    expect(stuck([{ id: 4, name: "小森", tried: false }])).toMatch(new RegExp(`card-status is-waiting[\\s\\S]*${t("cards.needsYou")}`));
+  });
+
+  test("a slime's tools are said in the language's own list", () => {
+    const waiting = { kind: "create_member" as const, step_id: 12, text: "?", fields: { tools: ["search", "read", "write"] } };
+    for (const [locale, said] of [["en", "search, read, and write"], ["zh-TW", "search、read 和 write"], ["de", "search, read und write"]] as const) {
+      setLocale(locale);
+      expect(waitingHTML(task({ state: "needs", waiting }), LOOK)).toContain(`<span>${said}</span>`);
+    }
+    setLocale("zh-TW");
   });
 
   test("a stuck step offers each candidate and marks who has tried, with no button to end the task", () => {
@@ -91,6 +117,8 @@ describe("what a task waits for", () => {
     expect(html).toContain(`${t("proactive.assign", { p0: "小森" })}<small>${t("proactive.tried")}</small>`);
     expect(html).toContain(`>${t("proactive.assign", { p0: "小葵" })}</button>`);
     expect(html).not.toMatch(/data-rz="(cancel|delete)"/);
+    expect(html).toMatch(/<\/b><\/div><span class="card-status is-waiting"/);
+    expect(html).not.toContain("card-close");
     const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "task:5" });
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
   });
@@ -108,7 +136,9 @@ describe("what a task waits for", () => {
 
   test("a member's question is answered in the task, under that member's name", () => {
     const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "要寄出這封信嗎", tier: null, created_at_ms: 0, expires_at_ms: 0 };
-    const html = waitingHTML(task({ state: "needs", waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "小森", question } }), LOOK);
+    const face = vi.fn(LOOK.face);
+    const html = waitingHTML(task({ state: "needs", waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "小森", question } }), { face });
+    expect(face).not.toHaveBeenCalled();
     expect(html.startsWith('<div class="rz-question" data-rz-waiting="question" data-rz-key="5:12">')).toBe(true);
     expect(html).toContain(t("cards.permission", { p0: "小森" }));
     expect(html).toContain("要寄出這封信嗎");

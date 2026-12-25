@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import { openMemberCreator } from "./member-creator";
 import { newMemberSlime, SLIME_GROUPS, slimeGroupOf } from "./slime";
@@ -19,7 +20,11 @@ function open(over: Partial<Parameters<typeof openMemberCreator>[0]> = {}) {
 beforeEach(() => { document.body.innerHTML = ""; vi.clearAllMocks(); });
 
 test("it is one small dialog: the head, the slime, the name, the shared picker, then 取消 and 建立, and nothing else", () => {
+  const measure = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return new DOMRect(0, 0, this.textContent === t("members.name") ? 80 : 0, 0);
+  });
   const { $, dialog } = open();
+  measure.mockRestore();
   const order = [".mb-dlg-head", ".cr-face", "#mb-new-name", ".cr-picker .mb-slime-panels", ".cr-picker .mb-slime-tabs", ".mb-dlg-act"].map(selector => $(selector));
   order.slice(1).forEach((element, at) => expect(order[at]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   expect($(".mb-dlg-head h2").textContent).toBe(t("members.newMember"));
@@ -27,6 +32,8 @@ test("it is one small dialog: the head, the slime, the name, the shared picker, 
   expect($(".cr-face svg.slime")).not.toBeNull();
   expect([...dialog.el.querySelectorAll<HTMLElement>('.cr-picker [role="tab"]')].map(tab => tab.dataset.slimeTab)).toEqual([...SLIME_GROUPS]);
   expect($(".cr-name")).toBe($("#mb-new-name"));
+  expect($("#mb-new-name").classList.contains("field-centred")).toBe(true);
+  expect($("#mb-new-name").style.getPropertyValue("--ph-half")).toBe("40px");
   expect([...dialog.el.querySelectorAll(".mb-dlg-act .btn")].map(button => button.textContent)).toEqual([t("common.cancel"), t("members.create")]);
   expect(document.activeElement?.id).toBe("mb-new-name");
   expect(dialog.el.querySelector('input[type="file"], img, textarea, [data-dlg="templates"], [data-tab]')).toBeNull();
@@ -100,6 +107,8 @@ test("while it is being made it says so and cannot be closed, and a failure leav
   type("Mia");
   $('[data-dlg="create"]').click();
   expect($('[data-dlg="create"]').textContent).toBe(t("members.creating"));
+  expect($<HTMLInputElement>("#mb-new-name").readOnly).toBe(true);
+  expect(document.querySelector(".cr-picker button:not(:disabled)")).toBeNull();
   expect($<HTMLButtonElement>('[data-dlg="cancel"]').disabled).toBe(true);
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(document.querySelector(".mb-scrim")).not.toBeNull();
@@ -109,6 +118,8 @@ test("while it is being made it says so and cannot be closed, and a failure leav
   expect($<HTMLButtonElement>('[data-dlg="create"]').disabled).toBe(false);
   expect($('[data-dlg="create"]').textContent).toBe(t("members.create"));
   expect($<HTMLInputElement>("#mb-new-name").value).toBe("Mia");
+  expect($<HTMLInputElement>("#mb-new-name").readOnly).toBe(false);
+  expect(document.querySelector(".cr-picker button:not(:disabled)")).not.toBeNull();
 });
 
 test("Escape, the × and 取消 close it", () => {
@@ -121,4 +132,37 @@ test("Escape, the × and 取消 close it", () => {
     close();
     expect(document.querySelector(".mb-scrim")).toBeNull();
   }
+});
+
+test("composing a name cannot create a member or dismiss the dialog", async () => {
+  const { create, $ } = open();
+  const input = $<HTMLInputElement>("#mb-new-name");
+  const commit = startComposition(input, "資料");
+  expect(create).not.toHaveBeenCalled();
+  commit();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+test("WebKit commits the member name before the next plain Enter submits it", async () => {
+  const { create, $ } = open();
+  const input = $<HTMLInputElement>("#mb-new-name");
+  const keys: string[] = [];
+  input.addEventListener("keydown", event => keys.push(event.key));
+  input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Process", isComposing: true, bubbles: true }));
+  input.value = "資料";
+  input.dispatchEvent(new InputEvent("input", { data: input.value, isComposing: true, bubbles: true }));
+  input.dispatchEvent(new CompositionEvent("compositionend", { data: input.value, bubbles: true }));
+  const accept = new KeyboardEvent("keydown", { key: "Enter", isComposing: false, bubbles: true, cancelable: true });
+  Object.defineProperty(accept, "keyCode", { value: 229 });
+  expect(input.dispatchEvent(accept)).toBe(true);
+  expect(keys).toEqual(["Process"]);
+  expect(create).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(input);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(create).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "資料" }));
 });

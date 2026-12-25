@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountModelPicker, modelPickerHTML, type ModelPicker, type PickerRole } from "./model-picker";
 import type { CatalogModel, CliBrain } from "./types";
@@ -167,10 +168,14 @@ test("switching sources preserves the staged effort and never changes the saved-
 
 test("a dialog handed to a replacement settings row keeps its draft and returns focus to the new trigger", () => {
   const { choose } = mount(); click('[data-model="cli:claude:opus"]'); slideTo("low");
+  document.querySelector<HTMLInputElement>(".mc-range")!.focus();
+  document.querySelector(".mc-pane")!.scrollTop = 85;
   picker.button.parentElement!.remove();
   const slot = document.createElement("div"); document.body.append(slot);
   picker = mountModelPicker(slot, { role: "answer", catalog: null, clis, current: "cli:claude", label: "Answer", onChoose: choose });
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(document.querySelector(".mc-range"));
+  expect(document.querySelector(".mc-pane")!.scrollTop).toBe(85);
   click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledWith("cli:claude:opus?effort=low");
   expect(document.activeElement).toBe(picker.button);
 });
@@ -183,7 +188,10 @@ test("local speech selection waits for confirmation, including downloads; delete
       { name: "qwen3-asr", title: "Qwen3-ASR", ready: false, languages: ["en"], size: 1000, note: "dictionary" },
       { name: "sensevoice", title: "SenseVoice", ready: true, languages: ["en"], size: 1000, note: "fast" },
     ] }, onUseLocal: use, onDeleteLocal: remove, onCancelLocal: cancel });
-  picker.open(); click('[data-act="use"][data-name="qwen3-asr"]');
+  picker.open();
+  const local = '[data-act="use"][data-name="qwen3-asr"]';
+  document.querySelector<HTMLElement>(local)!.focus(); click(local);
+  expect(document.activeElement).toBe(document.querySelector(local));
   expect(use).not.toHaveBeenCalled(); expect(document.querySelector('[data-act="download"]')).toBeNull();
   click('[data-dlg="use"]'); expect(use).toHaveBeenCalledWith("qwen3-asr");
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));
@@ -298,4 +306,31 @@ test("a member in the persistent mode stays in it through the chooser, which sho
   picker.open(); click('[data-model="cli:codex:luna"]');
   expect(document.querySelector<HTMLInputElement>(".mc-range")!.dataset.levels).toBe("low,,high,,");
   click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledExactlyOnceWith("cli:codex:luna?effort=high");
+});
+
+test("the foot names the model on one line and where it comes from on the next, so no dot hangs at a line's end", () => {
+  mount(); click('[data-model="cli:claude:opus"]');
+  const [first, second] = document.querySelector(".mc-selection")!.textContent!.split("\n");
+  expect(first).toBe(`${t("chooser.selection")}Claude Opus 5.5`);
+  expect(second).toMatch(/^Claude Code.* ·\u00a0/);
+});
+
+const unread = (read: (cli: CliBrain) => boolean) => {
+  const slot = document.createElement("div"); document.body.append(slot);
+  picker = mountModelPicker(slot, { role: "answer", catalog: null, clis: clis.map((cli) => read(cli) ? { ...cli, models: [] } : cli), current: "cli:codex", label: "Answer", onChoose: vi.fn(), onSources: vi.fn() });
+  picker.open(); click('[data-source="cli:codex"]');
+  return document.querySelector(".mc-list")!;
+};
+test("a subscription whose list could not be read says so on one card that holds Retry", () => {
+  const list = unread((cli) => cli.id === "codex");
+  expect(list.querySelectorAll(".empty-card")).toHaveLength(1);
+  const card = list.querySelector(".empty-card.mc-unread")!;
+  expect(card.querySelector("span")!.textContent).toBe(t("missing.models"));
+  expect(card.querySelector('button.btn.sm[data-dlg="reload"]')!.textContent).toBe(t("page.retry"));
+  expect(readFileSync("src/main/model-picker.css", "utf8")).toMatch(/^\.mc-unread \{ flex-direction: column; gap: var\(--sp-2\); text-align: center; \}/m);
+});
+test("that no model is available is said only when no source offers one", () => {
+  expect(unread((cli) => cli.id === "codex").textContent).not.toContain(t("missing.noModels"));
+  picker.close(); document.body.innerHTML = "";
+  expect(unread(() => true).textContent).toContain(t("missing.noModels"));
 });

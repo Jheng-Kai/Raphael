@@ -1,3 +1,8 @@
+import { findToggled, setCodeColors } from "./conversation-find-text";
+import { onConnectedLogos } from "./app-logos";
+import { paintLinkMarks } from "./link-mark";
+import { copyMessageSelection } from "./message-selection";
+import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -7,13 +12,14 @@ import { cardAction } from "./cards-data";
 import { mountShopCards, toggleOptions } from "./cards-shop";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
-import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
+import { setTableChart, showChart, tableCharts, tableKey } from "./message-table";
 import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, toaster } from "./ui";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
-import { repaintView, SETTLE_MS } from "./reading-place";
+import { readingArea } from "./reading-area";
+import { connectReadingFollow, restoreHeldEdge, holdReplyStart, repaintView, SETTLE_MS } from "./reading-place";
 import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
@@ -50,20 +56,60 @@ export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T
 }
 
 interface ReadingAnchor {
-  node?: HTMLElement; scrollTop: number; queued: boolean; correction: boolean; follows: boolean;
+  node?: HTMLElement; scrollTop: number; frame: number; controller: AbortController; correction: boolean; follows: boolean;
   held: boolean;
+  drawing?: { immediate: boolean };
   height: number;
-  position?: number; turnId?: string; roomId?: string; content?: string | null;
+  position?: number; key?: string; seq?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
   generation: number;
   reply?: { turn: string; old: Set<string> };
 }
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
-const REPLY = '[data-reply="true"], .au-room-message > .ra';
-const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
+export const anchorNodes = (scope: Element): HTMLElement[] => [...scope.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)]
+  .filter(node => !node.parentElement!.closest(".rich-block, .message-text"))
+  .flatMap(node => node.classList.contains("message-text") && node.childElementCount ? [...node.children] as HTMLElement[] : [node]);
+const contentOf = (node: HTMLElement): string | null => node.dataset.source ?? node.textContent;
+function nameAnchor(state: ReadingAnchor, parts: HTMLElement[]): void {
+  const owner = state.node?.closest<HTMLElement>(".tn");
+  state.key = owner?.dataset.key;
+  state.turnId = owner?.dataset.id;
+  state.roomId = owner?.dataset.roomMessage;
+  state.content = state.node && contentOf(state.node);
+  const sequence = state.node?.closest<HTMLElement>("[data-seq]");
+  state.seq = sequence?.dataset.seq;
+  state.part = state.node && parts.indexOf(state.node);
+  if (sequence && state.part && state.part > 0) state.part -= parts.findIndex(part => sequence.contains(part));
+}
+function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | undefined {
+  const scope = state.turnId ? `.tn[data-id="${CSS.escape(state.turnId)}"]`
+    : state.roomId ? `.tn[data-room-message="${CSS.escape(state.roomId)}"]`
+    : state.key ? `.tn[data-key="${CSS.escape(state.key)}"]` : undefined;
+  if (!scope) return;
+  const items = [...root.querySelectorAll<HTMLElement>(scope)];
+  const own = items.find(item => item.dataset.key === state.key);
+  if (state.part === -1) return own;
+  const at = state.part ?? 0;
+  const ordered = own ? [own, ...items.filter(item => item !== own)] : items;
+  const seq = state.seq;
+  const messages = seq === undefined ? [] : ordered.flatMap(item => [...item.querySelectorAll<HTMLElement>(`[data-seq="${CSS.escape(seq)}"]`)]);
+  for (const item of messages.length ? messages : ordered) {
+    const parts = anchorNodes(item);
+    const current = parts[at], words = current && contentOf(current);
+    if (current && (words === state.content || state.content && words?.startsWith(state.content))) return current;
+    let nearest: number | undefined;
+    for (const [index, part] of parts.entries()) {
+      if (index === at || contentOf(part) !== state.content) continue;
+      if (nearest === undefined || Math.abs(index - at) < Math.abs(nearest - at)) nearest = index;
+    }
+    if (nearest !== undefined) return parts[nearest];
+  }
+}
+const REPLY = '[data-reply="true"], .au-room-message > .ra, [data-room-message] > [data-room-report]';
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
-  const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
+  const id = turn?.dataset.sideMessage ? `side:${turn.dataset.sideMessage}`
+    : turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : turn?.dataset.id;
   return id && `${id}:${node.closest<HTMLElement>("[data-seq]")?.dataset.seq ?? ""}`;
 }
 function replyKeys(root: HTMLElement): string[] {
@@ -72,11 +118,10 @@ function replyKeys(root: HTMLElement): string[] {
 function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): void {
   state.reply = undefined; state.follows = false; state.held = true;
   state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
-  state.node = node.querySelector<HTMLElement>(ANCHOR_CONTENT) ?? node;
+  const parts = anchorNodes(node.closest(".tn") ?? node);
+  state.node = parts.find(part => node.contains(part)) ?? node;
   state.position = state.node.getBoundingClientRect().top;
-  const owner = state.node.closest<HTMLElement>(".tn");
-  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
-  state.content = state.node.dataset.source ?? state.node.textContent;
+  nameAnchor(state, parts);
 }
 function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined {
   const top = reply.getBoundingClientRect().top;
@@ -94,28 +139,32 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
     return !!key && key.startsWith(reply.turn) && !reply.old.has(key);
   });
   if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
-  const lead = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+  const view = readingArea(root);
   const start = askedAbove(node, root.clientHeight / 2) ?? node;
-  const line = root.scrollTop + start.getBoundingClientRect().top - root.getBoundingClientRect().top - lead;
+  const line = root.scrollTop + start.getBoundingClientRect().top - view.top;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
-  holdAt(root, state, node);
+  holdAt(root, state, start);
+  holdReplyStart(root, start);
 }
-const NEAR_BOTTOM_PX = 80;
 const ASIDE = "[hidden], [data-rz-view]";
 const AT_BOTTOM_PX = 2;
 const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
 function readingAnchor(root: HTMLElement): ReadingAnchor {
   const known = anchors.get(root);
   if (known) return known;
-  const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, queued: false, correction: false, follows: true, held: false, generation: 0 };
+  const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, frame: 0, controller: new AbortController(), correction: false, follows: true, held: false, generation: 0 };
   anchors.set(root, state);
+  const { signal } = state.controller;
+  connectReadingFollow(root, {
+    get follows() { return state.follows && !Number(root.dataset.windowLater); },
+    latest: () => toLatest(root, state),
+  }, signal);
   selectAnchor(root, state);
   const observed = typeof IntersectionObserver === 'function' && !!root.querySelector('.conversation-end');
   const schedule = (): void => {
-    if (state.queued) return;
-    state.queued = true;
-    requestAnimationFrame(() => { state.queued = false; selectAnchor(root, state); });
+    if (state.frame) return;
+    state.frame = requestAnimationFrame(() => { state.frame = 0; selectAnchor(root, state); });
   };
   root.addEventListener("conversation-near-bottom", event => {
     if (!observed || root.closest(ASIDE)) return;
@@ -124,11 +173,11 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     state.follows = near;
     if (state.follows) { state.node = undefined; state.position = undefined; }
     else schedule();
-  });
+  }, { signal });
   root.addEventListener("scroll", () => {
     if (observed) { if (!state.follows) schedule(); return; }
     if (state.scrollTop !== root.scrollTop) schedule();
-  }, { passive: true });
+  }, { passive: true, signal });
   const letGo = (): void => {
     if (!state.follows) return;
     const top = root.scrollTop;
@@ -136,22 +185,22 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     state.follows = false; state.held = true; state.scrollTop = top; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined; state.reply = undefined;
   };
-  root.addEventListener("wheel", event => { if (event.deltaY < 0 && !event.ctrlKey) letGo(); }, { passive: true });
+  root.addEventListener("wheel", event => { if (event.deltaY < 0 && !event.ctrlKey) letGo(); }, { passive: true, signal });
   root.addEventListener("keydown", event => {
     const target = event.target as HTMLElement;
     if ((SCROLL_UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) && !target.closest?.("input, textarea, select, [contenteditable]")) letGo();
-  });
+  }, { signal });
   let touchY: number | undefined;
-  root.addEventListener("touchstart", event => { touchY = event.touches[0]?.clientY; }, { passive: true });
+  root.addEventListener("touchstart", event => { touchY = event.touches[0]?.clientY; }, { passive: true, signal });
   root.addEventListener("touchmove", event => {
     const y = event.touches[0]?.clientY;
     if (y !== undefined && touchY !== undefined && y > touchY + 2) letGo();
-  }, { passive: true });
-  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; });
+  }, { passive: true, signal });
+  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; }, { signal });
   root.addEventListener("conversation-hold", () => {
     state.follows = false; state.held = true; state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined; state.reply = undefined;
-  });
+  }, { signal });
   if (typeof ResizeObserver === "function") {
     let settle = 0, since = 0, cancel = (): void => {};
     const repaintSoon = (): void => {
@@ -169,7 +218,14 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     const watch = (node: Node): void => { if (node instanceof Element) stick.observe(node); };
     stick.observe(root);
     root.childNodes.forEach(watch);
-    new MutationObserver(records => { for (const record of records) record.addedNodes.forEach(watch); }).observe(root, { childList: true });
+    const children = new MutationObserver(records => {
+      for (const record of records) {
+        record.removedNodes.forEach(node => { if (node instanceof Element) stick.unobserve(node); });
+        record.addedNodes.forEach(watch);
+      }
+    });
+    children.observe(root, { childList: true });
+    signal.addEventListener("abort", () => { children.disconnect(); stick.disconnect(); clearTimeout(settle); cancel(); });
   }
   return state;
 }
@@ -179,17 +235,17 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   const gap = state.height - state.scrollTop - root.clientHeight, later = Number(root.dataset.windowLater) > 0;
   const up = was - state.scrollTop;
   if (state.held) state.held = later || gap > AT_BOTTOM_PX || (up > 0.5 && before - state.height < up - 0.5);
-  state.follows = !state.held && !later && gap < NEAR_BOTTOM_PX;
+  state.follows = !state.held && !later && gap <= NEAR_BOTTOM_PX;
   if (state.follows) { state.node = undefined; state.position = undefined; return; }
-  const top = root.getBoundingClientRect().top + 2;
+  const view = readingArea(root), top = view.top;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
-  const turn = firstBelow([...thread.children] as HTMLElement[], top);
-  state.node = turn && (firstBelow([...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)], top) ?? turn);
-  state.node ??= root.querySelector<HTMLElement>(ANCHOR_CONTENT) ?? undefined;
+  const turns = root.matches(".room-side-scroll") ? root.querySelectorAll(".thread > .tn") : thread.children;
+  const turn = firstBelow([...turns] as HTMLElement[], top);
+  const parts = anchorNodes(turn ?? thread);
+  state.node = firstBelow(parts, top) ?? turn;
   state.position = state.node?.getBoundingClientRect().top;
-  const owner = state.node?.closest<HTMLElement>('.tn');
-  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
-  state.content = state.node?.dataset.source ?? state.node?.textContent;
+  if (state.position !== undefined && state.position >= view.bottom) state.node = state.position = undefined;
+  nameAnchor(state, parts);
 }
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
 export function followRichScroll(root: HTMLElement): void {
@@ -209,11 +265,13 @@ function scrollProbe(): ScrollProbe | undefined {
 }
 export function preserveRichScroll(root: HTMLElement, change: () => void, now = false): void {
   const state = readingAnchor(root), probe = scrollProbe();
+  if (state.drawing) { state.drawing.immediate ||= now; change(); return; }
   const trace = probe && { at: performance.now(), phase: probe.phase, elements: [] as string[], coalesced: state.correction, follows: state.follows };
   if (trace) probe!.richScroll.push(trace);
   if (now && !state.follows && !state.correction) selectAnchor(root, state);
   const before = state.follows && root.querySelector(".tn") ? replyKeys(root) : null;
-  change();
+  const draw = state.drawing = { immediate: now };
+  try { change(); } finally { state.drawing = undefined; }
   if (before) {
     const old = new Set(before), after = replyKeys(root);
     const last = after.reduce((found, key, at) => old.has(key) ? at : found, -1);
@@ -221,7 +279,7 @@ export function preserveRichScroll(root: HTMLElement, change: () => void, now = 
     const turn = key?.slice(0, key.lastIndexOf(":") + 1);
     if (turn !== undefined && turn !== state.reply?.turn) state.reply = { turn, old };
   }
-  if (now) keepPlace(root, state, trace);
+  if (draw.immediate) keepPlace(root, state, trace, true);
   else queueRichCorrection(root, state, trace);
 }
 function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
@@ -234,16 +292,12 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
     keepPlace(root, state, trace);
   });
 }
-function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
+function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace, immediate = false): void {
   if (!root.isConnected || root.closest("[data-rz-view]")) return;
   if (state.follows) { toLatest(root, state); return; }
+  if (restoreHeldEdge(root, immediate)) return;
   let anchor = state.node;
-  if (anchor && !anchor.isConnected) {
-    const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
-      : state.roomId ? root.querySelectorAll<HTMLElement>(`.tn[data-room-message="${CSS.escape(state.roomId)}"]`) : [];
-    anchor = [...turns].flatMap(turn => [...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)])
-      .find(node => (node.dataset.source ?? node.textContent) === state.content);
-  }
+  if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
   if (!anchor || state.position === undefined) return;
   trace?.elements.push(`${state.turnId ?? state.roomId ?? 'content'}:${anchor.tagName.toLowerCase()}.${anchor.className}`);
   const after = anchor.getBoundingClientRect().top, delta = after - state.position;
@@ -273,21 +327,23 @@ function colorsOf(block: HTMLElement): Record<string, string> {
   return colors;
 }
 
-export function mountRichContent(root: HTMLElement): void {
-  readingAnchor(root);
+export function mountRichContent(root: HTMLElement): () => void {
+  const anchor = readingAnchor(root), { signal } = anchor.controller;
+  root.addEventListener("copy", copyMessageSelection, { signal });
   root.addEventListener("error", event => {
     const image = event.target;
     if (image instanceof HTMLImageElement && image.matches(".message-scores .score-logo")) image.remove();
-  }, true);
+  }, { capture: true, signal });
   root.addEventListener("toggle", event => {
     const toggle = event.target;
-    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
+    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source || findToggled(toggle)) return;
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
-  }, true);
+  }, { capture: true, signal });
   mountShopCards(root);
   const checkPaths = mountMessagePaths(root);
   const redrawn = (change: () => void, now = false): void => {
+    if (signal.aborted) return;
     preserveRichScroll(root, change, now);
     root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
   };
@@ -311,69 +367,33 @@ export function mountRichContent(root: HTMLElement): void {
     if (!(input instanceof HTMLInputElement) || !input.matches(".message-task > input")) return;
     const key = taskKey(input);
     if (key) writeTask(key, input.checked);
-  });
+  }, { signal });
   const pointAt = (node: Element): void => {
     const label = node.getAttribute("data-point") ?? "";
     if (label) node.dispatchEvent(new CustomEvent<RichPoint>(RICH_POINT, { bubbles: true, detail: { label, text: node.getAttribute("data-point-text") || label } }));
   };
-  const tableKey = (block: HTMLElement): string | undefined => {
-    const line = block.closest<HTMLElement>(".tn"), id = line && TABLE_LINES.map(name => line.dataset[name] && `${name}:${line.dataset[name]}`).find(Boolean);
-    return id ? `${id}:${[...line.querySelectorAll(".message-table")].indexOf(block)}` : undefined;
-  };
-  const orderTable = (block: HTMLElement, sort: TableSort | undefined): void => {
-    const body = block.querySelector("tbody");
-    if (!body) return;
-    const rows = [...body.querySelectorAll<HTMLElement>(":scope > tr")].sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
-    const words = rows.map(row => [...row.querySelectorAll(":scope > td")].map(cell => (cell.textContent ?? "").trim()));
-    const order = sort ? sortedOrder(words, sort) : rows.map((_, i) => i);
-    body.replaceChildren(...order.map(i => rows[i]!));
-    for (const cell of block.querySelectorAll<HTMLElement>("th[data-col]")) {
-      if (sort && Number(cell.dataset.col) === sort.col) cell.setAttribute("aria-sort", sort.dir); else cell.removeAttribute("aria-sort");
-    }
-    const host = block.querySelector<HTMLElement>(".table-chart");
-    const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), sort?.col);
-    if (host && chart) host.innerHTML = tableChartHTML(chart, order.map(i => words[i]!.join(", ")));
-  };
-  const showChart = (block: HTMLElement, shown: boolean): void => {
-    block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
-    block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
-    block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
-  };
-  const sortTable = (head: HTMLElement): void => {
-    const block = head.closest<HTMLElement>(".message-table"), sorted = block?.querySelector<HTMLElement>("th[aria-sort]");
-    if (!block?.querySelector("tbody")) return;
-    const next = nextSort(sorted ? { col: Number(sorted.dataset.col), dir: sorted.getAttribute("aria-sort") as TableSort["dir"] } : undefined, Number(head.dataset.col));
-    const key = tableKey(block);
-    if (key) rememberSort(key, next);
-    redrawn(() => orderTable(block, next), true);
-  };
   const applyTables = (scope: HTMLElement): void => {
     for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
       const key = block.matches(".message-table") ? tableKey(block) : undefined;
-      if (!key) continue;
-      if (tableSorts.has(key)) orderTable(block, tableSorts.get(key));
-      if (tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
+      if (key && tableCharts.has(key) && block.querySelector(".table-chart") && !block.querySelector("mark.is-current")) showChart(block, true);
     }
   };
   root.addEventListener("click", event => {
     const target = event.target as Element;
     if (target.closest?.("[data-rich-act]")) return;
-    const head = target.closest?.<HTMLElement>(".message-table th[data-col]");
-    if (head && root.contains(head)) { if (!target.closest("a")) sortTable(head); return; }
     const pointed = target.closest?.("[data-point]");
     if (!pointed || !root.contains(pointed) || target.closest("a, button, input")) return;
     const selection = getSelection();
     if (selection && !selection.isCollapsed && selection.anchorNode && pointed.contains(selection.anchorNode)) return;
     pointAt(pointed);
-  });
+  }, { signal });
   root.addEventListener("keydown", event => {
     const target = event.target as Element;
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing) return;
-    if (target.matches?.(".message-table th[data-col]")) { event.preventDefault(); sortTable(target as HTMLElement); }
-    else if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
-  });
+    if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
+  }, { signal });
   let rightPress: { x: number; y: number } | null = null;
-  root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
+  root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, { capture: true, signal });
   root.addEventListener("contextmenu", event => {
     const form = (event.target as Element).closest?.<HTMLElement>(".rich-form"), press = rightPress;
     rightPress = null;
@@ -383,11 +403,11 @@ export function mountRichContent(root: HTMLElement): void {
     const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
     openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run(item) { closeMenu(); void copyButton(item, form.dataset.source ?? ""); } }],
       { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
-  });
+  }, { signal });
   root.addEventListener("error", event => {
     const img = event.target;
     if (img instanceof HTMLImageElement && img.matches(".trip-picture > img")) img.hidden = true;
-  }, true);
+  }, { capture: true, signal });
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -398,9 +418,9 @@ export function mountRichContent(root: HTMLElement): void {
   const refresh = (checkBlocks = true): void => {
     if (!root.isConnected) return;
     for (const card of root.querySelectorAll<HTMLElement>(".message-map:not([data-map-shown])")) attachMap(card);
-    const pending = checkBlocks ? blocks.filter(block => block.classList.contains("message-diagram")
-      ? block.dataset.complete === "true" && themes.get(block) !== themeVersion
-      : !!block.dataset.language && !block.dataset.query && !states.has(block)) : [];
+    const pending = checkBlocks ? blocks.filter(block => !block.closest("li[data-far]") && (block.classList.contains("message-diagram")
+      ? themes.get(block) !== themeVersion
+      : !!block.dataset.language && !block.dataset.query && !states.has(block))) : [];
     if (pending.length) {
       const viewport = root.getBoundingClientRect();
       if (!viewport.width) return;
@@ -412,21 +432,20 @@ export function mountRichContent(root: HTMLElement): void {
         if (!rect.width || rect.bottom < viewport.top - 300) continue;
         const source = block.dataset.source ?? "", language = block.dataset.language ?? "";
         if (block.classList.contains("message-diagram")) {
-          if (block.dataset.complete !== "true") continue;
-          if (sourceViews.has(source) && !block.dataset.query) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
+          if (sourceViews.has(source) && !block.dataset.query && !block.querySelector("mark.is-current")) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
           const colors = colorsOf(block), key = JSON.stringify([source, colors]);
           themes.set(block, themeVersion);
           if (states.get(block) === key) continue;
           states.set(block, key);
           renderQueue = renderQueue.then(async () => {
-            if (!block.isConnected || states.get(block) !== key) return;
+            if (signal.aborted || !block.isConnected || states.get(block) !== key) return;
             const renderer = await import("./message-diagram");
             if (!diagrams.has(key)) {
               const svg = await renderer.renderDiagram(source, colors);
               if (diagrams.size >= 64) diagrams.delete(diagrams.keys().next().value!);
               diagrams.set(key, svg);
             }
-            if (!block.isConnected || states.get(block) !== key) return;
+            if (signal.aborted || !block.isConnected || states.get(block) !== key) return;
             const svg = diagrams.get(key), view = block.querySelector<HTMLElement>(".diagram-view")!;
             redrawn(() => {
               if (svg) {
@@ -446,7 +465,8 @@ export function mountRichContent(root: HTMLElement): void {
           states.set(block, source);
           void import("./message-highlight").then(({ highlight }) => {
             const html = highlight(source, language);
-            if (block.isConnected && html) redrawn(() => { block.querySelector("code")!.innerHTML = html; }, true);
+            if (signal.aborted || !block.isConnected) return;
+            if (html) redrawn(() => setCodeColors(block.querySelector("code")!, html), true);
             block.dataset.highlighted = "true";
           }).catch(() => { });
         }
@@ -482,13 +502,13 @@ export function mountRichContent(root: HTMLElement): void {
   let pressed: { x: number; y: number } | null = null;
   root.addEventListener("pointerdown", event => {
     pressed = (event.target as Element).closest?.('[data-rich-act="open-diagram"]') ? { x: event.clientX, y: event.clientY } : null;
-  }, true);
+  }, { capture: true, signal });
   root.addEventListener("keydown", event => {
     const target = event.target as HTMLElement;
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing || !target.matches?.('[data-rich-act="open-diagram"]')) return;
     event.preventDefault();
     showDiagram(target.innerHTML, colorsOf(target).panel);
-  });
+  }, { signal });
   root.addEventListener("click", event => {
     const target = (event.target as Element).closest<HTMLElement>("[data-rich-act]");
     if (!target || !root.contains(target)) return;
@@ -499,16 +519,13 @@ export function mountRichContent(root: HTMLElement): void {
       case "open-diagram": {
         const moved = pressed !== null && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > PRESS_SLOP_PX;
         const selection = getSelection();
-        const selecting = !!selection && !selection.isCollapsed && !!selection.anchorNode && block.contains(selection.anchorNode);
+        const selecting = !!selection && !selection.isCollapsed && !!selection.anchorNode && block.contains(selection.anchorNode) && !target.contains(selection.anchorNode);
         pressed = null;
         if (!moved && !selecting) showDiagram(target.innerHTML, colorsOf(block).panel);
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": {
-        const order = [...block.querySelectorAll<HTMLElement>("tbody > tr")].map(row => Number(row.dataset.row));
-        void copyButton(target, () => copyRich(tablePlainText(source, order), tableClipboardHTML(source, order))).catch(error => toaster.info(describeError(error))); break;
-      }
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source, block), tableClipboardHTML(source, block))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
@@ -534,12 +551,11 @@ export function mountRichContent(root: HTMLElement): void {
       case "trip-photo":
       case "trip-more": redrawn(() => travelAction(block, target), true); break;
       case "table-chart": {
-        const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
-        if (key) rememberChart(key, shown);
+        const shown = target.getAttribute("aria-pressed") !== "true";
         redrawn(() => {
           const state = readingAnchor(root);
           holdAt(root, state, block);
-          showChart(block, shown);
+          setTableChart(block, shown);
           if (root.scrollHeight - root.clientHeight - root.scrollTop <= AT_BOTTOM_PX) selectAnchor(root, state);
         }, true);
         break;
@@ -550,15 +566,14 @@ export function mountRichContent(root: HTMLElement): void {
       }
       case "expand": showDiagram(block.querySelector(".diagram-view")!.innerHTML, colorsOf(block).panel); break;
     }
-  }, true);
+  }, { capture: true, signal });
   const newContent = new Set<HTMLElement>();
-  let framed = false, checkBlocks = false;
+  let frame = 0, checkBlocks = false;
   const schedule = (check = false): void => {
     checkBlocks ||= check;
-    if (framed) return;
-    framed = true;
-    requestAnimationFrame(() => {
-      framed = false;
+    if (frame || signal.aborted) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
       const check = checkBlocks; checkBlocks = false;
       blocks = blocks.filter(block => root.contains(block) && !block.closest("details:not([open])"));
       const added = new Set<HTMLElement>();
@@ -568,6 +583,7 @@ export function mountRichContent(root: HTMLElement): void {
         mountShimmers(node);
         applyTasks(node);
         applyTables(node);
+        paintLinkMarks(node);
       }
       checkPaths(newContent);
       newContent.clear();
@@ -581,16 +597,28 @@ export function mountRichContent(root: HTMLElement): void {
     schedule();
   });
   observer.observe(root, { childList: true, subtree: true });
-  root.addEventListener("scroll", () => schedule(!richScrollFollows(root)), { passive: true });
-  root.addEventListener("conversation-near-bottom", event => { if (!(event as CustomEvent<boolean>).detail) schedule(true); });
-  root.addEventListener("toggle", event => { if (event.target instanceof HTMLElement) newContent.add(event.target); schedule(true); }, true);
-  new MutationObserver(() => { themeVersion++; schedule(true); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "style"] });
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => schedule(true)).observe(root);
+  root.addEventListener("scroll", () => schedule(root.matches(".room-side-scroll") || !richScrollFollows(root)), { passive: true, signal });
+  root.addEventListener("conversation-near-bottom", event => { if (!(event as CustomEvent<boolean>).detail) schedule(true); }, { signal });
+  root.addEventListener("toggle", event => { if (event.target instanceof HTMLElement) newContent.add(event.target); schedule(true); }, { capture: true, signal });
+  const theme = new MutationObserver(() => { themeVersion++; schedule(true); });
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "style"] });
+  const resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule(true)) : null;
+  resize?.observe(root);
   mountShimmers(root);
   applyTasks(root);
   applyTables(root);
+  paintLinkMarks(root);
+  const stopLogos = onConnectedLogos(() => paintLinkMarks(root));
   checkPaths([root]);
   refresh();
+  return () => {
+    if (signal.aborted) return;
+    anchor.controller.abort(); anchor.generation++;
+    anchors.delete(root);
+    cancelAnimationFrame(anchor.frame); cancelAnimationFrame(frame);
+    observer.disconnect(); theme.disconnect(); resize?.disconnect(); stopLogos();
+    newContent.clear(); images.clear();
+  };
 }
 
 function showLarge(title: string, body: string): void {

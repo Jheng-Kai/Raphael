@@ -7,14 +7,15 @@ import { connectedApps, createToolSwitches, toolOn, type ToolChoices } from "./m
 import { memberAccent, memberColor, memberSwitch } from "./owner-bubble";
 import { entryIcon } from "./service-mark";
 import type { Member, MemberPatch, MemberSkill, MainEvent } from "./types";
-import { type IconName, closeMenu, esc, ico, openPopover, placeMenu, toaster } from "./ui";
+import { type IconName, closeMenu, closeMenuAndFocus, esc, ico, openPopover, placeMenu, toaster } from "./ui";
 import { primaryKey } from "../shared/platform";
+import { composerEdge, flushAnchor } from "./composer-edge";
 import "./composer-plus.css";
 
 export interface ComposerPlusHost {
   input: HTMLTextAreaElement;
   member(): Member;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean>;
   pickFiles(): void;
   browseApps(): void;
   manage(tab: "tools" | "skills"): void;
@@ -54,7 +55,8 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   let menu: HTMLElement | null = null, sub: HTMLElement | null = null, subKind: Sub | null = null;
   let choices: ToolChoices | null = null, skills: MemberSkill[] | null = null, skillsOf = -1;
   let asked = 0;
-  const switches = createToolSwitches((id, patch) => host.update(id, patch));
+  const composer = button.closest("form") ?? undefined;
+  const switches = createToolSwitches((id, patch) => host.update(id, patch, composer));
   const toolsNow = (): Member["tools"] => switches.now(host.member());
   const mySkills = (): MemberSkill[] | null => (skillsOf === host.member().id ? skills?.filter(skill => !skill.shared) ?? null : null);
 
@@ -98,10 +100,22 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     if (!sub?.isConnected || !subKind) return;
     const html = subKind === "apps" ? appsHTML() : skillsHTML();
     if (sub.dataset.drawn === html) return;
-    const at = [...sub.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    const key = ({ dataset }: HTMLButtonElement) => dataset.app !== undefined ? `app:${dataset.app}`
+      : dataset.skill !== undefined ? `skill:${dataset.skill}` : `plus:${dataset.plus}`;
+    const before = [...sub.querySelectorAll("button")], at = before.indexOf(document.activeElement as HTMLButtonElement);
+    const scrolled = sub.querySelector(".pm-list")?.scrollTop ?? 0;
     sub.innerHTML = html; sub.dataset.drawn = html;
     nameCut(sub); placeMenu();
-    if (at >= 0) sub.querySelectorAll("button")[at]?.focus({ preventScroll: true });
+    const list = sub.querySelector(".pm-list");
+    if (list) list.scrollTop = scrolled;
+    if (at < 0) return;
+    const rows = [...sub.querySelectorAll("button")], byKey = new Map(rows.map(row => [key(row), row]));
+    for (let offset = 0; offset < before.length; offset++) {
+      const next = before[at + offset], previous = before[at - offset];
+      const target = (next && byKey.get(key(next))) ?? (previous && byKey.get(key(previous)));
+      if (target) { target.focus({ preventScroll: true }); return; }
+    }
+    rows[Math.min(at, rows.length - 1)]?.focus({ preventScroll: true });
   }
 
   async function read(): Promise<void> {
@@ -115,10 +129,11 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
 
   async function toggleApp(id: string): Promise<void> {
     if (!choices) return;
-    const done = switches.toggle(host.member(), choices, id);
+    const opened = menu, done = switches.toggle(host.member(), choices, id);
     paintApps();
-    await done;
-    paintApps();
+    const saved = await done.catch(error => { toaster.info(describeError(error), composer); return false; });
+    drawSub();
+    if (!saved && opened?.isConnected) closeMenuAndFocus(button);
   }
 
   function paintApps(): void {
@@ -130,11 +145,15 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   async function toggleSkill(id: number): Promise<void> {
     const skill = mySkills()?.find(item => item.id === id);
     if (!skill) return;
-    const member = host.member().id, enabled = !skill.enabled;
+    const opened = menu, member = host.member().id, enabled = !skill.enabled;
     skill.enabled = enabled; paintSkills();
     try { await api.membersSkillsUpdate(member, id, enabled); host.skillsChanged?.(); }
-    catch (error) { skill.enabled = !enabled; toaster.info(describeError(error)); }
-    paintSkills();
+    catch (error) {
+      skill.enabled = !enabled;
+      paintSkills();
+      if (opened?.isConnected) closeMenuAndFocus(button);
+      toaster.info(describeError(error), composer);
+    }
     void read();
   }
 
@@ -145,6 +164,7 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   }
 
   const leave = (go: () => void): void => { closeMenu(); go(); };
+  const form = composer ?? host.input;
 
   function openSub(anchor: HTMLElement, kind: Sub): void {
     subKind = kind;
@@ -165,8 +185,12 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     sub.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
 
+  function atComposerEdge(): DOMRect {
+    return flushAnchor(composerEdge(button, button.getBoundingClientRect()));
+  }
+
   function open(): void {
-    menu = openPopover(button, rootHTML(), { className: "menu composer-plus", role: "menu", label: t("composerPlus.label"), placement: "start", onClose: () => { menu = null; } });
+    menu = openPopover(button, rootHTML(), { className: "menu composer-plus", role: "menu", label: t("composerPlus.label"), placement: "start", anchorRect: atComposerEdge, onClose: () => { menu = null; } });
     menu.addEventListener("click", press => {
       const item = (press.target as Element).closest<HTMLElement>("[data-plus]");
       if (!item) return;
@@ -187,7 +211,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     open();
   });
 
-  const form = button.closest("form") ?? host.input;
   const key = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || !isFilesShortcut(event)) return;
     event.preventDefault();

@@ -34,7 +34,7 @@ export function openShortcutEditor(app: Pick<AppContext, "device" | "setDevice">
   const recording = createHotkeyRecording((field, codes) => take(field, codes), () => paintRow(recordingField));
   const dialog = openDialog({
     title: t("keys.editTitle"),
-    cls: "mb-confirm kd-dialog",
+    cls: "mb-confirm kd-dialog", noClose: true, blockNavigation: false,
     body: shortcutEditorHTML(draft, device),
     actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("keys.save")), attrs: ' data-dlg="save"' } },
     onAct(act, target) {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { closeMenu, openPopover } from "./ui";
 import { chartHTML, chartLabel, direction, mountChartHover, pieParts, shownLabels, statsHTML, ticks } from "./report-chart";
 import type { ReportChart, ReportStats } from "./types";
 
@@ -155,4 +156,51 @@ test("the arrow keys on a chart show each label's values, and the box names a st
   plot.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   expect(box.querySelector(".rc-tip")).toBeNull();
   expect(box.querySelector(".is-on")).toBeNull();
+});
+
+test("a popover clears chart marks and cancels a reading queued for the next frame", () => {
+  vi.useFakeTimers();
+  const box = drawn(chartHTML(projects, 0, people));
+  mountChartHover(box, () => projects, () => people);
+  const plot = box.querySelector<HTMLElement>(".rc-plot")!;
+  try {
+    for (const pending of [true, false]) {
+      plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      if (!pending) vi.advanceTimersToNextFrame();
+      expect(!!box.querySelector(".rc-tip")).toBe(!pending);
+      openPopover(plot, "", { className: "menu", role: "dialog" });
+      closeMenu();
+      vi.advanceTimersToNextFrame();
+      expect(box.querySelector(".rc-tip, .is-on")).toBeNull();
+    }
+  } finally { closeMenu(); vi.useRealTimers(); }
+});
+
+test("moving directly between charts clears only the previous chart's highlight", () => {
+  vi.useFakeTimers();
+  const charts: ReportChart[] = [projects, { ...projects, type: "line" }, { ...projects, type: "hbar" }];
+  const root = drawn('<button class="is-on"></button>' + charts.map((chart, i) => chartHTML(chart, i, people)).join(""));
+  mountChartHover(root, i => charts[i] ?? null, () => people);
+  const [columns, lines, bars] = [...root.querySelectorAll<HTMLElement>(".rc-plot")];
+  const point = (plot: HTMLElement): void => {
+    plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    vi.advanceTimersToNextFrame();
+  };
+  try {
+    point(columns!);
+    expect(columns!.querySelector(".is-on")).not.toBeNull();
+    point(lines!);
+    expect(columns!.querySelector(".is-on")).toBeNull();
+    expect(lines!.querySelectorAll(".rc-cross")).toHaveLength(1);
+    expect(lines!.querySelectorAll(".rc-hover")).toHaveLength(4);
+    expect(root.querySelectorAll(".rc-tip")).toHaveLength(1);
+    point(bars!);
+    expect(root.querySelector(".rc-cross,.rc-hover,.rc-tip")).toBeNull();
+    point(lines!);
+    point(columns!);
+    expect(root.querySelector(".rc-cross,.rc-hover")).toBeNull();
+    root.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(root.querySelector(".rc-plot .is-on,.rc-tip")).toBeNull();
+    expect(root.querySelector("button.is-on")).not.toBeNull();
+  } finally { vi.useRealTimers(); }
 });

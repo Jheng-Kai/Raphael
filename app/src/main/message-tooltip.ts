@@ -1,21 +1,73 @@
+import { claimTip, describeTip, dismissTip, releaseTip } from "./ui";
+
 let typing = false;
 let listening = false;
 
 const KEEPS_ECHOES = ".page-dictation, .page-dict";
 const words = (text: string): string => text.replace(/\s+/g, " ").trim();
 
+export const typingNow = (): boolean => typing;
+
+const cut = (part: HTMLElement): boolean =>
+  (part.clientWidth > 0 && part.scrollWidth > part.clientWidth) ||
+  (part.clientHeight > 0 && part.scrollHeight > part.clientHeight);
+
 export function echoesItsText(element: HTMLElement, tip: string): boolean {
   const said = words(tip);
   if (!said || element.closest(KEEPS_ECHOES)) return false;
   const shown = words(element.innerText ?? element.textContent ?? "");
-  return shown.length > 0 && shown.includes(said);
+  if (!shown.includes(said) || cut(element)) return false;
+  for (const part of element.querySelectorAll<HTMLElement>("*")) {
+    if (part.textContent && words(part.textContent).includes(said) && cut(part)) return false;
+  }
+  return true;
 }
 
 export function dropEchoTitles(root: Document | HTMLElement = document): void {
   root.addEventListener("pointerover", event => {
-    const element = (event.target as Element | null)?.closest?.<HTMLElement>("[title]");
-    const title = element?.getAttribute("title");
-    if (element && title && echoesItsText(element, title)) element.removeAttribute("title");
+    const at = event.target as Element | null;
+    const svg = at instanceof SVGElement ? at.querySelector(":scope > title") ?? at.ownerSVGElement?.querySelector(":scope > title") : null;
+    const row = at?.closest?.<HTMLElement>("[data-cut-tip]");
+    const description = row?.querySelector<HTMLElement>(".ds");
+    if (row && description && !cut(description)) {
+      row.removeAttribute("title");
+      return;
+    }
+    const line = at?.closest?.<HTMLElement>(".menu .mt, .menu .mdesc");
+    const element = svg?.parentElement ?? at?.closest?.<HTMLElement>("[title]") ?? (description ? row : line && cut(line) ? line : null);
+    if (!element) return;
+    const read = () => svg ? svg.textContent : element.getAttribute("title");
+    const write = (value: string) => { if (svg) svg.textContent = value; else element.setAttribute("title", value); };
+    const temporary = element === row ? description : line === element ? line : null;
+    if (element === row && read() !== null) return;
+    if (temporary && read() === null) {
+      if ((event as PointerEvent).pointerType === "touch") return;
+      write(temporary.textContent ?? "");
+    }
+    const title = read();
+    if (!title) return;
+    if (!svg && echoesItsText(element, title)) {
+      element.removeAttribute("title");
+      element.addEventListener("pointerleave", () => { if (read() === null) write(title); }, { once: true });
+      return;
+    }
+    const from = (event as PointerEvent).relatedTarget;
+    if (element !== row && from instanceof Node && element.contains(from)) return;
+    let named = false;
+    const hide = (): void => {
+      releaseTip(hide);
+      if (read() !== title) return;
+      named = !!svg && !element.hasAttribute("aria-label");
+      if (named) element.setAttribute("aria-label", title);
+      write("");
+    };
+    if (!claimTip(hide, element, element !== row)) hide();
+    element.addEventListener("pointerleave", () => {
+      releaseTip(hide);
+      if (temporary && (read() === "" || read() === title)) element.removeAttribute("title");
+      else if (read() === "") write(title);
+      if (named && element.getAttribute("aria-label") === title) element.removeAttribute("aria-label");
+    }, { once: true });
   }, true);
 }
 
@@ -25,7 +77,7 @@ export function messageTooltip(host: HTMLElement): () => void {
     document.addEventListener("keydown", event => {
       if (typing || !(event.target instanceof Element) || !event.target.closest('input, textarea, [contenteditable="true"]')) return;
       typing = true;
-      document.querySelectorAll('.message-tooltip:not([hidden])').forEach(tip => tip.dispatchEvent(new Event("tooltip-typing")));
+      dismissTip();
     }, true);
     document.addEventListener("pointermove", event => {
       if (event.movementX || event.movementY) typing = false;
@@ -38,16 +90,9 @@ export function messageTooltip(host: HTMLElement): () => void {
   tip.hidden = true;
   host.append(tip);
   let target: HTMLElement | null = null;
-  const wordsFor = (): string => {
-    if (!target) return "";
-    const row = document.documentElement.hasAttribute("data-sidebar-collapsed") ? target.closest<HTMLElement>(".mb-row") : null;
-    const name = row?.querySelector("b")?.textContent ?? "";
-    const action = row?.querySelector<HTMLElement>("[data-presence-member]")?.dataset.tooltip ?? target.dataset.tooltip ?? "";
-    return row && name ? [name, action === name ? "" : action].filter(Boolean).join("\n") : action;
-  };
   const observer = new MutationObserver(() => {
     if (!target) return;
-    const words = wordsFor();
+    const words = target.dataset.tooltip ?? "";
     if (!words || !target.isConnected || echoesItsText(target, words)) { hide(); return; }
     if (tip.textContent !== words) { tip.textContent = words; place(); }
   });
@@ -62,8 +107,9 @@ export function messageTooltip(host: HTMLElement): () => void {
   };
   const hide = (): void => {
     if (!target && tip.hidden) return;
+    releaseTip(hide);
     observer.disconnect();
-    target?.removeAttribute("aria-describedby");
+    if (target) describeTip(target, tip.id, false);
     target = null;
     tip.hidden = true;
   };
@@ -71,23 +117,22 @@ export function messageTooltip(host: HTMLElement): () => void {
     if (event.type === "focusin") typing = false;
     else if (typing) return;
     const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");
+    if (button && document.documentElement.hasAttribute("data-sidebar-collapsed") && button.closest(".mb-row, .rz-entry")) { hide(); return; }
     if (button === target) return;
     hide();
-    if (!button || !button.dataset.tooltip || !host.contains(button) || host.querySelector('[data-cancel-armed="true"]')) return;
-    const said = (() => { target = button; const value = wordsFor(); target = null; return value; })();
-    if (echoesItsText(button, said)) return;
+    if (!button?.dataset.tooltip || !host.contains(button) || host.querySelector('[data-cancel-armed="true"]')) return;
+    if (echoesItsText(button, button.dataset.tooltip) || !claimTip(hide, button)) return;
     target = button;
-    tip.textContent = said;
+    tip.textContent = button.dataset.tooltip;
     tip.hidden = false;
-    button.setAttribute("aria-describedby", tip.id);
+    describeTip(button, tip.id, true);
     place();
-    observer.observe(button.closest(".mb-row") ?? button, {subtree: true, attributes: true, attributeFilter: ["data-tooltip"]});
+    observer.observe(button, {attributes: true, attributeFilter: ["data-tooltip"]});
   };
   host.addEventListener("pointerover", show);
   host.addEventListener("pointermove", event => {
     if (event.movementX || event.movementY) show(event);
   });
-  tip.addEventListener("tooltip-typing", hide);
   host.addEventListener("focusin", show);
   host.addEventListener("pointerout", event => {
     if (target?.contains(event.relatedTarget as Node | null)) return;

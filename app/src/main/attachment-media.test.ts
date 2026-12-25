@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { attachmentSource } from "./api";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { closeMediaLightbox, openMediaLightbox } from "./media-lightbox";
 import { createAttachmentMedia } from "./attachment-media";
 import { sentFileHTML } from "./attachments";
-import { resetMediaCache } from "./media-cache";
+import { t } from "./i18n";
+import { knownMediaUrl, resetMediaCache } from "./media-cache";
+import { pictureFeedback } from "./picture-feedback";
+import { readFileSync } from "node:fs";
 
 vi.mock("./api", () => ({ attachmentSource: vi.fn(async (id: string) => `http://raphael-media.localhost/${id}`) }));
 
@@ -166,4 +170,211 @@ test("a picture drawn again takes the copy already loaded at once and never stan
   expect(root.querySelector("img")!.getAttribute("src")).toBe(url);
   expect(attachmentSource).toHaveBeenCalledOnce();
   expect(read).not.toHaveBeenCalled();
+});
+
+test("unreadable pictures keep their name and retry a fresh read and decode only when opened", async () => {
+  for (const failure of ["read", "decode", "display"]) {
+    resetMediaCache();
+    const id = "a".repeat(32) + ".png", name = "Planning <notes>.png";
+    const root = document.body.appendChild(document.createElement("div"));
+    const html = sentFileHTML({ id, name, mime: "image/png" });
+    root.innerHTML = html;
+    const read = vi.fn().mockRejectedValue(new Error("unavailable")), open = vi.fn();
+    const decode = vi.fn(async () => {});
+    vi.stubGlobal("Image", class extends DecodedImage { decode = decode; });
+    vi.mocked(attachmentSource).mockClear();
+    if (failure === "read") vi.mocked(attachmentSource).mockRejectedValueOnce(new Error("missing"));
+    if (failure === "decode") decode.mockRejectedValueOnce(new Error("invalid image"));
+    const media = createAttachmentMedia(root, read);
+    media.sync();
+    await settle();
+    if (failure === "display") root.querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(knownMediaUrl(id)).toBeUndefined();
+    expect(root.querySelector("button")!.textContent).toContain(t("members.panelReadFailed"));
+    root.innerHTML = html;
+    media.sync();
+    await settle();
+    const button = root.querySelector("button")!;
+    expect(button.textContent).toContain(name);
+    expect(button.querySelector("img")!.hidden).toBe(true);
+    expect(button.getAttribute("aria-label")).toContain(t("members.panelReadFailed"));
+    expect(attachmentSource).toHaveBeenCalledOnce();
+    decode.mockRejectedValueOnce(new Error("still unreadable"));
+    media.show(button, open);
+    media.show(button, open);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.querySelector(".spin")?.getAttribute("aria-label")).toBe(t("common.loading"));
+    await settle();
+    expect(attachmentSource).toHaveBeenCalledTimes(2);
+    expect(open).not.toHaveBeenCalled();
+    expect(button.textContent).toContain(t("members.panelReadFailed"));
+    media.show(button, open);
+    await settle();
+    expect(attachmentSource).toHaveBeenCalledTimes(3);
+    expect(open).toHaveBeenCalledExactlyOnceWith(knownMediaUrl(id));
+    expect(button.getAttribute("aria-label")).toBe(name);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("img")!.hidden).toBe(false);
+    media.reset();
+    root.remove();
+  }
+});
+
+test("leaving a conversation while a picture opens cancels the viewer and feedback", async () => {
+  const id = "b".repeat(32) + ".png", root = document.body.appendChild(document.createElement("div"));
+  root.innerHTML = sentFileHTML({ id, name: "Plan.png", mime: "image/png" });
+  const media = createAttachmentMedia(root, vi.fn()), open = vi.fn();
+  media.show(root.querySelector("button")!, open);
+  media.reset();
+  await settle();
+  expect(open).not.toHaveBeenCalled();
+  expect(root.querySelector("[role=status],img[src]")).toBeNull();
+});
+
+function conversationMedia(pane: string, html: string) {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.className = pane;
+  host.innerHTML = `<div class="${pane === "room-side-thread" ? "room-side-scroll" : "ra-scroll"}"><ol class="thread"><li class="tn">${html}</li><li class="tn"><div class="message-text">Reading</div></li></ol></div>`;
+  const scroll = host.firstElementChild as HTMLElement;
+  const [above, turn] = scroll.querySelectorAll<HTMLElement>(".tn");
+  const line = turn.firstElementChild as HTMLElement;
+  let position = 500;
+  const height = () => above.querySelector(".picture-error") ? above.querySelector(".spin") ? 52 : 80
+    : above.querySelector("img[src]") ? 220 : above.querySelector("video[src]") && !above.querySelector("video")!.style.height ? 270 : 30;
+  Object.defineProperties(scroll, {
+    scrollTop: { get: () => position, set: value => { position = Math.min(value, 1200 + height()); } },
+    clientHeight: { value: 400 }, scrollHeight: { configurable: true, get: () => 1600 + height() },
+  });
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  above.getBoundingClientRect = () => new DOMRect(0, 450 - position, 500, height());
+  line.getBoundingClientRect = turn.getBoundingClientRect = () => new DOMRect(0, 510 + height() - position, 500, 300);
+  const media = createAttachmentMedia(host, vi.fn());
+  return { host, scroll, media, y: () => line.getBoundingClientRect().top };
+}
+
+test.each(["mb-chat", "au-room-pane", "room-side-thread"])("stored picture changes above the reader in %s keep the line in the same step", async pane => {
+  const id = "d".repeat(32) + ".png";
+  const { host, scroll, media, y } = conversationMedia(pane, sentFileHTML({ id, name: "Plan.png", mime: "image/png" }));
+  let finish!: () => void;
+  vi.stubGlobal("Image", class extends DecodedImage { decode = () => new Promise<void>(resolve => { finish = resolve; }); });
+  media.sync();
+  await settle();
+  expect(y()).toBe(40);
+  expect(scroll.scrollTop).toBe(500);
+  finish();
+  await settle();
+  expect(scroll.scrollTop).toBe(690);
+  expect(y()).toBe(40);
+  host.querySelector("img")!.dispatchEvent(new Event("error"));
+  expect(scroll.scrollTop).toBe(550);
+  expect(y()).toBe(40);
+  media.show(host.querySelector("button")!, vi.fn());
+  expect(scroll.scrollTop).toBe(522);
+  expect(y()).toBe(40);
+  await settle();
+  finish();
+  await settle();
+  expect(y()).toBe(40);
+  expect(scroll.scrollTop).toBe(690);
+  const reads = vi.spyOn(scroll, "getBoundingClientRect");
+  media.sync();
+  await media.picture(id);
+  expect(reads).not.toHaveBeenCalled();
+  media.reset();
+});
+
+test("a late stored picture follows the bottom immediately", async () => {
+  const id = "c".repeat(32) + ".png";
+  const { scroll, media } = conversationMedia("mb-chat", sentFileHTML({ id, name: "Map.png", mime: "image/png" }));
+  scroll.scrollTop = 1230;
+  media.sync();
+  await settle();
+  expect(scroll.scrollTop).toBe(1420);
+  media.reset();
+});
+
+test.each(["attachment-thumbs", "attachment-grid is-multiple", "pgv", "rp-scroll", "mb-det-scroll"])("loading a picture in %s reads no scroll geometry", async kind => {
+  const id = "d".repeat(32) + ".png";
+  const { host, scroll, media } = conversationMedia("mb-chat", `<div class="${kind}">${sentFileHTML({ id, name: "Plan.png", mime: "image/png" })}</div>`);
+  if (kind === "mb-det-scroll") scroll.className = kind;
+  const rect = vi.spyOn(scroll, "getBoundingClientRect"), height = vi.spyOn(scroll, "scrollHeight", "get");
+  media.sync();
+  await settle();
+  expect(host.querySelector("img")!.getAttribute("src")).toContain(id);
+  expect(rect).not.toHaveBeenCalled();
+  expect(height).not.toHaveBeenCalled();
+  media.reset();
+});
+
+test.each(["loadedmetadata", "error", "reset"])("a stored video keeps its placeholder height until %s", async event => {
+  const id = "e".repeat(32) + ".mp4";
+  const { host, scroll, media, y } = conversationMedia("room-side-thread", `<video data-attachment="${id}"></video>`);
+  const video = host.querySelector("video")!;
+  video.getBoundingClientRect = () => new DOMRect(0, -50, 300, 30);
+  media.sync();
+  await settle();
+  expect(video.style.height).toBe("30px");
+  expect(y()).toBe(40);
+  if (event === "reset") media.reset();
+  video.dispatchEvent(new Event(event === "reset" ? "loadedmetadata" : event));
+  expect(video.style.height).toBe("");
+  expect(scroll.scrollTop).toBe(event === "reset" ? 500 : 740);
+  if (event !== "reset") expect(y()).toBe(40);
+  media.reset();
+});
+
+test.each(["data-id", "data-room-message", "data-side-message"])("a viewer retry repairs the unreadable picture in its %s row with one decode", async attr => {
+  const id = "a".repeat(32) + ".png";
+  const first = sentFileHTML({ name: "First.png", mime: "image/png", preview: "data:image/png;base64,AA==" });
+  const next = sentFileHTML({ id, name: "Second.png", mime: "image/png" });
+  const root = document.body.appendChild(document.createElement("div"));
+  root.innerHTML = `<li class="tn" ${attr}="9"><div class="ra">${first}${next}</div></li>`;
+  const media = createAttachmentMedia(root, vi.fn());
+  const decode = vi.fn(async () => {}).mockRejectedValueOnce(new Error("unreadable")).mockRejectedValueOnce(new Error("still unavailable"));
+  vi.stubGlobal("Image", class {
+    constructor() {
+      const img = document.createElement("img");
+      Object.defineProperties(img, { decode: { value: decode }, naturalWidth: { value: 400 }, naturalHeight: { value: 300 } });
+      return img;
+    }
+  });
+  const [opener, failed] = root.querySelectorAll<HTMLElement>("[data-act=attachment-image]");
+  try {
+    media.sync();
+    await settle();
+    expect(failed.querySelector(".picture-error")).not.toBeNull();
+    openMediaLightbox(opener, media.source(opener)!, media.picture);
+    document.querySelector<HTMLButtonElement>('.lb-foot [data-lb="next"]')!.click();
+    await settle();
+    const retry = document.querySelector<HTMLButtonElement>(".lb-retry")!;
+    expect(retry.textContent).toContain(t("members.panelReadFailed"));
+    expect(decode).toHaveBeenCalledTimes(2);
+    retry.click();
+    await settle();
+    expect(document.querySelector(".lb-retry")).toBeNull();
+    expect(document.querySelector(".lb-img")!.getAttribute("src")).toBe(knownMediaUrl(id));
+    closeMediaLightbox();
+    media.sync();
+    expect(failed.querySelector(".picture-error")).toBeNull();
+    expect(failed.querySelector("img")!.hidden).toBe(false);
+    expect(media.source(failed)).toBe(knownMediaUrl(id));
+    expect(decode).toHaveBeenCalledTimes(3);
+    expect(attachmentSource).toHaveBeenCalledTimes(3);
+  } finally { closeMediaLightbox(); media.reset(); }
+});
+
+test("a small tile that could not be read says Try again under its name and keeps the whole sentence in its name and tip", () => {
+  const root = document.createElement("div");
+  root.innerHTML = `<div class="attachment-thumbs"><button data-act="attachment-image"></button></div>`;
+  document.body.append(root);
+  const tile = root.querySelector("button")!, full = `photo.png · ${t("members.panelReadFailed")}`;
+  pictureFeedback(tile, "photo.png", "failed");
+  expect(tile.querySelector(".picture-error > span")!.textContent).toBe(t("cards.retry"));
+  expect([tile.getAttribute("aria-label"), tile.dataset.tooltip]).toEqual([full, full]);
+  pictureFeedback(tile, "photo.png", "ready");
+  expect(tile.dataset.tooltip).toBeUndefined();
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".attachment-thumbs .picture-error { max-height: 100%; overflow: hidden; padding: var(--sp-1); overflow-wrap: normal; word-break: keep-all; text-align: center; }");
+  expect(css).not.toContain(".attachment-thumbs > .attachment-image:has(.picture-error) { height: auto;");
 });

@@ -11,7 +11,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, settingsSection, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, pageBar, row, sel, settingsSection, st, tg, toaster } from "./ui";
 
 export const CAPABILITIES = [
   { kind: "search", icon: "search", enabled: "web_search_enabled", setting: "web_search_service", on: true, label: () => t("services.search"), about: () => t("services.searchAbout") },
@@ -87,14 +87,13 @@ export interface ServicesView {
   status: ServicesStatus | "loading" | "failed";
   busy: string | null;
   open: { kind: Capability; service: string | null } | null;
-  slide: "in" | "out" | null;
   replaceKey?: string | null;
   speechVoices?: { voices?: SpeechVoice[]; error?: string } | null;
   speechModels?: SpeechVoice[] | null;
   speechTest?: { ok?: boolean; error?: string } | null;
 }
 
-export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null, slide: null });
+export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null });
 
 export const keyInputId = (service: string): string => `svc-key-${service}`;
 export const URL_INPUT_ID = "svc-url";
@@ -208,7 +207,7 @@ function settingsItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView,
   return row(esc(name), esc(detail), capabilitySwitch(entry, v, brain) + iconBtn("right", name, `${open} data-k="svc-open:${id}"`), { cls: "row-open", attrs: open });
 }
 
-function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
+function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const on = isOn(entry.kind, status, brain);
   const name = entry.label();
@@ -217,7 +216,7 @@ function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesVie
     `<div class="cs-item svc-item${on ? "" : " off"}" data-svc="open" data-id="${id}">` +
     btn(
       `${capIcon(entry.icon)}<span class="tx"><span class="nm">${esc(name)}</span><span class="ds">${esc(entry.about())}</span>` +
-        `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, shortModel))}</span></span>`,
+        `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, names))}</span></span>`,
       "cs-open",
       ` data-svc="open" data-id="${id}" data-k="svc-open:${id}"`,
     ) +
@@ -246,8 +245,15 @@ function keyRowHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOptio
   }
   return settingRow(label,
     fieldHTML("", "", { id: keyInputId(option.id), type: "password", label: t("services.keyLabel", { p0: name }), disabled: !!off }) +
-    btn(esc(t("services.save")), "", ` data-svc="save" data-service="${esc(option.id)}"${off}`) +
-    (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"') : ""), attrs);
+    btn(esc(t("services.save")), "", ` data-svc="save" data-service="${esc(option.id)}" disabled`) +
+    (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"' + off) : ""), attrs);
+}
+
+export function syncServiceSaves(root: ParentNode): void {
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-svc="save"], [data-svc="url"]')) {
+    const field = button.closest("[data-svc-line]")?.querySelector("input");
+    if (field) button.disabled = field.disabled || !field.value.trim();
+  }
 }
 
 function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string {
@@ -255,19 +261,17 @@ function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string
   const off = v.busy === option.id ? " disabled" : "";
   return settingRow(t("services.url", { p0: name }),
     fieldHTML("https://…", url, { id: URL_INPUT_ID, label: t("services.url", { p0: name }), disabled: v.busy === option.id }) +
-    btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${off}`), ` data-svc-line="${esc(option.id)}"`);
+    btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${url.trim() ? off : " disabled"}`), ` data-svc-line="${esc(option.id)}"`);
 }
 
-function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
+function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const name = entry.label();
   const on = isOn(entry.kind, status, brain);
   const head =
-    `<div class="cs-dlg-head svc-head">` +
-    backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back data-page-back') +
-    `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
-    tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`) +
-    pageClose + `</div>`;
+    pageBar(backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back data-page-back'),
+      `<h2 id="svc-dlg-title">${esc(name)}</h2>`,
+      tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`));
   if (!status) {
     const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : loadingHTML(t("conn.loading"));
     return head + body;
@@ -288,7 +292,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   return head + settingsSection(t("services.installed"), rows, foot, " data-svc-providers");
 }
 
-function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
+function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const row = serviceRows(entry.kind, status, brain, names).find((r) => r.id === service);
   const speech = entry.kind === "speech" ? status?.speech?.options.find(o => o.id === service) : undefined;
@@ -296,14 +300,11 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   const name = row?.name ?? (service === VISION_SAME ? t("services.sameAsAnswer") : service === VISION_MODEL ? t("services.visionModel") : serviceName(service));
   const on = isOn(entry.kind, status, brain);
   const head =
-    `<div class="cs-dlg-head svc-head sub">` +
-    backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back data-page-back') +
-    `<span class="ic">${serviceMark(service, name)}</span><h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
-    pageClose +
-    `</div>`;
+    pageBar(backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back data-page-back'),
+      `<span class="ic">${serviceMark(service, name)}</span><h2 id="svc-dlg-title">${esc(name)}</h2>`);
   let cards = "";
   if (entry.kind === "vision") {
-    if (service === VISION_MODEL) cards = cardHTML(settingRow(t("speech.model"), visionPicker));
+    if (service === VISION_MODEL) cards = cardHTML(visionRow);
   } else if (option) {
     if (option.id === "searxng") cards = cardHTML(urlRowHTML(option, v, brain?.searxng_url ?? ""));
     else if (option.needs_key || option.key_optional) cards = cardHTML(keyRowHTML(option, v, speech) + (speech ? speechTestHTML(v) : ""));
@@ -316,21 +317,20 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
     ? `<div class="action-row svc-acts"><span class="svc-inuse" role="status" data-k="svc-use">${ico("check")}<span>${esc(t("services.inUse"))}</span></span></div>`
     : actionRow({
       cls: "svc-acts",
-      primary: { label: esc(t("services.useThis", { p0: name })), attrs: ` data-svc="use" data-service="${esc(service)}" data-k="svc-use"${!row?.usable || idle ? " disabled" : ""}` },
+      primary: { label: esc(entry.kind === "vision" ? t("chooser.use") : t("services.useThis", { p0: name })), attrs: ` data-svc="use" data-service="${esc(service)}" data-k="svc-use"${!row?.usable || idle ? " disabled" : ""}` },
     });
   return head + (why ? `<p class="cs-desc svc-why">${esc(why)}</p>` : "") + cards + (entry.kind === "vision" && service === VISION_SAME && !row?.usable ? noticeHTML("sameVision") : "") + acts;
 }
 
-function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
+function pageHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames): string {
   const open = v.open;
   const entry = open ? capability(open.kind) : undefined;
   if (!open || !entry) return "";
-  const inner = open.service === null ? listViewHTML(entry, v, brain, names, pageClose) : subViewHTML(entry, open.service, v, visionPicker, brain, names, pageClose);
-  const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
+  const inner = open.service === null ? listViewHTML(entry, v, brain, names) : subViewHTML(entry, open.service, v, visionRow, brain, names);
   const shown = open.service === null ? open.kind : `${open.kind}:${open.service}`;
   return (
     `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" data-page-forward="${esc(shown)}" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">` +
-    `<div class="svc-view${slide}">${inner}</div></section>`
+    `<div class="svc-view">${inner}</div></section>`
   );
 }
 
@@ -380,8 +380,8 @@ function speechTestHTML(v: ServicesView): string {
   return "";
 }
 
-export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel, pageClose = ""): string {
-  if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names, pageClose);
+export function servicesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
+  if (v.open && capability(v.open.kind)) return pageHTML(v, visionRow, brain, names);
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
   return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
 }
@@ -389,16 +389,17 @@ export function servicesHTML(v: ServicesView, visionPicker: string, brain: Brain
 const servicesLoadError = (v: ServicesView): string =>
   v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
 
-export function onboardingAbilitiesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null): string {
-  if (servicesPageOpen(v)) return servicesHTML(v, visionPicker, brain);
-  const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain)).join("");
+export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
+  if (servicesPageOpen(v)) return servicesHTML(v, visionRow, brain, names);
+  const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain, names)).join("");
   return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
 }
 
 export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
 
 export interface ServicesHost {
-  root?: HTMLElement;
+  signal?: AbortSignal;
+  root: HTMLElement;
   visible(): boolean;
   redraw(): void;
   brain(): BrainSettings | null;
@@ -425,7 +426,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let status: ServicesView["status"] = "loading";
   let busy: string | null = null;
   let open: ServicesView["open"] = null;
-  let slide: ServicesView["slide"] = null;
   let loads = 0;
   let voiceLoads = 0;
   let replaceKey: ServicesView["replaceKey"] = null;
@@ -434,16 +434,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let speechTest: ServicesView["speechTest"] = null;
 
   const redraw = (): void => {
-    if (host.visible()) host.redraw();
+    if (!host.visible()) return;
+    host.redraw();
+    syncServiceSaves(host.root);
   };
-  const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechModels, speechTest });
+  host.root.addEventListener("input", () => syncServiceSaves(host.root), { signal: host.signal });
+  const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
-
-  function move(direction: "in" | "out"): void {
-    slide = direction;
-    redraw();
-    slide = null;
-  }
 
   async function load(): Promise<void> {
     const mine = ++loads;
@@ -513,7 +510,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
 
   async function saveVoiceId(): Promise<void> {
     const option = speechOption();
-    const field = (host.root ?? document).querySelector<HTMLInputElement>("#svc-speech-voice-id");
+    const field = host.root.querySelector<HTMLInputElement>("#svc-speech-voice-id");
     if (option?.id !== "fish_audio" || !field) return;
     await saveSpeechSetting("speech_fish_audio_voice", field.value.trim());
     if (speechOption()?.has_key) await testSpeech();
@@ -522,7 +519,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
   function openDialog(kind: Capability, service: string | null = null): void {
     clearDetails();
     open = { kind, service };
-    move("in");
+    redraw();
     focusOn("#svc-dialog");
     void loadDetails();
   }
@@ -540,7 +537,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (!open) return;
     clearDetails();
     open = { kind: open.kind, service };
-    move("in");
+    redraw();
     focusOn("#svc-dialog");
     void loadDetails();
   }
@@ -550,7 +547,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const from = open.service;
     clearDetails();
     open = { kind: open.kind, service: null };
-    move("out");
+    redraw();
     if (from) focusOn(`[data-k="svc-svc:${typeof CSS !== "undefined" ? CSS.escape(from) : from}"]`);
   }
 
@@ -608,7 +605,12 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (!input) return;
     const key = input.value.trim();
     if (key === "") return;
-    const keep = (): void => { const field = document.getElementById(keyInputId(service)) as HTMLInputElement | null; if (field) field.value = key; };
+    const keep = (): void => {
+      const field = document.getElementById(keyInputId(service)) as HTMLInputElement | null;
+      if (!field) return;
+      field.value = key;
+      syncServiceSaves(field.closest("[data-svc-line]")!.parentElement!);
+    };
     busy = service;
     redraw();
     keep();
@@ -696,6 +698,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
         return true;
       }
       case "cancel-replace":
+        if (busy !== null) return true;
         replaceKey = null;
         redraw();
         focusOn('[data-svc="replace"]');
@@ -732,7 +735,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
   }
 
   function key(e: KeyboardEvent): boolean {
-    const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("#svc-dialog") : null;
+    const panel = host.root.querySelector<HTMLElement>("#svc-dialog");
     const dialog = panel?.closest<HTMLElement>(".modal");
     if (e.key === "Escape" && dialog && !isTopLayer(dialog)) return false;
     if (e.key === "Escape" && open && !e.defaultPrevented) {
@@ -772,7 +775,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     clearDetails();
     busy = null;
     open = null;
-    slide = null;
   }
 
   const navView = (): string => (open ? `${open.kind}${open.service ? `:${open.service}` : ""}` : "");

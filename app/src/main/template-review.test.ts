@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import type { MemberTemplate } from "./member-templates";
-import { reviewPageHTML } from "./template-review";
+import { stepOpenLayer } from "./dismissals";
+import { openDialog } from "./member-dialogs";
+import { clearLayerForward } from "./nav-history";
+import { mountTemplateReview, reviewPageHTML } from "./template-review";
 
 const template: MemberTemplate = {
   format: "raphael-member", version: 1, name: "Sample Planner", role: "Project planner", personality: "Calm and methodical.",
@@ -20,7 +26,19 @@ describe("the review's pages", () => {
     expect(page.querySelector(".tpr-hero small")).toBeNull();
     expect(page.querySelector(".tpr-hero p")!.textContent).toBe("Plans focused sample projects.");
     expect([...page.querySelectorAll<HTMLElement>(".tpr-row")].map(row => [row.dataset.tplGo, row.querySelector(".tpr-row-t > span")!.textContent]))
-      .toEqual([["context", "指示、技能"], ["routines", "transcript-healthcheck"], ["integrations", "GitHub"]]);
+      .toEqual([["context", "角色、指示、個性、技能"], ["routines", "transcript-healthcheck"], ["integrations", "GitHub"]]);
+  });
+
+  test("the review opens any supplied profile field even when there are no skills", () => {
+    const empty = { ...template, skills: [], role: " ", instructions: "", personality: " " };
+    const summary = (value: MemberTemplate) => parse(reviewPageHTML(value, { kind: "main" }).body).querySelector('[data-tpl-go="context"] .tpr-row-t > span');
+    expect(summary(empty)).toBeNull();
+    for (const [field, label] of [["role", "角色"], ["personality", "個性"], ["instructions", "指示"]] as const) {
+      const recipe = { ...empty, [field]: template[field] };
+      expect(summary(recipe)?.textContent).toBe(label);
+      const context = parse(reviewPageHTML(recipe, { kind: "context" }).body);
+      expect(context.querySelector(".tpr-box")!.textContent).toBe(template[field]);
+    }
   });
 
   test("內容 holds the role, instructions, personality, reply style and a row per skill; a skill reads without its front matter", () => {
@@ -51,4 +69,53 @@ describe("the review's pages", () => {
     const routine = parse(reviewPageHTML(old, { kind: "routine", index: 0 }).body);
     expect([...routine.querySelectorAll(".tpr-field > h4")].map(h => h.textContent)).toEqual(["內容", "觸發方式"]);
   });
+});
+
+test("an opened part's back, name and × stand on one line, with equal sides", () => {
+  expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain('.mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; padding: 14px 14px 0; }');
+  expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toContain(".mb-dlg-head > .close-button, .cs-dlg-head > .close-button { position: absolute; z-index: 5; top: 14px; right: 14px; }");
+});
+
+test("Back and Forward retrace each template page and focus the row that opened it", () => {
+  const dialog = openDialog({ title: "Review", body: "", actions: {}, onAct: () => {} });
+  mountTemplateReview(dialog, { ...template, skills: [...template.skills, { text: "Second" }],
+    routines: [...template.routines, { ...template.routines[0]!, title: "Second" }] });
+  const body = dialog.el.querySelector<HTMLElement>(".mb-dlg-body")!;
+  const open = (row: string) => body.querySelector<HTMLElement>(`[data-tpl-go="${row}"]`)!.click();
+  const focused = () => (document.activeElement as HTMLElement).dataset.tplGo;
+  try {
+    for (const [list, detail] of [["context", "skill:1"], ["routines", "routine:1"]] as const) {
+      open(list);
+      body.scrollTop = 125;
+      open(detail);
+      body.scrollTop = 42;
+      dialog.el.querySelector<HTMLElement>("[data-tpl-back]")!.click();
+      expect(dialog.el.dataset.page).toBe(list);
+      expect(focused()).toBe(detail);
+      expect(body.scrollTop).toBe(125);
+      expect(stepOpenLayer("back")).toBe(true);
+      expect(dialog.el.dataset.page).toBe("main");
+      expect(focused()).toBe(list);
+      expect(stepOpenLayer("forward")).toBe(true);
+      expect(focused()).toBe(detail);
+      expect(stepOpenLayer("forward")).toBe(true);
+      expect(dialog.el.dataset.page).toBe(detail.split(":")[0]);
+      expect(body.scrollTop).toBe(42);
+      expect(stepOpenLayer("back")).toBe(true);
+      expect(focused()).toBe(detail);
+      expect(stepOpenLayer("back")).toBe(true);
+    }
+    open("integrations");
+    stepOpenLayer("forward");
+    expect(dialog.el.dataset.page).toBe("integrations");
+    expect(stepOpenLayer("back")).toBe(true);
+    expect(focused()).toBe("integrations");
+  } finally {
+    clearLayerForward();
+    dialog.close();
+  }
+});
+
+test("a file's name of any length breaks inside the dialog", () => {
+  expect(readFileSync("src/main/member-store.css", "utf8")).toMatch(/^\.tpr-field h4 \{ min-width: 0; [^}]*overflow-wrap: anywhere;/m);
 });

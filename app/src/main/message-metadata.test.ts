@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { menuReactionsHTML, mountMessageMetadata, ownReaction, reactionControlHTML, reactionRowHTML, withReactions } from "./message-metadata";
+import { withFilesHTML } from "./timeline";
 import { closeMenu } from "./ui";
 
 beforeEach(() => { closeMenu(); document.body.innerHTML = ""; setLocale("en"); });
@@ -14,6 +16,13 @@ test("the react button opens the quick bar, a reaction only updates its message 
   const unmount = mountMessageMetadata(host, () => ({reactions:["👍"],react}), refresh, fail);
   host.querySelector<HTMLButtonElement>('[data-act="react-message"]')!.click();
   const bar = document.querySelector<HTMLElement>("#app-popover.reaction-bar")!;
+  const trigger = host.querySelector('[data-act="react-message"]')!;
+  expect(trigger.hasAttribute("aria-haspopup")).toBe(false);
+  expect(trigger.getAttribute("aria-controls")).toBe(bar.id);
+  expect(bar.getAttribute("role")).toBe("group");
+  expect(bar.getAttribute("aria-label")).toBeTruthy();
+  bar.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  expect(document.activeElement).toBe(bar.querySelector('[data-quick="+"]'));
   expect([...bar.querySelectorAll<HTMLElement>("[data-quick]")].map(b => b.dataset.quick)).toEqual(["👍", "😂", "👎", "❤️", "🎉", "+"]);
   expect(bar.querySelector('[data-quick="👍"]')!.getAttribute("aria-pressed")).toBe("true");
   bar.querySelector<HTMLButtonElement>('[data-quick="🎉"]')!.click(); await flush();
@@ -74,4 +83,58 @@ test("reactions are drawn inside the first bubble, so what follows it never take
   expect(withReactions('<div class="ans-x"></div>', ["👍"])).toBe('<div class="ans-x"></div>' + reactionRowHTML(["👍"]));
   expect(withReactions('<div class="ans"></div>', [])).toBe('<div class="ans"></div>');
   expect(withReactions('<div class="ans"></div>', undefined)).toBe('<div class="ans"></div>');
+});
+
+test("a reaction keeps its own room: it covers no quote, file or bubble above it, and the buttons beside its bubble begin past it", () => {
+  const css = readFileSync("src/main/agent.css", "utf8"), space = (name: string): number => Number(new RegExp(`--sp-${name}: (\\d+)px;`).exec(readFileSync("src/main/styles.css", "utf8"))![1]);
+  const [, over, out] = /\.message-reactions \{[^}]*top: -(\d+)px; inset-inline-end: -(\d+)px;/.exec(css)!.map(Number);
+  expect([over, out]).toEqual([21, 15]);
+  expect(css).toMatch(/\.message-reactions \.btn\.reaction \{[^}]*width: 30px; height: 30px;/);
+  expect(css).toContain(`.owner-message .message-reactions { inset-inline: -${out}px auto; }`);
+  expect(css).toContain(`.ans-line:has(> .ans > .message-reactions) > .message-actions { margin-inline-start: calc(${out}px - var(--sp-1)); }`);
+  expect(css).toContain(`.owner-message:has(.bubble > .message-reactions) > .message-actions { margin-inline-end: calc(${out}px - var(--sp-1)); }`);
+  const room = "calc(var(--sp-5) - var(--sp-1))";
+  expect(space("5")).toBeGreaterThanOrEqual(over! + 3);
+  expect(css).toContain(":is(.chat-message > .message-quote:has(+ :not(.owner-content) .message-reactions), .chat-message:has(> .message-reactions) > .message-quote) { margin-block-end: var(--sp-5); }");
+  expect(css).toContain(".owner-content:has(> .me-files + .bubble > .message-reactions) { gap: var(--sp-5); }");
+  expect(css).toContain(`:is(.chat-message + .chat-message, [data-seq] + [data-seq] > .chat-message, .tn.is-owner-only + .tn > .me:first-child > .chat-message):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: ${room}; }`);
+});
+
+test("the reaction of a message that is only files stands on the corner of its first file, not on the quote above or beside the card", () => {
+  const files = '<div class="message-quote"></div><div class="owner-content"><div class="me-files"><button class="me-file"></button><button class="me-file"></button></div></div>';
+  const message = document.createElement("div");
+  message.className = "chat-message owner-message";
+  message.innerHTML = withReactions(files, ["👍"]);
+  document.body.append(message);
+  const css = readFileSync("src/main/agent.css", "utf8");
+  const rule = (body: string): string => new RegExp(`\\n([^\\n{]+) \\{ ${body.replace(/[()]/g, "\\$&")}`).exec(css)![1]!;
+  expect([...document.querySelectorAll(rule("anchor-name: --first-file;"))]).toEqual([message.querySelector(".me-file")]);
+  expect(message.matches(rule("anchor-scope: --first-file;"))).toBe(true);
+  expect(message.lastElementChild!.matches(rule("grid-area: auto; position-anchor: --first-file; top: calc(anchor(top) - 21px); right: calc(anchor(right) - 15px);"))).toBe(true);
+  expect(message.lastElementChild!.matches(rule("right: auto; left: calc(anchor(left) - 15px);"))).toBe(true);
+  message.remove();
+});
+
+test("the reaction of a message that is one picture without words stands on the picture itself, not on the grid around it", () => {
+  const file = (name: string, mime: string) => ({ id: `${"a".repeat(32)}.${name.split(".")[1]}`, name, mime, size: 1 });
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const anchored = new RegExp("\\n([^\\n{]+) \\{ anchor-name: --first-file;").exec(css)![1]!;
+  const corner = (files: ReturnType<typeof file>[]): Element[] => {
+    document.body.innerHTML = `<div class="chat-message owner-message">${withReactions(withFilesHTML(files, ""), ["👍"])}</div>`;
+    return [...document.querySelectorAll(anchored)];
+  };
+  expect(corner([file("a.png", "image/png")]).map(node => node.className)).toEqual(["me-file attachment-image"]);
+  expect(corner([file("a.png", "image/png"), file("b.png", "image/png")]).map(node => node.className)).toEqual(["me-file attachment-image"]);
+  expect(corner([file("a.mp4", "video/mp4"), file("b.mp4", "video/mp4")]).map(node => node.className)).toEqual(["attachment-grid is-multiple"]);
+});
+
+test("a reaction on a reply wrapped by its message number keeps the same clear distance after a card as after a bubble", () => {
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const clear = [...css.matchAll(/\n([^\n{]+):not\(:has\(> \.message-quote, > \.owner-content > \.me-files \+ \.bubble\)\):has\(\.message-reactions\) \{ margin-top: calc\(var\(--sp-5\) - var\(--sp-1\)\); \}/g)].map(match => match[1]!);
+  const bubble = `<div class="chat-message">${withReactions('<div class="ans"></div>', ["👍"])}</div>`;
+  for (const before of ['<section class="conversation-card"></section>', `<div data-seq="1">${bubble}</div>`]) {
+    document.body.innerHTML = `<div class="ra-body">${before}<div data-seq="2">${bubble}</div></div>`;
+    const after = document.querySelector('[data-seq="2"] > .chat-message')!;
+    expect(clear.some(selector => after.matches(selector)), before).toBe(true);
+  }
 });

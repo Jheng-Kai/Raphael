@@ -1,3 +1,4 @@
+import { formatDay, formatPercent } from "./format";
 import { balanceLine, gameLine, positionLine, priceChange, quoteLine, ranges, spendingLine, transactionLine,
   type DataCard, type Finance, type Game, type Quote, type Team } from "../shared/cards-data";
 import { getLocale, t } from "./i18n";
@@ -17,10 +18,10 @@ const when = (value: string) => new Date(value).toLocaleString(getLocale(), { da
 const head = (label: string, controls = "") => `<header class="rich-head"><span>${esc(label)}</span>${controls}</header>`;
 const point = (name: string, line: string) => ` role="button" tabindex="0"${pointAttrs(name, line)}`;
 const label = (name: string, note: string) => `<span class="data-label"><strong>${esc(name)}</strong><small>${esc(note)}</small></span>`;
-const stat = (name: string, value: string) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`;
+const stat = (name: string, value: string) => `<div><dt>${esc(name.replace(/ (?=\/)|(?<=\/) (?=-)/g, "\u00a0"))}</dt><dd>${esc(value)}</dd></div>`;
 const change = (q: Quote): string => {
   const delta = priceChange(q);
-  return `${delta.mark} ${fmt(delta.amount)} (${fmt(delta.percent)}%)`;
+  return `${delta.mark} ${fmt(delta.amount)} (${formatPercent(delta.percent, 12)})`;
 };
 
 function expandable(name: string, line: string, row: string, detail: string, open = false): string {
@@ -75,7 +76,7 @@ function finance(card: Finance): string {
   let rows = "", controls = "";
   if (card.kind === "holdings") {
     rows = card.rows.map(r => {
-      const gain = fmt(r.gain, true) + (r.percent === null ? "" : ` (${fmt(r.percent, true)}%)`);
+      const gain = fmt(r.gain, true) + (r.percent === null ? "" : ` (${formatPercent(r.percent, 12, true)})`);
       const stats = stat(t("forms.value"), fmt(r.value)) + stat(t("forms.shares"), fmt(r.shares)) +
         stat(t("forms.avgCost"), fmt(r.avgCost)) + stat(t("forms.gain"), gain);
       return expandable(r.name, positionLine(r), label(r.name, r.symbol) +
@@ -86,14 +87,14 @@ function finance(card: Finance): string {
       `<button type="button" class="btn sm" data-rich-act="card-filter" data-category="${i}" aria-pressed="false">${esc(r.category)}</button>`).join("")}</div>`;
     rows = card.rows.map(r =>
       `<div class="data-row spending-row"${point(r.category, spendingLine(r))}><span>${esc(r.category)}</span><b>${fmt(r.amount)}</b>` +
-      `<small>${fmt(r.share)}%</small><span class="spending-bar"><i style="width:${r.share}%"></i></span></div>`).join("");
+      `<small>${formatPercent(r.share, 12)}</small><span class="spending-bar"><i style="width:${r.share}%"></i></span></div>`).join("");
   } else if (card.kind === "balances") {
     rows = card.rows.map(r => `<div class="data-row"${point(r.name, balanceLine(r))}>${label(r.name, t(labels[r.kind]))}<b>${fmt(r.balance)}</b></div>`).join("");
   } else {
     rows = card.rows.map((r, i) => {
       const hidden = i >= 10 ? " hidden" : "";
       const day = card.rows[i - 1]?.date === r.date ? "" :
-        `<h4 class="transaction-day"${hidden}>${esc(new Date(r.date + "T12:00:00").toLocaleDateString(getLocale(), { dateStyle: "medium" }))}</h4>`;
+        `<h4 class="transaction-day"${hidden}>${esc(formatDay(r.date))}</h4>`;
       return day + `<div class="data-row transaction-row"${point(r.merchant, transactionLine(r))}${hidden}>${label(r.merchant, r.category)}` +
         `<span class="data-amount">${fmt(r.amount, true)}${r.amount > 0 ? `<small>${esc(t("forms.income"))}</small>` : ""}</span></div>`;
     }).join("");

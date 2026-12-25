@@ -3,25 +3,28 @@ import { menuIsOpenFor } from "./ui";
 
 export const RECALL = "historyRecall";
 
-export function bindComposerHistory(input: HTMLTextAreaElement, sent: () => Promise<readonly string[]>): void {
-  let texts: readonly string[] = [], at = -1, draft = "", loading = false, writing = false;
-  const edits = new Map<number, string>();
-  const reset = (): void => { at = -1; draft = ""; edits.clear(); };
+interface Entry { text: string; pageId?: string }
+
+export function bindComposerHistory(input: HTMLTextAreaElement, sent: () => Promise<readonly string[]>, page?: { pageId?: string; restore(id?: string): void }): void {
+  let texts: readonly string[] = [], at = -1, draft: Entry = { text: "" }, loading = false, writing = false, revision = 0;
+  const edits = new Map<number, Entry>();
+  const reset = (): void => { at = -1; draft = { text: "" }; edits.clear(); revision++; loading = false; };
 
   const own = Object.getOwnPropertyDescriptor(input, "value") ?? Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
   Object.defineProperty(input, "value", { configurable: true, get: () => own.get!.call(input), set: (value: string) => { own.set!.call(input, value); if (!writing) reset(); } });
 
-  const put = (value: string): void => {
+  const put = ({ text: value, pageId }: Entry): void => {
     writing = true;
     try { input.value = value; } finally { writing = false; }
+    page?.restore(pageId);
     input.setSelectionRange(value.length, value.length);
     input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: RECALL }));
   };
   const walk = (to: number): void => {
-    if (at >= 0) { if (input.value === texts[at]) edits.delete(at); else edits.set(at, input.value); }
+    if (at >= 0) edits.set(at, { text: input.value, pageId: page?.pageId });
     at = to;
     if (to < 0) { const back = draft; reset(); put(back); return; }
-    put(edits.get(to) ?? texts[to]);
+    put(edits.get(to) ?? { text: texts[to] });
   };
   const rowOf = (position: number): number => Math.round(textPositionRect(input, position).top);
   const firstLine = (): boolean => !input.value.slice(0, input.selectionStart).includes("\n") && rowOf(input.selectionStart) === rowOf(0);
@@ -44,11 +47,11 @@ export function bindComposerHistory(input: HTMLTextAreaElement, sent: () => Prom
     event.preventDefault();
     if (loading) return;
     loading = true;
-    const before = input.value;
+    const before = input.value, mine = revision;
     void sent().then(found => {
-      if (!found.length || input.value !== before) return;
-      texts = found; draft = before; edits.clear();
+      if (mine !== revision || !found.length || input.value !== before) return;
+      texts = found; draft = { text: before, pageId: page?.pageId }; edits.clear();
       walk(0);
-    }, () => { }).finally(() => { loading = false; });
+    }, () => { }).finally(() => { if (mine === revision) loading = false; });
   });
 }

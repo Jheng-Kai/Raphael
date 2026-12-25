@@ -4,8 +4,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cancelGesture } from "../shared/cancel-gesture";
 import * as api from "./api";
+import { mountStageDrop } from "./attachments";
 import { t } from "./i18n";
+import { replyContentHTML } from "./message-content";
 import { mountPages, pageCardsHTML } from "./page-card";
+import { carryCardFailures } from "./card";
 import type { AgentTurn, PageCard } from "./types";
 
 const card: PageCard = { id: "p1", title: "藍色背包 <b>", rev: 0, height: 400, source: "html", server: null, fallback: "背包 1,200 元" };
@@ -17,6 +20,8 @@ const focusOn = (element: Element): void => {
   Object.defineProperty(document, "activeElement", { value: element, configurable: true });
 };
 const pointerAt = (x: number, y: number): void => { window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y })); };
+
+const mounted = new Set<ReturnType<typeof mountPages>>();
 
 function mount(cards: PageCard[] = [card]) {
   const pane = document.createElement("section");
@@ -31,6 +36,7 @@ function mount(cards: PageCard[] = [card]) {
   const place = vi.fn(() => true);
   const shell = { fold: vi.fn(), unfold: vi.fn() };
   const pages = mountPages(thread, { place, shell });
+  mounted.add(pages);
   pages.sync();
   const frame = thread.querySelector("iframe")!;
   Object.defineProperty(frame, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
@@ -60,7 +66,7 @@ beforeEach(() => {
   setActivation(true);
 });
 
-afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; Reflect.deleteProperty(document, "activeElement"); });
+afterEach(() => { mounted.forEach(pages => pages.dispose()); mounted.clear(); vi.restoreAllMocks(); document.body.innerHTML = ""; Reflect.deleteProperty(document, "activeElement"); });
 
 test("a card escapes its words and holds no frame of its own in its html", () => {
   const html = pageCardsHTML(turn([card]));
@@ -86,7 +92,7 @@ test("a page that cannot open says so, then what it knows, and offers to try aga
   expect(failed.hidden).toBe(false);
   expect(failed.firstElementChild!.matches('.card-body[role="alert"]')).toBe(true);
   expect(failed.firstElementChild!.textContent).toBe(t("page.failed"));
-  expect(failed.querySelector(".card-well")!.textContent).toBe("背包 1,200 元");
+  expect(failed.querySelector(".pg-fallback")!.textContent).toBe("背包 1,200 元");
   expect(thread.querySelector<HTMLElement>(".pg-body")!.hidden).toBe(true);
   thread.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
   await flush();
@@ -94,13 +100,27 @@ test("a page that cannot open says so, then what it knows, and offers to try aga
   expect(api.pagesOpen).toHaveBeenCalledTimes(2);
 });
 
-test("a page with no words of its own only says it cannot open", async () => {
+test("a page that cannot open says it once, in the preview's place, with no status beside its title", async () => {
   vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
-  const { thread } = mount([{ ...card, fallback: "" }]);
+  const { thread } = mount();
   await flush();
-  const failed = thread.querySelector<HTMLElement>(".pg-failed")!;
-  expect(failed.textContent).toContain(t("page.failed"));
-  expect(failed.querySelector(".card-well")).toBeNull();
+  const head = thread.querySelector<HTMLElement>(".pg-card > .card-head")!;
+  expect(head.querySelector(".card-status")).toBeNull();
+  expect([...thread.querySelectorAll('.pg-card [role="alert"], .pg-card [role="status"]')].map(node => node.textContent)).toEqual([t("page.failed")]);
+  thread.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
+  await flush();
+  expect([...head.querySelectorAll(".card-heading + .card-status.is-ready")]).toHaveLength(1);
+});
+
+test("a page with no words of its own only says it cannot open", async () => {
+  for (const fallback of ["", ` ${card.title} `]) {
+    vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("gone"));
+    const { thread } = mount([{ ...card, fallback }]);
+    await flush();
+    const failed = thread.querySelector<HTMLElement>(".pg-failed")!;
+    expect(failed.textContent).toContain(t("page.failed"));
+    expect(failed.querySelector(".pg-fallback, .card-well")).toBeNull();
+  }
 });
 
 test("a page carries its × only while it failed, so a link that fails keeps its own ×", async () => {
@@ -128,7 +148,7 @@ test("a failed page keeps its words and × when its line is drawn again, and ret
   expect(thread.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(false);
   expect(thread.querySelector<HTMLElement>(".pg-body")!.hidden).toBe(true);
   expect(thread.querySelectorAll(".pg-card > .card-head [data-card-failed-close]")).toHaveLength(1);
-  expect(thread.querySelector(".card-status.is-failed")).not.toBeNull();
+  expect(thread.querySelector(".pg-card .card-status")).toBeNull();
   expect(api.pagesOpen).toHaveBeenCalledTimes(1);
   thread.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
   expect(thread.querySelector(".pg-card > .card-head .card-close")).toBeNull();
@@ -335,14 +355,15 @@ test("an open page runs under the composer: the view says how tall the composer'
   expect(stage.style.getPropertyValue("--pgv-dock")).toBe("132px");
   expect(stage.style.getPropertyValue("--pgv-say")).toBe("0px");
   const status = stage.querySelector<HTMLElement>(".pgv-status")!;
-  Object.defineProperty(status, "offsetHeight", { value: 36, configurable: true });
+  const heights = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("pgv-strip") ? 42 : 0; });
   await pages.sent();
   const line = document.createElement("li");
   line.innerHTML = `<div class="ra"><div class="live-presence"><span class="live-action">改頁面中</span></div></div>`;
   thread.append(line);
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   expect(status.hidden).toBe(false);
-  expect(stage.style.getPropertyValue("--pgv-say")).toBe("36px");
+  expect(stage.style.getPropertyValue("--pgv-say")).toBe("42px");
+  heights.mockRestore();
   back().click();
   expect(stage.style.getPropertyValue("--pgv-dock")).toBe("");
   expect(stage.style.getPropertyValue("--pgv-say")).toBe("");
@@ -368,11 +389,12 @@ test("the page runs to the window's foot under a floating composer: the dock is 
   expect(css).toMatch(/\[data-page-tone="mixed"\] \.window-chrome\[data-conversation-caption\] \.window-controls \{[^}]*background: var\(--rise\);/);
   expect(css).not.toMatch(/has\(\.mb-chat\[data-conversation-page\]\) \.window-chrome/);
   expect(css).toMatch(/\.ra-stage\.is-page \.rp-scroll \{[^}]*padding-bottom: var\(--pgv-under\);/);
-  expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-dock, 0px\) \+ var\(--sp-1\)\);[^}]*pointer-events: none;/);
-  expect(css).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*border: 1px solid var\(--edge\);[^}]*background: var\(--panel\);[^}]*box-shadow: var\(--composer-shadow\);/);
+  expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-pill-gap\) - var\(--pgv-join\)\);[^}]*pointer-events: none;/);
+  expect(css).toMatch(/\.pgv-join \{[^}]*width: calc\(min\(100%, var\(--pgv-pill-max\)\) \+ 2 \* var\(--pgv-join\)\);[^}]*border: var\(--hair\) solid var\(--edge\);[^}]*background: var\(--panel\);[^}]*box-shadow: var\(--composer-shadow\);/);
 });
 
 test("the way back is the round arrow at the header's top left, named 返回, where the status light stood", async () => {
+  vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, title: card.title });
   const { thread, frame } = mount();
   await flush();
   loaded(frame);
@@ -392,8 +414,8 @@ test("the way back is the round arrow at the header's top left, named 返回, wh
   expect(document.querySelector(".pgv-title")).toBeNull();
   expect(document.querySelector(".pgv")!.getAttribute("aria-label")).toBe("藍色背包 <b>");
   arrow.click();
-  expect(arrow.hidden).toBe(true);
-  expect(pill.hidden).toBe(true);
+  expect(arrow.isConnected).toBe(false);
+  expect(pill.isConnected).toBe(false);
 });
 
 test("an open page takes the whole area: the details panel is folded while it stands and is given back when it is put away", async () => {
@@ -832,10 +854,11 @@ test("sending with a page open tells the core which page it is, keeps the page, 
   expect(status.querySelector(".live-action")!.textContent).toBe("改頁面中");
   expect(status.querySelector(".live-action.shimmer > .shimmer-mask .shimmer-copy")!.getAttribute("data-words")).toBe("改頁面中");
   expect(stage.classList.contains("is-page")).toBe(true);
-  line.querySelector(".ra")!.innerHTML = `<div class="chat-message"><div class="message-text">好了，價格改成 NT$ 990，標題沒有動。</div></div>`;
+  line.querySelector(".ra")!.innerHTML = `<div class="chat-message">${replyContentHTML("好了，價格改成 NT$ 990。\n\n| 方案 | 價格 |\n| --- | --- |\n| 月付 | 990 |\n| 年付 | 9900 |\n\n```css\n.price { color: red; }\n```\n\n標題沒有動。")}</div>`;
   await frames();
   expect(status.querySelector(".live-action")).toBeNull();
-  expect(status.querySelector(".pgv-reply")!.textContent).toBe("好了，價格改成 NT$ 990，標題沒有動。");
+  expect(status.querySelector(".pgv-reply")!.textContent).toBe("好了，價格改成 NT$ 990。 標題沒有動。");
+  expect(status.querySelector(":scope > .pgv-join > .pgv-strip > .pgv-reply")).not.toBeNull();
   back().click();
   expect(status.hidden).toBe(true);
   await pages.sent();
@@ -926,7 +949,7 @@ test("a page is a card of one fixed height: its title row and a preview, no expa
 test("the preview shows only the top of the page: the frame keeps the page's height behind the clip, takes no pointer and fades into the card", () => {
   expect(pageRule(".pg-body > .pg-frame")).toContain("height: var(--pg-h, 320px); pointer-events: none;");
   expect(pageRule(".pg-body")).toContain("overflow: hidden;");
-  expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--panel))");
+  expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--rise))");
 });
 
 test("a page in a card is inert: it cannot be pressed, focused or scrolled, and works again only when it stands in the conversation's place", async () => {
@@ -994,7 +1017,7 @@ test("a page that neither loads nor speaks says on its card that it could not be
     expect(body.hidden).toBe(true);
     expect(failed.hidden).toBe(false);
     expect(failed.querySelector(".card-body")!.textContent).toBe(t("page.notDrawn"));
-    expect(thread.querySelector(".card-status.is-failed")).not.toBeNull();
+    expect(thread.querySelector(".pg-card .card-status")).toBeNull();
     expect(thread.querySelector('[data-page-act="retry"]')).not.toBeNull();
     thread.innerHTML = pageCardsHTML(turn([{ ...card, fallback: "" }]));
     pages.sync();
@@ -1003,6 +1026,7 @@ test("a page that neither loads nor speaks says on its card that it could not be
     fromFrame(frame, { raphaelPage: 1, type: "height", height: 900 });
     expect(thread.querySelector<HTMLElement>(".pg-body")!.dataset.state).toBe("ready");
     expect(thread.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(true);
+    expect(thread.querySelector(".card-status.is-ready")).not.toBeNull();
     expect(thread.querySelector(".card-status.is-failed")).toBeNull();
     expect(api.pagesOpen).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }
@@ -1043,4 +1067,275 @@ test("what the owner left on the page goes to the core for that page, and nothin
   window.dispatchEvent(elsewhere);
   expect(keep).toHaveBeenCalledTimes(1);
   keep.mockRestore();
+});
+
+test("closing a page restores the original header and releases its controls on every visit", async () => {
+  const { thread, frame, pages } = mount();
+  await flush();
+  const head = document.querySelector(".mb-head")!, before = head.innerHTML;
+  const save = vi.spyOn(api, "pageSave").mockResolvedValue({ place: "downloads", folder: "Downloads" });
+  let oldBack: HTMLButtonElement | undefined, oldShare: HTMLButtonElement | undefined;
+  for (let visit = 0; visit < 10; visit++) {
+    openPage(thread, frame);
+    oldBack?.click();
+    oldShare?.click();
+    expect(pages.shown()?.id).toBe("p1");
+    expect(save).not.toHaveBeenCalled();
+    expect(head.querySelectorAll("[data-page-back]")).toHaveLength(1);
+    oldBack = back();
+    oldShare = head.querySelector<HTMLButtonElement>(".pgv-act")!;
+    if (visit === 9) pages.dispose(); else pages.close();
+    expect(head.innerHTML).toBe(before);
+  }
+  expect(document.querySelector(".pgv")).toBeNull();
+});
+
+test("only the newest refresh can replace a page through both the request and frame load", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  const refresh = (rev: number) => {
+    thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = String(rev);
+    pages.sync();
+  };
+  const frames = () => [...stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")];
+  const label = document.querySelector<HTMLElement>(".pgv-pill-t")!, action = document.querySelector<HTMLButtonElement>(".pgv-act")!;
+  const titles = () => [label.textContent, stage.querySelector(".pgv")?.getAttribute("aria-label"), pages.shown()?.title];
+  Reflect.deleteProperty(document, "activeElement");
+  action.focus();
+  let finish!: () => void;
+  vi.mocked(api.pagesOpen).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ...opened, rev: 1 }); }))
+    .mockResolvedValueOnce({ ...opened, rev: 2, title: "Second" }).mockResolvedValueOnce({ ...opened, rev: 3, title: "Third" });
+  refresh(1); refresh(2); refresh(2);
+  await flush();
+  const second = frames()[1]!;
+  expect(second.title).toBe("Second");
+  finish(); await flush();
+  expect(frames()).toEqual([frame, second]);
+  loaded(second);
+  refresh(3);
+  await flush();
+  const third = frames()[1]!;
+  expect(third.title).toBe("Third");
+  expect(second.isConnected).toBe(false);
+  expect(titles()).toEqual([opened.title, opened.title, opened.title]);
+  loaded(third);
+  expect(titles()).toEqual([opened.title, opened.title, opened.title]);
+  await new Promise(done => requestAnimationFrame(done));
+  expect(frames()).toEqual([third]);
+  expect(titles()).toEqual(["Third", "Third", "Third"]);
+  expect(document.activeElement).toBe(action);
+  expect(document.querySelector(".pgv-pill-t")).toBe(label);
+  refresh(3);
+  expect(api.pagesOpen).toHaveBeenCalledTimes(4);
+  pages.dispose();
+});
+
+test("a failed refresh keeps the current page and retries the same revision on the next change", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ ...opened, rev: 1 });
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+  pages.sync(); await flush();
+  expect([...stage.querySelectorAll(".pgv iframe")]).toEqual([frame]);
+  pages.sync(); await flush();
+  expect(api.pagesOpen).toHaveBeenCalledTimes(3);
+  loaded(stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")[1]!);
+  await new Promise(done => requestAnimationFrame(done));
+  pages.sync();
+  expect(api.pagesOpen).toHaveBeenCalledTimes(3);
+  expect(frame.isConnected).toBe(false);
+  pages.dispose();
+});
+
+test("an undrawn replacement times out without taking the visible page or its retry away", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  vi.useFakeTimers();
+  try {
+    thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+    pages.sync();
+    await vi.advanceTimersByTimeAsync(0);
+    const stalled = stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")[1]!;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(stalled.isConnected).toBe(false);
+    loaded(stalled);
+    expect([...stage.querySelectorAll(".pgv iframe")]).toEqual([frame]);
+    pages.sync();
+    expect(api.pagesOpen).toHaveBeenCalledTimes(3);
+  } finally { pages.dispose(); vi.useRealTimers(); }
+});
+
+test("an unready page remembers each failed revision and theme until Retry or a new target", async () => {
+  vi.useFakeTimers();
+  const { thread, pages } = mount();
+  const root = document.documentElement, theme = root.dataset.theme;
+  const node = thread.querySelector<HTMLElement>(".pg-card")!;
+  const failed = async (calls: number) => {
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) {
+      pages.sync();
+      expect(node.querySelector<HTMLElement>(".pg-failed")!.hidden).toBe(false);
+    }
+    expect(api.pagesOpen).toHaveBeenCalledTimes(calls);
+  };
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(api.pagesOpen).mockRejectedValue(new Error("Unavailable"));
+    node.dataset.pageRev = "1";
+    pages.sync();
+    await failed(2);
+    node.dataset.pageRev = "2";
+    pages.sync();
+    await failed(3);
+    root.dataset.theme = "dark";
+    pages.sync();
+    await failed(4);
+    expect(api.pagesOpen).toHaveBeenLastCalledWith("p1", "dark");
+    vi.mocked(api.pagesOpen).mockResolvedValue({ ...opened, rev: 2 });
+    node.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
+    await vi.advanceTimersByTimeAsync(15000);
+    await failed(5);
+    node.querySelector<HTMLElement>('[data-page-act="retry"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    loaded(node.querySelector("iframe")!);
+    pages.sync();
+    expect(node.querySelector<HTMLElement>(".pg-body")!.dataset.state).toBe("ready");
+    expect(api.pagesOpen).toHaveBeenCalledTimes(6);
+  } finally {
+    pages.dispose();
+    if (theme === undefined) delete root.dataset.theme; else root.dataset.theme = theme;
+    vi.useRealTimers();
+  }
+});
+
+test("Back keeps the requested revision for the preview even before the read returns", async () => {
+  const { thread, frame, pages } = mount();
+  await flush();
+  openPage(thread, frame);
+  let finish!: () => void;
+  const url = "http://127.0.0.1:9/p/new";
+  vi.mocked(api.pagesOpen).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ...opened, rev: 1, url }); }));
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+  pages.sync();
+  back().click();
+  finish(); await flush();
+  expect(thread.querySelector("iframe")?.src).toBe(url);
+  loaded(frame);
+  pages.sync();
+  openPage(thread, frame);
+  expect(document.querySelector<HTMLIFrameElement>(".pgv iframe")?.src).toBe(url);
+  back().click();
+  expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+});
+
+test("Back uses a theme replacement already read without reopening the page or accepting its stale frame", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  const root = document.documentElement, theme = root.dataset.theme;
+  const url = "http://127.0.0.1:9/p/new?theme=dark";
+  try {
+    vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, url });
+    root.dataset.theme = "dark";
+    pages.sync(); await flush();
+    const next = stage.querySelectorAll("iframe")[1]!;
+    back().click();
+    expect(next.isConnected).toBe(false);
+    loaded(next);
+    expect(thread.querySelector(".pg-body")?.getAttribute("aria-disabled")).toBe("true");
+    expect(frame.src).toBe(url);
+    loaded(frame);
+    pages.sync();
+    expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+    expect(api.pagesOpen).toHaveBeenLastCalledWith("p1", "dark");
+    expect(pages.shown()).toBeNull();
+  } finally {
+    pages.dispose();
+    if (theme === undefined) delete root.dataset.theme; else root.dataset.theme = theme;
+  }
+});
+
+test("reopening at once lets the in-flight revision replace the open frame once", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, rev: 2, title: "Latest" });
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "2";
+  pages.sync();
+  back().click();
+  thread.querySelector<HTMLElement>(".pg-body")!.click();
+  await flush();
+  const next = stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")[1]!;
+  loaded(next);
+  await new Promise(done => requestAnimationFrame(done));
+  expect(stage.querySelector(".pgv iframe")).toBe(next);
+  back().click();
+  pages.sync();
+  expect(thread.querySelector("iframe")?.title).toBe("Latest");
+  expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+});
+
+test.each([false, true])("files dragged onto a page's own frame raise the conversation's drop surface, which takes the drop (opened: %s)", async opened => {
+  const { thread, frame, stage, pages } = mount();
+  await flush();
+  if (opened) openPage(thread, frame);
+  const add = vi.fn();
+  const drop = mountStageDrop(stage, () => stage.querySelector("textarea")!, add);
+  const surface = stage.querySelector<HTMLElement>(".attachment-drop")!;
+  const drag = (type: string, files: File[] = []): void => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files } });
+    surface.dispatchEvent(event);
+  };
+  fromFrame(frame, { raphaelPage: 2, type: "drag" });
+  window.dispatchEvent(new MessageEvent("message", { data: { raphaelPage: 1, type: "drag" } }));
+  expect(surface.hidden).toBe(true);
+  vi.useFakeTimers();
+  fromFrame(frame, { raphaelPage: 1, type: "drag", files: [new File(["x"], "forged.txt")] });
+  expect([surface.hidden, surface.dataset.framed, add.mock.calls.length]).toEqual([false, "", 0]);
+  drag("dragenter");
+  drag("dragover");
+  vi.advanceTimersByTime(5000);
+  expect(surface.hidden).toBe(false);
+  drag("dragleave");
+  expect(surface.hidden).toBe(true);
+  fromFrame(frame, { raphaelPage: 1, type: "drag" });
+  vi.advanceTimersByTime(600);
+  expect(surface.hidden).toBe(true);
+  fromFrame(frame, { raphaelPage: 1, type: "drag" });
+  drag("dragenter");
+  const file = new File(["x"], "a.txt");
+  drag("drop", [file]);
+  expect([surface.hidden, add.mock.calls]).toEqual([true, [[[file]]]]);
+  vi.useRealTimers();
+  drop.dispose();
+  pages.dispose();
+  expect(readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\r\n/g, "\n")).toContain(".attachment-drop[data-framed] { pointer-events: auto; }");
+});
+
+test("a link that fails after its card's line is drawn again shows on the card in sight and retries", async () => {
+  let refuse!: (error: Error) => void;
+  const openLink = vi.spyOn(api, "openExternalUrl").mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; })).mockResolvedValue();
+  const { thread, frame, pages } = mount();
+  const line = `<li data-key="turn:1">${pageCardsHTML(turn([card]))}</li>`;
+  thread.querySelector(".pg-card")!.closest("li")?.setAttribute("data-key", "turn:1");
+  const redraw = (): void => { thread.innerHTML = line; pages.sync(); carryCardFailures(thread); };
+  thread.classList.add("thread");
+  redraw();
+  await flush();
+  const shown = thread.querySelector("iframe") ?? frame;
+  Object.defineProperty(shown, "contentWindow", { value: { postMessage: vi.fn() }, configurable: true });
+  focusOn(shown);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+  fromFrame(shown, { raphaelPage: 1, type: "open", url: "https://example.invalid/guide" });
+  await vi.waitFor(() => expect(openLink).toHaveBeenCalledTimes(1));
+  redraw();
+  refuse(new Error("Unavailable"));
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure")).not.toBeNull());
+  redraw();
+  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  await vi.waitFor(() => expect(openLink).toHaveBeenCalledTimes(2));
 });

@@ -219,7 +219,7 @@ describe("the marks of well-known programs", () => {
 });
 
 const OFFICIAL: Record<string, string> = {
-  notion: "black", github: "black", googledrive: "multi", gmail: "multi", googlecalendar: "multi", google: "multi", linear: "#5E6AD2", figma: "multi",
+  asana: "#F06A6A", notion: "black", github: "black", googledrive: "multi", gmail: "multi", googlecalendar: "multi", google: "multi", linear: "#5E6AD2", figma: "multi",
   spotify: "#1ED760", discord: "#5865F2", slack: "multi", todoist: "#E44332", obsidian: "#7C3AED", atlassian: "#0052CC", cloudflare: "#F38020",
   sentry: "#362D59", stripe: "#635BFF", n8n: "#EA4B71", zapier: "#FF4F00", paypal: "#002991", webflow: "#146EF5", wix: "#0C6EFC",
   netlify: "#00C7B7", neon: "#00E599", prisma: "#2D3748", airtable: "multi", calendly: "#006BFF", posthog: "black", postman: "#FF6C37",

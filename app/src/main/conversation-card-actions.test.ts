@@ -7,7 +7,7 @@ vi.mock("./api", () => api);
 
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { t } from "./i18n";
-import { secretCardHTML } from "./secret-card";
+import { carryTyped, secretCardHTML } from "./secret-card";
 import { conversationCardsHTML } from "./timeline";
 import type { AgentTurn, PermissionCard, SecretCard } from "./types";
 
@@ -45,16 +45,44 @@ test("a program key of any length saves, the value alone (R-LIMIT-01)", async ()
   await vi.waitFor(() => expect(field.value).toBe(""));
 });
 
-test("Retry on a key that could not be saved in a room puts the owner back in its field, the key still in it", async () => {
+test("a key that could not be saved in a room stays in its field, and the same Save sends it again", async () => {
   api.cardSave.mockRejectedValueOnce(new Error("Synthetic save failure"));
   const thread = room(secretCardHTML(key));
   const field = thread.querySelector<HTMLInputElement>("input[data-secret-input]")!;
+  const save = thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!;
   typed(field, "abc");
-  thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!.click();
-  await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
-  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
-  expect(document.activeElement).toBe(field);
-  expect(field.value).toBe("abc");
+  save.click();
+  expect(save.disabled).toBe(true);
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  await vi.waitFor(() => expect([field.value, field.readOnly, save.disabled]).toEqual(["abc", false, false]));
+  save.click();
+  expect(api.cardSave).toHaveBeenCalledTimes(2);
+  expect(api.cardSave).toHaveBeenLastCalledWith("k1", "abc");
+  expect(thread.querySelector(".card-failure-note")).toBeNull();
+  await vi.waitFor(() => expect(field.value).toBe(""));
+});
+
+test("a login requires both fields after redraw and stays busy until the save returns", async () => {
+  const html = secretCardHTML({ ...key, key: false, login: true });
+  const thread = room(html);
+  const redraw = () => {
+    const next = document.createElement("div");
+    next.innerHTML = html;
+    carryTyped(thread, next)();
+    thread.replaceChildren(...next.childNodes);
+  };
+  const save = () => thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!;
+  typed(thread.querySelector("[data-login-user]")!, "name");
+  redraw();
+  expect(save().disabled).toBe(true);
+  typed(thread.querySelector("[data-secret-input]")!, "value");
+  save().click();
+  redraw();
+  expect(save().disabled).toBe(true);
+  expect(api.cardSave).toHaveBeenCalledExactlyOnceWith("k1", JSON.stringify({ username: "name", password: "value" }));
+  await vi.waitFor(() => expect([...thread.querySelectorAll("input")].map(input => input.value)).toEqual(["", ""]));
+  expect(save().disabled).toBe(true);
 });
 
 test("the eye in a key's field shows the typed key and hides it again", () => {
@@ -89,4 +117,22 @@ test("in a room a computer run's permission answers from its card, and a questio
   expect([...background].every(button => button.disabled)).toBe(true);
   thread.querySelector<HTMLButtonElement>('[data-card="p1"][data-act="perm-once"]')!.click();
   await vi.waitFor(() => expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "p1", "digest"));
+});
+
+test("a stored messaging key resumes the task without asking for the key again", async () => {
+  for (const platform of ["telegram", "slack", "discord"] as const) {
+    const stored = { ...key, id: platform, platform, key: false, state: "saved" as const };
+    const thread = room(secretCardHTML({ ...stored, error: "resume_failed" }));
+    expect(thread.querySelector(".card-status.is-failed")?.textContent).toBe(t("cards.failed"));
+    expect(thread.querySelector(".card-head + .card-body")?.textContent).toBe(t("card.keyNotResumed"));
+    expect(thread.querySelector("input, [data-act=card-save]")).toBeNull();
+    api.cardResume.mockResolvedValueOnce({ resumed: true });
+    const resume = thread.querySelector<HTMLButtonElement>("footer [data-act=card-resume]")!;
+    resume.click(); resume.click();
+    await vi.waitFor(() => expect(resume.disabled).toBe(false));
+    expect(secretCardHTML(stored)).not.toContain("card-resume");
+    expect(secretCardHTML({ ...stored, state: "resumed", resumed: true })).not.toContain("card-resume");
+  }
+  expect(api.cardResume.mock.calls).toEqual([["telegram"], ["slack"], ["discord"]]);
+  expect(api.cardSave).not.toHaveBeenCalled();
 });

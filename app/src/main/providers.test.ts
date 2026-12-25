@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
@@ -162,9 +163,16 @@ test("a saved provider tests once on open and shows searchable models with no fo
   expect(root.querySelector(".pv-test-status")?.textContent).toBe("已連線，2 個模型");
   expect(document.activeElement?.id).toBe("pv-model-search");
   expect(root.querySelectorAll(".pv-model-list li")).toHaveLength(2);
-  fill("#pv-model-search", "gpt-y");
+  const search = root.querySelector<HTMLInputElement>("#pv-model-search")!;
+  const commit = startComposition(search, "gpt-y");
+  await panel.load();
+  expect(root.querySelector("#pv-model-search")).toBe(search);
+  commit(); await flush();
   expect(root.querySelectorAll(".pv-model-list li")).toHaveLength(1);
   expect(root.querySelector(".pv-model-list li")?.textContent).toContain("GPT Y");
+  fill("#pv-model-search", "zzzz");
+  expect([...root.querySelectorAll(".pv-model-list > *")].map((node) => [node.className, node.textContent])).toEqual([["empty-card", "沒有符合的項目"]]);
+  fill("#pv-model-search", "gpt-y");
   expect(root.querySelector(".pv-models h2, .pv-models h3")).toBeNull();
   panel.followEvent({ type: "ProvidersChanged" }); await flush();
   expect(api.providersTest).toHaveBeenCalledTimes(1);
@@ -228,7 +236,10 @@ test("the provider directory orders popular gateways first and searches names ac
   expect(names()).toEqual(["OpenAI", "Amazon Bedrock", "OpenRouter", "LiteLLM", "Portkey", "Vercel", "Alpha", "Custom", "Zulu", "Ollama"]);
   const search = root.querySelector<HTMLInputElement>("#pv-kind-search")!;
   expect(search).not.toBeNull();
-  search.value = "oPeN"; search.dispatchEvent(new Event("input", { bubbles: true }));
+  const commit = startComposition(search, "oPeN");
+  expect(root.querySelector("#pv-kind-search")).toBe(search);
+  commit();
+  expect(root.querySelector("#pv-kind-search")).toBe(search);
   expect(names()).toEqual(["OpenAI", "OpenRouter"]);
   expect(root.querySelectorAll(".pv-add .ds")).toHaveLength(2);
 });
@@ -656,4 +667,53 @@ test("a provider moved to another server asks for a key again and shows the save
   click('[data-pv="save"]');
   await flush();
   expect(api.providersUpdate).toHaveBeenCalledWith({ id: "p4", name: "Mine", base_url: "https://b.example/v1", key: "sk-new" });
+});
+
+test("provider refresh preserves a backward selection in model search and replacement fields", async () => {
+  const panel = mount();
+  await panel.load();
+  click('[data-pv="open"]');
+  await flush();
+  const refresh = async (selector: string) => {
+    const field = root.querySelector<HTMLInputElement>(selector)!;
+    field.value = "example";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
+    field.setSelectionRange(1, 5, "backward");
+    await panel.load();
+    const next = root.querySelector<HTMLInputElement>(selector)!;
+    expect(document.activeElement).toBe(next);
+    expect([next.value, next.selectionStart, next.selectionEnd, next.selectionDirection]).toEqual(["example", 1, 5, "backward"]);
+  };
+  await refresh("#pv-model-search");
+  click('[data-pv="settings"]');
+  click('[data-pv="replace"]');
+  await refresh('.pv-field input[type="password"]');
+});
+
+test("the directory's cards are as high as their own words, the last group's like the others", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/main/providers.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.pv-grid \{[^}]*grid-auto-rows: max-content;/m);
+});
+
+test("repairing a provider that is turned off goes to its button that turns it on", async () => {
+  api.providersList.mockResolvedValue({ providers: [{ ...connected, enabled: false }] });
+  const panel = mount(); await panel.load();
+  panel.openRepair(connected.id);
+  expect(document.activeElement).toBe(root.querySelector(`[data-pv="enable"][data-id="${connected.id}"]`));
+  expect(root.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test("providers that cannot be read are one card with one line and Retry, and no card that cannot be used", async () => {
+  document.body.append(root);
+  api.providersList.mockRejectedValueOnce(new Error("fixture"));
+  const panel = mount(); await panel.load();
+  const section = root.querySelector(".pv")!;
+  expect(section.textContent).toBe(t("models.providers") + t("providers.unread") + t("providers.retry"));
+  expect([...section.querySelectorAll("button")].map(button => button.disabled)).toEqual([false]);
+  const retry = section.querySelector<HTMLButtonElement>('.unread-card [data-pv="retry"]')!;
+  retry.focus(); retry.click(); await flush();
+  expect(root.querySelector(".unread-card")).toBeNull();
+  expect(document.activeElement?.closest(".pv")).not.toBeNull();
 });

@@ -1,5 +1,6 @@
 import { onLocaleChange, t } from "./i18n";
 import { messageTooltip } from "./message-tooltip";
+import { railCard } from "./rail-card";
 import * as api from "./api";
 import { entryLabel, type InventoryView } from "./apps-inventory";
 import { markLogo, pillMarks } from "./service-mark";
@@ -8,16 +9,13 @@ import type { AppContext } from "./types";
 import { onOwnerProfile, ownerFaceHTML, ownerName } from "./owner-avatar";
 import { esc, ico } from "./ui";
 import { openAccountMenu } from "./account-menu";
-import { evenWidth, mountEdge, savedWidth, saveWidth } from "./edge-drag";
-import { setLive, useLive } from "./live-size";
+import { mountEdge } from "./edge-drag";
+import { useLive } from "./live-size";
+import { panesFor } from "./pane-widths";
 import { mountUpdateNotice } from "./update-notice";
 
-const MIN_WIDTH = 240, MAX_WIDTH = 400;
-const CONVERSATION_MIN = 424;
-const RAIL_WIDTH = 88, TO_RAIL = 150, FROM_RAIL = 170;
-const WIDTH_KEY = "raphael.sidebar.width";
+const TO_RAIL = 150, FROM_RAIL = 170;
 const STARTER_APPS = [{ name: "Gmail", icon: "gmail" }, { name: "Notion", icon: "notion" }, { name: "Google Calendar", icon: "googlecalendar" }] as const;
-const clampWidth = (width: number): number => evenWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 
 export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go"> & Partial<Pick<AppContext, "device">>): void {
   nav.classList.add("sidebar");
@@ -44,7 +42,8 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (!marks.length) return;
     const style = getComputedStyle(apps), words = apps.querySelector<HTMLElement>(".nav-t")!;
     const room = apps.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - words.scrollWidth - parseFloat(style.columnGap || "8") - 8;
-    const fit = Math.max(0, Math.min(marks.length, Math.floor(room / parseFloat(style.getPropertyValue("--marks-tile-w") || "14"))));
+    const gap = parseFloat(getComputedStyle(host).columnGap) || 0, tile = parseFloat(style.getPropertyValue("--marks-tile-w") || "14");
+    const fit = Math.max(0, Math.min(marks.length, Math.floor((room + gap) / (tile + gap))));
     marks.forEach((mark, at) => {
       const shown = at < fit, spread = String(at - (fit - 1) / 2);
       if (mark.hidden === shown) mark.hidden = !shown;
@@ -63,39 +62,40 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   void refreshApps();
   const header = column.querySelector('.mb-top');
   nav.querySelector(".sidebar-conversations")!.append(column);
-  const search = column.querySelector<HTMLElement>('[data-col="search"]')!;
   const add = column.querySelector<HTMLElement>('[data-col="add"]')!;
-  const foot = nav.querySelector<HTMLElement>(".side-foot")!;
+  const footRow = nav.querySelector<HTMLElement>(".sidebar-foot-row")!;
+  const account = nav.querySelector<HTMLElement>(".sidebar-account")!;
   const compactWindow = matchMedia("(max-width: 767px)");
   let collapsed = false;
   try { collapsed = localStorage.getItem("raphael.sidebar.collapsed") === "true"; } catch { }
-  let width: number | null = savedWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH);
+  const panes = panesFor(column);
   const edge = document.createElement("div");
   edge.className = "side-edge";
   nav.append(edge);
-  const fitWidth = (): number => clampWidth(innerWidth - CONVERSATION_MIN);
   useLive("--side-live", nav.parentElement);
   useLive("--side-live", document.getElementById("window-chrome"));
   const rail = (): boolean => collapsed || compactWindow.matches;
-  const placeWidth = (): void => {
-    const own = !rail() && width !== null;
-    const shown = own ? Math.min(width!, fitWidth()) : null;
-    setLive("--side-live", shown === null ? null : `${shown}px`);
-    edge.setAttribute("aria-valuenow", String(shown ?? (Math.round(nav.getBoundingClientRect().width) || (rail() ? RAIL_WIDTH : width ?? 0))));
-    edge.setAttribute("aria-valuemin", String(RAIL_WIDTH));
-    edge.setAttribute("aria-valuemax", String(MAX_WIDTH));
-  };
-  const placeRail = (): void => {
+  panes.bindList(edge, rail);
+  const placeRail = (next?: number): void => {
     const folded = rail();
     document.documentElement.toggleAttribute("data-sidebar-collapsed", folded);
     document.documentElement.toggleAttribute("data-sidebar-narrow", compactWindow.matches);
-    if (folded) foot.prepend(add); else header?.append(search, add);
-    if (!folded) nav.querySelectorAll(".mb-row[data-tooltip], .sidebar-account[data-tooltip]").forEach(row => row.removeAttribute("data-tooltip"));
-    placeWidth();
+    if (add.parentElement !== (folded ? footRow.parentElement : header)) {
+      const focused = document.activeElement === add;
+      if (folded) footRow.before(add); else header?.append(add);
+      if (focused) add.focus({ preventScroll: true });
+    }
+    const first = folded ? apps : account, second = folded ? account : apps;
+    if (first.nextElementSibling !== second) {
+      if (document.activeElement === first) first.after(second);
+      else second.before(first);
+    }
+    hideTooltip(); hideCard();
+    if (next === undefined) panes.place(); else panes.resize("side", next);
   };
   const keep = (): void => {
     try { localStorage.setItem("raphael.sidebar.collapsed", String(collapsed)); } catch { }
-    saveWidth(WIDTH_KEY, width);
+    panes.keep("side");
   };
   const toggleRail = (): void => {
     collapsed = !collapsed;
@@ -105,26 +105,21 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   mountEdge(edge, {
     label: t("nav.sidebarWidth"),
     grow: 1,
-    widthAt: x => x - nav.getBoundingClientRect().left,
-    width: () => (rail() ? FROM_RAIL : width ?? Math.round(nav.getBoundingClientRect().width)),
-    resize: next => {
+    fixed: () => nav.getBoundingClientRect().left,
+    width: () => panes.shown("side"),
+    resize: (next, keyboard) => {
+      if (compactWindow.matches) return;
       if (rail()) {
-        if (next <= FROM_RAIL) return;
-        collapsed = false; width = clampWidth(next); placeRail();
+        if (keyboard ? next <= panes.shown("side") : next <= FROM_RAIL) return;
+        collapsed = false; placeRail(next);
       } else if (next < TO_RAIL) { collapsed = true; placeRail(); }
-      else { width = clampWidth(next); placeWidth(); }
+      else panes.resize("side", next);
     },
     done: keep,
     toggle: toggleRail,
   });
-  const nameFace = (event: Event): void => {
-    if (!document.documentElement.hasAttribute("data-sidebar-collapsed")) return;
-    const row = (event.target as Element).closest<HTMLElement>(".mb-row, .sidebar-account");
-    if (row) row.dataset.tooltip = row.matches(".sidebar-account") ? row.getAttribute("aria-label") ?? "" : row.querySelector("b, .nav-t")?.textContent ?? "";
-  };
-  nav.addEventListener("pointerover", nameFace, true);
-  nav.addEventListener("focusin", nameFace, true);
-  messageTooltip(nav);
+  const hideTooltip = messageTooltip(nav);
+  const hideCard = railCard(nav);
   const draw = (): void => {
     nav.setAttribute("aria-label", t("nav.pages"));
     add.setAttribute("aria-label", t("members.add")); add.title = t("members.add");
@@ -134,7 +129,6 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (drawnFace !== face) { account.innerHTML = face; drawnFace = face; }
     if (account.getAttribute("aria-label") !== ownerName()) account.setAttribute("aria-label", ownerName());
   };
-  const account = nav.querySelector<HTMLElement>(".sidebar-account")!;
   let drawnFace = "";
   account.addEventListener("click", () => {
     if (!app?.go) return;
@@ -143,7 +137,6 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
       allowances: api.usageAllowances, chatgptStatus: api.chatgptStatus, status: api.statusGet,
     }, rail() ? "right" : "above");
   });
-  compactWindow.addEventListener("change", placeRail);
-  window.addEventListener("resize", () => placeWidth());
+  compactWindow.addEventListener("change", () => placeRail());
   onLocaleChange(draw); onOwnerProfile(draw); placeRail(); draw();
 }

@@ -78,22 +78,22 @@ describe("what is read can be selected and what is pressed cannot", () => {
 
   test("a routine's name, time and instructions, not its close button", () => {
     openRoutineView(ROUTINE, [MEMBER]);
-    for (const selector of [".rv-dialog h2", ".rv-when p", ".rv-who > span:last-child", ".rv-prompt"]) read(selector);
+    for (const selector of [".rv-dialog h2", ".rv-when .routine-sentence", ".rv-who .ctl > span:last-child", ".rv-prompt"]) read(selector);
     pressed('[data-dlg="close"]');
   });
 
-  test("a skill's and a plugin's description, source and document, not the title that goes back or the buttons", () => {
+  test("a skill's and a plugin's description, source and document, not the buttons beside them", () => {
     const pack = (key: string, kind: LibraryPackage["kind"]): LibraryPackage => ({
       key, name: "notes", kind, source: "example/notes", description: "Writes notes.", version: "1.0.0", enabled: true, access: "all", updatable: true,
       skills: [{ id: 1, name: "notes", description: "Writes notes.", enabled: true }],
     });
     document.body.innerHTML = skillLibraryHTML({ ...emptySkillLibraryView(), loaded: true, packages: [pack("skill:1", "single")], page: "skill:1", skill: 1, doc: { id: 1, text: "Write short notes." } });
-    for (const selector of [".skl-about > p", ".skl-source > span", ".skl-doc p"]) read(selector);
-    pressed("[data-title-back]");
+    for (const selector of [".skl-about", ".skl-source > span", ".skl-doc p"]) read(selector);
+    pressed(".page-bar .back-button");
     document.body.innerHTML = skillLibraryHTML({ ...emptySkillLibraryView(), loaded: true, packages: [pack("set:1", "plugin")], page: "set:1" });
-    read(".skl-about > p");
+    read(".skl-about");
     pressed(".skl-skills .skl-name");
-    pressed(".skl-page-actions button");
+    pressed(".skl-head .cs-join button");
   });
 
   test("an app's name, description and facts, not its connect button", () => {
@@ -136,12 +136,12 @@ describe("what is read can be selected and what is pressed cannot", () => {
   });
 
   test("what a dialog explains, not its title, its field's label or its buttons", () => {
-    openDialog({ title: "Delete", body: '<p>It cannot come back</p><label class="mb-frow"><span>Name</span><input></label>', actions: { primary: { label: "Delete", attrs: ' data-dlg="yes"' } }, onAct: () => {} });
+    openDialog({ title: "Delete", body: '<p>It cannot come back</p><label class="mp-label"><span>Name</span><input></label>', actions: { primary: { label: "Delete", attrs: ' data-dlg="yes"' } }, onAct: () => {} });
     read(".mb-dlg-body p");
-    for (const selector of [".mb-dlg-head h2", ".mb-frow > span", '[data-dlg="yes"]']) pressed(selector);
+    for (const selector of [".mb-dlg-head h2", ".mp-label > span", '[data-dlg="yes"]']) pressed(selector);
     document.body.innerHTML = connectionsHTML({ ...emptyConnectionsView(), configured: false, groups: [], catalog: [], composioCatalog: [], keyOpen: true, keyError: "auth" });
-    for (const selector of [".cs-key-form > .note", "#conn-key-error"]) read(selector);
-    for (const selector of ["#cs-dlg-title", ".cs-key-form > label", '[data-conn="save-key"]']) pressed(selector);
+    for (const selector of [".cs-key-form > .dlg-sub", "#conn-key-error"]) read(selector);
+    for (const selector of ["#cs-dlg-title", ".cs-key-form .flabel", '[data-conn="save-key"]']) pressed(selector);
   });
 
   test("the window's own words stay closed: the sidebar, lists, menus and Settings rows", () => {
@@ -149,4 +149,12 @@ describe("what is read can be selected and what is pressed cannot", () => {
       `<section class="sgroup"><h2>General</h2><div class="slist"><div class="row"><span class="lbl">Language</span></div><p class="note">The words the app shows</p></div></section>`;
     for (const selector of [".mb-name", ".mt", ".sgroup h2", ".lbl", ".note"]) pressed(selector);
   });
+});
+
+test("the words around charts and diagrams remain selectable while their drawings do not", () => {
+  document.body.innerHTML = '<div class="thread"><div class="message-text"><p>Start</p><div class="table-chart"><span>Cost</span></div><div class="message-chart"><svg><text>Value</text></svg></div><div class="diagram-view"><svg><text>Node</text></svg></div><pre>Source</pre><p>End</p></div></div>';
+  for (const selector of [".table-chart span", ".message-chart text", ".diagram-view text"]) pressed(selector);
+  for (const selector of ["p:first-child", "pre", "p:last-child"]) read(selector);
+  const rich = readFileSync(join(DIR, "message-rich.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(rich).toMatch(/:is\(\.table-chart, \.message-chart, \.diagram-view\) \*::selection \{ background: transparent; color: currentColor;/);
 });

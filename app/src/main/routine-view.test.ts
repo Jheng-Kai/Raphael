@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { routineViewHTML } from "./routine-view";
@@ -42,4 +45,23 @@ test("a brief another member handed over is not the owner's message", () => {
   expect(ownerTurn(turn({}))).toBe(true);
   expect(ownerTurn(turn({ route: "worker", peer_id: 0 }))).toBe(false);
   expect(ownerTurn(turn({ route: "routine", source: "routine" }))).toBe(false);
+});
+
+test("a long error wraps inside the dialog and keeps its line breaks", () => {
+  const status = view({ last_error: "first line\nsecond line", last_failed: true }).querySelector(".rv-status > .st.err > .dot");
+  expect(status).not.toBeNull();
+  const css = readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.rv-status > .st { align-items: flex-start; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }\n");
+});
+
+test("a failed run keeps its times in one quiet paragraph and makes the reason alone red", () => {
+  const when = { app: "Gmail", event: { tool: "mcp:gmail:search", arguments: {}, items: "items", id: "id" }, filter: { field: "", equals: "" } };
+  const parts = (fields: Partial<Routine>) => [...view(fields).querySelector(".rv-status")!.children].map(child => [child.tagName, child.className, child.childElementCount, child.textContent]);
+  const failed = parts({ when, last_checked: 1792807200000, last_error: "Refused.", last_failed: true });
+  expect(failed.map(part => part.slice(0, 3))).toEqual([["P", "", 2], ["SPAN", "st err", 1]]);
+  expect(failed[0][3]).toMatch(/^Last checked: .+\nLast fired: .+$/);
+  expect(failed[1][3]).toBe("Refused.");
+  expect(parts({ last_error: "Refused.", last_failed: true }).map(part => part.slice(0, 3))).toEqual([["SPAN", "st err", 1]]);
+  expect(parts({ when, last_checked: 1792807200000 }).map(part => part.slice(0, 3))).toEqual([["P", "", 2]]);
+  expect(readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n")).toContain("\n.rv-dialog .row.rv-status.is-failed { flex-direction: column; align-items: flex-start; gap: var(--sp-1); }\n");
 });

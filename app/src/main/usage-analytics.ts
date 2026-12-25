@@ -1,6 +1,6 @@
 import "./usage-analytics.css";
 import { CHATGPT_USAGE_URL, CLIS } from "./cli-brains";
-import { describeError, formatUsd } from "./format";
+import { describeError, formatUsd, formatPercent } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { noticeHTML } from "./missing";
 import { providerMark } from "./provider-marks";
@@ -36,13 +36,13 @@ export function untilText(ms: number): string {
 }
 
 const head = (mark: string, name: string, who: string): string =>
-  `<header><h4>${providerMark(mark)}${esc(name)}</h4>${who ? `<span class="run-who">${esc(who)}</span>` : ""}</header>`;
+  `<header><span class="run-mark">${providerMark(mark)}</span><div class="run-name"><h4>${esc(name)}</h4>${who ? `<span class="run-who">${esc(who)}</span>` : ""}</div></header>`;
 
 const meterHTML = (o: { name: string; when: string; left: string; percent: number | null; label: string; notes?: string[] }): string =>
-  `<div class="run-window"><span class="run-window-name">${esc(o.name)}</span>` +
-  `<div class="run-window-line"><span>${esc(o.when)}</span>${o.left ? `<strong class="num">${esc(o.left)}</strong>` : ""}</div>` +
+  `<div class="run-window"><div class="run-window-words"><span class="run-window-name">${esc(o.name)}</span><span class="run-window-when">${esc(o.when)}</span>` +
+  (o.notes ?? []).map((note) => `<small>${esc(note)}</small>`).join("") + `</div>` +
   (o.percent !== null ? `<div class="run-bar-track" role="progressbar" aria-label="${esc(o.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${o.percent}"><i style="width:${o.percent}%"></i></div>` : "") +
-  (o.notes ?? []).map((note) => `<small>${esc(note)}</small>`).join("") + `</div>`;
+  (o.left ? `<strong class="run-window-left num">${esc(o.left)}</strong>` : "") + `</div>`;
 
 function windowHTML(name: string, source: string | undefined, w: CliAllowanceWindow, now: number, credits = false): string {
   const state = windowState(source, w, now), over = state.kind === "reset";
@@ -52,7 +52,7 @@ function windowHTML(name: string, source: string | undefined, w: CliAllowanceWin
   return meterHTML({
     name: t(WINDOW_NAMES[w.period]),
     when: over ? t("runs.allowanceExpired") : w.resets_at ? t("usage.resetsIn", { p0: untilText(w.resets_at * 1000 - now) }) : t("runs.resetUnknown"),
-    left: over ? t("account.reset") : state.kind === "percent" ? t("usage.left", { p0: remaining }) : t("runs.allowancePercentUnknown"),
+    left: over ? t("account.reset") : state.kind === "percent" ? t("usage.left", { p0: formatPercent(remaining) }) : t("runs.allowancePercentUnknown"),
     percent: state.kind === "percent" ? remaining : null,
     label: `${name} ${t(PERIODS[w.period])}`,
     notes: [status, source === "reported" && w.updated_at_ms && !over ? t("runs.allowanceUpdated", { time: time(w.updated_at_ms) }) : ""].filter(Boolean),

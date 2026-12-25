@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { confirmDelete, editSources, offerRoutine, pictureType, pickPicture } from "./member-dialogs";
+import { confirmDelete, editSources, offerRoutine, openDialog, pictureType, pickPicture } from "./member-dialogs";
 import { registerDismissal } from "./dismissals";
 import type { MemberGroup } from "./types";
 import { setLocale } from "./i18n";
@@ -28,7 +28,7 @@ test("a member's deletion asks one sentence, Cancel and Delete, and nothing abou
   expect(await answer).toBe(true);
 });
 
-test("the delete question is a small box: no ×, Cancel holds the focus, Escape and a press beside it cancel", async () => {
+test("the delete question has the small dialogs' form: no ×, Cancel holds the focus, Escape and a press beside it cancel", async () => {
   const escape = confirmDelete("小晴", { member: true });
   const dialog = document.querySelector<HTMLElement>(".mb-dialog")!;
   expect(dialog.matches(".mb-delete")).toBe(true);
@@ -38,9 +38,18 @@ test("the delete question is a small box: no ×, Cancel holds the focus, Escape 
   expect(await escape).toBe(false);
   expect(document.querySelector(".mb-dialog")).toBeNull();
   const css = readFileSync(join(__dirname, "members.css"), "utf8");
-  expect(css).toContain(".mb-dialog.mb-confirm.mb-delete { width: min(320px, 100%);");
+  expect(css).not.toMatch(/\.mb-(?:confirm|delete)[^{}]*\{[^}]*(?:width|border-radius|padding-(?:left|inline)):/);
+  const shared = readFileSync(join(__dirname, "styles.css"), "utf8");
+  expect(shared).toMatch(/^\.mb-dialog, \.cs-dialog \{[^}]*width: min\(442px, 100%\);[^}]*border-radius: var\(--r-dialog\); background: var\(--dialog\)/m);
+  expect(shared).toMatch(/^\.mb-dlg-act, \.cs-dlg-act \{ flex: none; padding: var\(--sp-5\) var\(--sp-4\) var\(--sp-4\); \}$/m);
+  expect(shared).toMatch(/^\.action-row \{[^}]*justify-content: flex-end; gap: var\(--sp-2\);/m);
   expect(css).toMatch(/\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri \{[^}]*background: var\(--close\)[^}]*color: var\(--on-close\)/);
   expect(readFileSync(join(__dirname, "member-creator.ts"), "utf8")).not.toContain("mb-delete");
+});
+
+test("a very long name scrolls inside the title, so the question and its buttons stay in the dialog", () => {
+  const shared = readFileSync(join(__dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(shared).toContain("\n.mb-dlg-head > h2 { max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh); overflow-y: auto; }\n");
 });
 
 test("a language change dismisses a translated confirmation before it can show stale actions", async () => {
@@ -115,4 +124,43 @@ test("a group's places: added by what is typed, taken off by their ×, kept with
   document.querySelector<HTMLElement>('[data-dlg="drop"][data-i="0"]')!.click();
   document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();
   expect(await done).toEqual([{ kind: "github", ref: "example/other" }]);
+});
+
+test("Tab stays inside a modal while all its controls are disabled", () => {
+  const dialog = openDialog({ title: "Loading", body: "<button disabled>Busy</button>", noClose: true, actions: {}, onAct: vi.fn() });
+  try {
+    for (const shiftKey of [false, true]) {
+      const tab = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      expect(document.body.dispatchEvent(tab)).toBe(false);
+      expect(document.activeElement).toBe(dialog.el);
+    }
+  } finally { dialog.close(); }
+});
+
+test("a dialog with no field or footer takes focus by name and returns it on Escape", () => {
+  const opener = document.createElement("button");
+  document.body.append(opener);
+  opener.focus();
+  const { el } = openDialog({ title: "Routine", body: "<p>Daily</p>", actions: {}, onAct: vi.fn() });
+  expect(document.activeElement).toBe(el);
+  expect(el.getAttribute("tabindex")).toBe("-1");
+  expect(document.getElementById(el.getAttribute("aria-labelledby")!)?.textContent).toBe("Routine");
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(document.activeElement).toBe(opener);
+});
+
+test("Tab from the named dialog enters the first control and Shift+Tab the last", () => {
+  const dialog = openDialog({title: "Routine", body: '<a href="#">Read</a><button disabled>Busy</button>', actions: {}, onAct: vi.fn()});
+  try {
+    const first = dialog.el.querySelector('[data-dlg="close"]'), last = dialog.el.querySelector("a");
+    for (const shiftKey of [true, false]) {
+      dialog.el.focus();
+      const tab = () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey, bubbles: true, cancelable: true}));
+      expect(tab()).toBe(false);
+      expect(document.activeElement).toBe(shiftKey ? last : first);
+      ((shiftKey ? first : last) as HTMLElement).focus();
+      expect(tab()).toBe(false);
+      expect(document.activeElement).toBe(shiftKey ? last : first);
+    }
+  } finally { dialog.close(); }
 });

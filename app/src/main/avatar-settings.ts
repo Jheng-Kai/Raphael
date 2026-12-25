@@ -1,9 +1,11 @@
+import { trapDialogTab } from "./dialog-focus";
 import { onLocaleChange, t } from "./i18n";
 import { isTopLayer, registerDismissal } from "./dismissals";
 
 import * as api from "./api";
 import { type AvatarCrop, ZOOM_MAX, cleanCrop, loadAvatar } from "./avatar";
 import { describeError } from "./format";
+import { decodedPicture, pictureDrag } from "./picture-edit";
 import { pickPicture, readPicture } from "./member-dialogs";
 import { croppedMemberPicture } from "./member-profile-resources";
 import type { WireAttachment } from "./types";
@@ -24,7 +26,7 @@ export function wheelZoom(deltaY: number, deltaMode: number, page = 800): number
   return Math.min(1.08, Math.max(1 / 1.08, Math.exp((-pixels * Math.log(1.08)) / 100)));
 }
 
-export function startView(w: number, h: number, stage = STAGE_PX, pad = STAGE_PAD): CropView {
+export function startView(w: number, h: number, stage = STAGE_PX, pad = STAGE_PAD * stage / STAGE_PX): CropView {
   const s = Math.min((stage - 2 * pad) / w, (stage - 2 * pad) / h);
   const ox = (stage - w * s) / 2, oy = (stage - h * s) / 2;
   const f = Math.min(w, h) * s;
@@ -56,52 +58,64 @@ export function zoomCrop(v: CropView, factor: number, px: number, py: number, w:
 export function resizeCrop(v: CropView, corner: Corner, px: number, py: number, w: number, h: number, stage = STAGE_PX): CropView {
   const west = corner.endsWith("w"), north = corner.startsWith("n");
   const ax = west ? v.fx + v.f : v.fx, ay = north ? v.fy + v.f : v.fy;
-  const left = Math.max(EDGE_GAP, v.ox), top = Math.max(EDGE_GAP, v.oy);
-  const right = Math.min(stage - EDGE_GAP, v.ox + w * v.s), bottom = Math.min(stage - EDGE_GAP, v.oy + h * v.s);
+  const ratio = stage / STAGE_PX, gap = EDGE_GAP * ratio;
+  const minimum = Math.min(FRAME_MIN * ratio, startView(w, h, stage).f / 2);
+  const left = Math.max(gap, v.ox), top = Math.max(gap, v.oy);
+  const right = Math.min(stage - gap, v.ox + w * v.s), bottom = Math.min(stage - gap, v.oy + h * v.s);
   const room = Math.max(0, Math.min(west ? ax - left : right - ax, north ? ay - top : bottom - ay));
-  const least = Math.min(room, Math.max(FRAME_MIN, (v.s * Math.min(w, h)) / ZOOM_MAX));
+  const least = Math.min(room, Math.max(minimum, (v.s * Math.min(w, h)) / ZOOM_MAX));
   const f = clamp(Math.max(Math.abs(px - ax), Math.abs(py - ay)), least, room);
   return { ...v, f, fx: west ? ax - f : ax, fy: north ? ay - f : ay };
 }
 
-export function cropDialog(url: string, title: () => string = () => t("settings.avatar")): Promise<AvatarCrop | null> {
+export async function cropDialog(url: string, title: () => string = () => t("settings.avatar"), name = title()): Promise<AvatarCrop | null> {
+  const img = await decodedPicture(url, name);
+  if (!img) return null;
+  const size: [number, number] = [img.naturalWidth, img.naturalHeight];
   return new Promise((resolve) => {
-    let view: CropView | null = null;
+    let view = startView(...size);
     const scrim = document.createElement("div");
     scrim.className = "av-crop-scrim";
     const corners = (["nw", "ne", "sw", "se"] as const).map((corner) => `<span class="av-crop-corner" data-corner="${corner}"></span>`).join("");
     scrim.innerHTML =
-      `<div class="av-crop" role="dialog" aria-modal="true" aria-labelledby="av-crop-title" style="--stage:${STAGE_PX}px">` +
+      `<div class="av-crop" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="av-crop-title" style="--stage:${STAGE_PX}px">` +
       `<h2 id="av-crop-title">${esc(title())}</h2>` +
       `<div class="av-crop-view" tabindex="0" aria-label="${esc(t("settings.avatarFrame"))}">` +
-      `<img src="${esc(url)}" alt="" draggable="false"><div class="av-crop-ring" hidden><span class="av-crop-grid"></span></div><div class="av-crop-frame" hidden>${corners}</div></div>` +
-      actionRow({ cls: "av-crop-act", secondary: btn(esc(t("common.cancel")), "", ' data-act="crop-cancel"'), primary: { label: esc(t("settings.avatarDone")), attrs: ' data-act="crop-done"' } }) +
+      `<div class="av-crop-ring" hidden><span class="av-crop-grid"></span></div><div class="av-crop-frame" hidden>${corners}</div></div>` +
+      actionRow({ cls: "av-crop-act mb-dlg-act", secondary: btn(esc(t("common.cancel")), "", ' data-act="crop-cancel"'), primary: { label: esc(t("settings.avatarDone")), attrs: ' data-act="crop-done"' } }) +
       `</div>`;
     const stage = scrim.querySelector<HTMLElement>(".av-crop-view")!;
-    const img = stage.querySelector("img")!;
+    img.alt = "";
+    img.draggable = false;
+    stage.prepend(img);
     const frame = stage.querySelector<HTMLElement>(".av-crop-frame")!;
     const ring = stage.querySelector<HTMLElement>(".av-crop-ring")!;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const card = scrim.querySelector<HTMLElement>(".av-crop")!;
+    let side = STAGE_PX;
     let stopOutside = (): void => {};
     let stopLocale = (): void => {};
-    const size = (): [number, number] => [img.naturalWidth, img.naturalHeight];
     const draw = (): void => {
-      if (!view) return;
-      const [w, h] = size();
+      const [w, h] = size;
       img.style.cssText = `left:${view.ox}px;top:${view.oy}px;width:${w * view.s}px;height:${h * view.s}px`;
       frame.style.cssText = ring.style.cssText = `left:${view.fx}px;top:${view.fy}px;width:${view.f}px;height:${view.f}px`;
       frame.hidden = ring.hidden = false;
     };
-    const start = (): void => {
-      const [w, h] = size();
-      if (w <= 0 || h <= 0) return;
-      view = startView(w, h);
+    const drag = pictureDrag();
+    const fit = (): void => {
+      stage.style.removeProperty("--stage");
+      const next = Math.max(FRAME_MIN + 2 * STAGE_PAD, STAGE_PX - Math.max(0, card.scrollHeight - card.clientHeight));
+      stage.style.setProperty("--stage", `${next}px`);
+      const k = next / side;
+      view = { s: view.s * k, ox: view.ox * k, oy: view.oy * k, f: view.f * k, fx: view.fx * k, fy: view.fy * k };
+      side = next;
       draw();
     };
-    const chosen = (): AvatarCrop => (view ? frameCrop(view, ...size()) : cleanCrop(null));
     const close = (result: AvatarCrop | null): void => {
+      drag.cancel();
       stopOutside();
       stopLocale();
+      window.removeEventListener("resize", fit);
       scrim.remove();
       document.removeEventListener("keydown", onKey, true);
       opener?.focus();
@@ -114,60 +128,34 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
         e.stopImmediatePropagation();
         close(null);
       } else if (e.key === "Tab") {
-        const stops = [...scrim.querySelectorAll<HTMLElement>('[tabindex="0"], button:not(:disabled)')];
-        if (stops.length === 0) return;
-        const first = stops[0]!;
-        const last = stops[stops.length - 1]!;
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && (active === first || !active || !scrim.contains(active))) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && (active === last || !active || !scrim.contains(active))) {
-          e.preventDefault();
-          first.focus();
-        }
+        trapDialogTab(e, card);
       }
     };
-    let held: { corner: Corner | null; x: number; y: number } | null = null;
     const local = (e: PointerEvent | WheelEvent): [number, number] => {
       const box = stage.getBoundingClientRect();
       return [e.clientX - box.left, e.clientY - box.top];
     };
-    stage.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !view) return;
-      e.preventDefault();
-      stage.setPointerCapture?.(e.pointerId);
-      const corner = (e.target as Element).closest<HTMLElement>("[data-corner]")?.dataset.corner as Corner | undefined;
-      held = { corner: corner ?? null, x: e.clientX, y: e.clientY };
-      stage.dataset.pressed = "";
+    stage.addEventListener("pointerdown", down => {
+      const corner = (down.target as Element).closest<HTMLElement>("[data-corner]")?.dataset.corner as Corner | undefined;
+      let last = down;
+      drag.start(stage, down, event => {
+        view = corner ? resizeCrop(view, corner, ...local(event), ...size, side)
+          : moveCrop(view, event.clientX - last.clientX, event.clientY - last.clientY, ...size);
+        last = event;
+        draw();
+      });
     });
-    stage.addEventListener("pointermove", (e) => {
-      if (!held || !view) return;
-      const [w, h] = size();
-      if (held.corner) view = resizeCrop(view, held.corner, ...local(e), w, h);
-      else view = moveCrop(view, e.clientX - held.x, e.clientY - held.y, w, h);
-      held = { ...held, x: e.clientX, y: e.clientY };
-      draw();
-    });
-    const drop = (): void => {
-      held = null;
-      delete stage.dataset.pressed;
-    };
-    stage.addEventListener("pointerup", drop);
-    stage.addEventListener("pointercancel", drop);
     stage.addEventListener(
       "wheel",
       (e) => {
         e.preventDefault();
-        if (!view) return;
-        view = zoomCrop(view, wheelZoom(e.deltaY, e.deltaMode, stage.clientHeight), ...local(e), ...size());
+        view = zoomCrop(view, wheelZoom(e.deltaY, e.deltaMode, stage.clientHeight), ...local(e), ...size);
         draw();
       },
       { passive: false },
     );
     stage.addEventListener("keydown", (e) => {
-      if (!view) return;
-      const [w, h] = size();
+      const [w, h] = size;
       const step = e.shiftKey ? 32 : 8;
       const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
       const middle: [number, number] = [view.fx + view.f / 2, view.fy + view.f / 2];
@@ -178,15 +166,15 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
       e.preventDefault();
       draw();
     });
-    img.addEventListener("load", start);
     scrim.addEventListener("click", (e) => {
       const act = (e.target as Element).closest<HTMLElement>("[data-act]")?.dataset.act;
       if (act === "crop-cancel") close(null);
-      else if (act === "crop-done") close(chosen());
+      else if (act === "crop-done") close(frameCrop(view, ...size));
     });
     document.addEventListener("keydown", onKey, true);
     document.body.append(scrim);
-    if (img.complete) start();
+    window.addEventListener("resize", fit);
+    fit();
     stopLocale = onLocaleChange(() => {
       scrim.querySelector("h2")!.textContent = title();
       stage.setAttribute("aria-label", t("settings.avatarFrame"));
@@ -194,7 +182,7 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
       scrim.querySelector('[data-act="crop-done"]')!.textContent = t("settings.avatarDone");
     });
     stopOutside = registerDismissal(scrim.querySelector<HTMLElement>(".av-crop")!, () => close(null), undefined, undefined, { step: () => true });
-    scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus();
+    scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus({ preventScroll: true });
   });
 }
 
@@ -202,7 +190,7 @@ export function pickFramedPicture(then: (picture: WireAttachment) => void | Prom
   pickPicture(file => void (async () => {
     const read = await readPicture(file);
     if (!read) return;
-    const crop = await cropDialog(`data:${read.mime};base64,${read.data}`, title);
+    const crop = await cropDialog(`data:${read.mime};base64,${read.data}`, title, read.name);
     if (!crop) return;
     await then(await croppedMemberPicture(read, crop, 192, "image/webp"));
   })().catch(error => toaster.info(describeError(error))));

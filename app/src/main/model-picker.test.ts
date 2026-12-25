@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import {
@@ -6,6 +9,7 @@ import {
   fitFor,
   chooserPrice,
   modelPickerHTML,
+  modelRowHTML,
   usableFor,
   formatContext,
   modelDisplayName,
@@ -31,8 +35,8 @@ test("a drawing or video model is priced by the picture or the call, or says not
   setLocale("zh-TW");
   for (const role of ["image", "video"] as const) {
     const model = llm("test/media", { input_per_mtok: null, output_per_mtok: null });
-    expect(chooserPrice({ ...model, per_image: .04 }, [], role)).toBe("每張 $0.04");
-    expect(chooserPrice({ ...model, per_request: .12 }, [], role)).toBe("每次請求 $0.12");
+    expect(chooserPrice({ ...model, per_image: .04 }, [], role)).toBe("每張 US$0.04");
+    expect(chooserPrice({ ...model, per_request: .12 }, [], role)).toBe("每次請求 US$0.12");
     expect(chooserPrice({ ...model, input_per_mtok: 0, output_per_mtok: 0, image_output_per_mtok: 9.82 }, [], role)).toBe("");
   }
 });
@@ -125,10 +129,10 @@ const rows = (state: Partial<{ query: string; sort: "price" | "name" | "newest";
 
 describe("prices", () => {
   test("a language model shows its prices in and out per million tokens, which the list's heading names", () => {
-    expect(priceText(LUNA, "cleanup")).toBe("$0.10 / $0.50");
-    expect(priceText(DEAR, "answer")).toBe("$20 / $80");
-    expect(priceText(llm("a/b", { input_per_mtok: null }), "cleanup")).toBe("? / $2.00");
-    expect(priceDescription(LUNA, "cleanup")).toBe("輸入 $0.10 / 輸出 $0.50 約每百萬字");
+    expect(priceText(LUNA, "cleanup")).toBe("US$0.10 / US$0.50");
+    expect(priceText(DEAR, "answer")).toBe("US$20 / US$80");
+    expect(priceText(llm("a/b", { input_per_mtok: null }), "cleanup")).toBe("? / US$2.00");
+    expect(priceDescription(LUNA, "cleanup")).toBe("輸入 US$0.10 / 輸出 US$0.50 約每百萬字");
   });
 
   test("a free model is free, a router's price varies, and a model without one says so", () => {
@@ -145,28 +149,30 @@ describe("prices", () => {
   });
 
   test("a speech model is priced per minute, or per million tokens when it is priced by the token", () => {
-    expect(priceText(SCRIBE, "stt")).toBe("每分鐘 $0.0037");
-    expect(priceText(WHISPER, "stt")).toBe("每分鐘 $0.00020");
-    expect(priceText(MAI, "stt")).toBe("每分鐘 $0.0017");
-    expect(priceText(GEMINI, "stt")).toBe("$2.00 / $12 約每百萬字");
-    expect(priceDescription(GEMINI, "stt")).toBe("$2.00 / $12 約每百萬字");
+    expect(priceText(SCRIBE, "stt")).toBe("每分鐘 US$0.0037");
+    expect(priceText(WHISPER, "stt")).toBe("每分鐘 US$0.00020");
+    expect(priceText(MAI, "stt")).toBe("每分鐘 US$0.0017");
+    expect(priceText(GEMINI, "stt")).toBe("US$2.00 / US$12 約每百萬字");
+    expect(priceDescription(GEMINI, "stt")).toBe("US$2.00 / US$12 約每百萬字");
   });
 
   test("the prices speak the language of the window", () => {
     setLocale("en");
-    expect(priceText(SCRIBE, "stt")).toBe("$0.0037 per minute");
+    expect(priceText(SCRIBE, "stt")).toBe("US$0.0037 per minute");
     expect(priceText(FREE, "cleanup")).toBe("Free");
     expect(priceText(ROUTER, "cleanup")).toBe("Price varies");
-    expect(priceDescription(LUNA, "cleanup")).toBe("Input $0.10 / output $0.50 per million words (approx.)");
+    expect(priceDescription(LUNA, "cleanup")).toBe("Input US$0.10 / output US$0.50 per million words (approx.)");
   });
 
   test("a price is drawn in parts that never break inside, and reads as the text does", () => {
     const first = "輸入 $2.00 / 輸出 $12 約每百萬字", second = "圖片輸出 $30 每百萬單位";
     const html = priceHTML(`${first} · ${second}`);
-    expect(html).toBe(`<span class="price-part">${first}</span> <span class="price-part">· ${second}</span>`);
-    expect(html.replace(/<[^>]+>/g, "")).toBe(`${first} · ${second}`);
-    expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">$0.10 / $0.50</span>');
-    expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;</span> <span class="price-part">· $1</span>');
+    expect(html).toBe(`<span class="price-part">${first}</span> <span class="price-part">·\u00a0${second}</span>`);
+    expect(html.replace(/<[^>]+>/g, "")).toBe(`${first} ·\u00a0${second}`);
+    expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">US$0.10 / US$0.50</span>');
+    expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;</span> <span class="price-part">·\u00a0$1</span>');
+    expect(priceHTML("$0.04 · 按使用量計費", true)).toBe('<span class="price-part">$0.04</span> <span class="price-part price-words">·\u00a0按使用量計費</span>');
+    expect(readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n")).toMatch(/^\[data-media-price\] \.price-words \{ display: inline; \}$/m);
   });
 
   test("context lengths are short", () => {
@@ -467,6 +473,34 @@ describe("the picker of 看圖片 (the role vision)", () => {
   });
 });
 
+describe("the row of a model in Settings", () => {
+  const css = readFileSync(join(__dirname, "model-picker.css"), "utf8").replace(/\r\n/g, "\n");
+  const look = (over: Record<string, unknown> = {}) => ({ role: "cleanup" as const, label: "整理文字", catalog: CATALOG, current: "openai/gpt-6-luna", showPrice: false, ...over });
+  const drawn = (html: string): HTMLElement => { const host = document.createElement("div"); host.innerHTML = html; return host.firstElementChild as HTMLElement; };
+
+  test("its name stands over the provider and the price, its dropdown holds the maker's mark and the model's name", () => {
+    const row = drawn(modelRowHTML(look(), '<span class="price"><span class="price-part">$1</span></span>', { attrs: ' data-row="model"' }));
+    expect(row.matches('.row.row-model[data-row="model"]')).toBe(true);
+    expect([...row.querySelector(".lbl")!.children].map(line => [line.className, line.textContent])).toEqual([["t", "整理文字"], ["d", "OpenRouter $1"]]);
+    const chip = row.querySelector(".ctl > .mp-slot > .sel.mp-trigger")!;
+    expect([...chip.children].map(part => part.classList[0])).toEqual(["mono", "mp-ttext", "i"]);
+    expect(chip.querySelector(".mp-tname")!.textContent).toBe("GPT-6 Luna");
+  });
+
+  test("a provider that is not connected is said in the warning colour", () => {
+    const row = drawn(modelRowHTML(look({ providers: [{ id: "openrouter", kind: "openrouter", name: "OpenRouter", base_url: "", has_key: false, enabled: false, status: "unknown", models: 0 }] })));
+    expect(row.querySelector(".mp-from")!.className).toBe("mp-from is-off");
+    expect(css).toContain(".mp-from.is-off { color: var(--warn); }");
+  });
+
+  test("its dropdown is the shared one: a 16 px mark, no size and no weight of its own", () => {
+    expect(css).toContain(".mp-trigger > .mono { width: 16px; height: 16px;");
+    expect(css).toContain(".mp-trigger .mp-source { display: none; }");
+    expect(css).toMatch(/\.mp-tname \{[^}]*font-weight: inherit;/);
+    for (const [, body] of css.matchAll(/^[^\n{]*\.mp-trigger(?![^\n{]*\.mono)[^\n{]*\{([^}]*)\}/gm)) expect(body).not.toMatch(/height|padding|border|font/);
+  });
+});
+
 describe("a choice whose connection is not connected", () => {
   const look = (over: Record<string, unknown>) => ({ role: "answer" as const, label: "回答", catalog: CATALOG, current: "openai/gpt-6-luna", shipped: "openai/gpt-6-luna", showPrice: false, ...over });
   const provider = (over: Record<string, unknown>) => ({ id: "openrouter", kind: "openrouter", name: "OpenRouter", base_url: "", has_key: false, enabled: true, status: "unknown" as const, models: 0, ...over });
@@ -519,4 +553,16 @@ describe("a choice whose connection is not connected", () => {
     expect(modelDisplayName(chatgpt, "openai/gpt-6-luna", [])).toBe("GPT-6 Luna");
     expect(modelDisplayName(null, "cli:codex:gpt-6-luna", [])).toBe("GPT-6 Luna");
   });
+});
+
+test("the chooser's list never hyphenates: a word stays whole while a line holds it", () => {
+  const css = readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).not.toMatch(/^\.mc-rail[^{]*\{[^}]*hyphens/m);
+  expect(css).toMatch(/^\.mc-rail \.btn \{[^}]*overflow-wrap: anywhere; white-space: normal; \}$/m);
+});
+
+test("a source's long name takes a second line in the chooser's rail", () => {
+  const css = readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".mc-source strong { font-weight: 400; overflow-wrap: anywhere; }");
+  expect(css).not.toMatch(/\.mc-source strong \{[^}]*(nowrap|ellipsis)/);
 });

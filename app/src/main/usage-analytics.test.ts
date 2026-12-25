@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { mountUsageAnalytics, untilText, type UsageAnalyticsApi } from "./usage-analytics";
@@ -44,7 +46,7 @@ it("renders and refreshes all allowance sources with maker marks and honest unkn
   const { host, view } = await mount({ usageAllowances });
   const section = host.querySelector(".run-allowance")!;
   expect(section.querySelectorAll(".run-subscription")).toHaveLength(3);
-  expect(section.querySelectorAll("h4 .mono")).toHaveLength(3);
+  expect(section.querySelectorAll("header .mono")).toHaveLength(3);
   expect(section.textContent).toContain("更新於");
   expect(section.textContent).toContain("尚未取得這個帳號的剩餘額度");
   expect(section.textContent).toContain("接近額度上限");
@@ -127,7 +129,7 @@ it("each window is named, says how long until it resets and what is left over it
   });
   const codex = host.querySelector('[data-allowance="codex"]')!;
   expect(codex.querySelector(".run-who")!.textContent).toBe("訂閱");
-  const windows = [...codex.querySelectorAll(".run-window")].map((w) => [w.querySelector(".run-window-name")!.textContent, ...[...w.querySelectorAll(".run-window-line > *")].map((n) => n.textContent)]);
+  const windows = [...codex.querySelectorAll(".run-window")].map((w) => [w.querySelector(".run-window-name")!.textContent, ...[...w.querySelectorAll(".run-window-when, .run-window-left")].map((n) => n.textContent)]);
   expect(windows).toEqual([["5 小時額度", "4 小時 57 分後重設", "剩 97%"], ["每週額度", "4 天 11 小時後重設", "剩 22%"]]);
   const chatgpt = host.querySelector('[data-allowance="chatgpt"]')!;
   expect(chatgpt.querySelector(".run-who")!.textContent).toBe("owner@example.test");
@@ -155,7 +157,7 @@ it("OpenRouter has its card, from the key's own reading, and says so when that c
   expect(card.classList.contains("run-subscription")).toBe(true);
   expect(card.querySelector("h4")!.textContent).toBe("OpenRouter"); expect(card.querySelector(".run-who")!.textContent).toBe("API 金鑰");
   expect(card.querySelector(".run-window-name")!.textContent).toBe("金鑰額度");
-  expect(card.querySelector(".run-window-line")!.textContent).toBe("本月已用 US$3.21，上限 US$20.00剩 US$16.79");
+  expect([...card.querySelectorAll(".run-window-when, .run-window-left")].map((n) => n.textContent)).toEqual(["本月已用 US$3.21，上限 US$20.00", "剩 US$16.79"]);
   expect(card.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow")).toBe("84");
   expect(host.querySelector<HTMLElement>(".usage-analytics")!.hidden).toBe(false);
   statusGet.mockResolvedValueOnce(key({ daily: null, weekly: null, monthly: null, total: null, limit: null, limit_remaining: null }));
@@ -168,4 +170,15 @@ it("OpenRouter has its card, from the key's own reading, and says so when that c
   await view.refresh();
   expect(host.querySelector('[data-allowance="openrouter"]')).toBeNull();
   view.destroy();
+});
+
+it("what is left of a window stays on one line", () => {
+  const css = readFileSync(join(__dirname, "usage-analytics.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.run-window-left \{[^}]*white-space: nowrap;/m);
+});
+
+it("a narrow card puts the bar of a window under its words", () => {
+  const css = readFileSync(join(__dirname, "usage-analytics.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.run-subscription \{[^}]*container-type: inline-size;/m);
+  expect(css).toMatch(/@container \(max-width: 360px\) \{[^@]*\.run-bar-track \{ grid-column: 1 \/ -1; grid-row: 2;/);
 });

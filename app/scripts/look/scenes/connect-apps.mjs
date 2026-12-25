@@ -14,12 +14,12 @@ const BACK = '[data-conn="back"]';
 const backToList = [click(BACK), wait(".cs-linked")];
 const backToMain = [click(BACK), wait(".cs-card")];
 const pressRows = [
-  pressAt(`${NOTION} .ds`, 0.5, 0.5, ".cs-page .cs-head"), check("connect-app-from-row"), ...backToList,
-  pressAt(`${NOTION} .cs-tile`, 0.5, 0.5, ".cs-page .cs-head"), ...backToList,
-  pressAt(`${NOTION} .nm`, 0.5, 0.5, ".cs-page .cs-head"), ...backToList,
-  pressAt(NOTION, 0.8, 0.5, ".cs-page .cs-head"), ...backToList,
-  pressAt(NOTION, 0.5, 0.97, ".cs-page .cs-head"), ...backToList,
-  focus(`${NOTION} .cs-main`), key("Enter"), wait(".cs-page .cs-head"), check("connect-app-from-row"), ...backToList,
+  pressAt(`${NOTION} .ds`, 0.5, 0.5, ".cs-page .page-bar"), check("connect-app-from-row"), ...backToList,
+  pressAt(`${NOTION} .cs-tile`, 0.5, 0.5, ".cs-page .page-bar"), ...backToList,
+  pressAt(`${NOTION} .nm`, 0.5, 0.5, ".cs-page .page-bar"), ...backToList,
+  pressAt(NOTION, 0.8, 0.5, ".cs-page .page-bar"), ...backToList,
+  pressAt(NOTION, 0.5, 0.97, ".cs-page .page-bar"), ...backToList,
+  focus(`${NOTION} .cs-main`), key("Enter"), wait(".cs-page .page-bar"), check("connect-app-from-row"), ...backToList,
 ];
 
 const base = JSON.parse(readFileSync(resolve(import.meta.dirname, "../fixture.json"), "utf8"));
@@ -51,7 +51,7 @@ const OWNER_LIST = {
 const OWNER_ROWS = [["composio:gmail", "Gmail"], ["mobbin", "Mobbin MCP"], ["notion", "Notion"], ["huggingface", "Hugging Face"], ["composio:googlecalendar", "Google Calendar"],
   ["composio:googledrive", "Google Drive"], ["github", "GitHub"]];
 const rowOf = (id) => `.cs-linked[data-id="${id}"]`;
-const PAGE = ".cs-page .cs-head";
+const PAGE = ".cs-page .page-bar";
 const slackDetail = [...open, type("#conn-search", "Slack"), click('.cs-card [data-conn="open-store"][data-id="slack"]'), wait(PAGE), check("connect-back"), check("connectors-slack-detail")];
 const partsOf = (id, name) => [
   pressAt(`${rowOf(id)} .ds`, 0.3, 0.5, PAGE, name), pressAt(`${rowOf(id)} .nm`, 0.3, 0.5, PAGE, name), pressAt(`${rowOf(id)} .cs-tile`, 0.5, 0.5, PAGE, name),
@@ -88,7 +88,7 @@ const ownerRowScenes = [
   ], OWNER_LIST),
   scene("connected-owner-state-press", "「✓ 已連結」 on a row of the one view is pressable: a real press on it opens that app's page, as the rest of its row does", [
     ...open, type("#conn-search", "notion"), wait(".cs-card .cs-state"), hover(".cs-card .cs-state"), check("app-state-press"),
-    pressAt(".cs-card .cs-state", 0.5, 0.5, ".cs-page .cs-head", "Notion"), check("connect-app-from-row"), check("connect-back"),
+    pressAt(".cs-card .cs-state", 0.5, 0.5, ".cs-page .page-bar", "Notion"), check("connect-app-from-row"), check("connect-back"),
   ], OWNER_LIST),
   scene("connected-owner-rows-failed", "The tools of every app fail to load: the page still opens from each part of the row and steps back to the list", [
     ...ownerList, ...OWNER_ROWS.slice(0, 3).flatMap(([id, name]) => [pressAt(`${rowOf(id)} .nm`, 0.3, 0.5, PAGE, name), wait(".cs-page [data-conn=\"refresh\"]"), ...backToList]),
@@ -100,10 +100,10 @@ const connectedRowScenes = [
     ...linked, ...pressRows,
     click(`${NOTION} [role="switch"]`), click(`${NOTION} [role="switch"]`), hover(".cs-linked:nth-child(2) .cs-main"), check("connected-rows"),
   ]),
-  scene("connect-apps-back-title", "The connected list uses the shared round back button beside its title", [...linked, hover(".cs-back"), check("connected-back-title")]),
-  scene("connect-apps-back-title-press", "A press on the round back button returns to the app catalogue", [...linked, pressAt(".cs-back", 0.5, 0.5, ".cs-card")]),
+  scene("connect-apps-back-title", "The connected list has the shared back button at the left of its bar and its title in the middle", [...linked, hover(".page-bar > .back-button"), check("connected-back-title")]),
+  scene("connect-apps-back-title-press", "A press on the round back button returns to the app catalogue", [...linked, pressAt(".page-bar > .back-button", 0.5, 0.5, ".cs-card")]),
   scene("connect-app-from-row", "The app's page opened from a row of the connected list is the page the main view's row opens, with the larger back chevron on the ✕'s line", [
-    ...linked, pressAt(`${NOTION} .ds`, 0.5, 0.5, ".cs-page .cs-head"), check("connect-app-from-row"), check("connect-back"),
+    ...linked, pressAt(`${NOTION} .ds`, 0.5, 0.5, ".cs-page .page-bar"), check("connect-app-from-row"), check("connect-back"),
   ]),
 ];
 

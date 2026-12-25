@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { followLines, keepReadingPlace } from "./reading-place";
 import { messageClipboardHTML, replyContentHTML } from "./message-content";
-import { firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
+import { anchorNodes, firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
 import { copyButton, copyRich } from "./ui";
 import { renderDiagram } from "./message-diagram";
 import { openDialog } from "./member-dialogs";
@@ -59,6 +60,20 @@ test("ordinary reply mutations do not remeasure pending offscreen code", async (
   await new Promise(requestAnimationFrame);
   expect(geometry).not.toHaveBeenCalled();
   expect(root.querySelector('[data-highlighted="true"]')).toBeNull();
+});
+
+test("a code block of a turn marked far by a held edge is not read, and is colored once the mark is gone", async () => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = '<ol class="thread"><li data-far></li></ol>';
+  const turn = root.querySelector("li")!;
+  turn.innerHTML = replyContentHTML('```python\nprint(1)\n```');
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 400));
+  const block = vi.spyOn(root.querySelector(".message-code")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 10, 600, 40));
+  mountRichContent(root);
+  expect(block).not.toHaveBeenCalled();
+  turn.removeAttribute("data-far");
+  root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: false }));
+  await vi.waitFor(() => expect(root.querySelector('[data-highlighted="true"]')).not.toBeNull());
 });
 
 test("a diagram retains its render across text updates and rerenders for changed theme tokens", async () => {
@@ -153,12 +168,16 @@ test("a press that moved, or that selected words of the chart, does not open the
   vi.mocked(openDialog).mockClear();
   press(words, [40, 40], [90, 42]);
   expect(opened()).toBe(0);
-  getSelection()!.selectAllChildren(words);
+  root.querySelector<HTMLButtonElement>('[data-rich-act="view-source"]')!.click();
+  getSelection()!.selectAllChildren(root.querySelector("pre")!);
   press(words, [40, 40]);
   expect(opened()).toBe(0);
+  getSelection()!.selectAllChildren(words);
+  press(words, [40, 40]);
+  expect(opened()).toBe(1);
   getSelection()!.removeAllRanges();
   press(words, [40, 40], [42, 41]);
-  expect(opened()).toBe(1);
+  expect(opened()).toBe(2);
 });
 
 test("Enter or Space on the focused chart opens the diagram larger, and other keys do not", async () => {
@@ -256,6 +275,23 @@ test("asynchronous rich content follows latest but preserves the reader's visibl
   expect(root.scrollTop).toBe(1e9);
 });
 
+test("a picture growing under the header fade keeps the readable reply in place", () => {
+  const root = document.createElement("div");
+  root.innerHTML = '<ol class="thread"><li class="tn"><div class="rich-block"></div><div class="message-text">Reply</div></li></ol>';
+  document.body.append(root);
+  Object.defineProperties(root, { scrollHeight: { value: 1800 }, clientHeight: { value: 500 } });
+  root.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+  root.style.scrollPaddingTop = "104px";
+  root.scrollTop = 200;
+  const turn = root.querySelector("li")!;
+  turn.getBoundingClientRect = () => new DOMRect(0, -20, 500, 400);
+  let growth = 0;
+  turn.firstElementChild!.getBoundingClientRect = () => new DOMRect(0, -20, 500, 80 + growth);
+  turn.lastElementChild!.getBoundingClientRect = () => new DOMRect(0, 108 + growth, 500, 80);
+  preserveRichScroll(root, () => { growth = 120; }, true);
+  expect(root.scrollTop).toBe(320);
+});
+
 test("repainting a streaming reply above the reader restores the same persisted turn and content anchor", async () => {
   const root = document.createElement("div"); root.innerHTML = '<li class="tn" data-id="12"><div class="message-text">Still reading this reply</div></li>';
   document.body.append(root);
@@ -269,6 +305,29 @@ test("repainting a streaming reply above the reader restores the same persisted 
   });
   await new Promise(requestAnimationFrame);
   expect(root.scrollTop).toBe(300);
+});
+
+test("a reply that repeats a line and grows keeps the one the reader is at, not the first of the same words", async () => {
+  const root = document.createElement("div"), table = "| Gym | Fee |\n| --- | --- |\n| A | 988 |";
+  const text = [table, "Example:", "One", "---", "Example:", "Two", "---", "Example:", "Three", "---", "Four"].join("\n\n");
+  const draw = (reply: string, moved: number): void => {
+    root.innerHTML = `<li class="tn" data-id="12">${replyContentHTML(reply)}</li>`;
+    [...root.querySelector(".message-text")!.children].forEach((piece, at) => vi.spyOn(piece, "getBoundingClientRect").mockImplementation(() => ({ top: at * 40 + moved - root.scrollTop, bottom: at * 40 + 30 + moved - root.scrollTop } as DOMRect)));
+    vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockReturnValue({ top: -root.scrollTop, bottom: 2000 } as DOMRect);
+  };
+  document.body.append(root);
+  Object.defineProperties(root, { scrollHeight: { value: 1800 }, clientHeight: { value: 500 } });
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
+  draw(text, 0);
+  for (const at of [7, 9]) {
+    root.scrollTop = at * 40;
+    root.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+    preserveRichScroll(root, () => draw(`${text}\n\nFive`, 16));
+    await new Promise(requestAnimationFrame);
+    expect(root.scrollTop).toBe(at * 40 + 16);
+    draw(text, 0);
+  }
 });
 
 test("repeated mutations retain one anchor without collecting or measuring the whole thread", async () => {
@@ -323,17 +382,17 @@ test("card copy actions copy a table as TSV and as a formatted table, and exact 
   expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), 'echo "hello"');
 });
 
-test("a sorted table copies its rows in the order shown, as words and as a table, and never its chart", async () => {
+test("a table copies its rows in the order written, as words and as a table, and never its chart", async () => {
   const table = "| Gym | Fee |\n| --- | --- |\n| Gym B | 988 |\n| Gym A | 1,288 |\n| Gym C | 1680 |";
   const root = document.createElement("div"); document.body.append(root);
   root.innerHTML = replyContentHTML(table);
   mountRichContent(root);
-  root.querySelector<HTMLElement>('th[data-col="0"]')!.click();
+  root.querySelector<HTMLElement>("th")!.click();
   root.querySelector<HTMLButtonElement>('[data-rich-act="copy-table"]')!.click();
   await (vi.mocked(copyButton).mock.lastCall![1] as () => Promise<void>)();
   const [words, html] = vi.mocked(copyRich).mock.lastCall! as [string, string];
-  expect(words).toBe("Gym\tFee\nGym A\t1,288\nGym B\t988\nGym C\t1680");
-  expect(html).toBe("<table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
+  expect(words).toBe("Gym\tFee\nGym B\t988\nGym A\t1,288\nGym C\t1680");
+  expect(html).toBe("<table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
   expect(messageClipboardHTML(`Fees:\n\n${table}`)).toBe("<p>Fees:</p><table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
 });
 
@@ -345,6 +404,17 @@ test("an answer form has no copy button of its own and keeps its source for the 
   const form = root.querySelector<HTMLElement>(".rich-form.message-board")!;
   expect(form.querySelector('.rich-head, [data-rich-act="copy-source"]')).toBeNull();
   expect(form.dataset.source).toBe(source);
+});
+
+test("the reading anchor in a bubble of words, a table and code is the piece in sight, while plain words, a card and the buttons are one piece each", () => {
+  const scope = document.createElement("div");
+  const name = (node: Element): string => node.classList.item(1) ?? node.classList.item(0) ?? node.localName;
+  scope.innerHTML = replyContentHTML("Fees:\n\n| Gym | Fee |\n| --- | --- |\n| A | 988 |\n\nRun:\n\n```sh\nls\n```") + '<div class="message-actions"></div>';
+  expect(anchorNodes(scope).map(name)).toEqual(["p", "message-table", "p", "message-code", "message-actions"]);
+  scope.innerHTML = replyContentHTML("One\n\nTwo");
+  expect(anchorNodes(scope).map(name)).toEqual(["p", "p"]);
+  scope.innerHTML = replyContentHTML("One\n\n![map](https://images.example/map.png)\n\nTwo");
+  expect(anchorNodes(scope).map(name)).toEqual(["p", "message-image", "p"]);
 });
 
 test("the reading anchor is found by halving, reading a few positions of a long thread instead of all", () => {
@@ -671,4 +741,105 @@ test("a list standing in the thread's place stays where it is read while the thr
   thread.change({ height: 2500 });
   expect(thread.gap()).toBe(0);
   page.remove();
+});
+
+test("an edge held at the bottom takes over the question when a tall reply arrives", () => {
+  const thread = stickThread(), { root, view } = thread;
+  const pane = document.body.appendChild(document.createElement("div"));
+  pane.innerHTML = '<div class="ra-stage"></div>';
+  pane.firstElementChild!.append(root);
+  Object.defineProperty(root, "clientWidth", { value: 600 });
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = TURN;
+  root.querySelector(".ra-col")!.getBoundingClientRect = () => new DOMRect(0, 0, 600, view.height);
+  let question = 1900;
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, question - view.top, 300, 50);
+  const stop = keepReadingPlace(root, ".thread > li", 4, false);
+  const release = followLines();
+  try {
+    preserveRichScroll(root, () => {
+      list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3));
+      list.querySelector('[data-reply]')!.getBoundingClientRect = () => new DOMRect(0, question + 50 - view.top, 500, 1200);
+      view.height = 3150;
+    }, true);
+    expect(view.top).toBe(1900);
+    expect(richScrollFollows(root)).toBe(false);
+    root.dispatchEvent(new Event("scroll"));
+    question += 86;
+    thread.change({ height: 3300 });
+    expect(view.top).toBe(1986);
+    release();
+    expect(view.top).toBe(1986);
+  } finally { stop(); }
+});
+
+test("a side thread keeps its own reading place while the group edge is held and settling", () => {
+  const pane = document.body.appendChild(document.createElement("div"));
+  pane.innerHTML = '<div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread"></ol></div></div></div><aside><div class="room-side-scroll"><ol class="thread"></ol></div></aside>';
+  const [main, side] = pane.querySelectorAll<HTMLElement>(".ra-scroll, .room-side-scroll");
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  let now = 0, growth = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  for (const root of [main, side]) {
+    root.scrollTop = 200;
+    Object.defineProperties(root, { clientWidth: { value: 600 }, clientHeight: { value: 400 }, scrollHeight: { value: 6000 } });
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+    for (let index = 0; index < 20; index++) {
+      const row = root.querySelector("ol")!.appendChild(document.createElement("li"));
+      row.className = "tn";
+      row.innerHTML = '<div class="message-text"></div>';
+      row.firstElementChild!.getBoundingClientRect = row.getBoundingClientRect = () => new DOMRect(0, 250 + index * 300 + growth - root.scrollTop, 500, 240);
+    }
+    expect(richScrollFollows(root)).toBe(false);
+  }
+  const stop = keepReadingPlace(main, ".thread > li", 4, false);
+  const release = followLines();
+  try {
+    for (const delta of [60, 90]) {
+      expect(pane.hasAttribute("data-dragging")).toBe(true);
+      preserveRichScroll(side, () => { growth += delta; }, true);
+      expect(side.scrollTop).toBe(200 + growth);
+      if (delta === 60) release();
+    }
+  } finally { stop(); }
+});
+
+test("a completed side reply stops with its question while the origin and running rows never take over", () => {
+  const thread = stickThread(), { root, view } = thread;
+  root.className = "room-side-scroll";
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn" data-side-message="7"><div class="me">Question</div></li>';
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, 1900 - view.top, 300, 60);
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("beforebegin", '<div class="room-thread-origin"><li class="tn" data-side-message="5"><div class="ra">Origin</div></li></div>');
+    list.insertAdjacentHTML("beforeend", '<li class="tn" data-side-message="8"><div class="ra">Thinking</div></li>');
+    view.height = 2600;
+  }, true);
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(root, () => {
+    const answer = list.querySelector<HTMLElement>(".ra")!;
+    answer.dataset.reply = "true";
+    answer.textContent = "A long answer";
+    answer.getBoundingClientRect = () => new DOMRect(0, 1960 - view.top, 300, 900);
+    view.height = 2900;
+  }, true);
+  expect(view.top).toBe(1900);
+  expect(richScrollFollows(root)).toBe(false);
+});
+
+test("a new group report replaces a short reply as the followed start", () => {
+  const thread = stickThread(), { root, view } = thread;
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn au-room-message" data-room-message="1"><div class="me">Question</div></li>';
+  arrive(thread, '<li class="tn au-room-message" data-room-message="2"><div class="ra">Short</div></li>', 1950);
+  thread.change({ height: 2200 });
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("beforeend", '<li class="tn" data-room-message="3"><section data-room-report="16">Report</section></li>');
+    list.querySelector("[data-room-report]")!.getBoundingClientRect = () => new DOMRect(0, 2200 - view.top, 400, 900);
+    view.height = 3200;
+  }, true);
+  expect(view.top).toBe(2200);
+  expect(richScrollFollows(root)).toBe(false);
 });

@@ -8,7 +8,7 @@ import { t } from "./i18n";
 import { mountPageView } from "./page-view";
 import { FILE_POLICY, fileStyle, halves, layoutTeam, mountReportView, reportFile, reportHTML, themeWords, type TeamLayout } from "./report-page";
 import type { AgentTurn, PageCard, Report, ReportEdge, ReportNode, ReportSection } from "./types";
-import { ico } from "./ui";
+import { ico, placeMenu } from "./ui";
 
 const people = { nameOf: (id: number) => ({ 0: "拉斐爾", 1: "小晴", 2: "小森" } as Record<number, string>)[id] ?? "", colorOf: (id: number) => `var(--m${id})` };
 const report: Report = {
@@ -139,6 +139,28 @@ test("a link cell is a link to its https address, escaped, and it opens in the o
   expect(lastToast()).toBe(t("page.failed"));
 });
 
+test("the tabs' numbers count the rows that pass the dropdown", async () => {
+  vi.spyOn(api, "reportOpen").mockResolvedValue({ kind: "report", title: "東京", rev: 1, report: document_ });
+  const { stage, thread } = conversation();
+  thread.querySelector<HTMLButtonElement>("button.pg-link")!.click();
+  await flush();
+  const view = stage.querySelector<HTMLElement>(".rp-view")!;
+  const button = view.querySelector<HTMLButtonElement>("button.sel[data-report-filter]")!;
+  const numbers = (): string[] => [...view.querySelectorAll(".rp-table-box [data-report-tab] .n")].map(node => node.textContent!);
+  const choose = (at: number): void => {
+    button.click();
+    document.querySelectorAll<HTMLButtonElement>(".menu .menu-choice")[at]!.click();
+  };
+  const before = numbers();
+  expect(before).toEqual(["4", "2", "1", "1"]);
+  choose(3);
+  expect(numbers()).toEqual(["2", "1", "0", "1"]);
+  view.querySelector<HTMLButtonElement>('[data-report-tab="g1"]')!.click();
+  expect(numbers()).toEqual(["2", "1", "0", "1"]);
+  choose(0);
+  expect(numbers()).toEqual(before);
+});
+
 test("a dropdown over a column shows only the rows of the value chosen, with the tabs, and says so when none are left", async () => {
   vi.spyOn(api, "reportOpen").mockResolvedValue({ kind: "report", title: "東京", rev: 1, report: document_ });
   const { stage, thread } = conversation();
@@ -150,7 +172,12 @@ test("a dropdown over a column shows only the rows of the value chosen, with the
   expect(button.getAttribute("aria-label")).toBe("區域");
   expect(button.textContent).toBe("全部");
   const rows = (): boolean[] => [...view.querySelectorAll<HTMLTableRowElement>(".rp-table tbody tr:not(.rp-none)")].map(row => row.hidden === true);
+  button.getBoundingClientRect = () => new DOMRect(200, 100, 60, 32);
   button.click();
+  const at = document.querySelector<HTMLElement>(".menu")!;
+  Object.defineProperty(at, "offsetWidth", { value: 280 });
+  placeMenu();
+  expect(at.style.left).toBe("200px");
   const choices = [...document.querySelectorAll<HTMLButtonElement>(".menu .menu-choice")];
   expect(choices.map(choice => choice.dataset.value)).toEqual(["", "淺草", "押上", "原宿"]);
   choices[3]!.click();
@@ -336,7 +363,7 @@ test("the link opens the report in the thread's place with the composer below, a
   expect(back.hidden).toBe(false);
   expect(view.querySelector("[data-report-act=close], .rp-close")).toBeNull();
   back.click();
-  expect(stage.classList.contains("is-page") || !view.hidden || !back.hidden).toBe(false);
+  expect(stage.classList.contains("is-page") || !view.hidden || back.isConnected).toBe(false);
   expect(document.activeElement).toBe(link);
 });
 
@@ -518,4 +545,25 @@ test("the view works as a plain stage too, with nothing of the thread's own", as
   expect(view.shown()).toEqual({ id: "r1", rev: 1 });
   view.close();
   expect(view.shown()).toBeNull();
+});
+
+test("a contents link stops below the report fade and respects reduced motion", async () => {
+  const stage = document.createElement("div");
+  stage.innerHTML = '<div class="ra-dock"></div>';
+  document.body.append(stage);
+  const view = mountReportView(mountPageView(stage), () => people);
+  await view.open("r1");
+  const scroll = stage.querySelector<HTMLElement>(".rp-scroll")!;
+  const link = scroll.querySelector<HTMLAnchorElement>("[data-report-goto]")!;
+  const section = document.getElementById(link.dataset.reportGoto!)!;
+  Object.defineProperty(section, "offsetTop", { value: 530 });
+  const move = vi.spyOn(scroll, "scrollTo").mockImplementation(() => {});
+  const motion = vi.spyOn(window, "matchMedia");
+  for (const [padding, reduce] of [[60, false], [74.5, true]] as const) {
+    scroll.style.scrollPaddingTop = padding + "px";
+    motion.mockReturnValue({ matches: reduce } as MediaQueryList);
+    link.click();
+    expect(move).toHaveBeenLastCalledWith({ top: 530 - padding, behavior: reduce ? "auto" : "smooth" });
+  }
+  view.close();
 });

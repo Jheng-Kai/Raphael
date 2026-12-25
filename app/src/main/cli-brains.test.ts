@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { t } from "./i18n";
 const api = vi.hoisted(() => ({ brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })), mainWindowForward: vi.fn(async () => undefined) }));
 vi.mock("./api", () => api);
-import { createCliBrains, cliBrainsHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
+import { createCliBrains, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
 import { closeMenu } from "./ui";
 
 const CLIS = [
@@ -34,7 +35,7 @@ test("subscription cards show readiness and only their applicable action; login 
   await controller.load();
   const cards = root.querySelectorAll(".cli-card:not([data-chatgpt-card])");
   expect(cards).toHaveLength(5);
-  expect(cards[0].textContent).toContain("已登入 · v2.1.69");
+  expect(cards[0].textContent).toContain("已登入 ·\u00a0v2.1.69");
   const unplug = cards[0].querySelector<HTMLElement>('[data-cli-disconnect="claude"]')!;
   expect(unplug.getAttribute("aria-label")).toBe("中斷連線 Claude Code");
   expect(unplug.querySelector("svg path")?.getAttribute("d")).toBe("m19 5 3-3");
@@ -140,7 +141,7 @@ test("a sign-in brings the window forward, tells the owner once what it means, a
   expect(api.mainWindowForward).toHaveBeenCalledTimes(2);
   expect(api.chatgptModels).toHaveBeenCalledOnce();
   expect(root.querySelector('[role="alert"]')).toBeNull();
-  expect(root.querySelector("[data-chatgpt-card] .ds")!.textContent).toBe("使用 ChatGPT 方案 · owner@example.test");
+  expect(root.querySelector("[data-chatgpt-card] .ds")!.textContent).toBe("使用 ChatGPT 方案 ·\u00a0owner@example.test");
   expect(document.querySelector(".mb-confirm")!.textContent).toContain("你正在使用 ChatGPT 方案");
   api.openExternalUrl.mockResolvedValueOnce(undefined);
   document.querySelector<HTMLButtonElement>('.mb-confirm [data-dlg="usage"]')!.click();
@@ -156,7 +157,7 @@ test("a signed-in ChatGPT row says it is using the plan, with the account when t
     return root.querySelector("[data-chatgpt-card] .ds")!.textContent!;
   };
   expect(status({ signed_in: true, plan_scope_granted: true })).toBe("使用 ChatGPT 方案");
-  expect(status({ signed_in: true, email: "owner@example.test", plan_scope_granted: true })).toBe("使用 ChatGPT 方案 · owner@example.test");
+  expect(status({ signed_in: true, email: "owner@example.test", plan_scope_granted: true })).toBe("使用 ChatGPT 方案 ·\u00a0owner@example.test");
   expect(status({ signed_in: false })).toBe("未登入");
 });
 
@@ -177,11 +178,34 @@ test("loading and failed discovery offer no install actions; a failed login leav
   expect(root.querySelector("button")).toBeNull();
   api.brainsCli.mockRejectedValueOnce(new Error("fixture detection failure"));
   await controller.load();
-  expect(root.querySelector("button")).toBeNull();
+  expect([...root.querySelectorAll("button")].map(button => button.textContent)).toEqual([t("providers.retry")]);
   api.brainsCli.mockResolvedValue({ clis: CLIS }); await controller.load();
   api.brainsCliLogin.mockRejectedValueOnce(new Error("fixture login failure"));
   await controller.click(root.querySelector<HTMLButtonElement>('[data-cli="codex"]')!);
   expect(root.querySelector('[role="alert"]')).not.toBeNull();
   expect(root.querySelector<HTMLButtonElement>('[data-cli="codex"]')!.disabled).toBe(false);
   expect(root.textContent).not.toContain("fixture login failure");
+});
+
+test("accounts that cannot be read are one card with one line and Retry, which keeps the keyboard's place", async () => {
+  document.body.innerHTML = "";
+  const root = document.body.appendChild(document.createElement("div"));
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()) + cliDirectoryHTML(controller.view()); } });
+  root.addEventListener("click", event => { void controller.click(event.target as Element); });
+  api.brainsCli.mockReset().mockRejectedValue(new Error("fixture"));
+  await controller.load();
+  expect(root.querySelectorAll(".cli-card")).toHaveLength(0);
+  const section = root.querySelector(".cli-accounts")!;
+  expect(section.querySelectorAll(".unread-card")).toHaveLength(1);
+  expect(section.textContent).toBe(t("brains.accounts") + t("brains.unread") + t("providers.retry"));
+  expect(root.textContent).not.toContain(t("missing.cli"));
+  const press = (): HTMLButtonElement => { const button = section.ownerDocument.querySelector<HTMLButtonElement>('[data-k="cli-retry"]')!; button.focus(); button.click(); return button; };
+  press();
+  await new Promise(resolve => setTimeout(resolve));
+  expect((document.activeElement as HTMLElement).dataset.k).toBe("cli-retry");
+  api.brainsCli.mockResolvedValue({ clis: CLIS });
+  press();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(root.querySelector(".unread-card")).toBeNull();
+  expect(document.activeElement?.closest(".cli-accounts")).not.toBeNull();
 });

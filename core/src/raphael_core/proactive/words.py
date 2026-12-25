@@ -33,6 +33,15 @@ _ROWS = {
         "“{step}” ทำไม่สำเร็จ: {reason} เลือกว่าจะให้ใครลองต่อ",
         "“{step}” belum selesai: {reason}. Pilih siapa yang mencoba berikutnya.",
         "“{step}” tamamlanamadı: {reason}. Sıradaki kişiyi seçin."),
+    "stopped": (
+        "「{step}」沒有完成：{reason}", "“{step}” could not be finished: {reason}.",
+        "「{step}」は完了できませんでした：{reason}", "“{step}”没有完成：{reason}",
+        "“{step}” 단계를 끝내지 못했습니다: {reason}",
+        "«{step}» no se pudo terminar: {reason}.", "« {step} » n'a pas pu être terminée : {reason}.",
+        "„{step}“ konnte nicht abgeschlossen werden: {reason}.", "“{step}” não pôde ser concluída: {reason}.",
+        "«{step}» non è stato completato: {reason}.", "«{step}» не удалось завершить: {reason}.",
+        "“{step}” chưa hoàn thành: {reason}.", "“{step}” ทำไม่สำเร็จ: {reason}",
+        "“{step}” belum selesai: {reason}.", "“{step}” tamamlanamadı: {reason}."),
     "reassigned": (
         "{before} 沒完成，改交給 {after}", "{before} could not finish it, so {after} takes over",
         "{before} が完了できなかったため、{after} に交代", "{before} 没完成，改交给 {after}",

@@ -7,7 +7,7 @@
   --subs-right: calc(var(--margin) + var(--e) + 14px);
   --line-bottom: calc(var(--margin) + var(--e) * 0.35);
 
-  --ask-h: 30px;
+  --ask-h: 32px;
   --ask-gap: 10px;
   --ask-bottom: calc(var(--margin) + var(--e) * 0.2 - 6px);
 
@@ -126,26 +126,28 @@ body {
   outline: none;
 }
 
-.ask-btn { pointer-events: auto; position: relative; overflow: hidden; min-width: 64px; flex: none; height: var(--ask-h); min-height: var(--ask-h); padding-inline: var(--sp-4); }
+.ask-btn { pointer-events: auto; position: relative; overflow: hidden; min-width: 64px; flex: none; height: var(--ask-h); min-height: var(--ask-h); padding-inline: calc(var(--sp-3) - 1px); font-size: var(--fs-sm); line-height: calc(var(--h-field) - 2px); }
 .ask-card {
   box-sizing: border-box;
-  width: min(360px, calc(540px - var(--subs-right) - 16px));
-  max-width: calc(100vw - var(--subs-right) - 16px);
+  width: fit-content;
+  min-width: min(280px, calc(100vw - var(--subs-right) - 16px));
+  max-width: min(360px, calc(540px - var(--subs-right) - 16px), calc(100vw - var(--subs-right) - 16px));
   max-height: min(380px, calc(var(--c) + 300px - var(--ask-bottom) - 16px));
-  padding: var(--sp-4);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-lg);
-  background: var(--panel);
+  padding: calc(var(--sp-5) - 3px) var(--sp-5) var(--sp-4);
+  border: var(--hair) solid var(--dialog-edge);
+  border-radius: var(--r-dialog);
+  background: var(--float);
   color: var(--text);
   box-shadow: var(--pop);
-  font: var(--fs-sm)/1.6 var(--voice);
+  font: var(--fs-sm)/20px var(--voice);
   pointer-events: auto;
   text-align: left;
 }
-.ask-title { margin: 0; font: 600 var(--fs-md)/1.5 var(--voice); overflow-wrap: anywhere; }
-.ask-details { max-height: 5lh; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; color: var(--text-2); }
-.ask-card[data-expanded="true"] .ask-details { max-height: 9lh; }
-.ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.ask-title { margin: 0; font: 400 var(--fs-lg)/22px var(--display); overflow-wrap: anywhere; }
+.ask-details { overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; color: var(--text-2); }
+.ask-details:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
+.ask-card[data-expanded="true"] .ask-details:not([hidden]) { display: block; max-height: 9lh; overflow-y: auto; }
+.ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); margin: calc(var(--sp-5) - var(--sp-3)) calc(var(--sp-4) - var(--sp-5)) 0 0; }
 #ask-expand { justify-self: start; }
 .subs.asking { visibility: hidden; }
 #overlay-stop { position: fixed; right: var(--margin); bottom: calc(var(--margin) + var(--e) + 8px); pointer-events: auto; }

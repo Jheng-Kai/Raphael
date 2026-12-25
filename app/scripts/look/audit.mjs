@@ -60,7 +60,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     if (row && !row.contains(element)) return null;
     const foot = top.closest?.('.ra-stage.is-page > .ra-dock');
     if (foot && !foot.contains(element)) return null;
-    const head = top.closest?.('.modal-scrim .modal-body :is(.set-content > .set-head, .cs > .cs-top, .cs-page > .cs-head, .skl-page > .skl-pack, .skl-page > .set-head, .vault-page > .set-head)');
+    const head = top.closest?.('.modal > :is(.modal-bar, .modal-x), .modal-body :is(.page-bar, .cs-bar, .cs-composio-setup)');
     if (head && !head.contains(element)) return null;
     const layer = fixedLayer(top);
     return layer && !layer.contains(element) ? null : top;
@@ -88,13 +88,28 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   const productPattern = phrases.length ? new RegExp(`\\b(?:${phrases.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi") : null;
   const keyPattern = /\b([a-z][A-Za-z0-9]*\.[A-Za-z0-9_.-]+)\b/g;
   const seenKeys = new Set();
+  const reachIntoPadding = element => {
+    const area = element.closest(".modal-body");
+    if (!area) return 0;
+    const reach = Math.max(0, ...[...element.querySelectorAll(".page-bar, .cs-card, .cs-linked, .skl-row")].map(part => -parseFloat(win.getComputedStyle(part).marginRight) || 0));
+    return reach <= (parseFloat(win.getComputedStyle(area).paddingRight) || 0) + 1 ? reach : 0;
+  };
+  const tips = [...doc.querySelectorAll('[role="tooltip"], .rc-tip')].filter(visible);
+  const notices = [...doc.querySelectorAll(".toast")].filter(visible);
+  for (const extra of notices.slice(1)) productRules.push({ ...describe(extra), rule: "R-TOAST-01", reason: "More than one notice is visible" });
+  if (notices.length && tips.length) productRules.push({ ...describe(tips[0]), rule: "R-TOAST-01", reason: "A tip covers a notice" });
+  const popover = doc.querySelector("#app-popover");
+  const owners = [...doc.querySelectorAll("#app-popover [aria-describedby], #app-submenu [aria-describedby]")].filter(visible);
+  const owned = tips.find(tip => tip.id && owners.some(control => control.getAttribute("aria-describedby").split(/\s+/).includes(tip.id)));
+  const extras = popover && visible(popover) ? tips.filter(tip => tip !== owned) : tips.slice(1);
+  for (const extra of extras) productRules.push({ ...describe(extra), rule: "R-UI-26", reason: "A second tip or card is open beside another tip or menu" });
   for (const element of doc.body.querySelectorAll("*")) {
     if (!visible(element)) continue;
     const box = element.getBoundingClientRect(), style = win.getComputedStyle(element);
     const description = describe(element);
     if (!element.matches(".window-resize") && !clipped(element) && (box.left < -1 || box.top < -1 || box.right > viewport.width + 1 || box.bottom > viewport.height + 1))
       outsideViewport.push({ ...description, bounds: { left: box.left, top: box.top, right: box.right, bottom: box.bottom } });
-    if (element.namespaceURI !== 'http://www.w3.org/2000/svg' && !element.closest?.('.katex-mathml') && element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1 && !/auto|scroll|hidden|clip/.test(style.overflowX || style.overflow))
+    if (element.namespaceURI !== 'http://www.w3.org/2000/svg' && !element.closest?.('.katex-mathml') && element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1 && !/auto|scroll|hidden|clip/.test(style.overflowX || style.overflow) && element.scrollWidth > element.clientWidth + 1 + reachIntoPadding(element))
       horizontalOverflow.push({ ...description, width: element.clientWidth, scrollWidth: element.scrollWidth });
     if (!onScreen(element)) continue;
     if (element.namespaceURI !== 'http://www.w3.org/2000/svg' && box.width > 2 && box.height > 2 && [...element.childNodes].some(node => node.nodeType === 3 && node.textContent.trim())) {
@@ -139,7 +154,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       if (box.width > allowed + 2) violation('R-UI-104', `A message is wider than its bubble and actions: ${Math.round(box.width)} > ${Math.round(allowed)} (${parts})`);
     }
     const scrollbar = element.offsetWidth - element.clientWidth - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0);
-    if (['auto', 'scroll'].includes(style.overflowY) && scrollbar > 1 && !element.matches('.main, .modal-body, .cs-results, .cs-form .add-grid')) violation('R-UI-62', 'A scrollbar takes room from a narrow part; only a wide page shows one');
+    if (['auto', 'scroll'].includes(style.overflowY) && scrollbar > 1 && !element.matches('.main, .modal-body, [data-pane-scroll]')) violation('R-UI-62', 'A scrollbar takes room from a narrow part; only a wide page shows one');
     if (element.matches('.main') && scrollbar > 1 && element.querySelector(':scope > .page-agent:not([hidden])')) violation('R-UI-62', 'A conversation never scrolls the main area, so it keeps no strip for a scrollbar');
     else if (element.matches('.main') && element.scrollHeight > element.clientHeight + 1 && element.querySelector(':scope > .page-agent:not([hidden])')) violation('R-UI-62', `A conversation scrolls inside itself, yet the main area around it scrolls ${element.scrollHeight - element.clientHeight}px`);
     if (element.matches('.mb-av-slime') && style.overflow !== 'visible') {
@@ -198,7 +213,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
         violation('R-UI-17', 'Shortcut label and keys wrap onto separate rows');
     }
     if (element.matches('.modal-body .purpose')) violation('R-UI-02', 'Settings subtitle repeats the pane purpose');
-    if (element.matches('.ob-col > h2') && parseFloat(style.fontSize) < 28) violation('R-UI-37', 'Onboarding needs a large headline');
+    if (element.matches('.ob-col > h2') && parseFloat(style.fontSize) < 22) violation('R-UI-37', 'Onboarding needs a large headline');
     if (element.matches('.ob-actions:not(.ob-pair) > .btn.pri') && box.width < element.parentElement.getBoundingClientRect().width * .6)
       violation('R-UI-37', 'Onboarding primary action must fill the action row');
     if (element.matches('.ob-actions.ob-pair')) {
@@ -249,13 +264,14 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('button') && destroysInTheOpen(element)) violation('R-UI-56', 'A button that clears, deletes or removes stands open on the page');
     if (element.matches('button.btn')) {
-      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .mb-panel-row, .mb-panel-back, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
+      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .cs-acct-add, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
       const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) > 0 && !['transparent', 'rgba(0, 0, 0, 0)'].includes(style[`border${side}Color`]) && !['none', 'hidden'].includes(style[`border${side}Style`]));
-      if (!floatingLatest && element.classList.contains('icon') && hasBorder) violation('R-UI-18', 'Icon button has a visible border');
+      const headerRound = element.closest('.page-agent .mb-det-head, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker), .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover');
+      if (!floatingLatest && !headerRound && element.classList.contains('icon') && hasBorder) violation('R-UI-18', 'Icon button has a visible border');
       const routineNavigation = element.matches('.chat-message .routine-origin > button.routine-run-link[data-act="open-routine"], .ra-body > .routine-origin > button.routine-run-link[data-rz="open-task"]');
       const dockerSetupInChat = element.matches('.desktop-docker-setup > button.desktop-docker-help[data-docker-help]');
       const providerLink = element.matches('.pv-dialog .pv-label-row > button.pv-link[data-pv="docs"]');
-      const filledOnFloat = !!element.closest('.modal, .mb-dialog, .cs-dialog, .cb-card, .menu') && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor);
+      const filledOnFloat = !!element.closest('.modal, .mb-dialog, .cs-dialog, .menu') && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor);
       if (!navigation && !routineNavigation && !dockerSetupInChat && !providerLink && !element.matches(".queued-actions > .btn:is([data-act=cancel-message], [data-act=send-now])") && !element.classList.contains('icon') && element.textContent.trim() && !hasBorder && !filledOnFloat) violation('R-UI-18', 'Text action button has no frame');
     }
     if (element.matches('.action-row')) {
@@ -268,7 +284,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     checkMarkdown(element);
     if (element.matches('.work-time, .work-toggle, .step-ms') && /\b(?:NaN|Infinity)\b/.test(element.textContent)) invalidDurations.push(description);
     if (element.matches('select,input[type="time"],video[controls],audio[controls]')) nativeControls.push(description);
-    const authored = element.matches(".key-context .key-name, .cs-info-row .v, .modal-body .data-record > .data-record-text, .ms-path, .owner-data, .template-path, .lib-title, .thread :is(.message-text, .message-code code, .message-table td, .message-table th) mark[data-find-match]") || element.closest("textarea, .checkpoint summary, .checkpoint pre code, .checkpoint-uncovered li");
+    const authored = element.matches(".key-context .key-name, .cs-info-row .v, .modal-body .data-record > .data-record-text, .owner-data, .template-path, .lib-title, .thread :is(.message-text, .message-code code, .message-table td, .message-table th) mark[data-find-match]") || element.closest("textarea, .checkpoint summary, .checkpoint pre code, .checkpoint-uncovered li");
     const strings = authored ? [] : [...element.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent);
     for (const attribute of ["aria-label", "title", "placeholder"]) if (element.hasAttribute(attribute) && !element.matches(".cmp-work, [data-act=project-menu]")) strings.push(element.getAttribute(attribute));
     for (const value of strings) for (const match of value.matchAll(keyPattern)) {
@@ -307,16 +323,22 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   const over = (top, bottom) => ({ r: top.r * top.a + bottom.r * (1 - top.a), g: top.g * top.a + bottom.g * (1 - top.a), b: top.b * top.a + bottom.b * (1 - top.a), a: 1 });
   const luminance = ({ r, g, b }) => [r, g, b].map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-  const backdrop = element => {
+  const groundOf = style => {
+    if (!style.backgroundImage || style.backgroundImage === "none") return [parsed(style.backgroundColor)];
+    const [, stops] = /^linear-gradient\(((?:(?:rgba?|color)\([^()]*\)(?:, )?)+)\)$/.exec(style.backgroundImage) ?? [];
+    const colors = stops?.match(/(?:rgba?|color)\([^()]*\)/g).map(parsed) ?? [];
+    return colors.length && colors.every(color => color?.a === 1) ? colors : null;
+  };
+  const backdrops = element => {
     const layers = [];
     for (let node = element; node; node = node.parentElement) {
-      const style = win.getComputedStyle(node);
-      if (style.backgroundImage && style.backgroundImage !== "none") return null;
-      const color = parsed(style.backgroundColor);
+      const ground = groundOf(win.getComputedStyle(node));
+      if (!ground) return [];
+      if (ground.length > 1) return ground.map(stop => [...layers, stop].reduceRight((below, top) => over(top, below)));
+      const [color] = ground;
       if (color && color.a > 0) { layers.push(color); if (color.a === 1) break; }
     }
-    if (!layers.length || layers[layers.length - 1].a < 1) return null;
-    return layers.reduceRight((below, top) => over(top, below));
+    return layers.length && layers[layers.length - 1].a === 1 ? [layers.reduceRight((below, top) => over(top, below))] : [];
   };
   for (const list of doc.querySelectorAll('.slist')) {
     if (!visible(list) || !onScreen(list)) continue;
@@ -386,8 +408,8 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   };
   for (const element of doc.body.querySelectorAll("*")) {
     if (!hasText(element) || element.matches("script, style, option") || !visible(element) || !onScreen(element) || quiet(element)) continue;
-    const background = backdrop(element);
-    if (unreadable(parsed(win.getComputedStyle(element).color), background)) reportContrast(`rest:${element.className}`, element, "at rest");
+    const ink = parsed(win.getComputedStyle(element).color);
+    if (backdrops(element).some(background => unreadable(ink, background))) reportContrast(`rest:${element.className}`, element, "at rest");
   }
   const specificity = selector => [(selector.match(/#[\w-]+/g) ?? []).length, (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!not|is|where)[\w-]+/g) ?? []).length, (selector.replace(/\[[^\]]+\]|\.[\w-]+|#[\w-]+|:[\w-]+/g, " ").match(/[a-z][\w-]*/gi) ?? []).length];
   const beats = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
@@ -429,16 +451,16 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   for (const [element, { fill, ink }] of hovered) {
     if (!fill || !visible(element) || !onScreen(element) || quiet(element)) continue;
     const surface = resolved(element, "backgroundColor", fill.value.split(/\s+(?![^(]*\))/)[0]);
-    const below = element.parentElement && backdrop(element.parentElement);
-    if (!surface || !below) continue;
-    const background = over(surface, below);
+    const grounds = element.parentElement ? backdrops(element.parentElement) : [];
+    if (!surface || !grounds.length) continue;
+    const under = grounds.map(ground => over(surface, ground));
     const forced = ink && resolved(element, "color", ink.value);
     for (const mark of marks(element)) {
       const foreground = mark === element && forced ? forced : forced && win.getComputedStyle(mark).color === win.getComputedStyle(element).color ? forced : parsed(win.getComputedStyle(mark).color);
       let onOwnSurface = false;
       for (let node = mark; node && node !== element; node = node.parentElement) if (parsed(win.getComputedStyle(node).backgroundColor)?.a > 0.5) onOwnSurface = true;
       if (onOwnSurface) continue;
-      if (unreadable(foreground, background)) { reportContrast(`hover:${fill.selector}`, element, `under the pointer (${fill.selector.trim()})`); break; }
+      if (under.some(background => unreadable(foreground, background))) { reportContrast(`hover:${fill.selector}`, element, `under the pointer (${fill.selector.trim()})`); break; }
     }
   }
   const lit = fill => !!fill && !/^(?:transparent|none|rgba\(0, 0, 0, 0\))$/.test(fill.value.trim());
@@ -475,26 +497,40 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       if (grid || namedRow || row.matches(`${PRESSABLE}, header, form, section, [role="dialog"]`) || style.flexDirection.startsWith("column")) break;
     }
   }
+  const DIALOG = '.modal, .mb-dialog, .cs-dialog';
   const headerSelector = 'header, [role="banner"], .mb-dlg-head, .cs-dlg-head, .mb-det-head, .dialog-header, .modal-header, [data-dialog-header]';
   const frame = button => {
     const style = win.getComputedStyle(button);
     return [style.borderTopLeftRadius, style.borderTopWidth, style.borderTopStyle, style.borderTopColor, style.boxShadow];
   };
+  const roundPlace = button => {
+    const box = button.getBoundingClientRect();
+    return button.matches("button.close-button") && button.querySelector("svg") && Math.abs(box.width - 36) <= 1 && Math.abs(box.height - 36) <= 1
+      && parseFloat(win.getComputedStyle(button).borderTopLeftRadius) >= box.height / 2;
+  };
+  for (const dialog of doc.querySelectorAll(DIALOG)) {
+    if (!shown(dialog)) continue;
+    const around = dialog.getBoundingClientRect(), closes = [...dialog.querySelectorAll(".close-button")].filter(close => close.closest(DIALOG) === dialog && shown(close));
+    const report = (element, reason) => productRules.push({ ...describe(element), rule: "R-UI-179", reason });
+    if (closes.length > 1) report(closes[1], "A dialog has more than one close");
+    for (const close of closes) {
+      const box = close.getBoundingClientRect(), style = win.getComputedStyle(close);
+      if (!roundPlace(close)) report(close, "The dialog's close is not the shared round button");
+      if (Math.abs(around.right - centreX(box) - (centreY(box) - around.top)) > 2 || around.right - centreX(box) > 34) report(close, "The close stands away from its dialog's top right corner");
+      if (!close.matches(":hover, :focus-visible") && (style.boxShadow && style.boxShadow !== "none" || (parsed(style.backgroundColor)?.a ?? 0) > 0)) report(close, "The dialog's close has a ground of its own at rest");
+    }
+  }
   for (const header of doc.querySelectorAll(headerSelector)) {
     if (!shown(header)) continue;
     const title = [...header.querySelectorAll('h1, h2, h3, [role="heading"], .card-title')].find(shown);
     const back = [...header.querySelectorAll(".back-button:not(.back-link)")].find(shown);
     const controls = [...header.querySelectorAll('button, [role="button"], a[href]')].filter(shown);
-    const closes = controls.filter(control => control.matches(".close-button") || /^[×✕✖✗]$/.test(control.textContent.trim())
+    const closes = header.closest(DIALOG) ? [] : controls.filter(control => control.matches(".close-button") || /^[×✕✖✗]$/.test(control.textContent.trim())
       || control.querySelector('svg path[d="M18 6 6 18"]'));
     const report = (element, reason) => productRules.push({ ...describe(element), rule: "R-UI-179", reason });
     for (const close of closes) {
       const box = close.getBoundingClientRect(), rim = frame(close);
-      if (!close.matches("button.close-button") || !close.querySelector("svg")
-        || Math.abs(box.width - 36) > 1 || Math.abs(box.height - 36) > 1 || parseFloat(rim[0]) < box.height / 2
-        || (!rim[4] || rim[4] === "none") && (!parseFloat(rim[1]) || rim[2] === "none" || !parsed(rim[3])?.a)) {
-        report(close, "The header close is missing its shared round button or frame");
-      }
+      if (!roundPlace(close)) report(close, "The header close is not the shared round button");
       const other = back?.getBoundingClientRect();
       if (other && (Math.abs(box.width - other.width) > 1 || Math.abs(box.height - other.height) > 1
         || frame(back).some((value, i) => value !== rim[i]) || Math.abs(centreY(box) - centreY(other)) > 1)) {

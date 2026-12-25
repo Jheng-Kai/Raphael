@@ -36,20 +36,23 @@ class MemoryBrain:
 
     async def complete_json(self, **kwargs):
         model = kwargs["model"]
-        if brain_ref(model):
-            result = await subscription_json(self.memory._cli_brains, self.member_id, f"memory-{self.member_id}", self.memory._spend, **kwargs)
-        else:
-            kwargs["fallbacks"] = []
-            client = self.memory._base_client
-            if hasattr(client, "for_purpose"):
-                client = client.for_purpose("agent")
-            result = await client.complete_json(**kwargs)
+        result = await model_json(self.memory._cli_brains, self.memory._base_client, self.member_id,
+                                  f"memory-{self.member_id}", self.memory._spend, **kwargs)
         if self.ledger is not None:
             self.ledger.add(model=result.model, cost_usd=result.cost_usd,
                             usage=getattr(result, "usage", None), prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
                             ms=result.latency_ms,
                             billing_source=billing_of(model))
         return result
+
+
+async def model_json(brains, client, member_id, conversation_id, spend, **kwargs):
+    if brain_ref(kwargs["model"]):
+        return await subscription_json(brains, member_id, conversation_id, spend, **kwargs)
+    kwargs["fallbacks"] = []
+    if hasattr(client, "for_purpose"):
+        client = client.for_purpose("agent")
+    return await client.complete_json(**kwargs)
 
 
 async def subscription_json(brains, member_id, conversation_id, spend, **kwargs):

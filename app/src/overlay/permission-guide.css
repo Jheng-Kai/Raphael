@@ -1,12 +1,12 @@
 @import "../main/styles.css";
 html, body { margin: 0; overflow: hidden; background: transparent; }
-#permission-guide { box-sizing: border-box; display: grid; gap: var(--sp-3); width: 420px; padding: var(--sp-3); border: 1px solid var(--edge); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: var(--fs-sm)/1.5 var(--ui); cursor: default; user-select: none; -webkit-user-select: none; }
+#permission-guide { box-sizing: border-box; display: grid; gap: var(--sp-4); width: max-content; min-width: 300px; max-width: 460px; padding: calc(var(--sp-5) - 3px) var(--sp-4) var(--sp-4); border: var(--hair) solid var(--dialog-edge); border-radius: var(--r-dialog); background: var(--float); color: var(--text); font: var(--fs-sm)/20px var(--ui); cursor: default; user-select: none; -webkit-user-select: none; }
 #permission-guide[hidden] { display: none; }
-.guide-head { display: flex; align-items: flex-start; gap: var(--sp-2); }
-.guide-arrow { display: inline-flex; flex: none; padding-top: 3px; color: var(--accent-icon); }
-.guide-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.guide-close { flex: none; margin-top: calc(-1 * var(--sp-1)); }
-.guide-tile { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--content); cursor: grab; }
+.guide-head { display: flex; align-items: flex-start; gap: var(--sp-2); padding-left: var(--sp-2); }
+.guide-arrow { display: inline-flex; flex: none; padding-top: 2px; color: var(--accent-icon); }
+.guide-text { flex: 1; min-width: 0; margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.guide-close { margin: calc(-1 * var(--sp-2)) -2px calc(-1 * var(--sp-2)) 0; }
+.guide-tile { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--float); cursor: grab; }
 .guide-tile.is-still { cursor: default; }
 .guide-icon { flex: none; width: 32px; height: 32px; -webkit-user-drag: none; }
 .guide-name { min-width: 0; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }

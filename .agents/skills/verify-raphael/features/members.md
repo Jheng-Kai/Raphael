@@ -1,24 +1,59 @@
 # Members and sidebar
 
+## Reads while the panel is closed
+
+Close Details, switch members and refresh connections. There are no Library, routine or chat status reads until the panel reopens. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation. Finish a chat switch after changing members and check that the earlier member stays idle through two polling intervals (R-PANEL-01).
+
+## Retrying a messaging status
+
+In member-panel-details fail one messaging read, initially and after connecting. That platform has a connection status error and Retry. Set up appears only after a read confirms the platform is disconnected. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
+
+## Focus near a fading edge
+
+Scroll the member page 77 px and reach the cover button by keyboard. The whole button clears the 60 px strip. Check both ends of the panel, colleague chats, read-only routines, model chooser, background questions and template dialogs with Tab and Shift+Tab (R-FOCUS-FADE-01).
+
+## Template focus
+
+From a Store entry, starter or file, close the preview and check that its button has focus again. Cancel the file choice or fail a read and check the same result. Move focus during the request to keep the new place.
+
+## Library picture names
+
+From member-panel-library choose Media, leave the conversation and return. Thumbnail loading stops while away and the filter stays selected on return. Open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02). With a failed thumbnail the picture mark opens the same viewer. Retry there restores both the picture and its thumbnail.
+
+## Choosing a picture
+
+Choose a damaged file with a supported extension for a face, a server icon and a cover. The unreadable file message appears and no crop or positioning controls open. With a valid picture the first frame already contains the picture. Drag a corner, a face and the cover with a second finger on the screen. Only the first moves the picture. Losing capture ends the drag and removes the crop grid (R-UI-191).
+
+## Saving members and routines
+
+In member-maker and member-template-preview, hold a save open. The name can be read and copied, while choices, submit and dismissal wait. On failure the draft and open disclosures stay. In member-template-name-empty, submit from the bottom. The field and its error return to view with focus in the name. In member-panel-details and proactive-details, refuse a switch. Its check and accessible state return together even if the list has not changed (R-MEMBER-SAVE-01).
+
+## Store navigation and preview origins
+
+In store-home, go Back during loading, resize the list and go Forward after the reply. Entries appear without another read, with the store starting at the list's new edge. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
+
+## Reading a routine or a template
+
+In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its first control, Shift+Tab its last and Escape returns to the opener (R-MEMBER-FOCUS-01).
+
 ## A member's colour on its switches
 
 R-UI-147: a member's theme is not only its message bubble; the toggle buttons take its colour too. A member's colour is its slime's (`owner-bubble.ts` `memberColor`; the first member's is that of the slime the owner dressed it in, the first blue slime's until then). The conversation
 already wears it on the owner's bubble and on send, stop and the computer (`--member-bubble`, `--member-accent` on `.mb-chat`).
-`memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on, its outline and its knob:
-`drawFaces` in pages/agent.ts sets `--member-switch`, `--member-accent` and `--member-knob` and the mark `data-member-switch`
+`memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on and its knob:
+`drawFaces` in pages/agent.ts sets `--member-switch` and `--member-knob` and the mark `data-member-switch`
 on the member's panel (`.mb-det`) and its settings page (`.ms-pane`'s host), and styles.css gives
-`[data-member-switch] .tg[aria-checked="true"]` those. On the white theme the track is the bubble's colour, on the black theme
-the lighter colour send wears (the bubble's darker shade would sink into the black panel); the outline is send's colour. The
-knob follows the bubble's rule for light colours: white, dark on a yellow or white-ish slime (whose bubble takes dark words;
-on the black theme dark wherever white does not stand 3:1 off the track). The off state is untouched, and the Settings
-dialog, Home, the store and Connect apps carry no mark. A routine is only read in the panel (its view has no switch), so
+`[data-member-switch] .tg[aria-checked="true"]` those. The track is the bubble's colour, the colour the composer's round button wears too, with no outline (on the black theme a slime
+so dark that the fill stands less than 3:1 off the panel takes the lifted shade of `memberAccent`), and
+the knob is the bubble's words: white, dark on a yellow or white-ish slime (whose bubble takes dark words). A switch that is off is the grey of `--tg-off`, and the Settings
+dialog, Home, the store and Connect apps carry no mark: theirs are blue when on (`--tg-on`). A routine is only read in the panel (its view has no switch), so
 no routine editor has switches to colour.
 
 The scenes: member-switch (the panel's routine), member-switch-yellow and member-switch-white (light slimes, with the
 check `member-switch-light`), member-switch-raphael, member-switch-tools, member-switch-tools-yellow,
-member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the accent).
-`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme), the outline
-is send's colour, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
+member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the ordinary blue).
+`member-switch` asserts the track is the conversation's bubble colour with no
+outline, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
 (`member-switch-off`).
 
 ```powershell
@@ -34,10 +69,9 @@ The panel keeps Details / Library / Computer and its bots (Settings › `models.
 context: [Usage](usage.md), R-USE-04); its head is the gear on the left and the
 close on the right, apart. The gear opens `member-settings.ts` over the conversation (the panel folds
 away at every width while the page is open, and comes back as it was when the page is left
-for the conversation; member-settings and member-settings-back check both); the arrow just left of the
-member's name (a view's title in a skill or a command), a bare icon as the page's others and never on the
-cover's picture (the member-settings checks place it), and Escape go back to the conversation
-(a skill or a command first back to the page), and
+for the conversation; member-settings and member-settings-back check both); the page's × at the top right
+and Escape go back to the conversation (from a skill or a command the arrow at the top left and Escape
+step back to the page first), and
 the page is a place of the navigation history (`Place.member`, `member-settings:<id>`). Memory, skills, commands, voice, the edit dialog, hide and share are
 not inside the panel: share belongs to the conversation's header, hide to the sidebar's menu.
   What is being written there when the page is left (a skill, a command, a source to import, words that could not be saved) stands there again when it is opened (R-WORDS-03).
@@ -48,23 +82,27 @@ the owner's picture (`members.set_cover`, `members.update {cover}`), changed fro
 icon at the cover's lower right whose menu shows the patterns as small covers and `members.fromPc` ("From this PC…"); the picture
 stays put under the pointer and cannot be dragged out of the window, as no picture in the app can (R-UI-119).
 Over the picture, the window caption uses the shared square buttons and their usual hover fills, including red for Close (R-UI-141).
-The face sits large across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
-name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in a
-column on the left, as Settings' own, each an icon and a name, and only the chosen kind is shown beside
-it; a page narrower than 680 px puts the
-kinds in a row of small pills that wrap above it. What the panel beside the page shows (routines,
+The face (64 px) sits across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
+name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in one
+row of 28 px pills, each its name alone, and only the chosen kind is shown under the row; on a page narrower than
+680 px the pills wrap. The page is one column of 859 px, and its round buttons float over what scrolls under
+them. What the panel beside the page shows (routines,
 messaging) is not here. The kinds are the same for every member and for Raphael, in the owner's order
 (memory is not among them, see [No memory on screen](#no-memory-on-screen)): Computer, Tools (the mail and Slack drafts switch,
 then the final connector card, with each app's own mark and its switch over the member's `tools` list),
 `members.profile.skills` ("Skills & commands"; skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
-waits in a ⋯ and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
+is the red trash beside the view's name and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
 their words, whole, each with a pencil; a press opens a field in the row's place. The card keeps its frame and its
 line lengths, keyboard focus follows the card edge, and an empty field leaves room before its hint for the caret. Enter on
 one line, Ctrl+Enter or leaving it saves without a word (a spinner for the pencil meanwhile), Escape restores; nothing written is one quiet line of
 what could stand there; Raphael's too), `memberSettings.notify` ("Notifications"; one switch, R-NOTIFY-01, finished only when it is, R-NOTIFY-02). The model is chosen at the composer
 alone, members have no voice (the release has none), and the group is the sidebar's. A cover picture moves up and
 down: `memberSettings.reposition` ("Reposition") in the cover's menu, then the picture follows the pointer and `common.cancel` / `memberSettings.savePosition` ("Save position")
-stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default). Raphael's
+stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default).
+While a save waits, try dragging, Cancel, Back and Escape. The chosen position stays until the write succeeds.
+Refuse the write and check the reason, then retry without dragging again.
+Once a new picture is stored, a refused position ends the placing with that picture and says
+`memberSettings.positionNotSaved` ("The position of the cover could not be saved."). Raphael's
 name and role are not typed. A kind with one section has no name over its list. There is no Edit button anywhere: edits are
 pencils, adds are pluses.
 
@@ -81,7 +119,7 @@ Member 0 is Raphael only: the app's guide and keeper. Its name is the language's
 its look the first blue slime (`RAPHAEL_SLIME`), never a picture and never the owner's own photo; the roster flags it `raphael: true`
 and sends it no role, picture, place or folder. It is not a row of the sidebar (no row, tile, hidden-folder entry or menu), not a
 choice of any picker (the narrow dropdown, the command palette's numbers, the search card, the chief's hand-over, a pinned tile's
-replacement, a group chat's) and not a room member. It has an entry of its own leading the sidebar's top row (the account menu has none; see
+replacement, a group chat's) and not a room member. It has a button of its own in the sidebar's top row, just before search (the account menu has none; see
 [Automations](automations.md#raphaels-proposals-and-tasks)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
 details panel lists no conversations (it has the one, like every slime; its Alt+Space questions are turns of it), the
 share button is hidden and nothing stands in its place in the header (R-UI-183), and its face and name in the panel and on its settings page are shown, not edited. Its settings page keeps
@@ -160,17 +198,23 @@ Unit coverage checks the delivery gates. Native delivery and WebView2 recovery n
 
 ## Member panel tabs
 
-R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
+Open member settings over Details with a connected channel or over filtered Library pictures. No panel reads or thumbnails run while covered. Close settings to restore the same tab and filter with one refresh.
+
+Leave Analysis open, turn off detailed analysis in Settings and return. Details opens and all three messaging rows finish loading.
+
+Open a group from Library or Computer. Return to the same member to keep the tab. Choose another member to see Details, including on Back and Forward.
+
+R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details shows routines, including Raphael's presets, followed by messaging channels. Library shows delivered items and Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).
 
 ## The same eyes in WebKit (macOS)
 
 On a Mac, WebKit loses the angle unit of an `atan2()` whose length is relative (`cqw`), so `tan()` would read degrees as radians and the eyes of faces of 48 px and under would take every size, some upside down, changing with the window. The face's size
-reaches `tan(atan2())` as the registered length `--slime-size` (`slime.css`). WebKit also has no CSS `d`, so every
-state would show the resting eyes: the drawing writes the state's path into `d` as well (`slime-motion.ts` `eyePath`, read
-from slime.css's `--eyes` through the generated data; `slime.ts` `slimeSVG`, `enter` and the strips). Chromium still
-takes `d: var(--eyes)` and eases between shapes; WebKit changes them at once. The tests in `slime.test.ts` keep both.
+reaches `tan(atan2())` as the registered length `--slime-size` (`slime.css`). WebKit also has no CSS `d`, so the shapes
+of the eyes live in the drawing alone: `EYES` in `slime-eyes.ts` holds each state's paths, the vector and the strips write
+them into the `d` attribute, and slime.css holds none. Neither engine eases one shape into another: a change is a blink
+(R-SLIME-04, below), the same in both.
 The look harness renders in Chromium, so a WebKit change is checked in a WKWebView by hand.
 
 The window's zoom (⌘+ and ⌘-, `window-zoom.ts`, remembered; 50 % to 300 % in steps of 10 % on every screen, R-UI-13)
@@ -178,21 +222,21 @@ is a page zoom, and WebKit multiplies the lengths of an SVG
 element's CSS `transform` and `transform-origin` by it, while the `transform` attribute and the separate `translate` and
 `scale` properties keep the drawing's units. A CSS transform on the eye cels against attributes on the body cels would put the eyes of cel n n tenths of a cel off at 110 % and slide a working slime's eyes out of its body and back in
 every loop (at 100 % nothing shows). Each eye strip has a group per body cel whose `transform` attribute holds the
-cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through `translate` and
-`scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
+cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through
+`translate` and `scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
 `slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
 is plain numbers made into pixels only where they are worn, since WebKit hands a registered length on already zoomed and
 zooms it again where it is used; for the same reason the unit is the registered size over the registered drawn size
 (`--slime-drawn`), never over a plain 92px. The vector's small face takes `translate` and `scale` too. Checked in a
-WKWebView with `pageZoom` 0.8, 1, 1.1 and 1.3 (working and thinking strips, still faces); `slime.test.ts` checks that
+WKWebView with `pageZoom` 0.8, 1, 1.1 and 1.3 (working and searching strips, still faces); `slime.test.ts` checks that
 the new placement lands every eye where the strip's own drop put it and that no face or eye cel takes a CSS transform.
 
 ## Quiet resting poses
 
 [Performance](performance.md) holds the idle-strip and droplet behaviour.
 Idle and sleeping use one still original vector at every size, without animation
-strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. Pointer
-entry may play one finite delight before resting again. No state draws a detached
+strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. The
+pointer turns the eyes and nothing else (R-SLIME-05). No state draws a detached
 droplet or bubble, and there are no elements, keyframes or sampled data for them.
 Working retains its 900ms body loop with twelve cels; other body timing is unchanged.
 Hidden documents pause animations in phase; offscreen surfaces and descendants
@@ -219,9 +263,9 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 
 ## How to get to it (user POV)
 
-The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
+The fixed sidebar is present on every page. Only the open conversation is current, including Raphael's own entry. `sidebar-shell` and `sidebar-selection` check that the mark leaves with the conversation page and returns to its one row (`sidebar-room-away`, `daily-footer-away`, `start-conversation`, R-SIDE-11). Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
-Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; narrower than 176 px it folds to the 88 px rail, and the rail dragged out opens it at the width it was let go. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
+Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px (on a Mac in a window at a zoom under 100% the least is wider, so that the top row's buttons stay clear of the window's own: 316 px at 50%); it folds to the 88 px rail below 150 px and opens again above 170 px. At either boundary the current state holds, including with an off-centre grip at fractional zoom. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel starts at 301 px, rounded to the nearest pair of screen pixels at each zoom, until a saved width takes its place. Its left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. The panel is limited to 60% of the window. Under 1120 px it overlays the conversation and leaves at least 16 px clear. The two separators report their actual width and range. Start at 720 px, widen to 1120 px and check the unsaved list returns to 300 px on a 1× grid, leaving at least 424 px beside the panel. Release an edge at a different position without an intervening move and check that position is saved. Drag each to its limit, narrow the window and widen it again. The fractional widths return, including after restart. Arrows move each edge 16 px from its visible position, snapped to the grid (Enter folds or restores the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
 
 ```powershell
 npm run look -- sidebar-rail sidebar-rail-dragged-open sidebar-dragged-wider panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes --theme both --width 1120,720,1920x1080
@@ -236,21 +280,41 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 ### Rows, width, rail and foot (R-SIDE-01)
 
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
-corners, 12 px in from the list's edges and 58 px from the next (before: 48 px, inset 8, 50 px apart), the 40 px face centred on it,
-the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 26 px over it and 18 px
-under it to its first row. The list is 280 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+corners, 12 px in from the list's edges and 58 px from the next. A 36 px face sits in the middle vertically, 10 px from
+the 14 px name and 13 px preview. A pinned face measures 60 px in the open list. A folder's 13 px label sits 32 px below the row above it and 18 px above its first row. Only a folded folder at rest shows its count. Changing the count leaves a rail card in place. Inserting a row above its face moves the card with it. Hover or focus on its heading reveals the controls instead. The hidden folder counts both members and group chats. Open a hidden room's menu in `sidebar-hidden-folder` and update another preview. The same row, faces, menu and focus remain in place. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
-under Raphael's row and between folders, the unread dot on the face's corner, the name as the face's tooltip, a right click opens the row menu,
+under the pinned faces or the first member and between folders (Raphael's face stands in the row at the top), the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
-and the owner's face (the account menu). Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
-(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 32 px face and the 36 px Connections pill, with no tooltip,
-at every width of the list.
+and the owner's 36 px face on a 54 px button (the account menu). The plus, Connections and update buttons are 28 px circles. Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
+(an open hidden folder takes no room on the rail and draws no line, and is open again when the list opens)
+(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip. Tab follows the row from the face to Connections. On the rail it visits any update first, then the plus, Connections and the face.
 `sidebar-metrics` records the numbers (width, pitch, highlight, type, foot, rows that fit), `sidebar-air` asserts them (and the rail's),
-`sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the panel stops at 388 px so the conversation keeps 386 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
+`sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the conversation keeps at least 424 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
 
 ```powershell
 npm run look -- sidebar-metrics sidebar-air sidebar-air-foot sidebar-rail-menu sidebar-drag-row panel-widest sidebar-rail sidebar-drawer sidebar sidebar-many sidebar-unread --theme both --width 1120,720,1920x1080
+```
+
+### The card beside a face of the rail (R-SIDE-10)
+
+On the rail, rest the pointer on a face for 150 ms, or reach it with Tab: a card opens 12 px right of the rail, level with the
+face and at least 8 px inside the window. It fits within 264 px including its edge and padding, with the name and under it the latest line of that conversation, in the words the open list shows (words not yet sent and a
+question that waits for the owner come before the last line, in that order). The next face shows its own at once. A working member's public
+action appears even on a newly drawn photograph. A waiting light suppresses the action, including while a draft is shown.
+Raphael and pinned members announce the waiting state once and describe just the question. A waiting member or room row speaks for its visible dot. A draft leaves the waiting state audible. Typing or clearing a draft updates the entry once per change. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
+scroll or a drag. The open list keeps the ordinary activity tooltip. Touch and held buttons open no card. Moving the pointer
+anywhere in the window releases the keyboard card without changing focus. A stationary pointer leaves it alone.
+After a scroll the focused face can show its card again after 150 ms if the face is in view. Insert a row above it and check that the card follows the face by 58 px. With only the button padding in view the card and accessible description disappear.
+`rail-card.ts` draws it from the row under the pointer; `rowWords` (`member-column.ts`) makes the line for the rows, the pinned
+tiles and Raphael's entry alike. `rail-card.test.ts` holds its words, times, place and what a screen reader hears;
+`presence-rail-hover` measures the gap, one 20 px name line, one 18 px action line with an ellipsis and two 18 px preview lines in a window.
+Folding clears the ordinary tip. The card shares one place with other tips, chart readings and link previews. A menu or popover
+cancels even a pending tip and keeps that place until it closes. Native HTML and SVG titles give way too, with a chart point's value still available to a screen reader. The window audit counts a menu and its submenu together (R-UI-26).
+The card measures a new preview once and ignores unchanged labels and updates to other faces. Scrolling a focused face out of view clears both the card and its description.
+
+```powershell
+npm run look -- presence-rail-hover presence-sidebar-hover sidebar-rail --theme both --width 1120,720,1920x1080
 ```
 
 ### Reordering the sidebar follows the pointer (R-SIDE-03)
@@ -314,9 +378,9 @@ npm run look -- sidebar-lights sidebar-lights-rail sidebar-lights-pinned sidebar
 Select a member, then click the stacked header title for details.
 At compact width press a member's face in the rail to select a member first. The same title
 closes the panel; its close button updates the same remembered session state. Details holds the face (a press shows
-every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, Raphael's conversations, `settings.paneMessaging` ("Messaging"; each Telegram, Slack and
-Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one shows its pairing rows in the same card) and the member settings: rows for skills and memory with their counts and the member settings for the rest
-(commands, voice, personality, instructions, group, hiding), each opening its page in the panel with a way back. A bot's
+every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, for Raphael its proactive settings, and `settings.paneMessaging` ("Messaging"; each Telegram, Slack and
+Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one shows its pairing rows in the same card). The member's other settings (computer, tools, skills and commands, personality and instructions, notifications)
+are on its own page behind the gear, not in the panel. A bot's
 `members.setUp` and the header's share send the typed words into that member's conversation with an `intent` (chat-ask.ts): the
 member sets it up there, with a card for a token, and share answers with a template card. Settings holds no bot. Scenes: details, raphael-details,
 member-avatar, slime-picker, slime-picker-tab, work-messaging-setup, work-messaging-pairing, messaging-paired-aligned, telegram-disconnect-ask, telegram-disconnected. The sidebar plus is the member creation entry; verify the
@@ -326,15 +390,16 @@ complete flow for creation changes.
 including a long unbroken code, and checks that each row offers a copy action for the whole code (R-PANEL-12).
 
 Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
-Each person has a monogram and name. The last person's row ends with the shared red unplug icon. Before pairing,
-the unplug is beside the bot switch. It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184)
-and returns the platform to its setup row. The icon uses `msg.tg.disconnectTitle` for its tooltip and accessible name.
+Each person has a monogram and name. A pairing request is a row with the platform's logo, who asks and the minutes
+left, under it the code on one line with its copy button and the `cards.pairDeny` and `cards.pairAllow` pills. The last
+row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word red). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
+platform to its setup row.
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
 model. It is laid out as a colour picker (`slime-tabs.ts`): the open colour's slimes, four across and large, and under them
 eleven colour swatches in two centred rows of six and five, one chosen with a ring, each named by its colour only in its
-tooltip and accessible name. The 88 faces share a dome. Horns, hair, hats and markings identify the character. Opaque masks cover the eyes in both static and animated poses.
+tooltip and accessible name. The 88 faces share a dome. Horns, hair, hats and markings identify the character. Opaque masks cover the eyes in both static and animated poses; the two with eyes painted on them (silver butler, turtle) turn those by about a third as far, and they stay in every state.
 The resting drawing and every body cel carry the same rims. In the dark theme a thin light rim follows a dark slime or the dark
 things a brighter one wears. In the light theme only near-white parts get a thin dark rim.
 Each label gives the slime's colour and place, and each saved avatar key keeps both. A member wearing a plain
@@ -387,8 +452,8 @@ see [Member computer](member-computer.md#deleting-a-member-removes-its-computer)
 conversation list and nothing that makes one (one conversation per
 member, R-UI-103);
 `member-maker*` is `members.newMember` ("New teammate") as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the
-store). It is centred over the dimmed window, as wide as its slime picker needs (about 350 px in Chinese)
-and about 560 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
+store). It is centred over the dimmed window, 442 px wide like the small dialogs
+and about 540 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
 (96 px), the name (centred placeholder `members.name`, "Name", the only field), the same tabbed picker as a member's face popover
 (`slime-tabs.ts`, one component with two consumers: the dialog stands it in a `.menu.mb-avpop.cr-picker`
 wrapper and takes off only the popover's chrome), and `common.cancel` / `members.create` ("Create") at the right (`members.create` disabled until a name).
@@ -429,7 +494,30 @@ provider behavior need native evidence. A dialog screenshot does not prove savin
 
 ## Where a slime moves (R-SLIME-01, R-SLIME-02)
 
-A slime moves in two places only: a member's row or tile in the left list while that member works, and the thinking or waiting line of the open conversation. Every other slime is a picture (`data-slime-still`: its resting pose with its colour, hat, crown and accessories; no strips, no animation, no transition, no clock). `faceHTML` and `slimeFaceHTML` take `moving` for the two places; the default is a picture. `slime-places` opens a working member's conversation with the panel and fails on any slime outside those two places that is not a picture or has anything running on it (`slime-places.mjs`); it asks for a moving slime in the list only while the list is on screen (`listShown`), so at 720 px, where the list is a closed drawer once a conversation is open, the list is not demanded (an off-screen face pauses by design); `slime-places-settings` does the same on the member settings page. `busy-team-calm` is the event storm for a screen that flashes when it updates: a member's steps and words arrive for five seconds while a MutationObserver over the list, header, thread and panel fails on any replaced element, any text emptied or blank at a frame, any scroller that moved and any slime moving outside the two places. Judge the contact sheets at both themes and three sizes: the header, panel and cards show the slime at rest, and the list row and the thinking line show it moving.
+A slime moves in two places only: a member's row or tile in the left list while that member works, and the thinking or waiting line of the open conversation. Every other slime is a picture (`data-slime-still`: its resting pose with its colour, hat, crown and accessories; no strips, no animation, no clock), of which only the eyes turn to the pointer. `faceHTML` and `slimeFaceHTML` take `moving` for the two places; the default is a picture, and the header's (`moving: "eyes"`, `data-slime-eyes`) is one whose eyes show what the member does. `slime-places` opens a working member's conversation with the panel and fails on any slime outside those two places that is not a picture or has anything running on it but its eyes' blink or turn (`slime-places.mjs`); it asks for a moving slime in the list only while the list is on screen (`listShown`), so at 720 px, where the list is a closed drawer once a conversation is open, the list is not demanded (an off-screen face pauses by design); `slime-places-settings` does the same on the member settings page. `busy-team-calm` is the event storm for a screen that flashes when it updates: a member's steps and words arrive for five seconds while a MutationObserver over the list, header, thread and panel fails on any replaced element, any text emptied or blank at a frame, any scroller that moved and any slime moving outside the two places. Judge the contact sheets at both themes and three sizes: the header (its eyes aside), panel and cards show the slime at rest, and the list row and the thinking line show it moving.
+
+## What a slime's eyes say, and where they look (R-SLIME-04, R-SLIME-05)
+
+`slime-eyes.ts` holds both. The body, the colour, the hat and every mark are one slime in every state, and every state has two eyes, never a sign:
+
+| State | Eyes |
+| --- | --- |
+| idle, arriving | two open eyes, resting ones to the side |
+| sleeping | two lids; open while the pointer is on what holds the slime |
+| thinking | no face: the slime turns into three dots (below); the header's picture keeps its open eyes, raised and to a side |
+| working | narrowed eyes |
+| searching | open eyes that go from side to side and blink now and then |
+| computer | open eyes that look down |
+| waiting (for a colleague or a task) | two short lids |
+| blocked (waits for the owner) | eyes wide open |
+| done | two happy arcs |
+| error | two sad arcs |
+
+Each change is a blink of 220 ms (`changeEyes`); with reduced motion the shapes change at once. Open eyes also blink on their own (`slime-blink.ts`): one face at a time, each about every five seconds, never with reduced motion or in a hidden window.
+
+Thinking (`slime-dots.ts`, `slime.css`): a slime that moves stays as it is for 400 ms, then its body shrinks into a dot that parts into three (360 ms), and the three rise and light one after another in one wave, one round in 1.3 s. A step of work, search, computer or waiting shorter than 700 ms leaves dots that show as they are. When the thought ends, at whatever moment, the dots go back into the body (320 ms). The dots are three HTML elements over the resting vector, so thinking has no strips; a redraw or a return to sight carries on from the same moment. A very dark body in the dark theme and a very pale one in the light theme have their dots mixed with the text's colour (`data-shade`). With reduced motion the dots stand still. A press does not squash a thinking slime. To see it: send a message and watch the member's row and the line under the message; a reply that comes within 400 ms shows no dots.
+
+Where they look (`CHOICES` and `AREAS` in `slime-eyes.ts`): a row or tile of the left list, the first member's button beside the search, a picker choice, a starter and a row of the palette or the member search look up and to the right at rest and working, and straight ahead while the pointer is anywhere on them; the open conversation's slime and a search card's lit row always look straight ahead and stay awake. A sleeping one only opens its eyes. The details panel's and the settings page's face follow the pointer anywhere in the panel or page. Elsewhere (the header's pill, a group chat's heading, a message, the line of a reply, a card) the eyes turn to the pointer while it is on what holds the slime. Only the eyes move. `slime-pointer` checks one row of the list: aside at rest, straight ahead anywhere on it, aside again.
 
 ## How a slime moves, and why it stays sharp
 
@@ -441,7 +529,7 @@ Active states deform vectors through individual `translate`, `rotate` and `scale
 
 `slime-sharp` captures a nearly stationary running animation and then cancels every animation, preserving only its computed animated properties inline. It covers nineteen idle sizes (18-120px, including the 19px room face), all nine active states at 40/96px, and a transition at 40/72/96px. It records changed pixels and each size's antialiased pixel counts. A wider fringe (over 5% plus two pixels) fails; a different coverage value on the same antialiased edge is retained as evidence, not mislabeled as blur. The four-times nearest-neighbour enlargement includes the entire specimen area, running above static. `LOOK_SLIME_BASELINE=a47aa935` runs the same check on the original local commit and must fail. This is a diagnostic environment override, not a product setting. No network is used.
 
-Motion is CSS keyed on `data-state`; JavaScript runs only at creation, state changes and pointer events. Idle's 23.3s body and 9.7s eyes share no beat, with per-member `--slime-tempo` and clock-based `--slime-delay`. `--slime-since` preserves one-shot progress through redraws. Active states have anticipation, squash, landing and delayed marks; done and arriving play once, error holds its deflate, and sleeping has two separated Zs. `handOver` preserves the current pose through registered numeric transitions. A pair of rotations around a signed scale preserves shear without animating a cached CSS matrix. The first 320ms returning to idle uses that continuous vector before the cel loop takes over. Motion capture waits a rendered frame before freezing a newly created transition. The pointer moves the same surface, so body, marks and eyes stay together; its squish follows press and release. Reduced motion disables the whole surface, including the idle strips.
+Motion is CSS keyed on `data-state`; JavaScript runs only at creation, state changes and pointer events. Idle's 23.3s body and 9.7s eyes share no beat, with per-member `--slime-tempo` and clock-based `--slime-delay`. `--slime-since` preserves one-shot progress through redraws. Active states have anticipation, squash, landing and delayed marks; done and arriving play once, error holds its deflate, and sleeping has two separated Zs. `handOver` preserves the current pose through registered numeric transitions. A pair of rotations around a signed scale preserves shear without animating a cached CSS matrix. The first 320ms returning to idle uses that continuous vector before the cel loop takes over. Motion capture waits a rendered frame before freezing a newly created transition. The pointer turns the eyes alone; a press squashes the whole surface, so body, marks and eyes stay together, and it springs back on release. Reduced motion disables the whole surface, including the idle strips.
 
 `slime-sizes` compares actual sizes with the shared search glyph at 20/40px. `slime-gallery` shows every state at sidebar and large sizes. `slime-motion-idle`, `slime-motion-busy`, `slime-motion-moments` and `slime-motion-change` retain timed strips. `slime-pointer` drives real pointer hover/down/up and checks a stationary control. `slime-cost` measures the same twelve-slime sidebar for 12 seconds per variant, original commit then working tree, preserving colours, hats and layout; it records main-thread/style/layout/script and whole-browser CPU as percent of one core, without a machine-dependent pass threshold. R-UI-54 permits an explicit full-box clip margin; the maker additionally checks the visible paths against ancestor clipping bounds.
 
@@ -513,7 +601,7 @@ The owner chooses which member is their primary contact, the Bot that new work i
 The first slime ever made is the primary until another is chosen, and exactly one is at a time (nobody while there is no slime; Raphael never is). As R-UI-107 says, only the primary's own menu (the
 row's more button or a right click) hands it on: its last item, after a hairline, is `members.sideReplacePrimary` ("Replace with another"; the arrows icon), offered while another slime exists. It opens `members.primaryTitle` ("Choose your main contact"),
 a list of real buttons (the other visible slimes, not the primary now, never Raphael) with nothing chosen, `common.cancel` and the primary `members.sidePrimary` ("Make primary"), which waits for a
-choice. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
+choice. Tab reaches the chosen row once, or the first visible row before choosing. The four arrows move the check and focus together, wrapping within the filtered list. Position alone identifies the primary: no star badge is drawn in the column, face strip or details, and the menu uses the arrows icon instead of a star.
 
 A member's row menu is grouped, with hairlines between the groups: `members.sidePin` ("Pin"), `members.moveTo` ("Move to group") ▸, `members.sideUnread` ("Mark unread") | `members.sideEdit` ("Edit") | `template.export` ("Share as template") | `members.sideHide` ("Hide"), `members.sideDelete` ("Delete") (red, last).
 The primary sits in the top slot, so its menu has no `members.moveTo`: `members.sidePin`, `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` | `members.sideReplacePrimary` (the core hands the role to the next slime when it is hidden or deleted). Raphael has no row and no menu. Clearing a member's conversation, duplicating a member and marking every member read are not in the menu
@@ -577,7 +665,7 @@ Every row, card or item that has a ⋯ opens that button's menu when it is right
 the notes, routines, skills and commands of a member's profile, rooms (the sidebar's rows and the room's header), the sidebar board's group headers, a custom
 server's header and a subscription account's card in Settings, safety rules, computer apps, History rows, dictionary words and Raphael's answers.
 The menu is the very one the ⋯ opens, because the button is pressed and its own handler runs, so a menu that replaces the first from the same button
-(`members.moveTo`) stands at the pointer too. Shift+F10 and the Menu key open it under the ⋯ of the focused row. A right button dragged more than a few pixels opens
+(`members.moveTo`) stands at the pointer too. Shift+F10 and the Menu key open it at the focused row, including a group header pill. Escape returns focus there. A right button dragged more than a few pixels opens
 nothing, so that a drag (the sidebar board's pan, later) is not a click. Anywhere else there is no browser menu, and a text field keeps its own. A left click on a conversation row
 still opens that conversation: it is the row's own action, and a menu on it would leave no way to open one from the list.
 Telegram's bot and paired people have no overflow menu. `messaging-paired-aligned` right-clicks the bot name,
@@ -603,7 +691,7 @@ a project folder and a skill or command all ask in that dialog. A clear of data 
 
 The audit of every look scene (`R-UI-56`) fails a button named for clearing, deleting or removing, in any of the three languages, unless it stands in a menu, in a
 dialog about that one thing (`.mb-dialog`, `.cs-dialog`), or in what is being composed (`.composer`, `.draft-panel`); a question that replaces a row in its own place is rejected. The Settings window is a page: it is
-not excepted. Telegram's unplug is a direct action like the subscription account unplug: both open the same red
+not excepted. A chat platform's disconnect word is a direct action like the subscription account unplug: both open the same red
 confirmation. The Telegram journey checks that cancellation keeps the pairing and confirmation sends the disconnect once.
 
 ```powershell
@@ -612,7 +700,7 @@ npm run look -- dictation messaging-paired-aligned telegram-disconnect-ask teleg
 
 Each context menu scene presses the real right button (the `right-click` driver step, which keeps the point it pressed) and its `context-menu` check asserts that the menu is open, starts
 at the pointer, does not cover it, and has the same items as the menu a click on the ⋯ opens. It closes the menu on the way, and the scene presses again so that the picture
-shows it. `context-menu-key` presses Shift+F10 (`key` with `shift`) on the focused member row and asserts that the menu stands under its ⋯. The connection and message
+shows it. `context-menu-key` presses Shift+F10 (`key` with `shift`) on the focused member row and asserts that the menu stands at the row when its ⋯ is hidden. The connection and message
 scenes are in [Connections and MCP](connections-mcp.md) and [Conversation](conversation.md).
 
 ## Shared content measures
@@ -773,6 +861,8 @@ owner tells the member in the conversation and the member corrects its own file 
 kinds are `settings.paneTools` ("Tools"), `members.profile.skills` ("Skills & commands"), `members.profile.soul` ("Personality & instructions") and `memberSettings.notify` ("Notifications"); Settings' tabs are `settings.paneGeneral` ("General"), `providers.title` ("Models"), `models.usage` ("Usage"), `settings.paneTools`, `settings.paneSkills` ("Team skills"), `settings.paneDictation` ("Dictation & shortcuts"), `settings.paneSafety` ("Safety") and `common.about` ("About"); a link to a removed memory tab
 lands on `settings.paneGeneral`. There is no `memory-view.ts`, no style or scene for a memory view.
 
+A command's or skill's own view titles itself at the page title's size; its fields wear the field edge, its trash is red, and its save ends at the right of the last field.
+
 ```powershell
 npm run verify -- --contract
 npm run look -- member-settings member-settings-raphael settings-owner --theme both --width 1120,720,1920x1080
@@ -849,7 +939,11 @@ test_primary.py and core/tests/evaluate/test_p02_scenarios.py. No UI changed.
 
 R-UI-73 keeps the member Move to group menu beside its own action row using the shared ui.ts submenu behavior. openActions passes that actual row to member-actions.ts. Hover waits 120 ms, click/Right opens, Left/Escape closes only the child, the safe triangle protects diagonal travel, direct sibling travel switches immediately, and leaving both waits 250 ms. Opening rectangles survive background redraw; live caret completions retain their explicit anchorRect. It has no setting or toggle. Hide keeps its eye-off action icon without a navigation chevron.
 
-Selected scenes: menu-move-hover (real hover plus MembersChanged/WorkerChanged redraw), menu-move-picked (existing members.update call and group result), menu-move-keyboard, menu-move-flip (real right click beside the rail with a long group name: the child opens on the side that has room, right at every supported width since the rail is 88 px and the window is at least 720 px; ui.test.ts::it flips left only when the right side has no room holds the flip itself), menu-move-diagonal (real mouse motion across the neighbouring row), menu-hide-control. submenu-placement checks both menu levels, row highlight/aria-controls, first-row alignment, touching sides, viewport containment and checked choice. Representative existing consumers: context-menu-member, context-menu-conversation, room-menu, polish-effort-composer and local-command-settings. Run both themes at 1120,720,1920x1080. Tests: menu-submenu.test.ts, member-column.test.ts, member-details.test.ts, ui.test.ts and menu-keys.test.ts. The menu-key stand-in learns the shared submenu selector; its keyboard ordering assertions are unchanged. ui.test.ts pins touching edges, with no 4px gap.
+In `menu-move-keyboard` and `room-menu`, open from a visible row and move the row during a refresh.
+Escape closes one level at a time and returns to the moved row. Only the overflow button controls the menu.
+A folder's fold button keeps the folder's own expanded state.
+
+Selected scenes: menu-move-hover (real hover plus MembersChanged/WorkerChanged redraw, keeping the row highlighted and its trigger linked to the menu until close), menu-move-picked (existing members.update call and group result), menu-move-keyboard, menu-move-flip (real right click beside the rail with a long group name: the child opens on the side that has room, right at every supported width since the rail is 88 px and the window is at least 720 px; ui.test.ts::it flips left only when the right side has no room holds the flip itself), menu-move-diagonal (real mouse motion across the neighbouring row), menu-hide-control. submenu-placement checks both menu levels, row highlight/aria-controls, first-row alignment, touching sides, viewport containment and checked choice. Representative existing consumers: context-menu-member, context-menu-conversation, room-menu, polish-effort-composer and local-command-settings. Run both themes at 1120,720,1920x1080. Tests: menu-submenu.test.ts, member-column.test.ts, member-details.test.ts, ui.test.ts and menu-keys.test.ts. The menu-key stand-in learns the shared submenu selector; its keyboard ordering assertions are unchanged. ui.test.ts pins touching edges, with no 4px gap.
 
 menu-settings-redraw (the dictation history's retention menu on Settings > Dictation) also emits SettingsChanged through the fake IPC boundary, waits for the keyed control to be replaced and its new checked value to arrive, and asserts the open menu keeps its coordinates in both themes at all three sizes. menu-submenu.test.ts reproduces the replaced-control case with a moved rectangle.
 
@@ -877,12 +971,11 @@ npm run look -- menu-wheel-closes menu-resize-closes menu-hide-control menu-sett
 R-UI-74/77: slime-states, slime-gallery, slime-motion-idle/busy/moments/change,
 slime-sharp and slime-cost accompany presence-states-sidebar, presence-hover-action,
 presence-blocked-stays and presence-waiting-colleague. The same SVG parts serve the
-sidebar, header and 28px live thread. Reduced motion keeps the thinking dots,
-attention mark, lidded waiting eyes and static working ribbons recognizable.
+sidebar, header and 28px live thread. Reduced motion keeps the three dots of
+thinking, the wide eyes of a wait for the owner and the lidded waiting eyes recognizable, all still.
 
-sidebar-row-time checks that rows carry no time or role pill, sit 58 px apart, and show overflow under the pointer;
-sidebar-group-author checks the latest public author prefix, while owner waiting
-keeps its existing preview. Names stay on pinned tiles and roles remain in the
+`sidebar-row-time` checks that rows carry no time or role pill, sit 58 px apart and show no menu button on hover. A right click opens the row menu.
+`sidebar-group-author` checks the latest public author prefix. A draft comes first, then a question waiting for the owner, then the latest line. Names stay on pinned tiles and roles remain in the
 header/details panel. Run both themes at 1120,720,1920x1080. See conversation.md's
 presence section for the associated transcript, event-line and core contracts.
 
@@ -923,8 +1016,8 @@ npm run look -- slime-parts slime-characters-at-rest sidebar-characters-at-rest 
 
 These poses replace the symbol-based presence poses and the sleeping Zs, under
 R-UI-74, R-UI-78 and R-UI-SLIME-01. The body and costume remain in every state;
-only its shape, eyes and own-colour liquid props change. Thinking sways over 2.8s,
-working kneads every .9s with alternating droplets over 1.8s, blocked shivers over
+only its shape, eyes (R-SLIME-04) and own-colour liquid props change; a thinking slime turns
+into three dots (R-SLIME-04). working kneads every .9s with alternating droplets over 1.8s, blocked shivers over
 1.8s with a lighter own-colour sweat drop, and error holds a .62-height puddle
 with one slow drip. Sleeping uses a crown bubble. Done throws two droplets during
 one happy jump, then the existing state timer hands it back to idle.
@@ -935,7 +1028,10 @@ with plain, horned and hatted slimes at the same sizes; it checks eleven distinc
 poses, no animations, visible liquid props and an 8% minimum prop width.
 `slime-parts` samples droplet/bubble bounds as well as attached eyes/hats,
 including keyframe boundaries and the group's non-square third cell. The
-slime-state assertions require kneading/swaying, not ribbons/dots.
+slime-state assertions require kneading, searching and the dots' pulse. The step `slime-eyes`
+(`slime-places.mjs`; slime-states, presence-blocked-stays) asks that every slime
+in the list, the live line and the header has the eyes of its state, that the
+three dots of a thinking one in the list or the live line pulse one after another, and that the header never has dots.
 Idle strips and state handover continue to protect R-UI-63/71 and slime-cost.
 
 Selected matrix: slime-states, slime-motion-idle, slime-motion-busy,
@@ -946,11 +1042,10 @@ transcript-working and sidebar-group-author, both themes at 1120,720,1920x1080.
 Compare the sidebar/header/live-thread consumers at matching theme/width.
 Product strings and navigation are unchanged.
 
-Liquid fades animate registered --slime-liquid-alpha into SVG fill-opacity;
-direct opacity animation can promote and resample the whole moving SVG.
-The R-UI-63 regression test and the slime-sharp pixel limits protect it.
+The R-UI-63 regression test and the slime-sharp pixel limits keep the moving SVG
+from being resampled.
 The presence-transcript test protects
-the same body, colour and liquid props, and its owner/dependency state-priority tests
+the same body and colour, and its owner/dependency state-priority tests
 stand as they are. No timeline or work-detail implementation depends on it.
 
 ```powershell
@@ -963,7 +1058,8 @@ R-PERF-01 extends R-UI-63/71/74/84 and R-UI-SLIME-01. The keyframes in
 slime.css remain the vector source; `node scripts/slime-cels.mjs` regenerates
 the checked pose data. At 72px and below every loop uses whole-frame HTML cels;
 independent axes retain body, props, marks, gaze and blink periods. Each axis has
-twelve sampled poses (four lid shapes retain the short blink's boundaries); the
+twelve sampled poses (four lid shapes retain the short blink's boundaries); thinking
+has no strips, only its three dots; the
 working body keeps 900ms while its droplets keep 1800ms. Only the current state's
 strips are mounted. Finite transitions, done, arriving and touch stay vector.
 The named `large-avatar-vector` exception applies only above 72px.
@@ -1004,8 +1100,7 @@ sizes and pending composer. Benchmarks repeat two 2.5-second windows after
 and two sleeping avatars. Idle comparison records avatar DOM counts. Admission
 uses elapsed performance time, independently of the fixture or system wall clock.
 
-Working shares its commensurate 900ms body and 1800ms droplet cycle in
-24 combined frames (twelve poses per knead), avoiding a 12 by 12 DOM product.
+Working samples its 900ms knead once, with no second axis to multiply it by.
 The representative character DOM budget is protected in slime.test.ts.
 
 ```powershell
@@ -1038,10 +1133,10 @@ a repository, a selected folder or file, an uploaded archive or Markdown, or pas
 Markdown. A single skill defaults to every member. A multi-skill import defaults to
 an empty audience. Each member's details summarize assigned, switched-on packages
 under `members.skills.list.library`. Private skills keep their own edit controls.
-A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
-the round back button. On plugin and standalone skill pages the latest mark or Update button stands immediately
-to the right of the title, before the space leading to the trash and close (R-SKILL-42). The source line shows only
-the source and version. It lines up with the back button, as do the description and the equal-height skill rows.
+A plugin opens on a page of its own in the tab (R-SKILL-17), with the head an app's page has: tile, name,
+one quiet line (source and version) and, at the right, the latest mark or Update button just before the trash
+(R-SKILL-42). The bar holds the way back, and the name once the head has scrolled away. A skill's page has the
+same head (its line names its package, or `template.review.skill` ("Skill") for a skill alone) and its description in plain words.
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the
@@ -1190,7 +1285,9 @@ npm run look -- member-template-gallery member-template-preview member-template-
 
 Core fakes cover export/import, no-side-effect preview, no grants, disabled routines, local suggestions, goal question/save and first-use directories. Native save/open dialogs, real VM/SSH mounts and real model behavior need separate authorized acceptance.
 
+A template preview shows, over the name and role, the face the member will be created with.
 Template previews keep one quiet no-grants/privacy notice immediately above the Close/Import actions in the fixed footer. Skills and paused routines use the shared compact list rows with names and muted detail. Templates have no status pill; a connection gains its own signed-in status only after a successful explicit connection. The member-template-preview scene asserts these contracts; compare it with member-panel-details and calm-thread after merging.
+Each skill, routine and app row leads with a 32 px icon slot, and a row with full text has its disclosure at its right end.
 
 ## Member store
 
@@ -1199,7 +1296,7 @@ second package format. The sidebar's + › `store.title` opens the store, a page
 stands (R-STORE-08; it is no tab of `members.newMember`), and browses a signed
 catalogue; `template.gallery` ("Start from a template"), the eight starter templates and the open-template-file button, is one button beside its search. Featured rows, eight categories and local search reuse existing slime
 characters and shared buttons. Preview shows full instructions, personality, skill
-documents/dependencies, routine schedules and individual disabled app connect cards.
+documents/dependencies, routine schedules and one card with a row and a disabled connect button for each app.
 Adding installs skills and routines off and grants no apps; only subsequent per-app
 Connect can request login. The template card offers View contents and Save file, plus Copy link when the share service is configured.
 A secret finding disables saving and sharing.
@@ -1215,9 +1312,10 @@ npm run look -- store-home store-category store-search store-empty store-offline
 
 A template card's `cards.templateView` ("View contents") and the export review share one review (template-review.ts): a
 first page of the face, the name and what it is for, then one
-tinted card of rows `template.review.content` ("Content"; role, instructions, personality, reply style, skills), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
+tinted card of rows `template.review.context` ("Content" lists the role, instructions, personality and skills present.
+Try a personality alone, then a reply style alone, which needs no row), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
 back arrow and its title in the head; a skill page is its description and text (no front matter) and its files, a routine page
-its content and its trigger in words with "starts paused". The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
+its content and its trigger in words with "starts paused". Back returns to the opening row on the previous page. Forward reopens each page in turn. The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
 R-COLLEAGUE-01 and R-STORE-04: the review shows every field of a raphael-member and no other: a template
 carries no memory (so there is no memory row), no last-updated line, and a routine holds only its title, prompt and trigger (no
 description, fires_on or ask: an importer is asked nothing). `template-contract.test.ts` reads
@@ -1240,7 +1338,7 @@ R-COLLEAGUE-01 and R-STORE-03: local recipes, store previews and export review s
 one renderer. Known connection ids use the existing SERVICE_ICONS catalogue's
 brand titles (including Gmail, GitHub and Google Calendar); unknown custom ids
 retain their exact spelling. Presentation never changes connection ids or grants.
-Skill rows show plain name/description metadata; the existing card disclosure
+Show all appears independently for each clipped instruction, personality, skill description and schedule. Resize the preview with one open and verify the whole text remains available. Skill rows show plain name/description metadata; the existing card disclosure
 reveals the complete body and dependency files without the opening frontmatter.
 Quoted and folded scalar metadata and CRLF files follow the skill store's forms;
 missing/incomplete frontmatter preserves all text. Export still retains source bytes.

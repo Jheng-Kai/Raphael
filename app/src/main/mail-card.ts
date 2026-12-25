@@ -31,14 +31,14 @@ export const mailEditable = (draft: MailDraftCard): boolean => draft.state === "
 
 export function mailErrorText(draft: MailDraftCard): string {
   if (draft.kind === "slack") {
-    if (draft.state === "failed") return t("slack.errFailed");
     if (draft.error === "no_sender") return t("slack.noSender");
     if (draft.error === "forbidden") return t("slack.errForbidden");
     if (draft.error === "empty") return t("slack.errEmpty");
   }
-  if (draft.state === "failed") return plain("mail.errFailed");
+  if (draft.error && Object.prototype.hasOwnProperty.call(ERRORS, draft.error)) return plain(ERRORS[draft.error]);
+  if (draft.state === "failed") return draft.kind === "slack" ? t("slack.errFailed") : plain("mail.errFailed");
   if (!draft.error) return "";
-  return plain(ERRORS[draft.error] ?? "mail.errOther");
+  return plain("mail.errOther");
 }
 
 export function senderMarkHTML(name: string): string {
@@ -77,15 +77,14 @@ function editableHTML(draft: MailDraftCard, connecting: boolean): string {
   const from = fromOf(draft);
   const canSend = editable && !!from;
   const slack = draft.kind === "slack";
-  const well = `<div class="card-well"><div class="mail-rows">${senderRow(draft, editable)}${fieldRow(draft, "to", slack ? t("slack.to") : plain("mail.to"), editable)}` +
+  const form = `<div class="mail-form"><div class="mail-rows">${senderRow(draft, editable)}${fieldRow(draft, "to", slack ? t("slack.to") : plain("mail.to"), editable)}` +
     (draft.cc ? fieldRow(draft, "cc", plain("mail.cc"), editable) : "") + (slack ? "" : fieldRow(draft, "subject", plain("mail.subject"), editable)) + `</div>` +
     `<textarea class="mb-fin mb-ta mail-body" data-mail-field="body" aria-label="${esc(plain("mail.body"))}" rows="5" maxlength="50000" spellcheck="false"${editable ? "" : " disabled"}>${esc(draft.body)}</textarea></div>`;
   return cardHTML({ title: slack ? t("slack.title") : plain("mail.title"), mark: senderMarkHTML(from?.name ?? draft.from.name), status: failed ? "failed" : sending ? "waiting" : "ready",
-    hideStatus: uncertain,
-    statusText: failed ? t("cards.sendFailed") : sending ? t("mail.sending") : slack ? t("slack.confirm") : cardPromptText("draft"),
-    body: failed && !uncertain ? t("cards.retained") : draft.author_name ? t("mail.handedBy", { p0: draft.author_name }) : undefined,
-    content: well + (!from && !connecting ? noticeHTML(slack ? "slack" : "mail", "store") : "") +
-      (mailErrorText(draft) ? `<div class="mail-note" role="status" data-mail-error="${esc(draft.error ?? draft.state)}">${esc(mailErrorText(draft))}</div>` : ""),
+    hideStatus: uncertain || (draft.state === "draft" && !canSend),
+    statusText: failed ? t("cards.sendFailed") : sending ? t("mail.sending") : cardPromptText("draft"),
+    failure: mailErrorText(draft), body: draft.author_name ? t("mail.handedBy", { p0: draft.author_name }) : undefined,
+    content: form + (!from && !connecting ? noticeHTML(slack ? "slack" : "mail", "store") : ""),
     actions: sending ? "" : (uncertain ? "" : btn(esc(failed ? t("cards.retry") : plain("mail.send")), "sm pri", ` data-act="mail-send" data-mail="${esc(draft.id)}"${canSend ? "" : " disabled"}`)) +
       btn(esc(plain("mail.discard")), "sm", ` data-act="mail-discard" data-mail="${esc(draft.id)}"`),
     cls: "mail-card", attrs: ` data-draft-kind="${draft.kind ?? "email"}" data-mail-card="${esc(draft.id)}" data-mail-state="${esc(draft.state)}" data-digest="${esc(draft.digest)}" data-version="${draft.version}" data-from="${esc(draft.from.key)}" data-senders="${esc(JSON.stringify(draft.senders))}"`,
@@ -98,7 +97,7 @@ function settledHTML(draft: MailDraftCard, stopped = false): string {
     cls: "mail-done", attrs: ` data-mail-card="${esc(draft.id)}" data-mail-state="${esc(draft.state)}"` });
   return cardHTML({ title: draft.kind === "slack" ? t("slack.title") : draft.subject || plain("mail.title"), mark: senderMarkHTML(draft.from.name), status: sent ? "done" : "ready",
     statusText: sent ? t("cards.done") : t("mail.discardedShort"),
-    content: cardDisclosureHTML(draft.id, `<div class="card-well"><p class="card-body">${esc(sent ? t("mail.sent", { p0: recipientsLine(draft.to) }) : draft.kind === "slack" ? t("slack.discarded") : plain("mail.discarded"))}</p><p class="card-body">${linkedText(draft.subject)}</p><p class="card-body">${linkedText(draft.body)}</p></div>`),
+    content: cardDisclosureHTML(draft.id, `<div class="mail-form mail-sent"><p class="card-body">${esc(sent ? t("mail.sent", { p0: recipientsLine(draft.to) }) : draft.kind === "slack" ? t("slack.discarded") : plain("mail.discarded"))}</p><p class="card-body">${linkedText(draft.subject)}</p><p class="card-body">${linkedText(draft.body)}</p></div>`),
     cls: "mail-done", attrs: ` data-mail-card="${esc(draft.id)}" data-mail-state="${esc(draft.state)}"`,
   });
 }
@@ -122,9 +121,12 @@ export function mailHandedLineHTML(draft: MailDraftHanded, face: string): string
     eventLineHTML(t("handoff.forwarded", { p0: NAME }), face, draft.holder_name) + `</div>`;
 }
 
+export const showsMailCard = (turn: AgentTurn, draft: MailDraft): draft is MailDraftCard =>
+  draft.mode === "card" && (turn.scope !== "room" || draft.kind !== "slack");
+
 export function mailCardsHTML(turn: AgentTurn, look: MailLook = {}): string {
   const connecting = !!turn.connectors?.some(card => ["pending", "authorizing", "failed"].includes(card.state));
-  return (turn.drafts ?? []).filter(draft => turn.scope !== "room" || draft.mode !== "card" || draft.kind !== "slack").map((draft: MailDraft) => (draft.mode === "card" ? mailCardHTML(draft, look, stoppedTurn(turn), connecting) : "")).join("");
+  return (turn.drafts ?? []).map(draft => showsMailCard(turn, draft) ? mailCardHTML(draft, look, stoppedTurn(turn), connecting) : "").join("");
 }
 
 export function mailHandedLinesHTML(turn: AgentTurn, look: MailLook = {}): string {

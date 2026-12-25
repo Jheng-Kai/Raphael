@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startComposition } from "./test-support/composition";
 import { afterEach, describe, expect, test } from "vitest";
 import { openPrimaryPicker } from "./primary-picker";
 import type { Member } from "./types";
@@ -88,8 +92,9 @@ describe("the primary contact's window", () => {
   test("the search narrows the list by name or role, and a choice it hides is dropped, never answered", async () => {
     const answer = openPrimaryPicker({ members: MEMBERS, chosen: 2 });
     const input = dialog().querySelector<HTMLInputElement>("[data-primary-search]")!;
-    input.value = "文書";
-    input.dispatchEvent(new Event("input"));
+    const commit = startComposition(input, "文書");
+    expect(dialog().querySelectorAll(".mb-chat-choice")).toHaveLength(3);
+    commit();
     expect([...dialog().querySelectorAll<HTMLElement>('[role="radio"]')].map((el) => el.dataset.id)).toEqual(["3"]);
     expect(checked()).toEqual([]);
     expect(setButton().disabled).toBe(true);
@@ -134,9 +139,48 @@ describe("the primary contact's window", () => {
     expect(await answer).toBeNull();
     answer = openPrimaryPicker({ members: MEMBERS, immediate: true });
     const input = dialog().querySelector<HTMLInputElement>("[data-primary-search]")!;
-    input.value = "文書";
-    input.dispatchEvent(new Event("input"));
+    const commit = startComposition(input, "文書");
+    expect(dialog().querySelectorAll(".mb-chat-choice")).toHaveLength(3);
+    commit();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     expect(await answer).toBe(3);
   });
+});
+
+test("a long name or description is one cut line, told whole where the pointer rests", () => {
+  document.body.innerHTML = "";
+  void openPrimaryPicker({ members: MEMBERS });
+  const row = document.querySelector<HTMLElement>('.mb-chat-choice[data-id="2"]')!;
+  const name = row.querySelector<HTMLElement>(".mb-chat-text > b")!;
+  row.dispatchEvent(new Event("pointerover", { bubbles: true }));
+  expect(row.title).toBe("");
+  Object.defineProperty(name, "scrollWidth", { configurable: true, value: 500 });
+  Object.defineProperty(name, "clientWidth", { configurable: true, value: 200 });
+  name.dispatchEvent(new Event("pointerover", { bubbles: true }));
+  expect(row.title).toBe(name.textContent);
+  const css = readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.mb-chat-choice > .mb-chat-text { flex: 1; }\n.mb-chat-text > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n");
+});
+
+test("one tab stop follows the primary choice and arrows wrap within the search results", async () => {
+  const answer = openPrimaryPicker({ members: MEMBERS, chosen: 1 });
+  const stops = () => [...dialog().querySelectorAll<HTMLElement>('[role="radio"]')].filter(row => row.tabIndex === 0).map(row => row.dataset.id);
+  expect(stops()).toEqual(["1"]);
+  const input = dialog().querySelector<HTMLInputElement>("[data-primary-search]")!;
+  input.value = "小";
+  input.dispatchEvent(new Event("input"));
+  expect(stops()).toEqual(["2"]);
+  expect(checked()).toEqual([]);
+  choice(2).focus();
+  for (const [key, id] of [["ArrowUp", 3], ["ArrowRight", 2], ["ArrowDown", 3], ["ArrowLeft", 2]] as const) {
+    const arrow = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(true);
+    expect(stops()).toEqual([String(id)]);
+    expect(checked()).toEqual(stops());
+    expect(document.activeElement).toBe(choice(id));
+    expect(dialog().querySelectorAll(".mb-chat-choice > .i")).toHaveLength(1);
+  }
+  setButton().click();
+  expect(await answer).toBe(2);
 });

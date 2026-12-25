@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, test } from "vitest";
 import { setLocale } from "../i18n";
 import type { StatsSummary } from "../types";
 import type { DeviceSettings } from "../types";
@@ -72,11 +73,11 @@ describe("the dictation overview", () => {
 
   test("the first number names what the core counts: a CJK character or a Latin word is one", () => {
     const first = (): string => usageHTML(stats).match(/<div class="icard">.*?<\/div><\/div>/)![0];
-    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>字</small></div><div class="k">聽寫字數</div></div>');
+    expect(first()).toBe('<div class="icard"><div class="k">聽寫字數</div><div class="v">1,200<small>字</small></div></div>');
     setLocale("en");
-    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>words</small></div><div class="k">Words dictated</div></div>');
+    expect(first()).toBe('<div class="icard"><div class="k">Words dictated</div><div class="v">1,200<small>words</small></div></div>');
     setLocale("ja");
-    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>語</small></div><div class="k">音声入力した語数</div></div>');
+    expect(first()).toBe('<div class="icard"><div class="k">音声入力した語数</div><div class="v">1,200<small>語</small></div></div>');
   });
 
   test("the numbers are four cards and the activity has its grid and its paging", () => {
@@ -98,4 +99,18 @@ describe("the dictation overview", () => {
     expect(html).not.toContain("home-stage");
     expect(html).not.toContain("turns-card");
   });
+});
+
+it("pads every card of the overview alike", () => {
+  const css = readFileSync("src/main/dictation-overview.css", "utf8");
+  const padding = (selector: string): string | undefined => css.split("\n").find(line => line.startsWith(`${selector} {`))?.match(/padding: ([^;]+);/)?.[1];
+  expect([padding(".page-overview .card"), padding(".page-overview .icard")]).toEqual(["var(--sp-5)", "var(--sp-5)"]);
+});
+
+it("ends the page with its version at the right, scrolled with the page at every width, with nothing fixed to the window", () => {
+  expect(overviewHTML()).toMatch(/<\/div><p class="ver num home-version" hidden><\/p>$/);
+  const css = readFileSync("src/main/dictation-overview.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.home-version \{ margin: var\(--sp-3\) 0 0; text-align: right;[^}]*\}$/m);
+  expect(css).not.toMatch(/position: fixed|home-version \{ display: none/);
+  expect(readFileSync("src/main/main.ts", "utf8")).not.toContain("home-version");
 });

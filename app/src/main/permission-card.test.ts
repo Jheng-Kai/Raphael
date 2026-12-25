@@ -47,6 +47,23 @@ test("payment approval shows merchant, amount and card label without expanding d
   expect(html).not.toContain('class="card-detail"');
 });
 
+test("permission drafts preserve blank lines and wrap unbroken text before and after approval", () => {
+  const browser = new Window(), doc = browser.document;
+  const style = doc.createElement("style");
+  style.textContent = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  doc.head.append(style);
+  const body = "Updates\n\n  " + "x".repeat(300) + "\nhttps://example.test/";
+  for (const state of ["pending", "allowed"] as const) {
+    doc.body.innerHTML = permissionCardHTML(card({ state, message: { to: "#planning", body } }));
+    const draft = doc.querySelector(".card-well > .card-body:last-child")!;
+    expect(draft.textContent).toBe(body);
+    expect(draft.querySelector("a")?.textContent).toBe("https://example.test/");
+    expect(browser.getComputedStyle(draft).whiteSpace).toBe("pre-wrap");
+    expect(browser.getComputedStyle(draft).overflowWrap).toBe("anywhere");
+  }
+  void browser.happyDOM.abort();
+});
+
 test("real app permissions name their member and action in all window languages", () => {
   const words = {
     "zh-TW": ["Alex想要傳送 Slack 訊息", "Alex想要寄信", "Alex想要使用 Slack"],
@@ -70,7 +87,7 @@ test("real app permissions name their member and action in all window languages"
 });
 
 test("Raphael permission headings use the window language even if the roster name is English", () => {
-  for (const [locale, title] of [["zh-TW", "拉斐爾想要傳送 Slack 訊息"], ["en", "Raphael wants to send a Slack message"], ["ja", "ラファエル が Slack のメッセージを送信しようとしています"]] as const) {
+  for (const [locale, title] of [["zh-TW", "拉斐爾想要傳送 Slack 訊息"], ["en", "Raphael wants to send a Slack message"], ["ja", "ラファエルが Slack のメッセージを送信しようとしています"]] as const) {
     setLocale(locale);
     const html = turnHTML(turn({ member_id: 0, permissions: [card({ service: "Slack", tool: "SLACK_SEND_MESSAGE", message: { to: "#planning", body: "Exact message" } })] }), emptyTimelineState(), false, { ...LOOK, memberName: () => "Raphael" });
     expect(html).toContain(`<b class="card-title cc-name">${title}</b>`);
@@ -90,7 +107,7 @@ test("a router approval uses the real app mark even with a custom connector name
   expect(html).toContain('<b class="card-title cc-name">Alex想要傳送 Team chat 訊息</b>');
   expect(html.match(/<header[\s\S]+?<\/header>/)?.[0]).not.toContain("Composio");
   const batch = permissionCardHTML(card({ service: "", tool: "COMPOSIO_MULTI_EXECUTE_TOOL", summary }), true, "Alex");
-  expect(batch).toContain('<b class="card-title cc-name">Alex想要使用 已連結的 app</b>');
+  expect(batch).toContain('<b class="card-title cc-name">Alex想要使用已連結的 app</b>');
   expect(batch).not.toContain('class="card-body"');
   expect(batch).toContain("COMPOSIO_MULTI_EXECUTE_TOOL?");
 });
@@ -141,7 +158,7 @@ test("a local command that waits shows the command itself and its directory, wit
   const html = permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", always: false }));
   expect(html).toContain('<b class="card-title cc-name">Alex 想要執行指令</b>');
   expect(html).toContain('<p class="card-body cc-state">在你的電腦執行這個指令前，需要你確認。</p>');
-  expect(html).toContain('<pre class="local-command">Get-Process</pre>');
+  expect(html).toContain('<pre class="local-command"><span>Get-Process</span></pre>');
   expect(html).not.toContain("data-card-disclosure");
   expect(html).toContain("D:\\Project");
   expect(html).not.toContain('data-act="local-settings"');
@@ -156,7 +173,7 @@ test("a local command the member explained says it in plain words and keeps the 
   expect(html).not.toContain("在你的電腦執行這個指令前");
   const detail = html.slice(html.indexOf('<div class="card-detail"'));
   expect(detail).toMatch(/^<div class="card-detail" id="[^"]+" hidden>/);
-  expect(detail).toContain('<pre class="local-command">Get-Process</pre>');
+  expect(detail).toContain('<pre class="local-command"><span>Get-Process</span></pre>');
   expect(detail).toContain("D:\\Project");
   const first = permissionCardHTML(card({ kind: "local_access", service: "Alex", summary: "Get-Process", reason: "D:\\Project", explain: "看看哪個程式最吃 CPU", always: true }));
   expect(first).toContain("看看哪個程式最吃 CPU");
@@ -180,7 +197,7 @@ test("settled permission pills are short and the full decision remains in detail
 
 test("everything in a card's well keeps its distance from the well's edges", () => {
   const css = readFileSync("src/main/card.css", "utf8");
-  expect(css).toContain(".card-well.card-body, .card-well > :is(.card-body, .local-command) { margin: 0; padding: 10px 12px; }");
+  expect(css).toContain(".card-well.card-body, .card-well > :is(.card-body, .card-field, .local-command) { margin: 0; padding: var(--sp-2) var(--sp-3); }");
   const command = card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", always: false });
   for (const shown of [command, { ...command, explain: "看看哪個程式最吃 CPU" }, card({ message: { to: "#planning", body: "Plan" } }), card({ state: "denied" })]) {
     const { document } = new Window();
@@ -200,7 +217,7 @@ test("a connected message shows its exact recipient, subject and body at once wh
   expect(html).toContain('<p class="card-body">Please review the sample plan.</p>');
   expect(html).not.toContain("data-card-disclosure");
   const css = readFileSync("src/main/card.css", "utf8");
-  expect(css).toContain(".card-well > .card-field { display: flex; gap: 12px; padding: 10px 12px; }");
+  expect(css).toContain(".card-well > .card-field { display: flex; gap: var(--sp-3); }");
   expect(css).toContain(".permission-card:not(.owner-question) > .card-well { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }");
   expect(permissionCardHTML(card({ state: "allowed", message: { to: "#planning", body: "<sample>" } }))).toContain("&lt;sample&gt;");
 });
@@ -248,7 +265,7 @@ describe("a permission card", () => {
 
   test("names the computer for a step on it, with the computer's icon", () => {
     const html = permissionCardHTML(card({ kind: "step", service: "", tool: "", summary: "要送出這封信嗎？" }));
-    expect(visible(html)).toContain("拉斐爾想要使用 電腦 需要你允許");
+    expect(visible(html)).toContain("拉斐爾想要使用電腦 需要你允許");
     expect(html).toContain("要送出這封信嗎？");
     expect(html).toContain("<svg");
   });
@@ -273,7 +290,7 @@ describe("a permission card", () => {
     setLocale("en");
     expect(visible(permissionCardHTML(card({ summary: "Allow Gmail to run send_email?" })))).toBe("Raphael wants to use Gmail Approval needed Gmail Allow Gmail to run send_email? Allow once Always allow Deny");
     setLocale("ja");
-    expect(visible(permissionCardHTML(card({ summary: "Gmail に send_email を実行させますか？" })))).toBe("ラファエル が Gmail を使用しようとしています 承認が必要 Gmail Gmail に send_email を実行させますか？ 今回だけ許可 常に許可 拒否");
+    expect(visible(permissionCardHTML(card({ summary: "Gmail に send_email を実行させますか？" })))).toBe("ラファエルが Gmail を使用しようとしています 承認が必要 Gmail Gmail に send_email を実行させますか？ 今回だけ許可 常に許可 拒否");
     expect(visible(permissionCardHTML(card({ state: "denied" })))).toContain("拒否しました。実行していません");
   });
 
@@ -299,9 +316,10 @@ describe("a permission card", () => {
 });
 
 test("a long question to the owner wraps whole in its card title instead of ending in an ellipsis", () => {
-  const css = readFileSync("src/main/agent.css", "utf8");
-  expect(css).toMatch(/\.cc-name \{[^}]*white-space: nowrap;/);
-  expect(css).toContain(".permission-card .card-title.cc-name { white-space: normal; overflow: visible; }");
+  const sheets = ["agent.css", "card.css", "members.css"].map(file => readFileSync(`src/main/${file}`, "utf8")).join("\n");
+  const titles = [...sheets.matchAll(/([^{}]*\.(?:card-title|cc-name)[^{}]*)\{([^{}]*)\}/g)];
+  expect(titles.some(([, selector, body]) => selector!.trim() === ".card-title" && body!.includes("overflow-wrap: anywhere;"))).toBe(true);
+  expect(titles.filter(([, , body]) => /nowrap|ellipsis|line-clamp|overflow:\s*hidden/.test(body!)).map(([, selector]) => selector!.trim())).toEqual([]);
 });
 
 
@@ -310,4 +328,21 @@ test("an approval that could not be saved says it was allowed only once", () => 
   const failed = card({ state: "allowed", save_failed: true });
   expect(permissionStateText(failed)).toBe("Allowed once. Could not save this approval.");
   expect(permissionCardHTML(failed)).toContain("Could not save this approval.");
+});
+
+test("the refusals are one group, so a row that does not hold every answer keeps them together above the yes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.conversation-card \.card-actions:has\(> \.card-refusals\) \{ flex-wrap: wrap-reverse; \}$/m);
+  expect(css).toMatch(/^\.card-refusals \{ display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: var\(--sp-2\); \}$/m);
+  expect(readFileSync("src/main/permission-card.ts", "utf8")).toContain('`<span class="card-refusals">`');
+});
+
+test("an option of a command stays one piece on a line, and the text to read and copy is the exact command", () => {
+  const command = "Get-Process | Select-Object -First 10\n  grep --max-count=1 <a>";
+  const holder = new Window().document;
+  holder.body.innerHTML = permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: command, always: false }));
+  const pre = holder.querySelector(".local-command")!;
+  expect(pre.textContent).toBe(command);
+  expect([...pre.children].map(piece => piece.textContent)).toEqual(["Get-Process", "Select-Object", "-First", "--max-count=1"]);
 });

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { setLocale } from "./i18n";
+import { readFileSync } from "node:fs";
+import { setLocale, t } from "./i18n";
 
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
@@ -35,7 +36,7 @@ test("a failed answer to a background permission shows its failure on the permis
   const question: BackgroundQuestion = { ...QUESTION, permission: { id: "q-1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 } };
   api.core.mockImplementation(async (method: string) => {
     if (method === "background.questions.list") return { questions: [question] };
-    throw new Error("Synthetic answer failure");
+    throw new Error("core is not running");
   });
   const questions = createBackgroundQuestions({ memberId: () => 0 });
   document.body.append(questions.element);
@@ -43,6 +44,9 @@ test("a failed answer to a background permission shows its failure on the permis
   questions.element.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!.click();
   await vi.waitFor(() => expect(questions.element.querySelector("[data-card-retry]")).not.toBeNull());
   const card = questions.element.querySelector<HTMLElement>(".permission-card")!;
+  expect(card.querySelector(".card-failure-note")?.textContent).toBe(t("format.010"));
+  expect(card.textContent).not.toContain(t("cards.retained"));
+  expect(card.textContent).not.toContain(t("cards.tryAgain"));
   expect(card.querySelector(":scope > .card-failure [data-card-retry]")).not.toBeNull();
   expect([...questions.element.querySelectorAll<HTMLElement>(".card-actions")].filter(row => !row.hidden && !row.closest("[hidden]"))).toHaveLength(1);
   questions.element.remove();
@@ -74,13 +78,12 @@ describe("the card of a question of the background", () => {
     expect(html).not.toContain("/brand/app-emblem-light-64.webp");
   });
 
-  test("in a member's thread it is that member's: their face and name, plain words, no 《》 and no emblem", () => {
-    const face = '<span class="av mb-av mb-av-letter bgq-face" aria-hidden="true">小</span>';
-    const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, { face, name: "小幫手" });
-    expect(visible(html)).toBe("小幫手 想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
+  test("a background question names its member without drawing a face or an emblem", () => {
+    const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, "小幫手");
+    expect(visible(html)).toBe("小幫手想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
     expect(html).not.toContain("《");
     expect(html).not.toContain("/brand/");
-    expect(html).toContain("小幫手 想要執行動作");
+    expect(html).toContain("小幫手想要執行動作");
     expect(html).not.toContain("bgq-face");
     expect(html).toContain('data-bgq="yes" data-task="7" data-id="q-1"');
   });
@@ -189,4 +192,66 @@ describe("the cards of a thread", () => {
       vi.useRealTimers();
     }
   });
+});
+
+test("a background question stands one gap above the composer, as every card there does", async () => {
+  const { readFileSync } = await import("node:fs"), { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "background-questions.css"), "utf8");
+  expect(css).toMatch(/\.bgq-list \{[^}]*margin: var\(--sp-1\) calc\(-1 \* var\(--sp-3\)\) 0; padding: 0 var\(--sp-3\) var\(--sp-2\);/);
+});
+
+test("a stack of approvals takes the room over the message box and scrolls inside it, softened where more lies", async () => {
+  api.core.mockResolvedValue({ questions: [QUESTION, { ...QUESTION, id: "q-2", task_id: 8 }] });
+  const questions = createBackgroundQuestions({ memberId: () => 0 });
+  document.body.append(questions.element);
+  const list = questions.element;
+  Object.defineProperties(list, { scrollHeight: { get: () => 900 }, clientHeight: { get: () => 400 } });
+  await questions.load();
+  expect([list.hasAttribute("data-above"), list.hasAttribute("data-below")]).toEqual([false, true]);
+  list.scrollTop = 500;
+  list.dispatchEvent(new Event("scroll"));
+  expect([list.hasAttribute("data-above"), list.hasAttribute("data-below")]).toEqual([true, false]);
+  questions.dispose();
+  list.remove();
+  const css = readFileSync("src/main/background-questions.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".ra-dock:has(> .ra-bgq > .bgq-list:not([hidden])) { display: flex; flex-direction: column; max-height: calc(100% - var(--row-lead, var(--pa-top)) - var(--pa-dock-bottom) - var(--sp-2)); }");
+  expect(css).toMatch(/^\.bgq-list \{[^}]*overflow-y: auto;/m);
+  expect(css).toContain(".ra-stage.is-page > .ra-dock > .ra-bgq > .bgq-list { max-height: 50vh; }");
+});
+
+test("stands on the page's own ground over an opened page, so a fading card never shows the page's words through it", () => {
+  const css = readFileSync("src/main/background-questions.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.ra-stage\.is-page > \.ra-dock > \.ra-bgq::before \{ content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var\(--reply-width, min\(560px, 100%\)\); border-radius: var\(--sp-5\); background: var\(--content\); pointer-events: none; \}$/m);
+  expect(css).toMatch(/^\.ra-stage\.is-page > \.ra-dock > \.ra-bgq \{[^}]*isolation: isolate; \}$/m);
+  expect(css).toMatch(/^\.bgq-list\[data-below\] \{ --fade-foot: var\(--sp-5\); \}$/m);
+});
+
+test("another answer and a refresh leave the first failure on its own background question", async () => {
+  let listed = [QUESTION, { ...QUESTION, id: "other", task_id: 8 }];
+  const received: unknown[] = [];
+  api.core.mockImplementation(async (method, data) => {
+    if (method === "background.questions.list") return { questions: listed };
+    received.push(data);
+    if (received.length === 1 || received.length === 3) throw new Error("core is not running");
+    listed = listed.filter(item => item.id !== data.question_id);
+    return { status: "approved" };
+  });
+  const cards = createBackgroundQuestions({ memberId: () => 0 });
+  document.body.append(cards.element);
+  const button = (selector: string) => cards.element.querySelector<HTMLButtonElement>(selector)!;
+  await cards.load();
+  button('[data-bgq="no"]').click();
+  await vi.waitFor(() => expect(button("[data-card-retry]")).not.toBeNull());
+  button('[data-id="other"]').click();
+  await vi.waitFor(() => expect(cards.element.children).toHaveLength(1));
+  listed = [{ ...QUESTION, text: "New details" }];
+  await cards.load();
+  button("[data-card-retry]").click();
+  await vi.waitFor(() => expect(cards.element.querySelectorAll("[data-card-retry]")).toHaveLength(1));
+  expect(cards.element.querySelectorAll(".card-failure-note")).toHaveLength(1);
+  button("[data-card-retry]").click();
+  await vi.waitFor(() => expect(cards.element.hidden).toBe(true));
+  expect(received).toEqual([expect.objectContaining({ approved: false }), expect.objectContaining({ question_id: "other" }), received[0], received[0]]);
+  cards.dispose();
+  cards.element.remove();
 });

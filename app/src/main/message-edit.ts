@@ -9,7 +9,7 @@ export function ownerMessageTurn(turn: AgentTurn): boolean {
 }
 
 export function answeredTurn(turn: AgentTurn): boolean {
-  const lines = turn.messages ?? [];
+  const lines = (turn.messages ?? []).filter(line => !line.opening);
   if (lines.some(line => (line.kind === "reply" || line.kind === "media") && line.text.trim() !== "")) return true;
   return !lines.some(line => line.kind === "reply") && turn.status !== "confirm" && turn.route !== "draft" && turn.text.trim() !== "";
 }
@@ -40,11 +40,11 @@ export interface OwnerEditing {
 export function ownerEditorHTML(editing: OwnerEditing, files: string, quote: string): string {
   const chips = editing.missing.map((file, index) => `<span class="cmp-chip" data-missing><span class="cmp-chip-t">${esc(file.name)} · ${esc(t("chat.reattach"))}</span>` +
     `<button type="button" class="chip-x" data-act="drop-edit-missing" data-index="${index}" aria-label="${esc(t("agent.unattach"))}" title="${esc(t("agent.unattach"))}">${ico("x")}</button></span>`).join("");
-  const bubble = `<div class="bubble">${quote}<div class="message-text">` +
+  const bubble = `<div class="bubble"><div class="message-text">` +
     `<textarea class="msg-editor-input" data-edit-input rows="1" aria-label="${esc(t("chat.edit"))}">${esc(editing.text)}</textarea></div>` +
     `<div class="msg-editor-under">${chips ? `<div class="msg-editor-files">${chips}</div>` : ""}` +
     `<div class="msg-editor-actions">${btn(`<span>${esc(t("common.cancel"))}</span>`, "sm", ' data-act="edit-cancel"')}${btn(esc(t("chat.send")), "sm pri", ` data-act="edit-send"${editing.sendable ? "" : " disabled"}`)}</div></div></div>`;
-  return files ? `<div class="owner-content">${files}${bubble}</div>` : bubble;
+  return quote + (files ? `<div class="owner-content">${files}${bubble}</div>` : bubble);
 }
 
 export function carryEditor(before: Element, after: Element): () => void {

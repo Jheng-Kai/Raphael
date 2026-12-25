@@ -1,5 +1,15 @@
 # Onboarding
 
+R-GUIDE-02. Edit an own server in `onboarding-services`. Search for a different service and return. Check the address, masked token and caret.
+
+R-UI-35. In `onboarding-abilities` choose a speech service and change both model and voice. Check both choices in Settings.
+
+R-GUIDE-02. After completing `onboarding-abilities`, edits on the reused guide root no longer change service buttons.
+
+R-GUIDE-02. Change another connection during an `onboarding-services` sign-in or server write. Finish, fail, cancel or revisit the step. Its check must follow the latest inventory.
+
+R-GUIDE-02. In `onboarding-services` compare expired sign-in, missing key, failure, unchecked, duplicate and no tools with the connected list. Renew a sign-in on the same server.
+
 ## Sub-features
 
 While the guide is up the window is the card itself: guide-window.ts
@@ -15,7 +25,7 @@ the window's creation and again whenever its theme changes, so no light strip sh
 `after-onboarding` those at its end: one size and one place request in all, none after the guide.
 The welcome's language is a quiet button at the card's top left (globe, the language's own name, chevron; its
 name is its aria-label) that opens the language picker (language-picker.ts: each language in its own script, a
-search field once there are more than eight).
+search field once there are more than eight, the check at the right end of the chosen row).
 
 A welcome, the first slime (its look and its name), then three steps that are each a choice, then entry into the usable
 app with first-run state saved. There are no practice lessons, no microphone step and no completion screen. Everything sits in one card of a designed size (at most 1080 x 720) in the middle of
@@ -46,7 +56,7 @@ Settings has no tour entry;
    (`onboarding.demoSummary`). Then one pill, `onboarding.start` ("Start").
 1. **The first slime** (`onboarding-slime`, checks `onboarding-slime-waits` and `onboarding-slime`, R-CHIEF-01, R-RAPHAEL-UI-06): the owner's
    first slime, their chief of staff from then on, is a slime of their own, not Raphael. Its slime stands large in the middle (112 px,
-   wearing the chief's crown), under it its name in the guide's own pill field (at most 16 characters, centred), and under
+   wearing the chief's crown), under it its name in the app's ordinary field (at most 16 characters, centred), and under
    that the members' own slime picker (slime-tabs.ts, the one `members.newMember` ("New teammate") and the member settings open) without the popover's
    chrome; its look starts as the first blue slime and a press dresses it at once. The name is the one thing the guide asks
    of everyone: the built-in name is never put in the field, and the way on (and Enter in the field) waits for a name. The
@@ -62,8 +72,8 @@ Settings has no tour entry;
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
    square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows
-   only its account), and on the right its one button, then the check of a ready tile (black edge in
-   light, lifted fill in dark; the check carries the word a reader hears). Three tiles to a row where
+   only its account), and on the right its one button, then the check of a ready tile (the tile wears the
+   fill of a chosen row in both themes, with no ring; the check carries the word a reader hears). Three tiles to a row where
    each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has `providers.connect` ("Connect"),
    which opens the same editor as Settings › `providers.title` ("Models") › `providers.add` ("Add a provider") (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own
    (R-COPY-02). ChatGPT and the command-line tools are driven by the same account controller as
@@ -82,10 +92,15 @@ Settings has no tour entry;
    (connection-setup.ts); n8n, which runs on the owner's own server (connections.ts `ownServerApps`),
    has `conn.join`, which opens its address and access token across its tile with `common.cancel` and `providers.connect`, and Enter
    adds it through `integrations.add` with the store's header.
-   A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; a connected one has the check.
+   A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; only an app the current inventory reports as connected has a check.
+   While the inventory is pending, an existing service has a spinner in its tile.
+   A newly saved server awaiting its first read and a switched-off server say `cards.templateSaved` ("Saved"). An unreadable entry says so and offers `onboarding.retry`.
+   Retrying reads the inventory without saving or signing in again.
+   Cancel on either a managed or a built-in tile calls `integrations.connect_cancel`. Start the same sign-in
+   again and let the earlier one answer. Only the new attempt can change the waiting tile.
    A waiting tile keeps its words inside it in every language and its `common.cancel` stops the wait at once, even
-   when the login never answers; lists the core does not answer within 15 s turn into `onboarding.retry` ("Try again") (a cancelled
-   sign-in never leaves the step spinning).
+   when the login never answers. A cancelled sign-in never leaves the step spinning. If the core has not returned
+   the service list after ten minutes (`SERVICES_WAIT_MS`), the step offers `onboarding.retry` ("Try again").
 4. **Abilities** (`onboarding-abilities`, `onboarding-abilities-choice`): the shared abilities
    of Settings > Tools (web search, reading web pages, images, PDFs and speech output) in the guide's
    list of rows with icons. Each says which service it uses, keeps its switch and
@@ -109,6 +124,8 @@ and the title, the floating slimes, the column and the foot stay the same
 elements. Scene `onboarding-abilities-still` (motion on) opens `services.vision` ("Images"), closes it with × and again with Esc, and checks that every
 part is the same element at the same place, the page is not scrolled, and no row, title or slime is coming in (checks
 `onboarding-abilities-still-before`, `-open` and `-closed`; it fails if the step is drawn again whole).
+
+While the first member is saved, the name field is disabled. A failure leaves the same name editable for another try.
 
 Every choice can be gone past without choosing; the first slime asks only for its name. The last step's primary button finishes; a first
 run then saves the device setting `onboarded`, a rerun from Settings does not.
@@ -153,7 +170,7 @@ the offer leaves it unanswered. The account menu has no route to relaunch the to
 lines, progress labels and confirmation copy come from fifteen `tour.*` catalogues.
 
 - **The offer** (`tour-offer`, `tour-offer-returning`, `tour-offer-skip`, `tour-offer-escape`):
-  Raphael grows from the face in its own entry at the sidebar's top (from the account button while there is no entry) and touches down under it at 250 ms, revealing its blue light.
+  Raphael grows from the face in its own button at the sidebar's top (from the account button while there is no button) and touches down under it at 250 ms, revealing its blue light.
   The bubble appears after the landing settles, at 430 ms. The offer says about two minutes. Start begins immediately.
   `tour-offer-settings-open` opens Settings over the offer and checks its portrait, light and
   buttons are hidden, its controls are inert and the answer is still unwritten.
@@ -177,7 +194,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   | `tour-step-7`, `tour-step-7-seen` | Press the model name inside the lit menu | The model list |
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
   | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
-  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's entry at the sidebar's top | Raphael's own conversation, which stays open to the end |
+  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's slime beside search | Raphael's own conversation, which stays open to the end |
   | `tour-step-11` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
@@ -202,7 +219,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   whole pixels, and only the light breathes over 2.6 s. The words being left fade where they stand; the new ones appear
   after landing. Reduced motion places both immediately.
 - **The goodbye** (`tour-end`, `tour-end-closed`): Finish clears the dim, Raphael returns to
-  its entry at the sidebar's top and hops twice as the farewell appears. Each hop is 12 px high and
+  its button at the sidebar's top and hops twice as the farewell appears. Each hop is 12 px high and
   takes 150 ms. The farewell fades 4.5 s after it appears. Reduced motion skips both hops.
 - **The checks**: `page-unshifted` checks the app root and the zero scroll offsets in
   `after-onboarding`, the offer scenes, `tour-step-1`, `tour-step-5`, every `-seen` scene and
@@ -245,18 +262,16 @@ inside it and clear of its name; the card keeps its designed size and sits in th
 rendered checks enforce this on `.ob-tile`: one row of at most 64 px (a wrapping status excepted),
 the 36 px mark square, the line on one line and the control on the right of the name, centred (the
 `.ob-item` hook of audit.mjs matches no element of the guide).
-R-UI-37: a headline of at least 28px per screen (`.ob-col > h2`; the dialogs of the abilities keep
-their own size) and a primary action that fills what the back arrow leaves of the action row (`.ob-actions`, 360px
-wide with the arrow, a circle as tall as the pill, at its left; R-UI-16 lets this one icon button keep the
-grey surface of the shared pill).
-`onboarding`, `onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the
-rendered check of the same name (`onboarding-welcome` for the welcome): the expected tiles in three
-columns, the control inside its tile, whole names, a headline, the floating slimes clear of the
-title, the arrow and the pill on one centred row as wide as the welcome's pill (the foot one control
-tall plus its padding, the content ending above it) and no purpose line. Vitest
-(`onboarding/mount.test.ts`): a step with a way back draws the arrow, which has no text and the name
-`onboarding.back` and goes back, then the pill and nothing else; the welcome draws the pill alone on a first run and
-on a rerun, and the way back from the first step returns to it.
+R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the dialogs of the abilities keep
+their own size). The welcome's one action is a wide pill (`.ob-actions`, 360px); every later step
+has the two round buttons together in the middle, the way back on a quiet grey and the way on in the
+solid accent (R-UI-16 lets the way back keep that grey).
+`onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the rendered check of the
+same name (`onboarding-welcome` for the welcome): the expected tiles in three columns, the control
+inside its tile, whole names, a headline, the floating slimes clear of the title, the pair centred
+(the foot one control tall plus its padding, the content ending above it) and no purpose line. Vitest
+(`onboarding/mount.test.ts`): the welcome draws the pill alone, and every later step a pair of round
+buttons, the way back before the way on, each named for assistive tech; the way back goes back one step.
 
 UI hand-off also runs these named scenes at 1920x1080 in both themes, as required by the shared
 guardian hand-off gate.

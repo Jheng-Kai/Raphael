@@ -1,3 +1,4 @@
+import { dialogStops } from "../dialog-focus";
 import { RAPHAEL_ID, faceHTML } from "../members";
 import { bindNavLayer } from "../nav-layers";
 import { btn, esc, headerCloseButton, reducedMotion, replay } from "../ui";
@@ -186,7 +187,7 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
       align: next.align,
     };
     if (!layer) return placeGroup(input);
-    const header = layer.querySelector<HTMLElement>(".cs-top, .set-head, .mb-dlg-head, .cb-head");
+    const header = layer.querySelector<HTMLElement>(".cs-top, .set-head, .page-bar, .mb-dlg-head, .cb-head");
     if (header) {
       const title = header.querySelector("h1, h2, h3");
       if (title && title.textContent) {
@@ -252,7 +253,6 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
     return playing ? Math.max(0, playing.plan.arrival - playing.elapsed()) : 0;
   }
 
-  const buttons = () => [...bubble.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
 
   function fadeWords(): void {
     if (reducedMotion() || bubble.classList.contains("is-hushed") || !bubble.childElementCount) return;
@@ -311,9 +311,7 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
     reflow() { if (model) apply(model, false); },
     contains(node) { return !!node && root.contains(node); },
     tab(controls, backward) {
-      const focusable = "button:not(:disabled), input, textarea, [contenteditable]";
-      const order = [...controls.flatMap(control => control.matches(focusable) ? [control] :
-        [...control.querySelectorAll<HTMLElement>(focusable)].filter(el => el.checkVisibility())), ...buttons()];
+      const order = [...controls.flatMap(control => dialogStops(control, true)), ...dialogStops(bubble)];
       const index = order.findIndex(item => item === document.activeElement);
       const next = index < 0 ? (backward ? order.length - 1 : 0) : (index + (backward ? -1 : 1) + order.length) % order.length;
       (order[next] ?? bubble).focus({ preventScroll: true });

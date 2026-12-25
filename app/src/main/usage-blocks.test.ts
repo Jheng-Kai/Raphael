@@ -30,13 +30,13 @@ test("every provider the owner uses has its block, in a stable order: the subscr
   expect(blocks[1]).toMatchObject({ name: "Claude 5 小時", value: "已重置", resetsAt: null });
   expect(blocks[1]!.used).toBeUndefined();
   expect(blocks[2]).toMatchObject({ name: "ChatGPT", value: "無法讀取" });
-  expect(blocks[3]).toMatchObject({ name: "OpenRouter 本月", value: "US$3.21", detail: "US$16.79 剩餘" });
+  expect(blocks[3]).toMatchObject({ name: "OpenRouter 本月", value: "US$3.21", detail: "剩 US$16.79" });
 });
 
 test("the same readings in another language, and the same blocks again at the next reading", () => {
   setLocale("en");
   expect(usageBlocks(owner(), NOW).map(block => `${block.name}: ${block.value}`)).toEqual([
-    "Codex Weekly: Used 65%", "Claude 5 hours: Reset", "ChatGPT: Can't be read", "OpenRouter This month: US$3.21"]);
+    "Codex Weekly: Used 65%", "Claude 5 hours: Reset", "ChatGPT: Can't be read", "OpenRouter this month: US$3.21"]);
   expect(JSON.stringify(usageBlocks(owner(), NOW))).toBe(JSON.stringify(usageBlocks(owner(), NOW)));
 });
 
@@ -86,6 +86,8 @@ test("OpenRouter says what OpenRouter reported for the key, and nothing it did n
   expect(openRouterBlock(key({ state: "unknown", usage: null }))).toBeNull();
   expect(openRouterBlock(key())).toMatchObject({ state: "spend", name: "OpenRouter 本月", value: "US$3.21" });
   expect(openRouterBlock(key())!.detail).toBeUndefined();
+  const limited = key({ usage: { daily: null, weekly: null, monthly: 3.21, total: null, limit: 20, limit_remaining: 16.79 } });
+  expect(openRouterBlock(limited)!.detail).toBe("剩 US$16.79");
   expect(openRouterBlock(key({ usage: { daily: null, weekly: null, monthly: null, total: null, limit: null, limit_remaining: null } }))).toMatchObject({ state: "unreadable", name: "OpenRouter" });
   expect(openRouterBlock(key({ state: "error", error: "network" }))).toMatchObject({ state: "spend", value: "US$3.21" });
   expect(openRouterBlock(key({ state: "error", error: "auth" }))).toMatchObject({ state: "unreadable" });
@@ -120,4 +122,5 @@ test("a spent window with credits to draw says the subscription runs on credits,
   expect(card.textContent).toContain("改用點數");
   expect(card.textContent).not.toContain("額度已用完");
   expect(card.querySelector(".run-credits")?.textContent).toBe("點數餘額 20,636");
+  expect(card.querySelector(".run-window-words > small")?.textContent).toBe("改用點數");
 });

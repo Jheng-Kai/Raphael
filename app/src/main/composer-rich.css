@@ -3,10 +3,11 @@
 .cmp-input[disabled], .cmp-input[readonly] { cursor: default; }
 .cmp-input > * { margin: 0; }
 .cmp-input p, .cmp-input h1, .cmp-input h2, .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6, .cmp-input li, .cmp-input blockquote { margin: 0; }
-.cmp-input .cmp-empty::before { content: attr(data-placeholder); float: inline-start; height: 0; color: color-mix(in srgb, var(--text) 38%, transparent); pointer-events: none; }
+.cmp-input .cmp-empty::before { content: attr(data-placeholder); float: inline-start; height: 0; margin-inline-start: 2px; color: color-mix(in srgb, var(--text) 36%, transparent); pointer-events: none; }
 .cmp-input .cmp-empty[data-prediction]::before { content: attr(data-prediction); float: none; position: absolute; inset-inline: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: auto; }
 
-.cmp-input h1, .cmp-input h2, .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6 { font-weight: var(--weight-semibold); line-height: 1.45; }
+.cmp-input h1, .cmp-input h2, .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6 { line-height: 1.45; }
+.cmp-input :is(h1, h2, h3, h4, h5, h6, b, strong) { font-weight: var(--weight-bold); }
 .cmp-input h1 { font-size: var(--fs-h1); }
 .cmp-input h2 { font-size: var(--fs-lg); }
 .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6 { font-size: var(--fs-md); }
@@ -24,8 +25,8 @@
 .cmp-input hr { border: 0; border-top: 1px solid var(--edge); margin: var(--sp-2) 0; }
 .cmp-input hr.ProseMirror-selectednode { border-top-color: var(--focus); }
 
-.cmp-input code { font-family: var(--mono); font-size: var(--fs-xs); padding: 0.12em 0.3em; border-radius: var(--r-sm); background: var(--surface-2); }
-.cmp-input pre { position: relative; margin: var(--sp-1) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); font: var(--fs-xs)/1.6 var(--mono); white-space: pre-wrap; }
+.cmp-input code { font-family: var(--mono); font-size: var(--fs-xs); padding: 0.12em 0.3em; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.cmp-input pre { position: relative; margin: var(--sp-1) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); font: var(--fs-xs)/1.6 var(--mono); white-space: pre-wrap; }
 .cmp-input pre code { padding: 0; background: transparent; font: inherit; }
 .cmp-input pre[data-language]::before { content: attr(data-language); position: absolute; top: 2px; inset-inline-end: var(--sp-2); color: var(--text-3); font: var(--fs-2xs)/1.6 var(--mono); pointer-events: none; }
 .cmp-input a.composer-link, .cmp-input .cmp-link, .cmp-input .cmp-skill { color: var(--link); text-decoration: none; }
@@ -51,7 +52,7 @@
 
 .cmp-input .cmp-math { display: inline-block; border-radius: var(--r-sm); cursor: default; user-select: none; }
 .cmp-input .cmp-math.is-selected { background: var(--selection); }
-.cmp-input .cmp-math-block { margin: var(--sp-1) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); }
+.cmp-input .cmp-math-block { margin: var(--sp-1) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .cmp-input .cmp-math-source { min-height: 1.6em; color: var(--text-2); font: var(--fs-xs)/1.6 var(--mono); white-space: pre-wrap; }
 .cmp-input .cmp-math-shown { margin-top: var(--sp-2); overflow-x: auto; text-align: center; user-select: none; }
 .cmp-input .cmp-math-block[data-empty="true"] .cmp-math-shown { display: none; }
@@ -60,7 +61,7 @@
 .cmp-input table { display: block; max-width: 100%; margin: var(--sp-1) 0; overflow-x: auto; border-collapse: collapse; }
 .cmp-input :is(td, th) { min-width: 3em; padding: 0.1em 0.7em; border: 1px solid var(--edge); vertical-align: top; }
 .cmp-input th { text-align: start; }
-.cmp-input tr:first-child > :is(td, th) { background: var(--surface-2); font-weight: var(--weight-semibold); }
+.cmp-input tr:first-child > :is(td, th) { background: color-mix(in srgb, var(--text) 6%, transparent); font-weight: var(--weight-semibold); }
 .cmp-input :is(td, th)[align="center"] { text-align: center; }
 .cmp-input :is(td, th)[align="right"] { text-align: end; }
 

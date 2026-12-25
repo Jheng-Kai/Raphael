@@ -1,30 +1,26 @@
-.settings-loading { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); color: var(--text-3); }
-.settings-skeleton { margin-top: var(--sp-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
+.settings-loading { margin: 0; padding-inline: calc(var(--card-pad) + var(--hair)); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
+.settings-skeleton { margin-top: var(--sp-2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
 .skeleton-heading, .skeleton-row i { display: block; border-radius: var(--r-sm); background: var(--track); animation: settings-pulse 1.6s ease-in-out infinite; }
-.skeleton-heading { width: 28%; height: 14px; margin-bottom: var(--sp-4); }
-.skeleton-card { padding: 0 var(--sp-4); border-radius: var(--r-lg); border: 1px solid var(--edge); background: var(--panel); }
-.skeleton-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-5); padding: var(--sp-4) 0; }
-.skeleton-row + .skeleton-row { border-top: 1px solid var(--line); }
+.skeleton-heading { width: 28%; height: 14px; margin: 2px 0 calc(var(--sp-2) + 2px) calc(var(--card-pad) + var(--hair)); }
+.skeleton-card { padding: 0 var(--card-pad); border-radius: var(--r-card); border: var(--hair) solid var(--chip-edge); background: var(--panel); }
+.skeleton-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-5); min-height: 56px; }
+.skeleton-row + .skeleton-row { border-top: var(--hair) solid var(--row-line); }
 .skeleton-row i:first-child { width: 44%; height: 12px; }
 .skeleton-row i:last-child { width: 28%; height: var(--h-ctl-sm); }
-.about-brand { display: flex; align-items: center; gap: var(--sp-4); margin: var(--sp-6) 0 var(--sp-5); user-select: none; }
-.about-name { font: 500 var(--fs-h1)/1.3 var(--display); letter-spacing: -0.025em; }
+.about-brand { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-5) var(--card-pad) 0; user-select: none; }
+.about-name { font: 400 var(--fs-lg)/22px var(--display); }
+.slist.about [data-act="help"] > .i { translate: calc(-1 * var(--sp-1)); }
 .lang-panel .lang-head { flex: none; }
 .lang-panel .lang-list { min-height: 0; }
-.lang-panel .lang-foot { flex: none; line-height: 1.55; }
+.lang-panel .lang-foot { flex: none; }
 @keyframes settings-pulse { 50% { opacity: .45; } }
 
 .data-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .data-heading h2 { margin: 0; }
-.modal-body .sgroup > .data-heading { margin-bottom: var(--sp-2); padding-right: var(--sp-4); }
+.data-heading > .btn { margin-block: calc((18px - var(--h-ctl)) / 2); }
+.data-heading > .btn.sm { margin-block: calc((18px - var(--h-ctl-sm)) / 2); }
+.modal-body .sgroup > .data-heading { margin-bottom: var(--sp-2); }
 .modal-body > h1 + .sgroup, .modal-body > h1 + div > .sgroup:first-child { margin-top: var(--sp-5); }
-.set-messaging > .sgroup { margin-top: var(--sp-2); }
-.set-messaging > h2 + .sgroup { margin-top: 0; }
 .set-account > h2 + .sgroup { margin-top: 0; }
 
-.modal-body .slist .ctl .sel, .lang-row > .sel { width: auto; max-width: 100%; justify-content: flex-end; gap: var(--sp-1); padding-inline: var(--sp-2); border-color: transparent; background-color: transparent; color: var(--text-2); }
-.modal-body .slist .ctl .sel:hover:not(:disabled), .modal-body .slist .ctl .sel[aria-expanded="true"], .lang-row > .sel:hover:not(:disabled), .lang-row > .sel[aria-expanded="true"] { border-color: transparent; background-color: transparent; color: var(--text); }
-.modal-body .slist .ctl .sel:disabled:hover { border-color: transparent; }
-.lang-row > .sel { flex: none; max-width: calc(52% + var(--sp-6)); margin-inline-end: var(--sp-1); }
-.modal-body .slist .ctl .sel.mp-trigger { justify-content: flex-start; padding-inline: var(--sp-3); border-color: var(--btn-edge); background-color: var(--btn); color: var(--text); }
-.modal-body .slist .ctl .sel.mp-trigger:hover:not(:disabled) { background-color: var(--hover); }
+.lang-row > .sel { flex: 0 1 auto; min-width: 0; max-width: none; margin-inline-end: var(--sp-1); }

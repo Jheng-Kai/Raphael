@@ -1,9 +1,9 @@
-import { GB, MB } from "./format";
+import { formatBytes, GB, MB, formatPercent } from "./format";
 import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
 import type { ConfirmWords } from "./member-dialogs";
 import type { LocalModel } from "./types";
-import { btn, esc, iconButton } from "./ui";
+import { btn, dotted, esc, iconButton } from "./ui";
 
 export interface LocalView {
   models: LocalModel[] | "loading" | "failed";
@@ -21,8 +21,7 @@ export type LocalState =
   | { kind: "active" };
 
 export function formatSize(bytes: number): string {
-  if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`;
-  return `${Math.round(bytes / MB)} MB`;
+  return formatBytes(bytes >= GB ? bytes : Math.round(bytes / MB) * MB, 1000);
 }
 
 const LANGUAGES: Record<string, () => string> = {
@@ -64,7 +63,7 @@ export function stateText(state: LocalState): string {
     case "absent":
       return t("local.stateAbsent");
     case "downloading":
-      return t("local.stateDownloading", { p0: state.percent });
+      return t("local.stateDownloading", { p0: formatPercent(state.percent) });
     case "installing":
       return t("local.stateInstalling");
     case "ready":
@@ -97,7 +96,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
   const open = `<div class="lm-row" data-name="${esc(model.name)}">`;
   const languages = languagesText(model.languages);
   const note = NOTES[model.note]?.() ?? "";
-  const sub = [languages, size, note].filter(Boolean).join(" · ");
+  const sub = [languages, size.replace(" ", "\u00a0"), note].filter(Boolean).join(" · ");
   const label = [model.title, languages, size, note, stateText(state)].filter(Boolean).join(", ");
   const fetching = state.kind === "downloading" || state.kind === "installing";
   const bar = fetching
@@ -107,7 +106,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
     `<button type="button" class="lm-main"${selectionOnly ? ' role="radio"' : ""} data-act="use" data-name="${esc(model.name)}"${state.kind === "active" ? ' aria-current="true"' : ""}${busy ? " disabled" : ""} aria-label="${esc(label)}">` +
     `<span class="mc-radio" aria-hidden="true"></span>` +
     `<span class="mp-main"><span class="mp-line"><span class="mp-name">${esc(model.title)}</span></span>` +
-    `<span class="mp-sub">${esc(sub)}</span>${bar}</span><span class="lm-state mc-price num" data-state>${esc(stateText(state))}</span></button>`;
+    `<span class="mp-sub">${esc(dotted(sub))}</span>${bar}</span><span class="lm-state mc-price num" data-state>${esc(stateText(state))}</span></button>`;
   let action = "";
   if (fetching) {
     action = btn(esc(t("local.cancel")), "sm", ` data-act="cancel" aria-label="${esc(t("local.cancelDownload", { p0: model.title }))}"`);
@@ -121,6 +120,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
 
 export function localListHTML(view: LocalView, selectionOnly = false): string {
   if (view.models === "loading") return `<p class="mp-empty">${spinnerHTML()}</p>`;
-  if (view.models === "failed" || Array.isArray(view.models) && !view.models.length) return `<p class="mp-empty" role="status">${esc(t("local.unavailable"))}</p>`;
+  if (view.models === "failed") return `<p class="mp-empty" role="status">${esc(t("local.unavailable"))}</p>`;
+  if (!view.models.length) return `<p class="empty-card" role="status">${esc(t("local.unavailable"))}</p>`;
   return view.models.map((model) => rowHTML(model, view, selectionOnly)).join("");
 }

@@ -86,11 +86,13 @@ function trendHTML(r: ContextRequest): string {
   const points = r.history;
   if (points.length < 2) return "";
   const most = Math.max(...points.map((point) => point.used));
-  const top = scaleTop(Math.max(r.limit, most));
+  const near = most * 2 >= r.limit;
+  const top = scaleTop(Math.max(most, near ? r.limit : 0) * 1.05);
   const x = (i: number): string => ((i / (points.length - 1)) * 600).toFixed(1);
-  const y = (n: number): string => (156 - (n / top) * 148).toFixed(1);
-  const line = (key: string, values: number[], words: string[]): string =>
-    `<polyline data-s="${key}" data-v="${esc(JSON.stringify(words))}" points="${values.map((n, i) => `${x(i)},${y(n)}`).join(" ")}"></polyline>`;
+  const y = (n: number): string => (156 - (n / top) * 140).toFixed(1);
+  const trace = (values: number[]): string => values.map((n, i) => `${x(i)},${y(n)}`).join(" ");
+  const line = (key: string, values: number[], words: string[], drawn = true): string =>
+    `<polyline data-s="${key}" data-v="${esc(JSON.stringify(words))}" points="${drawn ? trace(values) : ""}"></polyline>`;
   const used = points.map((point) => point.used);
   const read = points.map((point) => point.cache_read);
   const limit = points.map(() => r.limit);
@@ -100,13 +102,17 @@ function trendHTML(r: ContextRequest): string {
   const compacted = marks.length
     ? `<p class="cx-note" data-cx-compacted><i class="cx-compacted-key" aria-hidden="true"></i>${esc(t("analysis.compacted", { p0: new Intl.NumberFormat(getLocale()).format(marks.length) }))}</p>` : "";
   return head("cx-trend", t("analysis.trendTitle")) +
-    `<div class="mb-card cx-card"><div class="cx-sum"><span>${esc(t("analysis.trendSum", { p0: points.length, p1: tokenShort(most) }))}</span></div>` +
+    `<div class="mb-card cx-card"><div class="cx-sum"><strong class="num">${esc(tokenShort(most))}</strong>` +
+    `<span>${esc(t("analysis.trendSum", { p0: points.length }))}</span></div>` +
     `<div class="ua-linebox" role="img" aria-label="${esc(t("analysis.trendChart"))}" tabindex="0" data-ua-read="lines" data-k="cx-read-trend"` +
     ` data-days="${esc(JSON.stringify(points.map((point) => when(point.at_ms))))}">` +
+    [top / 2, top].map((n) => `<span class="cx-tick num" style="top:${((Number(y(n)) / 160) * 100).toFixed(2)}%" aria-hidden="true">${esc(tokenShort(n))}</span>`).join("") +
     `<svg class="ua-lines" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
     `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>` +
+    [top / 2, top].map((n) => `<line class="ua-base" x1="0" y1="${y(n)}" x2="600" y2="${y(n)}"></line>`).join("") +
+    `<polygon class="cx-area" data-s="1" points="${x(0)},156 ${trace(used)} ${x(points.length - 1)},156"></polygon>` +
     marks.map((i) => `<line class="cx-compacted" x1="${x(i - 0.5)}" y1="8" x2="${x(i - 0.5)}" y2="156"></line>`).join("") +
-    line("limit", limit, limit.map((n) => tokenCount(n))) +
+    line("limit", limit, limit.map((n) => tokenCount(n)), near) +
     line("3", read, read.map((n, i) => `${tokenCount(n)} · ${percent(n, points[i].used)}`)) +
     line("1", used, used.map((n) => `${tokenCount(n)} · ${percent(n, r.limit)}`)) + `</svg></div>` +
     `<div class="ua-ends" aria-hidden="true"><span>${esc(when(points[0].at_ms))}</span><span>${esc(when(points[points.length - 1].at_ms))}</span></div>` +
@@ -119,11 +125,14 @@ function requestHTML(r: ContextRequest): string {
   if (!request.length) return "";
   const prompted = (key: string): boolean => ["read", "write", "write_long", "input"].includes(key);
   const cached = request.filter((row) => prompted(row.key));
+  const rest = request.filter((row) => !prompted(row.key));
+  const cells = (row: (typeof request)[number]): string => `<span class="cx-name">${esc(row.name)}</span><span class="num">${esc(tokenCount(row.tokens))}</span>` +
+    `<span class="num cx-pct">${prompted(row.key) ? esc(percent(row.tokens, r.prompt, 1)) : ""}</span>`;
   return head("cx-request", t("analysis.requestTitle")) + `<div class="mb-card cx-card">` +
-    (r.prompt > 0 ? `<div class="cx-sum"><span>${esc(t("analysis.cacheHit", { p0: percent(r.cache_read, r.prompt, 1) }))}</span></div>` +
+    (r.prompt > 0 ? `<div class="cx-sum"><strong class="num">${esc(percent(r.cache_read, r.prompt, 1))}</strong><span>${esc(t("analysis.cacheHit", { p0: "" }).trim())}</span></div>` +
       `<div class="cx-track" aria-hidden="true"><div class="cx-bar">${cached.map((row) => `<i data-c="${row.key}" style="width:${width(row.tokens, r.prompt)}%"></i>`).join("")}</div></div>` : "") +
-    `<ul class="cx-rows">${request.map((row) => `<li data-c="${row.key}"><i aria-hidden="true"></i><span class="cx-name">${esc(row.name)}</span>` +
-      `<span class="num">${esc(tokenCount(row.tokens))}</span><span class="num cx-pct">${prompted(row.key) ? esc(percent(row.tokens, r.prompt, 1)) : ""}</span></li>`).join("")}</ul></div></section>`;
+    (cached.length ? `<ul class="cx-rows">${cached.map((row) => `<li data-c="${row.key}"><i aria-hidden="true"></i>${cells(row)}</li>`).join("")}</ul>` : "") +
+    (rest.length ? `<ul class="cx-rows cx-out">${rest.map((row) => `<li data-c="${row.key}">${cells(row)}</li>`).join("")}</ul>` : "") + `</div></section>`;
 }
 
 export function contextAnalysisHTML(r: ContextRequest, o: ContextAnalysisOptions): string {

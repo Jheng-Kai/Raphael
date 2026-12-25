@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { selectionQuote } from "./message-quote";
+import { quoteMatch, selectionQuote } from "./message-quote";
 
 afterEach(() => { document.getSelection()?.removeAllRanges(); document.body.innerHTML = ""; vi.restoreAllMocks(); });
 
@@ -8,14 +8,14 @@ function mount() {
   document.body.innerHTML = '<section><div class="thread"><div class="message-text">しかねません</div><div class="bubble">Owner words</div></div><textarea></textarea></section>';
   const host = document.querySelector("section")!, thread = host.querySelector<HTMLElement>(".thread")!, input = host.querySelector("textarea")!;
   const quote = vi.fn();
-  const hide = selectionQuote({ host, thread, active: () => host.isConnected, author: element => element.matches(".bubble") ? "You" : "Teacher", onQuote: quote });
+  const { hide, dispose } = selectionQuote({ host, thread, active: () => host.isConnected, author: element => element.matches(".bubble") ? "You" : "Teacher", onQuote: quote });
   const select = (element: Element) => {
     const range = document.createRange(); range.selectNodeContents(element);
     range.getClientRects = () => [{ left: 100, right: 210, top: 100, bottom: 120, width: 110, height: 20 }] as unknown as DOMRectList;
     const selection = document.getSelection()!; selection.removeAllRanges(); selection.addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
   };
-  return { host, thread, input, quote, hide, select, pill: () => host.querySelector<HTMLButtonElement>(".quote-pill")! };
+  return { host, thread, input, quote, hide, dispose, select, pill: () => host.querySelector<HTMLButtonElement>(".quote-pill")! };
 }
 
 test("only message selections offer a quote, preserving full text and author", () => {
@@ -45,4 +45,67 @@ test("typing selections never query document selection or message geometry", () 
   document.dispatchEvent(new Event("selectionchange"));
   expect(selection).not.toHaveBeenCalled(); expect(geometry).not.toHaveBeenCalled();
   expect(m.pill().hidden).toBe(true);
+});
+
+test("a table quote prefers matching cells to newer prose and keeps punctuation on one line", () => {
+  const said = [["Fees: 988"], ["Part, Cost\nFrame, 120\nWheels, 80"], ["Frame 120 | Wheels 80, again"], ["OKR plan"]];
+  const at = (quote: string): number => said.indexOf(quoteMatch(said, texts => texts, quote)?.turn as string[]);
+  expect(at("Frame\t120\nWheels\t80")).toBe(1);
+  expect(at("Cost\nFrame\t120")).toBe(1);
+  expect(at("Fees: 988")).toBe(0);
+  expect(at("OK.")).toBe(-1);
+  expect(at("Wheels, 80")).toBe(1);
+  expect(at("\n")).toBe(1);
+  expect(at("\t")).toBe(-1);
+});
+
+test("a quote that runs over cells or paragraphs finds its message by its letters, a quote of one line only by its exact words", () => {
+  const text = "First: apple, second: pear";
+  expect(quoteMatch([text], item => [item], "First\tapple\nsecond\tpear")?.turn).toBe(text);
+  expect(quoteMatch([text], item => [item], "First apple")).toBeUndefined();
+});
+
+test("exact quotes beat normalized separators and loose words never change an amount", () => {
+  const quote = "Frame\t−$1.20%\nWheels\t80";
+  const lines = [quote, "Frame, −$1.20%\nWheels, 80", "Frame: −$1.20% / Wheels: 80"];
+  const match = (texts: string[]) => quoteMatch(texts, text => [text], quote)?.turn;
+  expect(match(lines)).toBe(lines[0]);
+  expect(match(lines.slice(1))).toBe(lines[1]);
+  expect(match(lines.slice(2))).toBe(lines[2]);
+  for (const mark of ["−", "$", ".", "%"]) expect(match([lines[2]!.replace(mark, "")])).toBeUndefined();
+  expect(match([lines[1]! + "%"])).toBeUndefined();
+  for (const amount of ["12,30", "12.30", "1230%", "1230−", "1230€", "12300"]) {
+    expect(quoteMatch(["Price: " + amount], text => [text], "Price\t1230")).toBeUndefined();
+  }
+  expect(quoteMatch(["first   second"], word => [word], "first second")?.turn).toBe("first   second");
+});
+
+test("a quote can cross into an open toggle in its bubble but cannot cross bubbles", () => {
+  const m = mount();
+  m.thread.innerHTML = '<div class="ans"><div class="message-text"><p>First</p><details open><summary>More</summary><div class="message-text">Last</div></details></div></div><div class="ans">Other</div>';
+  const selectTo = (end: Element) => {
+    const range = document.createRange();
+    range.setStart(m.thread.querySelector("p")!.firstChild!, 0);
+    range.setEnd(end.firstChild!, 4);
+    range.getClientRects = () => [new DOMRect(100, 100, 100, 20)] as unknown as DOMRectList;
+    const selection = getSelection()!;
+    selection.removeAllRanges(); selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  };
+  selectTo(m.thread.querySelector("details .message-text")!);
+  expect(m.pill().hidden).toBe(false);
+  m.pill().click();
+  expect(m.quote).toHaveBeenCalledWith({ author: "Teacher", text: "FirstMoreLast" });
+  selectTo(m.thread.lastElementChild!);
+  expect(m.pill().hidden).toBe(true);
+  m.dispose();
+  expect(m.pill()).toBeNull();
+});
+
+test("loose table quotes preserve every boundary between neighbouring numbers", () => {
+  const match = (text: string, quote = "A\t1\t23") => quoteMatch([text], item => [item], quote);
+  for (const candidate of ["A, 12, 3", "A: 123", "A | 12 | 3", "A\n12\n3", "A: 1.23", "A: 1,23"]) expect(match(candidate)).toBeUndefined();
+  expect(match("A: 1 / 23")?.turn).toBe("A: 1 / 23");
+  expect(match("A: １２ / ３", "A\t１\t２３")).toBeUndefined();
+  expect(match("A: 12 / 3 / 4", "A\t1\t23\t4")).toBeUndefined();
 });

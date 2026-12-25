@@ -24,13 +24,6 @@ export function ownerBubble(color: string): { fill: string; words: "light" | "da
 export const memberColor = (member: { id: number; avatar?: string | null }): string =>
   slimeColorOf(member.id === 0 ? { id: 0, avatar: RAPHAEL_SLIME } : member);
 
-export function cardFloatInk(fill: string): { ink: string; maxMix: number } {
-  const light = luminance(channels(fill));
-  const darkInk = (light + 0.05) / 0.05 >= 1.05 / (light + 0.05);
-  const limit = darkInk ? (light - (4.5 * 0.05 - 0.05)) / light : (1.05 / 4.5 - 0.05 - light) / (1 - light);
-  return { ink: hexOf(darkInk ? [0, 0, 0] : WHITE), maxMix: limit * 0.9 };
-}
-
 export function memberAccent(color: string): string {
   const { light, dark } = accentPair(color);
   return `light-dark(${hexOf(light)}, ${hexOf(dark)})`;
@@ -44,10 +37,9 @@ function accentPair(color: string): { light: number[]; dark: number[] } {
 }
 
 export function memberSwitch(color: string): { track: string; knob: string } {
-  const bubble = ownerBubble(color), { dark } = accentPair(color);
-  const knobLight = bubble.words === "light" ? "var(--on-tint-light)" : "var(--on-tint-dark)";
-  const knobDark = contrast(dark, WHITE) >= 3 ? "var(--on-tint-light)" : "var(--on-tint-dark)";
-  return { track: `light-dark(${bubble.fill}, ${hexOf(dark)})`, knob: `light-dark(${knobLight}, ${knobDark})` };
+  const { fill, words } = ownerBubble(color);
+  const dark = contrast(channels(fill), DARK_PANEL) >= 3 ? fill : hexOf(accentPair(color).dark);
+  return { track: `light-dark(${fill}, ${dark})`, knob: words === "light" ? "var(--on-tint-light)" : "var(--on-tint-dark)" };
 }
 
 export const nameAccent = (member: { id: number; avatar?: string | null }): string => memberAccent(memberColor(member));

@@ -104,7 +104,8 @@ async def test_own_japanese_language_and_english_progress_survive_other_interfac
         rig.agent.settings.set("first_bot_profile", {"instructions": instruction})
     captured = []
     if brain == "api":
-        rig.brain.chats = [chat('{"thinking":"Checking the plan.","progress":"Checking now."}', ("local_time", {})), live_said("日本語で答えます。")]
+        rig.brain.chats = [chat('{"thinking":"Checking the plan.","progress":"Checking now."}', ("local_time", {})),
+                           chat('{"progress":"Still checking."}', ("local_time", {})), live_said("日本語で答えます。")]
     else:
         rig.agent.settings.set("agent_model", "cli:" + brain)
         monkeypatch.setattr(rig.agent.service._cli_brains, "command", lambda name: ["fake-only"])
@@ -115,6 +116,9 @@ async def test_own_japanese_language_and_english_progress_survive_other_interfac
             yield Event("text_delta", text="Checking now.\n")
             yield Event("tool_start", data={"id": "time", "name": "local_time"})
             yield Event("tool_end", data={"id": "time", "name": "local_time", "ok": True})
+            yield Event("text_delta", text="Still checking.\n")
+            yield Event("tool_start", data={"id": "again", "name": "local_time"})
+            yield Event("tool_end", data={"id": "again", "name": "local_time", "ok": True})
             yield Event("final", text="日本語で答えます。")
 
         monkeypatch.setattr(Driver, "run", run)
@@ -129,7 +133,12 @@ async def test_own_japanese_language_and_english_progress_survive_other_interfac
         assert stale not in prompt
     assert result["text"] == "日本語で答えます。"
     messages = rig.agent.history.messages([result["turn_id"]])[result["turn_id"]]
-    assert any(m["kind"] == "progress" and "Checking now." in m["text"] for m in messages)
+    replies = [m["text"] for m in messages if m["kind"] == "reply"]
+    assert len(replies) == 2 and "Checking now." in replies[0] and "日本語で答えます。" in replies[-1]
+    [progress] = [m["text"] for m in messages if m["kind"] == "progress"]
+    assert "Still checking." in progress
+    kinds = [m["kind"] for m in messages]
+    assert kinds.index("reply") < kinds.index("progress")
 
 
 @pytest.mark.parametrize("ui", ["en", "zh-TW", "ja"])
@@ -161,7 +170,8 @@ async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, mo
     japanese = "日本の学校へ行きます。"
     payload = json.dumps({"text": original, "messages": [original, japanese], "detail": original})
     if brain == "api":
-        rig.brain.chats = [chat(json.dumps({"thinking": original, "progress": original}), ("local_time", {})), chat(payload)]
+        rig.brain.chats = [chat(json.dumps({"thinking": original, "progress": original}), ("local_time", {})),
+                           chat(json.dumps({"progress": "再" + original}), ("local_time", {})), chat(payload)]
     else:
         rig.agent.settings.set("agent_model", "cli:" + brain)
         monkeypatch.setattr(rig.agent.service._cli_brains, "command", lambda name: ["fake-only"])
@@ -172,6 +182,9 @@ async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, mo
             yield Event("thinking", text=original)
             yield Event("tool_start", data={"id": "time", "name": "local_time"})
             yield Event("tool_end", data={"id": "time", "name": "local_time", "ok": True})
+            yield Event("text_delta", text="再" + original)
+            yield Event("tool_start", data={"id": "again", "name": "local_time"})
+            yield Event("tool_end", data={"id": "again", "name": "local_time", "ok": True})
             yield Event("final", text=f"{original}\n{MESSAGE_BREAK}\n{japanese}")
 
         monkeypatch.setattr(Driver, "run", run)
@@ -182,11 +195,13 @@ async def test_owner_script_covers_api_cli_messages_and_public_narration(rig, mo
     assert result["messages"] == [expected, japanese]
     assert saved.detail == (expected if brain == "api" else None)
     messages = rig.agent.history.messages([saved.id])[saved.id]
-    for kind in ("thinking", "progress"):
+    for kind, sentence in (("thinking", expected), ("progress", "再" + expected)):
         lines = [m["text"] for m in messages if m["kind"] == kind]
-        assert len(lines) == 1 and expected in lines[0]
+        assert len(lines) == 1 and sentence in lines[0]
     replies = [m["text"] for m in messages if m["kind"] == "reply"]
-    assert expected in replies[0] and japanese in replies[1]
+    assert len(replies) == 2 and expected in replies[0] and japanese in replies[-1]
+    kinds = [m["kind"] for m in messages]
+    assert kinds.index("reply") < kinds.index("progress")
 
 
 @pytest.mark.parametrize("brain", ["api", "codex", "claude", "gemini"])

@@ -1,3 +1,6 @@
+import { formatBytes, listText } from "./format";
+import { fromIme } from "../shared/ime";
+import { searchOnCommit } from "./composition";
 import { core, membersList, pickImportSource } from "./api";
 import type { MainEvent, WireAttachment } from "./types";
 import { t } from "./i18n";
@@ -10,7 +13,7 @@ import { raphaelName } from "./raphael";
 import { replyContentHTML } from "./message-content";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
-import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, openPopover, tg, toaster } from "./ui";
+import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, menuIsOpenFor, openPopover, pageBar, tg, toaster } from "./ui";
 import "./skill-library.css";
 
 export type Access = "all" | number[];
@@ -48,7 +51,7 @@ const CAUSES = {
   name: "skillLib.badName", skill: "skillLib.invalidDocument", source: "skillLib.unsupported", unsupported: "skillLib.unsupported",
 } as const satisfies Record<string, MessageKey>;
 const MAX_FILE = 128 * 1024 * 1024;
-const tooLarge = (name: string, size: number): string => t("skillLib.sizeUpload", { p0: name, p1: bytesText(size), p2: bytesText(MAX_FILE) });
+const tooLarge = (name: string, size: number): string => t("skillLib.sizeUpload", { p0: name, p1: formatBytes(size), p2: formatBytes(MAX_FILE) });
 const SKIPPED_FOLDERS = new Set(["node_modules", ".git", "__pycache__", "__MACOSX"]);
 const leftover = (name: string): boolean => name === ".DS_Store" || name.startsWith("._");
 const ACCESS_SEARCH_FROM = 6;
@@ -58,7 +61,7 @@ export function accessText(access: Access, members: LibraryMember[]): string {
   if (access === "all") return t("vault.everyone");
   if (!access.length) return t("skillLib.nobody");
   const names = access.map(id => members.find(m => m.id === id)?.name).filter((name): name is string => !!name);
-  return names.length <= 2 ? names.join("、") : t("skillLib.people", { count: names.length });
+  return names.length <= 2 ? listText(names) : t("skillLib.people", { count: names.length });
 }
 
 const busyAttr = (p: LibraryPackage, v: SkillLibraryView): string => v.refreshing.has(p.key) ? " disabled" : "";
@@ -91,7 +94,7 @@ const descriptionOf = (p: LibraryPackage): string =>
 
 function packageHTML(p: LibraryPackage, v: SkillLibraryView): string {
   const plugin = isPlugin(p);
-  const count = plugin ? '<span class="skl-count">' + esc(t("skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
+  const count = plugin ? '<span class="skl-count">' + esc(t(p.skills.length === 1 ? "skillLib.countOne" : "skillLib.count", { count: p.skills.length })) + ico("right") + '</span>' : "";
   const words = libraryLabelHTML(p.name, descriptionOf(p), count);
   const name = plugin
     ? '<button type="button" class="btn skl-open" data-skl="open" data-key="' + esc(p.key) + '">' + words + '</button>'
@@ -122,58 +125,64 @@ function pluginSkillHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibrary
   return libraryRowHTML("skl-skill", `data-library-skill="${skill.id}"`, label, `<div class="ctl">${skillToggleHTML(p, skill, v)}</div>`);
 }
 
-function packageSectionHTML(kind: "plugins" | "skills", packages: LibraryPackage[], v: SkillLibraryView): string {
+const headingHTML = (kind: "plugins" | "skills", action: string): string => {
+  const words = '<h2 id="skl-' + kind + '">' + esc(t(kind === "plugins" ? "skillLib.plugins" : "skillLib.skills")) + '</h2>';
+  return action ? '<div class="data-heading">' + words + action + '</div>' : words;
+};
+
+function packageSectionHTML(kind: "plugins" | "skills", packages: LibraryPackage[], v: SkillLibraryView, action: string): string {
   if (!packages.length) return "";
   return '<section class="sgroup skl-section" data-skl-section="' + kind + '" aria-labelledby="skl-' + kind + '">' +
-    '<h2 id="skl-' + kind + '">' + esc(t(kind === "plugins" ? "skillLib.plugins" : "skillLib.skills")) + '</h2>' +
-    '<div class="slist skl-list">' + packages.map(p => packageHTML(p, v)).join("") + '</div></section>';
+    headingHTML(kind, action) + '<div class="slist skl-list">' + packages.map(p => packageHTML(p, v)).join("") + '</div></section>';
 }
 
-const pageHeadHTML = (title: string, controls: string, headerClose: string, update: string, renaming = false): string =>
-  `<header class="set-head skl-page-head"><div class="skl-page-title"><span class="back-title">` +
-  backButton(t("chooser.back"), ' data-skl="back" data-k="skl-back"', "back-link") +
+const tileHTML = (size: "lg" | "sm"): string => `<span class="cs-tile ${size} skl-tile" aria-hidden="true">${ico("sparkle")}</span>`;
+
+const sourceHTML = (p: LibraryPackage): string => p.source || p.version
+  ? `<span class="skl-source">${p.source ? `<span>${esc(p.source)}</span>` : ""}${p.version ? `<span>${esc(p.version)}</span>` : ""}</span>` : "";
+
+const pageHeadHTML = (title: string, words: string, actions: string, attrs = "", renaming = false): string => pageBar(
+  backButton(t("chooser.back"), ' data-skl="back" data-k="skl-back"'),
+  `${tileHTML("sm")}<span>${esc(title)}</span>`, "", " data-late-title") +
+  `<div class="cs-app skl-head"${attrs}>${tileHTML("lg")}<div class="skl-head-words">` +
   (renaming
     ? `<span class="skl-rename" id="set-title">${fieldHTML(t("skillLib.rename"), title, { id: "skl-rename", max: 100 })}</span>`
-    : `<h1 class="skl-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1>`) + `</span>${update}` +
-  (controls ? `<div class="skl-page-actions">${controls}</div>` : "") + `</div>${headerClose}</header>`;
+    : `<h1 class="skl-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`) +
+  `${words ? `<p class="skl-line">${words}</p>` : ""}</div><div class="cs-join">${actions}</div></div>`;
 
-const packageHeadHTML = (p: LibraryPackage, v: SkillLibraryView, headerClose: string, title = p.name): string =>
-  `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${pageHeadHTML(title, removeHTML(p, v), headerClose, updateHTML(p, v))}</div>`;
+const packageHeadHTML = (p: LibraryPackage, v: SkillLibraryView, title = p.name, kind = ""): string =>
+  pageHeadHTML(title, kind + sourceHTML(p), updateHTML(p, v) + removeHTML(p, v), ` data-skl-pack="${esc(p.key)}"`);
 
-function aboutHTML(description: string, p?: LibraryPackage): string {
-  const source = p?.source || p?.version ? `<p class="skl-source">${p?.source ? `<span>${esc(p.source)}</span>` : ""}` +
-    `${p?.version ? `<span>${esc(p.version)}</span>` : ""}</p>` : "";
-  return description || source ? `<div class="skl-about">${description ? `<p>${esc(description)}</p>` : ""}${source}</div>` : "";
-}
+const aboutHTML = (description: string): string => description ? `<p class="cs-desc skl-about">${esc(description)}</p>` : "";
 
 function skippedHTML(v: SkillLibraryView, key?: string): string {
   const skipped = v.skipped;
   if (!skipped?.items.length || (key !== undefined && skipped.key !== key)) return "";
   const items = skipped.items.map(item => `<li>${esc(item.held_by ? t("skillLib.leftOutIn", { p0: item.name, p1: item.held_by }) : item.name)}</li>`).join("");
-  return `<div class="skl-skipped" role="status"><p>${esc(t("skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
+  return `<div class="skl-skipped" role="status"><p>${esc(t(skipped.items.length === 1 ? "skillLib.leftOutOne" : "skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
 }
 
-function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, headerClose: string, notice: string): string {
+function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, notice: string): string {
   const skills = p.skills.map(skill => pluginSkillHTML(p, skill, v)).join("");
   return `<section class="skl skl-page" data-skl-page="${esc(p.key)}" aria-labelledby="set-title">` +
-    packageHeadHTML(p, v, headerClose) + notice + skippedHTML(v, p.key) +
-    aboutHTML(p.description, p) + `<div class="slist skl-skills">${skills}</div></section>`;
+    packageHeadHTML(p, v) + notice + skippedHTML(v, p.key) +
+    aboutHTML(p.description) + `<div class="slist skl-skills">${skills}</div></section>`;
 }
 
 export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trim();
 
-function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, headerClose: string, notice: string): string {
+function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, notice: string): string {
   const alone = !isPlugin(p), renaming = v.renaming?.id === skill.id ? v.renaming : null;
-  const head = alone ? packageHeadHTML(p, v, headerClose, skill.name)
-    : pageHeadHTML(renaming?.name ?? skill.name, `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}</div>`, headerClose, "", !!renaming);
+  const head = alone ? packageHeadHTML(p, v, skill.name, `<span>${esc(t("template.review.skill"))}</span>`)
+    : pageHeadHTML(renaming?.name ?? skill.name, `<span>${esc(p.name)}</span>`, skillRenameHTML(p, skill, v) + skillRemoveHTML(p, skill, v), "", !!renaming);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
     : v.docFailed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.failed"))}</p>` : `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`;
   return `<section class="skl skl-page skl-doc-page" data-skl-page="${esc(p.key)}" data-skl-doc="${skill.id}" aria-labelledby="set-title">` +
-    head + notice + aboutHTML(skill.description, alone ? p : undefined) + `<div class="skl-doc">${body}</div></section>`;
+    head + notice + aboutHTML(skill.description) + `<div class="skl-doc">${body}</div></section>`;
 }
 
-export const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-head-import", ' data-skl="import-open"');
+const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-add", ' data-skl="import-open"');
 
 export function stepWords(step: ImportStep): string {
   if (step.kind === "install") return t("skillLib.stepInstall");
@@ -213,24 +222,26 @@ function importBodyHTML(v: SkillLibraryView): string {
     `<div class="skl-zone"><span class="skl-zone-icon" aria-hidden="true">${ico("upload")}</span>` +
     `<p class="skl-zone-words">${esc(t("skillLib.dropWords"))}</p>` +
     btn(esc(t("skillLib.choose")), "sm", ' data-skl="pick"') + `</div>` +
-    `<div class="skl-url">${fieldHTML(address, v.draft, { id: "skl-input", icon: "link", label: address })}` +
-    iconBtn("arrowRight", t("skillLib.import"), ` data-skl="import-go"${v.draft.trim() ? "" : " disabled"}`) + `</div>` +
+    `<div class="skl-url">${fieldHTML(address, v.draft, { id: "skl-input", icon: "link", label: address,
+      end: iconBtn("arrowRight", t("skillLib.import"), ` data-skl="import-go"${v.draft.trim() ? "" : " disabled"}`, "field-go") })}</div>` +
     (v.error ? `<p class="skl-error" role="alert">${esc(v.error)}</p>` : "") +
     (v.error && v.alone ? btn(esc(t("skillLib.alone")), "sm skl-alone", ' data-skl="import-alone"') : "") +
     `</div>`;
 }
 
-export function skillLibraryHTML(v: SkillLibraryView, { listHeader = "", pageClose = "", notice = "" }:
-  { listHeader?: string; pageClose?: string; notice?: string } = {}): string {
+export function skillLibraryHTML(v: SkillLibraryView, { listHeader = "", notice = "" }:
+  { listHeader?: string; notice?: string } = {}): string {
   const page = v.page ? v.packages.find(p => p.key === v.page) : undefined;
   const skill = v.skill === null ? undefined : page?.skills.find(item => item.id === v.skill);
-  if (page && skill) return skillPageHTML(page, skill, v, pageClose, notice);
-  if (hasPage(page)) return packagePageHTML(page, v, pageClose, notice);
-  const list = v.failed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.loadFailed"))}</p>`
-    : !v.loaded ? `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`
-    : v.packages.length ? packageSectionHTML("plugins", v.packages.filter(isPlugin), v) +
-      packageSectionHTML("skills", v.packages.filter(p => !isPlugin(p)), v)
-    : `<p class="d skl-empty">${esc(t("skillLib.empty"))}</p>`;
+  if (page && skill) return skillPageHTML(page, skill, v, notice);
+  if (hasPage(page)) return packagePageHTML(page, v, notice);
+  const quiet = (words: string, attrs = ""): string => headingHTML("skills", importButtonHTML()) + `<div class="slist skl-list"><p class="skl-empty"${attrs}>${esc(words)}</p></div>`;
+  const plugins = v.packages.filter(isPlugin), alone = v.packages.filter(p => !isPlugin(p));
+  const list = v.failed ? quiet(t("skillLib.loadFailed"), ' role="alert"')
+    : !v.loaded ? quiet(t("vault.busy"))
+    : v.packages.length ? packageSectionHTML("plugins", plugins, v, importButtonHTML()) +
+      packageSectionHTML("skills", alone, v, plugins.length ? "" : importButtonHTML())
+    : quiet(t("skillLib.empty"));
   return listHeader + notice + `<section class="sgroup skl" aria-label="${esc(t("settings.paneSkills"))}">` +
     skippedHTML(v) + list + `</section>`;
 }
@@ -247,20 +258,13 @@ interface Detail {
   host?: string; skill?: string; held_by?: string; incoming?: string; why?: string; files?: string[];
 }
 
-const bytesText = (bytes = 0): string => {
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes, unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return `${unit ? value.toFixed(1) : value} ${units[unit]}`;
-};
-
 function reasonText(kind: string, d: Detail): string | null {
   const file = d.file ?? "";
   switch (`${kind}.${d.reason ?? ""}`) {
-    case "size.file": return t("skillLib.sizeFile", { p0: file || "SKILL.md", p1: bytesText(d.size), p2: bytesText(d.limit) });
-    case "size.package": return t("skillLib.sizePackage", { p0: file, p2: bytesText(d.limit) });
+    case "size.file": return t("skillLib.sizeFile", { p0: file || "SKILL.md", p1: formatBytes(d.size ?? 0), p2: formatBytes(d.limit ?? 0) });
+    case "size.package": return t("skillLib.sizePackage", { p0: file, p2: formatBytes(d.limit ?? 0) });
     case "size.files": return t("skillLib.sizeFiles", { p0: String(d.limit ?? "") });
-    case "size.upload": return t("skillLib.sizeUpload", { p0: file, p1: bytesText(d.size), p2: bytesText(d.limit) });
+    case "size.upload": return t("skillLib.sizeUpload", { p0: file, p1: formatBytes(d.size ?? 0), p2: formatBytes(d.limit ?? 0) });
     case "size.listing": case "size.scan": case "size.depth": return t("skillLib.sizeListing");
     case "download.network": return t("skillLib.downNetwork");
     case "download.timeout": return t("skillLib.downTimeout");
@@ -286,7 +290,7 @@ function reasonText(kind: string, d: Detail): string | null {
     case "source.path": case "source.unreadable": case "io.disk": return t("skillLib.unreadable", { p0: file });
     case "source.redirect": case "source.insecure": case "source.invalid": case "source.empty": case "source.not_skill_file":
     case "source.file_type": return t("skillLib.unsupported");
-    case "source.needs_files": return t("skillLib.needsFiles", { p0: (d.files?.length ? d.files : [file]).slice(0, 3).join(", ") });
+    case "source.needs_files": return t("skillLib.needsFiles", { p0: listText((d.files?.length ? d.files : [file]).slice(0, 3).map(String)) });
     default: return null;
   }
 }
@@ -407,9 +411,9 @@ export function openAccessMenu(anchor: HTMLElement, members: Face[], current: ()
       menu.querySelector(".skl-access-foot")!.innerHTML = none(access);
     };
     const search = menu.querySelector<HTMLInputElement>("[data-skl-search]");
-    search?.addEventListener("input", () => { query = search.value; paint(current()); });
+    if (search) searchOnCommit(search, () => { query = search.value; paint(current()); });
     search?.addEventListener("keydown", event => {
-      if (event.key !== "Enter" || event.isComposing) return;
+      if (event.key !== "Enter" || fromIme(event)) return;
       const first = menu.querySelector<HTMLElement>("[data-member]");
       if (first) { event.preventDefault(); first.click(); }
     });
@@ -444,7 +448,9 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   let dlg: Dialog | null = null;
   const field = (): HTMLInputElement | null => dlg?.el.querySelector<HTMLInputElement>("#skl-input") ?? null;
   const redraw = (): void => {
+    const focused = root.querySelector<HTMLElement>('[data-skl="open-skill"]:focus')?.dataset.id;
     redrawTab();
+    if (focused && document.activeElement === document.body) skillButton(focused)?.focus({ preventScroll: true });
     const el = dlg?.el;
     if (!el) return;
     const before = el.querySelector<HTMLElement>(".skl-import")?.className;
@@ -457,7 +463,22 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       el.querySelector<HTMLElement>(state.busy ? '[data-skl="import-cancel"]' : state.notSkill ? '[data-skl="import-ask"]' : "#skl-input")?.focus({ preventScroll: true });
     }
   };
-  let epoch = 0;
+  let epoch = 0, documentRead = 0;
+  const readDocument = async (id: number, reread = false): Promise<void> => {
+    const request = ++documentRead;
+    if (!reread || state.doc?.id !== id) state.doc = null;
+    state.docFailed = false;
+    try {
+      const answer = await core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id });
+      if (request !== documentRead || state.skill !== id) return;
+      state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" };
+    } catch {
+      if (request !== documentRead || state.skill !== id) return;
+      state.doc = null;
+      state.docFailed = true;
+    }
+    redraw();
+  };
   let listScroll = 0, pageScroll = 0;
   let faces = new Map<number, Face>();
   let checking = 0;
@@ -475,6 +496,12 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       redraw();
     } catch { return; }
   };
+  const skillButton = (id: number | string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
+  const focusSkill = (id: number | string): void => {
+    const button = skillButton(id);
+    button?.scrollIntoView({ block: "nearest" });
+    button?.focus({ preventScroll: true });
+  };
   const reload = async (skillId: number | null = null): Promise<void> => {
     const request = ++epoch;
     const roster = Promise.resolve().then(() => membersList()).then(list => list.members, () => null);
@@ -491,9 +518,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (skillId === null) return;
     const selected = state.packages.find(pkg => pkg.skills.some(skill => skill.id === skillId));
     if (hasPage(selected)) open(selected.key);
-    const row = root.querySelector<HTMLElement>(`[data-library-skill="${skillId}"]`);
-    row?.scrollIntoView({ block: "nearest" });
-    row?.focus({ preventScroll: true });
+    focusSkill(skillId);
   };
   const load = async (skillId: number | null = null): Promise<void> => {
     await reload(skillId);
@@ -505,15 +530,16 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (at >= 0) state.packages[at] = { latest: state.packages[at]!.latest, ...p }; else state.packages.push(p);
   };
   const saving = new Map<unknown, number>();
-  const change = async (params: Record<string, unknown>): Promise<void> => {
+  const change = async (params: Record<string, unknown>): Promise<boolean> => {
     const turn = (saving.get(params.key) ?? 0) + 1;
     saving.set(params.key, turn);
     try {
       const { package: saved } = await core<{ package: LibraryPackage }>("skills.library.update", params);
       if (saving.get(params.key) === turn) replace(saved);
     }
-    catch (error) { toaster.info(failureText(error)); await reload(); return; }
+    catch (error) { toaster.info(failureText(error)); await reload(); return false; }
     redraw();
+    return true;
   };
   const refresh = async (key: string): Promise<void> => {
     state.refreshing.add(key);
@@ -521,6 +547,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     try {
       replace({ ...(await core<{ package: LibraryPackage }>("skills.library.update", { key, refresh: true })).package, latest: true });
       fresh.add(key);
+      if (state.page === key && state.skill !== null) void readDocument(state.skill, true);
     }
     catch (error) { toaster.info(failureText(error)); }
     finally { state.refreshing.delete(key); redraw(); }
@@ -613,7 +640,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     closeMenu();
     if (state.skipped && state.skipped.key !== key) state.skipped = null;
     listScroll = scroller()?.scrollTop ?? 0;
-    state.page = key;
+    state.page = key; state.skill = null;
     redraw();
     const box = scroller();
     if (box) box.scrollTop = 0;
@@ -635,19 +662,12 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     closeMenu();
     if (hasPage(p) && state.page === key) pageScroll = scroller()?.scrollTop ?? 0;
     else if (!state.page) listScroll = scroller()?.scrollTop ?? 0;
-    state.page = key; state.skill = id; state.docFailed = false;
-    if (state.doc?.id !== id) state.doc = null;
+    state.page = key; state.skill = id;
+    void readDocument(id);
     redraw();
     const box = scroller();
     if (box) box.scrollTop = 0;
     root.querySelector<HTMLElement>('[data-skl="back"]')?.focus({ preventScroll: true });
-    void core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id }).then(answer => {
-      if (state.skill !== id) return;
-      state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" }; redraw();
-    }, () => {
-      if (state.skill !== id) return;
-      state.docFailed = true; redraw();
-    });
   };
   const backFromSkill = (): void => {
     const key = state.page, id = state.skill;
@@ -674,7 +694,12 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (byKey(key)) openAccessMenu(anchor, state.members.map(m => ({ ...faces.get(m.id), ...m })), () => byKey(key)?.access ?? "all", access => {
       const p = byKey(key);
       if (p) p.access = access;
-      void change({ key, access });
+      void change({ key, access }).then(saved => {
+        if (saved || !menuIsOpenFor(anchor)) return;
+        const trigger = root.querySelector<HTMLElement>(`[data-skl="access"][data-key="${CSS.escape(key)}"]`);
+        closeMenu();
+        (trigger ?? anchor).focus({ preventScroll: true });
+      });
     });
   };
   const removePackage = async (key: string): Promise<void> => {

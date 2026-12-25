@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from "vitest";
-import { placesProblems, slimePlaces } from "./slime-places.mjs";
+import { placesProblems, slimeEyes, slimePlaces } from "./slime-places.mjs";
 
 const surface = (extra = "") => `<span class="slime-surface" ${extra}><svg class="slime"></svg></span>`;
 
@@ -18,6 +18,19 @@ test("a slime in the member list or the thinking line may move, and one anywhere
   expect(placesProblems(slimePlaces())).toEqual([expect.stringContaining("is not drawn as a picture")]);
   document.querySelector(".mb-det .slime-surface").insertAdjacentHTML("beforeend", `<span class="slime-loop"></span>`);
   expect(placesProblems(slimePlaces()).join("|")).toContain("carries animation strips");
+});
+
+test("a picture's eyes may blink and turn to the pointer, and nothing else of it may move", () => {
+  document.body.innerHTML = `<header class="mb-head"><span class="slime-surface" data-slime-still=""><svg class="slime"><g class="slime-motion"><g class="slime-follow" style="transition-duration: 220ms"><g class="slime-gaze"><path class="slime-eyes"/></g></g></g></svg></span></header>`;
+  const running = (selector, iterations = 1) => ({ playState: "running", animationName: "slime-pulse", effect: { target: document.querySelector(selector), getTiming: () => ({ iterations }) } });
+  const moving = (...animations) => { document.getAnimations = () => animations; return placesProblems(slimePlaces()); };
+  try {
+    expect(moving(running(".slime-eyes"), running(".slime-follow"))).toEqual([]);
+    expect(moving(running(".slime-eyes", Infinity))).toHaveLength(1);
+    expect(moving(running(".slime-motion"))).toHaveLength(1);
+    document.querySelector(".slime-motion").style.transitionDuration = "220ms";
+    expect(moving()).toEqual([expect.stringContaining("has a transition")]);
+  } finally { delete document.getAnimations; }
 });
 
 test("a scene can ask for the moving places to be moving, and for pictures only", () => {
@@ -39,4 +52,31 @@ test("a list that is not on screen is not asked to move, and one that is on scre
   expect(slimePlaces().listShown).toBe(true);
   row.style.visibility = "hidden";
   expect(slimePlaces().listShown).toBe(false);
+});
+
+test("the eyes say what each slime does, a thinking one with three dots one after another and never in the header, and a scene names what it must see", () => {
+  const eyes = (state, shown = state) => `<svg class="slime" data-state="${state}" data-slime-member="1"><g class="slime-shape" data-eyes="idle"></g><g class="slime-shape" data-eyes="${shown}"></g></svg>`;
+  const dots = '<span class="slime-dots"><i></i><i></i><i></i></span>';
+  const show = (list, header) => { document.body.innerHTML = `<div class="mb-list"><button class="mb-row"><span class="slime-surface">${list}</span></button></div><button class="mb-pill-face"><span class="slime-surface">${header}</span></button>`; };
+  const pulse = (...delays) => document.querySelectorAll(".slime-dots > i").forEach((dot, index) => {
+    dot.getAnimations = () => delays[index] === undefined ? [] : [{ animationName: "slime-pulse", playState: "running", effect: { getTiming: () => ({ delay: delays[index] }) } }];
+  });
+  show(eyes("blocked"), eyes("blocked"));
+  expect(slimeEyes({ list: ["blocked"], header: ["blocked"] })).toEqual({ check: "slime-eyes", shown: { list: ["blocked"], line: [], header: ["blocked"] } });
+  expect(() => slimeEyes({ line: ["blocked"] })).toThrow("no slime in the line shows blocked");
+  show(eyes("blocked"), eyes("blocked", "idle"));
+  expect(() => slimeEyes()).toThrow("is blocked in the header and its eyes say idle");
+  show(eyes("sleeping", "idle"), eyes("thinking"));
+  expect(slimeEyes().shown.header).toEqual(["thinking"]);
+  show(eyes("thinking"), dots + eyes("thinking"));
+  expect(() => slimeEyes()).toThrow("the slime in the header turned into dots");
+  show(dots + eyes("thinking"), eyes("thinking"));
+  pulse(166.67, -700, -266.67);
+  expect(slimeEyes().shown.list).toEqual(["thinking"]);
+  pulse(-700, -700, -700);
+  expect(() => slimeEyes()).toThrow("do not light one after another");
+  pulse(166.67, -700);
+  expect(() => slimeEyes()).toThrow("do not light one after another");
+  show(eyes("thinking"), eyes("thinking"));
+  expect(() => slimeEyes()).toThrow("do not light one after another");
 });

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { accessibilityNote, missingHTML, bindMissing, clearCoreDown, showCoreDown, type Missing } from "./missing";
 import { setLocale, t } from "./i18n";
@@ -149,4 +150,10 @@ test("the Accessibility note opens its pane with the card that drags the app int
   }
   setLocale("zh-TW");
   stop(); open.mockRestore(); guide.mockRestore();
+});
+
+test("the start-up notice stands clear of the sidebar, and a recovery screen's long lines are kept short and even", () => {
+  const css = readFileSync(join(__dirname, "missing.css"), "utf8");
+  expect(css).toMatch(/^\.main > \.missing-note \{ margin: var\(--window-controls-height\) var\(--sp-5\) 0; \}/m);
+  expect(css).toMatch(/^\.startup-update :is\(\.missing-note, \.startup-update-result\) \{ max-width: 60ch; overflow-wrap: anywhere; text-wrap: balance; \}/m);
 });

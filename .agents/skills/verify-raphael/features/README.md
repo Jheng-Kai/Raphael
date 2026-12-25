@@ -62,7 +62,7 @@ themes at 1120,720,1920x1080.
 ## Delete dialog and the member's colour on switches
 
 See [Conversation](conversation.md#the-delete-dialog) for R-UI-146: the one delete
-dialog is a small box (title, one sentence, two equal pill buttons, a red Delete button, no × and no lines). See
+dialog is a small one (title, one sentence, Cancel and a red Delete at the right, no × and no lines). See
 [Members](members.md#a-members-colour-on-its-switches) for R-UI-147: a switch that is on in a
 member's panel or settings page wears the member's colour. Selected scenes: the delete scenes listed in both
 sections, member-maker, member-maker-taken, member-panel-details, details, raphael-details, the member-switch
@@ -97,7 +97,7 @@ See [Agent and external-input security boundaries](security-boundaries.md) for c
 
 ## Member panel tabs
 
-R-PANEL-01 through R-PANEL-04 cover the member panel. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for Details / Library / Computer navigation, shared file/work controls, truthful local Docker recovery, the selected scene matrix and native/judge limits. [Conversation](conversation.md#member-panel-destinations) and [Daily work](daily-work.md#work-and-files-in-the-member-panel) map the affected consumers.
+R-PANEL-01 through R-PANEL-04 cover the member panel. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for Details / Library / Computer navigation, routines, messaging channels, delivered files and local Docker recovery, the selected scene matrix and native/judge limits. [Conversation](conversation.md#member-panel-destinations) and [Daily work](daily-work.md#work-and-files-in-the-member-panel) map the affected consumers.
 
 ## App updates and attachment limits
 
@@ -111,6 +111,12 @@ journey is `start-newer-data` under [Member computer](member-computer.md#where-t
 R-UI-177 uses the visible result as feedback for local changes. `member-delete`, `room-delete`
 and `skill-library-imported` exercise deletion and import.
 The window's toast allowlist covers unseen results, failures and recovery actions, including Undo.
+Open a menu, its submenu or a slash or mention list before and during a notice. No notice covers a choice.
+Closing the last menu restores the remaining reading time and announces a new notice once. Undo keeps its
+ten second deadline. Refuse a switch in `composer-plus-apps` or `composer-plus-skills`. Its saved value
+returns, both levels close and one failure stands 8 px above that composer (R-TOAST-01).
+Refresh either list while a row has focus. The same selection remains under the keyboard after a
+reorder. Removing it focuses the nearest surviving row, preferring the following one (R-UI-166).
 
 ## Settings by purpose
 
@@ -254,12 +260,12 @@ and the existing local-permission-card consumer. Run both themes at
 
 ## Mascots and the composer
 
-Members are slimes drawn in code (`app/src/main/slime.ts`), not pictures: one body plus colour, costume and a
+Members are slimes drawn in code (`app/src/main/slime.ts`, the eyes in `slime-eyes.ts`), not pictures: one body plus colour, costume and a
 seasonal hat by date (Halloween and Christmas weeks). A member's `avatar` is `slime:<id>`; a member without a
 picture gets a colour from its id; the owner's own pictures and presets still win. Raphael keeps its emblem.
-Idle slimes stand still; motion in other states says what they are doing (`slime.css`, see [Members](members.md#how-a-slime-moves-and-why-it-stays-sharp));
+Idle slimes stand still; their eyes (see [Members](members.md#what-a-slimes-eyes-say-and-where-they-look-r-slime-04-r-slime-05)) the motion of other states and, while they think, three dots in their place say what they are doing (`slime.css`, see [Members](members.md#how-a-slime-moves-and-why-it-stays-sharp));
 all of it stops under reduced motion. The picture menu shows them bareheaded so a costume stays visible.
-The composer is the words above a bar: plus attaches a file at once, a named control sets the action policy, and
+The composer is the words above a bar: plus opens its menu in a member's conversation (in a room it attaches a file at once), a named control sets the action policy, and
 the open conversation's model sits beside send (`composer-brain.ts`). Groups have no model control.
 
 ```powershell
@@ -270,12 +276,16 @@ npm run look -- chat member-brain-saved member-avatar sidebar-group-avatar --the
 
 One parser in `message-content.ts` returns ordered text, table, code, diagram and
 image blocks for chief, member and group replies, stored/streamed content, search
-and copy. Text keeps its authored bubbles; rich cards are siblings outside
-bubbles. Owner content stays plain with its existing collapse. Tables start at the bubble limit, grow as needed up to the conversation width,
-wrap and scroll inside the card when needed, copy as TSV and preserve Markdown in whole-reply copy. Code scrolls locally, never
+and copy. Each authored message is one bubble that holds its words, lists, tables, code,
+checklists and toggles; diagrams, images and answer forms are cards between bubbles. Owner
+content draws the same blocks, with its existing collapse. A table's
+chart and Copy stand as a pill on the bubble's side (R-UI-205), the buttons and a room's faces stand level with a
+bubble's last line (R-UI-206), and one speaker's run in a room reads as one group (R-UI-207). A table in sight takes its bubble past its
+limit as needed, up to the conversation width, wraps and scrolls inside the bubble when
+needed, copies as TSV and preserves Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid
 loads on demand with strict security, SVG labels, no directives, HTML, clicks or
-external resources. Invalid/unclosed diagrams retain escaped source with a quiet
+external resources. Diagrams that cannot be drawn retain escaped source with a quiet
 note. Source, copy and expand use shared controls and dialogs. A drawn diagram also
 opens from a press, Enter or Space on its whole chart, and its larger view fits,
 zooms (wheel, pinch, − +), drags and resets, with one hint line (R-UI-173,
@@ -285,7 +295,7 @@ have no src; only Load image assigns a source, always without a referrer.
 
 ```powershell
 npm run verify -- --contract
-npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 Native regression: `npm run native -- rich-content` reads a synthetic persisted
@@ -296,9 +306,9 @@ copy the completed binary immediately and select it with RAPHAEL_NATIVE_BINARY.
 
 Inspect every contact sheet and full-size table, code, diagram, source, image and
 expanded dialog. Compare rich controls with link/media cards and shared dialogs at
-the same theme/width. The rendered rich-* checks reject page overflow, rich cards
-inside bubbles, active SVG content and image requests before consent; the runner
-records consented image referrer headers. Parser tests cover alignment, code pipes,
+the same theme/width. The rendered rich-* checks reject page overflow, diagrams, images or
+forms inside bubbles, tables, code, checklists or toggles outside them, active SVG content and
+image requests before consent; the runner records consented image referrer headers. Parser tests cover alignment, code pipes,
 unclosed fences, cut tables and escaped cells. Diagram tests enforce strict settings
 and fail-quietly behavior. The shared doctrine advertises blocks to every brain;
 offline core verification does not establish live provider acceptance. One heavy
@@ -307,14 +317,14 @@ apply.
 
 ## Sidebar redesign
 
-One sidebar (280px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
+One sidebar (300px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
 36px soft round buttons; search opens a card in the middle of the dimmed window, across and down (R-MENU-04), with the
 field, every member as face, name and last line, message results once words are typed, and `members.newMember` ("New teammate")
-at its foot (Enter opens the first row). The edge drags the list down to an 88px rail of faces (hover
-names a face; the plus moves above the owner, with no search on the rail), which is also what the list is under 768px. The chief, without a star, is the first ordinary row; any pinned member leaves the
+as the last row, each group under its name (Enter opens the lit row, the first until the pointer or the arrows move it). The edge drags the list down to an 88px rail of faces (a card
+beside a face says its name and its latest line, R-SIDE-10; the plus moves above the owner, with no search on the rail), which is also what the list is under 768px. The chief, without a star, is the first ordinary row; any pinned member leaves the
 rows for a larger centered face above its name at the top, over one continuous list of member rows and unframed group face grids (up to four faces).
-Each folder heading shows how many members it holds (the hidden section how many it hides), and the
-count gives way to the chevron on hover; once the owner has a folder, members in none get the ungrouped heading. Times
+A folded folder's heading shows how many members it holds (the hidden section how many it hides), and the
+count gives way to the chevron on hover; an open one shows no count; once the owner has a folder, members in none get the ungrouped heading. Times
 appear on hover, and current-page selection remains unique. The footer is a list without a
 separator: one row, the owner's face (the account menu, [Navigation](navigation.md)) and the Connections pill. Native `owner-face`
 proves a window that loaded before the core still hears it and shows the saved photo.
@@ -469,7 +479,7 @@ behavior the fixture cannot prove.
 | [Dictation](dictation.md) | Overview, history, dictionary, shortcuts, microphone and paste |
 | [Settings and appearance](settings-appearance.md) | Profile/preferences, black and white themes, languages, models and app information |
 | [Connections and MCP](connections-mcp.md) | Connect apps as one view (chip of the connected apps, search, category chips, `conn.recommendedFor` ("Recommended for you") and sections, an app's page), the one colour of everything that floats, connected apps and their count, an app's accounts and tools, members' private skills, managed catalog and MCP setup/discovery |
-| [Usage](usage.md) | Settings › `models.usage` ("Usage"): `usage.overview` ("Overview": this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), `usage.analysis` ("Analysis") with its `analysis.detailed` ("Detailed analysis") switch for the member panel (a period's charts from `usage.analytics` and where the spend went from `usage.by_tool`), the open conversation's context for the member panel's `analysis.tab` ("Analysis") (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
+| [Usage](usage.md) | Settings › `models.usage` ("Usage"): `usage.overview` ("Overview": this month's spending with the monthly limit's gear, CLI allowances read unseen at each opening of Settings, no refresh button), `usage.analysis` ("Analysis") with its `analysis.detailed` ("Detailed analysis") switch for the member panel (a period's spend as one card from `usage.analytics`), the open conversation's context for the member panel's `analysis.tab` ("Analysis") (`usage.context`), the once-per-window 90% warning, and the core's per-request accounting (work ids, context window, prompt make-up; `usage.context`, `usage.by_tool`) |
 | [Onboarding](onboarding.md) | Welcome, optional setup and immediate conversation |
 
 Keep entry points, prerequisites and observable end states current. If data is
@@ -501,8 +511,8 @@ R-UI-45: no page becomes a stripe at any window size.
 | --- | --- | --- |
 | `--layout-word-min/max` | 7 / 10 spaces = 224 / 320px | Dictionary auto-fill grid; a sparse grid keeps empty tracks |
 | `--layout-card-min/max` | 9 / 12 spaces = 288 / 384px | Short cards, totals and store cards |
-| `--layout-reading-max` | 20 spaces = 640px | History, shared lists, aligned settings panes, connected apps and routines |
-| `--layout-thread-max` | 28 spaces = 896px | Raphael/member/room threads and composers; outer sidebar group column |
+| `--layout-reading-max` | 20 spaces = 640px | The prerequisites under a turn, and a shared list outside a dialog and the dictation page |
+| `--layout-thread-max` | 24 spaces = 768px | Raphael/member/room threads and composers; outer sidebar group column |
 | `--layout-page-max` | 3 card maxima + 2 grid gaps + 2 page gutters = 1264px | Ordinary pages |
 
 The word minimum rounds the previous 220px track to seven existing spaces. Its
@@ -512,28 +522,29 @@ characters at the existing 15px body type size. Three capped cards plus
 existing gutters set the ordinary page measure.
 
 Available width may shrink any measure.
-The 896px thread measure is 28 existing 32px spaces, adding room for conversation
-content while prose keeps 20 spaces. The fixed 280px sidebar holds chief, folders
-and group chats; below 768px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one
-640px content measure for every pane header, toolbar, row and grid. Charts and
-heatmaps contain several data columns inside their capped containers.
+The 768px thread measure is 24 existing 32px spaces, adding room for conversation
+content while a reply's bubble keeps to 560px (R-FORM-05). The sidebar starts at 300 px and holds the chief, folders
+and group chats. Below 768 px the same list is an 88 px rail of faces. Inside Settings and Connect Apps (904px dialogs)
+the 640px measure is lifted: a pane fills the dialog up to its body margin (R-UI-45). The dictation page lifts it too, so
+its history is as wide as the page allows. Charts and heatmaps contain several data columns inside their capped
+containers.
 
 A conversation's column starts and ends where its composer does (measured before the fix: the
 messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The column is a box: the thread's
-(`.ra-col` in `.ra-scroll`), the search field over it (`.ra-find`) and the members' conversation laid over it
+(`.ra-col` in `.ra-scroll`) and the members' conversation laid over it
 (`.peer-thread` in `.peer-scroll`) each take the composer's sides, `--pa-dock-x`. The members' conversation keeps the
 conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
-of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its
-left edge. In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
+of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its left edge.
+In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
 left with its words beside it; in the group itself they hang in the gutter outside it, so its words and
 cards begin where the composer does and the owner's bubble ends at its far edge (the judge read the face's 32 px slot as
 the messages starting inside the composer, page-room-draft and owner-card-room-page). The group's scroll holds the pane's
 own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 900 px, so they fit the gutter. A reply's
-words and block cards share the limit in R-FORM-05, with actions beside the words. A date spans the column. `checkRendered("thread-edges")` runs on every main-entry scene
+bubbles and the cards between them share the limit in R-FORM-05, with actions beside the words. A date spans the column. `checkRendered("thread-edges")` runs on every main-entry scene
 beside `content-width` and measures exactly this within 1 px: each column box, the owner's last mark and the leftmost
 reply against their composer, in the thread the right edge of each reply that wraps and each date; in a group also its words and cards (`.ra-body`), and that each hung face stands beside the
-column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 960 px column; 1280x800 is the
-designed window, where the `max-height: 860px` block holds the thread's sides too. The selected scenes are under
+column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 768 px column; 1280x800 is the
+designed window. The selected scenes are under
 [Conversation](conversation.md#one-column-with-the-composer).
 
 The look runner invokes `checkRendered("content-width")` on **every main-entry scene**

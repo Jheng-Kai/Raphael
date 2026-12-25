@@ -1,3 +1,4 @@
+import type { SentAnswer } from "./page-answers";
 import type { DictationBaseline } from "./composer-learning";
 import type { MessageQuote, TurnAttachment, WireAttachment } from "./types";
 import { plainWords } from "./composer-rich-markdown";
@@ -50,10 +51,10 @@ export interface ComposerFile extends WireAttachment {
   id: number;
   size?: number;
   pending?: boolean;
-  preview?: string;
 }
 
 export interface ComposerDraft {
+  answer?: SentAnswer;
   dictation?: DictationBaseline;
   pageId?: string;
   text: string;
@@ -67,6 +68,6 @@ export function mergeDrafts(first: ComposerDraft | undefined, second: ComposerDr
   const apart = first.quote && second.quote && first.quote.text !== second.quote.text ? second.quote.text.replace(/^/gm, "> ") : "";
   return {
     text: [first.text, apart, second.text].filter(Boolean).join("\n\n"), files: [...first.files, ...second.files], missing: [...first.missing, ...second.missing],
-    quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
+    answer: first.answer ?? second.answer, quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
   };
 }

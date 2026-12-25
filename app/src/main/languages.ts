@@ -111,7 +111,7 @@ function variantDropdownHTML(group: LanguageGroup, selected: string[]): string {
   const name = variantName(current);
   const label = t("languages.variantsOf", { p0: groupName(group), p1: name });
   return `<button type="button" class="sel lang-variant-sel" data-variant-menu="${esc(group.id)}" aria-haspopup="menu" aria-expanded="false" ` +
-    `aria-label="${esc(label)}"><span${variantLang(current)}>${esc(name)}</span>${ico("down")}</button>`;
+    `aria-label="${esc(label)}"><span${variantLang(current)}>${esc(name)}</span>${ico("right")}</button>`;
 }
 
 export function variantMenuHTML(groups: LanguageGroup[], selected: string[], groupId: string): string {
@@ -121,8 +121,8 @@ export function variantMenuHTML(groups: LanguageGroup[], selected: string[], gro
     const guidance = variantNote(variant);
     const on = selected.includes(variant.id);
     return `<button type="button" role="menuitemradio" tabindex="-1" class="lang-variant" data-variant="${esc(variant.id)}" aria-checked="${on}">` +
-      `<span class="ck">${on ? CHECK : ""}</span><span class="mtd"><span class="mt"${variantLang(variant)}>${esc(variantName(variant))}</span>` +
-      (guidance ? `<span class="mdesc">${esc(guidance)}</span>` : "") + `</span></button>`;
+      `<span class="mtd"><span class="mt"${variantLang(variant)}>${esc(variantName(variant))}</span>` +
+      (guidance ? `<span class="mdesc">${esc(guidance)}</span>` : "") + `</span><span class="ck">${on ? CHECK : ""}</span></button>`;
   }).join("");
 }
 

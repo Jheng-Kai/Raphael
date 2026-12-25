@@ -36,7 +36,7 @@ it("a background question starts where its composer does and is no wider than an
   expect(shared.some(r => r.body.includes("max-width: var(--pa-colw)") && r.body.includes("margin: 0 auto"))).toBe(true);
   expect(shared.some(r => r.body.includes("margin-inline: var(--col-lead) 0"))).toBe(true);
   expect(mainRules.filter(r => r.selector.includes(".bgq-") && /(?:^|[;{\s])(?:max-)?width:/.test(r.body) && r.selector.includes("card"))).toEqual([]);
-  expect(ruleFor(mainRules, ".page-agent .conversation-card.connector-card").some(r => r.body.includes("width: min(480px, 100%); max-width: 480px"))).toBe(true);
+  expect(ruleFor(mainRules, ".conversation-card.connector-card").some(r => r.body.includes("width: var(--reply-width, min(560px, 100%)); max-width: 100%"))).toBe(true);
   expect(ruleFor(mainRules, ".ra-stage.is-page > .ra-dock > .ra-bgq").some(r =>
     r.body.includes("max-width: var(--pgv-pill-max)") && r.body.includes("margin-inline: auto"))).toBe(true);
 });
@@ -56,12 +56,12 @@ describe("no sideways scrolling", () => {
       ".ra-scroll",
       ".mb-scroll",
       ".mb-det-scroll",
-      ".mb-dlg-body",
+      ".mb-dlg-body, .cs-dlg-body",
     ]) {
       const found = ruleFor(mainRules, selector);
       expect(found.length, selector).toBeGreaterThan(0);
       expect(
-        found.some((r) => /overflow-x:\s*(hidden|clip)/.test(r.body) && /overflow-y:\s*auto/.test(r.body)),
+        found.some((r) => /overflow-x:\s*(hidden|clip)/.test(r.body) && /overflow-y:\s*(auto|scroll)/.test(r.body)),
         `${selector} scrolls up and down only`,
       ).toBe(true);
     }

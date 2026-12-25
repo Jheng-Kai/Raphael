@@ -7,7 +7,7 @@ import { ownerName } from "./owner-avatar";
 import { chartHTML, mountChartHover, statsHTML } from "./report-chart";
 import type { Report, ReportCell, ReportEdge, ReportItem, ReportNode, ReportRow, ReportSection, ReportStatus } from "./types";
 import type { PageView } from "./page-view";
-import { esc, ico, openMenu, sel, tabs, toaster } from "./ui";
+import { esc, ico, openMenu, sel, setSelection, tabs, toaster } from "./ui";
 
 export interface ReportPeople {
   nameOf(id: number): string;
@@ -89,9 +89,15 @@ function calloutHTML(section: Extract<ReportSection, { kind: "callout" }>): stri
 function showRows(box: HTMLElement): void {
   const tab = box.dataset.tab ?? "all", value = box.dataset.filter ?? "";
   let shown = 0;
-  box.querySelectorAll<HTMLTableRowElement>("tbody tr:not(.rp-none)").forEach(row => {
-    row.hidden = (tab !== "all" && row.dataset.group !== tab) || (value !== "" && row.dataset.f !== value);
+  const chosen = [...box.querySelectorAll<HTMLTableRowElement>("tbody tr:not(.rp-none)")].filter(row => {
+    const passes = value === "" || row.dataset.f === value;
+    row.hidden = !passes || (tab !== "all" && row.dataset.group !== tab);
     if (!row.hidden) shown++;
+    return passes;
+  });
+  box.querySelectorAll<HTMLElement>("[data-report-tab]").forEach(each => {
+    const group = each.dataset.reportTab;
+    each.querySelector(".n")!.textContent = String(chosen.filter(row => group === "all" || row.dataset.group === group).length);
   });
   let none = box.querySelector<HTMLTableRowElement>("tbody .rp-none");
   if (shown > 0) none?.remove();
@@ -518,6 +524,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
   let generation = 0;
   let drawnWidth = 0;
   let saving = false;
+  let sizes: ResizeObserver | undefined;
 
   const labelFont = (): string => `12px ${getComputedStyle(view!.querySelector<HTMLElement>(".rp-h2") ?? view!).fontFamily}`;
 
@@ -558,7 +565,8 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
       if (goto) {
         event.preventDefault();
         const section = view!.querySelector<HTMLElement>(`#${CSS.escape(goto.dataset.reportGoto!)}`);
-        if (section) scroller()?.scrollTo({ top: section.offsetTop - 40, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        const scroll = scroller();
+        if (section && scroll) scroll.scrollTo({ top: section.offsetTop - (parseFloat(getComputedStyle(scroll).scrollPaddingTop) || 0), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         return;
       }
       const link = target.closest<HTMLAnchorElement>("a[data-report-link]");
@@ -581,14 +589,11 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
         const choices = filterChoices(values);
         openMenu(choose, choices, box.dataset.filter ?? "", value => {
           box.dataset.filter = value;
-          const shown = choices.find(choice => choice.value === value)!.label;
-          choose.querySelector("span")!.textContent = shown;
-          choose.title = shown;
+          setSelection(choose, choices, value);
           showRows(box);
-        });
+        }, undefined, [], { placement: "below" });
       }
     });
-    new ResizeObserver(() => layout()).observe(view);
     mountChartHover(view, index => {
       const section = current?.report.sections[index];
       return section?.kind === "chart" ? section : null;
@@ -598,6 +603,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
 
   function leave(): void {
     generation++;
+    sizes?.disconnect();
     view?.replaceChildren();
     current = null;
     drawnWidth = 0;
@@ -615,6 +621,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
     }
     if (mine !== generation || opened?.kind !== "report") return;
     const host = element(), place = keep ? scroller()?.scrollTop ?? 0 : 0;
+    (sizes ??= new ResizeObserver(() => layout())).observe(host);
     current = { id, rev: opened.rev, title: opened.title, report: opened.report };
     if (!host.isConnected) pages.body.replaceChildren(host);
     pages.open({ id, title: opened.title, kind: "report", opener, leave, reopen: () => { void show(id, false); }, action: { icon: "fileDown", label: t("page.report.share"), run: () => { void share(); } } });

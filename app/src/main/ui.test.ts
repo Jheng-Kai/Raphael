@@ -2,13 +2,18 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { btn, iconButton, iconBtn, menuPlacement, submenuPlacement, meter, sel, selText, setMeter } from "./ui";
+import { btn, dotted, iconButton, iconBtn, menuPlacement, submenuPlacement, meter, row, sel, selText, setMeter } from "./ui";
 
 test("trash icons use the ordinary icon style unless explicitly marked as high-impact", () => {
   expect(iconButton("trash", "Delete")).toContain('class="btn icon"');
   expect(iconButton("trash", "Delete", "", "", { danger: true })).toContain('class="btn icon danger"');
   expect(iconBtn("trash", "Remove", ' data-act="delete"', "mb-tool")).toContain('class="btn icon row mb-tool"');
   expect(iconButton("search", "Search")).not.toContain("danger");
+});
+
+test("a middle dot stays with the following word in a description", () => {
+  expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in ·\u00a0v2.1 ·\u00a0owner");
+  expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in ·\u00a0v2.1</div>');
 });
 
 describe("popover placement", () => {
@@ -42,10 +47,12 @@ describe("popover placement", () => {
     expect(menuPlacement({ left: 600, right: 700, top: 424, bottom: 460 }, { width: 220, height: 160 }, viewport, "right").left).toBe(492);
   });
 
-  test("a menu at the pointer starts at the point, prefers the space below and keeps inside the window", () => {
+  test("a menu at the pointer starts beside the point and moves up only as far as the window needs", () => {
     const point = (x: number, y: number) => ({ left: x, right: x, top: y, bottom: y });
-    expect(menuPlacement(point(300, 200), { width: 240, height: 120 }, viewport, "pointer")).toEqual({ left: 300, top: 204, maxHeight: 268 });
-    expect(menuPlacement(point(300, 440), { width: 240, height: 120 }, viewport, "pointer")).toEqual({ left: 300, top: 316, maxHeight: 396 });
+    expect(menuPlacement(point(300, 200), { width: 240, height: 120 }, viewport, "pointer")).toEqual({ left: 302, top: 196, maxHeight: 428 });
+    expect(menuPlacement(point(300, 440), { width: 240, height: 120 }, viewport, "pointer")).toEqual({ left: 302, top: 348, maxHeight: 428 });
+    expect(menuPlacement(point(300, 42), { width: 240, height: 120 }, viewport, "pointer").top).toBe(40);
+    expect(menuPlacement(point(300, 440), { width: 240, height: 900 }, viewport, "pointer")).toEqual({ left: 302, top: 40, maxHeight: 428 });
     expect(menuPlacement(point(700, 200), { width: 240, height: 120 }, viewport, "pointer").left).toBe(472);
   });
 
@@ -85,16 +92,17 @@ describe("popover placement", () => {
 
 describe("submenu placement", () => {
   const viewport = { width: 720, height: 900, headerBottom: 32 };
-  test("a submenu prefers the right of its row and aligns with its top", () => {
+  test("a submenu's words start four pixels past the inner edge it is given, level with its row", () => {
     expect(submenuPlacement({ left: 100, right: 350, top: 650 }, { width: 180, height: 120 }, viewport))
-      .toEqual({ left: 350, top: 650, maxHeight: 852 });
+      .toEqual({ left: 354, top: 650, maxHeight: 848 });
+    expect(submenuPlacement({ left: 100, right: 350, top: 820 }, { width: 180, height: 120 }, viewport).top).toBe(768);
   });
   test("it flips left only when the right side has no room", () => {
-    expect(submenuPlacement({ left: 500, right: 700, top: 650 }, { width: 180, height: 120 }, viewport).left).toBe(320);
+    expect(submenuPlacement({ left: 500, right: 700, top: 650 }, { width: 180, height: 120 }, viewport).left).toBe(316);
   });
   test("the viewport and custom header bound a tall submenu", () => {
     expect(submenuPlacement({ left: 100, right: 350, top: 850 }, { width: 320, height: 1000 }, viewport))
-      .toEqual({ left: 350, top: 40, maxHeight: 852 });
+      .toEqual({ left: 354, top: 40, maxHeight: 848 });
   });
 });
 
@@ -167,7 +175,7 @@ describe("the main window's actions", () => {
     expect(css).toMatch(/--mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;/);
     expect(css).toMatch(/\bcode, pre, samp \{ font-family: var\(--mono\); \}/);
     for (const file of sources.filter((f) => f.endsWith(".css")))
-      expect(read(file).replace(/--mono:[^;]*;/, ""), file).not.toMatch(/monospace/);
+      expect(read(file).replace(/--mono:[^;]*;/g, ""), file).not.toMatch(/monospace/);
   });
 
   test("a button has an edge at rest and a fill when it is pressed", () => {

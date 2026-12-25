@@ -6,7 +6,7 @@ import type { AppContext, DeviceSettings, Member, MemberPatch, MembersList, Rout
 import type { ContextRequest } from "./usage-analytics-types";
 
 const api = vi.hoisted(() => ({
-  core: vi.fn(),
+  core: vi.fn(), attachmentSource: vi.fn(), openAttachment: vi.fn(),
   workerCancel: vi.fn().mockResolvedValue({}),
   workerRerun: vi.fn().mockResolvedValue({}),
   openTeamFile: vi.fn().mockResolvedValue(undefined),
@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", () => api);
 
+import { resetMediaCache } from "./media-cache";
 import { createDetails } from "./member-details";
 import { setAvatar } from "./avatar";
 import { setLocale, t } from "./i18n";
@@ -136,11 +137,12 @@ describe("a member's panel", () => {
     expect(panel.el.querySelector('.mb-who .mb-av-slime svg.slime')).not.toBeNull();
   });
 
-  test("the first view has the routines before conversations, and the three tabs", async () => {
+  test("Details shows routines before messaging and keeps the three main tabs", async () => {
     const panel = mount(); await flush();
     expect(panel.el.querySelector('[data-det="tab"][data-tab="routines"]')).toBeNull();
     expect(panel.el.querySelector('button.mb-rt[data-det="routine-open"]')?.textContent).toContain(ROUTINE.title);
     expect(panel.el.querySelector('.mb-rt [role="switch"]')).toBeNull();
+    expect(panel.el.querySelector(".mb-panel-routines + .mb-panel-suggest .member-msg")).not.toBeNull();
     expect(panel.el.querySelector<HTMLElement>('.mb-who')!.hidden).toBe(false);
     expect(panel.el.querySelectorAll('.mb-tabs [role="tab"]')).toHaveLength(3);
   });
@@ -330,8 +332,10 @@ test("訊息平台: a bot not set up is one row whose 設定 asks the member in 
   expect([...suggest.querySelectorAll<HTMLElement>('[data-det="setup"]')].map((button) => button.dataset.intent)).toEqual(["setup-telegram", "setup-discord"]);
   suggest.querySelector<HTMLButtonElement>('[data-intent="setup-telegram"]')!.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledWith("幫我設定 Telegram", [], current, { intent: "setup-telegram" });
+  api.telegramStatus.mockResolvedValue(off);
+  api.messagingCall.mockResolvedValue(off);
   current = 0; panel.showMember(); await flush();
-  expect(panel.el.querySelectorAll('.mb-panel-suggest [data-det="setup"]').length).toBeGreaterThan(0);
+  expect(panel.el.querySelectorAll('.mb-panel-suggest [data-det="setup"]')).toHaveLength(3);
 });
 
 test("a routine's switch turns it on or off from the row without opening the editor", async () => {
@@ -480,6 +484,17 @@ describe("the panel's sections share one card pattern", () => {
     expect(panel.el.querySelectorAll(".mb-tab-body > section > .sgroup, .mb-tab-body > section > .slist")).toHaveLength(0);
   });
 
+  test("a failed routine's row keeps the check times on their own lines and gives its error at most two", async () => {
+    const when = { app: "Gmail", event: { tool: "mcp:Gmail/messages", arguments: {}, items: "messages", id: "id" }, filter: { field: "sender", equals: "a@example.com" } };
+    api.routinesList.mockResolvedValue({ routines: [{ ...ROUTINE, when, schedule: null, last_checked: 1, last_run: 1, last_error: "A long sentence about what failed" }] });
+    const panel = mount(); await flush();
+    const [, , times, error] = panel.el.querySelector(".mb-routine-row .mb-rt-main")!.children;
+    expect([times.textContent!.split("\n").length, error.className, error.textContent]).toEqual([2, "mb-rt-error", "A long sentence about what failed"]);
+    const css = readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".mb-routine-row .mb-rt-main span { white-space: pre-line; overflow-wrap: anywhere; }");
+    expect(css).toContain(".mb-routine-row .mb-rt-main > .mb-rt-error { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }");
+  });
+
   test("an empty list, a failed read and a waiting read keep the card, so the section never changes shape", async () => {
     api.routinesList.mockResolvedValue({ routines: [] });
     let panel = mount(); await flush();
@@ -506,14 +521,33 @@ describe("the panel's sections share one card pattern", () => {
     for (const group of groups) expect([...group.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card.lib-card") ? "card" : "other")).toEqual(["label", "card"]);
   });
 
-  test("the stylesheet gives every card one frame, padding and row height, and keeps no second list style", () => {
+  test("the stylesheet gives every card one hairline frame, one side inset for its rows and its label, and each kind of row its height, and keeps no second list style", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
-    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge-rim\)[^}]*background: var\(--rise\)/);
-    expect(css).toMatch(/--mb-row-h:/);
-    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".lib-row.btn"]) {
+    const card = css.split(/\r?\n/).find(line => line.startsWith(".mb-det .mb-card {"))!;
+    expect(card).toMatch(/overflow: hidden; border: var\(--hair\) solid var\(--mb-hair\); border-radius: var\(--r-lg\); background: var\(--rise\); \}$/);
+    expect(card).not.toContain("padding");
+    expect(css).toMatch(/^\.mb-det \{ --mb-row-pad: var\(--sp-3\); --mb-row-h: 38px; --mb-hair: var\(--row-line\);/m);
+    expect(css).toMatch(/^\.mb-det \.lib-card\.mb-card \{ padding: var\(--sp-1\); \}$/m);
+    const line = (selector: string) => css.split("\n").find(row => row.startsWith(selector + " {")) ?? "";
+    expect(line(".mb-det")).toContain("--mb-mark-col: 22px; --mb-mark-gap: var(--sp-2); --mb-mark-inset: calc(11px - var(--hair)); --mb-word-inset: calc(var(--mb-mark-inset) + var(--mb-mark-col) + var(--mb-mark-gap));");
+    expect(line(".mb-det .mb-rt.btn")).toContain("var(--mb-word-inset); text-align: left;");
+    expect(line(".mb-det .mb-rt .routine-sentence > .i")).toContain("left: calc(var(--mb-mark-inset) + (var(--mb-mark-col) - 20px) / 2);");
+    expect(line(".mb-det .member-msg .slist > .row")).toContain("var(--mb-word-inset); }");
+    expect(line(".mb-det .member-msg .slist > .row:is(.msg-head, .msg-person)")).toContain("padding-left: var(--mb-mark-inset);");
+    expect(line(".mb-det .member-msg :is(.msg-name, .msg-pair)")).toContain("gap: var(--mb-mark-gap);");
+    for (const selector of [".mb-det .member-msg .slist > .note", ".mb-det .member-msg .sgroup > .foot"]) expect(line(selector), selector).toContain("var(--mb-word-inset)");
+    expect(line(".lib-row.btn")).toContain("grid-template-columns: var(--mb-mark-col) minmax(0, 1fr); align-items: center; gap: var(--mb-mark-gap);");
+    expect(line(".lib-row.btn")).toContain("padding: 0 var(--sp-2) 0 calc(var(--mb-mark-inset) - var(--sp-1));");
+    expect(line(".lib-icon")).toContain("justify-self: center;");
+    expect(css.split("\n").find(row => row.startsWith(".mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh {"))).toContain("padding-inline: var(--mb-mark-inset); border-inline: var(--hair) solid transparent;");
+    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
       expect(rule, selector).toMatch(/--mb-row-pad/);
     }
+    for (const [selector, height] of [[".mb-det .mb-card:is(.mp-empty, .mb-card-wait)", "57px"], [".mb-det .member-msg .slist > .row", "40px"], [".lib-row.btn", "36px"]] as const) {
+      expect(css.split("\n").find(line => line.startsWith(selector + " {")), selector).toContain(`min-height: ${height};`);
+    }
+    expect(css.split("\n").find(line => line.startsWith(".mb-det .mb-rt.btn {"))).toMatch(/padding: calc\(var\(--sp-2\) \+ 2px\) [^;]*;[^}]*line-height: 18px;/);
     expect(css).not.toMatch(/\.mb-rts \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.mp-empty \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.lib-card \{/);
@@ -548,4 +582,145 @@ describe("Raphael's panel", () => {
     expect(panel.el.querySelector(".mb-panel-proactive")).toBeNull();
     expect(tabs()).toContain("library");
   });
+});
+
+test("refused routine switches recover even when the confirmed panel is unchanged", async () => {
+  const builtin = {key: "brief", title: "Brief", schedule: ROUTINE.schedule, prompt: "Read", enabled: true, routine_id: 12};
+  current = 0;
+  let refuse!: (error: Error) => void;
+  const pending = () => new Promise((_, reject) => { refuse = reject; });
+  api.core.mockImplementation(async method => method === "proactive.overview" ? {builtin: [builtin]} : method === "proactive.builtin_set" ? pending() : {});
+  api.routinesUpdate.mockImplementation(pending);
+  const panel = mount();
+  await flush();
+  for (const selector of ['[data-det="routine-toggle"]', '[data-rz-builtin="brief"]']) {
+    const toggle = () => panel.el.querySelector<HTMLButtonElement>(selector)!;
+    toggle().click();
+    expect(toggle().disabled).toBe(true);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    toggle().click();
+    refuse(new Error("offline"));
+    await flush();
+    expect(toggle().disabled).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+  }
+  expect(api.routinesUpdate).toHaveBeenCalledOnce();
+  expect(api.core.mock.calls.filter(([method]) => method === "proactive.builtin_set")).toHaveLength(1);
+});
+
+function libraryPicture(decode: () => Promise<void>) {
+  const title = 'Sketch "A" & B.png', attachment_id = "a".repeat(32) + ".png";
+  const files = [{id: "p", title, kind: "image", attachment_id, at_ms: Date.now(), day: "2026-12-24"}];
+  resetMediaCache();
+  vi.stubGlobal("IntersectionObserver", undefined);
+  vi.stubGlobal("Image", class { naturalWidth = 20; naturalHeight = 10; decode = decode; });
+  api.attachmentSource.mockResolvedValue("data:image/png;base64,AA==");
+  api.core.mockImplementation(async method => method === "members.library" ? {files, has_more: false} : {});
+  const panel = mount();
+  panel.select("library");
+  return {title, row: () => panel.el.querySelector<HTMLButtonElement>('[data-panel-file="p"]')!};
+}
+
+test("opening a Library picture gives the viewer and its image the file title", async () => {
+  try {
+    const {title, row} = libraryPicture(async () => {});
+    await vi.waitFor(() => expect(row().querySelector("img")?.src).toBe("data:image/png;base64,AA=="));
+    row().click();
+    const viewer = document.querySelector(".media-lightbox")!;
+    expect(viewer.getAttribute("aria-label")).toBe(title);
+    expect(viewer.querySelector<HTMLImageElement>(".lb-img")!.alt).toBe(title);
+    expect(api.attachmentSource).toHaveBeenCalledOnce();
+  } finally {
+    document.querySelector<HTMLButtonElement>(".lb-close")?.click();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a failed Library thumbnail shows its picture mark and Retry restores both pictures", async () => {
+  try {
+    const decode = vi.fn().mockRejectedValueOnce(Error()).mockRejectedValueOnce(Error()).mockResolvedValue(undefined);
+    const {row} = libraryPicture(decode);
+    await vi.waitFor(() => expect(row().querySelector(".lib-icon:not(.lib-thumb) .i")).toBeTruthy());
+    expect(row().querySelector("img")?.hidden).toBe(true);
+    row().click();
+    const retry = document.querySelector<HTMLButtonElement>('[data-lb="retry"]')!;
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    await vi.waitFor(() => expect(retry.textContent).toContain(t("members.panelReadFailed")));
+    retry.click();
+    await vi.waitFor(() => expect(retry.isConnected).toBe(false));
+    expect(document.querySelector(".lb-img")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(row().querySelector(".lib-thumb img:not([hidden])")?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(row().querySelector(".lib-icon .i")).toBeNull();
+    expect(api.openAttachment).not.toHaveBeenCalled();
+    expect(decode).toHaveBeenCalledTimes(3);
+  } finally {
+    document.querySelector<HTMLButtonElement>(".lb-close")?.click();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("an unknown first chat status offers Retry until the platform confirms setup is needed", async () => {
+  api.memberMessagingStatus.mockImplementation(async (_id, kind) => {
+    if (kind === "discord") throw new Error("offline");
+    return kind === "slack" ? {} : null;
+  });
+  const panel = mount();
+  await flush();
+  const platforms = panel.el.querySelector(".member-msg")!;
+  expect(platforms.querySelectorAll('[data-msg="retry"]')).toHaveLength(3);
+  expect(platforms.querySelectorAll('[role="alert"]')).toHaveLength(3);
+  expect(platforms.querySelector('[data-det="setup"], [role="switch"]')).toBeNull();
+  api.memberMessagingStatus.mockResolvedValueOnce({connected: false, pending: []});
+  platforms.querySelector<HTMLButtonElement>('[data-msg-kind="discord"] [data-msg="retry"]')!.click();
+  await flush();
+  expect(platforms.querySelectorAll('[data-msg="retry"]')).toHaveLength(2);
+  expect(platforms.querySelector('[data-intent="setup-discord"]')).not.toBeNull();
+});
+
+test("a failed messaging read replaces stale setup or connection state and retries that platform alone", async () => {
+  const off = {connected: false, enabled: false, bot: null, allowed: [], pending: []};
+  const linked = {...off, connected: true, bot: {username: "sample"}};
+  api.memberMessagingStatus.mockImplementation(async (_id, kind) => kind === "slack" ? linked : off);
+  const panel = mount();
+  await flush();
+  expect(panel.el.textContent).toContain("@sample");
+  api.memberMessagingStatus.mockImplementation(async (_id, kind) => {
+    if (kind === "slack") throw new Error("offline");
+    return off;
+  });
+  panel.refreshChannels();
+  await flush();
+  const slack = () => panel.el.querySelector<HTMLElement>('[data-msg-kind="slack"]')!;
+  expect(slack().querySelector('[role="alert"]')!.textContent).toBe(t("msg.loadFailed", {p0: "Slack"}));
+  expect(slack().querySelector('[data-det="setup"], [role="switch"]')).toBeNull();
+  expect(panel.el.querySelectorAll('[data-det="setup"]')).toHaveLength(2);
+  api.memberMessagingStatus.mockClear().mockResolvedValueOnce(linked);
+  const retry = slack().querySelector<HTMLButtonElement>('[data-msg="retry"]')!;
+  retry.click();
+  retry.click();
+  expect(slack().querySelector(".spin")).not.toBeNull();
+  await flush();
+  expect(api.memberMessagingStatus).toHaveBeenCalledExactlyOnceWith(3, "slack");
+  expect(slack().textContent).toContain("@sample");
+  expect(slack().querySelector("[role=alert]")).toBeNull();
+});
+
+test("returning after Analysis is turned off reads all three Details channels once", async () => {
+  device = {detailed_analysis: true};
+  api.memberMessagingStatus.mockResolvedValue({connected: false, pending: []});
+  const panel = mount();
+  await flush();
+  panel.select("analysis");
+  panel.el.hidden = true;
+  panel.suspend();
+  api.memberMessagingStatus.mockClear();
+  device = {detailed_analysis: false};
+  panel.draw();
+  expect(api.memberMessagingStatus).not.toHaveBeenCalled();
+  panel.el.hidden = false;
+  panel.showMember(true);
+  await flush();
+  expect(panel.el.dataset.detailsTab).toBe("details");
+  expect(api.memberMessagingStatus.mock.calls).toEqual([[3, undefined], [3, "slack"], [3, "discord"]]);
+  expect(panel.el.querySelectorAll('[data-det="setup"]')).toHaveLength(3);
 });

@@ -17,6 +17,8 @@ const keyOwners: Record<string, RegExp> = {
   "ui.ts:listenForMenuEvents": /registerDismissal\(el, dismiss/,
   "composer-rich-toolbar.ts:composerToolbar": /backToWords\(\)/,
   "chat-composer.ts:bindComposerPrediction": /if \(event\.key === "Escape"\) clear\(\)/,
+  "pages/dictation-overview.ts:createDictationOverview": /if \(day\) showDay\(day, true\);\s+else hideDay\(\)/,
+  "usage-analysis.ts:bindUsageReadings": /if \(target !== chart\) return;\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+hide\(\)/,
 };
 
 function uncovered(file: string, source: string): string[] {

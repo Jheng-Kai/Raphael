@@ -1,8 +1,11 @@
 import { openReactionBar, quickReactionsHTML } from "./emoji-picker";
+import { DRAG_PX, overflowAt } from "./context-menu";
+import { TEXT_ENTRY } from "./dismissals";
 import { t } from "./i18n";
-import { esc, iconButton } from "./ui";
+import { messageSelection } from "./message-selection";
+import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, pointMenu } from "./ui";
 
-export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-haspopup="menu"').replace(" title=", " data-tooltip=");
+export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-expanded="false"').replace(" title=", " data-tooltip=");
 export const ownReaction = (reactions: readonly string[] | undefined): readonly string[] => (reactions ?? []).slice(-1);
 export function reactionRowHTML(reactions: readonly string[] = []): string {
   const own = ownReaction(reactions);
@@ -38,4 +41,46 @@ export function mountMessageMetadata(host: HTMLElement, source: (control: HTMLEl
   };
   host.addEventListener("click", onClick);
   return () => { alive = false; host.removeEventListener("click", onClick); };
+}
+
+const ROW_ICONS = { "copy-message": "copy", "copy-picture": "copy", "read-aloud": "volume2", "react-message": "smile", thread: "chat", reply: "reply" } as const;
+export function mountRowMenu(host: HTMLElement): void {
+  let press: { x: number; y: number } | null = null;
+  host.addEventListener("pointerdown", event => { press = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
+  host.addEventListener("contextmenu", event => {
+    const target = event.target as Element, message = target.closest<HTMLElement>(".chat-message"), from = press;
+    press = null;
+    if (!message || event.defaultPrevented || overflowAt(target) || target.closest(TEXT_ENTRY)) return;
+    const keyboard = event.button !== 2;
+    const parts = message.hasAttribute("data-room-part") ? message.parentElement! : message;
+    const shared = message.querySelector(":scope > .message-actions, :scope > .ans-line > .shared-actions") ??
+      parts.querySelector(":scope > [data-room-part] > .message-actions, :scope > [data-room-part] > .ans-line > .shared-actions");
+    const focused = document.activeElement;
+    const origin = keyboard && focused && parts.contains(focused) ? focused : target;
+    const line = origin.closest(".ans-line") ?? (keyboard ? [...parts.querySelectorAll(".ans-line")].pop() : null);
+    const own = line?.querySelector(":scope > .message-actions");
+    const rows = [own, shared];
+    const selected = messageSelection(message);
+    const elsewhere = own !== shared && shared?.classList.contains("shared-actions") ? shared : null;
+    const buttons = [...new Set(rows)].flatMap(row => [...(row?.querySelectorAll<HTMLButtonElement>("button:not([hidden])") ?? [])]
+      .filter(button => row !== elsewhere || !["copy-message", "read-aloud"].includes(button.dataset.act ?? "")));
+    const actions = buttons.flatMap(button => {
+      const icon = ROW_ICONS[(button.dataset.act ?? button.dataset.roomAct) as keyof typeof ROW_ICONS];
+      return icon ? [{ label: button.getAttribute("aria-label")!, icon, run() {
+        closeMenu();
+        if (selected && button.dataset.act === "copy-message") {
+          void copyButton(button, selected.html ? () => copyRich(selected.text, selected.html) : selected.text);
+        } else button.click();
+      } }] : [];
+    });
+    if (!actions.length) return;
+    event.preventDefault();
+    if (event.button === 2 && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > DRAG_PX) return;
+    const control = "button:not(:disabled, [hidden]), a[href], [tabindex='0'], input:not(:disabled)";
+    const invoker = focused instanceof HTMLElement && focused !== document.body && !focused.closest("#app-popover, #app-submenu") ? focused
+      : target.closest<HTMLElement>(control) ?? line?.querySelector<HTMLElement>(".message-actions button:not([hidden])") ?? shared?.querySelector<HTMLElement>(control);
+    const edge = keyboard ? (line?.querySelector(".ans") ?? message.querySelector(".bubble, .attachment-picture") ?? message).getBoundingClientRect() : null;
+    pointMenu(message, { x: edge?.right ?? event.clientX, y: edge ? edge.top + edge.height / 2 : event.clientY, invoker: invoker ?? undefined });
+    openMenu(message, [], "", () => {}, undefined, actions, { className: "mb-menu" });
+  });
 }

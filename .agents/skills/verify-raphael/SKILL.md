@@ -330,7 +330,7 @@ permissions), with a macOS file beside each Windows one: `paste/macos.rs`, `medi
   traffic lights where `tauri.macos.conf.json` puts them, and fails when a control, face or word is under
   them (`scripts/look/traffic-lights.mjs`); change `trafficLightPosition` and that check together. Its box holds
   both looks macOS gives them: 20 px apart and a little lower in a release, 23 px apart in a build with a newer
-  SDK. `traffic-lights.test.mjs` holds the sidebar's top row clear of that box without a browser. The real
+  SDK. `traffic-lights.test.mjs` holds the sidebar's top row clear of that box without a browser, at the list's least width for every zoom. The real
   app uses WKWebView (Safari's engine), which Chrome does not show: check a change to fonts, scrolling,
   form controls, clipping or iframes in the packaged app too. WebKit differs from WebView2 in ways that
   broke features here before:

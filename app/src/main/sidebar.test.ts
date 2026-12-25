@@ -54,6 +54,31 @@ test("the foot is one row, the owner's face and the Connections pill, and refres
   observer.disconnect(); read.mockRestore();
 });
 
+test("the marks' fit counts the gap between their tiles", async () => {
+  const empty = { state: "complete", count: 0, apps: [] };
+  const read = vi.spyOn(api, "integrationsInventory").mockResolvedValue(empty as never);
+  let event!: (value: MainEvent) => void;
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!;
+  const column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="add"></button></div>';
+  createSidebar(nav, column, { onEvent: handler => { event = handler; return () => {}; } } as AppContext);
+  await vi.waitFor(() => expect(nav.querySelectorAll(".sidebar-app-mark")).toHaveLength(3));
+  const apps = nav.querySelector<HTMLElement>(".sidebar-apps")!;
+  let width = 92;
+  Object.defineProperty(apps, "clientWidth", { get: () => width });
+  Object.defineProperty(apps.querySelector(".nav-t")!, "scrollWidth", { get: () => 30 });
+  apps.style.cssText = "padding: 0px; column-gap: 8px; --marks-tile-w: 14px";
+  apps.querySelector<HTMLElement>(".sidebar-app-marks")!.style.columnGap = "2px";
+  const shown = () => nav.querySelectorAll(".sidebar-app-mark:not([hidden])").length;
+  event({ type: "ConnectionsChanged" });
+  await vi.waitFor(() => expect(shown()).toBe(3));
+  width = 90;
+  event({ type: "ConnectionsChanged" });
+  await vi.waitFor(() => expect(shown()).toBe(2));
+  read.mockRestore();
+});
+
 test("with nothing connected the pill shows Gmail, Notion and Google Calendar, then the owner's own apps once one is connected", async () => {
   const empty = { state: "complete", count: 0, apps: [{ name: "Slack", connected: false, last_used_at: null }] };
   const read = vi.spyOn(api, "integrationsInventory").mockResolvedValue(empty as never);
@@ -158,7 +183,7 @@ test("the sidebar has no brand and no fold button, names its face by the owner i
   const drag = (...xs: number[]): void => {
     edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: xs[0], bubbles: true }));
     for (const x of xs.slice(1)) edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
-    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: xs[xs.length - 1], bubbles: true }));
   };
   drag(296, 360);
   expect(live()).toBe("360px");
@@ -188,6 +213,34 @@ test("the sidebar has no brand and no fold button, names its face by the owner i
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
 
+test("Tab follows the visible controls at the foot when the list folds and opens", () => {
+  localStorage.clear();
+  document.body.innerHTML = '<nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!, column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
+  createSidebar(nav, column);
+  const foot = nav.querySelector(".side-foot")!, update = foot.querySelector(".sidebar-update")!;
+  const account = foot.querySelector<HTMLElement>(".sidebar-account")!, apps = foot.querySelector<HTMLElement>(".sidebar-apps")!;
+  const add = nav.querySelector<HTMLElement>('[data-col="add"]')!;
+  const order = () => [...foot.querySelectorAll(".sidebar-update, [data-col], .sidebar-account, .sidebar-apps")];
+  const toggle = () => nav.querySelector<HTMLElement>(".side-edge")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(order()).toEqual([update, account, apps]);
+  apps.focus();
+  toggle();
+  expect(order()).toEqual([update, add, apps, account]);
+  expect(document.activeElement).toBe(apps);
+  expect([add, apps, account].map(el => el.tabIndex)).toEqual([0, 0, 0]);
+  account.focus();
+  toggle();
+  expect(document.activeElement).toBe(account);
+  expect(order()).toEqual([update, account, apps]);
+  add.focus();
+  toggle();
+  expect(document.activeElement).toBe(add);
+  toggle();
+  expect(document.activeElement).toBe(add);
+});
+
 test("a slow drag through the fold point folds the list once and opens it once, never flickering between", () => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-sidebar-collapsed");
@@ -199,6 +252,7 @@ test("a slow drag through the fold point folds the list once and opens it once, 
   createSidebar(nav, column);
   const edge = nav.querySelector<HTMLElement>(".side-edge")!;
   edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   let flips = 0, folded = false;
   const count = (): void => {
     const now = document.documentElement.hasAttribute("data-sidebar-collapsed");
@@ -208,9 +262,10 @@ test("a slow drag through the fold point folds the list once and opens it once, 
     edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: from, bubbles: true }));
     for (let x = from; x !== to; x += Math.sign(to - from)) {
       edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
+      vi.advanceTimersToNextFrame();
       count();
     }
-    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: to, bubbles: true }));
   };
   sweep(296, 60);
   expect(flips).toBe(1);
@@ -218,9 +273,15 @@ test("a slow drag through the fold point folds the list once and opens it once, 
   sweep(72, 320);
   expect(flips).toBe(2);
   expect(folded).toBe(false);
-  for (const x of [161, 159, 162, 158, 160]) { edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 300, bubbles: true })); edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true })); count(); }
-  expect(flips).toBeLessThanOrEqual(3);
-  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 300, bubbles: true }));
+  for (const x of [161, 159, 162, 158, 160]) {
+    edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
+    vi.advanceTimersToNextFrame();
+    count();
+  }
+  expect(flips).toBe(2);
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 160, bubbles: true }));
+  vi.useRealTimers();
   document.body.style.removeProperty("--side-live");
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
@@ -256,16 +317,93 @@ test("the list has the stylesheet's own width until it is dragged, and a dragged
   column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
   createSidebar(nav, column);
   expect(live()).toBe("");
-  expect(readFileSync("src/main/styles.css", "utf8")).toContain("--sidebar-width: 280px;");
+  expect(readFileSync("src/main/styles.css", "utf8")).toContain("--sidebar-width: 300px;");
   const edge = nav.querySelector<HTMLElement>(".side-edge")!;
   edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
   edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 348, bubbles: true }));
   edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 300, bubbles: true }));
-  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 300, bubbles: true }));
   expect(live()).toBe("300px");
   expect(localStorage.getItem("raphael.sidebar.width")).toBe("300");
   document.body.style.removeProperty("--side-live");
   document.documentElement.removeAttribute("data-sidebar-collapsed");
+});
+
+test("on a Mac in a window the list is never so narrow that its top row meets the window's own buttons, and a saved width is kept", async () => {
+  localStorage.clear();
+  localStorage.setItem("raphael.sidebar.width", "240");
+  const root = document.documentElement;
+  root.removeAttribute("data-sidebar-collapsed");
+  document.body.style.removeProperty("--side-live");
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!, column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
+  createSidebar(nav, column);
+  const edge = nav.querySelector<HTMLElement>(".side-edge")!;
+  edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
+  const press = (key: string) => edge.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  const set = async (zoom: number, full = false): Promise<void> => {
+    root.style.setProperty("--page-zoom", String(zoom));
+    root.toggleAttribute("data-window-fullscreen", full);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  const saved = (): string | null => localStorage.getItem("raphael.sidebar.width");
+  root.dataset.platform = "macos";
+  await set(1);
+  expect(live()).toBe("240px");
+  await set(0.5);
+  expect(live()).toBe("316px");
+  expect(edge.getAttribute("aria-valuenow")).toBe("316");
+  press("ArrowLeft");
+  expect([live(), saved()]).toEqual(["316px", "240"]);
+  edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 316, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 200, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 200, bubbles: true }));
+  expect([live(), saved()]).toEqual(["316px", "240"]);
+  await set(0.5, true);
+  expect(live()).toBe("240px");
+  await set(0.8);
+  expect(live()).toBe("250px");
+  await set(1.4);
+  expect(live()).toBe("240px");
+  press("ArrowRight");
+  expect([live(), saved()]).toEqual(["256px", "256"]);
+  await set(0.5);
+  press("ArrowRight");
+  expect([live(), saved()]).toEqual(["332px", "332"]);
+  root.dataset.platform = "windows";
+  await set(0.5);
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  expect([live(), saved()]).toEqual(["240px", "240"]);
+  localStorage.clear();
+  delete root.dataset.platform;
+  root.style.removeProperty("--page-zoom");
+  document.body.style.removeProperty("--side-live");
+});
+
+test("a list never dragged takes the least width at a small zoom in a Mac window and its own again at 100 percent", async () => {
+  localStorage.clear();
+  const root = document.documentElement;
+  root.removeAttribute("data-sidebar-collapsed");
+  document.body.style.removeProperty("--side-live");
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!, column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
+  root.dataset.platform = "macos";
+  root.style.setProperty("--page-zoom", "0.5");
+  createSidebar(nav, column);
+  expect(live()).toBe("316px");
+  root.style.setProperty("--page-zoom", "1");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(live()).toBe("");
+  expect(localStorage.getItem("raphael.sidebar.width")).toBeNull();
+  delete root.dataset.platform;
+  root.style.removeProperty("--page-zoom");
 });
 
 test("the shell has one permanent conversation sidebar and no Team route or apps entry", () => {
@@ -383,4 +521,15 @@ test.each(["light", "dark"])("the update row centres its content and outlines re
     else root.setAttribute("data-theme", previousTheme);
     root.toggleAttribute("data-sidebar-collapsed", wasCollapsed);
   }
+});
+
+test("a row stays lit for as long as its menu or a submenu of it is open", () => {
+  const css = readFileSync("src/main/sidebar.css", "utf8").replace(/\r\n/g, "\n");
+  const rule = /\n(\.side :is\(\.mb-item, \.au-room-row\):has\([^)]*\) > \.nav\.mb-row:not\(\[aria-current="true"\]\)) \{ background: var\(--wash\); \}/.exec(css);
+  document.body.innerHTML = '<nav class="side"><div class="mb-item"><button class="nav mb-row">a</button><button data-member-more="1" aria-expanded="false"></button></div><div class="au-room-row"><button class="nav mb-row">b</button><button data-room-more="2" aria-expanded="false"></button></div></nav>';
+  expect(document.querySelectorAll(rule![1]!)).toHaveLength(0);
+  for (const more of document.querySelectorAll("button[aria-expanded]")) more.setAttribute("aria-expanded", "true");
+  expect(document.querySelectorAll(rule![1]!)).toHaveLength(2);
+  document.querySelector(".mb-item .nav")!.setAttribute("aria-current", "true");
+  expect(document.querySelectorAll(rule![1]!)).toHaveLength(1);
 });

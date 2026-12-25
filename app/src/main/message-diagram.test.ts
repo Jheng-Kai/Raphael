@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 const mock = vi.hoisted(() => ({ initialize: vi.fn(), parse: vi.fn(), render: vi.fn() }));
 vi.mock("mermaid", () => ({ default: mock }));
@@ -40,4 +42,11 @@ test("invalid Mermaid keeps source; strict token-themed rendering strips all act
   expect(svg).toContain('circle fill="#101010"');
   expect(mock.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ securityLevel: "strict", htmlLabels: false, startOnLoad: false, layout: "dagre", look: "classic", flowchart: expect.objectContaining({ look: "classic", theme: "base", layout: "dagre", minNodeWidth: 0 }), state: expect.objectContaining({ layout: "dagre", look: "classic" }), sequence: expect.objectContaining({ look: "classic", theme: "base" }), themeVariables: expect.objectContaining({ primaryColor: colors.surface, primaryTextColor: colors.text, attributeBackgroundColorOdd: colors.panel, attributeBackgroundColorEven: colors.surface, rowOdd: colors.panel, rowEven: colors.surface }) }));
   expect(document.querySelector('.mermaid-staging')).toBeNull();
+});
+
+test("the source under a drawn diagram is a code well a part's gap below it, and the hover step has a well's corner", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('.diagram-view:hover::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-sm);');
+  expect(css).toContain("\n.message-diagram > .diagram-view:has(+ pre:not([hidden])) { padding-bottom: 0; }\n");
+  expect(css).toContain("\n.rich-block.message-diagram > .diagram-view:not([hidden]) + pre { margin-top: var(--part-gap, 10px); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm);");
 });

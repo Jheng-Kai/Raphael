@@ -5,16 +5,17 @@ import { onLocaleChange, t } from "../i18n";
 import { getVersion } from "@tauri-apps/api/app";
 import * as api from "../api";
 import { homeHint } from "../dictation";
-import { buildGrid, heatmapSVG, weeksThatFit } from "../heatmap";
+import { buildGrid, heatmapSVG, heatReading, weeksThatFit } from "../heatmap";
 import { bindingLabels } from "../keys";
 import { loadingHTML } from "../loading";
 import { durationParts, formatCount, hasDictations, periodSpeed } from "../stats";
 import type { AppContext, DeviceSettings, Page, PageId, SettingsPane, StatsSummary } from "../types";
 import { SHORTCUTS } from "../hotkey-recording";
 import { openShortcutEditor } from "../shortcut-editor";
-import { btn, esc, iconBtn, keys } from "../ui";
+import { btn, claimTip, esc, iconBtn, keys, releaseTip } from "../ui";
 import "../dictation-overview.css";
 
+let readings = 0;
 const REFRESH_MS = 30_000;
 const DAYS_FIRST = 182;
 const DAYS_ALL = 371;
@@ -25,7 +26,7 @@ const duration = (seconds: number): string =>
     .join("");
 
 const card = (value: string, label: string, none = false): string =>
-  `<div class="icard"><div class="v${none ? " none" : ""}">${value}</div><div class="k">${esc(label)}</div></div>`;
+  `<div class="icard"><div class="k">${esc(label)}</div><div class="v${none ? " none" : ""}">${value}</div></div>`;
 
 function statsHTML(s: StatsSummary): string {
   const all = s.all;
@@ -45,7 +46,7 @@ function statsHTML(s: StatsSummary): string {
 
 function activitySummary(s: StatsSummary): string {
   const part = (text: string): string => `<span class="num">${esc(text)}</span>`;
-  return part(t("home.activeDays", { p0: formatCount(s.active_days) })) + part(t("home.streak", { p0: formatCount(s.streak_days) })) + part(t("home.longest", { p0: formatCount(s.longest_streak_days) }));
+  return part(t(s.active_days === 1 ? "home.activeDaysOne" : "home.activeDays", { p0: formatCount(s.active_days) })) + part(t(s.streak_days === 1 ? "home.streakOne" : "home.streak", { p0: formatCount(s.streak_days) })) + part(t(s.longest_streak_days === 1 ? "home.longestOne" : "home.longest", { p0: formatCount(s.longest_streak_days) }));
 }
 
 const legend = (): string =>
@@ -109,12 +110,19 @@ export function createDictationOverview(app: AppContext): Page {
     return `${parts.join(t("home.017"))}<span>${esc(homeHint(app.device().dictation_mode))}</span>`;
   }
 
-  function paintGrid(): void {
+  const chartFocus = () => el.querySelector(".heat:focus") ? { date: keyboardDate, reading: !dayTip.hidden } : null;
+  function paintGrid(focused = chartFocus()): void {
     const box = el.querySelector<HTMLElement>(".heat-box");
     if (!box || !stats) return;
     const grid = buildGrid(stats.by_day, weeksThatFit(box.clientWidth || 600), back);
     hideDay();
     box.innerHTML = heatmapSVG(grid);
+    if (focused) {
+      const chart = box.querySelector<SVGSVGElement>(".heat[tabindex]");
+      keyboardDate = focused.date;
+      chart?.focus({ preventScroll: true });
+      if (!focused.reading) hideDay();
+    }
     el.querySelector<HTMLButtonElement>('[data-act="older"]')!.disabled = !(grid.older || daysWanted < DAYS_ALL);
     el.querySelector<HTMLButtonElement>('[data-act="newer"]')!.disabled = back === 0;
   }
@@ -123,11 +131,14 @@ export function createDictationOverview(app: AppContext): Page {
     keysCard.innerHTML = keysCardHTML(app.device());
     stats = s;
     if (s && hasDictations(s)) {
+      const focused = chartFocus();
       usage.innerHTML = usageHTML(s);
-      paintGrid();
+      paintGrid(focused);
     } else if (s) {
+      hideDay();
       usage.innerHTML = t("home.025") + t("home.026") + `<p class="hint">${hintHTML()}</p></section>`;
     } else {
+      hideDay();
       usage.innerHTML = `<p class="hint">${hintHTML()}</p>`;
     }
   }
@@ -166,20 +177,27 @@ export function createDictationOverview(app: AppContext): Page {
   }
 
   const dayTip = document.createElement("div");
+  dayTip.id = `heat-reading-${++readings}`;
   dayTip.className = "message-tooltip heat-tip";
   dayTip.setAttribute("role", "tooltip");
   dayTip.hidden = true;
   el.append(dayTip);
   let picked: SVGRectElement | null = null;
+  let keyboardDate: string | undefined;
   function hideDay(): void {
+    releaseTip(hideDay);
     picked?.classList.remove("is-picked");
+    picked?.closest(".heat")?.removeAttribute("aria-describedby");
     picked = null;
     dayTip.hidden = true;
   }
-  function showDay(day: SVGRectElement): void {
-    if (day === picked) return;
-    hideDay();
+  function showDay(day: SVGRectElement, keys = false): void {
+    if (!claimTip(hideDay)) return;
+    picked?.classList.remove("is-picked");
     picked = day;
+    if (keys) keyboardDate = day.dataset.date;
+    dayTip.setAttribute("aria-live", keys ? "polite" : "off");
+    day.closest(".heat")?.setAttribute("aria-describedby", dayTip.id);
     day.classList.add("is-picked");
     dayTip.textContent = day.dataset.tip ?? "";
     dayTip.hidden = false;
@@ -190,8 +208,30 @@ export function createDictationOverview(app: AppContext): Page {
   const dayOf = (node: EventTarget | null): SVGRectElement | null => (node instanceof Element ? node.closest<SVGRectElement>(".heat rect[data-tip]") : null);
   el.addEventListener("pointerover", (e) => { const day = dayOf(e.target); if (day) showDay(day); });
   el.addEventListener("pointerout", (e) => { if (picked && !dayOf(e.relatedTarget)) hideDay(); });
+  el.addEventListener("focusin", event => {
+    const chart = event.target;
+    if (!(chart instanceof Element) || !chart.matches(".heat[tabindex]:focus-visible")) return;
+    const day = chart.querySelector<SVGRectElement>(`rect[data-date="${keyboardDate}"][data-tip]`) ?? heatReading(chart, keyboardDate, "End");
+    if (day) showDay(day, true);
+  });
+  el.addEventListener("focusout", event => {
+    if (event.target instanceof Element && event.target.matches(".heat")) {
+      keyboardDate = undefined;
+      hideDay();
+    }
+  });
+  el.addEventListener("keydown", event => {
+    const chart = event.target;
+    if (!(chart instanceof Element) || !chart.matches(".heat[tabindex]") || event.altKey || event.ctrlKey || event.metaKey) return;
+    const day = heatReading(chart, keyboardDate, event.key);
+    if (!day && (event.key !== "Escape" || !picked)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (day) showDay(day, true);
+    else hideDay();
+  });
   document.addEventListener("keydown", () => { if (picked) hideDay(); });
-  el.addEventListener("scroll", hideDay, true);
+  document.addEventListener("scroll", () => { if (picked) hideDay(); }, { capture: true, passive: true });
 
   el.addEventListener("click", (e) => {
     const target = e.target as Element;
@@ -241,6 +281,8 @@ export function createDictationOverview(app: AppContext): Page {
       }, REFRESH_MS);
     },
     hide() {
+      hideDay();
+      keyboardDate = undefined;
       visible = false;
       ver.hidden = true;
       loads++;

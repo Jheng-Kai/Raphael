@@ -18,12 +18,11 @@ export default [
   scene("form-map", "A map card shows its tiles and marks at once with the places listed below", [wait('.message-map .map-tiles > img:nth-child(12)'), check("form-map")], { richReply: "form-map" }),
   scene("form-map-loaded", "The view's own tiles cover the map under the marks with the credit in sight", [wait('.map-tiles > img:nth-child(12)'), wait('.map-credit:not([hidden])'), check("form-map-loaded")], { richReply: "form-map" }),
   scene("form-map-point", "Pointing at a place puts 關於『X』 above the composer and keeps the words already typed", [wait('.message-map .map-row'), type('.cmp-input', "哪一間有游泳池"), click('.message-map .map-row:nth-child(4) .map-from'), wait('.cmp-quote:not([hidden]) .quote-author'), check("form-map-point")], { richReply: "form-map" }),
-  scene("form-table-sorted", "Pressing a column's name sorts the table by that column and marks it", [wait('.message-table th[data-col="1"]'), click('.message-table th[data-col="1"]'), wait('.message-table th[aria-sort="ascending"]'), check("form-table-sorted"), check("reply-measure")], { richReply: "form-table" }),
+  scene("form-table", "A table in a reply keeps its written order and stands plain in its bubble", [wait('.message-table th'), check("form-table"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-table-chart", "A table with a column of numbers turns into a bar chart of that column and back", [wait('.message-table [data-rich-act="table-chart"]'), click('.message-table [data-rich-act="table-chart"]'), wait('.table-chart:not([hidden]) rect'), check("form-table-chart"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-tasks", "A checklist in a reply can be ticked", [wait('.message-task > input'), click('.message-task:first-child > input'), check("form-tasks"), check("reply-measure")], { richReply: "form-table" }),
-  scene("form-streaming", "A form still arriving is a quiet pending card, never half its JSON", [wait('.answer-form-pending'), check("form-streaming")], { richReply: "form-streaming", richRunning: true }),
   scene("form-truncated", "A reply that ended inside a form keeps its source to read and copy", [wait('.message-code'), check("form-truncated")], { richReply: "form-streaming" }),
-  scene("form-code-diagram", "Code and a rendered diagram share the bubble edge beside a wider table", [
+  scene("form-code-diagram", "A rendered diagram and a bubble with a table end at one edge", [
     wait('.message-code:not(.message-diagram)'), scroll(".message-diagram"), wait('.message-diagram[data-diagram-state="rendered"]'), check("reply-measure"),
   ], { richReply: true }),
   scene("form-member", "A long member reply and its forecast share an edge", [member(1), wait('.message-forecast .wx-now'), scroll('.chat-message[data-reply] .ans-line'), hover('.chat-message[data-reply] .ans-line > .ans'), check("reply-measure")], { richReply: "form-forecast-full" }),

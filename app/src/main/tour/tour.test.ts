@@ -529,7 +529,7 @@ test("the shortcut's keys are large caps that light while held, and all of them 
   expect(stepId()).toBe("keys");
   expect(words()).not.toContain("最後一招");
   const caps = () => [...document.querySelectorAll<HTMLElement>(".tour-keys .tour-key")];
-  expect(caps().map(cap => cap.textContent)).toEqual(["右 Alt", "Space"]);
+  expect(caps().map(cap => cap.textContent)).toEqual(["右 Alt", "空白鍵"]);
   const keyAt = (type: string, code: string, key: string) => document.body.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }));
   await settle(60000);
   expect(button("done")).toBeNull();
@@ -672,6 +672,10 @@ test("Tab cycles through the framed control and the close button while outside p
   expect(document.activeElement).toBe(trigger);
   key("Tab", trigger);
   expect(document.activeElement).toBe(button("close"));
+  trigger.setAttribute("tabindex", "-1");
+  key("Tab", button("close"));
+  expect(document.activeElement).toBe(button("close"));
+  trigger.removeAttribute("tabindex");
   expect(key("Escape").defaultPrevented).toBe(true);
   expect(tour.navigate("back")).toBe(true);
   expect(stepId()).toBe("model");

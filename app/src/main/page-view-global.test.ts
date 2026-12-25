@@ -7,7 +7,7 @@ import { mountPageView } from "./page-view";
 import { reportHTML } from "./report-page";
 import type { Report } from "./types";
 
-const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
+const read = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n");
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const view = strip(read("page-view.css"));
 
@@ -44,6 +44,22 @@ for (const room of [false, true]) {
   }
 }
 
+test("the round buttons over an open page resolve to 28 px in both directions", () => {
+  document.head.insertAdjacentHTML("beforeend", `<style>${read("agent.css")}</style>`);
+  const { pane, stage, pages } = mount(false);
+  pane.classList.add("page-agent");
+  pages.open({ id: "p1", title: "Report", kind: "report", leave() { } });
+  for (const selector of [".cmp-attach", ".cmp-pair .btn"]) {
+    const controls = stage.querySelectorAll(selector);
+    expect(controls.length).toBeGreaterThan(0);
+    for (const button of controls) {
+      const style = getComputedStyle(button);
+      expect([style.width, style.height, style.minHeight]).toEqual(["28px", "28px", "28px"]);
+    }
+  }
+  pages.close();
+});
+
 test("no rule of the page view, the report or the thread is keyed to the kind of page: every kind gets the same full window and the same pill", () => {
   for (const name of ["page-view.css", "report-page.css", "agent.css", "automations.css", "members.css", "conversations.css", "styles.css"]) {
     expect(strip(read(name)), `${name} must not name the page's kind`).not.toMatch(/data-page-kind|pageKind/);
@@ -57,13 +73,18 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(read("styles.css")).toMatch(/--pgv-pill-h: 52px; --pgv-pill-max: 660px; --pgv-pill-gap: 14px;/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \.composer \.cmp-row \{[^}]*min-height: var\(--pgv-pill-h\);[^}]*border-radius: calc\(var\(--pgv-pill-h\) \/ 2\);/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*padding-bottom: var\(--pgv-pill-gap\);/);
-  expect(view).toMatch(/\.cmp-attach, \.ra-stage\.is-page > \.ra-dock \.composer \.cmp-pair \.btn \{[^}]*width: 32px; height: 32px;[^}]*border-radius: var\(--r-pill\);/);
-  expect(view).toMatch(/:is\(\.cmp-attach, \.cmp-pair\) :is\(\.i, \.cmp-plane\) \{ width: 20px; height: 20px; \}/);
+  expect(view).toMatch(/\.cmp-attach, \.ra-stage\.is-page > \.ra-dock \.composer \.cmp-pair \.btn \{[^}]*width: var\(--pa-cmp-btn\); height: var\(--pa-cmp-btn\);[^}]*border-radius: var\(--r-pill\);/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*background: none; pointer-events: none;/);
   expect(view).not.toMatch(/pgv-ground/);
-  expect(view).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*max-width: var\(--pgv-pill-max\);/);
+  expect(view).toMatch(/\.pgv-join \{[^}]*min\(100%, var\(--pgv-pill-max\)\)/);
   expect(view).toMatch(/\.cmp-bar \{ display: contents; \}/);
   expect(view).toMatch(/\.cmp-attach \{ order: -1; \}/);
+});
+
+test("the files, a quote and the page's notice stand above the pill as separate surfaces, 8 px apart and none over another", () => {
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > \.composer \{ row-gap: var\(--sp-2\);/);
+  expect(view).toMatch(/\.composer > :is\(\.cmp-files, \.cmp-quote, \.cmp-page-note, \.quota-chips\) \{ margin: 0; [^}]*border-radius: var\(--r-md\);/);
+  expect(read("styles.css")).toMatch(/--sp-2: 8px;/);
 });
 
 test("words that wrap grow the pill over a page upward a line at a time, the + and the send button staying on its last line, and scroll only past five lines", () => {
@@ -73,9 +94,10 @@ test("words that wrap grow the pill over a page upward a line at a time, the + a
   expect(row).not.toMatch(/(^|[ ;])height:/);
   expect(row).toMatch(/align-items: end;/);
   expect(row).toMatch(/padding-block: calc\(\(var\(--pgv-pill-h\) - 2px - 32px\) \/ 2\);/);
-  expect(field).toMatch(/min-height: 32px; max-height: calc\(5 \* 24px \+ 2 \* var\(--sp-1\)\); padding-block: var\(--sp-1\); line-height: 24px;/);
+  expect(field).toMatch(/min-height: 24px; max-height: calc\(5 \* 24px\); margin-block: var\(--sp-1\); line-height: 24px;/);
   expect(field).not.toMatch(/(^|[ ;])height:/);
   expect(strip(read("agent.css"))).toMatch(/\.cmp-input \{[^}]*overflow-y: auto;/);
+  expect(body(".ra-stage.is-page > .ra-dock .composer :is(.cmp-attach, .cmp-pair)")).toBe(" margin-block-end: calc((24px + 2 * var(--sp-1) - var(--pa-cmp-btn)) / 2); ");
 });
 
 const sections = (count: number): Report => ({
@@ -102,7 +124,7 @@ test("the contents box is never hidden by the stylesheet, at any width or length
   const css = strip(read("report-page.css"));
   expect(css).not.toMatch(/\.rp-toc[^{]*\{[^}]*display: none/);
   expect(css).not.toMatch(/\.rp-toc \{[^}]*position: sticky/);
-  expect(css).toMatch(/\.rp-toc \{[^}]*box-shadow: inset 0 0 0 1px var\(--line\)/);
+  expect(css).toMatch(/\.rp-toc \{[^}]*border: var\(--hair\) solid var\(--chip-edge\);[^}]*background: var\(--rise\)/);
 });
 
 test("scrolling a page runs no code of the window's: no scroll listener on a report or a page, and the chart's pointer is read once a frame", () => {
@@ -119,4 +141,21 @@ test("a report is laid out once when it opens: the view is measured while it is 
   expect(source.indexOf("pages.open({ id, title: opened.title, kind: \"report\"")).toBeGreaterThan(0);
   expect(source.indexOf("pages.open({ id, title: opened.title, kind: \"report\"")).toBeLessThan(source.indexOf("host.innerHTML = `<div class=\"rp-scroll\""));
   expect(source).toMatch(/if \(place > 0\) page\.scrollTop = place;/);
+});
+
+test("the page in an absolute side thread keeps the entire pane and its header above the shared grid", () => {
+  const { pane } = mount(true);
+  pane.classList.add("has-side-thread");
+  document.head.insertAdjacentHTML("afterbegin", `<style>${read("agent.css")}${read("automations.css")}</style>`);
+  const stage = document.createElement("aside");
+  stage.className = "room-side-thread ra-stage is-page";
+  stage.innerHTML = '<header data-window-drag><b>Thread</b><button></button></header><div class="room-side-scroll ra-scroll"></div><div class="pgv"></div><div class="room-thread-dock ra-dock"></div>';
+  pane.append(stage);
+  const style = getComputedStyle(stage);
+  expect(style.position).toBe("absolute");
+  expect(style.display).toBe("grid");
+  expect(style.gridRow).toBe("auto");
+  expect(getComputedStyle(stage.querySelector("header")!).display).toBe("flex");
+  expect(getComputedStyle(stage.querySelector(".ra-scroll")!).visibility).toBe("hidden");
+  expect(getComputedStyle(stage.querySelector(".ra-dock")!).position).toBe("relative");
 });

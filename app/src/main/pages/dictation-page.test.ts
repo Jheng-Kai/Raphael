@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { AppContext, DictationTab, Page } from "../types";
 
@@ -51,4 +53,14 @@ describe("the dictation page", () => {
     expect(dictation.tab()).toBe("dictionary");
     expect(pages.dictionary.show).toHaveBeenCalled();
   });
+});
+
+test("the three views keep one head, one text line and one right edge", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "../dictation-page.css"), "utf8");
+  expect(css).toContain(".main:has(> .page-dictation:not([hidden])) { overflow-y: scroll; }");
+  expect(css).toContain(".dictation-content :is(.group.day, .list) { max-width: none; }");
+  expect(css).toContain(".dictation-content .group.day > h3 { margin-left: 0; }");
+  expect(css).toContain(".dictation-content .group.day .list { padding-inline: 0; }");
+  expect(css).toContain(".dictation-content .list > .hrow { margin-inline: calc(-1 * var(--sp-2)); }");
+  expect(css).toContain(".dictation-content :is(.addword, .importbox) { padding-inline: 0; }");
 });

@@ -1,7 +1,7 @@
 import { bindNavLayer } from "./nav-layers";
 import * as api from "./api";
 import { settleAsks } from "./chat-ask";
-import { shortcut, openCommandPalette, type Command } from "./shortcuts";
+import { shortcut, openCommandPalette, searchIconHTML, type Command } from "./shortcuts";
 import { eventRead } from './event-read';
 import { describeError } from "./format";
 import { currentRoomId, openNewGroupChat, openRoomsMenu } from "./group-chats";
@@ -13,12 +13,8 @@ import { createMemberActions } from "./member-actions";
 import { createMemberColumn } from "./member-column";
 import { createDetails, type DetailsTab } from "./member-details";
 import { createMemberSettings, type MemberSettings } from "./member-settings";
-import { setLive, useLive } from "./live-size";
-import { evenWidth, mountEdge, savedWidth, saveWidth } from "./edge-drag";
-
-const PANEL_MIN = 300, PANEL_MAX = 720, PANEL_CLOSE = 240;
-const PANE_MIN = 386;
-const PANEL_KEY = "raphael.panel.width";
+import { mountEdge } from "./edge-drag";
+import { panesFor } from "./pane-widths";
 import {
   askGroupName,
   confirmDelete,
@@ -35,9 +31,10 @@ import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
 import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember } from "./types";
 import type { ContextRequest } from "./usage-analytics-types";
-import { type Choice, type IconName, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
+import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
 
+const PANEL_CLOSE = 240;
 export const DETAILS_COLUMN_MIN_PX = 1440;
 const REFRESH_DELAY_MS = 300;
 
@@ -80,7 +77,7 @@ export interface MembersShell {
   select(id: number, keepDetailsTab?: boolean): void;
   readCurrent(): void;
   load(): Promise<void>;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean>;
   loaded(): boolean;
   ready(): Promise<void>;
   show(): void;
@@ -109,10 +106,9 @@ export function createMembers(host: MembersHost): MembersShell {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let panelOwned = false;
   let open = typeof innerWidth === "number" ? innerWidth >= DETAILS_COLUMN_MIN_PX : true;
-  let panelBeforePage: { open: boolean; owned: boolean; tab: DetailsTab } | null = null;
+  let panelBeforePage: { member: number; open: boolean; owned: boolean; tab: DetailsTab; top: number } | null = null;
   let stopLeaving: (() => void) | null = null;
-  let panelRead = false;
-  let refreshOnShow = false;
+  let panelFor: number | null = null;
   let saving = 0;
   let saved: Promise<unknown> = Promise.resolve();
   let rosterRead = (): void => {};
@@ -153,7 +149,7 @@ export function createMembers(host: MembersHost): MembersShell {
   });
 
   const details = createDetails({
-    visible: host.visible,
+    visible: panelVisible,
     app: host.app,
     member,
     list: () => list,
@@ -175,27 +171,21 @@ export function createMembers(host: MembersHost): MembersShell {
     reopen: () => host.app.go("agent", `member-settings:${current}`),
   });
 
-  let panelWidth = savedWidth(PANEL_KEY, PANEL_MIN, PANEL_MAX);
+  const panes = panesFor(column.el);
   const panelEdge = document.createElement("div");
   panelEdge.className = "det-edge";
   details.el.prepend(panelEdge);
-  const placePanel = (): void => {
-    useLive("--panel-live", details.el.parentElement);
-    useLive("--panel-live", details.el);
-    setLive("--panel-live", panelWidth === null ? null : `${panelWidth}px`);
-  };
+  panes.bindPanel(panelEdge, () => !details.el.hidden && !details.el.classList.contains("leaving") && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
   mountEdge(panelEdge, {
     label: t("nav.panelWidth"),
     grow: -1,
-    widthAt: x => details.el.getBoundingClientRect().right - x,
-    width: () => details.el.getBoundingClientRect().width,
+    fixed: () => details.el.getBoundingClientRect().right,
+    width: () => panes.shown("panel"),
     resize: next => {
-      if (next < PANEL_CLOSE) { setDetails(false); return false; }
-      const room = innerWidth >= 1120 ? innerWidth - (document.getElementById("nav")?.getBoundingClientRect().width ?? 0) - PANE_MIN : Infinity;
-      panelWidth = evenWidth(Math.min(PANEL_MAX, innerWidth * 0.6, Math.max(PANEL_MIN, room), Math.max(PANEL_MIN, next)));
-      placePanel();
+      if (next < Math.min(PANEL_CLOSE, panes.shown("panel"))) { setDetails(false); return false; }
+      panes.resize("panel", next);
     },
-    done: () => saveWidth(PANEL_KEY, panelWidth),
+    done: () => panes.keep("panel"),
     toggle: () => setDetails(false),
   });
 
@@ -210,7 +200,7 @@ export function createMembers(host: MembersHost): MembersShell {
 
   function drawHead(): void {
     const m = member();
-    patchHTML(pill, faceHTML(m, 22, { cls: "mb-pill-face" }) + `<span class="mb-pill-t">${esc(m.name)}</span><span class="mb-pill-go" aria-hidden="true">${ico("right")}</span>`);
+    patchHTML(pill, faceHTML(m, 22, { cls: "mb-pill-face", moving: "eyes" }) + `<span class="mb-pill-t">${esc(m.name)}</span><span class="mb-pill-go" aria-hidden="true">${ico("right")}</span>`);
     const light = strongest((list?.members ?? []).filter((other) => other.id !== current).map((other) => lightOf(other)));
     patchHTML(picker, `<span>${esc(m.name)}</span>${light ? `<i class="mb-dot ${lightClass(light)}" aria-hidden="true"></i>` : ""}${ico("down")}`);
     picker.setAttribute("aria-label", `${t("members.pick")}: ${m.name}`);
@@ -223,14 +213,28 @@ export function createMembers(host: MembersHost): MembersShell {
       settings.draw();
     }
     drawHead();
-    placePanel();
+    panes.place();
+  }
+
+  function panelVisible(): boolean {
+    return open && host.visible() && !settings.isOpen() && !details.el.parentElement?.classList.contains("is-room");
+  }
+
+  function syncPanel(keepTab = false): boolean {
+    if (!panelVisible()) {
+      if (panelFor !== null) details.suspend();
+      panelFor = null;
+      return false;
+    }
+    if (panelFor === current) return false;
+    panelFor = current;
+    details.showMember(keepTab);
+    return true;
   }
 
   async function load(fromEvent = false): Promise<void> {
     if (saving) return;
     const mine = ++loads;
-    if (panelRead && refreshOnShow) details.refreshRoutines();
-    refreshOnShow = false;
     let read: MembersList;
     try {
       const fetch = () => api.membersList(getLocale());
@@ -240,7 +244,7 @@ export function createMembers(host: MembersHost): MembersShell {
       if (mine !== loads) return;
       if (list === null) {
         drawAll();
-        if (!panelRead) { panelRead = true; details.showMember(); }
+        syncPanel();
         rosterRead();
       }
       return;
@@ -270,16 +274,14 @@ export function createMembers(host: MembersHost): MembersShell {
     for (const m of read.members) previews.set(m.id, m.preview ?? "");
     for (const field of fields) field.refresh();
     const open = current === RAPHAEL_ID || ids.has(current) ? current : fallbackMemberId(read, current);
-    const firstPanel = !panelRead;
-    panelRead = true;
     if (open !== current) {
       current = open;
       host.onSelect(current);
-      details.showMember();
-    } else if (firstPanel) details.showMember();
+    }
+    const started = syncPanel();
     drawAll(!settled || current !== openMember || faceKey(member()) !== panelFace);
     rosterRead();
-    if (!first && !settled) details.refreshResources();
+    if (!first && !settled && !started) details.refreshResources();
     host.onUpdate?.();
     readCurrent();
   }
@@ -344,6 +346,7 @@ export function createMembers(host: MembersHost): MembersShell {
     settings.close();
     if (id === current && !host.visible()) host.app.go("agent");
     if (id === current) {
+      if (list) syncPanel(true);
       if (currentRoomId() !== null) { host.onSelect(id, true); drawAll(); }
       column.reveal(id);
       host.onOpenThread?.();
@@ -353,7 +356,7 @@ export function createMembers(host: MembersHost): MembersShell {
     current = id;
     fresh = new Set();
     host.onSelect(id);
-    details.showMember(keepDetailsTab);
+    syncPanel(keepDetailsTab);
     drawAll();
     column.reveal(id);
     host.onOpenThread?.();
@@ -364,8 +367,8 @@ export function createMembers(host: MembersHost): MembersShell {
     bindNavLayer(details.el, () => setDetails(false), {
       active: () => open && panelOwned && currentRoomId() === null && !settings.isOpen(),
       restore: () => {
-        const tab = details.el.dataset.detailsTab as DetailsTab;
-        return () => { setDetails(true); details.select(tab); };
+        const tab = details.el.dataset.detailsTab as DetailsTab, owner = current;
+        return () => { setDetails(true); if (owner === current) details.select(tab); };
       },
     });
   }
@@ -381,23 +384,33 @@ export function createMembers(host: MembersHost): MembersShell {
     if (next) {
       details.el.hidden = false;
       bindPanelNavigation();
-      placePanel();
+      panes.place();
       page?.setAttribute("data-det", "open");
       details.el.classList.remove("is-in");
       void details.el.offsetWidth;
       details.el.classList.add("is-in");
+      syncPanel();
       details.overview();
-      details.refreshRoutines();
       if (document.documentElement.hasAttribute("data-keys")) details.el.querySelector<HTMLElement>('[data-det="close"]')?.focus({ preventScroll: true });
     } else {
+      syncPanel();
       details.el.classList.remove("is-in");
+      const width = panes.shown("panel");
+      page?.removeAttribute("data-det");
+      const release = (): void => { details.el.style.width = ""; };
       const fold = (): void => {
         details.el.hidden = true;
-        page?.removeAttribute("data-det");
+        release();
+        panes.place();
         stopLeaving = null;
       };
       if (instant) fold();
-      else stopLeaving = leave(details.el, 160, fold);
+      else {
+        details.el.style.width = `${width}px`;
+        const stop = leave(details.el, 160, fold);
+        stopLeaving = () => { stop(); release(); };
+        panes.place();
+      }
       if (host.focusHeader) host.focusHeader();
       else picker.focus({ preventScroll: true });
     }
@@ -429,11 +442,11 @@ export function createMembers(host: MembersHost): MembersShell {
     ]);
   });
 
-  async function update(id: number, patch: MemberPatch): Promise<boolean> {
+  async function update(id: number, patch: MemberPatch, origin?: HTMLElement, failure?: string): Promise<boolean> {
     try {
       await api.membersUpdate(id, patch);
     } catch (err) {
-      toaster.info(describeError(err));
+      toaster.info(failure ?? describeError(err), origin);
       await load();
       return false;
     }
@@ -479,7 +492,6 @@ export function createMembers(host: MembersHost): MembersShell {
     });
   }
 
-  const commandIcon = (name: IconName): string => `<span class="side-search-icon">${ico(name)}</span>`;
   const command = (id: string): void => {
     if (id === "search") column.openSearch(picker);
     else if (id === "sidebar") window.dispatchEvent(new Event("raphael:toggle-sidebar"));
@@ -493,19 +505,20 @@ export function createMembers(host: MembersHost): MembersShell {
     if (["find", "previous", "next", "new"].includes(id) && !host.visible()) return;
     event.preventDefault();
     if (id !== "palette") { command(id); return; }
+    const group = t("completion.commands"), team = t("chat.members");
     const commands: Command[] = [
-      { id: "search", label: t("chat.searchAll"), face: commandIcon("search"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
-      { id: "sidebar", label: t("shortcuts.sidebar"), face: commandIcon("sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
-      { id: "settings", label: t("nav.settings"), face: commandIcon("gear"), run: () => host.app.go("settings", "general") },
-      ...orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, label: member.name, face: faceHTML(member, 28), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) })),
+      { id: "search", group, label: t("chat.searchAll"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
+      { id: "sidebar", group, label: t("shortcuts.sidebar"), face: searchIconHTML("sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
+      { id: "settings", group, label: t("nav.settings"), face: searchIconHTML("gear"), run: () => host.app.go("settings", "general") },
     ];
+    const people: Command[] = orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, group: team, label: member.name, face: faceHTML(member, 32), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) }));
     if (host.visible()) commands.unshift(
-      { id: "find", label: t("agent.search"), face: commandIcon("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
-      { id: "previous", label: t("shortcuts.previous"), face: commandIcon("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
-      { id: "next", label: t("shortcuts.next"), face: commandIcon("arrowDown"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
-      { id: "new", label: t("members.newMember"), face: commandIcon("plus"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
+      { id: "find", group, label: t("agent.search"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
+      { id: "previous", group, label: t("shortcuts.previous"), face: searchIconHTML("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
+      { id: "next", group, label: t("shortcuts.next"), face: searchIconHTML("arrowDown"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
+      { id: "new", group, label: t("members.newMember"), face: searchIconHTML("plus"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
     );
-    openCommandPalette(picker, commands);
+    openCommandPalette(picker, [...people, ...commands]);
   });
   let lastActivity = 0;
   const ownerActivity = (): void => {
@@ -575,12 +588,12 @@ export function createMembers(host: MembersHost): MembersShell {
   window.addEventListener("raphael:template-file", (event) => {
     void previewTemplateFile(String((event as CustomEvent<string>).detail ?? ""), createMember, null, () => {});
   });
-  onLocaleChange(() => { drawAll(); });
+  onLocaleChange(() => { panelEdge.setAttribute("aria-label", t("nav.panelWidth")); drawAll(); });
   window.addEventListener("raphael:open-room", () => settings.close());
   details.el.hidden = !open;
   if (open) bindPanelNavigation();
   column.draw();
-  placePanel();
+  panes.place();
 
   return {
     column: column.el,
@@ -589,18 +602,24 @@ export function createMembers(host: MembersHost): MembersShell {
     update,
     openSettings() {
       settings.open();
+      syncPanel();
     },
     closeSettings() {
+      if (!settings.isOpen()) return;
       settings.close();
+      syncPanel(true);
     },
     foldForPage() {
-      panelBeforePage ??= { open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
+      panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details', top: details.el.querySelector(".mb-det-scroll")!.scrollTop };
       setDetails(false, false, true, true);
     },
     unfoldAfterPage() {
       const was = panelBeforePage;
       panelBeforePage = null;
-      if (was?.open && !open) { setDetails(true, false, was.owned); details.select(was.tab); }
+      if (was?.open && !open) {
+        setDetails(true, false, was.owned);
+        if (was.member === current) { details.select(was.tab); details.el.querySelector(".mb-det-scroll")!.scrollTop = was.top; }
+      }
     },
     computer() { setDetails(true); details.select('computer'); },
     picker,
@@ -623,7 +642,7 @@ export function createMembers(host: MembersHost): MembersShell {
     load,
     loaded: () => list !== null,
     ready: () => rosterReady,
-    show: () => column.draw(),
+    show: () => { column.draw(); panes.place(); if (list) syncPanel(true); },
     changed,
     detailsOpen: () => open,
     setDetails,
@@ -653,7 +672,9 @@ export function createMembers(host: MembersHost): MembersShell {
     },
     refreshContext() { details.refreshContext(); },
     hide() {
-      refreshOnShow = true;
+      details.suspend();
+      panelFor = null;
+      panes.place();
       column.draw();
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       refreshTimer = null;

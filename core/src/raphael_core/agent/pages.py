@@ -115,10 +115,10 @@ THEME = {
     theme: {**dict(zip(("bg", "surface", "fg", "fg-2", "muted", "line", "accent", "on-accent", "link", "ok", "warn", "err"),
                        colors)), **{f"chart-{n}": value for n, value in enumerate(CHART[theme], 1)}}
     for theme, colors in (
-        ("light", ("#fcfcfc", "#f7f7f7", "#1c1c1c", "#525252", "#5d5d5d", "#ebebeb", "#0a0a0a", "#ffffff", "#1f63d1",
+        ("light", ("#f8f8f8", "#ffffff", "#1c1c1c", "#525252", "#636363", "#ebebeb", "#0a0a0a", "#ffffff", "#1f63d1",
                    "#15703f", "#80560f", "#b3261e")),
-        ("dark", ("#121212", "#161616", "#f5f5f5", "#a8a8a8", "#999999", "#262626", "#f5f5f5", "#0a0a0a", "#4d9bff",
-                  "#9fd7b5", "#edc677", "#ff9aa9")))
+        ("dark", ("#121212", "#161616", "#f5f5f5", "#aeaeae", "#999999", "#262626", "#f5f5f5", "#0a0a0a", "#4d9bff",
+                  "#41cb7e", "#edc677", "#ff6262")))
 }
 FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
 
@@ -161,6 +161,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       });
     } finally { restoring = false; }
   };
+  addEventListener('dragenter', event => { if (event.isTrusted && [...(event.dataTransfer?.types ?? [])].includes('Files')) post('drag', {}); }, true);
   for (const type of ['input', 'change']) addEventListener(type, event => { if (!restoring && kept(event.target)) save(); }, true);
   let own = null;
   try { own = window.localStorage; own.length; } catch { own = null; }
@@ -224,7 +225,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     if (root.image || body.image) return null;
     const clear = list => !list || (list.length > 3 && list[3] === 0);
     const own = !clear(root.numbers) ? root.numbers : !clear(body.numbers) ? body.numbers : null;
-    if (!own) return getComputedStyle(document.documentElement).colorScheme === 'dark' ? [10, 10, 10] : [255, 255, 255];
+    if (!own) return getComputedStyle(document.documentElement).colorScheme === 'dark' ? [18, 18, 18] : [248, 248, 248];
     const colour = own.slice(0, 3);
     return (own.length > 3 && own[3] !== 1) || colour.length < 3 || colour.some(Number.isNaN) ? null : colour.map(Math.round);
   };

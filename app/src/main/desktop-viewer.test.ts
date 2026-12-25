@@ -5,10 +5,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const api = vi.hoisted(() => ({ core:vi.fn(), agentAskText:vi.fn(), settingsGet:vi.fn(), settingsSet:vi.fn(), desktopMaintain:vi.fn(), desktopWallpaper:vi.fn(), desktopTeach:vi.fn(), desktopStatus:vi.fn(), desktopOpen:vi.fn(), desktopRenew:vi.fn(), desktopControl:vi.fn(), desktopClose:vi.fn(), ownerClipboardText:vi.fn(), ownerClipboardSequence:vi.fn(), desktopClipboard:vi.fn(), desktopPutFile:vi.fn() }));
 vi.mock("./api", () => api);
-import { defaultWallpaper, mountDesktopViewer, preparationHTML, type DesktopState } from "./desktop-viewer";
+import { defaultWallpaper, mountDesktopViewer, type DesktopState } from "./desktop-viewer";
 import { setPageZoom } from "./frame-zoom";
 import { setLocale, t } from "./i18n";
-import { faceHTML } from "./members";
 import { computerStateText, computerUpdateLine } from './computer-state';
 import { resetAsks } from './chat-ask';
 const running: DesktopState = { state:"running", ready:true, control:"member" };
@@ -20,6 +19,10 @@ const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
 const computerChoice = (): HTMLButtonElement => mounted.computerSettings.querySelector("[data-computer-choice]")!;
 const take = (): HTMLButtonElement => host.querySelector('[data-desktop="take"]')!;
 const enlarge = (): HTMLButtonElement => host.querySelector('[data-desktop="enlarge"]')!;
+function teachingItem() {
+  panel().querySelector<HTMLButtonElement>('[data-desktop="menu"]')!.click();
+  return document.querySelector<HTMLButtonElement>('#app-popover [data-pick="teach"]');
+}
 const takeOver = async (): Promise<void> => { enlarge().click(); await flush(); take().click(); await flush(); };
 const handback = (): HTMLButtonElement => host.querySelector('[data-desktop="return"]')!;
 const shownText = (node: Node): string => node.nodeType === 3 ? node.textContent! : node instanceof HTMLElement && (node.hidden || node.classList.contains('desktop-open-pill')) ? '' : [...node.childNodes].map(shownText).join('');
@@ -53,11 +56,38 @@ test('reset cancellation sends no maintenance and explicit yes pins the original
   expect(api.desktopMaintain).toHaveBeenCalledExactlyOnceWith(1,'reset',maintenanceState,true);
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
 });
+test.each([['shared','desktop.resetAskShared'],['per-bot','desktop.resetAskPerMember']] as const)('the reset question of a %s computer is written as whole sentences',async(mode,key)=>{
+  panelOpen=true;api.desktopStatus.mockResolvedValue({...maintenanceState,mode});mounted.show();await flush();maintenanceButton('reset').click();
+  expect(document.querySelector('.mb-confirm')!.textContent).toContain(t(key));
+  document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click(); await flush();
+});
 test('a reset confirmation cannot act on another member after navigation',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();maintenanceButton('reset').click();
   member=2;mounted.refresh();await flush();
   document.querySelector<HTMLButtonElement>('[data-dlg="delete"]')!.click();await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
+});
+test("a refused sleep change reports the error and keeps the confirmed time available to retry", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({...maintenanceState, idle_minutes: 15});
+  mounted.show(); await flush();
+  const sleep = () => mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!;
+  const before = sleep().title;
+  api.settingsSet.mockRejectedValueOnce(new Error("core is not running"));
+  sleep().click();
+  document.querySelector<HTMLButtonElement>('.menu [data-value="60"]')!.click();
+  expect(sleep().disabled).toBe(true);
+  sleep().click();
+  expect(document.querySelector('.menu [data-value="5"]')).toBeNull();
+  await flush();
+  expect(document.querySelector('.toast')?.textContent).toBe(t('format.010'));
+  expect(sleep().title).toBe(before);
+  expect(sleep().disabled).toBe(false);
+  api.settingsSet.mockResolvedValue({settings: {computer_vm_idle_minutes: 5}});
+  sleep().click();
+  document.querySelector<HTMLButtonElement>('.menu [data-value="5"]')!.click(); await flush();
+  expect(sleep().title).toBe(t('desktop.sleepMinutes', {p0: 5}));
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
 });
 test.each([5,15,60,0])('sleep dropdown persists %s without starting or deleting a computer',async value=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!.click();
@@ -128,7 +158,7 @@ beforeEach(() => {
   api.desktopOpen.mockResolvedValue({session:'one',url:'http://127.0.0.1:5000/one/vnc.html'});
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
-  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
+  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
   host.append(mounted.computerSettings);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
@@ -165,8 +195,8 @@ test("a virtual machine without Docker shows the missing-Docker line and asks th
   api.desktopStatus.mockResolvedValue(missing);
   mounted.show(); await flush();
   const help = panel().querySelector<HTMLButtonElement>("[data-docker-help]")!;
-  expect(help.textContent).toBe("請 小晴 安裝");
-  expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請 小晴 安裝");
+  expect(help.textContent).toBe("請小晴安裝");
+  expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請小晴安裝");
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
   help.click(); help.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith(t("memberComputer.setup"), [], 1, {intent:"setup-docker"});
@@ -580,6 +610,7 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(shownText(panel()).split('正在整理技能草稿').length - 1).toBe(1);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.hidden).toBe(true);
+  expect(teachingItem()).toBeNull();
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!.hidden).toBe(false);
 });
 
@@ -589,7 +620,7 @@ test("a notice stands under the small screen and among the larger view's quiet l
   expect(notice.parentElement!.className).toBe('desktop-under');
   enlarge().click();await flush();
   expect(notice.parentElement!.className).toBe('desktop-notes');
-  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
+  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-caption', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
   host.querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.click();await flush();
   expect(notice.parentElement!.className).toBe('desktop-under');
 });
@@ -605,6 +636,33 @@ test('a failed draft can be retried without recording again',async()=>{
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(api.desktopTeach).toHaveBeenLastCalledWith({action:'draft',member_id:1,id:'demo'});
   expect(host.querySelector<HTMLTextAreaElement>('#mp-skill-text')!.value).toBe('Retry draft');
+});
+
+test("More disables teaching during an owner request and when teaching is unavailable", async () => {
+  for (const status of [{teach_available: false}, {works: [work]}]) {
+    panelOpen = true;
+    api.desktopStatus.mockResolvedValue({...running, ...status});
+    mounted.show(); await flush(); message('connected');
+    api.desktopControl.mockResolvedValue({...running, control: 'owner', ...status});
+    await takeOver();
+    const item = teachingItem();
+    expect(item?.disabled).toBe(true);
+    expect(item?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement?.getAttribute('data-pick')).toBe('send-file');
+    item?.click();
+    expect(api.desktopTeach).not.toHaveBeenCalled();
+    mounted.hide(true); await flush();
+  }
+});
+
+test("a teaching action that becomes unavailable dismisses the old menu", async () => {
+  await holdControl();
+  expect(teachingItem()?.disabled).toBe(false);
+  api.desktopRenew.mockResolvedValue({...running, control: "owner", teach_available: false});
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(document.querySelector('#app-popover [data-pick="teach"]')).toBeNull();
+  expect(document.activeElement?.getAttribute('data-desktop')).toBe('menu');
+  expect(teachingItem()?.disabled).toBe(true);
 });
 
 test('shared computers show why teaching is unavailable and offer the existing repair',async()=>{
@@ -714,8 +772,14 @@ test.each([
   const sentence = computerStateText(snapshot);
   if (sentence) expect(shownText(panel())).not.toContain(sentence);
   expect(panel().querySelector('.computer-lifecycle-face')).toBeNull();
-  expect(take().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(take().hidden).toBe(true); expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(enlarge().hidden).toBe(press === 'none');
+  if (press !== 'none') {
+    const key = press === 'wake' ? 'desktop.wake' : press === 'docker' ? 'desktop.startDocker' :
+      snapshot.image === false ? 'desktop.prepareImage' : 'desktop.retry';
+    expect(enlarge().getAttribute('aria-label')).toBe(t(key));
+    expect(enlarge().title).toBe(t(key));
+  }
   expect(api.desktopOpen).not.toHaveBeenCalled();
   if (snapshot.error === 'remote_unavailable') {
     expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status',
@@ -764,7 +828,7 @@ test.each(['starting','building','preparing'] as const)('%s shows no preparation
   expectBare();
   expect(host.querySelector('.desktop-preparation, .desktop-stage, .desktop-first-build, progress')).toBeNull();
   expect(shownText(panel())).not.toContain('#3'); expect(shownText(panel())).not.toContain(t(`desktop.${state}`));
-  expect(enlarge().hidden).toBe(true); expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(enlarge().hidden).toBe(true); expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(api.desktopOpen).not.toHaveBeenCalled();
 });
 
@@ -883,21 +947,40 @@ test('a booting inline card waits for readiness and stays bare until the stream 
  expect(frame().hidden).toBe(false);
 });
 
-test.each(['zh-TW','en','ja'] as const)('%s uses the existing stage words and hides raw build output',locale=>{
- setLocale(locale);
- const stage=document.createElement('div'); stage.innerHTML=preparationHTML({state:'building',ready:false,control:'member',progress:'Synthetic step 37%'},faceHTML({id:1,name:'Sample'},22));
- expect(stage.querySelector('.desktop-stage')?.textContent).toBe(t('desktop.building'));
- expect(stage.querySelector('.desktop-first-build')?.textContent).toBe(t('desktop.firstBuild'));
- expect(stage.querySelector('progress')?.getAttribute('value')).toBe('37');
- expect(stage.textContent).not.toContain('Synthetic');
+test.each(['zh-TW','en','ja'] as const)('%s shows a localized status in settings and keeps build output off the screen', async locale => {
+  setLocale(locale);
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({state: 'building', ready: false, control: 'member', progress: 'Synthetic step 37%'});
+  mounted.show(); await flush();
+  expect(mounted.computerSettings.querySelector('[data-computer-state-text]')?.textContent).toBe(t('desktop.state.updating'));
+  expect(mounted.computerSettings.textContent).not.toContain('Synthetic');
+  expectBare();
 });
+
+test("computer styles refer to controls and surfaces the viewer can show", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({ state: "absent", control: "member", error: "docker_missing" });
+  mounted.show(); await flush();
+  const targets = new Set<string>();
+  for (const root of [host, mounted.computerSettings]) {
+    for (const node of root.querySelectorAll("[class], [data-desktop]")) {
+      for (const name of node.classList) targets.add("." + name);
+      if (node.hasAttribute("data-desktop")) targets.add(`[data-desktop="${node.getAttribute("data-desktop")}"]`);
+    }
+  }
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  const selectors = new Set(sheet.match(/\.desktop-[\w-]+|\[data-desktop="[^"]+"\]/g));
+  expect([...selectors].filter(selector => !targets.has(selector))).toEqual([]);
+  expect(sheet).not.toMatch(/\.desktop-placeholder\s+(?:>|\.)/);
+});
+
 test('absent Docker keeps the panel with its wallpaper alone: no reason, no download button, nothing started until the press',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue({...running,state:'absent'});mounted.show();await flush();expect(panel().hidden).toBe(false);expect(api.desktopOpen).not.toHaveBeenCalled();
   expect(panel().dataset.desktopState).toBe('unavailable');
   expectBare();
   expect(shownText(panel())).not.toContain(t('desktop.dockerMissing'));
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
-  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(computerChoice()).not.toBeNull();
   expect(enlarge().hidden).toBe(false);
   enlarge().click();await flush();expect(api.desktopOpen).toHaveBeenCalledTimes(1);
@@ -1047,6 +1130,29 @@ test('folding a pending takeover keeps the card and its explicit Done action', a
   expect(mounted.waitingForOwner(work.turn_id)).toBe(false);
 });
 
+test.each(['take', 'skip'])("a refused %s on the sign-in card keeps its reason and Retry when the card is drawn again", async press => {
+  const waiting = {...running, works:[work]};
+  api.desktopStatus.mockResolvedValue(waiting); api.desktopRenew.mockResolvedValue(waiting);
+  const stop = vi.fn().mockRejectedValue(new Error('refused'));
+  api.desktopControl.mockRejectedValue(new Error('refused'));
+  mounted.hide(true); host.remove();
+  host = document.createElement('aside'); host.innerHTML = '<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
+  mounted = mountDesktopViewer(host, () => member, { timeline: host.querySelector('ol')!, conversation: () => 11, name: () => 'Sample', openPanel: () => { panelOpen = true; }, panelVisible: () => panelOpen, stop });
+  mounted.show(); await flush(); message('connected');
+  host.querySelector<HTMLButtonElement>(`[data-card-desktop="${press}"]`)!.click(); await flush();
+  const reason = () => host.querySelector('.computer-card .card-failure-note')?.textContent;
+  const said = t(press === 'take' ? 'memberComputer.takeFailed' : 'memberComputer.stopFailed');
+  expect(reason()).toBe(said);
+  api.desktopRenew.mockResolvedValue({...running, works:[{...work, detail:'Another line'}]});
+  await vi.advanceTimersByTimeAsync(10_000); await flush();
+  expect(host.querySelector('.computer-card')!.textContent).toContain('Another line');
+  expect(reason()).toBe(said);
+  const tries = () => press === 'take' ? api.desktopControl.mock.calls.filter(call => call[1] === true).length : stop.mock.calls.length;
+  const before = tries();
+  host.querySelector<HTMLButtonElement>('.computer-card [data-card-retry]')!.click(); await flush();
+  expect(tries()).toBe(before + 1);
+});
+
 test.each(['host', 'docker'] as const)('the %s wallpaper stays until the current stream paints', async transport => {
   panelOpen = true;
   api.desktopStatus.mockResolvedValue({...running, transport, target:'live-target'});
@@ -1143,7 +1249,7 @@ test('the sleeping panel is the wallpaper alone: no caption, face or line, and t
  panelOpen=true; api.desktopStatus.mockResolvedValue({state:'stopped',ready:false,control:'member'}); mounted.show(); await flush();
  expect(panel().querySelector('.desktop-wallpaper')).not.toBeNull();
  expectBare(); expect(shownText(panel())).not.toContain('電腦在休眠'); expect(shownText(panel())).not.toContain('小晴的畫面');
- expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+ expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
  const cover = panel().querySelector<HTMLButtonElement>('[data-desktop="enlarge"]')!;
  expect(cover.hidden).toBe(false); expect(cover.getAttribute('aria-label')).toBe('喚醒電腦');
  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.hidden).toBe(true);
@@ -1225,10 +1331,13 @@ test('Back hides an unsaved teaching draft and the menu resumes the same editor'
  api.desktopTeach.mockResolvedValueOnce({id:'demo',state:'draft',text:'Draft instructions'});
  host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click(); await flush();
  const editor=host.querySelector<HTMLTextAreaElement>('#mp-skill-text')!; editor.value='My unsaved draft';
+ expect(teachingItem()).toBeNull();
  host.querySelector<HTMLButtonElement>('[data-desktop="back"]')!.click();
  expect(host.querySelector('.desktop-review')!.hasAttribute('hidden')).toBe(true);
  expect(host.querySelector('#mp-skill-text')).toBe(editor);
- host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click(); await flush();
+ const resume = teachingItem()!;
+ expect(resume.disabled).toBe(false);
+ resume.click(); await flush();
  expect(host.querySelector('.desktop-review')!.hasAttribute('hidden')).toBe(false);
  expect(editor.value).toBe('My unsaved draft'); expect(api.desktopTeach).toHaveBeenCalledTimes(2);
 });
@@ -1268,13 +1377,26 @@ test('an absent remote host never offers a local Docker download', async () => {
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
 });
 
+test("the screen names preparation and holds the action until the request finishes", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({state:'missing', image:false, ready:false, control:'member'});
+  mounted.show(); await flush();
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.prepareImage"));
+  expect(enlarge().title).toBe(t("desktop.prepareImage"));
+  enlarge().click();
+  expect(enlarge().disabled).toBe(true);
+  enlarge().click(); await flush();
+  expect(api.desktopOpen).toHaveBeenCalledTimes(1);
+  expect(enlarge().disabled).toBe(false);
+});
+
 test('Docker recovery waits for one press on the screen, uses the local host and reports readiness', async () => {
   panelOpen = true; api.desktopStatus.mockResolvedValue({state:'unavailable',ready:false,control:'member',host:'',error:'docker_stopped'});
   api.core.mockResolvedValue({state:'stopped',ready:false,control:'member',host:''});
   mounted.show(); await flush();
   expect(api.core).not.toHaveBeenCalled();
-  const button = panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!;
-  expect(button.hidden).toBe(true); expect(panel().querySelector('[data-desktop-location]')).toBeNull();
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden]), [data-desktop-location]')).toBeNull();
+  expect(enlarge().getAttribute('aria-label')).toBe(t('desktop.startDocker'));
   expect(shownText(panel())).not.toContain(t('desktop.startDocker'));
   expect(enlarge().hidden).toBe(false);
   enlarge().click(); enlarge().click(); await flush();
@@ -1309,14 +1431,20 @@ test('an engine recovery reply cannot update another member after navigation', a
 test('a stream that never connects stays silent, waits after a while, and one press reopens it', async () => {
   panelOpen = true; mounted.show(); await flush();
   expectBareScreen(panel()); expect(panel().dataset.desktopState).toBe('connecting');
-  expect(shownText(panel())).not.toContain(t('desktop.connecting'));
+  expect(shownText(panel().querySelector('.desktop-screen')!).trim()).toBe('');
   await vi.advanceTimersByTimeAsync(20_000); await flush();
   expectBareScreen(panel());
-  expect(panel().querySelector<HTMLButtonElement>('[data-desktop="retry"]')!.hidden).toBe(true);
+  expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
   expect(api.desktopOpen).toHaveBeenCalledTimes(1);
   expect(enlarge().hidden).toBe(false);
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.retry"));
+  expect(enlarge().querySelector(".desktop-open-pill")?.textContent).toBe(t("desktop.retry"));
+  enlarge().click();
+  expect(enlarge().disabled).toBe(true);
   enlarge().click(); await flush();
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
+  expect(enlarge().disabled).toBe(false);
+  expect(enlarge().getAttribute("aria-label")).toBe(t("desktop.openLarger"));
   expectBareScreen(panel());
   message('connected'); await flush();
   expect(panel().querySelector<HTMLElement>('.desktop-placeholder')!.hidden).toBe(true);
@@ -1470,10 +1598,67 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
     expect(rule).toContain("height: calc(100% * var(--frame-zoom, 1))");
     expect(rule).toContain("color-scheme: normal");
   }
-  expect(css("card.css")).toContain(".card-computer-screen > iframe { height: calc(100% * var(--frame-zoom, 1)); }");
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
-  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (IS_MAC) setPageZoom(factor);");
+  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");
+});
+
+test("the large screen keeps its size as each kind of note appears and disappears", async () => {
+  panelOpen = true; mounted.show(); await flush(); message("connected"); enlarge().click(); await flush();
+  const shell = panel().querySelector<HTMLElement>(".desktop-shell")!;
+  const notes = shell.querySelector<HTMLElement>(".desktop-notes")!;
+  const style = document.createElement("style");
+  style.textContent = ["styles.css", "desktop-viewer.css"].map(file => readFileSync(resolve(__dirname, file), "utf8").replace(/\r\n/g, "\n")).join("\n");
+  document.head.append(style);
+  try {
+    expect(notes.hasAttribute("tabindex")).toBe(false);
+    expect(getComputedStyle(notes).overflowY).toBe("scroll");
+    expect(getComputedStyle(notes).paddingLeft).toBe("8px");
+    expect([notes.getAttribute("role"), notes.getAttribute("aria-label")]).toEqual(["group", t("members.panelTab.computer")]);
+    expect(style.textContent).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900)");
+    const screen = shell.querySelector<HTMLElement>(".desktop-screen")!;
+    const footBox = shell.querySelector<HTMLElement>(".desktop-foot")!;
+    const size = () => {
+      const reserve = getComputedStyle(shell).getPropertyValue("--desktop-foot");
+      const parts = /^calc\(calc\(([\d.]+)px \* ([\d.]+) \+ ([\d.]+)px \+ ([\d.]+)px\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
+      expect(parts, reserve).toBeTruthy();
+      const [, font, leading, gap, field, controls, space] = parts!.map(Number);
+      expect(font * leading + gap + field, "one line and the row that tries the skill").toBeGreaterThanOrEqual(2 * font * leading + gap);
+      const foot = font * leading + gap + field + controls + 2 * space;
+      const toolbar = parseFloat(shell.style.getPropertyValue("--host-browser-toolbar-height")) || 0;
+      return [[1371, 771], [1470, 923], [700, 400]].map(([w, h]) => {
+        const height = Math.min((w - 64) * 900 / 1280, h - 68 - foot - toolbar);
+        return [height * 1280 / 900, height + toolbar];
+      });
+    };
+    const before = size();
+    expect(before[2][1]).toBeCloseTo(223.7);
+    for (const kinds of [["request"], ["notice"], ["caption"], ["recording"], ["request", "notice"], ["teach-missing"], ["try"], ["request", "recording"]]) {
+      const lines = kinds.map(kind => notes.querySelector<HTMLElement>(".desktop-" + kind)!);
+      for (const line of lines) {
+        if (line.matches("p")) {
+          expect(line.getAttribute("role")).toBe("status");
+          line.textContent = "x".repeat(kinds.length > 1 ? 300 : 10);
+        }
+        line.hidden = false;
+      }
+      expect(size(), kinds.join()).toEqual(before);
+      for (const line of lines) line.hidden = true;
+      expect(size()).toEqual(before);
+    }
+    screen.setAttribute("data-host-browser", "");
+    shell.style.setProperty("--host-browser-toolbar-height", "85px");
+    const host = size();
+    const sheet = style.textContent!.match(/([^{}]+)\{[^{}]*width: [^;]+var\(--host-browser-toolbar-height,[^;]+;/)!;
+    expect(screen.matches(sheet[1])).toBe(true);
+    expect(footBox.matches(sheet[1])).toBe(true);
+    const caption = notes.querySelector<HTMLElement>(".desktop-caption")!;
+    caption.textContent = "x".repeat(300);
+    caption.hidden = false;
+    expect(size()).toEqual(host);
+    caption.hidden = true;
+    expect(size()).toEqual(host);
+  } finally { style.remove(); }
 });
 
 test("a live screen is measured when it connects, comes back into view or the window's size or zoom changes, and only its own answer counts", async () => {
@@ -1803,4 +1988,9 @@ test('a failed VM screen retains the wallpaper and reports the problem for the m
   expect(api.core).toHaveBeenCalledExactlyOnceWith('computer.viewer_status', {
     member_id:1, conversation_id:11, viewer_problem:'show the screen', observed_transport:'docker', observed_target:'member-seat',
   });
+});
+
+test('both lines of the Docker setup words are centred under the picture', () => {
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(sheet).toMatch(/\.desktop-docker-setup \{[^}]*justify-content: center; text-align: center;/);
 });

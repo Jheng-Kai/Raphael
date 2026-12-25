@@ -6,7 +6,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { linkedText } from "./message-content";
 import { entryIcon } from "./service-mark";
 import type { AgentTurn, ConnectorCard, OwnerQuestion } from "./types";
-import { btn, esc, ico } from "./ui";
+import { btn, esc } from "./ui";
 import { missingHTML, missingRepairHTML, missingText } from "./missing";
 
 const FAILURES: Record<string, MessageKey> = {
@@ -74,7 +74,8 @@ export function cardStateText(card: ConnectorCard): string {
   switch (card.state) {
     case "pending": return card.reconnect ? plain("card.expiredAuth") : card.needs === "key" ? plain("card.needsKey") : card.needs === "own_server" ? plain("store.needsOwnServer") : card.needs === "own_app" ? plain("card.needsOwnApp") : card.needs === "own_google" ? plain("card.googleLead") : "";
     case "authorizing": return plain("card.authorizing");
-    case "connected": return card.needs === "own_google" && card.account ? t("card.googleConnectedAs", { p0: card.account, p1: card.tool_count ?? 0 }) : t(card.reconnect ? "card.reconnected" : "card.connected", { p0: card.tool_count ?? 0 });
+    case "connected": return card.needs === "own_google" && card.account ? t(card.tool_count === 1 ? "card.googleConnectedAsOne" : "card.googleConnectedAs", { p0: card.account, p1: card.tool_count ?? 0 })
+      : t(card.tool_count === 1 ? (card.reconnect ? "card.reconnectedOne" : "card.connectedOne") : card.reconnect ? "card.reconnected" : "card.connected", { p0: card.tool_count ?? 0 });
     case "cancelled": return plain("card.cancelled");
     case "expired": return plain("card.expired");
     default:
@@ -118,13 +119,14 @@ export function connectorCardHTML(card: ConnectorCard, waiting?: OwnerQuestion, 
     title: asking && ["pending", "failed", "cancelled"].includes(card.state) ? t("cards.connect", { p0: card.name }) : card.name, mark: google ? appMarkHTML("Google", undefined, "google") : appMarkHTML(card.app, card.logo),
     status: connected ? "done" : card.state === "failed" ? "failed" : card.state === "expired" || card.state === "cancelled" ? "ready" : "waiting",
     statusText: connected ? t("cards.connected") : card.state === "authorizing" ? t("card.authorizing") : offered ? t("proactive.suggest") : asking && card.state === "pending" ? cardPromptText("key") : card.state === "pending" ? cardPromptText("connect") : card.state === "expired" ? t("cards.expired") : card.state === "cancelled" ? t(card.suggested ? "proactive.notNow" : card.error === "skipped" ? "ownerQuestion.left" : "cards.cancelled") : undefined,
-    body: closed || card.state === "authorizing" ? undefined : state || t("cards.connectWhy"),
+    failure: card.state === "failed" ? state : undefined,
+    body: closed || card.state === "authorizing" || card.state === "failed" ? undefined : state || t("cards.connectWhy"),
     content: closed ? "" : note + reason + (asksGoogleClient(card) ? googleSetupHTML(card) : asksMore(card) && ["pending", "failed"].includes(card.state) ? setupSlotHTML(card) : ""),
-    actions: connected ? btn(`${ico("check")}${esc(t("cards.connected"))}`, "sm", " disabled") : closed ? "" : actionHTML(card),
+    actions: connected || closed ? "" : actionHTML(card),
     ...(waiting || ["pending", "failed", "authorizing"].includes(card.state)
       ? { close: offered ? waitingCloseHTML(` data-card-close="${esc(card.id)}"`, t("proactive.notNow")) : cardCloseHTML(card.id), statusInHeading: true } : {}),
     ...(stopped && closed ? { hideStatus: true } : {}),
-    attrs: ` data-connector="${esc(card.id)}" data-card-state="${esc(card.state)}"${card.suggested ? " data-suggested" : ""}`,
+    cls: "service-card", attrs: ` data-connector="${esc(card.id)}" data-card-state="${esc(card.state)}"${card.suggested ? " data-suggested" : ""}`,
   });
 }
 

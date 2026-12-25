@@ -1,6 +1,7 @@
 import { clearLayerForward } from "./nav-history";
 import { noticeHTML } from "./missing";
 import "./messaging.css";
+import { holdForSave } from "./member-save";
 import { openRoutineView } from "./routine-view";
 import * as api from "./api";
 import "./member-panel.css";
@@ -9,15 +10,17 @@ import { openMemberAvatarMenu } from "./member-avatar-menu";
 import {
   RAPHAEL_ID,
   faceHTML,
-  routineSentenceHTML, routineStatus, stableMember,
+  routineSentenceHTML, routineStatusHTML, stableMember,
 } from "./members";
 import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
 import { esc, ico, headerCloseButton, iconButton, patchHTML, tg, toaster } from "./ui";
 import { eventRead } from './event-read';
+import { chipEdges, revealChip } from "./chip-scroll";
 import { createAttachmentMedia } from "./attachment-media";
 import { openMediaLightbox } from "./media-lightbox";
 import { LIBRARY_LIMIT, panelLibraryHTML, readPanelWork, type LibraryFilter, type PanelWork } from './member-panel-work';
 import { tabs } from './ui';
+import { markScrolled } from './scroll-marks';
 import { describeError } from "./format";
 import { askInChat, askPending, onAskPending } from "./chat-ask";
 import { type Messaging, type MessagingKind, chatChannelsHTML, createMemberChannel, createRaphaelChannel } from "./messaging";
@@ -29,6 +32,7 @@ import type { ContextRequest } from "./usage-analytics-types";
 import { createProactiveSettings } from "./proactive-settings";
 
 export type DetailsTab = "details" | "library" | "computer" | "analysis";
+const FACE = 68;
 const TAB_WORDS = { details: "members.panelTab.details", library: "members.panelTab.library", computer: "members.panelTab.computer", analysis: "analysis.tab" } as const;
 const detailsTabs = (analysis: boolean): DetailsTab[] => ["details", "library", "computer", ...(analysis ? ["analysis" as const] : [])];
 
@@ -51,6 +55,7 @@ export interface DetailsPanel {
   overview(): void;
   select(tab: DetailsTab): void;
   showMember(keepTab?: boolean): void;
+  suspend(): void;
   refreshRoutines(): void;
   refreshResources(): void;
   refreshChannels(): void;
@@ -70,20 +75,24 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   const closeButton = el.querySelector<HTMLElement>('[data-det="close"]')!;
   const gearButton = el.querySelector<HTMLElement>('[data-det="gear"]')!;
   const libraryMedia = createAttachmentMedia(el.querySelector<HTMLElement>(".mb-det-scroll")!, id => api.core("attachments.get", { id }));
+  markScrolled(el.querySelector<HTMLElement>(".mb-det-scroll")!, el, 8);
   let drawn = "";
 
   let tab: DetailsTab = "details";
   const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true);
-  const preset = createProactiveSettings({ redraw: () => draw(), changed: () => void loadRoutines() });
+  const visible = (): boolean => !el.hidden && (host.visible?.() ?? true);
+  const preset = createProactiveSettings({ visible: () => visible() && host.member().id === RAPHAEL_ID, redraw: () => draw(), changed: () => void loadRoutines() });
   let readingsBound = false;
   window.addEventListener("raphael:device", () => draw());
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
   let libraryFilter: LibraryFilter = "all";
   async function loadWork(fromEvent = false): Promise<void> {
+    if (!visible()) return;
     const epoch = ++workEpoch, id = host.member().id, limit = LIBRARY_LIMIT;
     try {
-      const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, () => readPanelWork(id, limit), host.app) : readPanelWork(id, limit));
-      if (epoch !== workEpoch || id !== host.member().id) return;
+      const read = async () => visible() && id === host.member().id && epoch === workEpoch ? readPanelWork(id, limit) : null;
+      const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, read, host.app) : read());
+      if (!result || epoch !== workEpoch || id !== host.member().id) return;
       work = {files: result?.files ?? [], has_more: result?.has_more ?? false}; workFailed = false;
     } catch { if (epoch !== workEpoch || id !== host.member().id) return; workFailed = true; }
     draw();
@@ -96,27 +105,32 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     workTimer = setTimeout(() => { workTimer = undefined; if (!el.hidden) void loadWork(true); }, Math.min(1500, Math.max(0, workSince + 5000 - now)));
   }
   function select(page: DetailsTab): void {
+    if (!shownTabs().includes(page)) page = "details";
     const changed = tab !== page;
     if (changed) clearLayerForward();
+    if (changed && tab === "library") libraryMedia.reset();
     tab = page; draw();
     if (changed) el.querySelector<HTMLElement>(".mb-det-scroll")!.scrollTop = 0;
     el.dispatchEvent(new CustomEvent('member-panel-tab', {bubbles:true}));
-    if (page !== 'computer' && page !== 'analysis') void loadWork();
+    if (changed && page === "details" && !channelsRead) refreshChannels();
+    if (changed && (page === "details" || page === "library") && (work || workFailed)) void loadWork();
   }
   let routines: Routine[] | "loading" | "failed" = "loading";
   let routineLoads = 0;
+  const savingRoutines = new Map<number, boolean>();
   let drawnFor: number | null = null;
 
   function whoHTML(member: Member): string {
-    if (member.id === RAPHAEL_ID) return `<span class="mb-panel-identity">${faceHTML(member, 64)}<b>${esc(member.name)}</b></span>`;
-    return `<span class="mb-panel-identity"><button type="button" class="btn mb-face-edit" data-det="avatar" data-k="det-face-edit" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, 64)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button><b>${esc(member.name)}</b>${member.role ? `<small>${esc(member.role)}</small>` : ''}</span>`;
+    if (member.id === RAPHAEL_ID) return `<span class="mb-panel-identity">${faceHTML(member, FACE)}<b>${esc(member.name)}</b></span>`;
+    return `<span class="mb-panel-identity"><button type="button" class="btn mb-face-edit" data-det="avatar" data-k="det-face-edit" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, FACE)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button><b>${esc(member.name)}</b>${member.role ? `<small>${esc(member.role)}</small>` : ''}</span>`;
   }
 
   function routineRowHTML(routine: Routine): string {
+    const times = routine.when && !routine.when.webhook ? routineStatusHTML({ ...routine, last_error: "" }) : "";
     return (
       `<div class="mb-routine-row" data-k="routine-row:${routine.id}"><button type="button" class="btn mb-rt${routine.when ? " is-event" : ""}" data-det="routine-open" data-id="${routine.id}" data-routine="${routine.id}" data-k="routine:${routine.id}">` +
-      `<span class="mb-rt-main"><b>${esc(routine.title)}</b><span>${routineSentenceHTML(routine)}</span>${routine.when || routine.last_error ? `<span>${esc(routineStatus(routine))}</span>` : ""}</span>` +
-      `</button>${tg(routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"`)}</div>`
+      `<span class="mb-rt-main"><b>${esc(routine.title)}</b><span>${routineSentenceHTML(routine)}</span>${times ? `<span>${times}</span>` : ""}${routine.last_error ? `<span class="mb-rt-error">${esc(routine.last_error)}</span>` : ""}</span>` +
+      `</button>${tg(savingRoutines.get(routine.id) ?? routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"${savingRoutines.has(routine.id) ? " disabled" : ""}`)}</div>`
     );
   }
 
@@ -131,7 +145,22 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   const KINDS: readonly MessagingKind[] = ["telegram", "slack", "discord"];
-  const channelHost = { visible: () => el.isConnected && !el.hidden && tab === "details", redraw: () => draw() };
+  const channelHost = { visible: () => el.isConnected && visible() && tab === "details", redraw: () => draw() };
+  let channelsRead = false;
+  function refreshChannels(): void {
+    if (!channelHost.visible()) return;
+    channelsRead = true;
+    for (const channel of Object.values(channelsOf(host.member().id))) void channel.load();
+  }
+  function suspend(): void {
+    libraryMedia.reset();
+    clearTimeout(workTimer);
+    workTimer = undefined;
+    workEpoch++;
+    routineLoads++;
+    channelsRead = false;
+    if (channels) for (const channel of Object.values(channels)) channel.reset();
+  }
   let channelsFor = -1;
   let channels: Record<MessagingKind, Messaging> | null = null;
   function channelsOf(memberId: number): Record<MessagingKind, Messaging> {
@@ -148,16 +177,23 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
   onAskPending(() => { if (!el.hidden) draw(); });
 
+  function revealLibraryChip(): void {
+    const chip = el.querySelector('.lib-filters [aria-pressed="true"]');
+    if (!chip) return;
+    revealChip(chip);
+    chipEdges(chip.closest<HTMLElement>('[data-chip-scroll]')!);
+  }
+
   function draw(): void {
-    if (el.hidden) return;
+    if (!visible()) return;
     const pages = shownTabs();
-    if (!pages.includes(tab)) tab = "details";
+    if (!pages.includes(tab)) { select("details"); return; }
     const member = host.member();
     const sameMember = drawnFor === member.id;
     const focused = document.activeElement as HTMLElement | null;
-    const face = faceHTML(member, 64).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
+    const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const reading = tab === "analysis" ? host.context?.() : null;
-    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, pages, libraryFilter, getLocale(),
+    const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, [...savingRoutines], work, workFailed, tab, pages, libraryFilter, getLocale(),
       tab === "analysis" ? reading ?? String(reading) : null,
       member.id === RAPHAEL_ID ? preset.stamp() : null,
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
@@ -201,6 +237,8 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       if (suggest) patchHTML(suggest, suggestHTML());
     } else if (tab === 'library') {
       patchHTML(body, panelLibraryHTML(work, workFailed, Date.now(), libraryFilter)); libraryMedia.sync();
+      const chips = body.querySelector<HTMLElement>('.lib-filters > [data-chip-scroll]');
+      if (chips) chipEdges(chips);
     } else if (tab === 'analysis') {
       if (!readingsBound) { bindUsageReadings(el); readingsBound = true; }
       patchHTML(body, reading ? contextAnalysisHTML(reading, { model: ref => modelDisplayName(knownCatalog(), ref) }) : contextWaitHTML(reading));
@@ -212,7 +250,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   async function loadRoutines(): Promise<void> {
-    if (el.hidden) return;
+    if (!visible()) return;
     const mine = ++routineLoads;
     const id = host.member().id;
     if (id === RAPHAEL_ID) void preset.load();
@@ -230,15 +268,16 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   el.addEventListener("click", (e) => {
     const target = e.target as Element;
     const filter = target.closest<HTMLElement>('[data-lib-filter]');
-    if (filter) { libraryFilter = filter.dataset.libFilter as LibraryFilter; draw(); return; }
+    if (filter) { libraryFilter = filter.dataset.libFilter as LibraryFilter; draw(); revealLibraryChip(); return; }
     const fileButton = target.closest<HTMLElement>('[data-panel-file]');
     if (fileButton) {
       const file = work?.files.find(file => file.id === fileButton.dataset.panelFile);
       const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
-      const picture = fileButton.querySelector<HTMLImageElement>('img[src]');
       if (!file) return;
-      if (file.kind === 'image' && picture) openMediaLightbox(fileButton, picture.src);
-      else if (file.kind === 'page') {
+      if (file.kind === 'image' && file.attachment_id) {
+        fileButton.dataset.title = file.title || file.name || "";
+        openMediaLightbox(fileButton, fileButton.querySelector("img")?.getAttribute("src") ?? "", libraryMedia.picture);
+      } else if (file.kind === 'page') {
         const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id ?? undefined };
         if (host.openPage) host.openPage(page);
         else if (page.turn !== undefined) host.openTurn?.(host.member().id, page.conversation, page.turn);
@@ -273,13 +312,27 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       }
       case "routine-toggle": {
         const routine = Array.isArray(routines) ? routines.find(row => row.id === Number(act.dataset.id)) : undefined;
-        if (!routine) break;
+        if (!routine || savingRoutines.has(routine.id)) break;
         const enabled = !routine.enabled;
-        routine.enabled = enabled;
+        const release = holdForSave(act);
+        savingRoutines.set(routine.id, enabled);
         act.setAttribute("aria-checked", String(enabled));
         void api.routinesUpdate(routine.id, { enabled })
-          .catch((error) => { routine.enabled = !enabled; toaster.info(describeError(error)); })
-          .finally(() => void loadRoutines());
+          .then(result => {
+            if (host.member().id === member.id && Array.isArray(routines)) {
+              routines = routines.map(row => row.id === routine.id ? result.routine ?? {...row, enabled} : row);
+            }
+          })
+          .catch(error => toaster.info(describeError(error)))
+          .finally(() => {
+            savingRoutines.delete(routine.id);
+            release();
+            if (host.member().id !== member.id) return;
+            const confirmed = Array.isArray(routines) && routines.find(row => row.id === routine.id);
+            act.setAttribute("aria-checked", String(confirmed ? confirmed.enabled : routine.enabled));
+            draw();
+            void loadRoutines();
+          });
         break;
       }
     }
@@ -302,15 +355,20 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     overview() { select('details'); },
     select,
     refreshRoutines() { void loadRoutines(); },
-    refreshChannels() { if (!el.hidden && tab === "details") for (const channel of Object.values(channelsOf(host.member().id))) void channel.load(); },
+    refreshChannels,
+    suspend,
     refreshResources() { if (tab === 'details' || tab === 'library') void loadWork(true); },
-    refreshWork(cause) { if (!el.hidden && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
+    refreshWork(cause) { if (visible() && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
-      if (!keepTab) tab = "details";
-      for (const channel of Object.values(channelsOf(host.member().id))) { channel.reset(); void channel.load(); }
-      work = null; workFailed = false; libraryFilter = "all"; void loadWork();
-      routines = "loading";
+      suspend();
+      const returning = keepTab && drawnFor === host.member().id;
+      if (!returning || !shownTabs().includes(tab)) tab = "details";
+      if (!visible()) return;
+      refreshChannels();
+      if (returning) drawn = "";
+      else { libraryFilter = "all"; work = null; workFailed = false; routines = "loading"; }
+      void loadWork();
       draw();
       void loadRoutines();
     },

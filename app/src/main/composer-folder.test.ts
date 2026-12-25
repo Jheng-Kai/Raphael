@@ -76,6 +76,17 @@ test("the folder menu orders choices and actions and keeps the member's own fold
   expect(branch()).toBeNull();
 });
 
+test("a refused folder choice keeps the saved button and menu selection", async () => {
+  settings.member_work_folder = { "3": repo };
+  await mount(); await openFolder();
+  api.settingsSet.mockRejectedValueOnce(new Error("refused"));
+  await choose(2);
+  expect(api.settingsSet).toHaveBeenCalledWith("member_work_folder", { "3": plain });
+  expect(find("#folder").textContent).toBe("Repo");
+  await openFolder();
+  expect(rows().map(row => row.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+});
+
 test("the branch submenu switches local branches and shows Git's refusal", async () => {
   settings.member_work_folder = { "3": repo };
   await mount();

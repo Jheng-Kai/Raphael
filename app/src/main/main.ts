@@ -63,8 +63,11 @@ import { setVideoBase } from "./timeline";
 import { sizeFieldsByScript } from "../shared/field-sizing";
 import { installWindowZoom } from "./window-zoom";
 import { setPageZoom } from "./frame-zoom";
+import { followDisplay, followWindowScale } from "./pixel-grid";
+import { followPaneWidth } from "./pane-width";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
+import { markScrolling, markUnder } from "./scroll-marks";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
 import { Undoable } from "./undo";
 import { Cleared } from "./cleared";
@@ -78,6 +81,8 @@ import "./sidebar.css";
 
 guardImeKeys();
 sizeFieldsByScript();
+markScrolling(document);
+markUnder(document);
 
 const GLYPH_URL = "/brand/glyph-ring.png";
 
@@ -125,6 +130,7 @@ function mountWindowChrome(): void {
   markPlatform();
   const chrome = document.getElementById("window-chrome")!;
   followConversationChrome(document.getElementById("main")!, chrome);
+  followPaneWidth(document.getElementById("main")!);
   const translate = (): void =>
     labelWindowControls(chrome, {
       controls: t("window.controls"),
@@ -135,8 +141,9 @@ function mountWindowChrome(): void {
   translate();
   onLocaleChange(translate);
   try {
-    installWindowChrome(document, getCurrentWindow(), (maximized) => {
+    installWindowChrome(document, getCurrentWindow(), ({ maximized, fullscreen }) => {
       document.documentElement.dataset.windowMaximized = String(maximized);
+      document.documentElement.toggleAttribute("data-window-fullscreen", fullscreen);
       showMaximized(chrome, maximized);
     });
   } catch (error) {
@@ -144,9 +151,11 @@ function mountWindowChrome(): void {
   }
   try {
     const webview = getCurrentWebview();
-    installWindowZoom(window, (factor) => {
-      if (IS_MAC) setPageZoom(factor);
-      return webview.setZoom(factor);
+    const gridZoom = IS_MAC ? followWindowScale(getCurrentWindow()) : null;
+    if (!gridZoom) followDisplay();
+    installWindowZoom(window, async factor => {
+      await webview.setZoom(factor);
+      if (gridZoom) { setPageZoom(factor); gridZoom(factor); }
     });
   } catch (error) {
     console.warn("main: window zoom is unavailable outside Tauri", error);
@@ -251,7 +260,6 @@ watchChipRows(document.body);
   void refreshOwner();
   for (const page of Object.values(pages)) if (page !== settings) main.append(page.el);
   document.getElementById("window-chrome")!.before(settings.el);
-  document.querySelector(".wbody")!.append(overview.el.querySelector(".home-version")!);
 
   let current: MainPageId | null = null;
   let settingsOpen = false;
@@ -278,6 +286,7 @@ watchChipRows(document.body);
   window.addEventListener("focus", tellAccessibility);
 
   function notePlace(): void {
+    toaster.sync();
     if (stepping || !current || !guide.hidden || current === "agent" && !agent.placeKnown()) return;
     const place: MainPlace = current === "agent" ? agent.currentChatPlace() : { page: current };
     if (placeHistory.arrive(place, layerMark())) clearLayerForward();

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, installWindowZoom, nextZoom, zoomAction } from "./window-zoom";
 
 const key = (code: string, init: Partial<KeyboardEventInit> = {}) =>
@@ -34,23 +34,62 @@ describe("window zoom", () => {
     expect(zoomAction(key("KeyA"))).toBeNull();
   });
 
-  test("keys move the zoom within the limits, stop the browser's own zoom and remember the level", () => {
+  test("keys move the zoom within the limits, stop the browser's own zoom and remember the level", async () => {
     const target = new EventTarget();
     const applied: number[] = [];
     const storage = memory("2.8");
     installWindowZoom(target, async (factor) => { applied.push(factor); }, storage);
     expect(applied).toEqual([2.8]);
+    await Promise.resolve();
     for (let i = 0; i < 4; i++) {
       const event = key("Equal");
       target.dispatchEvent(event);
+      await Promise.resolve();
       expect(event.defaultPrevented).toBe(true);
     }
     expect(applied.slice(1)).toEqual([2.9, 3, 3, 3]);
     expect(storage.values.get("raphael.zoom")).toBe("3");
     target.dispatchEvent(key("Digit0"));
-    for (let i = 0; i < 6; i++) target.dispatchEvent(key("Minus"));
+    await Promise.resolve();
+    for (let i = 0; i < 6; i++) { target.dispatchEvent(key("Minus")); await Promise.resolve(); }
     expect(applied.slice(5)).toEqual([1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.5]);
     expect(storage.values.get("raphael.zoom")).toBe("0.5");
+  });
+
+  test("a failed zoom keeps the last applied level in storage and for the next key", async () => {
+    const target = new EventTarget(), storage = memory("1.4");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const zoom = vi.fn<(factor: number) => Promise<void>>().mockResolvedValue(undefined);
+    try {
+      installWindowZoom(target, zoom, storage);
+      await Promise.resolve();
+      zoom.mockRejectedValueOnce(new Error("unavailable"));
+      target.dispatchEvent(key("Equal"));
+      await Promise.resolve();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(storage.getItem("raphael.zoom")).toBe("1.4");
+      target.dispatchEvent(key("Minus"));
+      await Promise.resolve();
+      expect(zoom.mock.calls.flat()).toEqual([1.4, 1.5, 1.3]);
+      expect(storage.getItem("raphael.zoom")).toBe("1.3");
+    } finally { warn.mockRestore(); }
+  });
+
+  test("rapid zoom keys wait for the current level before applying the last request", async () => {
+    const target = new EventTarget(), storage = memory("1.2");
+    let finish!: () => void;
+    const zoom = vi.fn<(factor: number) => Promise<void>>().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    installWindowZoom(target, zoom, storage);
+    target.dispatchEvent(key("Equal"));
+    target.dispatchEvent(key("Equal"));
+    expect(zoom.mock.calls.flat()).toEqual([1.2]);
+    finish();
+    await Promise.resolve();
+    expect(zoom.mock.calls.flat()).toEqual([1.2, 1.4]);
+    expect(storage.getItem("raphael.zoom")).toBe("1.2");
+    finish();
+    await Promise.resolve();
+    expect(storage.getItem("raphael.zoom")).toBe("1.4");
   });
 
   test("a saved level comes back at once, the same on every screen", () => {

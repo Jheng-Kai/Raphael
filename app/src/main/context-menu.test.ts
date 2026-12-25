@@ -65,6 +65,14 @@ describe("a right click is the ⋯ of its row", () => {
     expect(overflowAt(bar)?.button).toBe(bar.querySelector('[data-desktop="menu"]'));
     expect(uncoveredOverflows(bar)).toHaveLength(0);
   });
+  test("a right click on a server's own name and mark is the ⋯ of its page", () => {
+    const page = document.createElement("div"); page.className = "cs-page";
+    page.innerHTML = `<div class="cs-app"><h2>Sample server</h2>${iconButton("more", "More", ' data-conn="server-menu"')}</div><p>text</p>`;
+    document.body.append(page);
+    expect(overflowAt(page.querySelector("h2"))?.button).toBe(page.querySelector('[data-conn="server-menu"]'));
+    expect(overflowAt(page.querySelector("p"))).toBeNull();
+    expect(uncoveredOverflows(page)).toHaveLength(0);
+  });
   test("a right click anywhere on a row opens the menu of its ⋯, the same one a click on the ⋯ opens", () => {
     for (const target of [document.getElementById("open-a")!, document.querySelector("#a [data-member-more]")!, document.getElementById("a")!]) {
       closeMenu();
@@ -102,10 +110,10 @@ describe("a right click is the ⋯ of its row", () => {
 
   test("the menu stands at the pointer, and a click on the ⋯ keeps it under the button", () => {
     rightClick(document.getElementById("open-a")!, 300, 200);
-    expect([popover()!.style.left, popover()!.style.top]).toEqual(["300px", "204px"]);
+    expect([popover()!.style.left, popover()!.style.top]).toEqual(["302px", "196px"]);
     closeMenu();
     personClick(document.querySelector("#a [data-member-more]")!);
-    expect(popover()!.style.left).not.toBe("300px");
+    expect(popover()!.style.left).not.toBe("302px");
   });
 
   test("the menu is kept inside the window at the edge of it", () => {
@@ -120,10 +128,10 @@ describe("a right click is the ⋯ of its row", () => {
     rightClick(document.getElementById("open-b")!, 500, 300);
     expect(picks()).toEqual(["rename-b", "move-b", "delete-b"]);
     expect(document.querySelectorAll("#app-popover")).toHaveLength(1);
-    expect(popover()!.style.left).toBe("500px");
+    expect(popover()!.style.left).toBe("502px");
     rightClick(document.getElementById("open-a")!, 100, 100);
     expect(picks()).toEqual(["rename-a", "move-a", "delete-a"]);
-    expect(popover()!.style.left).toBe("100px");
+    expect(popover()!.style.left).toBe("102px");
   });
 
   test("a menu that replaces the first from the same button, 「移到分組」 after the first, stands at the pointer too", () => {
@@ -135,13 +143,13 @@ describe("a right click is the ⋯ of its row", () => {
     document.querySelector<HTMLElement>('#app-popover [data-pick="move-a"]')!.click();
     expect(popover()).not.toBe(first);
     expect(popover()!.querySelector("[data-value]")).not.toBeNull();
-    expect(popover()!.style.left).toBe("260px");
+    expect(popover()!.style.left).toBe("262px");
   });
 
   test("a click of the person's own on the ⋯ places its menu under the button again", () => {
     rightClick(document.getElementById("open-a")!, 300, 200);
     personClick(document.querySelector("#a [data-member-more]")!);
-    expect(popover()!.style.left).not.toBe("300px");
+    expect(popover()!.style.left).not.toBe("302px");
   });
 
   test("programmatic scroll preserves pointer and anchored menus, but an outside wheel closes either", () => {
@@ -168,14 +176,14 @@ describe("the keys", () => {
     expect(document.querySelector("#a [data-member-more]")!.getAttribute("aria-expanded")).toBe("true");
   });
 
-  test("Escape closes the menu a key opened and gives the focus back to the ⋯", () => {
+  test("Escape from a keyboard menu returns to the row even when its overflow button is hidden", () => {
     const row = document.getElementById("open-b")!;
     row.focus();
     menuKey(row);
     expect(popover()).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(popover()).toBeNull();
-    expect(document.activeElement).toBe(document.querySelector("#b [data-member-more]"));
+    expect(document.activeElement).toBe(row);
   });
 });
 

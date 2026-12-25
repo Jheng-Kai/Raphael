@@ -21,6 +21,7 @@ from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import result_file_id, wrap_untrusted
 from ...services.video import is_video, sample_all
 from ...worker.tool_guardrails import ToolGuardrails
+from ..first_word import opening_line, unframed
 from ..answers import MESSAGE_RULES, skill_attachment, message_parts, parse_reply, public_reply, pending_replies
 from ..conversations import Conversations
 from ..failure import AgentFailure
@@ -324,6 +325,7 @@ class CliLoop:
     to_asker = False
     prompt_suggestions = False
     prediction = None
+    opening = None
 
     def __init__(self, *, brains, sessions, member_id, model, ledger, language, plain,
                  system, user, tools, progress, thinking, event, execute, expire=None,
@@ -361,7 +363,7 @@ class CliLoop:
         self.system = system + "\n" + CLI_PROGRESS_RULES + language_rule(owner_language) + f"\nUse only {mcp_names} MCP tools for actions and lookups. "
         if self.effort != "ultra":
             self.system += "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent. "
-        self.system += ("Reply in plain text (Markdown is fine). Preserve the complete answer. Never split one thought or pad to fill. "
+        self.system += ("Reply in plain text (Markdown is fine). "
                         "Never output a JSON reply envelope.")
         if structured is not None:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)
@@ -436,6 +438,7 @@ class CliLoop:
         self._publish_reply, self._published, self._message_ids = reply, [], set()
         self._completed_buffer, self._separated = False, []
         self._held, self._opened, self._worked = [], False, False
+        self._acted = False
         self._again = False
         self._thought = ""
         self._final_nudged = False
@@ -633,6 +636,8 @@ class CliLoop:
         return split_notes(words, self.language)[0]
 
     def _show(self, reply, lines):
+        if self.opening is not None:
+            self.opening.spoke()
         self._publish_reply(replace(reply, messages=lines, text="\n\n".join(lines)))
         self._published.extend(lines)
         if self.updates is not None:
@@ -653,20 +658,35 @@ class CliLoop:
                 self._show(reply, lines)
                 continue
             for line in lines:
-                if not self._worked and not self._opened:
+                if not self._worked and not self._had_opening():
                     self._opened = True
-                    self._show(reply, [line])
+                    with self._marking():
+                        self._show(reply, [line])
                 elif text := public_line(line, "auto"):
                     self.progress(text[:400])
 
     def _fits(self, text) -> bool:
         return in_language(text, self.owner_language)
 
-    def _progress(self, card=False):
+    def _had_opening(self):
+        return self._opened or self.opening is not None and self.opening.said
+
+    def _marking(self):
+        return self.opening.marking() if self.opening is not None else nullcontext()
+
+    def _opens_with(self, said):
+        return (self.opening is not None and not self._acted and not self._published and not self._had_opening()
+                and opening_line(said))
+
+    def _progress(self, card=False, *, last=False):
         said = self._unthought(self._buffer).strip()
         if said:
             self.last_speech = said
-        if not (said and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)):
+        shown = bool(said) and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)
+        if not shown and not last and self._opens_with(said) and self._fits(said):
+            with self._marking():
+                shown = self._opened = self._shown_as_update(unframed(said, self.plain))
+        if not shown:
             if (line := public_line(said, "auto")) and self._fits(line):
                 self.progress(line[:400])
         self._buffer = ""
@@ -721,6 +741,7 @@ class CliLoop:
             previous_tools = list(self.tools)
             try:
                 result = await self._execute(identifier, name, args)
+                self._acted = True
             finally:
                 if snapshot:
                     snapshot.reasons.pop(identifier, None)
@@ -1600,6 +1621,8 @@ class CliLoop:
                     self._turn_open = True
                     self._schedule_native_steers()
                 elif event.kind == "text_delta":
+                    if self.opening is not None:
+                        self.opening.spoke()
                     if self._completed_buffer:
                         self._buffer = ""
                         self._completed_buffer = False
@@ -1610,6 +1633,8 @@ class CliLoop:
                             self._separated.extend(self._publish(self._unthought(complete)) or [])
                         self._buffer = parts[-1]
                 elif event.kind == "message" and (self._publish_reply is not None or self._only):
+                    if self.opening is not None:
+                        self.opening.spoke()
                     key = (self._attempts, event.data.get("id"))
                     words = self._unthought(event.text)
                     public = bool(event.data.get("final") or public_reply(words, self.language, plain=self.plain, explicit=True))
@@ -1681,6 +1706,7 @@ class CliLoop:
                             self._queue.put_nowait(Outcome("stopped", kind=stop.kind))
                             return None
                 elif event.kind == "tool_end":
+                    self._acted = True
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")
                     self._open_calls.discard(key)
@@ -1731,7 +1757,7 @@ class CliLoop:
                         self._queue.put_nowait(Outcome("done", final=final))
                         return None
                     logger.info("CLI final answer was empty: %s", heard_runs(self._heard_runs))
-                    self._progress()
+                    self._progress(last=True)
                     return self._missing_terminal()
         if self._escalated or self._handed_off():
             return None

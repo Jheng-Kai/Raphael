@@ -16,10 +16,48 @@ export function quoteHTML(quote: MessageQuote, jump = false): string {
   return `<${tag} class="message-quote${picture || video ? " has-picture" : ""}"><span class="quote-author">${esc(quote.author)}</span>${shown}</${jump ? "button" : "span"}>`;
 }
 
+const separated = (text: string): string => text.replace(/[,|][^\S\r\n]+|\t+/g, "\t")
+  .replace(/[^\S\r\n\t]+/g, " ").replace(/ *[\r\n]+ */g, "\n").trim();
+const spaced = (text: string): string => text.replace(/[\s|]+/g, " ");
+const looseWords = (text: string): string => text.replace(/(?<!\p{N}),|,(?!\p{N})/gu, "")
+  .replace(/[^\p{L}\p{N}\p{Sc}\p{Pd}+.,−%‰٪％＋．٫]+/gu, " ").replace(/(?<!\p{N}) | (?!\p{N})/gu, "");
+const amountMark = /[\p{N}\p{Sc}\p{Pd}+−%‰٪％＋]/u;
+function continuesAmount(text: string, at: number, step: number): boolean {
+  const next = text.charAt(at);
+  return amountMark.test(next) || /[.,．٫]/.test(next) && /\p{N}/u.test(text.charAt(at + step));
+}
+
+function containsQuote(text: string, quote: string): boolean {
+  if (!quote) return false;
+  for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+    if (/^\p{N}/u.test(quote) && continuesAmount(text, at - 1, -1)) continue;
+    if (/\p{N}$/u.test(quote) && continuesAmount(text, at + quote.length, 1)) continue;
+    return true;
+  }
+  return false;
+}
+
+export function quoteMatch<T>(turns: readonly T[], textsOf: (turn: T) => readonly string[], quote: string) {
+  const cells = separated(quote), words = spaced(cells), loose = /[\n\t]/.test(quote) ? looseWords(quote) : "";
+  let best: { turn: T; rank: number } | undefined;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const turn = turns[i]!;
+    for (const text of textsOf(turn)) {
+      if (containsQuote(text, quote)) return { turn, rank: 4 };
+      if (!cells || best?.rank === 3) continue;
+      const candidate = separated(text);
+      if (containsQuote(candidate, cells)) best = { turn, rank: 3 };
+      else if ((best?.rank ?? 0) < 2 && containsQuote(spaced(candidate), words)) best = { turn, rank: 2 };
+      else if (loose && !best && containsQuote(looseWords(text), loose)) best = { turn, rank: 1 };
+    }
+  }
+  return best;
+}
+
 export function selectionQuote(options: {
   host: HTMLElement; thread: HTMLElement; active: () => boolean;
   author: (message: HTMLElement) => string; onQuote: (quote: MessageQuote) => void;
-}): () => void {
+}): { hide(): void; dispose(): void } {
   const { host, thread } = options;
   const pill = document.createElement("button");
   pill.type = "button";
@@ -28,8 +66,10 @@ export function selectionQuote(options: {
   host.append(pill);
   let selected: MessageQuote | null = null;
   const hide = (): void => { pill.hidden = true; selected = null; };
-  const messageOf = (node: Node | null): HTMLElement | null =>
-    (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(".bubble, .message-text") ?? null;
+  const messageOf = (node: Node | null): HTMLElement | null => {
+    const el = node instanceof Element ? node : node?.parentElement;
+    return el?.closest<HTMLElement>(".bubble, .ans") ?? el?.closest<HTMLElement>(".message-text") ?? null;
+  };
   const update = (): void => {
     const focused = document.activeElement;
     if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || (focused as HTMLElement | null)?.isContentEditable) { hide(); return; }
@@ -57,13 +97,14 @@ export function selectionQuote(options: {
     if (selected) options.onQuote(selected);
     hide();
   });
-  document.addEventListener("selectionchange", update);
-  thread.addEventListener("pointerup", update);
+  const controller = new AbortController(), { signal } = controller;
+  document.addEventListener("selectionchange", update, { signal });
+  thread.addEventListener("pointerup", update, { signal });
   thread.addEventListener("keyup", event => {
     if (!event.altKey && !event.metaKey && !["Alt", "Meta", "Escape", "[", "]"].includes(event.key)) update();
-  });
-  host.addEventListener("scroll", hide, true);
-  document.addEventListener("keydown", event => { if (event.key === "Escape") hide(); });
-  document.addEventListener("pointerdown", event => { if (!pill.contains(event.target as Node)) hide(); });
-  return hide;
+  }, { signal });
+  host.addEventListener("scroll", hide, { capture: true, signal });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") hide(); }, { signal });
+  document.addEventListener("pointerdown", event => { if (!pill.contains(event.target as Node)) hide(); }, { signal });
+  return { hide, dispose() { controller.abort(); pill.remove(); } };
 }

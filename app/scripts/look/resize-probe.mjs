@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { summarizeTrace } from "./drag-probe.mjs";
 
 export async function resizeProbe(page, options, directory) {
+  await page.evaluate(installReadingProbe);
   const limits = options.limits ?? {};
   let result = await measureResize(page, options, directory), missed = overLimits(result, limits);
   if (onlyTiming(missed)) {
@@ -17,11 +18,31 @@ export async function resizeProbe(page, options, directory) {
   return result;
 }
 
-export const TIMING_LIMITS = new Set(["workMsMax", "workMsP95", "framesOver20", "framesOver25", "framesOver50"]);
+export const TIMING_LIMITS = new Set(["workMsMax", "workMsP95", "releaseMsP95", "framesOver20", "framesOver25", "framesOver50"]);
 
 export const overLimits = (result, limits) => Object.entries(limits).filter(([name, limit]) => result[name] > limit).map(([name]) => name);
 
 export const onlyTiming = missed => missed.length > 0 && missed.every(name => TIMING_LIMITS.has(name));
+
+export function releaseMsP95(work, marks) {
+  const after = work.slice(marks[1] ?? work.length).sort((a, b) => a - b);
+  return after[Math.floor(after.length * 0.95)] ?? 0;
+}
+
+export function readingPixels(rows) {
+  const pixels = rows.map(row => row.line == null ? null : Math.round(row.line * row.scale));
+  if (!pixels.length || pixels.includes(null)) return Infinity;
+  return Math.max(...pixels.map(at => Math.abs(at - pixels[0])));
+}
+
+export function wholePixelStep(distance, scale) {
+  const pixels = distance * scale;
+  return Math.abs(pixels - Math.round(pixels)) <= Math.max(1, scale) / 64 + 0.0001;
+}
+
+export function columnLead(room, column, scale) {
+  return Math.max(0, Math.floor((room - column) * scale / 2 + 1e-6) / scale);
+}
 
 async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], everyWord = false, anchor = false, shots = 0, ...rest }, directory) {
   const throttle = Number(process.env.LOOK_RESIZE_THROTTLE) || rest.throttle || 1;
@@ -84,29 +105,10 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       let line = null;
       if (scroller) {
         const view = scroller.getBoundingClientRect(), bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 4;
+        const style = getComputedStyle(scroller), top = view.top + parseFloat(style.scrollPaddingTop), end = view.bottom - parseFloat(style.scrollPaddingBottom);
         seen.anchorMode = bottom ? "bottom" : "top";
-        const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
-        let best = null;
-        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-          if (!text.textContent.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea")) continue;
-          const range = document.createRange();
-          range.selectNodeContents(text);
-          for (const rect of range.getClientRects()) {
-            if (rect.width < 4 || rect.height < 6 || rect.top < view.top + 2 || rect.bottom > view.bottom - 2) continue;
-            if (!best || (bottom ? rect.bottom > best.rect.bottom : rect.top < best.rect.top)) best = { text, rect };
-          }
-        }
-        if (best) {
-          const one = document.createRange();
-          let at = 0;
-          for (; at < best.text.length; at++) {
-            one.setStart(best.text, at); one.setEnd(best.text, at + 1);
-            const box = one.getBoundingClientRect();
-            if (box.width > 0 && Math.abs(box.top - best.rect.top) < 2 && Math.abs(box.left - best.rect.left) < 2) break;
-          }
-          line = { text: best.text, at: Math.min(at, best.text.length - 1) };
-          seen.anchorText = best.text.textContent.slice(line.at, line.at + 20);
-        }
+        line = globalThis.__lookReadingLine(scroller, top, end, bottom);
+        if (line) seen.anchorText = line.text.textContent.slice(line.at, line.at + 20);
       }
       const lineTop = () => {
         if (!line?.text.isConnected) return null;
@@ -116,7 +118,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         return box.height ? box.top : null;
       };
       const sample = () => {
-        const row = { nav: nav.getBoundingClientRect().width, pressed: !!seen.pressed, text: [], words: [] };
+        const row = { scale: window.devicePixelRatio, nav: nav.getBoundingClientRect().width, pressed: !!seen.pressed, text: [], words: [] };
         if (scroller) {
           const now = area();
           let over = 0, who = "";
@@ -127,7 +129,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
             const out = Math.max(now.left - box.left, box.right - now.right);
             if (out > over) { over = out; who = seen.stageNames[at]; }
           });
-          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.clientWidth; row.room = scroller.clientWidth - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0);
+          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.getBoundingClientRect().width; row.room = row.pane - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0);
         }
         for (const entry of watch) {
           const node = document.querySelector(entry.selector);
@@ -175,6 +177,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       await page.evaluate(() => { window.__resize.marks.push(window.__resize.frames.length); window.__resize.pressed = false; });
       await page.mouse.up();
       await new Promise(resolve => setTimeout(resolve, 300));
+      await page.waitForFunction(() => !document.querySelector("[data-dragging] > .ra-stage > .ra-scroll"), { timeout: 5000, polling: "raf" });
     }
     const after = await read();
     let profile = null;
@@ -248,6 +251,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
     layoutMs: round(delta("LayoutDuration") * 1000), styleMs: round(delta("RecalcStyleDuration") * 1000), scriptMs: round(delta("ScriptDuration") * 1000), taskMs: round(delta("TaskDuration") * 1000),
     layoutMsPerFrame: round(delta("LayoutDuration") * 1000 / count, 2), styleMsPerFrame: round(delta("RecalcStyleDuration") * 1000 / count, 2),
     layoutObjectsPerFrame: Math.round(layoutObjects / count), paintMs: trace.paintMs,
+    releaseMsP95: round(releaseMsP95(timed.seen.work, timed.seen.marks), 2),
     workMsMax: round(Math.max(0, ...timed.seen.work.slice(1))), workMsP95: round([...timed.seen.work.slice(1)].sort((a, b) => a - b)[Math.floor(timed.seen.work.length * 0.95)] ?? 0, 2),
     workMsMedian: round([...timed.seen.work.slice(1)].sort((a, b) => a - b)[Math.floor(timed.seen.work.length * 0.5)] ?? 0, 2),
     framesOver20: frames.filter(gap => gap > 20).length, shots: shotFiles, ...(timed.profile ? { profile: timed.profile } : {}),
@@ -264,8 +268,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         const now = row.text[at];
         if (!now) { prev = null; missing++; continue; }
         if (prev) {
-          const step = now.x - prev.x;
-          if (Math.abs(step - Math.round(step)) > 0.01) odd++;
+          if (!wholePixelStep(now.x - prev.x, row.scale)) odd++;
           if (Math.abs((now.x - now.ref) - (prev.x - prev.ref)) > 0.01 || Math.abs(now.y - prev.y) > 0.01) {
             shakes++;
             if (changes.length < 16) changes.push([rows.indexOf(row), Math.round((now.x - now.ref - prev.x + prev.ref) * 100) / 100, Math.round((now.y - prev.y) * 100) / 100]);
@@ -278,7 +281,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       return { selector: entry.selector, shakes, fractionalFrames: odd, rewraps: wraps, missing, ...(process.env.LOOK_SERIES ? { changes } : {}) };
     });
     const wholeSteps = perText.reduce((sum, entry, at) => sum + (watch[at].whole ? entry.fractionalFrames : 0), 0);
-    Object.assign(result, { sampledFrames: rows.length, shake, fractional, wholeSteps, rewraps, perText });
+    Object.assign(result, { scale: rows[0]?.scale, sampledFrames: rows.length, shake, fractional, wholeSteps, rewraps, perText });
     if (everyWord || anchor) {
       const moved = (sampledPass.seen.wordNames ?? []).map((name, at) => {
         let frames = 0, most = 0, prev = null;
@@ -307,6 +310,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       const base = lines[0] ?? 0;
       Object.assign(result, {
         anchorMode: sampledPass.seen.anchorMode, anchorText: sampledPass.seen.anchorText, anchorSamples: lines.length,
+        readingPixels: sampledPass.seen.anchorMode === "bottom" ? 0 : readingPixels(rows),
         anchorDrift: sampledPass.seen.anchorMode === "bottom" ? round(Math.max(0, ...rows.filter(row => row.gap != null).map(row => Math.abs(row.gap))), 2) : round(Math.max(0, ...lines.map(value => Math.abs(value - base))), 2),
         overflowMax: round(Math.max(0, ...rows.map(row => row.over ?? 0)), 1), overflowFrames: rows.filter(row => (row.over ?? 0) > 1.5).length,
         overflowWho: [...new Set(rows.filter(row => (row.over ?? 0) > 1.5).map(row => row.overWho))].slice(0, 6),
@@ -315,7 +319,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       const held = rows.filter(row => row.pressed && row.col != null);
       let colSteps = 0, colJump = 0, leadOff = 0;
       held.forEach((row, at) => {
-        if (row.lead != null) leadOff = Math.max(leadOff, Math.abs(row.lead - Math.max(0, Math.floor((row.room - row.col) / 2))));
+        if (row.lead != null) leadOff = Math.max(leadOff, Math.abs(row.lead - columnLead(row.room, row.col, row.scale)));
         if (!at) return;
         const change = Math.abs(row.col - held[at - 1].col);
         if (change < 0.01) return;
@@ -329,4 +333,43 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
     }
   }
   return result;
+}
+
+export function installReadingProbe() {
+  globalThis.__lookReadingLine = (scroller, top, end, bottom = false) => {
+    const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT), range = document.createRange();
+    let best = null;
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (!text.data.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea, button")) continue;
+      range.selectNodeContents(text);
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 2 || rect.height <= 4 || rect.top < top - 0.5 || rect.bottom > end) continue;
+        if (best && (bottom ? rect.bottom <= best.rect.bottom : rect.top >= best.rect.top)) continue;
+        let left = rect.left, right = rect.right, visible = true;
+        for (let el = text.parentElement; el && el !== scroller; el = el.parentElement) {
+          const style = getComputedStyle(el);
+          if (style.visibility === "hidden") { visible = false; break; }
+          if (style.overflowX && style.overflowX !== "visible") {
+            const box = el.getBoundingClientRect();
+            left = Math.max(left, box.left);
+            right = Math.min(right, box.right);
+          }
+          if (style.overflowY && style.overflowY !== "visible") {
+            const box = el.getBoundingClientRect();
+            if (rect.top < box.top - 0.5 || rect.bottom > box.bottom) { visible = false; break; }
+          }
+        }
+        if (!visible || left >= right) continue;
+        best = { text, rect, left, right };
+      }
+    }
+    if (!best) return null;
+    for (let at = 0; at < best.text.length; at++) {
+      range.setStart(best.text, at);
+      range.setEnd(best.text, at + 1);
+      const box = range.getBoundingClientRect();
+      if (box.width && Math.abs(box.top - best.rect.top) < 2 && box.right > best.left && box.left < best.right) return { text: best.text, at, top: box.top };
+    }
+    return null;
+  };
 }

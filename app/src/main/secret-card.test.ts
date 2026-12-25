@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
+import { cardFailure } from "./card";
 import { carryTyped, secretCardHTML, secretResumedLineHTML } from "./secret-card";
 import { mcpProposalHTML } from "./mcp-proposal";
 import { SERVICE_ICONS } from "./service-icons";
@@ -37,6 +38,11 @@ describe("a secret card", () => {
     expect(footer?.querySelector("[data-card-failed-close]")).toBeNull();
     expect(host.querySelector(".card-head [data-card-failed-close]")).not.toBeNull();
     expect(host.querySelector("input")).toBeNull();
+    const reason = t("card.keyNotResumed");
+    cardFailure(host.firstElementChild, () => {}, undefined, reason);
+    expect(host.textContent!.split(reason)).toHaveLength(2);
+    host.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+    expect(host.textContent!.split(reason)).toHaveLength(2);
   });
   test("shows the connection's own mark, bare, its secret's name, a masked field and a disabled framed Save", () => {
     const html = secretCardHTML(card());
@@ -57,6 +63,17 @@ describe("a secret card", () => {
     expect(html).toContain('class="mono md" aria-hidden="true"');
     expect(html).toContain("logo-generic");
     expect(html).not.toContain("天"[0] + "</span>");
+  });
+
+  test("expired service, key and bot requests say Expired with a neutral status and no actions", () => {
+    const host = document.createElement("div");
+    for (const extra of [{}, { key: true }, { platform: "slack" as const }]) {
+      host.innerHTML = secretCardHTML(card({ ...extra, state: "expired" }));
+      expect(host.querySelector(".card-status.is-ready")?.textContent).toBe(t("cards.expired"));
+      expect(host.querySelector(".is-done, .card-actions, input")).toBeNull();
+      host.innerHTML = secretCardHTML(card({ ...extra, state: "resumed" }));
+      expect(host.querySelector(".card-status.is-done")?.textContent).toBe(t("cards.done"));
+    }
   });
 
   test("each state has the one action it can take", () => {

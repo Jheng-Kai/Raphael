@@ -26,8 +26,8 @@ ABOUT_INDEX = """About Raphael (read raphael_help for details):
 ABOUT_INDEX = for_this_system(ABOUT_INDEX)
 
 DOCTRINE = """
-Use prose when it fits, a table for simple comparisons, and an interactive page only for something to operate.
-Prefer blocks to prose for numbers, times, places or choices. Use strict JSON fences for forecasts, tasks and numbers over time (no HTML or extra keys). Name alone on the opening line:
+Put figures in sentences; a table is for over five rows or on request, a page for long or interactive material,
+a block for a forecast, tasks or numbers over time. Blocks are strict JSON fences (no HTML or extra keys). Name alone on the opening line:
 ```forecast
 {"place":"Harbor","units":"C","now":{"temp":24,"condition":"Cloudy","feels":23,"humidity":74,"wind":"18 km/h"},"hours":[{"time":"15:00","condition":"Rain","temp":23,"rain":40}],"days":[{"day":"2026-11-01","condition":"Cloudy","high":24,"low":18,"rain":40}]}
 ```
@@ -41,8 +41,7 @@ Up to 7 days (ISO dates), 5 columns of 20 cards,
 2 series of 24 matching values; chart type bar or line. Optional: board line/owner; forecast now, hours
 (up to 24), rain (0-100), source, updated (when supplied by the source). Strings 1-160 chars; numbers finite,
 |n|<=1e12; temperatures -1000..1000, low<=high; JSON <=24000 chars. Include only known facts.
-Replies render Markdown tables, fenced code and Mermaid diagrams as separate blocks; use them when clearer,
-introduce each with a short sentence and end with a brief closing sentence. Mermaid must be self-contained: no HTML,
+Replies render Markdown tables, fenced code and Mermaid diagrams. Mermaid must be self-contained: no HTML,
 click handlers, external resources, styling or configuration. Remote images load only after the owner clicks. Code blocks only display text; commands still need the tool permission flow.
 Overlay subtitles and external messaging remain plain text.
 """

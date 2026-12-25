@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { carryMail, mailCardHTML, mailCardsHTML, mailDirty, mailErrorText, mailHandedLineHTML, mailHandedLinesHTML, readMail } from "./mail-card";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
 import type { AgentTurn, MailDraftCard, MailDraftHanded } from "./types";
@@ -32,10 +32,10 @@ const mount = (html: string): HTMLElement => {
   return host;
 };
 
-test("Slack shares editable draft controls, names confirmation and stays out of rooms", () => {
+test("Slack shares editable draft controls, says it is ready to send and stays out of rooms", () => {
   const slack = draft({kind:"slack",to:"#research",subject:"",from:{key:"mcp:slack/send",name:"Slack"},senders:[{key:"mcp:slack/send",name:"Slack"}]});
   const host = mount(mailCardHTML(slack));
-  expect(host.textContent).toContain("需要你確認");
+  expect(host.querySelector(".card-status")!.textContent!.trim()).toBe(t("cards.mailReady"));
   expect(host.querySelector('[data-mail-field="to"]')?.getAttribute("inputmode")).toBeNull();
   expect(host.querySelector('[data-mail-field="subject"]')).toBeNull();
   expect(actions(host.innerHTML)).toEqual(expect.arrayContaining(["mail-send","mail-discard"]));
@@ -76,6 +76,23 @@ describe("an email card", () => {
     expect(none.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(true);
   });
 
+  test("a draft says it is ready to send only while Send can be pressed, a Slack draft in the same words", () => {
+    const nobody = { senders: [], from: { key: "", name: "" } };
+    for (const kind of [undefined, "slack"] as const) {
+      const ready = mount(mailCardHTML(draft({ kind })));
+      expect(ready.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(false);
+      expect(ready.querySelector(".card-status")!.textContent!.trim()).toBe(t("cards.mailReady"));
+      for (const stuck of [draft({ kind, ...nobody }), draft({ kind, from: { key: "mcp:gone/send", name: "Gone" } })]) {
+        const host = mount(mailCardHTML(stuck));
+        expect(host.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(true);
+        expect(host.querySelector(".card-status")).toBeNull();
+        expect(host.textContent).not.toContain(t("cards.mailReady"));
+      }
+      const failed = mount(mailCardHTML(draft({ kind, ...nobody, state: "failed", error: "no_sender" })));
+      expect(failed.querySelector(".card-status.is-failed")!.textContent!.trim()).toBe(t("cards.sendFailed"));
+    }
+  });
+
   test("a draft written before any mailbox was connected takes the first one and can be sent at once", () => {
     const host = mount(mailCardHTML(draft({ from: { key: "", name: "" } })));
     const card = host.querySelector<HTMLElement>("[data-mail-card]")!;
@@ -106,7 +123,7 @@ describe("an email card", () => {
 
   test("a handed draft names its author directly without a disclosure", () => {
     const host = mount(mailCardHTML(draft({ author_name: "佳佳" })));
-    expect(host.querySelector(".card-body.cc-state")?.textContent).toBe("來自 佳佳 的草稿");
+    expect(host.querySelector(".card-body.cc-state")?.textContent).toBe("來自佳佳的草稿");
     expect(host.querySelector("[data-card-disclosure]")).toBeNull();
     expect(host.querySelector("[data-mail-card]")!.getAttribute("data-digest")).toBe(draft().digest);
   });
@@ -166,6 +183,16 @@ describe("an email card", () => {
     expect(visible(failed.innerHTML)).toContain("請先確認信件是否已寄出，若確定未寄出，修改草稿後再傳送。");
     expect(failed.querySelector<HTMLInputElement>('[data-mail-field="to"]')!.disabled).toBe(false);
     expect(failed.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(false);
+  });
+
+  test("failed mail gives the specific reason once above its fields", () => {
+    setLocale("en");
+    const host = mount(mailCardHTML(draft({ state: "failed", error: "invalid_recipient" })));
+    const reason = "A recipient is not a valid address";
+    expect(host.querySelector(".card-head + [role=alert]")?.textContent).toBe(reason);
+    expect(host.textContent!.split(reason)).toHaveLength(2);
+    expect(host.querySelector(".card-well")).toBeNull();
+    expect(host.querySelector(".mail-form ~ [role=status]")).toBeNull();
   });
 
   test("an uncertain send offers no retry and tells the owner to check", () => {

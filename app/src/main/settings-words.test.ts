@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
   providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), openExternalUrl: vi.fn(), chatgptStatus: vi.fn(), chatgptModels: vi.fn(),
-  usageAllowances: vi.fn(), usageAnalytics: vi.fn(), usageByTool: vi.fn(), membersList: vi.fn(),
+  usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
   toolsetsList: vi.fn(), connectorsStatus: vi.fn(), integrationsAudit: vi.fn(), integrationsInventory: vi.fn(), integrationsCatalog: vi.fn(), integrationsTest: vi.fn(),
   keepAwakeGet: vi.fn(), keepAwakeSet: vi.fn(), agentAskText: vi.fn(),
 }));
@@ -77,7 +77,7 @@ beforeEach(() => {
   api.chatgptModels.mockResolvedValue({ models: [] });
   api.usageAllowances.mockResolvedValue({ brains: [] });
   api.keepAwakeGet.mockResolvedValue(false);
-  for (const read of [api.usageAnalytics, api.usageByTool, api.membersList, api.toolsetsList, api.connectorsStatus, api.integrationsAudit, api.integrationsInventory, api.integrationsCatalog, api.servicesStatus])
+  for (const read of [api.usageAnalytics, api.membersList, api.toolsetsList, api.connectorsStatus, api.integrationsAudit, api.integrationsInventory, api.integrationsCatalog, api.servicesStatus])
     read.mockImplementation(offline);
 });
 afterEach(() => { clearLayerForward(); page?.hide(); document.body.innerHTML = ""; setLocale("zh-TW"); });
@@ -146,7 +146,7 @@ test("the close button keeps a connector being set up after it was tested too", 
   await writeConnector();
   click('[data-conn="test-draft"]'); await flush();
   expect(await writtenConnector()).toEqual(WRITTEN);
-  click('.cs-form [data-act="close"]'); await flush();
+  click('.modal > [data-act="close"]'); await flush();
   expect(await writtenConnector()).toEqual(WRITTEN);
 });
 

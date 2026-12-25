@@ -6,7 +6,9 @@ import * as api from "./api";
 import { describeError } from "./format";
 import { onLocaleChange, getLocale, t } from "./i18n";
 import { openMemberAvatarMenu } from "./member-avatar-menu";
+import { markScrolled } from "./scroll-marks";
 import type { MessageKey } from "./i18n/zh-TW";
+import { decodedPicture, pictureDrag } from "./picture-edit";
 import { confirmDelete, pickPicture, readPicture } from "./member-dialogs";
 import { PERSONALITY_MAX, RAPHAEL_ID, ROLE_MAX, cleanName, faceHTML, isMemberNameTaken, memberSlime, stableMember } from "./members";
 import { entryIcon } from "./service-mark";
@@ -15,7 +17,7 @@ import { connectedApps, createToolSwitches, toolOn, type ToolChoices } from "./m
 import { skillOriginLabel } from "./skill-source";
 import { slimeColorOf } from "./slime";
 import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList, WireAttachment } from "./types";
-import { type IconName, actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, headerCloseButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
+import { actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, headerCloseButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
 
 function memberTint(member: Member): string {
   return member.id === RAPHAEL_ID ? "var(--raphael-color)" : slimeColorOf({ id: member.id, avatar: memberSlime(member) });
@@ -25,7 +27,7 @@ export interface MemberSettingsHost {
   app: AppContext;
   member(): Member;
   list(): MembersList | null;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement, failure?: string): Promise<boolean>;
   refreshList(): void;
   back(): void;
   reopen?(): void;
@@ -49,13 +51,14 @@ type Loaded<T> = T | "loading" | "failed";
 
 type Category = "computer" | "tools" | "skills" | "soul" | "notify";
 const CATEGORIES = [
-  { id: "computer", icon: "monitor", label: "members.panelTab.computer" },
-  { id: "tools", icon: "plug", label: "settings.paneTools" },
-  { id: "skills", icon: "sparkle", label: "members.profile.skills" },
-  { id: "soul", icon: "smile", label: "members.profile.soul" },
-  { id: "notify", icon: "bell", label: "memberSettings.notify" },
-] as const satisfies readonly { id: Category; icon: IconName; label: MessageKey }[];
+  { id: "computer", label: "members.panelTab.computer" },
+  { id: "tools", label: "settings.paneTools" },
+  { id: "skills", label: "members.profile.skills" },
+  { id: "soul", label: "members.profile.soul" },
+  { id: "notify", label: "memberSettings.notify" },
+] as const satisfies readonly { id: Category; label: MessageKey }[];
 const DEFAULT_CATEGORY = CATEGORIES[0].id;
+const FACE = 64;
 const tr = t as unknown as (key: MessageKey) => string;
 
 export const coverPosition = (member: Member): number =>
@@ -88,10 +91,11 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const cover = el.querySelector<HTMLElement>(".ms-cover")!;
   const idSlot = el.querySelector<HTMLElement>(".ms-id")!;
   const main = el.querySelector<HTMLElement>(".ms-main")!;
+  markScrolled(scroll, el);
 
   let view: View = { kind: "main" };
   let category: Category = DEFAULT_CATEGORY;
-  let reposition: { from: number; at: number; picture?: WireAttachment; saving?: boolean } | null = null;
+  let reposition: { from: number; at: number; picture?: WireAttachment; uploaded?: boolean; saving?: boolean } | null = null;
   const editing = new Set<Field>();
   const saving = new Map<string, string>(), refused = new Map<string, string>();
   const switches = createToolSwitches((id, patch) => host.update(id, patch));
@@ -144,8 +148,8 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     `<div class="row ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
 
   function idHTML(member: Member): string {
-    if (member.id === RAPHAEL_ID) return `<span class="ms-face">${faceHTML(member, 96)}</span><h1 class="ms-name">${esc(member.name)}</h1>`;
-    const face = `<button type="button" class="btn mb-face-edit ms-face" data-ms="avatar" data-k="ms-face" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, 96)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button>`;
+    if (member.id === RAPHAEL_ID) return `<span class="ms-face">${faceHTML(member, FACE)}</span><h1 class="ms-name">${esc(member.name)}</h1>`;
+    const face = `<button type="button" class="btn mb-face-edit ms-face" data-ms="avatar" data-k="ms-face" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, FACE)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button>`;
     const name = `<input class="mb-edit ms-name" id="ms-name" data-member="${member.id}" type="text" value="${esc(member.name)}" aria-label="${esc(t("members.name"))}" autocomplete="off" spellcheck="false">`;
     return face + name +
       `<input class="mb-edit ms-role" id="ms-role" data-member="${member.id}" type="text" maxlength="${ROLE_MAX}" value="${esc(member.role)}" placeholder="${esc(t("members.role"))}" aria-label="${esc(t("members.role"))}" autocomplete="off" spellcheck="false">`;
@@ -231,7 +235,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   function mainHTML(member: Member): string {
     const nav = CATEGORIES.map(item =>
-      `<button type="button" class="nav" data-ms="cat" data-cat="${item.id}" data-k="ms-cat:${item.id}" aria-current="${item.id === category ? "page" : "false"}">${ico(item.icon)}<span>${esc(tr(item.label))}</span></button>`).join("");
+      `<button type="button" class="nav" data-ms="cat" data-cat="${item.id}" data-k="ms-cat:${item.id}" aria-current="${item.id === category ? "page" : "false"}"><span>${esc(tr(item.label))}</span></button>`).join("");
     return `<div class="ms-layout"><nav class="ms-nav" aria-label="${esc(t("computer.settings"))}">${nav}</nav>` +
       `<div class="ms-content" data-cat="${category}">${categoryHTML(member)}</div></div>`;
   }
@@ -258,48 +262,54 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   bindNavLayer(cover, goBack, { active: () => reposition !== null });
 
-  async function savePickedCover(moved: NonNullable<typeof reposition>, picture: WireAttachment): Promise<void> {
-    if (moved.saving) return;
-    moved.saving = true;
-    const id = host.member().id;
-    try {
-      await api.membersSetCover(id, picture);
-      await host.update(id, { cover_position: Math.round(moved.at * 10) / 10 });
-    } catch (error) { toaster.info(describeError(error)); }
-    if (reposition !== moved) return;
-    reposition = null;
-    delete cover.dataset.repositioning;
-    draw();
-  }
-
-  function endReposition(save: boolean): void {
+  const coverDrag = pictureDrag();
+  async function endReposition(save: boolean): Promise<void> {
     const moved = reposition;
-    if (!moved) return;
-    if (moved.picture && save) { void savePickedCover(moved, moved.picture); return; }
-    reposition = null;
-    delete cover.dataset.repositioning;
-    const member = host.member();
+    if (!moved || moved.saving) return;
+    coverDrag.cancel();
+    const focused = document.activeElement;
+    const restore = cover.contains(focused);
+    let done = true;
+    if (save && (moved.picture || Math.abs(moved.at - moved.from) >= 0.1)) {
+      const id = host.member().id;
+      moved.saving = true;
+      draw();
+      try {
+        if (moved.picture && !moved.uploaded) {
+          await api.membersSetCover(id, moved.picture);
+          moved.uploaded = true;
+        }
+        const place = { cover_position: Math.round(moved.at * 10) / 10 };
+        if (moved.uploaded) await host.update(id, place, undefined, t("memberSettings.positionNotSaved"));
+        else done = await host.update(id, place);
+      } catch (error) {
+        toaster.info(describeError(error));
+        done = false;
+      }
+      if (reposition !== moved) return;
+      moved.saving = false;
+    }
+    if (done) {
+      reposition = null;
+      delete cover.dataset.repositioning;
+    }
     draw();
-    if (save && Math.abs(moved.at - moved.from) >= 0.1) void host.update(member.id, { cover_position: Math.round(moved.at * 10) / 10 });
+    if (restore && (document.activeElement === document.body || document.activeElement === focused)) {
+      cover.querySelector<HTMLElement>(done ? '[data-ms="cover"]' : '[data-ms="cover-save"]')?.focus();
+    }
   }
 
   cover.addEventListener("pointerdown", (event) => {
     const img = (event.target as Element).closest<HTMLImageElement>(".ms-cover-img");
-    if (!reposition || !img || event.button !== 0) return;
-    event.preventDefault();
+    if (!reposition || reposition.saving || !img || event.button !== 0) return;
     const overflow = coverOverflow();
     if (!overflow) return;
     const startY = event.clientY, from = reposition.at;
-    img.setPointerCapture(event.pointerId);
-    const move = (next: PointerEvent): void => {
+    coverDrag.start(img, event, next => {
       if (!reposition) return;
       reposition.at = Math.min(100, Math.max(0, from - (next.clientY - startY) / overflow * 100));
       img.style.objectPosition = `50% ${reposition.at}%`;
-    };
-    const up = (): void => { img.removeEventListener("pointermove", move); img.removeEventListener("pointerup", up); img.removeEventListener("pointercancel", up); };
-    img.addEventListener("pointermove", move);
-    img.addEventListener("pointerup", up);
-    img.addEventListener("pointercancel", up);
+    });
   });
 
   function openCoverMenu(anchor: HTMLElement, member: Member): void {
@@ -324,7 +334,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         closeMenu();
         pickPicture(async (file) => {
           const picture = await readPicture(file);
-          if (!picture || host.member().id !== id) return;
+          if (!picture || el.hidden || host.member().id !== id) return;
+          const image = await decodedPicture(`data:${picture.mime};base64,${picture.data}`, picture.name);
+          if (!image || el.hidden || host.member().id !== id) return;
           reposition = { from: 50, at: 50, picture };
           cover.dataset.repositioning = "";
           draw();
@@ -354,17 +366,17 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const meta = [skill.description, skillOriginLabel(skill)].filter(Boolean).join(" · ");
     return subHead(skill.name, shared ? "" : iconBtn("trash", t("members.profile.delete"), ' data-ms="skill-delete"', "", { danger: true })) +
       `<p class="ms-meta">${esc(meta)}</p>` +
-      `<textarea id="ms-skill-text" class="mb-fin mb-ta ms-text" rows="14" spellcheck="false" aria-label="${esc(t("skills.instructions"))}"${shared || skillBusy ? " disabled" : ""}>${esc(text)}</textarea>` +
-      (shared ? "" : actionRow({ cls: "ms-actions", primary: { label: esc(t("skills.save")), kind: "sm", attrs: ` data-ms="skill-save" data-k="ms-skill-save"${skillBusy ? " disabled" : ""}` } }));
+      `<div class="ms-fields"><label for="ms-skill-text"><span>${esc(t("skills.instructions"))}</span><textarea id="ms-skill-text" class="mb-fin mb-ta ms-text" rows="14" spellcheck="false"${shared || skillBusy ? " disabled" : ""}>${esc(text)}</textarea></label></div>` +
+      (shared ? "" : actionRow({ cls: "ms-actions", primary: { label: esc(t("skills.save")), attrs: ` data-ms="skill-save" data-k="ms-skill-save"${skillBusy ? " disabled" : ""}` } }));
   }
 
   function commandHTML(): string {
-    const field = (id: string, value: string, label: string, max: number): string => `<input id="${id}" class="mb-fin" maxlength="${max}" value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off">`;
+    const field = (id: string, value: string, label: string, max: number): string => `<label for="${id}"><span>${esc(label)}</span><input id="${id}" class="mb-fin" maxlength="${max}" value="${esc(value)}" autocomplete="off"></label>`;
     return subHead(command.id === null ? t("memberSettings.add", { p0: t("members.panelCommands") }) : `/${command.name}`,
       command.id === null ? "" : iconBtn("trash", t("members.profile.delete"), ' data-ms="command-delete"', "", { danger: true })) +
       `<div class="ms-fields">${field("ms-command-name", command.name, t("members.profile.commandName"), 32)}${field("ms-command-description", command.description, t("members.profile.commandDescription"), 200)}` +
-      `<textarea id="ms-command-template" class="mb-fin mb-ta" rows="6" maxlength="8000" placeholder="${esc(t("members.profile.commandTemplate", { input: "{input}" }))}" aria-label="${esc(t("members.profile.commandTemplate", { input: "{input}" }))}">${esc(command.template)}</textarea></div>` +
-      actionRow({ cls: "ms-actions", primary: { label: esc(t("members.profile.saveCommand")), kind: "sm", attrs: ' data-ms="command-save" data-k="ms-command-save"' } });
+      `<label for="ms-command-template"><span>${esc(t("members.profile.commandTemplate", { input: "{input}" }))}</span><textarea id="ms-command-template" class="mb-fin mb-ta" rows="6" maxlength="8000">${esc(command.template)}</textarea></label></div>` +
+      actionRow({ cls: "ms-actions", primary: { label: esc(t("members.profile.saveCommand")), attrs: ' data-ms="command-save" data-k="ms-command-save"' } });
   }
 
   function viewHTML(member: Member): string {
@@ -377,10 +389,10 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     if (el.hidden) return;
     const member = host.member();
     const sameMember = drawnFor === member.id;
-    if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { reposition = null; delete cover.dataset.repositioning; }
-    const face = faceHTML(member, 96).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
+    if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { coverDrag.cancel(); reposition = null; delete cover.dataset.repositioning; }
+    const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], switches.now(member), adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
-      reposition ? [reposition.from, !!reposition.picture] : null]);
+      reposition ? [reposition.from, !!reposition.picture, !!reposition.saving] : null]);
     if (drawn === signature) return;
     drawn = signature;
     el.dataset.view = view.kind;
@@ -390,6 +402,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     el.style.setProperty("--ms-tint", memberTint(member));
     cover.dataset.pattern = coverPattern(member);
     patchHTML(cover, coverHTML(member));
+    for (const button of [backButton, closeButton, ...cover.querySelectorAll("button")]) button.toggleAttribute("disabled", !!reposition?.saving);
     const focused = document.activeElement as HTMLElement | null;
     const inside = !!focused && el.contains(focused);
     const typingIn = inside && focused!.matches("input, textarea") ? focused!.id : "";
@@ -398,7 +411,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const selection = textField && typeof textField.selectionStart === "number" ? [textField.selectionStart, textField.selectionEnd!, textField.selectionDirection] as const : null;
     const top = scroll.scrollTop;
     if (!sameMember || !(typingIn === "ms-name" || typingIn === "ms-role")) patchHTML(idSlot, view.kind === "main" ? idHTML(member) : "");
-    else patchHTML(idSlot.querySelector<HTMLElement>(".ms-face")!, faceHTML(member, 96) + `<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span>`);
+    else patchHTML(idSlot.querySelector<HTMLElement>(".ms-face")!, faceHTML(member, FACE) + `<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span>`);
     for (const [id, value] of [["ms-name", member.name], ["ms-role", member.role]]) {
       const input = idSlot.querySelector<HTMLInputElement>(`#${id}`);
       if (input && (!sameMember || id !== typingIn) && input.value !== value) input.value = value;
@@ -441,6 +454,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   function goBack(): void {
     if (reposition) {
+      if (reposition.saving) return;
       if (reposition.at === reposition.from && !reposition.picture) endReposition(false);
       else cover.querySelector<HTMLElement>('[data-ms="cover-save"]')?.focus();
       return;
@@ -660,7 +674,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     else goBack();
   });
   onLocaleChange(draw);
-  scroll.addEventListener("scroll", () => { el.toggleAttribute("data-scrolled", scroll.scrollTop > 8); }, { passive: true });
 
   return {
     el,
@@ -678,7 +691,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       skills = "loading"; commands = "loading"; toolChoices = "loading"; reposition = null; delete cover.dataset.repositioning;
       drawn = ""; drawnFor = null;
       draw();
-      scroll.scrollTop = 0; el.removeAttribute("data-scrolled");
+      scroll.scrollTop = 0;
       el.focus({ preventScroll: true });
       void load();
     },
@@ -688,6 +701,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       el.hidden = true;
       el.closest(".page-agent")?.removeAttribute("data-member-settings-open");
       epoch++;
+      coverDrag.cancel();
       reposition = null; delete cover.dataset.repositioning;
     },
     draw,

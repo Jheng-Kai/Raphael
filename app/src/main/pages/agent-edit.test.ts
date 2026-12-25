@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(), agentHistoryClear: vi.fn(), agentHistorySearch: vi.fn(), agentAskText: vi.fn(), agentRetract: vi.fn(),
   agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), agentVoice: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
-  cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
+  cardSave: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
   membersList: vi.fn(), membersRead: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), membersSkillsList: vi.fn(), membersCommandsList: vi.fn(),
   membersUpdate: vi.fn(), groupsUpdate: vi.fn(), membersCreate: vi.fn(), membersGreet: vi.fn(async () => ({ turn_id: 99 })), membersDelete: vi.fn(),
   settingsGet: vi.fn(async () => ({ settings: { computer_ssh_alias: "" } })), membersSetAvatar: vi.fn(), routinesCreate: vi.fn(),
@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../api", () => api);
 
+import { openGroupChat } from "../group-chats";
+import { cardFailure } from "../card";
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
@@ -133,6 +135,69 @@ async function finish(ending: Ending, target: number, extra: { words: string }):
   }
 }
 
+test("a group opened from Tasks has its own thread, waiting pill and way down, then returns to the same place", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  api.roomsList.mockResolvedValue({ rooms: [{ id: 1, name: "Launch", member_ids: [3, 4], created: 1 }] });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 22, member_id: 3, text: "Room line", created: 1, status: "done",
+    turn: turn(22, { secrets: [{ id: "room-key", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false }] }) }] });
+  const agent = mount([]);
+  await flush();
+  agent.show("raphael"); await flush();
+  $('.rz-tab[data-view="tasks"]').click();
+  const list = $(".mb-chat .ra-scroll");
+  list.scrollTop = 125;
+  await openGroupChat(1); await flush();
+  const group = $(".au-room-pane");
+  expect(group.querySelector(".thread")?.textContent).toContain("Room line");
+  expect(group.closest("[data-rz-view], [data-rz-mode], [hidden]")).toBeNull();
+  const scroll = group.querySelector<HTMLElement>(".ra-scroll")!;
+  Object.defineProperty(scroll, "scrollHeight", { value: 900 });
+  await vi.waitFor(() => expect(group.querySelector(".card-float:not([hidden])")).not.toBeNull());
+  scroll.scrollTop = 0;
+  scroll.dispatchEvent(new Event("scroll"));
+  const latest = group.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  const pill = group.querySelector<HTMLElement>(".card-float")!;
+  await vi.waitFor(() => expect([pill.hidden, latest.hidden]).toEqual([false, false]));
+  const open = pill.querySelector<HTMLButtonElement>(".card-float-open")!;
+  open.click();
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  open.click();
+  const jump = vi.fn();
+  scroll.addEventListener("conversation-latest", jump);
+  latest.click();
+  expect(jump).toHaveBeenCalledOnce();
+  agent.show("raphael"); await flush();
+  expect($('.rz-tab[aria-selected="true"]').dataset.view).toBe("tasks");
+  expect(list.scrollTop).toBe(125);
+  agent.hide();
+});
+
+test("a refused key save keeps the field and lets Save submit the same key once", async () => {
+  const key = { id: "key-8", name: "Notes", secret: "NOTES_KEY", key: true, state: "pending" as const, error: null, expires_at_ms: 0, resumed: false };
+  const agent = mount([turn(8, { status: "confirm", secrets: [key] })]);
+  await flush(); await pickMember(3);
+  api.cardSave.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ saved: false, card: { ...key, state: "failed", error: "invalid" } }).mockResolvedValueOnce({ saved: true, card: key });
+  const input = $<HTMLInputElement>('[data-secret-input="key-8"]');
+  const save = $<HTMLButtonElement>('[data-act="card-save"]');
+  input.value = "sample";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  save.click();
+  expect(save.disabled).toBe(true);
+  await flush();
+  expect([input.value, save.disabled]).toEqual(["sample", false]);
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  $('[data-act="card-save"]').click(); await flush();
+  expect(api.cardSave.mock.calls).toEqual([["key-8", "sample"], ["key-8", "sample"]]);
+  expect([input.value, save.disabled]).toEqual(["sample", false]);
+  expect($(".card-failure-note").textContent).toBe(t("card.keyInvalid"));
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  $('[data-act="card-save"]').click(); await flush();
+  expect(api.cardSave).toHaveBeenCalledTimes(3);
+  expect([input.value, save.disabled]).toEqual(["", true]);
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
+  agent.hide();
+});
+
 test("the key card's × retracts its own turn and restores the draft", async () => {
   const agent = mount([turn(8, { status: "confirm", question: "Run the script", secrets: [{
     id: "key-8", name: "SAMPLE_API_KEY", secret: "SAMPLE_API_KEY", key: true, state: "pending", error: null, expires_at_ms: 0, resumed: false,
@@ -144,6 +209,10 @@ test("the key card's × retracts its own turn and restores the draft", async () 
   expect(document.querySelector('.tn[data-id="8"] [data-owner-act="cancel"]')).toBeNull();
   const cancel = card.querySelector<HTMLButtonElement>('.card-head > [data-act="cancel-secret-turn"]')!;
   expect(cancel.getAttribute("aria-label")).toBe("取消");
+  cardFailure(card, vi.fn());
+  cancel.click(); await flush();
+  expect(api.agentRetract).not.toHaveBeenCalled();
+  expect(card.querySelector("[data-card-retry]")).toBeNull();
   cancel.click(); await flush();
   expect(api.agentRetract).toHaveBeenCalledExactlyOnceWith("s8", 3, 8);
   expect(document.querySelector('[data-secret-card="key-8"]')).toBeNull();
@@ -302,6 +371,7 @@ describe("取消 takes a message back into the composer only while its member ha
     ["nothing shown yet", {}],
     ["only its thinking and steps", { messages: [{ seq: 1, kind: "progress", text: "Looking at the page", at_ms: 1 }] }],
     ["a question card waiting for the owner", { status: "confirm", text: "May I open the page?" }],
+    ["only its opening, while it still works", { messages: [{ seq: 1, kind: "reply", text: "Checking the clock first", at_ms: 1, opening: true }] }],
   ];
   const ANSWERED: [string, Partial<AgentTurn>][] = [
     ["a reply bubble while it still works", { messages: [{ seq: 1, kind: "reply", text: "First part", at_ms: 1 }] }],
@@ -521,7 +591,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
 
   test("a bubble's actions stand against its last line, so a narrower window that rewraps the words leaves them in place, and a picture keeps them centred", () => {
     const css = readFileSync(join(__dirname, "..", "agent.css"), "utf8");
-    expect(css).toContain(".ans-line { display: flex; align-items: flex-end;");
+    expect(css).toContain(".ans-line { display: flex; align-items: last baseline;");
     expect(css).toContain(".chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: end; }");
     expect(css).toContain(".chat-message:is([data-picture], [data-video]) > .message-actions { align-self: center; }");
   });
@@ -530,7 +600,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const agent = mount([turn(8, { text: "第一段\n\n| 欄 |\n| --- |\n| 格 |\n\n第二段" })]); await flush(); await pickMember(3);
+    const agent = mount([turn(8, { text: "第一段\n\n![圖](https://images.example/a.png)\n\n第二段\n\n| 欄 |\n| --- |\n| 格 |" })]); await flush(); await pickMember(3);
     try {
       const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
       const lines = [...reply.querySelectorAll<HTMLElement>(":scope > .ans-line")];
@@ -542,15 +612,15 @@ describe("only the most used actions stand beside a message; the rest wait in it
       copies[0].click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第一段");
       copies[1].click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n\n| 欄 |\n| --- |\n| 格 |");
       const picks = await rightClick(bubbles[1].querySelector(".message-text")!);
       expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       picks.find(item => item.dataset.pick === "copy")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n\n| 欄 |\n| --- |\n| 格 |");
       (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("欄\n格");
       (await rightClick(bubbles[0].querySelector(".message-text")!)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^第一段[\s\S]*格[\s\S]*第二段$/u));
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^第一段[\s\S]*第二段[\s\S]*格 \|$/u));
       reply.querySelector<HTMLElement>('[data-act="more-message"]')!.click(); await flush();
       document.querySelector<HTMLElement>('#app-popover [data-pick="copy"]')!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第一段");
@@ -563,13 +633,117 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); stop(); }
   });
 
-  test("a reply that opens with a table keeps no Copy beside it, because the table has its own", async () => {
+  test("the owner can copy a code block or the exact message even when the block stands alone", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {}), write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText, write }, configurable: true });
+    const code = "```sh\necho one\n```", both = code + "\n\n```sh\necho two\n```";
+    const agent = mount([turn(7, { question: code }), turn(8, { question: both })]); await flush(); await pickMember(3);
+    try {
+      for (const [id, text] of [[7, code], [8, both]] as const) {
+        const block = $(`.tn[data-id="${id}"] .owner-message pre`);
+        const items = await rightClick(block);
+        expect(items.map(item => item.dataset.pick)).toContain("copy-whole");
+        items.find(item => item.dataset.pick === "copy")!.click(); await flush();
+        expect(writeText).toHaveBeenLastCalledWith("echo one");
+        (await rightClick(block)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+        expect(writeText).toHaveBeenLastCalledWith(text);
+      }
+      expect(write).not.toHaveBeenCalled();
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("an owner selection copies only selected plain text and the whole choice preserves literal event text", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {}), write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText, write }, configurable: true });
+    const question = "  A type  of **example**  ", literal = '{"type":"action","text":"Example"}';
+    const agent = mount([turn(7, { question: literal }), turn(8, { question })]); await flush(); await pickMember(3);
+    try {
+      const paragraph = $('.tn[data-id="8"] .owner-message p');
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 2); range.setEnd(paragraph.firstChild!, 6);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(paragraph)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("type");
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(paragraph)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(question);
+      $('.tn[data-id="7"] .owner-message [data-act="copy-message"]').click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(literal);
+      expect(write).not.toHaveBeenCalled();
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
+  test("a private menu uses the words around a chart and treats the drawing alone as no selection", async () => {
+    const stop = installContextMenus(document), writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const text = "Start here\n\n| Key | Cost |\n| --- | --- |\n| A | 80 |\n| B | 120 |\n\nfinish there";
+    const agent = mount([turn(8, { text })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      reply.querySelector<HTMLElement>('[data-rich-act="table-chart"]')!.click();
+      const [start, end] = reply.querySelectorAll(".message-text > p");
+      const chart = reply.querySelector(".table-chart .chart-key")!;
+      const range = document.createRange();
+      range.setStart(start!.firstChild!, 6); range.setEnd(end!.firstChild!, 6);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      (await rightClick(chart)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("here\nfinish");
+      getSelection()!.selectAllChildren(chart);
+      const actions = await rightClick(start!);
+      expect(actions.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      actions.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith(text);
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
+  test("a partial selection in one ordinary reply offers the whole reply and a full selection does not", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const agent = mount([turn(8, { text: "One two three" })]); await flush(); await pickMember(3);
+    try {
+      const paragraph = $('.tn[data-id="8"] .chat-message[data-reply] .message-text p');
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 4); range.setEnd(paragraph.firstChild!, 7);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      const items = await rightClick(paragraph);
+      items.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("One two three");
+      getSelection()!.removeAllRanges(); range.selectNodeContents(paragraph); getSelection()!.addRange(range);
+      expect((await rightClick(paragraph)).map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
+  test("in a reply of one bubble the menu copies the whole of it from the words, and offers both the table and the whole reply from the table", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const agent = mount([turn(8, { text: "前言\n\n| 欄 |\n| --- |\n| 格 |" })]); await flush(); await pickMember(3);
+    try {
+      const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
+      const fromWords = await rightClick(reply.querySelector(".message-text > p, .message-text > :first-child")!);
+      expect(fromWords.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+      fromWords.find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("前言\n\n| 欄 |\n| --- |\n| 格 |");
+      const fromTable = await rightClick(reply.querySelector(".message-table td")!);
+      expect(fromTable.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
+      fromTable.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("前言\n\n| 欄 |\n| --- |\n| 格 |");
+      (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("欄\n格");
+    } finally { agent.hide(); stop(); }
+  });
+
+  test("a reply that opens with a table is one bubble with one Copy and Read aloud beside it, and its table keeps its own Copy", async () => {
     const agent = mount([turn(8, { text: "| 欄 |\n| --- |\n| 格 |\n\n說明" })]); await flush(); await pickMember(3);
     try {
       const reply = $('.tn[data-id="8"] .chat-message[data-reply]');
       expect(reply.querySelector(':scope > .message-actions [data-act="copy-message"]')).toBeNull();
       expect(reply.querySelector('.message-table [data-rich-act="copy-table"]')).not.toBeNull();
-      expect(reply.querySelectorAll(':scope > .ans-line > .part-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(1);
+      expect(reply.querySelectorAll(":scope > .ans-line")).toHaveLength(1);
+      expect(reply.querySelectorAll(':scope > .ans-line > .message-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(1);
       expect(reply.querySelector(':scope > .message-actions [data-act="read-aloud"]')).toBeNull();
     } finally { agent.hide(); }
   });
@@ -615,6 +789,56 @@ describe("only the most used actions stand beside a message; the rest wait in it
         $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
         expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
       }
+    } finally { agent.hide(); }
+  });
+
+  test("a quote spanning a disclosure finds rendered words in a reply or owner message", async () => {
+    const disclosure = "First\n\n<details><summary>**More**</summary>\n\nThe *answer*\n</details>\n\nLast";
+    const quotes = ["FirstMoreThe answer", "First\nMore\nThe answer\nLast", "First\nMore\nLast", "Owner\nMore\nThe answer"].map(text => ({ text, author: "Example" }));
+    const agent = mount([...quotes.map((quote, i) => turn(9 + i, { quote })).reverse(), turn(8, { text: disclosure }), turn(7, { question: disclosure.replace("First", "Owner") })]);
+    await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      for (const [i, id] of ["8", "8", "8", "7"].entries()) {
+        scrolled.mockClear();
+        $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe(id);
+      }
+    } finally { agent.hide(); }
+  });
+
+  test("a sent quote that runs over cells of a table or over paragraphs jumps back to the reply it came from", async () => {
+    const reply = "先看比較\n\n| 店 | 價錢 |\n| --- | --- |\n| 甲 | 988 |\n| 乙 | 1,288 |\n\n甲比較便宜。";
+    const quotes = ["甲\t988\n乙\t1,288", "先看比較\n\n店\t價錢"].map(text => ({ text, author: "小晴" }));
+    const agent = mount([...quotes.map((quote, i) => turn(9 + i, { question: `第 ${i + 1} 個問題`, text: "好", quote })).reverse(), turn(8, { text: reply }), turn(7, { text: "別的事" })]); await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      for (const [i] of quotes.entries()) {
+        scrolled.mockClear();
+        $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
+      }
+    } finally { agent.hide(); }
+  });
+
+  test.each([
+    { source: "table", prior: false, reads: 0, id: 149 },
+    { source: "prose", prior: true, reads: 1, id: 100 },
+    { source: "prose", prior: false, reads: 1, id: 149 },
+  ])("a quote in a loaded $source with earlier table $prior reads $reads older pages", async ({ source, prior, reads, id }) => {
+    const text = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheels | 80 |";
+    const quote = { text: "Frame\t120\nWheels\t80", author: "Teacher" };
+    const agent = mount([turn(150, { quote }), turn(149, { text: source === "table" ? text : "Frame 120 | Wheels 80" }),
+      ...Array.from({ length: 48 }, (_, i) => turn(148 - i))]);
+    await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      api.agentHistoryList.mockClear().mockImplementation(async ({ before_id }) => ({
+        turns: before_id === 101 ? [turn(100, prior ? { text } : {}), ...Array.from({ length: 49 }, (_, i) => turn(99 - i))] : [],
+      }));
+      $('.tn[data-id="150"] [data-act="jump-quote"]').click(); await flush();
+      expect(api.agentHistoryList).toHaveBeenCalledTimes(reads);
+      expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement)?.dataset.id).toBe(String(id));
     } finally { agent.hide(); }
   });
 

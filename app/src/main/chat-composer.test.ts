@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, test, vi } from "vitest";
-const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),ownerQuestionAnswer:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
+import { richFieldOf } from "./composer-rich-field";
 import { watchChipRows } from "./chip-scroll";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { ico } from "./ui";
+import { readFileSync } from "node:fs";
 
 const isMic = (button: Element): boolean => { const icon = document.createElement("template"); icon.innerHTML = ico("mic"); return button.childElementCount === 1 && button.firstElementChild!.isEqualNode(icon.content.firstElementChild); };
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 beforeEach(()=>{document.body.innerHTML="";vi.clearAllMocks();setLocale("en");api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "ask" } } : {});});
-function mount(send=vi.fn().mockResolvedValue(undefined)) {const view=createChatComposer({placeholder:()=>"Room message",send});document.body.append(view.el);return {view,send};}
+const composers: ReturnType<typeof createChatComposer>[] = [];
+const compose: typeof createChatComposer = options => { const view = createChatComposer(options); composers.push(view); return view; };
+afterEach(() => { for (const view of composers.splice(0)) view.dispose(); });
+function mount(send=vi.fn().mockResolvedValue(undefined)) {const view=compose({placeholder:()=>"Room message",send});document.body.append(view.el);return {view,send};}
 
 test("page provenance follows its draft across restoration, localization and failed delivery", async () => {
  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));
@@ -29,13 +34,80 @@ test("page provenance follows its draft across restoration, localization and fai
  view.el.hidden=true;expect(view.placePageText("p2","Stale page")).toBe(false);
 });
 
-test("a page's pending question is answered only after the owner submits the composer", () => {
- const answerPage=vi.fn(()=>true),send=vi.fn().mockResolvedValue(undefined);
- const view=createChatComposer({placeholder:()=>"Message",send,answerPage});document.body.append(view.el);
- view.placePageText("p1","Chosen date");
- expect(answerPage).not.toHaveBeenCalled();expect(send).not.toHaveBeenCalled();
- view.el.requestSubmit();
- expect(answerPage).toHaveBeenCalledExactlyOnceWith("p1","Chosen date");expect(send).not.toHaveBeenCalled();
+test("each page append undoes and redoes with its page and leaves adjacent typing separate", () => {
+  const { view, send } = mount();
+  const { editor } = richFieldOf(view.input)!;
+  const edit = (text: string) => editor.view.dispatch(editor.state.tr.insertText(text));
+  edit("Typed");
+  const heard = vi.fn();
+  view.input.addEventListener("input", heard);
+  view.placePageText("one", "First");
+  view.placePageText("two", "Second");
+  expect(heard).toHaveBeenCalledTimes(2);
+  edit("!");
+  for (const [text, page] of [["Typed\nFirst\nSecond", "two"], ["Typed\nFirst", "one"], ["Typed", undefined], ["", undefined]]) {
+    expect(editor.commands.undo()).toBe(true);
+    expect(view.input.value).toBe(text);
+    expect(view.snapshot().pageId).toBe(page);
+  }
+  expect(view.el.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(true);
+  for (const page of [undefined, "one", "two", "two"]) {
+    expect(editor.commands.redo()).toBe(true);
+    expect(view.snapshot().pageId).toBe(page);
+  }
+  expect(view.input.value).toBe("Typed\nFirst\nSecond!");
+  expect(send).not.toHaveBeenCalled();
+  view.dispose();
+});
+
+function pageComposer(opened = () => "p1") {
+  const thread = document.createElement("ol");
+  thread.innerHTML = '<li data-owner-page="p1" data-card-state="asked" data-owner-question="original"></li>';
+  const send = vi.fn().mockResolvedValue(undefined), settled = vi.fn();
+  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened, settled } });
+  document.body.append(view.el);
+  return { thread, send, view, settled };
+}
+
+test("a page's pending question is answered only after the owner submits the composer", async () => {
+  const { thread, send, view, settled } = pageComposer();
+  let reject!: (error: Error) => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered", accepted: true });
+  view.placePageText("p1", "Chosen date");
+  expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+  view.el.requestSubmit();
+  view.el.requestSubmit();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Chosen date");
+  expect(view.snapshot()).toMatchObject({ text: "Chosen date", pageId: "p1" });
+  reject(new Error("core is not running"));
+  await flush();
+  expect(view.snapshot()).toMatchObject({ text: "Chosen date", pageId: "p1", failed: true });
+  expect(view.el.querySelector(".composer-failure .card-failure-note")).not.toBeNull();
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  thread.replaceChildren();
+  view.el.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(2);
+  expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith("original", "Chosen date");
+  expect(view.snapshot()).toEqual({ text: "", files: [] });
+  expect(settled.mock.calls).toEqual([[false], [true]]);
+  expect(send).not.toHaveBeenCalled();
+  view.dispose();
+});
+
+test("an unaccepted answer stays in the page composer and a late success keeps newer words", async () => {
+  const { view } = pageComposer();
+  api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ status: "answered", accepted: true });
+  view.setDraft("Answer");
+  view.el.requestSubmit();
+  await flush();
+  expect(view.snapshot()).toMatchObject({ text: "Answer", failed: true });
+  view.el.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  view.input.value = "New words";
+  view.input.dispatchEvent(new Event("input"));
+  await flush();
+  expect(view.snapshot()).toEqual({ text: "New words", files: [] });
+  view.dispose();
 });
 
 test("room sends clear immediately and accept more messages while delivery is pending", async () => {
@@ -90,9 +162,46 @@ test("a file waiting in the composer is copied, saved or removed from its right-
  expect(menu(".cmp-chip:nth-child(3) .cmp-pic")).toEqual(["copy","save","remove"]);await pick("save");
  expect(api.saveAttachment).toHaveBeenCalledWith("a".repeat(32)+".png","old.png");
  expect(menu(".cmp-chip:nth-child(1) .cmp-pic")).toEqual(["copy","save","remove"]);await pick("remove");
- expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.textContent)).toEqual([expect.stringContaining("notes.txt"),""]);
+ expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")!.textContent)).toEqual(["notes.txt","old.png"]);
  expect(view.input.value).toBe("keep");vi.unstubAllGlobals();
 });
+test("a waiting file menu returns to its button, a neighbour or the message field", async () => {
+  const { view } = mount();
+  view.setDraft("Keep", ["a.txt", "b.txt", "c.png"].map(name => ({ name, mime: name.endsWith(".png") ? "image/png" : "text/plain", data: "YQ==" })));
+  const buttons = () => [...view.el.querySelectorAll<HTMLElement>(".cmp-chip")].map(chip => chip.querySelector("button")!);
+  const open = (at: number) => buttons()[at].parentElement!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+  const remove = (at: number) => { open(at); document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click(); };
+  open(1);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(document.activeElement).toBe(buttons()[1]);
+  remove(1);
+  expect(document.activeElement).toBe(buttons()[1]);
+  expect(document.activeElement?.classList.contains("cmp-pic")).toBe(true);
+  remove(1);
+  expect(document.activeElement).toBe(buttons()[0]);
+  remove(0);
+  expect(document.activeElement).toBe(view.input);
+  expect(view.input.value).toBe("Keep");
+});
+
+test("Remove still targets the same file when the read finishes under its menu", async () => {
+  let finish!: (data: ArrayBuffer) => void;
+  const file = new File(["first"], "report.pdf");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) });
+  const { view, send } = mount();
+  const el = view.el;
+  view.addFiles([file, new File(["second"], "report.pdf")]); await flush();
+  el.querySelector(".cmp-chip")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  finish(new Uint8Array([1]).buffer); await flush();
+  expect(el.querySelectorAll(".cmp-chip[aria-busy]")).toHaveLength(0);
+  document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
+  expect(document.activeElement).toBe(el.querySelector(".cmp-chip button"));
+  expect(el.querySelectorAll(".cmp-chip")).toHaveLength(1);
+  el.querySelector<HTMLButtonElement>(".cmp-send")!.click(); await flush();
+  expect(send.mock.lastCall![1]).toMatchObject([{ data: btoa("second") }]);
+  view.dispose();
+});
+
 test("attachment-only delivery uses the shared composer and keeps the file on failure",async()=>{
  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;
  Object.defineProperty(picker,"files",{value:[{name:"notes.txt",type:"text/plain",size:5,arrayBuffer:async()=>new TextEncoder().encode("notes").buffer}]});picker.dispatchEvent(new Event("change"));await flush();
@@ -100,16 +209,46 @@ test("attachment-only delivery uses the shared composer and keeps the file on fa
  view.el.requestSubmit();await flush();expect(send).toHaveBeenLastCalledWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);expect(view.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(true);
 });
 
-test("a room's chip stands the moment a file is added, busy and unsendable until its bytes are read",async()=>{
+test("a room offers Send while its file is busy and waits for its bytes",async()=>{
  const {view,send}=mount();const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;let read!:(buffer:ArrayBuffer)=>void;
  Object.defineProperty(picker,"files",{value:[{name:"notes.txt",type:"text/plain",size:5,arrayBuffer:()=>new Promise<ArrayBuffer>(resolve=>{read=resolve;})}]});picker.dispatchEvent(new Event("change"));
  const chip=view.el.querySelector<HTMLElement>(".cmp-file .cmp-chip")!;
  expect(chip.textContent).toContain("notes.txt");expect(chip.getAttribute("aria-busy")).toBe("true");
- expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(true);
- expect(view.snapshot().files).toEqual([]);
- await flush();read(new TextEncoder().encode("notes").buffer);await flush();
- expect(view.el.querySelector(".cmp-file .cmp-chip")!.hasAttribute("aria-busy")).toBe(false);
- view.el.requestSubmit();await flush();expect(send).toHaveBeenLastCalledWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);
+ const button = view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+ view.setTaskState("running");
+ expect(button.disabled).toBe(false);
+ expect(view.snapshot().files).toMatchObject([{ name: "notes.txt", pending: true }]);
+ button.click(); view.el.requestSubmit(); await flush();
+ expect(button.disabled).toBe(false);
+ expect(button.getAttribute("aria-busy")).toBe("true");
+ expect(send).not.toHaveBeenCalled();
+ read(new TextEncoder().encode("notes").buffer);await flush();
+ expect(button.hasAttribute("aria-busy")).toBe(false);
+ expect(view.el.querySelector(".cmp-chip")).toBeNull();
+ expect(send).toHaveBeenCalledExactlyOnceWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);
+});
+
+test.each(["words", "add", "remove", "room", "failure", "close"])("a room sends no changed draft after waiting for a read (%s)", async action => {
+  const { view, send } = mount();
+  view.setDraft("Draft");
+  let finish!: () => void;
+  const file = new File(["first"], "one.txt");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+    finish = () => action === "failure" ? reject(new Error()) : resolve(new Uint8Array([1]).buffer);
+  }) });
+  view.addFiles([file]); await flush();
+  view.el.requestSubmit();
+  expect(view.el.querySelector(".cmp-send[aria-busy=true]")).not.toBeNull();
+  if (action === "words") { view.input.value = "Changed"; view.input.dispatchEvent(new Event("input")); }
+  if (action === "add") view.addFiles([new File(["second"], "two.txt")]);
+  if (action === "remove") view.el.querySelector<HTMLButtonElement>(".chip-x")!.click();
+  if (action === "room") view.setDraft("Draft");
+  if (action === "close") view.dispose();
+  finish(); await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.el.querySelector(".cmp-send[aria-busy]")).toBeNull();
+  if (action === "failure") expect(document.querySelector(".toast")?.textContent).toContain("one.txt");
+  view.dispose();
 });
 
 test("plus only attaches, and the permission mode is its own named control on the model menu's card, with what each mode does", async () => {
@@ -117,18 +256,58 @@ test("plus only attaches, and the permission mode is its own named control on th
  const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!,pick=vi.spyOn(picker,"click");
  view.el.querySelector<HTMLButtonElement>(".cmp-attach")!.click();
  expect(pick).toHaveBeenCalledTimes(1);expect(document.querySelector("#app-popover")).toBeNull();
+ expect(view.el.querySelector(".cmp-mode")!.getAttribute("aria-haspopup")).toBe("dialog");
  view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();
- expect(document.querySelector("#app-popover.cb-menu > .cb-card.cb-modes")).not.toBeNull();
+ expect(document.getElementById("app-popover")!.getAttribute("role")).toBe("dialog");
+ expect(document.querySelector("#app-popover.menu.cb-menu > .cb-modes")).not.toBeNull();
  const rows=[...document.querySelectorAll<HTMLElement>("#app-popover [data-mode]")];
  expect(rows.map(row=>row.dataset.mode)).toEqual(["ask","plan","direct","bypass"]);
  expect(rows.every(row=>row.getAttribute("role")==="radio"&&row.querySelector(":scope > svg.i")&&row.querySelector(".cb-name small")?.textContent)).toBe(true);
- expect(rows.filter(row=>row.getAttribute("aria-checked")==="true").map(row=>row.dataset.mode)).toEqual(["direct"]);
+ expect(rows.filter(row=>row.getAttribute("aria-checked")==="true").map(row=>row.dataset.mode)).toEqual(["ask"]);
  api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "plan" } } : {});
  document.querySelector<HTMLButtonElement>('#app-popover [data-mode="plan"]')!.click();await flush();
  expect(api.core).toHaveBeenCalledWith("settings.set",{key:"action_mode",value:"plan"});
  expect(view.el.querySelector(".cmp-mode span")!.textContent).toBe("Plan");
  expect(view.el.querySelector<HTMLElement>(".cmp-mode")!.dataset.mode).toBe("plan");
 });
+test("a refused permission stays off in every composer and the reopened menu", async () => {
+  const buttons = [mount(), mount()].map(({ view }) => view.el.querySelector<HTMLButtonElement>(".cmp-mode")!);
+  await flush();
+  api.core.mockRejectedValueOnce(new Error("refused"));
+  buttons[0].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="plan"]')!.click();
+  buttons[1].click();
+  await flush();
+  expect(buttons.map(button => button.dataset.mode)).toEqual(["ask", "ask"]);
+  expect(document.querySelector('#app-popover [aria-checked="true"]')?.getAttribute("data-mode")).toBe("ask");
+  buttons[0].click();
+  expect(document.querySelector('#app-popover [data-mode="ask"] .cb-check')).not.toBeNull();
+  expect(document.querySelectorAll("#app-popover .cb-check")).toHaveLength(1);
+});
+
+test("two permission choices keep the last saved mode despite a late read and a refusal", async () => {
+  let release!: () => void, finishRead!: () => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finishRead = () => resolve({ settings: { action_mode: "ask" } }); }));
+  const buttons = [mount(), mount()].map(({ view }) => view.el.querySelector<HTMLButtonElement>(".cmp-mode")!);
+  await flush();
+  api.core.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ settings: { action_mode: "plan" } }); }))
+    .mockRejectedValueOnce(new Error("refused"));
+  buttons[0].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="plan"]')!.click();
+  buttons[1].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="direct"]')!.click();
+  buttons[1].click();
+  await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "settings.set")).toHaveLength(1);
+  release(); await flush();
+  finishRead(); await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "settings.set")).toHaveLength(2);
+  expect(buttons.map(button => button.dataset.mode)).toEqual(["plan", "plan"]);
+  expect(document.querySelector('#app-popover [aria-checked="true"]')?.getAttribute("data-mode")).toBe("plan");
+  expect(document.querySelectorAll("#app-popover .cb-check")).toHaveLength(1);
+  expect(document.querySelector('#app-popover [data-mode="plan"] .cb-check')).not.toBeNull();
+});
+
 test("全部允許 is entered only through the red delete dialog, and Cancel keeps the mode that was chosen", async () => {
  const {view}=mount();
  const choose=async()=>{view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();document.querySelector<HTMLButtonElement>('#app-popover [data-mode="bypass"]')!.click();await flush();};
@@ -253,7 +432,7 @@ test("one Escape discards a room recording without sending audio for transcripti
 
 test("task Stop owns the slot through ack, running and waiting, independently of send completion",async()=>{
  const stopTask=vi.fn().mockResolvedValue(undefined),send=vi.fn().mockResolvedValue(undefined);
- const view=createChatComposer({placeholder:()=>"Message",send,stopTask});document.body.append(view.el);
+ const view=compose({placeholder:()=>"Message",send,stopTask});document.body.append(view.el);
  view.setDraft("Start");view.el.requestSubmit();expect(view.el.dataset.taskState).toBe("ack");
  await flush();expect(view.el.dataset.taskState).toBe("ack");
  for(const state of ["running","waiting"] as const){view.setTaskState(state);expect(view.el.querySelector(".cmp-voice")!.getAttribute("aria-label")).toBe("Stop");}
@@ -263,7 +442,7 @@ test("task Stop owns the slot through ack, running and waiting, independently of
 });
 
 test("the slot's one button is the send glyph while recording and Stop only once something is sent, never a second control",()=>{
- const view=createChatComposer({placeholder:()=>"Message",send:vi.fn().mockResolvedValue(undefined)});document.body.append(view.el);
+ const view=compose({placeholder:()=>"Message",send:vi.fn().mockResolvedValue(undefined)});document.body.append(view.el);
  const button=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!,sendLabel=view.el.querySelector(".cmp-send")!.getAttribute("aria-label");
  expect(isMic(button)).toBe(true);
  drawTaskSlot(view.el,"recording");
@@ -325,13 +504,29 @@ test("an image pasted into the composer is attached with its picture, and its wo
  expect(view.input.value).toBe("caption");
  expect(view.el.querySelector<HTMLImageElement>(".cmp-chip img.cmp-thumb")!.src).toContain("data:image/png;base64,");
  expect(view.el.querySelector(".cmp-chip .cmp-pic")!.getAttribute("aria-label")).toBe("shot.png");
- expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("");
+ expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("shot.png");
  view.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
  expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toContain("data:image/png;base64,");
  document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="close"]')!.click();
  expect(view.el.querySelectorAll(".cmp-chip")).toHaveLength(1);
  view.el.requestSubmit();await flush();
  expect(send).toHaveBeenCalledWith("caption",[{name:"shot.png",mime:"image/png",data:"AAAAAA=="}]);
+});
+test("several files that fail to read in one room choice produce one notice and no send", async () => {
+  const {view, send} = mount();
+  view.setDraft("Keep this");
+  const files = ["one.txt", "two.txt", "three.txt"].map(name => {
+    const file = new File(name === "two.txt" ? [] : ["data"], name);
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(new Error());
+    return file;
+  });
+  view.addFiles(files);
+  view.el.requestSubmit();
+  await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.input.value).toBe("Keep this");
+  expect(document.querySelectorAll(".toast")).toHaveLength(1);
+  expect(document.querySelector(".toast")!.textContent).toContain("one.txt (+2)");
 });
 test("too many files says so and the first ones stay",async()=>{
  const {view}=mount();view.addFiles(Array.from({length:21},(_,i)=>png(`${i}.png`)));await new Promise(resolve=>setTimeout(resolve,10));await flush();
@@ -350,6 +545,12 @@ test("the files wait in one row that the mouse wheel scrolls sideways, and every
   Object.defineProperty(strip,"scrollWidth",{configurable:true,value:12*64});Object.defineProperty(strip,"clientWidth",{configurable:true,value:400});
   const wheel=new WheelEvent("wheel",{deltaY:120,bubbles:true,cancelable:true});strip.dispatchEvent(wheel);
   expect(wheel.defaultPrevented).toBe(true);expect(strip.scrollLeft).toBe(120);
+  const scroll = vi.spyOn(strip, "scrollBy").mockImplementation(() => {});
+  for (const dir of [1, -1]) {
+    row.querySelector<HTMLButtonElement>(`[data-chip-step="${dir}"]`)!.click();
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ left: dir * 280 }));
+  }
+  expect(scroll).toHaveBeenCalledTimes(2);
   const buttons=[...strip.querySelectorAll<HTMLButtonElement>("button")];
   expect(buttons.map(button=>button.classList.contains("cmp-pic")?"picture":button.classList.contains("chip-x")?"remove":"other")).toEqual(Array.from({length:12},()=>["picture","remove"]).flat());
   expect(buttons.every(button=>button.tabIndex===0)).toBe(true);
@@ -388,4 +589,101 @@ test("the composer is marked while the owner is in it, never by a focus the app 
  expect(view.el.hasAttribute("data-engaged")).toBe(true);
  view.el.querySelector<HTMLElement>(".cmp-attach")!.focus();
  expect(view.el.hasAttribute("data-engaged")).toBe(true);
+});
+test("a waiting file is one line: a 16 px mark, the name and its remove button right after it",()=>{
+ const css=readFileSync("src/main/agent.css","utf8").replace(/\r\n/g,"\n");
+ expect(css).toContain(".cmp-chip { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: var(--sp-2); height: var(--h-ctl-sm);");
+ expect(css).toContain(".cmp-thumb { display: block; flex: none; width: var(--sp-4); height: var(--sp-4);");
+ expect(css).toContain(".cmp-chip-t { min-width: 0; max-width: 240px; }");
+ expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }');
+});
+
+test("an answer cannot clear identical words in a replacement draft", async () => {
+  const { view } = pageComposer();
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
+  view.setDraft("Same words");
+  view.el.requestSubmit();
+  view.setDraft("Same words");
+  accept();
+  await flush();
+  expect(view.input.value).toBe("Same words");
+});
+
+test.each(["placed", "restored"])("undo and redo of an empty box restore and remove a %s page with its words", async how => {
+  const { view, send } = pageComposer(() => "another");
+  if (how === "placed") view.placePageText("p1", "Monday");
+  else view.setDraft("Monday", [], "p1");
+  const { editor } = richFieldOf(view.input)!;
+  const note = view.el.querySelector<HTMLElement>(".cmp-page-note")!;
+  editor.commands.selectAll();
+  editor.commands.deleteSelection();
+  expect(view.input.value).toBe("");
+  expect(view.snapshot().pageId).toBeUndefined();
+  expect(note.hidden).toBe(true);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(editor.commands.undo()).toBe(true);
+    expect(view.input.value).toBe("Monday");
+    expect(view.snapshot().pageId).toBe("p1");
+    expect(note.hidden).toBe(false);
+    if (cycle === 0) {
+      expect(editor.commands.redo()).toBe(true);
+      expect(view.input.value).toBe("");
+      expect(view.snapshot().pageId).toBeUndefined();
+      expect(note.hidden).toBe(true);
+    }
+  }
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: true });
+  view.el.requestSubmit(); await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Monday");
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("a replacement history keeps the page on remaining words through unrelated edits", () => {
+  const { view } = mount();
+  view.placePageText("plan", "Check /re");
+  view.input.value = "Check /review ";
+  view.input.dispatchEvent(new Event("input"));
+  const { editor } = richFieldOf(view.input)!;
+  editor.view.dispatch(editor.state.tr.insertText("first"));
+  expect(editor.commands.undo()).toBe(true);
+  expect(view.input.value).toBe("Check /review ");
+  expect(view.snapshot().pageId).toBe("plan");
+  expect(editor.commands.redo()).toBe(true);
+  expect(view.snapshot().pageId).toBe("plan");
+  view.input.value = "";
+  expect(view.el.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText("Fresh"));
+  editor.commands.undo();
+  editor.commands.redo();
+  expect(view.snapshot().pageId).toBeUndefined();
+});
+
+test("arrow history leaves the page with its draft and brings them back together", async () => {
+  const view = compose({ placeholder: () => "Message", send: vi.fn(), history: async () => ["Earlier"] });
+  document.body.append(view.el);
+  view.placePageText("plan", "Today");
+  const press = (key: string) => view.input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  press("ArrowUp"); await flush();
+  expect(view.snapshot()).toEqual({ text: "Earlier", files: [] });
+  press("ArrowDown");
+  expect(view.snapshot()).toEqual({ text: "Today", pageId: "plan", files: [] });
+});
+
+test.each(["cancelled", "answered"])("a question already %s leaves the words for a separate press with no Retry", async status => {
+  const { view, settled, send } = pageComposer();
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status, accepted: false });
+  view.placePageText("p1", "Monday");
+  view.el.requestSubmit();
+  await flush();
+  expect(settled).toHaveBeenCalledExactlyOnceWith(true);
+  expect(view.snapshot()).toMatchObject({ text: "Monday", pageId: "p1" });
+  expect(view.el.querySelector(".composer-failure [role=alert]")?.textContent).toBe(t("backend.questionGone"));
+  expect(view.el.querySelector("[data-card-retry]")).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  view.el.requestSubmit();
+  await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledExactlyOnceWith("Monday", []);
+  expect(view.el.querySelector(".composer-failure")).toBeNull();
 });

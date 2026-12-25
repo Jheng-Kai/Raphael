@@ -64,15 +64,15 @@ export default [
   scene("local-command-settings-gone", "Safety has no local commands row and no 電腦操作 section: only the vault and the rules are left", [...settings("safety"), scroll(".modal-scrim .modal-body .sgroup:last-of-type"), check("local-command-setting-gone")]),
   scene("theme-clarity", "Computed real-entry surfaces have no fogging veil or tinted conversation gradient", [member(1), check("theme-clarity")]),
   scene("model-sync", "Raphael's model is chosen on its own page; Settings hold only its quick question", [
-    click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("model-sync-composer"),
+    click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-pick'), click('.cb-switch'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("model-sync-composer"),
     click('.composer .cmp-model .mp-trigger'), waitGone('.cb-menu'),
     ...settings("models"), check("model-sync-settings"),
   ]),
   scene("model-sync-member", "A model chosen in a member's conversation stays that member's: Raphael, Settings and the others keep theirs", [
-  member(1), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("member-model-own"),
+  member(1), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-pick'), click('.cb-switch'), click('.cb-menu [data-cb-source="cli:codex"]'), click('.cb-menu [data-model="cli:codex:gpt-6.1"]'), wait('.cb-now:not([hidden]) .cb-pick'), check("member-model-own"),
   click('.composer .cmp-model .mp-trigger'), waitGone('.cb-menu'), member(2), check("member-model-others"), member(1), check("member-model-kept"), ...settings("models"), check("member-model-settings")]),
   scene("settings-chatgpt-row", "A model on the ChatGPT plan has its maker's mark and says it is on the plan", [...settings("models"), wait('.modal-scrim [data-row="quick-model"] .mp-trigger'), check("settings-chatgpt-row")], { chatgptSignedIn: true }),
-  scene("composer-model-arrives", "A CLI's models arrive while its menu is open, with no dead end; once known they are there at once", [click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), check("composer-model-reading"), codexArrives(), wait('.cb-menu [data-model="cli:codex:gpt-6.1"]'), check("composer-model-arrived"), key("Escape"), waitGone('.cb-menu'), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-src'), click('.cb-menu [data-cb-source="cli:codex"]'), check("composer-model-arrived")], { codexLate: true }),
+  scene("composer-model-arrives", "A CLI's models arrive while its menu is open, with no dead end; once known they are there at once", [click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-pick'), click('.cb-switch'), click('.cb-menu [data-cb-source="cli:codex"]'), check("composer-model-reading"), codexArrives(), wait('.cb-menu [data-model="cli:codex:gpt-6.1"]'), check("composer-model-arrived"), key("Escape"), waitGone('.cb-menu'), click('.composer .cmp-model .mp-trigger'), wait('.cb-menu'), click('.cb-pick'), click('.cb-switch'), click('.cb-menu [data-cb-source="cli:codex"]'), check("composer-model-arrived")], { codexLate: true }),
   scene("quick-model-menu", "Quick questions shared model picker in existing model settings", [...settings("models"), click('[data-k="quick-model"]'), wait('.model-chooser'), click('[data-source="openrouter"]'), wait('.model-chooser [data-model="openai/gpt-6-luna"]'), check("price-parts")]),
   scene("quick-effort-menu", "Quick questions pick their effort inside the shared model list, as the answer model does, starting quick (low)", [
     ...settings("models"), check("quick-model-row"), click('[data-k="quick-model"]'), wait('.model-chooser'), click('.model-chooser [data-source="cli:codex"]'),
@@ -92,7 +92,7 @@ export default [
   scene("settings-provider-editor-saved", "A saved server tests on open and shows its searchable models and a framed button to add another", [...savedProviderEditor("p-lmstudio"), check("provider-editor")], { moreProviders: true, lmstudioSaved: true }),
   scene("settings-provider-editor-settings", "The gear opens OpenRouter settings, with a configured key, Back, trash and no Save until a value changes", [...savedProviderEditor("openrouter"), click('#pv-dialog .cs-dlg-head [data-pv="settings"]'), wait('#pv-dialog[data-pv-view="settings"]'), check("provider-editor")]),
   scene("onboarding-provider-editor", "The AI tools step connects LM Studio through the same editor and shows the tested models", [...guideEditor, check("provider-editor"), click('[data-pv="connect"]'), waitCall("providers.add"), wait('#pv-dialog .pv-test-status.is-ok'), wait('#pv-dialog .pv-model-list li'), check("provider-editor")], { onboarding: true, moreProviders: true }),
-  scene("settings-local-stt", "Speech to text on this PC reads SenseVoice · 本機 with no mark of the cloud model kept for later", [...settings("models"), wait('.modal-scrim [data-model-picker="stt"] .mp-trigger'), check("settings-local-stt")], { localSpeech: true }),
+  scene("settings-local-stt", "Speech to text on this PC reads SenseVoice in its dropdown and 本機 under the row's name, with no mark of the cloud model kept for later", [...settings("models"), wait('.modal-scrim [data-model-picker="stt"] .mp-trigger'), check("settings-local-stt")], { localSpeech: true }),
   scene("model-choices-local", "Local speech choices keep subtle borders, spacing and readable metadata", [...localChooser, scroll('.lm-row:last-child'), check("model-choice-scroll"), scroll('.lm-row:first-child'), check("model-choice-layout")]),
   scene("model-choices-local-selected", "Preview a local model without downloading and keep keyboard focus visible", [...localChooser, click('.lm-main[data-name="qwen3-asr"]'), key("Tab"), { action: "focus", selector: '.lm-main[data-name="qwen3-asr"]' }, check("model-choice-selection"), check("model-choice-layout")]),
   scene("model-choices-local-menu", "A downloaded local model's red trash asks in the red dialog", [...localChooser, check("local-model-trash"), click('[data-act="local-delete"][data-name="sensevoice"]'), wait('.mb-delete'), check("local-model-asks")], { localModels: downloaded }),
@@ -163,7 +163,7 @@ export default [
     sideButton("forward"), wait('[data-k="svc-svc:brave"]'), sideButton("forward"), wait("#svc-key-brave"), check("tools-forward"),
   ], { servicePages: "empty" }),
   scene("dictation-languages", "The spoken languages: one row per language, one button, and every language with several written forms carries its dropdown on the row, chosen or not", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-language="zh"]'), hover('.lang-panel [data-language="zh"]'), check("language-rows")]),
-  scene("dictation-language-variant-hover", "A written form is the settings rows' dropdown: no box or fill at rest or under the pointer, only its words brighten, its row lit behind it", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), hover('.lang-panel [data-variant-menu="zh"]'), check("language-variant-hover")]),
+  scene("dictation-language-variant-hover", "A written form is a dropdown without a box: no frame or fill at rest or under the pointer, only its words brighten, its row lit behind it", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), hover('.lang-panel [data-variant-menu="zh"]'), check("language-variant-hover")]),
   scene("dictation-language-variant-focus", "Tab from 中文 reaches its written form's dropdown, which draws the app's keyboard ring with no fill", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), key('Tab'), check("language-variant-focus")]),
   scene("dictation-language-variants", "A written form's dropdown opens the forms of its language beside the picker, never under it", [...settings("dictation"), click('[data-k="languages"]'), wait('.lang-panel [data-variant-menu="zh"]'), click('.lang-panel [data-variant-menu="zh"]'), wait('.lang-variant-menu [data-variant="zh-TW"]')]),
   scene("dictation-language-untick", "Pressing the checked 中文 row with its written forms open unticks it and updates the picker and Settings together", [
@@ -226,7 +226,7 @@ export default [
     ...store, click('[data-conn="store-group"][data-id="productivity"]'), wait('[data-conn="join"][data-id="acme-ledger"]'), check("plugins-store-needs"), check("plugins-store-rows"),
   ]),
   scene("plugins-store-needs-page", "The page of an app that asks for a key asks nothing of the owner: its 連結 is live and its info says how it signs in", [
-    ...store, click('[data-conn="open-store"][data-id="acme-ledger"]'), wait('.cs-page [data-conn="join"]'), check("plugins-store-needs-page"),
+    ...store, click('[data-conn="open-store"][data-id="acme-ledger"]'), wait('.cs-app [data-conn="join"]'), check("plugins-store-needs-page"),
   ]),
   scene("plugins-setup-key", "連結 on an app that asks for a key hands it to Raphael: his conversation opens and 幫我連接 is sent with the intent connect-app", [
     ...store, click('[data-conn="join"][data-id="acme-ledger"]'), wait('.page-agent:not([hidden]) .composer'), check("store-in-chat"),
@@ -239,7 +239,7 @@ export default [
   scene("server-menu", "MCP server detail actions", [...serverDetail, click('[data-conn="server-menu"][data-id="notes"]')]),
   scene("connections-add-menu", "Add a connection menu", add),
   scene("connections-command", "Command MCP form keeps its last fields above aligned footer actions", [...custom, check("connections-form-edges"), scroll('#conn-pairs'), check("connections-form-end")]),
-  scene("connections-test", "MCP test result", [...custom, type("#conn-name", "專案筆記"), type("#conn-command", "npx"), type("#conn-args", "-y\nnotes-server\nC:/Work/Team notes"), click('[data-conn="test-draft"]'), scroll(".add-grid [role=status]")]),
+  scene("connections-test", "MCP test result", [...custom, type("#conn-name", "專案筆記"), type("#conn-command", "npx"), type("#conn-args", "-y\nnotes-server\nC:/Work/Team notes"), click('[data-conn="test-draft"]'), wait(".add-grid [role=status]"), check("connections-form-result")]),
   scene("connections-url", "HTTP MCP form", [...custom, click('[data-k="conn-type"]'), click('.menu [data-value="http"]')]),
   scene("connections-edit", "Edit MCP server", [...serverDetail, click('[data-conn="server-menu"][data-id="notes"]'), click('[data-conn="edit-server"]')]),
   scene("connections-icon-menu", "The server's icon offers an upload, Raphael and the default", [...serverDetail, click('[data-conn="server-menu"][data-id="notes"]'), click('[data-conn="edit-server"]'), click('[data-conn="icon-menu"]')]),
@@ -261,19 +261,12 @@ export default [
     click('#app-popover [data-cap-mode="set"]'), wait("#app-popover #limit-input"),
     type("#app-popover #limit-input", "30"), key("Enter"), check("usage-cap-set"),
   ]),
-  scene("settings-usage-analytics", "Usage › 分析: 花費紀錄 by purpose with its stacked bars and legend, 誰花最多 with five rows and 顯示更多, 工具使用 and 訊息 lines, and 30 days", [
-    ...analysis, check("usage-analytics"), scroll('[data-ua-section="people"]'), click("[data-ua-more]"), wait('.ua-table tbody tr:nth-child(6)'), scroll('[data-ua-section="messages"]'),
-    click('[data-ua-messages="source"]'), wait('[data-ua-messages="source"][aria-pressed="true"]'), scroll('[data-ua-section="cost"]'), click('[data-ua-range="30d"]'), wait('.ua-bars[data-n="30"]'), check("usage-analytics-month"),
-    scroll('[data-ua-section="messages"]'),
+  scene("settings-usage-analytics", "Usage › 分析: the one card of spend by purpose, by teammate and by model, then over 30 days", [
+    ...analysis, check("usage-analytics"), click('[data-ua-group="member"]'), wait('[data-ua-group="member"][aria-pressed="true"]'), check("usage-analytics-member"),
+    click('[data-ua-group="model"]'), wait('[data-ua-group="model"][aria-pressed="true"]'), click('[data-ua-range="30d"]'), wait('.ua-x.is-month'), check("usage-analytics-month"),
   ]),
-  scene("settings-usage-analytics-top", "Usage › 分析 as it opens: 花費紀錄 with its 7 天 bars, legend and the start of 誰花最多", [...analysis, check("usage-analytics")]),
-  scene("settings-usage-bar-hover", "Usage › 分析: a bar of 花費紀錄 under the pointer lights, the others step back, and its tip says the day, its total and what each colour cost", [...analysis, hover('[data-ua-card="cost"] .ua-bars'), check("usage-reading-bar")]),
-  scene("settings-usage-line-hover", "Usage › 分析: a day of 工具使用 under the pointer shows a guide, a dot on each line and a tip with each line's count", [...analysis, scroll('[data-ua-section="tools"]'), hover('[data-ua-card="tools"] .ua-linebox'), check("usage-reading-line")]),
-  scene("settings-usage-people-less", "Usage › 分析: 顯示更多 shows everyone, then the same button says 顯示較少 and folds 誰花最多 back to five, keeping the focus", [
-    ...analysis, scroll('[data-ua-section="people"]'), click("[data-ua-more]"), wait('.ua-table tbody tr:nth-child(6)'), check("usage-people-all"),
-    click("[data-ua-more]"), waitGone('.ua-table tbody tr:nth-child(6)'), check("usage-people-less"),
-  ]),
-  scene("settings-usage-analytics-empty", "Usage › 分析 with nothing in the period: one quiet line a section, no chart frames", [...usage, click('[data-usage-tab="analysis"]'), wait('[data-ua-section="messages"]'), check("usage-analytics-empty")], { usageEmpty: true }),
+  scene("settings-usage-day-hover", "Usage › 分析: a day of the chart under the pointer shows a guide, a dot on each series and a tip with what each cost that day", [...analysis, hover('[data-ua-card="cost"] .ua-field'), check("usage-reading-day")]),
+  scene("settings-usage-analytics-empty", "Usage › 分析 with nothing in the period: one quiet card, the period still there", [...usage, click('[data-usage-tab="analysis"]'), wait('[data-ua-section="cost"] .ua-line'), check("usage-analytics-empty")], { usageEmpty: true }),
   scene("usage-opens-quietly", "The app reads the allowances once after it starts, and Settings again each time it opens, on any tab: no refresh button, the numbers already there, the same numbers touch nothing, a new number replaces the old in place", [
     check("usage-open-launch"), ...settings("general"), check("usage-open-general"),
     click('.modal-scrim [data-pane="usage"]'), wait(".run-subscription"), check("usage-plain"), check("usage-open-arm"),
@@ -293,7 +286,9 @@ export default [
   scene("onboarding-tools", "First-run step 2: the AI tools as a store of one-row tiles, a search box, 熱門 the same for everyone, then each kind by name",[...named, wait('[data-ob-tools] [data-item="claude"].on .ob-tick'), check("onboarding-tools")], { onboarding: true }),
   scene("onboarding-back-hover", "First-run step 2: the round way back of the foot's pair takes a lighter surface under the pointer", [...named, wait('.ob-foot [data-ob="back"]'), hover('.ob-foot [data-ob="back"]'), check("onboarding-back-hover")], { onboarding: true }),
   scene("onboarding-back-focus", "First-run step 2: Shift+Tab from the primary lands on the round way back, with the app's focus ring", [...named, wait('.ob-foot [data-ob="back"]'), { action: "focus", selector: '.ob-foot [data-ob="next"]' }, { ...key("Tab"), shift: true }, check("onboarding-back-focus")], { onboarding: true }),
-  scene("onboarding-services", "First-run step 3: a search box and the popular services of the store as tiles, one sign-in each", [...named, click('[data-ob="next"]'), check("onboarding-services-ready"), wait('[data-ob-services] .ob-tile'), click('[data-item="gmail"][data-ob="conn-login"]'), wait('[data-item="gmail"].on .ob-tick'), check("onboarding-services")], { onboarding: true }),
+  scene("onboarding-services", "First-run step 3: a search box and the popular services of the store as tiles, one sign-in each", [...named, click('[data-ob="next"]'), check("onboarding-services-ready"), wait('[data-ob-services] .ob-tile'), click('[data-item="gmail"][data-ob="conn-login"]'), wait('[data-item="gmail"].on .ob-tick'), check("onboarding-services")], {
+    onboarding: true, noOwnGoogle: true, pluginTools: { "composio:gmail": [{ slug: "GMAIL_FETCH_EMAILS", name: "Find mail", description: "Find mail", kind: "read", enabled: true }] },
+  }),
   scene("onboarding-services-composio", "First-run step 3 without Composio: its card first, then the apps that need none", [...named, click('[data-ob="next"]'), wait('.ob-composio [data-ob="composio-open"]'), check("onboarding-services"), check("onboarding-composio")], { onboarding: true, composioConfigured: false }),
   scene("onboarding-composio-key", "Composio's key is typed in its card; a consumer key is refused beside its field", [...named, click('[data-ob="next"]'), wait('.ob-composio [data-ob="composio-open"]'), click('[data-ob="composio-open"]'), wait('#ob-composio-input'), type('#ob-composio-input', 'ck_look-0123'), click('[data-ob="composio-paste"]'), wait('.ob-composio [role="alert"]'), check("onboarding-services"), check("onboarding-composio")], { onboarding: true, composioConfigured: false }),
   scene("onboarding-composio-saved", "A saved Composio key adds its apps to the step and the card goes", [...named, click('[data-ob="next"]'), wait('.ob-composio [data-ob="composio-open"]'), click('[data-ob="composio-open"]'), wait('#ob-composio-input'), type('#ob-composio-input', 'ak_look-0123'), click('[data-ob="composio-paste"]'), waitGone('.ob-composio'), wait('[data-ob-services] .ob-tile'), check("onboarding-services")], { onboarding: true, composioConfigured: false }),

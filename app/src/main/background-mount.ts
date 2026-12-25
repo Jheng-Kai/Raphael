@@ -1,8 +1,8 @@
-import { type Asker, type BackgroundQuestions, createBackgroundQuestions } from "./background-questions";
+import { type BackgroundQuestions, createBackgroundQuestions } from "./background-questions";
 
 export interface BackgroundQuestionsMount {
   memberId: number;
-  asker(): Asker;
+  asker(): string | null;
   changed(): void;
 }
 

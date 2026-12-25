@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
-import { messagePlainText, parseMessageBlocks, replyContentHTML } from "./message-content";
+import { messagePlainText, parseMessageBlocks, replyContentHTML, replyTextParts } from "./message-content";
+import * as forms from "../shared/answer-forms";
 import { formsPlainText, parseAnswerForm, type MapPoint } from "../shared/answer-forms";
 import { getLocale } from "./i18n";
 import { mapFrame, skyOf } from "./message-forms";
@@ -25,19 +26,13 @@ for (const [kind, example] of Object.entries(examples)) {
   });
   test(`${kind} invalid, oversized and incomplete blocks remain escaped code`, () => {
     expect(parseAnswerForm(kind, JSON.stringify(example) + " ".repeat(24000))).toBeNull();
-    for (const text of [fence(kind, {}), fence(kind, { ...example, extra: true }), "```" + kind + "\n" + JSON.stringify(example), fence(kind, { ...example, title: "x".repeat(20000) }), "```" + kind + "\n{\"place\":"]) {
+    for (const text of [fence(kind, {}), fence(kind, { ...example, extra: true }), fence(kind, { ...example, title: "x".repeat(20000) }), "```" + kind + "\n{\"place\":"]) {
       expect(replyContentHTML(text)).toContain("<pre>");
       expect(replyContentHTML(text)).not.toContain(`message-${kind}`);
     }
   });
-  test(`${kind} is a quiet pending card while its fence is still arriving`, () => {
-    const open = "```" + kind + "\n" + JSON.stringify(example).slice(0, 20);
-    const html = replyContentHTML(open, "", true);
-    expect(html).toContain("answer-form-pending");
-    expect(html).not.toContain("<pre>");
-    expect(html).not.toContain(JSON.stringify(example).slice(1, 12));
-    expect(replyContentHTML(open)).toContain("<pre>");
-    expect(replyContentHTML(fence(kind, {}), "", true)).toContain("<pre>");
+  test(`${kind} a fence left open is its card when its JSON is whole`, () => {
+    expect(replyContentHTML("```" + kind + "\n" + JSON.stringify(example))).toContain(`message-${kind}`);
   });
   test(`${kind} every text field is escaped without active HTML or remote content`, () => {
     const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';
@@ -128,6 +123,9 @@ test("a full forecast draws now, the hours ahead, rain chances, the week's range
     const root = document.createElement("div"); root.innerHTML = replyContentHTML(fence("forecast", full));
     expect(root.querySelector(".wx-temp")!.textContent).toBe("24°");
     expect(root.querySelector(".wx-now-words")!.textContent).toContain("Cloudy");
+    expect([...root.querySelectorAll(".wx-now-words > span")].map(line => line.textContent)).toEqual([
+      "體感\u00a023° ·\u00a0高\u00a026° 低\u00a022°", "風\u00a018\u00a0km/h ·\u00a0濕度\u00a074%"]);
+    expect(readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n")).toContain(".wx-now-words > span { word-break: keep-all; }");
     expect(root.querySelectorAll(".wx-hour")).toHaveLength(3);
     expect(root.querySelector('.wx-hours[role="region"]')).not.toBeNull();
     expect([...root.querySelectorAll(".wx-hour")].map(hour => hour.querySelector(".wx-rain")?.textContent ?? "")).toEqual(["", "40%", ""]);
@@ -287,7 +285,7 @@ test("a map reads as plain lines: the fixed places, the numbered pins with their
   expect(formsPlainText(fence("map", places))).toBe(
     "Gyms\nHome\nOffice\n1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km\n   https://example.com/gym-a\n2. Gym B\nSource: OpenStreetMap");
   expect(messagePlainText(fence("map:", places), true)).not.toContain('{"');
-  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
+  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20))).toContain("<pre>");
 });
 
 test("a form's own name stands quietly in its card's head row: the forecast's place, the chart's and the map's title, and a board has none", () => {
@@ -299,36 +297,53 @@ test("a form's own name stands quietly in its card's head row: the forecast's pl
   expect(caption("chart", examples.chart)).toBe("Visitors");
   expect(caption("map", places)).toBe("Gyms");
   expect(caption("board", examples.board)).toBeNull();
+  expect(new DOMParser().parseFromString(replyContentHTML(fence("board", examples.board)), "text/html").querySelector(".board-column h4 small")!.textContent).toBe("1");
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
   expect(css).toContain(".rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }");
 });
 
-test("reply cards share one frame, spacing and the text bubble limit", () => {
+test("reply cards share one frame, spacing and the text bubble's limit and corner, and a block inside a bubble has no frame of its own", () => {
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8"), agent = readFileSync(join(__dirname, "agent.css"), "utf8");
-  const frame = "border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel);";
-  expect(css).toContain(`.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; ${frame}`);
-  expect(cards).toContain(frame);
-  expect(cards).toContain("width: min(480px, 100%); max-width: 480px;");
-  expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-self: start; width: min(440px, 100%); padding: 8px 10px; ${frame}`);
+  const frame = "border: var(--hair) solid var(--edge-rim); border-radius: var(--sp-5); background: var(--rise); box-shadow: var(--card-shadow);";
+  expect(cards).toContain(`.chat-message > .rich-block { padding: var(--sp-4); ${frame} }`);
+  expect(cards).toMatch(/\.conversation-card\.connector-card \{[^}]*padding: var\(--sp-4\);/);
+  expect(cards.split(".conversation-card.connector-card {")[1]!.split("}")[0]).toContain(frame);
+  expect(cards).toContain("width: var(--reply-width, min(560px, 100%)); max-width: 100%;");
+  expect(agent).toContain(`.media-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); justify-self: start; box-sizing: border-box; width: min(440px, 100%); padding: var(--sp-4); ${frame}`);
   expect(css).not.toContain("480px");
   expect(css).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
   expect(css).toMatch(/\.wx-hours \{[^}]*display: flex;[^}]*overflow-x: auto;/);
   expect(css).toMatch(/\.wx-hour \{[^}]*flex: 1 0 48px;/);
   expect(css).toMatch(/\.wx-day \{[^}]*grid-template-columns: [^;]*minmax\(60px, 1fr\) 3em;/);
-  expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-1); }");
-  expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }");
-  expect(css).not.toMatch(/border: 0; border-radius: 0; background: transparent/);
+  expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + .rich-block, .chat-message > .rich-block + :is(.ans, .ans-line) { margin-top: var(--sp-3); }");
+  expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-block: var(--sp-1) 0; }");
+  const frameless = [...css.matchAll(/([^{}]+)\{[^}]*border: 0; border-radius: 0; background: transparent/g)].map(([, selector]) => selector!.trim());
+  expect(frameless).toEqual([".ans .message-text .rich-block:is(.message-table, .message-tasks, .message-details, .message-code:not(.message-diagram))"]);
   expect(css).toContain(".rich-block .btn:not(.icon) { border-radius: var(--r-pill); }");
-  expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
+  expect(cards).toContain("min-height: var(--h-field); padding: 0 calc(var(--sp-3) - 1px); border-radius: var(--r-pill); font-size: var(--fs-sm); line-height: calc(var(--h-field) - 2px); }");
 });
 
-test("a bubble, a block, a link card and a waiting card in a conversation are one surface, their fills and hairlines mixed from it", () => {
-  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), parts = ".page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card)";
-  const rule = css.slice(css.indexOf(`\n${parts} {`)).split("}")[0]!;
-  expect(rule).toContain("--panel: var(--reply-surface);");
-  for (const token of ["surface-2", "hover", "pressed", "line"]) expect(rule, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--reply-surface\\)\\);`));
-  expect(rule).toContain("--edge: var(--line); border-color: var(--ans-edge);");
-  expect(css).toContain(`:root[data-theme="dark"] ${parts} { --btn: color-mix(`);
+test("the words inside a toggle wear the type of the bubble around it", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
+  const classes = (selector: string): number => selector.match(/\.[a-z-]+/g)!.length;
+  const own = ".rich-block.message-details .details-body .message-text", inBubble = ".ans .message-text .message-details .details-body .message-text";
+  expect(css).toContain(`${own} { font: var(--fs-md)/1.6 var(--voice);`);
+  expect(css).toContain(`${inBubble} { font: inherit; }`);
+  expect(classes(inBubble)).toBeGreaterThan(classes(own));
+});
+
+test("a block, a link card and a waiting card are one raised surface, their fills and hairlines mixed from it, and a bubble keeps its own", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), cards = readFileSync(join(__dirname, "card.css"), "utf8");
+  const rule = cards.slice(cards.indexOf(":is(.chat-message > .rich-block, .media-card, .conversation-card) {")).split("}")[0]!;
+  expect(rule).toContain("--panel: var(--rise);");
+  expect(rule).toContain("--surface-2: var(--rise-wash);");
+  for (const token of ["hover", "pressed"]) expect(rule, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--rise\\)\\);`));
+  expect(rule).toContain("--line: var(--row-line); --edge: var(--row-line); --field: var(--well);");
+  const bubble = css.slice(css.indexOf("\n.page-agent .ans {")).split("}")[0]!;
+  expect(bubble).toContain("--panel: var(--reply-surface);");
+  for (const token of ["surface-2", "hover", "pressed", "line"]) expect(bubble, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--reply-surface\\)\\);`));
+  expect(bubble).toContain("--edge: var(--line);");
+  expect(css).toContain(':root[data-theme="dark"] .page-agent .ans { --btn: color-mix(');
 });
 
 test("forecasts and picture rows use the bubble width before their contents scroll", () => {
@@ -408,4 +423,20 @@ test("a bar chart's legend is marked as bars, a line chart's is not", () => {
   const line = replyContentHTML(fence("chart", { ...examples.chart, type: "line" }));
   expect(line).toContain('class="chart-legend"');
   expect(line).not.toContain("chart-legend-bar");
+});
+
+test("drawing and splitting a completed form each parse it once even when it stays code", () => {
+  const read = vi.spyOn(forms, "parseAnswerForm");
+  try {
+    for (const data of [examples.board, { columns: [] }]) {
+      const text = "Before\n\n" + fence("board", data) + "\n\nAfter";
+      const times = () => read.mock.calls.filter(([, source]) => source === JSON.stringify(data)).length;
+      read.mockClear();
+      expect(replyContentHTML(text).includes("message-board")).toBe(data === examples.board);
+      expect(times()).toBe(1);
+      read.mockClear();
+      expect(replyTextParts(text)).toHaveLength(data === examples.board ? 2 : 1);
+      expect(times()).toBe(1);
+    }
+  } finally { read.mockRestore(); }
 });

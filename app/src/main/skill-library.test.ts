@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -6,8 +7,9 @@ const api = vi.hoisted(() => ({ core: vi.fn(), membersList: vi.fn(), pickOutputF
 vi.mock("./api", () => api);
 const platform = vi.hoisted(() => ({ mac: false }));
 vi.mock("../shared/platform", () => ({ get IS_MAC() { return platform.mac; } }));
-import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage } from "./skill-library";
-import { closeMenu, headerCloseButton, toaster } from "./ui";
+import { createSkillLibrary, failureText, gitHost, skillLibraryHTML, sourceName, type LibraryPackage, type SkillLibraryView } from "./skill-library";
+import { closeMenu, toaster } from "./ui";
+import { setLocale, t } from "./i18n";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 
 const skill = (id: number, name: string, enabled = true) => ({ id, name, description: `${name} 的說明`, enabled });
@@ -39,8 +41,7 @@ async function setup(answer: (method: string, params: Record<string, unknown>) =
   const library = createSkillLibrary(root, () => {
     const at = root.scrollTop;
     root.innerHTML = skillLibraryHTML(library.view(), {
-      listHeader: `<header class="set-head"><h1 id="set-title">團隊技能</h1>${importButtonHTML()}${headerCloseButton("Close")}</header>`,
-      pageClose: headerCloseButton("Close"),
+      listHeader: `<header class="set-head"><h1 id="set-title">團隊技能</h1></header>`,
     });
     root.scrollTop = at;
     library.painted();
@@ -60,11 +61,11 @@ test.each([true, false])("while an update runs only its button shows it, busy wi
   press(root, '[data-skl="open"][data-key="set:1"]');
   press(root, '[data-skl="refresh"][data-key="set:1"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "set:1", refresh: true });
-  const update = root.querySelector<HTMLButtonElement>('.skl-page-title > .back-title + [data-skl="refresh"][data-key="set:1"]')!;
+  const update = root.querySelector<HTMLButtonElement>('.skl-head > .cs-join > [data-skl="refresh"][data-key="set:1"]')!;
   expect(update.disabled && update.getAttribute("aria-busy")).toBe("true");
   expect(update.querySelector(".spin") && update.textContent).toBe("更新");
   expect(root.textContent).not.toContain("正在更新");
-  expect([...root.querySelectorAll<HTMLButtonElement>('.skl-page-head [data-skl="remove"], [data-skl="skill"]')].every(button => button.disabled)).toBe(true);
+  expect([...root.querySelectorAll<HTMLButtonElement>('.skl-head [data-skl="remove"], [data-skl="skill"]')].every(button => button.disabled)).toBe(true);
   press(root, '[data-skl="back"]');
   expect(root.textContent).not.toContain("正在更新");
   expect(root.querySelector('[data-skl-pack="set:1"] [role="status"], [data-skl-pack="set:1"] .spin')).toBeNull();
@@ -76,8 +77,8 @@ test.each([true, false])("while an update runs only its button shows it, busy wi
   expect(root.querySelector('[data-skl-pack="set:1"] .skl-name')?.textContent).toBe(success ? "Updated package" : "pstack");
   expect(root.querySelector<HTMLButtonElement>('[data-skl-pack="set:1"] [data-skl="toggle"]')?.disabled).toBe(false);
   press(root, '[data-skl="open"][data-key="set:1"]');
-  expect(root.querySelector(".skl-page-title > .back-title + .skl-latest")?.textContent).toBe(success ? "最新" : undefined);
-  expect(!!root.querySelector('.skl-page-title > .back-title + [data-skl="refresh"]:not([disabled])')).toBe(!success);
+  expect(root.querySelector(".skl-head > .cs-join > .skl-latest")?.textContent).toBe(success ? "最新" : undefined);
+  expect(!!root.querySelector('.skl-head > .cs-join > [data-skl="refresh"]:not([disabled])')).toBe(!success);
 });
 
 test("several packages update at once, each with its own busy button", async () => {
@@ -111,10 +112,10 @@ test("a package's page says it is the latest, or offers its update, from the che
   await library.load();
   expect(api.core).toHaveBeenLastCalledWith("skills.library.list", { check: true });
   press(root, '[data-skl="open"][data-key="set:1"]');
-  expect(root.querySelector('.skl-page-title > .back-title + [data-skl="refresh"]')?.textContent).toBe("更新");
+  expect(root.querySelector('.skl-head > .cs-join > [data-skl="refresh"]')?.textContent).toBe("更新");
   answer({ packages: [{ ...packages()[0], latest: true }, { ...packages()[1], latest: false }, packages()[2]], members });
   await settle();
-  const latest = root.querySelector(".skl-page-title > .back-title + .skl-latest")!;
+  const latest = root.querySelector(".skl-head > .cs-join > .skl-latest")!;
   expect(latest.querySelector("svg") && latest.textContent).toBe("最新");
   expect(root.querySelector('[data-skl="refresh"]')).toBeNull();
   expect([...root.querySelector(".skl-source")!.children].map(part => part.textContent)).toEqual(["jheng-kai/pstack", "1.4.0"]);
@@ -122,14 +123,14 @@ test("a package's page says it is the latest, or offers its update, from the che
   press(root, '[data-skl="toggle"][data-key="set:1"]');
   await settle();
   press(root, '[data-skl="open"][data-key="set:1"]');
-  expect(root.querySelector(".skl-page-title > .back-title + .skl-latest")).not.toBeNull();
+  expect(root.querySelector(".skl-head > .cs-join > .skl-latest")).not.toBeNull();
   press(root, '[data-skl="back"]');
   press(root, '[data-skl="open"][data-key="pack:2"]');
-  expect(root.querySelector('.skl-page-title > .back-title + [data-skl="refresh"]')?.textContent).toBe("更新");
+  expect(root.querySelector('.skl-head > .cs-join > [data-skl="refresh"]')?.textContent).toBe("更新");
   expect(root.querySelector(".skl-latest")).toBeNull();
 });
 
-test("a single skill keeps its update beside its title through a refusal and a retry", async () => {
+test("a single skill keeps its update in its page's head through a refusal and a retry", async () => {
   const single = { ...packages()[2]!, skills: [skill(6, "long-title-".repeat(8))], updatable: true, source: "owner/notes", version: "2" };
   let offline = true;
   const { root, library, state } = await setup(method => {
@@ -142,10 +143,10 @@ test("a single skill keeps its update beside its title through a refusal and a r
   const info = vi.spyOn(toaster, "info").mockImplementation(() => {});
   press(root, '[data-skl="open-skill"][data-key="skill:3"]');
   await settle();
-  const beside = ".skl-doc-page .skl-page-title > .back-title + ";
+  const beside = ".skl-doc-page .skl-head > .cs-join > ";
   const update = beside + 'button.btn.sm[data-skl="refresh"][data-key="skill:3"]';
   expect(root.querySelector(update)?.textContent).toBe("更新");
-  expect(root.querySelector(update + " + .skl-page-actions")).not.toBeNull();
+  expect([...root.querySelector(".skl-doc-page .cs-join")!.querySelectorAll("button")].map(button => button.dataset.skl)).toEqual(["refresh", "remove"]);
   expect([...root.querySelector(".skl-source")!.children].map(part => part.textContent)).toEqual(["owner/notes", "2"]);
   press(root, update);
   expect(root.querySelector(update + '[disabled][aria-busy="true"] .spin')).not.toBeNull();
@@ -170,7 +171,7 @@ test("a check that fails leaves the update offered", async () => {
   await library.load();
   await settle();
   press(root, '[data-skl="open"][data-key="set:1"]');
-  expect(root.querySelector('.skl-page-title > .back-title + [data-skl="refresh"]')?.textContent).toBe("更新");
+  expect(root.querySelector('.skl-head > .cs-join > [data-skl="refresh"]')?.textContent).toBe("更新");
   expect(root.querySelector(".skl-latest")).toBeNull();
 });
 
@@ -178,36 +179,34 @@ test("one row per package says who may use it, and its name opens its skills on 
   const { root } = await setup((method, params) => method === "members.skills.read"
     ? { text: `---\nname: skill\ndescription: 說明\n---\n# 怎麼用\n\n第 ${params.id} 個技能的內容` } : {});
   expect(root.querySelector("h1#set-title")?.textContent).toBe("團隊技能");
-  expect(root.querySelector(".set-head .close-button")).not.toBeNull();
   expect(root.querySelector(".skl")?.getAttribute("aria-label")).toBe("團隊技能");
   expect(root.querySelectorAll(".skl-pack")).toHaveLength(3);
-  expect([...root.querySelectorAll(".skl-section > h2")].map(heading => heading.textContent)).toEqual(["外掛", "技能"]);
+  expect([...root.querySelectorAll(".skl-section h2")].map(heading => heading.textContent)).toEqual(["外掛", "技能"]);
   expect(root.querySelector('[data-skl-section="plugins"] [data-skl-pack="pack:2"]')).not.toBeNull();
   expect(root.querySelector('[data-skl-section="skills"] [data-skl-pack="skill:3"]')).not.toBeNull();
   expect(root.querySelector('.skl-pack[data-skl-pack="set:1"] .skl-count')?.textContent).toBe("3 個技能");
   expect(root.querySelector('.skl-pack[data-skl-pack="skill:3"] .skl-count, .skl-pack[data-skl-pack="skill:3"] [data-skl="open"]')).toBeNull();
   expect(root.querySelector('.skl-pack[data-skl-pack="skill:3"] [data-skl="open-skill"] .d')?.textContent).toBe("會議紀錄 的說明");
-  expect([accessOf(root, "set:1"), accessOf(root, "pack:2"), accessOf(root, "skill:3")]).toEqual(["還沒給任何人", "小晴、小森", "整個團隊"]);
+  expect([accessOf(root, "set:1"), accessOf(root, "pack:2"), accessOf(root, "skill:3")]).toEqual(["還沒給任何人", "小晴和小森", "整個團隊"]);
   expect(root.querySelector(".skl-skill")).toBeNull();
   expect(root.querySelector('[data-skl="open"]')?.hasAttribute("aria-expanded")).toBe(false);
   press(root, '[data-skl="open"][data-key="pack:2"]');
   const page = root.querySelector<HTMLElement>('.skl-page[data-skl-page="pack:2"]')!;
   expect(page).not.toBeNull();
   expect(root.querySelector(".skl-import, .skl-list")).toBeNull();
-  expect(root.querySelectorAll(".skl-pack")).toHaveLength(1);
   expect([...root.querySelectorAll("h1")].map(heading => heading.textContent)).toEqual(["研究工具"]);
-  expect(page.querySelector(".skl-page-head h1#set-title")?.textContent).toBe("研究工具");
-  expect(page.querySelector(".skl-page-head .skl-count")).toBeNull();
-  expect([...page.querySelector(".skl-about > .skl-source")!.children].map(part => part.textContent)).toEqual(["example/research"]);
-  expect(page.querySelector('.skl-page-title > .back-title + button.btn.sm[data-skl="refresh"][data-key="pack:2"]')).not.toBeNull();
-  expect(page.querySelector(".skl-page-head .close-button")).not.toBeNull();
-  expect([...page.querySelector(".skl-page-head")!.querySelectorAll("button")].map(button => button.dataset.skl ?? "close")).toEqual(["back", "refresh", "remove", "close"]);
+  expect(page.querySelector(".skl-head h1#set-title")?.textContent).toBe("研究工具");
+  expect(page.querySelector(".skl-head .skl-count")).toBeNull();
+  expect([...page.querySelector(".skl-head .skl-source")!.children].map(part => part.textContent)).toEqual(["example/research"]);
+  expect(page.querySelector('.skl-head > .cs-join > button.btn.sm[data-skl="refresh"][data-key="pack:2"]')).not.toBeNull();
+  expect(page.querySelector(".close-button")).toBeNull();
+  expect([...page.querySelectorAll(".page-bar button, .skl-head button")].map(button => (button as HTMLElement).dataset.skl)).toEqual(["back", "refresh", "remove"]);
   expect(document.activeElement).toBe(page.querySelector('[data-skl="back"]'));
-  const remove = page.querySelector<HTMLElement>('.skl-page-head .skl-page-actions [data-skl="remove"][data-key="pack:2"]')!;
+  const remove = page.querySelector<HTMLElement>('.skl-head [data-skl="remove"][data-key="pack:2"]')!;
   expect(remove.getAttribute("aria-label")).toBe("移除外掛");
   expect(remove.matches(".danger") && remove.querySelector("svg") && remove.textContent?.trim()).toBe("");
   expect(page.querySelector('.skl-settings, .skl-foot, [data-skl="access"], [data-skl="toggle"]')).toBeNull();
-  expect(page.querySelector(".skl-about + .skl-skills")).not.toBeNull();
+  expect(page.querySelector(".skl-head ~ .skl-skills")).not.toBeNull();
   expect(root.querySelector("[data-overflow], [data-skl='more'], [data-skl='skill-more']")).toBeNull();
   const rows = [...page.querySelectorAll(".skl-skill")];
   expect(rows.map(row => row.querySelector(".t")?.textContent)).toEqual(["來源核對", "每週摘要"]);
@@ -224,15 +223,15 @@ test("one row per package says who may use it, and its name opens its skills on 
   const doc = root.querySelector(".skl-doc")!;
   expect(doc.textContent).toContain("第 4 個技能的內容");
   expect(doc.textContent).not.toContain("description:");
-  expect(root.querySelector(".skl-doc-page .skl-about p")?.textContent).toBe("來源核對 的說明");
-  expect([...root.querySelectorAll<HTMLElement>(".skl-doc-page .skl-page-actions .ctl > button")].map(control => control.dataset.skl)).toEqual(["skill-rename", "skill-remove"]);
+  expect(root.querySelector(".skl-doc-page .skl-about")?.textContent).toBe("來源核對 的說明");
+  expect([...root.querySelectorAll<HTMLElement>(".skl-doc-page .cs-join button")].map(control => control.dataset.skl)).toEqual(["skill-rename", "skill-remove"]);
   press(root, '[data-skl="back"]');
   expect(root.querySelector('.skl-page[data-skl-page="pack:2"]:not(.skl-doc-page)')).not.toBeNull();
   expect(document.activeElement).toBe(root.querySelector('[data-skl="open-skill"][data-id="4"]'));
   press(root, '[data-skl="skill"][data-id="5"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "pack:2", skill: { id: 5, enabled: true } });
   press(root, '[data-skl="back"]');
-  expect(accessOf(root, "pack:2")).toBe("小晴、小森");
+  expect(accessOf(root, "pack:2")).toBe("小晴和小森");
   press(root, '[data-skl="toggle"][data-key="pack:2"]');
   expect(api.core).toHaveBeenCalledWith("skills.library.update", { key: "pack:2", enabled: false });
   press(root, '[data-skl="open"][data-key="pack:2"]');
@@ -243,8 +242,8 @@ test("one row per package says who may use it, and its name opens its skills on 
   await settle();
   expect(root.querySelector(".skl-doc-page h1#set-title")?.textContent).toBe("會議紀錄");
   expect(root.querySelector(".skl-doc")?.textContent).toContain("第 6 個技能的內容");
-  expect([...root.querySelector(".skl-doc-page .skl-page-head")!.querySelectorAll("button")].map(button => button.dataset.skl ?? "close")).toEqual(["back", "remove", "close"]);
-  expect(root.querySelector('.skl-doc-page .skl-page-actions [data-skl="remove"][data-key="skill:3"]')?.getAttribute("aria-label")).toBe("移除技能");
+  expect([...root.querySelectorAll(".skl-doc-page .page-bar button, .skl-doc-page .skl-head button")].map(button => (button as HTMLElement).dataset.skl)).toEqual(["back", "remove"]);
+  expect(root.querySelector('.skl-doc-page .skl-head [data-skl="remove"][data-key="skill:3"]')?.getAttribute("aria-label")).toBe("移除技能");
   expect(root.querySelector('.skl-doc-page .skl-settings, .skl-doc-page .skl-foot, .skl-doc-page [data-skl="access"], .skl-doc-page [data-skl="toggle"]')).toBeNull();
   expect(root.querySelector(".skl-doc-page .skl-source")?.textContent).toBe("會議紀錄.md");
   expect(root.querySelector('.skl-latest, [data-skl="refresh"]')).toBeNull();
@@ -263,36 +262,27 @@ test.each(navInputs)("a step back with %s returns from a package's page to the l
   expect(root.scrollTop).toBe(90);
 });
 
-test("every page of Team skills keeps its close in a header the shared sticky rule holds at the top (R-UI-182)", async () => {
-  const rule = /\.modal-scrim \.modal-body :is\(([^)]*)\)\s*\{\s*position:\s*sticky/.exec(readFileSync(join(__dirname, "styles.css"), "utf8"));
-  const sticky = rule![1]!.split(",").map(part => `.modal-scrim .modal-body ${part.trim()}`);
+test("every page of Team skills keeps its way back in the bar the shared sticky rule holds at the top, and leaves the close to the dialog (R-UI-182)", async () => {
+  const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
+  expect(styles).toMatch(/^\.modal-body \.page-bar \{ position: sticky;[^}]*top: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\);/m);
+  expect(styles).toMatch(/^\.modal > \.btn\.icon\.close-button\.modal-x \{ position: absolute;/m);
   const { root } = await setup((method, params) => method === "members.skills.read" ? { text: `# ${params.id}` } : {});
-  root.className = "set-content";
-  const scrim = document.createElement("div"), body = document.createElement("div");
-  scrim.className = "modal-scrim";
-  body.className = "modal-body";
-  scrim.append(body);
-  document.body.append(scrim);
-  body.append(root);
-  const held = (): string => {
-    const closes = root.querySelectorAll(".close-button");
-    expect(closes).toHaveLength(1);
-    for (let node = closes[0]!.parentElement; node && node !== body; node = node.parentElement) if (sticky.some(selector => node!.matches(selector))) return node.className;
-    return "";
+  const held = (): (string | null)[] => {
+    expect(root.querySelector(".close-button")).toBeNull();
+    return [...root.querySelectorAll(".page-bar")].map(bar => bar.firstElementChild!.matches(".back-button") ? bar.nextElementSibling!.querySelector("h1#set-title")!.textContent : "");
   };
-  expect(held(), "the list").not.toBe("");
+  expect(held(), "the list").toEqual([]);
   press(root, '[data-skl="open"][data-key="pack:2"]');
-  expect(held(), "a package's page").not.toBe("");
+  expect(held(), "a package's page").toEqual(["研究工具"]);
   press(root, '[data-skl="open-skill"][data-id="4"]');
   await settle();
   expect(root.querySelector(".skl-doc-page")).not.toBeNull();
-  expect(held(), "a plugin's skill page").not.toBe("");
+  expect(held(), "a plugin's skill page").toEqual(["來源核對"]);
   press(root, '[data-skl="back"]');
   press(root, '[data-skl="back"]');
   press(root, '[data-skl="open-skill"][data-key="skill:3"]');
   await settle();
-  expect(root.querySelector(".skl-doc-page h1#set-title")?.textContent).toBe("會議紀錄");
-  expect(held(), "a skill alone").not.toBe("");
+  expect(held(), "a skill alone").toEqual(["會議紀錄"]);
 });
 
 test("the back arrow and Esc return to the list where it was left, with the focus on the package's row", async () => {
@@ -322,15 +312,15 @@ test("the back arrow and Esc return to the list where it was left, with the focu
 test("a package deleted from its own page leaves for the list, and a reset starts on the list", async () => {
   const { root, library } = await setup(() => ({ deleted: true }));
   press(root, '[data-skl="open"][data-key="set:1"]');
-  press(root, '.skl-page-head [data-skl="remove"][data-key="set:1"]');
+  press(root, '.skl-head [data-skl="remove"][data-key="set:1"]');
   expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector(".mb-delete h2")?.textContent).toBe("移除「pstack」？");
   expect(document.querySelector(".mb-delete .mb-dlg-body")?.textContent).toBe("移除後就不能再用它，也無法復原。");
-  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("刪除");
+  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("移除");
   document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
   await settle();
   expect(api.core).not.toHaveBeenCalledWith("skills.library.delete", expect.anything());
-  press(root, '.skl-page-head [data-skl="remove"][data-key="set:1"]');
+  press(root, '.skl-head [data-skl="remove"][data-key="set:1"]');
   document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
   await settle();
   expect(api.core).toHaveBeenCalledWith("skills.library.delete", { key: "set:1" });
@@ -356,6 +346,16 @@ test("the access menu ticks characters one by one and turns into the whole team 
   expect(api.core).toHaveBeenLastCalledWith("skills.library.update", { key: "set:1", access: "all" });
   await settle();
   expect(accessOf(root, "set:1")).toBe("整個團隊");
+});
+
+test("a refused access choice closes the access menu and returns to its button", async () => {
+  const { root } = await setup(method => method === "skills.library.update" ? Promise.reject(new Error("refused")) : {});
+  press(root, '[data-skl="access"][data-key="set:1"]');
+  press(root, '.skl-access-menu [data-member="1"]');
+  await settle();
+  expect(document.querySelector(".skl-access-menu")).toBeNull();
+  expect(document.activeElement).toBe(root.querySelector('[data-skl="access"][data-key="set:1"]'));
+  expect(accessOf(root, "set:1")).toBe("還沒給任何人");
 });
 
 test("quick changes in the access menu build on the newest choice, whatever order the saves come back in", async () => {
@@ -416,14 +416,15 @@ test("the access menu is short however many characters there are: the whole team
   expect(many.menu.querySelectorAll(".skl-access-list [data-member]")).toHaveLength(25);
   expect(many.menu.querySelector('.skl-access-foot [data-access="none"]')?.textContent).toBe("移除所有人");
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
-  expect(css).toMatch(/\.skl-access-list \{[^}]*max-height: calc\(6 \* var\(--h-menu\)\)[^}]*overflow-y: auto/);
+  expect(css).toMatch(/\.skl-access-list \{[^}]*row-gap: var\(--menu-gap\); max-height: calc\(\(var\(--h-menu\) \+ var\(--menu-gap\)\) \* 6 - var\(--menu-gap\)\)[^}]*overflow-y: auto/);
 });
 
 test("the menu's search keeps what is ticked, and finds a character by its name", async () => {
   const { menu } = await setupTeam(25);
   const search = menu.querySelector<HTMLInputElement>("[data-skl-search]")!;
-  search.value = "角色25";
-  search.dispatchEvent(new Event("input", { bubbles: true }));
+  const commit = startComposition(search, "角色25");
+  expect(menu.querySelectorAll("[data-member]")).toHaveLength(25);
+  commit();
   const names = [...menu.querySelectorAll(".skl-access-list [data-member]")].map(row => row.textContent);
   expect(names.length).toBeGreaterThan(0);
   expect(names.length).toBeLessThan(25);
@@ -519,13 +520,15 @@ const pasteInto = (text: string) => {
   return event;
 };
 
-test("the page starts with its lists and has 匯入 in its header, and the importer is a dialog: a drop zone with ONE button and one line for an address", async () => {
+test("the page starts with its lists, 匯入 stands at the right of the first one's heading, and the importer is a dialog: a drop zone with ONE button and one line for an address", async () => {
   const { root } = await setup();
   expect(root.querySelector(".skl-import, #skl-input, .skl-zone")).toBeNull();
-  expect([...root.querySelector(".set-head")!.children].map(el => el.tagName === "H1" ? "title" : (el as HTMLElement).dataset.skl ?? "close")).toEqual(["title", "import-open", "close"]);
+  expect([...root.querySelector(".data-heading")!.children].map(el => el.tagName === "H2" ? "heading" : (el as HTMLElement).dataset.skl)).toEqual(["heading", "import-open"]);
+  expect(root.querySelectorAll('[data-skl="import-open"]')).toHaveLength(1);
+  expect(root.querySelector('[data-skl="import-open"]')?.classList.contains("sm")).toBe(true);
   expect(root.querySelector('[data-skl="import-open"]')?.textContent).toBe("匯入");
   expect(root.querySelector(".set-head")!.nextElementSibling?.className).toContain("skl");
-  expect(root.querySelector(".skl")!.firstElementChild?.textContent).toContain("外掛");
+  expect(root.querySelector(".skl")!.firstElementChild?.querySelector("h2")?.textContent).toBe("外掛");
   openBox(root);
   const dialog = document.querySelector(".skl-dlg")!;
   expect(dialog.getAttribute("role")).toBe("dialog");
@@ -557,7 +560,22 @@ test("Esc and the × close the idle importer, one step back, and what was typed 
   expect(document.querySelector(".skl-dlg")).toBeNull();
 });
 
-test("an address goes to the core as it is, by Enter or by its small arrow, and the new package opens", async () => {
+test("the import button sits inside the address field after the line, waits for an address and sends it once a press", async () => {
+  await setupBox();
+  const go = () => document.querySelector<HTMLButtonElement>('[data-skl="import-go"]')!;
+  expect(go().parentElement?.matches("label.field")).toBe(true);
+  expect(go().previousElementSibling).toBe(line());
+  expect(go().classList.contains("field-go")).toBe(true);
+  expect(go().disabled).toBe(true);
+  typeLine("owner/slides");
+  expect(go().disabled).toBe(false);
+  go().click();
+  await settle(); await settle();
+  expect(api.core.mock.calls.filter(call => call[0] === "skills.library.import")).toHaveLength(1);
+  imported({ text: "owner/slides" });
+});
+
+test("an address goes to the core as it is, by Enter or by its round button, and the new package opens", async () => {
   const { root, info } = await setupBox();
   typeLine("owner/slides");
   press(root, '[data-skl="import-go"]');
@@ -937,7 +955,7 @@ test("a refused delete of one skill says why and reloads the library", async () 
 
 test("a name that is taken says which package holds it, and an import that left skills out lists them with their holders", async () => {
   expect(failureText(new Error('[-32602] Invalid params: taken: a skill named tdd already exists in the package "pstack" (switched off)')))
-    .toBe("「pstack」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+    .toBe("「pstack」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   expect(failureText(new Error('[-32602] Invalid params: taken: a skill named tdd already exists in the package "my "own" pack"')))
     .toContain("my \"own\" pack");
   const made = { ...packages()[1], key: "pack:9", name: "新套件", skills: [skill(9, "lint")] };
@@ -957,10 +975,10 @@ const refused = (kind: string, reason: string, detail: Record<string, unknown> =
   new Error(`[-32602] Invalid params: ${kind}: the core's own english words [[${JSON.stringify({ reason, ...detail })}]]`);
 
 test.each([
-  [refused("size", "file", { file: "skills/big/SKILL.md", size: 300 * 1024, limit: 128 * 1024 }), "skills/big/SKILL.md 有 300.0 KB，超過技能文件 128.0 KB 的上限。"],
-  [refused("size", "package", { file: "assets/movie.mp4", size: 300 * 1024 * 1024, limit: 256 * 1024 * 1024 }), "這次匯入的檔案合計超過 256.0 MB，在 assets/movie.mp4 超出。請匯入較小的資料夾。"],
+  [refused("size", "file", { file: "skills/big/SKILL.md", size: 300 * 1024, limit: 128 * 1024 }), "skills/big/SKILL.md 有 300 KB，超過技能文件 128 KB 的上限。"],
+  [refused("size", "package", { file: "assets/movie.mp4", size: 300 * 1024 * 1024, limit: 256 * 1024 * 1024 }), "這次匯入的檔案合計超過 256 MB，在 assets/movie.mp4 超出。請匯入較小的資料夾。"],
   [refused("size", "files", { limit: 100000 }), "這次匯入的檔案超過 100000 個。"],
-  [refused("size", "upload", { file: "big.zip", size: 200 * 1024 * 1024, limit: 128 * 1024 * 1024 }), "big.zip 有 200.0 MB，視窗最多送出 128.0 MB。請改選它所在的資料夾。"],
+  [refused("size", "upload", { file: "big.zip", size: 200 * 1024 * 1024, limit: 128 * 1024 * 1024 }), "big.zip 有 200 MB，視窗最多送出 128 MB。請改選它所在的資料夾。"],
   [refused("size", "listing"), "這個來源太大，無法搜尋。請改貼或選擇放技能的資料夾。"],
   [refused("download", "network"), "連不上 GitHub。請檢查網路後再試。"],
   [refused("download", "timeout"), "GitHub 沒有及時回應，請再試一次。"],
@@ -985,9 +1003,9 @@ test.each([
 
 test("a clash names the skill and the package on both sides", () => {
   expect(failureText(refused("taken", "clash", { skill: "tdd", held_by: "tools.zip", off: true, incoming: "" })))
-    .toBe("「tools.zip」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+    .toBe("「tools.zip」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   expect(failureText(refused("taken", "clash", { skill: "tdd", held_by: "tools.zip", off: false, incoming: "more.zip" })))
-    .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或刪除其中一個。");
+    .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或移除其中一個。");
 });
 
 const openPackSkill = (root: ParentNode, id: number): void => {
@@ -1014,7 +1032,7 @@ test("a skill of a pack is renamed from its page, and a plugin's skill is not", 
   expect(root.querySelector("h1.skl-page-name")?.textContent).toBe("my-source-check");
 });
 
-test("a rename that is taken says who holds the name, and Esc or leaving the field drops the edit", async () => {
+test("a rename that is taken says who holds the name, Esc drops the edit and leaving an unchanged field closes it", async () => {
   const { root } = await setup(method => {
     if (method === "skills.library.update") throw refused("taken", "clash", { skill: "review", held_by: "tools.zip", off: false, incoming: "" });
     return {};
@@ -1025,7 +1043,7 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   root.querySelector<HTMLInputElement>("#skl-rename")!.value = "review";
   root.querySelector<HTMLInputElement>("#skl-rename")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await settle(); await settle();
-  expect(info).toHaveBeenCalledWith("「tools.zip」裡已有同名的「review」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+  expect(info).toHaveBeenCalledWith("「tools.zip」裡已有同名的「review」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   press(root, '[data-skl="skill-rename"][data-id="4"]');
   root.querySelector("#skl-rename")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
@@ -1033,4 +1051,166 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   press(root, '[data-skl="skill-rename"][data-id="4"]');
   root.querySelector("#skl-rename")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
+});
+
+test("a heading written inside a skill's document lines up with its paragraphs: the page title's rule leaves it alone", () => {
+  const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
+  const title = styles.split("\n").find(line => line.startsWith(".modal-body h1") && line.includes("var(--card-pad)"))!;
+  expect(title.slice(0, title.indexOf("{")).trim()).toBe(".modal-body h1:not(:where(.message-text *))");
+});
+
+test("an empty, loading or unreadable library is said in the middle of a card, and the names left out stand level with it", () => {
+  const view: SkillLibraryView = { loaded: true, failed: false, packages: [], members: [], page: null, skill: null, doc: null, docFailed: false,
+    renaming: null, refreshing: new Set(), skipped: null } as unknown as SkillLibraryView;
+  for (const [change, words] of [[{}, "還沒有技能。"], [{ loaded: false }, t("vault.busy")], [{ failed: true }, t("skillLib.loadFailed")]] as const) {
+    const host = document.createElement("div");
+    host.innerHTML = skillLibraryHTML({ ...view, ...change });
+    expect(host.querySelector(".skl > .slist.skl-list > .skl-empty:only-child")?.textContent, words).toBe(words);
+  }
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.skl-list > \.skl-empty \{ display: flex; align-items: center; justify-content: center; [^}]*text-align: center;/m);
+  expect(css).toMatch(/^\.skl-skipped \{ margin: 0 var\(--card-pad\) /m);
+});
+
+test("every row of the library's lists is as tall as one with a description", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.modal-body \.slist > \.row\.skl-entry \{ flex-wrap: nowrap; min-height: calc\(20px \+ 18px \+ 2 \* var\(--sp-3\)\); \}/m);
+  expect(css).not.toMatch(/\.skl-entry:has\(\.skl-description\)/);
+});
+
+test("a description with no space in it breaks inside the page", () => {
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8");
+  expect(css).toMatch(/^:is\(\.cs-page, \.skl-page\) \.cs-desc \{[^}]*overflow-wrap: anywhere; \}/m);
+});
+
+test("the first heading stands as close to its card as every other, its button the small one", async () => {
+  const { root } = await setup();
+  expect(root.querySelector('.data-heading > [data-skl="import-open"]')?.matches(".btn.sm")).toBe(true);
+  expect(readFileSync(join(__dirname, "skill-library.css"), "utf8")).not.toMatch(/data-heading[^{}]*\{[^}]*margin-bottom/);
+});
+
+test("the list on a package's page is the edged card an app's page has", () => {
+  const sheet = (file: string) => readFileSync(join(__dirname, file), "utf8");
+  expect(sheet("skill-library.css")).toMatch(/^\.modal-body \.skl-page \.skl-skills \{ --r-card: var\(--r-md\); border-color: var\(--fill\); background: var\(--rise\); \}/m);
+  expect(sheet("connections.css")).toMatch(/^\.cs-box \{[^}]*border: var\(--hair\) solid var\(--fill\); border-radius: var\(--r-md\); background: var\(--rise\); \}/m);
+});
+
+test("the skills pages keep their measured sizes", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  for (const sized of [
+    /^\.skl-zone \{[^}]*min-height: calc\(5 \* var\(--sp-6\)\); padding: var\(--sp-5\) var\(--sp-4\);/m,
+    /^\.skl-zone-icon \{[^}]*width: var\(--h-ctl-lg\); height: var\(--h-ctl-lg\);/m,
+    /^\.skl-pack \{ --skl-control-space: calc\(200px \+ 2 \* var\(--h-ctl\) \+ 3 \* var\(--sp-2\)\); \}/m,
+    /^\.slist \.ctl \.sel\.skl-access \{ max-width: 200px; \}/m,
+    /^\.skl-doc \{ max-width: 76ch; margin-inline: var\(--card-pad\); padding-bottom: var\(--sp-6\); \}/m,
+    /^\.skl-access-menu \{[^}]*min-width: 220px;/m,
+  ]) expect(css).toMatch(sized);
+});
+
+test("a package's page and a skill's page have the head an app's page has, and their words stand plain under it", async () => {
+  const { root } = await setup((method) => method === "members.skills.read" ? { text: "# a" } : {});
+  const head = (): [string, string, string] => {
+    const bar = root.querySelector(".page-bar")!, under = bar.nextElementSibling!;
+    expect(bar.matches("[data-late-title]") && under.matches(".cs-app.skl-head")).toBe(true);
+    expect(under.querySelector(".cs-tile.lg.skl-tile svg")).not.toBeNull();
+    expect(bar.querySelector(".page-bar-t > .cs-tile.sm")).not.toBeNull();
+    return [bar.querySelector(".page-bar-t > span:not(.cs-tile)")!.textContent!, under.querySelector("h1#set-title")!.textContent!, under.querySelector(".skl-line")?.textContent ?? ""];
+  };
+  press(root, '[data-skl="open"][data-key="pack:2"]');
+  expect(head()).toEqual(["研究工具", "研究工具", "example/research"]);
+  press(root, '[data-skl="open-skill"][data-id="4"]');
+  await settle();
+  expect(head()).toEqual(["來源核對", "來源核對", "研究工具"]);
+  expect(root.querySelector(".cs-desc.skl-about")?.textContent).toBe("來源核對 的說明");
+  press(root, '[data-skl="back"]');
+  press(root, '[data-skl="back"]');
+  press(root, '[data-skl="open-skill"][data-key="skill:3"]');
+  await settle();
+  expect(head()[2].startsWith("技能")).toBe(true);
+  setLocale("de");
+  const german = (await setup()).root;
+  press(german, '[data-skl="open-skill"][data-key="skill:3"]');
+  await settle();
+  expect(german.querySelector(".skl-line > span")?.textContent).toBe("Fähigkeit");
+  setLocale("zh-TW");
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8").replace(/\r\n/g, "\n");
+  for (const rule of css.match(/^[^{\n]*\.skl-(about|line|source|head)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border-left|border-inline/);
+});
+
+test("updating an open skill rereads its document and a later failed read hides stale text", async () => {
+  const single = { ...packages()[2]!, updatable: true };
+  let reads = 0;
+  const { root, library, state } = await setup(method => {
+    if (method === "skills.library.update") return { package: single };
+    if (method === "members.skills.read") {
+      if (++reads > 2) throw new Error("unavailable");
+      return { text: "Document " + reads };
+    }
+  });
+  state.packages = [single];
+  await library.load();
+  const open = () => press(root, '[data-skl="open-skill"][data-id="6"]');
+  open();
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Document 1");
+  press(root, '[data-skl="refresh"]');
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Document 2");
+  press(root, '[data-skl="back"]');
+  open();
+  expect(root.textContent).not.toContain("Document 2");
+  await settle();
+  expect(root.querySelector('.skl-doc [role="alert"]')?.textContent).toBe(t("skillLib.failed"));
+  expect(root.textContent).not.toContain("Document 2");
+});
+
+test("a packaged skill link opens its package and keeps focus on the skill button after checking updates", async () => {
+  const { root, library } = await setup();
+  press(root, '[data-skl="open-skill"][data-id="6"]');
+  await library.load(5);
+  await settle();
+  expect(root.querySelector('[data-skl-page="pack:2"]:not(.skl-doc-page)')).toBeTruthy();
+  expect(document.activeElement).toBe(root.querySelector('button[data-skl="open-skill"][data-id="5"]'));
+});
+
+test("a redraw in the background keeps the focused skill without scrolling to it, and opening a named skill scrolls to it", async () => {
+  const { root, library } = await setup();
+  let answer: (value: unknown) => void = () => {};
+  api.core.mockImplementation(async (method: string, params: Record<string, unknown>) =>
+    method !== "skills.library.list" ? {} : params.check ? new Promise(resolve => { answer = resolve; }) : { packages: packages(), members });
+  const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+  await library.load();
+  root.querySelector<HTMLElement>('[data-skl="open-skill"]')!.focus();
+  answer({ packages: packages(), members });
+  await settle();
+  expect(document.activeElement).toBe(root.querySelector('[data-skl="open-skill"]'));
+  expect(reveal).not.toHaveBeenCalled();
+  await library.load(6);
+  expect(reveal).toHaveBeenCalled();
+  reveal.mockRestore();
+});
+
+test("a skill that is read again keeps its text until the new one has come, and another skill's page starts with the loading line", async () => {
+  const single = { ...packages()[2]!, updatable: true, source: "owner/notes" };
+  let answer: (value: unknown) => void = () => {};
+  let reads = 0;
+  const { root, library, state } = await setup(method => {
+    if (method === "members.skills.read") return ++reads === 1 ? { text: "Old notes" } : new Promise(resolve => { answer = resolve; });
+    return { package: single };
+  });
+  state.packages = [single, packages()[1]!];
+  await library.load();
+  press(root, '[data-skl="open-skill"][data-key="skill:3"]');
+  await settle();
+  press(root, '.skl-doc-page [data-skl="refresh"]');
+  await settle();
+  expect(reads).toBe(2);
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Old notes");
+  answer({ text: "New notes" });
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("New notes");
+  press(root, '[data-skl="back"]');
+  press(root, '[data-skl="open"][data-key="pack:2"]');
+  press(root, '[data-skl="open-skill"][data-id="4"]');
+  expect(root.querySelector(".skl-doc")?.textContent).toBe(t("vault.busy"));
 });

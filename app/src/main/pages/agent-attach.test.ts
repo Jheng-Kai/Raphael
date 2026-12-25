@@ -67,6 +67,7 @@ function mount() {
   } as unknown as AppContext;
   const agent = createAgent(app);
   document.body.append(agent.el);
+  agent.el.hidden = false;
   agent.show();
   const picker = (): HTMLInputElement => agent.el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const field = (): HTMLTextAreaElement => agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
@@ -103,8 +104,25 @@ function drag(target: Element, type: string, files: File[] = [], relatedTarget: 
   return event;
 }
 
+test("Remove still targets the same file when the read finishes under its menu", async () => {
+  let finish!: (data: ArrayBuffer) => void;
+  const file = new File(["first"], "report.pdf");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) });
+  const { agent, pick } = mount(); await flush();
+  const el = agent.el;
+  await pick(file, pdf());
+  el.querySelector(".cmp-chip")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  finish(new Uint8Array([1]).buffer); await flush();
+  expect(el.querySelectorAll(".cmp-chip[aria-busy]")).toHaveLength(0);
+  document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
+  expect(el.querySelectorAll(".cmp-chip")).toHaveLength(1);
+  el.querySelector<HTMLButtonElement>(".cmp-send")!.click(); await flush();
+  expect(api.agentAskText.mock.lastCall![1]).toMatchObject([{ data: base64Of(PDF) }]);
+  agent.hide();
+});
+
 describe("files dropped onto the thread", () => {
-  test("send is not offered while a file is read, Enter sends nothing, and the pending image opens in the lightbox", async () => {
+  test("Send waits once for a file and the outgoing picture opens in the lightbox", async () => {
     let finishRead!: (buffer: ArrayBuffer) => void;
     let finishSend!: () => void;
     api.agentAskText.mockImplementation(() => new Promise<void>(resolve => { finishSend = resolve; }));
@@ -114,13 +132,15 @@ describe("files dropped onto the thread", () => {
     Object.defineProperty(picker(), "files", { value: [file], configurable: true });
     picker().dispatchEvent(new Event("change")); await Promise.resolve(); await Promise.resolve();
     const send = agent.el.querySelector<HTMLButtonElement>(".cmp-send")!, input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
-    expect(send.disabled).toBe(true);
-    agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit();
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
-    finishRead(PNG.buffer); await flush();
-    expect(api.agentAskText).not.toHaveBeenCalled();
     expect(send.disabled).toBe(false);
-    agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit(); await flush();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    expect(send.querySelector(".spin")).not.toBeNull();
+    expect(send.disabled).toBe(false);
+    send.click();
+    expect(api.agentAskText).not.toHaveBeenCalled();
+    finishRead(PNG.buffer); await flush();
+    expect(send.hasAttribute("aria-busy")).toBe(false);
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     agent.el.querySelector<HTMLButtonElement>('[data-act="attachment-image"]')!.click();
     expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toBe(`data:image/png;base64,${base64Of(PNG)}`);
@@ -128,6 +148,28 @@ describe("files dropped onto the thread", () => {
     expect(document.querySelector(".media-lightbox")).toBeNull();
     finishSend(); await flush(); agent.hide();
   });
+  test.each(["edit", "remove", "leave", "failure"])("a waiting send stops on a draft change or read error (%s)", async action => {
+    const { agent, pick, field } = mount(); await flush();
+    let finish!: () => void;
+    const file = pdf();
+    Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+      finish = () => action === "failure" ? reject(new Error()) : resolve(PDF.buffer);
+    }) });
+    field().value = "Draft";
+    await pick(file);
+    const send = agent.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+    send.click();
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    if (action === "leave") agent.hide();
+    if (action === "edit") { field().value = "Changed"; field().dispatchEvent(new Event("input")); }
+    if (action === "remove") agent.el.querySelector<HTMLButtonElement>(".chip-x")!.click();
+    finish(); await flush();
+    expect(api.agentAskText).not.toHaveBeenCalled();
+    expect(send.hasAttribute("aria-busy")).toBe(false);
+    if (action === "failure") expect(vi.mocked(toaster.info).mock.lastCall?.[0]).toContain(file.name);
+    if (action !== "leave") agent.hide();
+  });
+
   test("a chip stands the moment a file is added, busy until its bytes are read, and a file taken away meanwhile is not sent", async () => {
     const reads: ((buffer: ArrayBuffer) => void)[] = [];
     const { agent, picker, chips } = mount(); await flush();
@@ -191,6 +233,13 @@ describe("files dropped onto the thread", () => {
     expect(overlay.textContent).toBe("ドロップしてファイルを追加");
     agent.hide();
     expect(overlay.hidden).toBe(true);
+    expect(stage.querySelector(".attachment-drop")).toBeNull();
+    expect(drag(stage, "dragenter").defaultPrevented).toBe(false);
+    agent.show();
+    await flush();
+    expect(stage.querySelectorAll(".attachment-drop")).toHaveLength(1);
+    expect(drag(stage, "dragenter").defaultPrevented).toBe(true);
+    agent.hide();
   });
 
   test("pasted documents join the tray and pasted words stay in the field", async () => {
@@ -298,7 +347,8 @@ describe("the composer with images and PDFs", () => {
       expect(x.getAttribute("aria-label")).toBe("移除檔案");
     }
     expect(agent.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(false);
-    expect(image.textContent!.trim()).toBe("");
+    expect(image.textContent!.trim()).toBe("photo.png");
+    expect(file.querySelector(".cmp-tile")!.getAttribute("title")).toMatch(/^report\.pdf · /);
     expect(file.querySelector(".cmp-chip-t")!.textContent).toBe("report.pdf");
   });
 
@@ -355,6 +405,7 @@ describe("the composer with images and PDFs", () => {
     expect(menu(2)).toEqual(["save", "remove"]);
     await choose("save");
     expect(api.savePicture).toHaveBeenLastCalledWith("report.pdf", PDF);
+    expect(document.activeElement).toBe(agent.el.querySelector(".cmp-chip:last-child .chip-x"));
     agent.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
     document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="next"]')!.click();
     await flush();
@@ -365,8 +416,25 @@ describe("the composer with images and PDFs", () => {
     expect(menu(0)).toEqual(["copy", "save", "remove"]);
     await choose("remove");
     expect(chips()).toEqual(["b.png", "report.pdf"]);
+    expect(document.activeElement).toBe(agent.el.querySelector(".cmp-chip .cmp-pic"));
     expect(vi.mocked(toaster.info)).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  test("one choice reports unreadable files together and keeps the readable files", async () => {
+    const { pick, chips } = mount();
+    await flush();
+    const bad = new File(["text"], "lost.txt");
+    vi.spyOn(bad, "arrayBuffer").mockRejectedValue(new Error());
+    await pick(new File([], "empty.txt"), bad, png("ok.png"));
+    await vi.waitFor(() => expect(chips()).toEqual(["ok.png"]));
+    expect(toaster.info).toHaveBeenCalledOnce();
+    const shown = vi.mocked(toaster.info).mock.calls[0][0];
+    expect(shown).toContain("empty.txt");
+    expect(shown).toContain("lost.txt");
+    await pick(sized(png("a.png"), IMAGE_MAX_BYTES + 1), sized(png("b.png"), IMAGE_MAX_BYTES + 1));
+    expect(toaster.info).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(toaster.info).mock.lastCall![0]).toContain("a.png (+1)");
   });
 
   test("a twenty-first file and an oversized document are refused before reading", async () => {
@@ -374,10 +442,10 @@ describe("the composer with images and PDFs", () => {
     await flush();
     await pick(png("1.png"), sized(png("huge.png"), IMAGE_MAX_BYTES + 1), png("2.png"));
     expect(chips()).toEqual(["1.png", "2.png"]);
-    expect(toaster.info).toHaveBeenCalledWith("「huge.png」太大了（每個檔案最多 250 MB）");
+    expect(toaster.info).toHaveBeenCalledWith("「huge.png」太大了（每個檔案最多 250 MB）", document.querySelector("form.composer"));
     await pick(...Array.from({length:19}, (_,i)=>png(`${i+3}.png`)));
     expect(chips()).toHaveLength(20);
-    expect(toaster.info).toHaveBeenLastCalledWith("最多只能附加 20 個檔案");
+    expect(toaster.info).toHaveBeenLastCalledWith("最多只能附加 20 個檔案", document.querySelector("form.composer"));
     expect(toaster.info).toHaveBeenCalledTimes(2);
   });
 

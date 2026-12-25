@@ -44,8 +44,16 @@ const FOCUS = /:focus(-visible|-within)?\b/;
 const GATE = /^(:where\(:root\[data-keys\]\)|:root\[data-keys\])\s/;
 
 const SOFT = new Map([
-  [".conversation-card .mail-in.mb-fin:focus", /^border-color: var\(--edge\)$/],
-  [".conversation-card .mail-body.mb-fin:focus", /^border-color: var\(--edge\)$/],
+  [".conversation-card .mail-in.mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".conversation-card .mail-body.mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".conversation-card .draft-name.mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".owner-question .question-own:focus-within", /^border-color: var\(--line-focus\)$/],
+  [".draft-group-pill:focus-within", /^border-color: var\(--line-focus\)$/],
+  [".draft-more-body .mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".field:focus-within", /^border-color: var\(--line-focus\)$/],
+  [".cs-form .field:focus-within", /^border-color: var\(--line-focus\)$/],
+  [".field.search:focus-within", /^border-color: var\(--line-focus\)$/],
 ]);
 
 describe("focus rings follow the keyboard only", () => {
@@ -80,19 +88,22 @@ describe("focus rings follow the keyboard only", () => {
     expect(overlay.find((rule) => rule.selectors.includes(":focus-visible"))?.body).toMatch(/outline:\s*none/);
   });
 
-  test("an open dropdown, a field typed into and the search pill draw no frame, even under the keyboard", () => {
+  test("an open dropdown and the search pill draw no frame, even under the keyboard, and a field typed into only brightens the line it has", () => {
     const quiet = [
       /^\.sel\[aria-expanded="true"\]$/,
       /\.mp-dd\[aria-expanded="true"\]$/,
       /^(:where\(:root\[data-keys\]\) )?\.field:focus-within$/,
+      /^(:where\(:root\[data-keys\]\) )?\.mb-fin:focus$/,
       /^(:where\(:root\[data-keys\]\) )?\.ra-find:focus-within$/,
       /^(:where\(:root\[data-keys\]\) )?\.trybox:focus$/,
       /^(:where\(:root\[data-keys\]\) )?\.mem-(body|title):focus$/,
     ];
     const bad = rules.flatMap((rule) =>
-      rule.selectors.filter((one) => quiet.some((q) => q.test(one)) && rings(rule.body).length).map((one) => `${rule.file}: ${one}`),
+      rule.selectors.filter((one) => quiet.some((q) => q.test(one)) && rings(rule.body).some((drawn) => !SOFT.get(one)?.test(drawn))).map((one) => `${rule.file}: ${one}`),
     );
     expect(bad).toEqual([]);
+    expect(rules.find((rule) => rule.file === "main/styles.css" && rule.selectors.includes(".field:focus-within"))?.body.trim()).toBe("border-color: var(--line-focus);");
+    expect(rules.find((rule) => rule.file === "main/members.css" && rule.selectors.includes(".mb-fin:focus"))?.body.trim()).toBe("border-color: var(--line-focus);");
   });
 
   test("a jump lights nothing: the composer looks the same focused, and the opened turn has no tint", () => {
@@ -108,21 +119,23 @@ describe("focus rings follow the keyboard only", () => {
     expect(target.map((rule) => `${rule.file}: ${rule.selectors.join(", ")} { ${rule.body.trim()} }`)).toEqual([]);
   });
 
-  test("the composer and the controls inside it stand on a hairline at rest, half a pixel on a dense screen: the line brightens under the pointer and while the owner is in it, the attach and the mic are rimmed rounds, the mode, folder and model words rimmed pills, and the send and the stop bare icons (R-UI-118, R-UI-16)", () => {
+  test("the composer and the controls inside it stand on a hairline at rest, half a pixel on a dense screen: the line brightens under the pointer and while the owner is in it, the attach is a rimmed round, the mode, folder and model words rimmed pills, and the button at the right one filled round (R-UI-118, R-UI-16)", () => {
     const body = (file: string, selector: string): string => rules.filter((rule) => rule.file === file && rule.selectors.includes(selector)).map((rule) => rule.body).join(";");
-    expect(body("main/agent.css", ".composer")).toMatch(/border: 1px solid var\(--composer-edge\)/);
+    expect(body("main/agent.css", ".composer")).toMatch(/--cmp-edge: 1px;.*border: var\(--cmp-edge\) solid var\(--composer-edge\)/);
     expect(body("main/agent.css", ".composer:hover")).toMatch(/border-color: var\(--line-lit\)/);
-    expect(readFileSync(join(SRC, "main", "agent.css"), "utf8")).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { border-width: 0.5px; } }");
+    expect(readFileSync(join(SRC, "main", "agent.css"), "utf8")).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
     expect(body("main/agent.css", ".composer[data-engaged]")).toMatch(/border-color: var\(--line-lit\)/);
     for (const selector of [".composer .btn.cmp-work", ".composer .btn.cmp-mode", ".cmp-model .sel.mp-trigger"]) expect(body("main/agent.css", selector), selector).toMatch(/border-color: var\(--key-edge\); border-radius: var\(--r-pill\)/);
-    for (const round of [".page-agent .cmp-bar .btn.cmp-attach", ".page-agent .cmp-bar .btn.cmp-voice"]) {
-      expect(rules.find((rule) => rule.file === "main/styles.css" && rule.selectors.includes(round) && /float-ctl/.test(rule.body))?.body, round).toMatch(/background: var\(--float-ctl\); box-shadow: inset 0 0 0 1px var\(--key-edge\)/);
-    }
-    expect(body("main/agent.css", '.composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice')).toMatch(/box-shadow: none/);
-    for (const selector of [".composer .cmp-pair .btn.cmp-send", ".composer .cmp-pair .cmp-voice"]) {
-      expect(body("main/agent.css", selector), selector).not.toMatch(/box-shadow|border:|var\(--float-ctl/);
-    }
-    expect(body("main/agent.css", ".composer .cmp-pair .btn.cmp-send")).toMatch(/background: transparent/);
-    expect(body("main/agent.css", ".composer .cmp-pair .cmp-voice")).toMatch(/color: var\(--text-2\)/);
+    expect(body("main/styles.css", ".page-agent .cmp-bar .btn.cmp-attach")).toMatch(/border: var\(--hair\) solid light-dark\(var\(--key-edge\), var\(--float-edge\)\); background: light-dark\(var\(--well\), var\(--float-ctl\)\); box-shadow: none/);
+    const right = body("main/agent.css", ".composer .cmp-bar .cmp-pair .btn");
+    expect(right).toMatch(/border: 0; border-radius: var\(--r-pill\); background: var\(--round-fill, var\(--accent\)\); box-shadow: none/);
   });
+});
+
+test("a name or role that can be edited draws the ring, and a row that fills a card draws it whole, inside its edges", () => {
+  const css = (file: string): string => read(join(SRC, "main", file)).replace(/\r\n/g, "\n");
+  expect(css("members.css")).not.toMatch(/\.mb-edit[^{]*\{[^}]*outline/);
+  for (const [file, row] of [["automations.css", ".au-group-dialog .btn.room-row"], ["member-store.css", ".tpr-row.btn"], ["member-panel.css", ".mb-det .mb-rt.btn"]] as const) {
+    expect(css(file), file).toContain(`\n:root[data-keys] ${row}:focus-visible { outline-offset: -2px; }\n`);
+  }
 });

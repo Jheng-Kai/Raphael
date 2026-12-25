@@ -1,6 +1,6 @@
 .sr-slot:empty { display: none; }
 .sr-slot { margin-top: var(--pa-gap); }
-.sr-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-lg); background: var(--panel); }
+.sr-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-lg); background: var(--rise); }
 .sr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); min-width: 0; }
 .sr-head > strong { font-weight: 500; font-size: var(--fs-sm); }
 .sr-head > span { font-size: var(--fs-xs); color: var(--text-2); }

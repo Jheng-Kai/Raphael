@@ -49,7 +49,7 @@ describe("Raphael's own routines", () => {
       const dialog = document.querySelector(".rv-dialog")!;
       expect(dialog.querySelector(".mb-dialog-head, h2")?.textContent).toContain(row.title);
       expect(dialog.querySelector(".rv-prompt")?.textContent).toBe(row.prompt);
-      expect(dialog.querySelector(".rv-when p")?.textContent).toContain(row.key === "brief" ? "08:30" : "22:00");
+      expect(dialog.querySelector(".rv-when .routine-sentence")?.textContent).toContain(row.key === "brief" ? "08:30" : "22:00");
       dialog.remove();
     }
     expect(api.core.mock.calls.map(call => call[0])).toEqual(["proactive.overview"]);

@@ -1,3 +1,5 @@
+import { deferRepaint } from "../composition";
+import { dialogStops, nameSettingsDialog, trapDialogTab } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
@@ -9,6 +11,9 @@ export function bindTabPages(root: ParentNode, reopen?: (key: string) => void): 
   }
   bindPageForward(root, reopen);
 }
+import { keepView, repaintKeepingFocus } from "../repaint";
+export { repaintKeepingFocus } from "../repaint";
+import { openLanguagePicker } from "../language-picker";
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
 import { getLocale, isUiLocale, onLocaleChange, t } from "../i18n";
@@ -43,11 +48,11 @@ import { speechInUse } from "../hotkey-recording";
 import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
-import { createServices } from "../services";
-import { createCliBrains } from "../cli-brains";
+import { createServices, syncServiceSaves } from "../services";
+import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
-import { bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
+import { bindLegendRow, bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
 import { createUsageCap } from "../usage-cap";
 import { MonitorSwitch } from "../monitor";
 import type { AppContext, AudioDevices, BrainSettings, DeviceSettings, LocalModel, MainEvent, ModelCatalog, ModelRole, Page, PageArgument, SettingsPane, Status } from "../types";
@@ -59,17 +64,20 @@ import {
   copyButton,
   esc,
   menuIsOpenFor,
+  closeMenuAndFocus,
   openMenu,
   openMenuOnArrow,
   openPopover,
+  patchHTML,
   placeMenu,
-  selText,
+  setSelection,
   setMeter,
   swapHTML,
   toaster,
 } from "../ui";
 import { AUTO_MICROPHONE } from "../microphone";
 import { optionalRead } from "../startup-reads";
+import { markScrolled } from "../scroll-marks";
 import {
   APPEARANCES,
   quickModels,
@@ -93,6 +101,8 @@ import {
   visionPickerLook,
   paneHTML,
   paneListHTML,
+  paneTitle,
+  settingsCloseHTML,
   localView,
   priceTexts,
   priceMarkup,
@@ -129,12 +139,6 @@ export function ownsSettingsKey(target: Node | null, owners: readonly (Node | nu
   return nowhere.includes(target) || owners.some((owner) => owner?.contains(target) === true);
 }
 
-export function repaintKeepingFocus(list: HTMLElement, active: Element | null, paint: () => void): void {
-  const pane = active !== null && list.contains(active) ? (active as HTMLElement).dataset?.pane : undefined;
-  paint();
-  if (pane !== undefined) list.querySelector<HTMLElement>(`[data-pane="${pane}"]`)?.focus();
-}
-
 interface MenuSpec { choices: Choice[]; current: string; pick: (value: string) => void; head?: string; actions?: MenuAction[] }
 
 export interface SettingsPage extends Page {
@@ -153,14 +157,14 @@ export function createSettings(app: AppContext): SettingsPage {
     `<nav class="modal-nav" aria-label="${esc(t("nav.settings"))}">` +
     `<div class="set-list"></div>` +
     `</nav>` +
+    settingsCloseHTML() +
+    `<div class="modal-bar" aria-hidden="true"><span></span></div>` +
     `<div class="modal-body"></div>` +
     `</div>`;
+  const frame = el.querySelector<HTMLElement>(".modal")!;
+  const barTitle = el.querySelector<HTMLElement>(".modal-bar > span")!;
   const body = el.querySelector<HTMLElement>(".modal-body")!;
-  body.addEventListener("click", event => {
-    const target = event.target as Element;
-    if (target.closest(".back-button")) return;
-    target.closest(".back-title")?.querySelector<HTMLButtonElement>(".back-button:not(:disabled)")?.click();
-  });
+  const followScroll = markScrolled(body, frame);
   const navList = el.querySelector<HTMLElement>(".set-list")!;
   let pane: SettingsPane = "general";
   let usageTab: UsageTab = "overview";
@@ -219,15 +223,17 @@ export function createSettings(app: AppContext): SettingsPage {
     askInChat(RAPHAEL_ID, "import-skill", "", { words, attachments });
     return true;
   });
-  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: (key, value) => changeBrain(key, value) });
+  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
-  const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render() });
+  const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
+    directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
   const analysis = createUsageAnalysis({
-    api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
+    api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
   });
   bindUsageReadings(el);
-  const cap = createUsageCap({ limit: () => limitOf(view()), save: (limit) => changeBrain("monthly_limit_usd", limit) });
+  bindLegendRow(el);
+  const cap = createUsageCap({ limit: () => limitOf(view()), save: async (limit) => { let why = ""; await changeBrain("monthly_limit_usd", limit, message => { why = message; }); return why; } });
   app.onEvent((event) => {
     providers.followEvent(event);
     skillLibrary.follow(event);
@@ -255,6 +261,11 @@ export function createSettings(app: AppContext): SettingsPage {
   const showMenu = (anchor: HTMLElement, menu: MenuSpec): void =>
     openMenu(anchor, menu.choices, menu.current, menu.pick, menu.head, menu.actions);
 
+  const searchMenus: Record<string, (anchor: HTMLElement, query?: string) => void> = {
+    "ui-language": (anchor, query) => openLanguagePicker(anchor, UI_LANGUAGES, view().device.ui_language, value => { if (isUiLocale(value)) void changeDevice({ ui_language: value }); }, undefined, query),
+    "routine-timezone": (anchor, query) => openTimezoneMenu(anchor, brain?.routine_timezone ?? "", value => void changeBrain("routine_timezone", value), query),
+  };
+
   function menuFor(k: string): MenuSpec | null {
     const v = view();
     const d = v.device;
@@ -268,12 +279,6 @@ export function createSettings(app: AppContext): SettingsPage {
           actions: anchor ? [searchAction(anchor)] : [],
         };
       }
-      case "ui-language":
-        return {
-          choices: UI_LANGUAGES,
-          current: d.ui_language,
-          pick: (value) => { if (isUiLocale(value)) void changeDevice({ ui_language: value }); },
-        };
       case "worker-cap":
         return {
           choices: WORKER_COST_CAPS,
@@ -316,7 +321,7 @@ export function createSettings(app: AppContext): SettingsPage {
           },
         };
       default:
-        return rules.menuFor(k) ?? connections.menuFor(k) ?? analysis.menuFor(k);
+        return rules.menuFor(k) ?? connections.menuFor(k);
     }
   }
 
@@ -371,19 +376,24 @@ export function createSettings(app: AppContext): SettingsPage {
   function render(): void {
     const active = document.activeElement as HTMLElement | null;
     const usageFocus = active && usageHost.contains(active) ? active : null;
-    const focused = active?.dataset?.k;
-    const focusedId = active?.id;
-    const ownerFocus = active?.dataset?.owner;
-    const caret = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : [null, null];
+    const popup = document.getElementById("app-popover");
+    if (deferRepaint(render, body, popup, document.querySelector(".model-chooser"))) return;
+    const restore = keepView(body, ["data-k", "id", "data-owner"], [".vault-preview", ".pv-scroll", ".pv-body", ".pv-model-scroll"]);
     const ownerDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-owner]:not(:disabled)')).filter(input => input === active).map(input => [input.dataset.owner!, input.value] as const);
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
+    const variants = openK === "languages" ? popup?.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu : undefined;
+    const sub = variants && document.querySelector<HTMLElement>(".lang-variant-menu");
+    const restoreVariant = sub && keepView(sub, ["data-variant"]);
+    const query = popup?.querySelector<HTMLInputElement>("[data-choice-search]")?.value;
+    const restorePopup = openK && popup ? keepView(popup, ["data-choice-search", "data-choice", "data-language", "data-variant-menu", "data-value"], [".lang-list"]) : null;
     const scroll = body.scrollTop;
     body.setAttribute("aria-busy", String(loading && pane !== "about"));
     usageHost.remove();
     if (pane === "safety") vault.keep();
     swapHTML(body, `<div class="set-content">${pane !== "about" && loading ? loadingHTML(view()) : paneHTML(view())}</div>`);
+    nameSettingsDialog(frame, body);
     const slot = body.querySelector<HTMLElement>("[data-usage-host]");
     if (slot) {
       slot.replaceWith(usageHost);
@@ -397,26 +407,32 @@ export function createSettings(app: AppContext): SettingsPage {
       const input = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-owner="${key}"]`);
       if (input && !input.disabled) input.value = value;
     }
-    if (ownerFocus) el.querySelector<HTMLElement>(`[data-owner="${ownerFocus}"]`)?.focus({ preventScroll: true });
     for (const [id, value] of serviceDrafts) {
       const input = id ? el.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
       if (input && !input.disabled) input.value = value;
     }
+    syncServiceSaves(body);
     body.scrollTop = scroll;
+    const paged = body.querySelector(".page-bar") !== null;
+    frame.toggleAttribute("data-paged", paged);
+    barTitle.textContent = paged || body.querySelector("[data-stick]") ? "" : paneTitle(pane);
+    followScroll();
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((b) => b.setAttribute("aria-current", b.dataset.pane === pane ? "page" : "false"));
     if ((el.dataset.standalone ?? "") !== (pane === STANDALONE_PANE ? pane : "")) {
       if (pane === STANDALONE_PANE) el.dataset.standalone = pane; else delete el.dataset.standalone;
     }
 
-    if (focused) el.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-    else if (focusedId) el.querySelector<HTMLElement>(`#${CSS.escape(focusedId)}`)?.focus({ preventScroll: true });
-    const back = document.activeElement;
-    if (back !== active && (back instanceof HTMLInputElement || back instanceof HTMLTextAreaElement) && caret[0] !== null && caret[1] !== null && back.selectionStart !== null) back.setSelectionRange(Math.min(caret[0], back.value.length), Math.min(caret[1], back.value.length));
+    restore();
     if (openK) {
       const anchor = el.querySelector<HTMLElement>(`.sel[data-k="${openK}"]`);
       const menu = menuFor(openK);
       if (anchor && openK === "languages") openLanguages(anchor);
+      else if (anchor && searchMenus[openK]) searchMenus[openK](anchor, query);
       else if (anchor && menu) showMenu(anchor, menu);
+      const reopened = document.getElementById("app-popover");
+      if (reopened) restorePopup?.(reopened);
+      const chip = variants && reopened?.querySelector<HTMLElement>(`[data-variant-menu="${CSS.escape(variants)}"]`);
+      if (chip && restoreVariant) restoreVariant(openVariants(chip));
     }
     if (capOpen) cap.follow(body.querySelector<HTMLElement>('[data-act="usage-cap"]'));
     if (pane === "connections") connections.painted();
@@ -433,6 +449,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   function translateNav(): void {
     el.querySelector(".modal-nav")!.setAttribute("aria-label", t("nav.settings"));
+    for (const name of ["aria-label", "title"]) el.querySelector(".modal-x")!.setAttribute(name, t("common.close"));
     paintNav();
   }
   translateNav();
@@ -491,6 +508,10 @@ export function createSettings(app: AppContext): SettingsPage {
       onKey: languageKey,
     });
     languagePanel = panel;
+    panel.addEventListener("scroll", (e) => {
+      const list = e.target as HTMLElement;
+      list.toggleAttribute("data-under", list.scrollTop > 0);
+    }, true);
     panel.addEventListener("click", (e) => {
       const chip = (e.target as Element).closest<HTMLElement>("[data-variant-menu]");
       if (chip) { openVariants(chip); return; }
@@ -501,7 +522,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (languageGroups === null) void loadLanguages();
   }
 
-  function openVariants(chip: HTMLElement): void {
+  function openVariants(chip: HTMLElement): HTMLElement {
     const groupId = chip.dataset.variantMenu!;
     const group = languageGroups?.find((g) => g.id === groupId);
     const sub = openPopover(chip, variantMenuHTML(languageGroups ?? [], languagesOf(view()), groupId), {
@@ -518,6 +539,7 @@ export function createSettings(app: AppContext): SettingsPage {
       languagePanel?.querySelector<HTMLElement>(`[data-variant-menu="${CSS.escape(groupId)}"]`)?.focus({ preventScroll: true });
     });
     (sub.querySelector<HTMLElement>('[aria-checked="true"]') ?? sub.querySelector<HTMLElement>("[data-variant]"))?.focus();
+    return sub;
   }
 
   function languageKey(e: KeyboardEvent): boolean {
@@ -532,19 +554,15 @@ export function createSettings(app: AppContext): SettingsPage {
     if (!button) return;
     const chosen = languagesOf(view());
     const summary = languageSummary(languageGroups ?? [], chosen);
-    button.querySelector("span")!.textContent = summary;
-    button.title = summary;
-    button.setAttribute("aria-label", t("transcription.label", { p0: summary }));
+    setSelection(button, [], summary, t("transcription.label", { p0: summary }));
     if (!languagePanel || !menuIsOpenFor(button)) return;
-    const active = document.activeElement as HTMLElement | null;
-    let again: string | null = null;
-    if (active && languagePanel.contains(active)) {
-      if (active.dataset.variantMenu) again = `[data-variant-menu="${CSS.escape(active.dataset.variantMenu)}"]`;
-      else if (active.dataset.language) again = `[data-language="${CSS.escape(active.dataset.language)}"]`;
-    }
-    languagePanel.innerHTML = languagePanelHTML(languageGroups, chosen);
+    patchHTML(languagePanel, languagePanelHTML(languageGroups, chosen));
+    const group = languagePanel.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu;
+    const sub = group && document.querySelector<HTMLElement>(".lang-variant-menu");
+    if (group && sub) patchHTML(sub, variantMenuHTML(languageGroups ?? [], chosen, group));
+    const list = languagePanel.querySelector(".lang-list");
+    list?.toggleAttribute("data-under", list.scrollTop > 0);
     placeMenu();
-    (again ? languagePanel.querySelector<HTMLElement>(again) : null)?.focus();
   }
 
   async function pickLanguage(id: string, variant: boolean): Promise<void> {
@@ -563,6 +581,8 @@ export function createSettings(app: AppContext): SettingsPage {
       brain = (await api.settingsSet("languages", result.languages)).settings;
     } catch (err) {
       if (brain) brain = { ...brain, languages: before };
+      const button = el.querySelector<HTMLElement>('[data-k="languages"]');
+      if (button && menuIsOpenFor(button)) closeMenuAndFocus(button);
       toaster.info(describeError(err));
     }
     if (visible) paintLanguages();
@@ -577,15 +597,18 @@ export function createSettings(app: AppContext): SettingsPage {
     if (visible) paintLanguages();
   }
 
-  async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<void> {
+  async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null, failed?: (message: string) => void): Promise<boolean> {
+    let saved = true;
     try {
       brain = (await api.settingsSet(key, value)).settings;
       if (key === "speech_enabled") setReplySpeechEnabled(brain.speech_enabled !== false);
       if (spend) spend = { ...spend, limit_usd: brain.monthly_limit_usd };
     } catch (err) {
-      toaster.info(describeError(err));
+      saved = false;
+      if (failed) failed(describeError(err)); else toaster.info(describeError(err));
     }
     render();
+    return saved;
   }
 
   async function changeStt(value: string): Promise<void> {
@@ -619,7 +642,7 @@ export function createSettings(app: AppContext): SettingsPage {
     paintPrices();
     for (const role of ["image", "video"] as const) {
       const price = body.querySelector<HTMLElement>(`[data-media-price="${role}"]`);
-      if (price) price.innerHTML = priceHTML(mediaRowPrice(view(), role));
+      if (price) price.innerHTML = priceHTML(mediaRowPrice(view(), role), true);
     }
     for (const [role, picker] of pickers) picker.update(lookFor(role));
   }
@@ -688,7 +711,7 @@ export function createSettings(app: AppContext): SettingsPage {
   function followDownload(event: MainEvent): void {
     if (event.type !== "ModelProgress" || localDownload?.name !== event.name) return;
     localDownload = { name: event.name, done: event.done, total: event.total };
-    pickers.get("stt")?.update({ local: localView(view()) });
+    pickers.get("stt")?.progress(localDownload);
   }
   app.onEvent(followDownload);
 
@@ -772,10 +795,10 @@ export function createSettings(app: AppContext): SettingsPage {
     return savingFavorites;
   }
 
-  function chooseModel(role: ModelRole | "image" | "video", id: string): Promise<void> {
-    if (role === "image" || role === "video") return changeBrain(role === "image" ? "image_model" : "video_model", id);
+  async function chooseModel(role: ModelRole | "image" | "video", id: string): Promise<void> {
+    if (role === "image" || role === "video") { await changeBrain(role === "image" ? "image_model" : "video_model", id); return; }
     if (role === "stt") return changeStt(id);
-    return changeBrain("cleanup_model", id);
+    await changeBrain("cleanup_model", id);
   }
 
   async function changeAppearance(value: string): Promise<void> {
@@ -835,10 +858,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const choices = settingsMicrophones(view());
     if (JSON.stringify(choices) === before) return;
     const current = app.device().microphone ?? AUTO_MICROPHONE;
-    const label = anchor.querySelector("span");
-    const { shown, full } = selText(choices.find((c) => c.value === current), current);
-    if (label) label.textContent = shown;
-    anchor.title = full;
+    setSelection(anchor, choices, current);
     const menu = menuFor("mic");
     if (menu && menuIsOpenFor(anchor)) showMenu(anchor, menu);
   }
@@ -907,10 +927,9 @@ export function createSettings(app: AppContext): SettingsPage {
     }
     if (pane === "usage" && analysis.click(target)) return;
 
-    if (target.closest("[data-cli], [data-cli-disconnect], [data-chatgpt], [data-chatgpt-disconnect]")) { void cliBrains.click(target); return; }
+    if (target.closest("[data-cli], [data-cli-disconnect], [data-cli-retry], [data-chatgpt], [data-chatgpt-disconnect]")) { void cliBrains.click(target); return; }
     if (providers.click(target)) return;
     const choose = target.closest<HTMLElement>(".sel");
-    if (choose?.dataset.k === "routine-timezone") { openTimezoneMenu(choose, brain?.routine_timezone ?? "", value => void changeBrain("routine_timezone", value)); return; }
     if (choose && !choose.closest(".vault, .skl, #svc-dialog")) {
       if (menuIsOpenFor(choose)) {
         closeMenu();
@@ -920,6 +939,8 @@ export function createSettings(app: AppContext): SettingsPage {
         openLanguages(choose);
         return;
       }
+      const searchMenu = searchMenus[choose.dataset.k ?? ""];
+      if (searchMenu) { searchMenu(choose); return; }
       const menu = menuFor(choose.dataset.k ?? "");
       if (menu) showMenu(choose, menu);
       if (choose.dataset.k === "mic") void refreshMicrophones(choose);
@@ -1015,23 +1036,13 @@ export function createSettings(app: AppContext): SettingsPage {
       e.preventDefault();
       backSettings();
     } else if (e.key === "Tab") {
-      const selector = "button:not([disabled]):not([tabindex='-1']), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex='0']";
       const active = document.activeElement as HTMLElement | null;
       const trap = el.querySelector<HTMLElement>("[data-trap]");
       if (trap) {
-        const inside = Array.from(trap.querySelectorAll<HTMLElement>(selector)).filter((item) => item.offsetParent !== null);
-        if (!active || !trap.contains(active)) {
-          e.preventDefault();
-          (inside[0] ?? trap).focus();
-          return;
-        }
-        trapSettingsFocus(e, inside, active, trap);
+        trapDialogTab(e, trap);
         return;
       }
-      const items = [
-        ...Array.from(el.querySelectorAll<HTMLElement>(selector)),
-        ...Array.from(chrome?.querySelectorAll<HTMLElement>(selector) ?? []),
-      ].filter((item) => item.offsetParent !== null);
+      const items = [...dialogStops(el), ...(chrome ? dialogStops(chrome) : [])];
       trapSettingsFocus(e, items, active, el.querySelector<HTMLElement>("#set-title"));
     }
   };

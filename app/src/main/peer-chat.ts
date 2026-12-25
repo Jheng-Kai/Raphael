@@ -1,7 +1,7 @@
 import { bindNavLayer } from "./nav-layers";
 import { threadOrder } from "./conversation";
-import { dayLabel } from "./format";
-import { getLocale, t } from "./i18n";
+import { dayLabel, listText } from "./format";
+import { t } from "./i18n";
 import { messageHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import type { HandoffView } from "./types";
@@ -56,8 +56,7 @@ export function peerChatHTML(host: number, tasks: readonly HandoffView[], people
   for (const task of tasks) { named.set(task.from_member_id, named.get(task.from_member_id) ?? ""); named.set(task.member_id, task.member_name); }
   const who = (id: number): PeerPerson => people(id, named.get(id) ?? "");
   const others = [...named.keys()].filter(id => id !== host);
-  const list = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" });
-  const title = `${who(host).name} ⇄ ${list.format(others.map(id => who(id).name))}`;
+  const title = `${who(host).name} ⇄ ${listText(others.map(id => who(id).name))}`;
   let day = "";
   const rows = peerLines(tasks).map(line => {
     const person = who(line.from), label = dayLabel(line.at, now);
@@ -67,7 +66,7 @@ export function peerChatHTML(host: number, tasks: readonly HandoffView[], people
       ? `<p class="peer-state" role="status">${esc(line.state)}</p>`
       : (line.text ? `<div class="chat-message" data-path-member="${line.from}"><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +
         (line.files.length ? `<ul class="handoff-files">${line.files.map(name => `<li>${ico("file")}<span>${esc(name)}</span></li>`).join("")}</ul>` : "");
-    return divider + `<li class="tn peer-line" data-peer-key="${esc(line.key)}" data-peer-from="${line.from}"><div class="ra">` +
+    return divider + `<li class="tn peer-line" data-peer-key="${esc(line.key)}" data-peer-from="${line.from}"><div class="ra" style="--member-accent:${esc(person.accent)}">` +
       `<span class="ra-face">${person.face}</span><div class="ra-body">` +
       `<b class="peer-who" style="--peer-accent:${esc(person.accent)}">${esc(person.name)}</b>${body}</div></div></li>`;
   }).join("");
@@ -103,17 +102,19 @@ export function peerTasks(keys: string, all: readonly HandoffView[]): { tasks: H
 
 export interface PeerChatView { readonly el: HTMLElement; update(): void; close(): void }
 
+const openPeers = new WeakMap<HTMLElement, () => void>();
+
 export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: () => readonly HandoffView[], people: PeerPeople, closed: () => void = () => {}): PeerChatView | null {
   const keys = trigger.dataset.peerKeys ?? "";
   const focus = keys.split(" ")[0] ?? "";
   const draw = (): string | null => { const found = peerTasks(keys, all()); return found ? peerChatHTML(found.host, found.tasks, people) : null; };
   if (!draw()) return null;
-  container.querySelector(":scope > .peer-chat")?.remove();
+  openPeers.get(container)?.();
   const el = document.createElement("div");
   el.className = "peer-chat";
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-modal", "true");
-  mountRichContent(el);
+  const stopRich = mountRichContent(el);
   let drawn = "";
   const paint = (): void => {
     const html = draw();
@@ -139,6 +140,7 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
   const close = (): void => {
     if (!open) return;
     open = false;
+    openPeers.delete(container); stopRich();
     document.removeEventListener("keydown", key, true);
     el.remove();
     container.removeAttribute("data-peer-open");
@@ -163,6 +165,7 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
     event.stopPropagation();
     close();
   });
+  openPeers.set(container, close);
   paint();
   container.dataset.peerOpen = "";
   container.append(el);

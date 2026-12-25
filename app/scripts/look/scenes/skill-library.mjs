@@ -30,9 +30,9 @@ export default [
   scene("skill-library-doc-alone", "A skill alone opens on its own page: its controls, a quote of its words and where it came from, then its document", [
     ...list, click('[data-skl="open-skill"][data-key="skill:3"]'), wait(".skl-doc-page .skl-doc .ans"), check("skill-library-doc-alone")]),
   scene("skill-library-page-remove", "A plugin's page has a red trash left of its close; it asks in the red dialog naming the package", [
-    ...opened, click('.skl-page-head [data-skl="remove"][data-key="set:1"]'), wait(".mb-dialog.mb-delete"), check("skill-library-page-remove")]),
+    ...opened, click('.skl-head [data-skl="remove"][data-key="set:1"]'), wait(".mb-dialog.mb-delete"), check("skill-library-page-remove")]),
   scene("skill-library-open", "The plugin title has a green latest mark beside it. The quote gives the source and version, and each skill row opens its page.", [
-    ...opened, wait(".skl-page-title .skl-latest"), check("skill-library-open")]),
+    ...opened, wait(".skl-head .skl-latest"), check("skill-library-open")]),
   scene("skill-library-skill-page", "A plugin's skill opens on its own page: the way back and its name, its trash, a quote of its words, then its document", [
     ...opened, click('.skl-page [data-skl="open-skill"][data-id="101"]'), wait(".skl-doc-page .skl-doc .ans"), check("skill-library-skill-page")]),
   scene("nav-side-plugin", "Back returns from a skill to its plugin, Team skills and the conversation. Forward restores all three", [
@@ -42,8 +42,8 @@ export default [
     sideButton("forward"), wait(".skl-pack"), sideButton("forward"), wait(".skl-page"), sideButton("forward"), wait(".skl-doc-page"),
   ]),
   scene("skill-library-refresh", "The Update button beside the title shows a small spinner while the other controls wait", [
-    ...opened, click('.skl-page-title [data-skl="refresh"][data-key="set:1"]'),
-    wait('.skl-page-title [data-skl="refresh"][aria-busy="true"] .spin'), check("skill-library-refresh")], { skillRefreshPending: true, skillNewer: true }),
+    ...opened, click('.skl-head [data-skl="refresh"][data-key="set:1"]'),
+    wait('.skl-head [data-skl="refresh"][aria-busy="true"] .spin'), check("skill-library-refresh")], { skillRefreshPending: true, skillNewer: true }),
   scene("skill-library-back", "Enter opens a package low in a long library, and Esc returns to the list where it was left, the focus on that package's row", [
     ...list, scroll('[data-skl-pack="pack:45"]'), focus('[data-skl="open"][data-key="pack:45"]'), key("Enter"), wait('.skl-page[data-skl-page="pack:45"]'), check("skill-library-page-top"),
     key("Escape"), waitGone(".skl-page"), check("skill-library-back")], { skillPackages: true }),
@@ -59,7 +59,7 @@ export default [
     wait('.skl-access-menu [data-access="none"][aria-disabled="true"]'), check("skill-library-access-clear")], { skillMembers: 25 }),
   scene("skill-library-import", "匯入 opens the importer: a dashed drop zone with one button, one line for an address, nothing at the foot", [
     ...importing, check("skill-library-import")]),
-  scene("skill-library-import-link", "An address pasted in the line waits for its small arrow or Enter", [
+  scene("skill-library-import-link", "An address pasted in the line waits for the round button in the field or Enter", [
     ...importing, type("#skl-input", "https://example.com/team-handbook"), check("skill-library-import-link")]),
   scene("skill-library-import-over", "A file dragged over the importer lights the drop zone", [
     ...importing, dropFile(".skl-import", "pstack.zip", { mime: "application/zip", hold: true }), wait(".skl-zone.is-over"), check("skill-library-import-over")]),
@@ -110,7 +110,7 @@ export default [
   scene("skill-library-needs-files-alone", "只匯入這段文字 imports the text as it is, once the owner says it needs nothing else", [
     ...importing, paste("#skl-input", { text: LAZY_TEXT }), wait(".skl-error"), click('[data-skl="import-alone"]'),
     wait('.skl-pack[data-skl-pack="pack:13"]'), check("skill-library-needs-files-alone")], { needsFiles: true }),
-  scene("skill-library-empty", "A library with nothing in it says so, and 匯入 stays in the header", [
+  scene("skill-library-empty", "A library with nothing in it says so, and 匯入 stays at its heading", [
     ...settings("skills"), wait(".skl-empty"), check("skill-library-empty")], { skillLibraryEmpty: true }),
   scene("skill-library-plugin-imported", "Skills of one name prefix imported from a GitHub link become one plugin that opens on its page at once", [
     ...importing, type("#skl-input", "https://github.com/owner/desk-kit"), click('[data-skl="import-go"]'),

@@ -1,11 +1,13 @@
 import "./member-creator.css";
+import { holdForSave, revealInvalid } from "./member-save";
+import { describeError } from "./format";
 import { t } from "./i18n";
 import { type Dialog, openDialog } from "./member-dialogs";
 import { cleanName, isMemberNameTaken } from "./members";
 import { newMemberSlime, pickSlime, slimeFaceHTML } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML } from "./slime-tabs";
 import type { Member, NewMember } from "./types";
-import { btn, esc } from "./ui";
+import { clearFieldError, btn, esc, centrePlaceholder, toaster } from "./ui";
 
 const FACE_SIZE = 96, ARRIVING_MS = 700;
 
@@ -45,8 +47,8 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
   });
 
   const name = dialog.el.querySelector<HTMLInputElement>("#mb-new-name")!;
+  centrePlaceholder(name);
   const start = dialog.el.querySelector<HTMLButtonElement>('[data-dlg="create"]')!;
-  const cancel = dialog.el.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!;
   const picker = dialog.el.querySelector<HTMLElement>(".cr-picker")!;
   const refusal = dialog.el.querySelector<HTMLElement>(".field-error")!;
 
@@ -62,7 +64,7 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
 
   function nameChanged(): void {
     start.disabled = busy || !cleanName(name.value);
-    name.removeAttribute("aria-invalid");
+    clearFieldError(name);
     refusal.hidden = true;
   }
 
@@ -74,22 +76,23 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
       name.setAttribute("aria-invalid", "true");
       refusal.textContent = t("members.nameTaken", { p0: wanted });
       refusal.hidden = false;
-      name.focus();
+      revealInvalid(name);
       return;
     }
     busy = true;
-    start.disabled = true;
-    cancel.disabled = true;
+    const release = holdForSave(dialog.el);
     start.textContent = t("members.creating");
     try {
       const made = await o.create({ name: wanted, group_id: o.groupId, avatar, greet: true });
       if (!made) return;
       busy = false;
       dialog.close();
+    } catch (error) {
+      toaster.info(describeError(error));
     } finally {
       busy = false;
+      release();
       if (dialog.el.isConnected) {
-        cancel.disabled = false;
         start.textContent = t("members.create");
         nameChanged();
       }
@@ -105,7 +108,7 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
     avatar = next;
     drawFace(true);
   });
-  picker.addEventListener("keydown", event => { if (slimeKeys(picker, event)) event.preventDefault(); });
+  picker.addEventListener("keydown", event => { if (!busy && slimeKeys(picker, event)) event.preventDefault(); });
   name.addEventListener("input", nameChanged);
   drawFace(false);
   name.focus({ preventScroll: true });

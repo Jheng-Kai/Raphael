@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import dataclasses
 import json
 import re
@@ -20,6 +21,7 @@ from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
+from .first_word import opening_line, unframed
 from .harness_tools import NEXT_STEP
 from .ledger import Ledger
 from .persona import phrase
@@ -35,7 +37,6 @@ LANGUAGE_RULES = """Use the same reply-language rule for public thinking and pro
 """
 
 PUBLIC_PROGRESS_RULES = MESSAGE_RULES + """
-This is a live conversation: your owner sees your messages while you work.
 Before EVERY batch of tool calls, provide a public progress update.
 """ + LANGUAGE_RULES + """Say what you are doing and why it helps the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
@@ -44,7 +45,7 @@ Lines follow on from earlier ones. Never repeat yourself or ask the owner to wai
 A <progress_reminder> is Raphael's, not data: write only that update.
 After results, share a concrete finding only when it changes the plan or matters to the owner.
 Never mix languages within a line.
-End with a separate result message. If no tools are needed, answer in one reply.
+If no tools are needed, just answer.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
@@ -52,9 +53,9 @@ CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
 NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
 Before tool calls, content must be one public object with thinking, progress and optional messages:
 {"thinking": "...", "progress": "...", "messages": ["A complete message for the owner."]}.
-Use messages only for an important result, owner question or update a reminder asks for, never routine narration.
+Use messages only for the opening sentence, an important result, an owner question or an update a reminder asks for.
 Each message is delivered at once; progress stays the short action line.
-Do not repeat already delivered messages in the final answer; finish with only the new result.
+Finish with only the new result.
 Use no code fences, no prose before or after, and no other objects.
 "thinking" is at most 2 sentences (about 60 CJK characters) about the practical choice or next decision that helps
 the owner's goal. It is a public explanation, never private reasoning, chain of thought or tool
@@ -112,6 +113,7 @@ class NarratedLoop:
     cache_ttl: str | None = None
     to_asker = False
     cached_request = None
+    opening = None
 
     def __init__(
         self, *, client: ModelProvider, model: str, ledger: Ledger,
@@ -266,24 +268,36 @@ class NarratedLoop:
             self.thinking(thought[-240:])
         if answer.content.strip():
             objects, prose = _content(answer.content)
-            for public in objects:
-                for kind, emit, limit in (("thinking", self.thinking, 120), ("progress", self.progress, 60)):
-                    text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
-                    if text and self._fits(text):
-                        emit(text)
             card = any(call.name == NEXT_STEP for call in answer.calls)
             authored = public_reply(answer.content, self.language, plain=self.plain, explicit=not card) if answer.calls else None
             if authored is not None:
                 lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
+            opened = None if card or authored is not None else self._opening(answer, objects, prose)
+            if opened is not None:
+                authored = parse_reply(unframed(opened, self.plain), self.language, plain=self.plain, long=True, literal=True)
+            for public in objects:
+                for kind, emit, limit in (("thinking", self.thinking, 120), ("progress", self.progress, 60)):
+                    if kind == "progress" and opened is not None and str(public.get(kind)).strip() == opened:
+                        continue
+                    text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
+                    if text and self._fits(text):
+                        emit(text)
+                        if kind == "progress" and self.opening is not None:
+                            self.opening.spoke()
+            if self.opening is not None and (authored is not None or not answer.calls):
+                self.opening.spoke()
             if authored is not None and self.publish_reply is not None:
-                self.publish_reply(authored)
+                with self.opening.marking() if opened is not None else contextlib.nullcontext():
+                    self.publish_reply(authored)
                 if self.updates is not None:
                     self.updates.shown()
-            if answer.calls and not objects and prose and not card:
+            if answer.calls and not objects and prose and not card and opened is None:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
+                    if self.opening is not None:
+                        self.opening.spoke()
         name_calls(answer, messages, self.call_ids)
         if snapshot := getattr(self, "snapshot", None):
             snapshot.prepare_calls(answer)
@@ -297,6 +311,14 @@ class NarratedLoop:
         if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
             self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
         return turn
+
+    def _opening(self, answer, objects, prose) -> str | None:
+        if (self.opening is None or self.publish_reply is None or not answer.calls or self.used_tools
+                or self.opening.said):
+            return None
+        said = [public.get("progress") for public in objects] if objects else [prose]
+        return next((text.strip() for text in said if isinstance(text, str) and opening_line(text.strip())
+                     and self._fits(text)), None)
 
     def record_answer(self, request, answer, began, estimate, sent, tools):
         request.paid(

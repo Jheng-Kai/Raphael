@@ -40,8 +40,8 @@ describe("a row of the history", () => {
     fallback_reason: null, target_app: null, audio_seconds: 1, stt_ms: 1, llm_ms: 1, model: null, cost_usd: 0, stt: null, ...over });
   const meta = (item: HistoryItem): string => { const host = document.createElement("div"); host.innerHTML = itemHTML(item, false); return host.querySelector(".meta")?.textContent ?? ""; };
   test("speech sent to a member says who it went to; a dictation names its program", () => {
-    expect(meta(row({ kind: "ask", target_app: "小晴" }))).toBe("傳給 小晴");
-    expect(meta(row({ kind: "ask", target_app: null }))).toBe("傳給 拉斐爾");
+    expect(meta(row({ kind: "ask", target_app: "小晴" }))).toBe("傳給小晴");
+    expect(meta(row({ kind: "ask", target_app: null }))).toBe("傳給拉斐爾");
     expect(meta(row({ target_app: "Code.exe" }))).toBe("Code");
   });
 });

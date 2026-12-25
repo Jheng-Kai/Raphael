@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -48,7 +49,10 @@ test("the quick bar's last slot opens every emoji, search filters in place, a cl
   await vi.waitFor(() => expect(card.querySelectorAll(".emoji-cell").length).toBeGreaterThan(1800));
   expect(card.querySelector(".emoji-sec h4")!.textContent).toBe("笑臉和情緒");
   expect(card.querySelector(".emoji-foot-name")!.textContent).not.toBe("");
-  input.value = "愛心"; input.dispatchEvent(new Event("input"));
+  const commit = startComposition(input, "愛心");
+  expect(picked).not.toHaveBeenCalled();
+  expect(card.querySelector(".emoji-sec")).not.toBeNull();
+  commit();
   expect(card.querySelector(".emoji-sec")).toBeNull();
   const heart = card.querySelector<HTMLElement>('.emoji-cell[data-emoji="❤️"]')!;
   heart.dispatchEvent(new Event("pointerover", { bubbles: true }));

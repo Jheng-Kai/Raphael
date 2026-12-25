@@ -11,7 +11,7 @@ import type { DesktopState, DesktopSession } from "./desktop-viewer";
 import type { LanguageGroup } from "./languages";
 import type { TelegramStatus } from "./messaging";
 import type { AvatarCrop } from "./avatar";
-import type { CliAllowances, ConversationContext, SpendByPart, UsageAnalytics, UsageRange } from "./usage-analytics-types";
+import type { CliAllowances, ConversationContext, UsageAnalytics, UsageRange } from "./usage-analytics-types";
 import type {
   AgentQuestion,
   AgentTurn,
@@ -66,8 +66,8 @@ import type {
 const SHARED_READS = new Set(["members.list", "settings.get", "rooms.list", "status.get", "secrets.status",
   "integrations.inventory", "integrations.catalog", "integrations.audit", "connectors.catalog", "connectors.status",
   "models.catalog", "brains.cli", "languages.list", "toolsets.list", "background.waiting.list", "audio.devices",
-  "usage.allowances", "chatgpt.status", "usage.analytics", "usage.by_tool", "usage.context"]);
-const ASKED_AGAIN = new Set(["usage.allowances", "usage.analytics", "usage.by_tool", "usage.context"]);
+  "usage.allowances", "chatgpt.status", "usage.analytics", "usage.context"]);
+const ASKED_AGAIN = new Set(["usage.allowances", "usage.analytics", "usage.context"]);
 let changes = 0;
 const reading = new Map<string, { answer: Promise<unknown>; changes: number }>();
 const NOISE = new Set<string>(["Level", "VoiceLevel", "ModelProgress", "SkillImportProgress", "Dictation", "Hotkey"]);
@@ -125,7 +125,7 @@ export function core<T>(method: string, params: object = {}): Promise<T> {
   return answer;
 }
 
-export const ownerQuestionAnswer = (id: string, answer: string | string[] | null | { skip: true }): Promise<{ status: string }> =>
+export const ownerQuestionAnswer = (id: string, answer: string | string[] | null | { skip: true }): Promise<{ status: string; accepted: boolean }> =>
   core("owner_questions.answer", answer !== null && typeof answer === "object" && !Array.isArray(answer) ? { id, skip: true } : { id, answer });
 export const ownerQuestionBring = (id: string): Promise<{ turn_id: number }> =>
   core("owner_questions.bring", { id });
@@ -208,6 +208,8 @@ export const agentAskText = (text: string, attachments: WireAttachment[] = [], m
     ...(memberId ? { memberId } : {}),
     ...options,
   });
+export const agentVoiceDraft = (memberId: number, conversationId: number, receive: (speech: string) => void): Promise<boolean> =>
+  invoke("agent_voice_composed", { text: "", memberId, conversationId, draft: new Channel<string>(receive) });
 export const agentVoiceComposed = (text: string, attachments: WireAttachment[], memberId: number, conversationId: number, quote?: import("./types").MessageQuote): Promise<boolean> =>
   invoke("agent_voice_composed", {
     text,
@@ -508,7 +510,6 @@ export const openLibraryFile = (memberId: number, id: string): Promise<void> => 
 
 export const usageAllowances = (): Promise<CliAllowances> => core("usage.allowances");
 export const usageAnalytics = (range: UsageRange): Promise<UsageAnalytics> => core("usage.analytics", { range });
-export const usageByTool = (range: UsageRange): Promise<SpendByPart> => core("usage.by_tool", { range });
 export const usageContext = (conversation_id: number): Promise<ConversationContext> => core("usage.context", { conversation_id });
 export const pickOutputFolder = (): Promise<string | null> => invoke("pick_output_folder");
 export const pickImportSource = (): Promise<string | null> => invoke("pick_import_source");

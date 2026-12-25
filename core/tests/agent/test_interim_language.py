@@ -242,5 +242,5 @@ async def test_an_english_owner_sees_an_api_models_english_notes(make_rig, clien
     client.chats = [chat(said_before_a_tool("I am checking the time now", "I read the clock first."), ("local_time", {})),
                     chat(json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""}))]
     await ask(rig, "Please check the time and tell me the date too", "api-english")
-    assert any("I am checking the time now" in line for line in stored(rig, "progress"))
+    assert any("I am checking the time now" in line for line in stored(rig, "reply"))
     assert any("I read the clock first." in line for line in stored(rig, "thinking"))

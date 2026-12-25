@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -98,7 +99,10 @@ test("palette filters escaped labels, executes once by Enter and dismisses throu
   expect(document.activeElement).toBe(input);
   expect(press(input, "k")).toBe("palette");
   expect(document.querySelector("files")).toBeNull();
-  input.value = "files"; input.dispatchEvent(new Event("input"));
+  const commit = startComposition(input, "files");
+  expect(run).not.toHaveBeenCalled();
+  expect(document.querySelectorAll("[data-command]")).toHaveLength(2);
+  commit();
   expect(document.querySelectorAll("[data-command]")).toHaveLength(1);
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   expect(run).toHaveBeenCalledTimes(1);
@@ -112,8 +116,8 @@ test("palette filters escaped labels, executes once by Enter and dismisses throu
 test("the palette is the member search's card in the middle of the dimmed window: its field, its rows with a face or the command's icon, and the keys at the right", () => {
   const anchor = document.createElement("button"); document.body.append(anchor); anchor.focus();
   const face = '<span class="av" data-face></span>', icon = '<span class="side-search-icon" data-icon></span>';
-  openCommandPalette(anchor, [{ id: "find", label: "Find", face: icon, keys: "Ctrl+F", run: vi.fn() },
-    ...Array.from({ length: 30 }, (_, at) => ({ id: `c${at}`, label: `Person ${at}`, face, run: vi.fn() }))]);
+  openCommandPalette(anchor, [{ id: "find", group: "Commands", label: "Find", face: icon, keys: "Ctrl+F", run: vi.fn() },
+    ...Array.from({ length: 30 }, (_, at) => ({ id: `c${at}`, group: "Team", label: `Person ${at}`, face, run: vi.fn() }))]);
   const card = document.querySelector<HTMLElement>("#app-popover")!;
   expect(card.matches(".menu.side-search[role=dialog]")).toBe(true);
   const field = card.querySelector<HTMLElement>("[data-command-palette]")!;
@@ -127,11 +131,15 @@ test("the palette is the member search's card in the middle of the dimmed window
   expect(rows[0].querySelector(".side-search-keys")?.textContent).toBe("Ctrl+F");
   expect(rows[1].querySelector("[data-face]")).not.toBeNull();
   expect(rows[1].querySelector(".side-search-keys")).toBeNull();
+  const heads = (): (string | undefined)[][] => [...card.querySelectorAll<HTMLElement>(".side-search-rows > .side-search-label")].map(head => [head.textContent ?? "", (head.nextElementSibling as HTMLElement).dataset.command]);
+  expect(heads(), "a name over the commands and one over the people").toEqual([["Commands", "find"], ["Team", "c0"]]);
   const input = field.querySelector("input")!;
+  input.value = "Person 7"; input.dispatchEvent(new Event("input"));
+  expect(heads(), "a group with no match has no name").toEqual([["Team", "c7"]]);
   input.value = "nothing like it"; input.dispatchEvent(new Event("input"));
-  expect(card.querySelector(".side-search-rows > .mb-none")?.textContent).not.toBe("");
+  expect(card.querySelector(".side-search-rows > .mb-none:only-child")?.textContent).not.toBe("");
   const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
-  expect(read("members.css")).toMatch(/\.menu\.side-search \{[^}]*width: min\(560px, calc\(100vw - 24px\)\);[^}]*height: min\(480px, calc\(100vh - 96px\)\);[^}]*box-shadow: 0 0 0 100vmax var\(--scrim\)/);
+  expect(read("members.css")).toMatch(/\.menu\.side-search \{[^}]*width: min\(563px, calc\(100vw - 24px\)\);[^}]*height: min\(643px, calc\(100vh - 96px\)\);[^}]*box-shadow: 0 0 0 100vmax var\(--scrim\)/);
   expect(read("conversations.css")).not.toMatch(/command-palette|command-results|conversation-search/);
 });
 
@@ -166,4 +174,68 @@ test("a shortcut is written as the system writes it", () => {
   expect(shortcutText(["Primary", "Shift", "F"], false)).toBe("Ctrl+Shift+F");
   expect(shortcutText(["Alt", "↓"], false)).toBe("Alt+↓");
   expect(shortcutText(["Primary", "1"], false)).toBe("Ctrl+1");
+});
+
+const litCommand = (): (string | undefined)[] => [...document.querySelectorAll<HTMLElement>(".side-search-rows > button[data-lit]")].map(row => row.dataset.command);
+const moveOnto = (target: EventTarget, movementY: number): void => {
+  target.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { movementX: 0, movementY }));
+};
+const type = (input: HTMLInputElement, words: string): void => { input.value = words; input.dispatchEvent(new Event("input")); };
+const keyOn = (target: EventTarget, key: string): void => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
+
+function threeRows(): { input: HTMLInputElement; row: (id: string) => HTMLElement; runs: Record<string, ReturnType<typeof vi.fn>> } {
+  const anchor = document.createElement("button"); document.body.append(anchor); anchor.focus();
+  const runs = { a: vi.fn(), b: vi.fn(), c: vi.fn() };
+  openCommandPalette(anchor, Object.entries(runs).map(([id, run]) => ({ id, label: "Row " + id, run })));
+  return { input: document.querySelector<HTMLInputElement>("[data-command-palette] input")!, row: id => document.querySelector<HTMLElement>(`[data-command="${id}"]`)!, runs };
+}
+
+test("the light stays on the last row when the pointer leaves, and a still pointer takes none", () => {
+  const { row } = threeRows();
+  expect(litCommand()).toEqual(["a"]);
+  moveOnto(row("c"), 0);
+  expect(litCommand()).toEqual(["a"]);
+  moveOnto(row("b"), 3);
+  expect(litCommand()).toEqual(["b"]);
+  row("b").dispatchEvent(new Event("pointerleave", { bubbles: true }));
+  moveOnto(document.body, 3);
+  expect(litCommand()).toEqual(["b"]);
+  closeMenu();
+});
+
+test("Enter in the field runs the lit row and not the first", () => {
+  const { input, row, runs } = threeRows();
+  moveOnto(row("c"), 3);
+  keyOn(input, "Enter");
+  expect(runs.c).toHaveBeenCalledTimes(1);
+  expect(runs.a).not.toHaveBeenCalled();
+});
+
+test("the arrows go on from the lit row, wherever the pointer put it", () => {
+  const { input, row, runs } = threeRows();
+  moveOnto(row("b"), 3);
+  keyOn(input, "ArrowDown");
+  expect(litCommand()).toEqual(["c"]);
+  expect(document.activeElement).toBe(row("c"));
+  moveOnto(row("a"), 3);
+  keyOn(row("c"), "ArrowDown");
+  expect(litCommand()).toEqual(["b"]);
+  keyOn(row("b"), "ArrowUp");
+  expect(litCommand()).toEqual(["a"]);
+  moveOnto(row("c"), 3);
+  keyOn(row("a"), "Enter");
+  expect(runs.c).toHaveBeenCalledTimes(1);
+  expect(runs.a).not.toHaveBeenCalled();
+});
+
+test("typing lights the first row again, and nothing found lights none and runs none", () => {
+  const { input, row, runs } = threeRows();
+  moveOnto(row("c"), 3);
+  type(input, "row");
+  expect(litCommand()).toEqual(["a"]);
+  type(input, "nothing");
+  expect(litCommand()).toEqual([]);
+  keyOn(input, "Enter");
+  expect(Object.values(runs).some(run => run.mock.calls.length)).toBe(false);
+  closeMenu();
 });

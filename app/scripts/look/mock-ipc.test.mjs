@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import settingsScenes from "./scenes/settings.mjs";
 import { installMock } from "./mock-ipc.js";
 import { checkRendered } from "./checks.mjs";
 
@@ -114,6 +115,12 @@ describe("shared look IPC boundary", () => {
     for (const copy of ['', 'reviewer@example.com']) {
       const target = {}, state = installMock(fixture, {fixture:{mailDraft:'draft',mailCopy:copy}}, target);
       expect(state.data.turns.flatMap(turn => turn.drafts ?? []).find(draft => draft.id === 'mail-1').cc).toBe(copy);
+    }
+  });
+  it("keeps a newer database's update under way while its state is polled, and rests it when there is none", async () => {
+    for (const [fixtureState, state] of [[{ newerDatabase: true }, "installing"], [{ newerDatabase: true, newerUpdate: "idle" }, "idle"]]) {
+      const target = {}; installMock(fixture, { fixture: fixtureState }, target);
+      for (const action of ["install", "status"]) expect((await target.__TAURI_INTERNALS__.invoke("update_control", { action })).state).toBe(state);
     }
   });
   it("keeps a connected message draft through one failed approval and its original retry", async () => {
@@ -243,12 +250,16 @@ describe("shared look IPC boundary", () => {
     expect((await call("usage.allowances")).brains.length).toBeGreaterThan(0);
     expect((await call("status.get")).spend.month_usd).toBeCloseTo(1.24);
     const week = await call("usage.analytics", { range: "7d" }), month = await call("usage.analytics", { range: "30d" });
-    expect([week.days.length, month.days.length, week.days.at(-1), month.members.length]).toEqual([7, 30, "2026-10-24", 6]);
+    expect([week.days.length, month.days.length, week.days.at(-1), month.cost_by.member.series.length]).toEqual([7, 30, "2026-10-24", 6]);
     expect(week.cost_by.purpose.series.map(series => series.key)).toEqual(["agent", "memory", "cleanup", "stt", "image", "__other__"]);
     expect(week.cost_by.purpose.series.every(series => series.values.length === 7)).toBe(true);
-    const parts = await call("usage.by_tool", { range: "7d" });
-    expect(parts.parts.map(part => part.part)).toContain("tool_results");
-    expect(parts.parts.every(part => part.tokens > 0 && part.cost_usd > 0)).toBe(true);
+    for (const reading of [week, month]) {
+      const total = reading.spend.api_usd + reading.spend.plan_usd;
+      for (const grouping of Object.values(reading.cost_by)) {
+        expect(grouping.total).toBeCloseTo(total);
+        expect(grouping.series.reduce((sum, series) => sum + series.total, 0)).toBeCloseTo(total);
+      }
+    }
     const context = await call("usage.context", { conversation_id: 80 });
     expect([context.conversation_id, context.request.prompt, context.request.input + context.request.cache_read]).toEqual([80, 61800, 61800]);
     const { estimated, tools, tool_results, ...rest } = context.request.makeup;
@@ -262,7 +273,7 @@ describe("shared look IPC boundary", () => {
     const call = (method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
     expect((await call("usage.allowances")).brains).toEqual([]);
     expect((await call("status.get")).spend.month_usd).toBe(0);
-    expect((await call("usage.by_tool", { range: "7d" })).parts).toEqual([]);
+    expect((await call("usage.analytics", { range: "7d" })).cost_by.member.series).toEqual([]);
     expect((await call("usage.context", { conversation_id: 80 })).request).toBeNull();
   });
   it.each([undefined, -1])("rejects an approval without an explicit existing source turn (%s)", turn_id => {
@@ -417,6 +428,14 @@ describe("the apps and the private skills at the IPC boundary", () => {
   const toolkit = (slug, over = {}) => ({ id: `composio:${slug}`, kind: "composio", name: slug, status: "ACTIVE", enabled: true, enabled_tools: [`${slug}_one`, `${slug}_two`], disabled_tools: [], accounts: [{ id: `ca_${slug}`, status: "ACTIVE" }], ...over });
   const google = { id: "google", kind: "google", status: "ACTIVE", enabled: true, enabled_tools: ["gmail_list_messages", "calendar_list_events"], disabled_tools: [] };
 
+  it("the first-run sign-in scene earns its check with a usable tool", async () => {
+    const target = {};
+    installMock(fixture, settingsScenes.find(scene => scene.name === "onboarding-services"), target);
+    await ask(target, "connectors.connect", { toolkit: "gmail" });
+    const { apps } = await ask(target, "integrations.inventory");
+    expect(apps.find(app => app.id === "composio:gmail")).toMatchObject({ state: "ready", connected: true, tools: 1 });
+  });
+
   it("counts the apps whose tools can be called now and lists the others with their state, as the core's inventory does", async () => {
     const target = {};
     installMock(fixture, { fixture: { servers: [], managedConnectors: [
@@ -486,4 +505,27 @@ describe("the window's commands", () => {
     expect(commands.length).toBeGreaterThan(30);
     expect(commands.filter(command => !mock.includes(`"${command}"`) && !mock.includes(`'${command}'`))).toEqual([]);
   });
+});
+
+it("a repeated owner answer is accepted only for the same stored result", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: {} }, target);
+  data.turns.push({ id: 12345, member_id: 0, owner_questions: [{ id: "date", state: "asked" }] });
+  const answer = text => target.__TAURI_INTERNALS__.invoke("core_call", { method: "owner_questions.answer", params: { id: "date", answer: text } });
+  expect(await answer("Monday")).toEqual({ status: "answered", accepted: true });
+  expect(await answer("Tuesday")).toEqual({ status: "answered", accepted: false });
+  expect(await answer(" Monday ")).toEqual({ status: "answered", accepted: true });
+});
+
+it("a member recording returns speech to its draft without adding a turn", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: { ownerVoice: "answer" } }, target);
+  const { invoke } = target.__TAURI_INTERNALS__;
+  const { id: conversationId, member_id: memberId } = data.conversations[0];
+  const count = data.turns.length, heard = vi.fn();
+  const draft = {};
+  Object.defineProperty(draft, "onmessage", { value: heard, enumerable: false });
+  await invoke("window_hotkey", { kind: "agent_down", memberId, conversationId });
+  await invoke("agent_voice_composed", { memberId, conversationId, text: "", draft });
+  await invoke("window_hotkey", { kind: "agent_up", memberId, conversationId });
+  expect(heard).toHaveBeenCalledExactlyOnceWith(data.conversationSamples.voiceReply.question);
+  expect(data.turns).toHaveLength(count);
 });

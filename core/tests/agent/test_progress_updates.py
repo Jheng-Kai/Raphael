@@ -191,7 +191,7 @@ async def test_a_cli_conversation_turn_gets_the_reminder_and_shows_its_update(ma
     rig.settings.set("agent_model", f"cli:{brain}:fake")
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
-    steps = [("I will check the time a few times.", 70), ("The first reading is in.", 70),
+    steps = [("", 70), ("The first reading is in.", 70),
              ("Two readings are in. Next I compare them.", 30)]
     results = []
 
@@ -239,7 +239,7 @@ async def test_an_api_conversation_turn_is_asked_for_an_update_in_messages(make_
         assert asked(kwargs["messages"][-1]["content"]) and minutes(kwargs["messages"][-1]["content"]) == 5
         return chat(json.dumps({"prefix": "Answer", "text": "Both readings agree.", "detail": ""}))
 
-    client.chats = [step(1060), step(1130, progress_line="Checking it again."),
+    client.chats = [step(1060, progress_line=""), step(1130, progress_line="Checking it again."),
                     step(1130, messages=[update], reminded=True), step(1300), step(1431), final]
     result = await typed(rig)
     assert result["text"] == "Both readings agree."

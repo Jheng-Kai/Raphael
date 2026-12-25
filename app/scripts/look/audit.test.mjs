@@ -30,14 +30,19 @@ describe("rendered look checks", () => {
 
   it("rejects recipe frontmatter, raw service ids and an unfolded default skill", () => {
     const browser = new Window();
-    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span>Check before publishing</span><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div data-template-connection="gmail"><b class="card-title">Gmail</b></div></div>';
+    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span data-tpl-text>Check before publishing</span><button data-tpl-more hidden></button><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div class="tpl-row" data-template-connection="gmail"><div class="tpl-row-t"><b>Gmail</b></div></div></div>';
     vi.stubGlobal('document',browser.document);
     try {
+      expect(() => checkRendered('template-content')).not.toThrow();
+      const summary = browser.document.querySelector('[data-tpl-text]');
+      Object.defineProperty(summary, "scrollHeight", {value: 72});
+      expect(() => checkRendered('template-content')).toThrow('clipped text');
+      browser.document.querySelector('[data-tpl-more]').hidden = false;
       expect(() => checkRendered('template-content')).not.toThrow();
       const detail = browser.document.querySelector('.card-detail');
       detail.textContent = '---\nname: Check sources\ndescription: Check before publishing\n---\nKeep this body.';
       expect(() => checkRendered('template-content')).toThrow('omits frontmatter'); detail.textContent = 'Keep this body.';
-      const title = browser.document.querySelector('.card-title');
+      const title = browser.document.querySelector('.tpl-row[data-template-connection] > .tpl-row-t > b');
       title.textContent = 'gmail'; expect(() => checkRendered('template-content')).toThrow('catalogue display names'); title.textContent = 'Gmail';
       detail.hidden = false; expect(() => checkRendered('template-content')).toThrow('disclosure state');
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
@@ -64,7 +69,7 @@ describe("rendered look checks", () => {
   });
   it("rejects words, a face or a recovery button drawn over an absent computer's wallpaper", () => {
     const browser = new Window();
-    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge"><span class="desktop-open-pill">Open</span></button></div></section>`;
+    const markup = extra => `<section class="desktop-panel"><div class="desktop-screen"><img class="desktop-wallpaper"><div class="desktop-placeholder">${extra}</div><button data-desktop="enlarge" aria-label="Retry"><span class="desktop-open-pill">Retry</span></button></div></section>`;
     browser.__look = { calls: [] };
     const run = extra => {
       browser.document.body.innerHTML = markup(extra);
@@ -78,6 +83,9 @@ describe("rendered look checks", () => {
     vi.stubGlobal("getComputedStyle", () => ({ color: "rgb(240, 240, 240)", backgroundColor: "rgb(23, 23, 23)" }));
     try {
       expect(run("")).not.toThrow();
+      const unnamed = run("");
+      browser.document.querySelector('[data-desktop="enlarge"]').removeAttribute("aria-label");
+      expect(unnamed).toThrow("named, available retry");
       expect(run('<div class="desktop-message">Docker Desktop is missing</div>')).toThrow("carries no words");
       expect(run('<div class="desktop-boot-face"></div>')).toThrow("draws no face");
       expect(run('<button data-act="docker-download"></button>')).toThrow("draws no face, progress, sentence or recovery button");
@@ -166,10 +174,48 @@ describe("rendered look checks", () => {
       expect(violations()).toHaveLength(1);
     } finally { browser.happyDOM.abort(); }
   });
-  it("rejects an unframed or misaligned header close and a bare close glyph", () => {
+  it("rejects a close away from its dialog's corner, two of them and a bare close glyph", () => {
     const browser = new Window();
     const { document: doc } = browser;
-    doc.body.innerHTML = '<div role="dialog"><header><button class="back-button"></button><h2>Title</h2><button class="close-button"><svg></svg></button></header></div>';
+    doc.body.innerHTML = '<div class="modal" role="dialog"><button class="close-button"><svg></svg></button><header><h2>Title</h2></header></div>';
+    const rect = (left, top, width, height) => ({ left, right: left + width, top, bottom: top + height, width, height });
+    for (const node of doc.querySelectorAll("*")) node.getBoundingClientRect = () => rect(0, 0, 400, 100);
+    const dialog = doc.querySelector(".modal"), close = doc.querySelector("button");
+    close.style.borderTopLeftRadius = "999px";
+    let at = [356, 8, 36, 36];
+    close.getBoundingClientRect = () => rect(...at);
+    const reasons = () => auditDocument(doc, { width: 720, height: 480 }).productRules.filter(item => item.rule === "R-UI-179").map(item => item.reason);
+    try {
+      expect(reasons()).toEqual([]);
+      for (const away of [[340, 8, 36, 36], [356, 30, 36, 36], [320, 44, 36, 36]]) {
+        at = away;
+        expect(reasons()).toEqual(["The close stands away from its dialog's top right corner"]);
+      }
+      at = [360, 8, 30, 30];
+      expect(reasons()).toContain("The dialog's close is not the shared round button");
+      at = [356, 8, 36, 36];
+      close.style.boxShadow = "inset 0 0 0 1px rgb(0, 0, 0)";
+      expect(reasons()).toEqual(["The dialog's close has a ground of its own at rest"]);
+      close.style.boxShadow = "none";
+      close.style.backgroundColor = "rgb(48, 48, 48)";
+      expect(reasons()).toEqual(["The dialog's close has a ground of its own at rest"]);
+      close.style.backgroundColor = "transparent";
+      const second = close.cloneNode(true);
+      second.getBoundingClientRect = () => rect(...at);
+      doc.querySelector("header").append(second);
+      expect(reasons()).toEqual(["A dialog has more than one close"]);
+      second.remove();
+      const glyph = doc.createElement("span");
+      glyph.textContent = "×";
+      glyph.getBoundingClientRect = () => rect(300, 10, 36, 36);
+      dialog.querySelector("header").append(glyph);
+      expect(reasons()).toEqual(["A bare close glyph stands in a dialog header"]);
+    } finally { browser.happyDOM.abort(); }
+  });
+  it("rejects a panel's close that differs from its way back or leaves the title's line", () => {
+    const browser = new Window();
+    const { document: doc } = browser;
+    doc.body.innerHTML = '<aside><header><button class="back-button"></button><h2>Title</h2><button class="close-button"><svg></svg></button></header></aside>';
     const rect = (left, top, width, height) => ({ left, right: left + width, top, bottom: top + height, width, height });
     for (const node of doc.querySelectorAll("*")) node.getBoundingClientRect = () => rect(0, 0, 400, 100);
     const [back, close] = doc.querySelectorAll("button");
@@ -200,14 +246,8 @@ describe("rendered look checks", () => {
       top = 12;
       expect(violations().map(item => item.reason)).toContain("The header close does not share the title's vertical centre");
       top = 10;
-      close.style.boxShadow = "none";
-      expect(violations().map(item => item.reason)).toContain("The header close is missing its shared round button or frame");
-      close.remove();
-      const glyph = doc.createElement("span");
-      glyph.textContent = "×";
-      glyph.getBoundingClientRect = () => rect(350, 10, 36, 36);
-      doc.querySelector("header").append(glyph);
-      expect(violations().map(item => item.reason)).toContain("A bare close glyph stands in a dialog header");
+      close.style.borderTopLeftRadius = "4px";
+      expect(violations().map(item => item.reason)).toContain("The header close is not the shared round button");
     } finally { browser.happyDOM.abort(); }
   });
   it("accepts the complete 1Password brand while still rejecting an untranslated Password label", () => {
@@ -338,31 +378,51 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("chief-crown")).toThrow("1 faces wear a crown that are not the chief's");
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
-  it("requires a round 40 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
+  it("requires a round 32 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
     const browser = new Window();
     browser.document.body.innerHTML = '<div><div class="ra-scroll" style="scrollbar-width:none"></div><button class="conversation-latest" style="border:1px solid gray;border-radius:50%;background:white"><svg><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></button></div><form class="composer"></form>';
     const scroll = browser.document.querySelector(".ra-scroll"), latest = browser.document.querySelector("button"), composer = browser.document.querySelector(".composer");
-    let size = 40, left = 80;
+    let size = 32, left = 84;
     for (const element of [scroll, latest]) {
       element.checkVisibility = () => true;
       element.getBoundingClientRect = () => ({ width: size, height: size, left, top: 552 - size, bottom: 552 });
     }
     composer.checkVisibility = () => true;
-    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 });
     vi.stubGlobal("document", browser.document);
     vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
     try {
       expect(() => checkRendered("conversation-up")).not.toThrow();
       latest.style.borderRadius = "8px";
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      latest.style.borderRadius = "50%"; size = 32; left = 84;
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      size = 40; left = 80; latest.querySelector("path").remove();
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      latest.style.borderRadius = "50%"; size = 40; left = 80;
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      size = 32; left = 84;
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+      expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 }); latest.querySelector("path").remove();
       expect(() => checkRendered("conversation-up")).toThrow("down arrow");
       latest.querySelector("svg").insertAdjacentHTML("afterbegin", '<path d="M12 5v14"></path>'); latest.style.backgroundColor = "rgba(0, 0, 0, 0)";
       expect(() => checkRendered("conversation-up")).toThrow("latest has its own opaque surface");
       latest.style.backgroundColor = "white"; left = 150;
       expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+  });
+  it("requires the thread to be clear under Raphael's tabs, with a soft ramp and its first message below it (R-UI-193)", () => {
+    const browser = new Window();
+    browser.document.body.innerHTML = '<div class="mb-chat"><div class="ra-scroll"></div></div><div class="rz-tabs"></div>';
+    const scroller = browser.document.querySelector(".ra-scroll"), tabs = browser.document.querySelector(".rz-tabs");
+    tabs.checkVisibility = () => true;
+    scroller.getBoundingClientRect = () => ({ top: 0 }); tabs.getBoundingClientRect = () => ({ bottom: 84, width: 200, height: 28 });
+    let at = { clear: 84, whole: 104, padding: 104 };
+    vi.stubGlobal("document", browser.document); vi.stubGlobal("innerHeight", 771);
+    vi.stubGlobal("getComputedStyle", () => ({ maskImage: `linear-gradient(rgba(0, 0, 0, 0) ${at.clear}px, rgb(245, 245, 245) ${at.whole}px)`, paddingTop: `${at.padding}px` }));
+    try {
+      expect(() => checkRendered("conversation-scroll-edge")).not.toThrow();
+      for (const changes of [{ clear: 60 }, { whole: 96, padding: 96 }, { padding: 90 }]) {
+        at = { clear: 84, whole: 104, padding: 104, ...changes };
+        expect(() => checkRendered("conversation-scroll-edge"), JSON.stringify(changes)).toThrow("the ramp under it is soft");
+      }
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
   it("requires an event check button to match the scope control height and baseline", () => {
@@ -412,6 +472,21 @@ describe("rendered look checks", () => {
       user.getBoundingClientRect = () => rectangle(30, 90);
       expect(() => checkRendered('login-private')).toThrow('without clipping the account');
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); browser.happyDOM.abort(); }
+  });
+  it("the computer menu lets the owner teach on an available computer", () => {
+    const browser = new Window();
+    browser.__look = { calls: [] };
+    browser.document.body.innerHTML = '<div id="app-popover"><button role="menuitem" data-pick="teach">教他做一次</button><button role="menuitem" data-pick="send-file">傳送檔案到電腦</button></div>';
+    const menu = browser.document.querySelector('#app-popover');
+    menu.checkVisibility = () => true;
+    menu.getBoundingClientRect = () => ({ width: 180, height: 90 });
+    vi.stubGlobal('window', browser);
+    vi.stubGlobal('document', browser.document);
+    try {
+      expect(() => checkRendered('computer-menu-teach-only')).not.toThrow();
+      menu.querySelector('button').disabled = true;
+      expect(() => checkRendered('computer-menu-teach-only')).toThrow('offers teaching');
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
   it("the computer menu scene binds its own viewer without another selected desktop scene", () => {
     const menus = scenes.filter(scene => scene.name === 'computer-menu-teach-only');
@@ -684,8 +759,8 @@ describe("rendered look checks", () => {
   it.each([["zh-TW", "拉斐爾的快速提問"], ["en", "Raphael's quick question"], ["ja", "ラファエルのクイック質問"]])("quick model purpose uses its current localized row label in %s without a helper paragraph", (locale, purpose) => {
     const win = new Window();
     win.document.documentElement.lang = locale;
-    win.document.body.innerHTML = `<div data-row="quick-model"><div class="t">${purpose}</div><button class="mp-trigger"><span class="mp-tname">GPT</span><span class="mp-source">Codex</span></button><span data-price="quick-model">Subscription</span></div>`;
-    win.document.querySelector('.mp-trigger').getBoundingClientRect = () => ({ width: 200, height: 60 });
+    win.document.body.innerHTML = `<div data-row="quick-model"><div class="lbl"><div class="t">${purpose}</div><div class="d"><span class="mp-from">Codex</span> <span data-price="quick-model">Subscription</span></div></div><button class="mp-trigger"><span class="mp-tname">GPT</span></button></div>`;
+    for (const part of win.document.querySelectorAll('.mp-trigger, .mp-from')) part.getBoundingClientRect = () => ({ width: 200, height: 32 });
     vi.stubGlobal('document', win.document);
     try {
       expect(() => checkRendered('quick-model-row')).not.toThrow();
@@ -805,6 +880,15 @@ describe("rendered look checks", () => {
     window.document.querySelector('.dim').style.color = 'rgb(245,245,245)';
     window.document.querySelector('style').textContent = '.vanish:hover{background-color:rgba(245,245,245,.14)}';
     expect(audit().productRules.filter(item => item.rule === 'R-UI-52')).toEqual([]);
+  });
+  it("measures words on a graded bubble against both of its ends, and leaves a mask or a picture alone (R-UI-52)", () => {
+    const { window, audit } = productAudit('<div class="ans"><p class="said">Words</p><button class="lit">Press</button></div><style>.lit:hover{background-color:rgba(0,0,0,.06)}</style>');
+    const [bubble, said, lit] = [".ans", ".said", ".lit"].map(selector => window.document.querySelector(selector));
+    const found = (image, ink) => { bubble.style.backgroundImage = image; said.style.color = lit.style.color = ink; return audit().productRules.filter(item => item.rule === 'R-UI-52').map(item => item.class); };
+    expect(found("linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", "rgb(17,17,17)")).toEqual([]);
+    expect(found("linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", "rgb(200,200,200)")).toEqual(["said", "lit", "lit"]);
+    expect(found("linear-gradient(rgb(255, 255, 255), rgb(120, 120, 120))", "rgb(110,110,110)")).toEqual(["said", "lit", "lit"]);
+    expect(found("linear-gradient(to right, rgb(244, 244, 244), rgba(0, 0, 0, 0))", "rgb(240,240,240)")).toEqual([]);
   });
   it("reads a hover inside :is() as a hover, so a later clear fill overrides a general one (R-UI-52)", () => {
     const { audit } = productAudit('<div style="background-color:rgb(255,255,255)"><button class="btn stop" style="color:rgb(120,90,250)">Stop</button></div><style>.btn:hover:not(:disabled){background-color:rgb(120,90,250)}.btn.stop:is(:hover, :active):not(:disabled){background-color:transparent}</style>');
@@ -1003,7 +1087,7 @@ describe("rendered look checks", () => {
     const { window, audit } = productAudit('<div class="ob-col"><h2 style="font-size:20px">Welcome</h2></div><div class="ob-actions"><button class="btn pri" style="border:1px solid gray">Start</button></div>');
     window.document.querySelector('.ob-actions').getBoundingClientRect = () => ({ left: 10, top: 10, right: 410, bottom: 40, width: 400, height: 30 });
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-37', 'R-UI-37']);
-    window.document.querySelector('h2').style.fontSize = '28px';
+    window.document.querySelector('h2').style.fontSize = '22px';
     window.document.querySelector('button').getBoundingClientRect = () => ({ left: 10, top: 10, right: 410, bottom: 40, width: 400, height: 30 });
     expect(audit().productRules).toEqual([]);
   });
@@ -1037,6 +1121,38 @@ describe("rendered look checks", () => {
   it("rejects duplicate custom and native tooltips", () => {
     const { audit } = productAudit('<button data-tooltip="Save" title="Save">Save</button><button data-tooltip="Open"><svg><title>Open</title></svg></button><button title="Native">Native</button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-26', 'R-UI-26']);
+  });
+  it("rejects overlapping tips and popovers but lets a menu keep its submenu", () => {
+    const { window, audit } = productAudit('<div role="tooltip" hidden></div><div class="rc-tip" hidden></div><div id="app-popover"></div><div id="app-submenu"></div>');
+    const [tip, chart, menu] = window.document.body.children;
+    const extras = () => audit().productRules.filter(item => item.rule === "R-UI-26").length;
+    expect(extras()).toBe(0);
+    tip.hidden = false;
+    expect(extras()).toBe(1);
+    chart.hidden = false;
+    expect(extras()).toBe(2);
+    menu.hidden = true;
+    expect(extras()).toBe(1);
+    chart.hidden = true;
+    expect(extras()).toBe(0);
+  });
+  it("allows one tooltip described by a control in the open menu", () => {
+    const { window, audit } = productAudit('<div role="tooltip" id="hint"></div><div id="app-popover"><button aria-describedby="details hint">Item</button></div>');
+    const extras = () => audit().productRules.filter(item => item.rule === "R-UI-26").length;
+    expect(extras()).toBe(0);
+    window.document.querySelector("button").removeAttribute("aria-describedby");
+    expect(extras()).toBe(1);
+  });
+  it("rejects stacked notices and tips over a notice while ignoring the queue", () => {
+    const { window, audit } = productAudit('<div class="toast">First</div><div class="toast" hidden>Next</div><div role="tooltip" hidden>Hint</div>');
+    const [, next, tip] = window.document.body.children;
+    const extras = () => audit().productRules.filter(item => item.rule === "R-TOAST-01").length;
+    expect(extras()).toBe(0);
+    next.hidden = false;
+    expect(extras()).toBe(1);
+    next.hidden = true;
+    tip.hidden = false;
+    expect(extras()).toBe(1);
   });
   it("rejects visible row destruction but permits overflow menus", () => {
     const { audit } = productAudit('<div class="mp-resource"><button class="danger">Delete</button></div><div role="menu"><div class="mp-resource"><button class="danger">Delete</button></div></div><div class="mp-resource" hidden><button class="danger">Delete</button></div>');
@@ -1113,6 +1229,12 @@ describe("rendered look checks", () => {
       '<div class="peer-chat"><button class="btn icon conversation-latest peer-latest" style="border:1px solid gray;background:white"></button></div><button class="btn icon conversation-latest" style="border:1px solid gray;background:white"></button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-16', 'R-UI-18']);
   });
+  it("permits the hairline of the round header buttons and of no other icon", () => {
+    const button = '<button class="btn icon" style="border:0.5px solid gray"></button>';
+    const { audit } = productAudit(`<div class="page-agent"><aside class="mb-det"><div class="mb-det-head">${button}</div>${button}</aside><div class="mb-head"><div class="ra-tools">${button}</div>${button}</div></div>` +
+      `<div class="ms-bar">${button}</div><div class="ms-cover">${button}</div><div class="ms-head">${button}</div>`);
+    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18', 'R-UI-18', 'R-UI-18']);
+  });
   it("checks text frames and bare icon borders", () => {
     const { audit } = productAudit('<button class="btn" style="border: none">Save</button><button class="btn icon" style="border: 1px solid red">X</button><button class="btn" style="border: 1px solid red">Cancel</button><p class="desktop-docker-setup">尚未安裝 Docker <button class="btn desktop-docker-help" data-docker-help style="border: none">請 Raphael 安裝</button></p>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18', 'R-UI-18']);
@@ -1148,7 +1270,7 @@ describe("rendered look checks", () => {
     expect(audit().productRules.map(item => item.rule)).toContain('R-UI-27');
   });
   it("distinguishes navigation from ordinary text actions", () => {
-    const { audit } = productAudit('<button class="btn mb-panel-back" style="border:0">Members</button><button class="btn mc-source" style="border:0">Provider</button><button class="btn cs-main" style="border:0">Notion service details</button><button class="btn ho-row" style="border:0">Dentist</button><button class="btn conversation-new" style="border:0">New conversation</button>');
+    const { audit } = productAudit('<button class="btn ms-open" style="border:0">Members</button><button class="btn mc-source" style="border:0">Provider</button><button class="btn cs-main" style="border:0">Notion service details</button><button class="btn ho-row" style="border:0">Dentist</button><button class="btn conversation-new" style="border:0">New conversation</button>');
     expect(audit().productRules.map(item => item.text)).toEqual(['New conversation']);
   });
   it.each(scenes.filter(scene => scene.name.endsWith("composer-learn")))("keeps $name correction data distinct from untranslated UI", scene => {
@@ -1409,16 +1531,16 @@ it("rejects divergent store add classes, row markup and card styling", () => {
     const first = browser.document.querySelector('.cs-card');
     const tx = first.querySelector('.tx');
     tx.insertAdjacentHTML('beforeend', '<span class="sub">What the app does</span>');
-    expect(() => checkRendered("plugins-store-rows")).toThrow("only its waiting sign-in");
+    expect(() => checkRendered("plugins-store-rows")).toThrow("under the name stands what the app does");
     tx.querySelector('.sub').remove();
     tx.insertAdjacentHTML('beforeend', '<span class="sub wait">…</span>');
     expect(checkRendered("plugins-store-rows").rows).toBe(2);
     tx.querySelector('.sub').remove();
     first.querySelector('.nm').insertAdjacentHTML('beforeend', '<b class="need">Needs a key</b>');
-    expect(() => checkRendered("plugins-store-rows")).toThrow("nothing it would have to explain");
+    expect(() => checkRendered("plugins-store-rows")).toThrow("no row says what connecting it would ask");
     first.querySelector('.need').remove();
     first.style.display = 'grid';
-    expect(() => checkRendered("plugins-store-rows")).toThrow("one line with nothing it would have to explain");
+    expect(() => checkRendered("plugins-store-rows")).toThrow("no row says what connecting it would ask");
     first.style.display = 'flex';
     const second = browser.document.querySelectorAll('.cs-card')[1];
     const add = second.querySelector('[data-conn="join"]');
@@ -1442,10 +1564,10 @@ it("rejects divergent store add classes, row markup and card styling", () => {
 
 it("rejects a Composio row that the dialog's edge cuts, or that sinks under its list (composio-foot)", () => {
   const browser = new Window();
-  browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="cs-results" data-cs-scroll style="overflow-y:auto"><div data-cs-body>' +
-    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div>';
+  browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="modal-body" style="overflow-y:auto"><div class="cs-results" data-cs-scroll><div data-cs-body>' +
+    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div></div>';
   const doc = browser.document, box = (top, bottom) => ({ left: 0, right: 600, top, bottom, width: 600, height: bottom - top });
-  const scroller = doc.querySelector('[data-cs-scroll]'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
+  const scroller = doc.querySelector('.modal-body'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
   const sentence = row.children[1], button = row.querySelector('button');
   let rowBox = box(430, 480), lineBox = box(440, 456), cardBox = box(300, 360);
   modal.getBoundingClientRect = () => box(50, 500); scroller.getBoundingClientRect = () => box(100, 500);
@@ -1471,7 +1593,7 @@ it("rejects a price broken inside a part that a line of its row could hold, and 
   const browser = new Window();
   const parts = ['輸入 $2.00 / 輸出 $12 約每百萬字', '圖片輸出 $30 每百萬單位'];
   browser.document.body.innerHTML = '<div class="mc-row" style="padding:0"><span class="mc-model-line"><strong>Gemini</strong></span><span class="mc-price">' +
-    `<span class="price-part">${parts[0]}</span> <span class="price-part">· ${parts[1]}</span></span></div>`;
+    `<span class="price-part">${parts[0]}</span> <span class="price-part">·\u00a0${parts[1]}</span></span></div>`;
   const doc = browser.document, row = doc.querySelector('.mc-row'), price = doc.querySelector('.mc-price'), strong = doc.querySelector('strong');
   price.checkVisibility = () => true; price.getBoundingClientRect = () => ({ width: 200, height: 40 });
   Object.defineProperty(row, 'clientWidth', { value: 500 });

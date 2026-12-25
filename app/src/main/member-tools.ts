@@ -7,15 +7,31 @@ export const connectedApps = (choices: ToolChoices): ToolChoices["connections"] 
 export const toolOn = (tools: Member["tools"], id: string): boolean => tools === null || tools.includes(id);
 
 export function createToolSwitches(update: (id: number, patch: { tools: Member["tools"] }) => Promise<unknown>) {
-  let pending: { id: number; tools: Member["tools"] } | null = null;
-  const now = (member: Member): Member["tools"] => pending?.id === member.id ? pending.tools : member.tools;
+  type Press = { id: number; app: string; on: boolean; choices: ToolChoices };
+  const stored = new Map<number, Member["tools"]>(), waiting: Press[] = [];
+  let turn: Promise<unknown> = Promise.resolve();
+  const pressed = (tools: Member["tools"], press: Press): Member["tools"] => toolOn(tools, press.app) === press.on ? tools : toolsAfterToggle(tools, press.choices, press.app);
+  const now = (member: Member): Member["tools"] => waiting.filter(press => press.id === member.id).reduce(pressed, stored.has(member.id) ? stored.get(member.id)! : member.tools);
   return {
     now,
-    busy: () => pending !== null,
-    async toggle(member: Member, choices: ToolChoices, app: string): Promise<void> {
-      const mine = pending = { id: member.id, tools: toolsAfterToggle(now(member), choices, app) };
-      await update(member.id, { tools: mine.tools });
-      if (pending === mine) pending = null;
+    busy: () => waiting.length > 0,
+    toggle(member: Member, choices: ToolChoices, app: string): Promise<boolean> {
+      if (!stored.has(member.id)) stored.set(member.id, member.tools);
+      const press = { id: member.id, app, on: !toolOn(now(member), app), choices };
+      waiting.push(press);
+      const done = turn.then(async () => {
+        const tools = pressed(stored.get(press.id)!, press);
+        try {
+          const saved = await update(press.id, { tools }) !== false;
+          if (saved) stored.set(press.id, tools);
+          return saved;
+        } finally {
+          waiting.splice(waiting.indexOf(press), 1);
+          if (!waiting.some(other => other.id === press.id)) stored.delete(press.id);
+        }
+      });
+      turn = done.catch(() => {});
+      return done;
     },
   };
 }

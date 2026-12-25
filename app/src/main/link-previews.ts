@@ -1,6 +1,6 @@
 import { bindNavLayer } from "./nav-layers";
 import { isLocalAddress, messageUrl, urlLabel } from "./message-content";
-import { esc } from "./ui";
+import { claimTip, describeTip, esc, releaseTip } from "./ui";
 
 export interface LinkPreview {
   url: string;
@@ -49,35 +49,13 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     }
     return entry;
   };
-  const title = (chip: HTMLElement): void => {
-    const url = messageUrl(chip.dataset.linkUrl);
-    if (!url || chip.dataset.linkLoaded) return;
-    chip.dataset.linkLoaded = "true";
-    const entry = read(url);
-    const paint = (result: LinkPreview | null): void => {
-      if (!active || !root.contains(chip)) { delete chip.dataset.linkLoaded; return; }
-      const shown = usable(url, result);
-      const name = chip.querySelector<HTMLElement>(".link-name");
-      if (shown?.title && name) name.textContent = shown.title;
-      chip.dataset.linkState = shown?.title ? "ready" : "unavailable";
-    };
-    if (entry.result !== undefined) paint(entry.result);
-    else void entry.promise.then(paint);
-  };
-  const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
-    for (const entry of entries) if (active && entry.isIntersecting) { observer!.unobserve(entry.target); title(entry.target as HTMLElement); }
-  }, { root, rootMargin: "160px" }) : null;
-  const fallback = (): void => {
-    if (!active || observer) return;
-    const view = root.getBoundingClientRect();
-    for (const chip of root.querySelectorAll<HTMLElement>("[data-link-title]:not([data-link-loaded])")) {
-      const box = chip.getBoundingClientRect();
-      if (box.top <= view.bottom + 160 && box.bottom >= view.top - 160) title(chip);
-    }
-  };
-
   let hover: HTMLElement | null = null, timer = 0, over: HTMLElement | null = null;
-  const hide = (): void => { clearTimeout(timer); over = null; hover?.remove(); hover = null; };
+  const hide = (): void => {
+    releaseTip(hide);
+    clearTimeout(timer);
+    if (over && hover) describeTip(over, hover.id, false);
+    timer = 0; over = null; hover?.remove(); hover = null;
+  };
   const place = (chip: HTMLElement, card: HTMLElement): void => {
     const box = chip.getBoundingClientRect(), width = card.offsetWidth, height = card.offsetHeight, gap = 6;
     const left = Math.max(8, Math.min(box.left, innerWidth - width - 8));
@@ -85,17 +63,18 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     card.style.left = `${left}px`;
     card.style.top = `${below ? box.bottom + gap : Math.max(8, box.top - gap - height)}px`;
   };
-  const show = (chip: HTMLElement): void => {
-    const url = messageUrl(chip.dataset.linkUrl);
-    if (!url || isLocalAddress(url)) return;
+  const show = (chip: HTMLElement, url: string): void => {
+    const request = timer;
     const draw = (result: LinkPreview | null): void => {
-      if (!active || over !== chip || !chip.isConnected) return;
+      if (!active || request !== timer || over !== chip || !chip.isConnected) return;
       hover?.remove();
       hover = document.createElement("div");
       hover.className = "link-hover";
+      hover.id = `link-preview-${crypto.randomUUID()}`;
       hover.setAttribute("role", "tooltip");
       hover.innerHTML = previewHTML(url, usable(url, result));
       document.body.append(hover);
+      describeTip(chip, hover.id, true);
       bindNavLayer(hover, hide);
       place(chip, hover);
     };
@@ -104,38 +83,34 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     else void entry.promise.then(draw);
   };
   const enter = (event: Event): void => {
-    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a.link-chip");
-    if (!chip || !active || chip === over) return;
-    hide(); over = chip;
-    timer = window.setTimeout(() => show(chip), HOVER_MS);
+    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a[data-link-url]");
+    if (!chip || !active || chip === over || (event.type === "focusin" && !chip.classList.contains("link-chip"))) return;
+    hide();
+    const url = messageUrl(chip.dataset.linkUrl);
+    if (!url || isLocalAddress(url) || !claimTip(hide, chip)) return;
+    over = chip;
+    timer = window.setTimeout(() => show(chip, url), HOVER_MS);
   };
   const leave = (event: Event): void => {
-    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a.link-chip");
+    const chip = (event.target as Element | null)?.closest?.<HTMLElement>("a[data-link-url]");
     const to = (event as PointerEvent | FocusEvent).relatedTarget as Node | null;
     if (chip && chip === over && !(to && chip.contains(to))) hide();
   };
-  const escape = (event: KeyboardEvent): void => { if (event.key === "Escape" && hover) hide(); };
+  const escape = (event: KeyboardEvent): void => { if (event.key === "Escape" && over) hide(); };
   root.addEventListener("pointerover", enter);
   root.addEventListener("pointerout", leave);
   root.addEventListener("focusin", enter);
   root.addEventListener("focusout", leave);
   root.addEventListener("pointerdown", hide);
   root.addEventListener("click", hide);
-  root.addEventListener("scroll", () => { hide(); fallback(); }, { passive: true });
+  root.addEventListener("scroll", hide, { passive: true });
   document.addEventListener("keydown", escape);
 
   return {
     sync(): void {
       active = true;
-      observer?.disconnect();
-      for (const chip of root.querySelectorAll<HTMLElement>("[data-link-title]:not([data-link-loaded])")) {
-        const entry = cache.get(pageOf(chip.dataset.linkUrl ?? ""));
-        if (entry && entry.until > Date.now() && entry.result !== undefined) title(chip);
-        else observer?.observe(chip);
-      }
       if (over && !over.isConnected) hide();
-      fallback();
     },
-    pause(): void { active = false; observer?.disconnect(); hide(); },
+    pause(): void { active = false; hide(); },
   };
 }

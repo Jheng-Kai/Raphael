@@ -1,5 +1,11 @@
-.mb-dialog.cn-setup-dialog { width: min(520px, 100%); }
-.cn-setup-dialog .mb-dlg-body { gap: var(--sp-4); }
+.cn-setup-dialog .mb-dlg-body { padding-top: var(--sp-1); }
+.cn-setup-dialog .cn-setup { gap: var(--sp-3); font-size: var(--fs-xs); line-height: 18px; }
+.cn-setup-dialog .cn-lead { color: var(--text-2); }
+.cn-setup-dialog :is(.cn-where h3, .cn-label) { font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
+.cn-setup-dialog :is(.cn-where, .cn-redirect, .cn-field) { gap: calc(var(--sp-1) + 2px); }
+.cn-setup-dialog .cn-field > .cn-hint { order: 1; line-height: 18px; }
+.cn-setup-dialog .cn-keep { align-items: center; min-height: var(--h-ctl-lg); padding: var(--sp-2) var(--sp-3); border: var(--hair) solid var(--float-ctl-edge); border-radius: var(--r-md); background: var(--float-ctl); }
+.cn-setup-dialog .cn-keep > .i { margin: 0; }
 .cn-setup { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
 .cn-setup p { margin: 0; }
 .cn-lead { color: var(--text); text-wrap: pretty; }
@@ -22,3 +28,4 @@
 .cn-setup .note .st { flex: 1 1 14em; min-width: 0; align-items: flex-start; white-space: normal; }
 .cn-setup .note .st .dot { margin-top: 0.45em; flex: none; }
 .cn-setup [data-setup-status]:empty { display: none; }
+.inline-connection-setup .card-detail > * + * { margin-top: var(--sp-3); }

@@ -18,14 +18,16 @@ test('a member working at its computer adds nothing to the conversation, and onl
 
 test.each(['returning', 'running', 'done', 'stopped', 'expired', 'absent'] as const)(
   'a computer handoff leaves the conversation when the request is %s (R-CARD-15, R-COMP-HANDOFF-01)', state => {
-    document.body.innerHTML = '<div data-desktop-slot="42"></div>';
+    document.body.innerHTML = '<ol><li class="tn"><div data-desktop-slot="42"></div></li></ol>';
     const timeline = mountDesktopTimeline(document.body);
     const work: DesktopWork = {id:'work', request_id:'nonce', turn_id:42, state:'waiting_control', reason:'sign_in', tool:'get_desktop_state'};
     const running = {state:'running', ready:true, control:'member'} as const;
     timeline.update({...running, works:[work]});
     expect(document.querySelector('.computer-card')).not.toBeNull();
+    expect(document.querySelector('.tn')!.classList.contains('has-slot-card')).toBe(true);
     timeline.update({...running, works:state === 'absent' ? [] : [{...work, state}]});
     expect(document.querySelector('.computer-card')).toBeNull();
+    expect(document.querySelector('.tn')!.classList.contains('has-slot-card')).toBe(false);
     expect(document.body.textContent).toBe('');
     document.body.innerHTML = '<div data-desktop-slot="42"></div>';
     timeline.sync();

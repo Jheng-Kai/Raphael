@@ -71,3 +71,27 @@ test("a picture under a short line is measured too, so a tall picture still offe
   expect(root.firstElementChild!.classList.contains("is-clipped")).toBe(true);
   expect(root.querySelector("button")!.hidden).toBe(false);
 });
+
+test("a bubble of a turn marked far by a held edge is not measured, so the turn is not laid out for it", () => {
+  const root = document.createElement("ol"); document.body.append(root);
+  root.innerHTML = Array.from({ length: 100 }, (_, at) => `<li${at < 96 ? " data-far" : ""}><div data-expandable><div class="message-text">${"A long question about the report ".repeat(8)}</div><button data-act="expand-message" hidden></button></div></li>`).join("");
+  let reads = 0;
+  for (const text of root.querySelectorAll(".message-text")) Object.defineProperties(text, { clientHeight: { get: () => { reads++; return 100; } }, scrollHeight: { value: 400 } });
+  measureMessagePreviews(root, { all: true });
+  expect(reads).toBe(4);
+  expect(root.querySelectorAll(".is-clipped")).toHaveLength(4);
+});
+
+test("each preview is read once before any fold changes the layout of its neighbours", () => {
+  const root = document.createElement("ol");
+  document.body.append(root);
+  root.innerHTML = `<li data-expandable><div class="message-text">${"A long question ".repeat(10)}</div><button data-act="expand-message" hidden></button></li>`.repeat(4);
+  const before: number[] = [];
+  for (const text of root.querySelectorAll(".message-text")) Object.defineProperties(text, {
+    clientHeight: { get: () => { before.push(root.querySelectorAll(".is-clipped, button:not([hidden])").length); return 80; } },
+    scrollHeight: { value: 160 },
+  });
+  measureMessagePreviews(root);
+  expect(before).toEqual([0, 0, 0, 0]);
+  expect(root.querySelectorAll(".is-clipped button:not([hidden])")).toHaveLength(4);
+});

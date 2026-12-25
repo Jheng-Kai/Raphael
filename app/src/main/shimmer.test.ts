@@ -115,7 +115,7 @@ test("the light's copy is laid out as the words are: the same box, cut short or 
 
 test("dimmed words under a light stay readable on every surface of both themes (R-UI-52)", () => {
   const tokens = readFileSync(join(__dirname, "styles.css"), "utf8");
-  const share = Number(/--shimmer-dim: color-mix\(in srgb, currentColor (\d+)%, transparent\);/.exec(rule(".shimmer"))![1]) / 100;
+  const shareIn = (selector: string): number => Number(/--shimmer-dim: color-mix\(in srgb, currentColor (\d+)%, transparent\);/.exec(rule(selector))![1]) / 100;
   const block = (selector: string): string => new RegExp(`\\n${escape(selector)} \\{([\\s\\S]*?)\\r?\\n\\}`).exec(tokens)![1]!;
   const hex = (declarations: string, name: string): number[] => {
     const value = new RegExp(`--${name}: #([0-9a-f]{6});`).exec(declarations)![1]!;
@@ -123,7 +123,7 @@ test("dimmed words under a light stay readable on every surface of both themes (
   };
   const lightness = (rgb: number[]): number => rgb.map(c => c / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
   for (const theme of [":root", ':root[data-theme="dark"]']) {
-    const declarations = block(theme);
+    const declarations = block(theme), share = shareIn(theme === ":root" ? ':root:not([data-theme="dark"]) .shimmer' : ".shimmer");
     for (const surface of ["content", "panel", "side", "surface-2", "hover"]) for (const [words, mix] of [["text-2", share], ["text-3", share], ["text", 1]] as const) {
       const under = hex(declarations, surface), painted = hex(declarations, words).map((c, i) => mix * c + (1 - mix) * under[i]!);
       const [high, low] = [lightness(painted), lightness(under)].sort((a, b) => b - a);

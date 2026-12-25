@@ -58,13 +58,16 @@ function standingPermission(card: PermissionCard): string {
   return t("perm.always");
 }
 
+const commandHTML = (command: string): string =>
+  command.split(/(\s+)/).map(piece => piece.includes("-") ? `<span>${esc(piece)}</span>` : esc(piece)).join("");
+
 function actionHTML(card: PermissionCard, answerable: boolean): string {
   if (!waitsForYes(card)) return "";
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
   return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
     (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
-    btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
-    (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "");
+    `<span class="card-refusals">` + btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
+    (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "") + `</span>`;
 }
 
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
@@ -89,7 +92,7 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
   const quiet = stopped && card.state === "cancelled";
   const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${esc(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
+  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
   return cardHTML({
     title, markdownTitle: !!own, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
@@ -120,8 +123,8 @@ export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuesti
 
 const letter = (index: number): string => String.fromCharCode(65 + index);
 
-const choiceRow = (index: number, words: string, note: string | undefined, attrs: string, multiple: boolean): string =>
-  btn(`<span data-choice-letter><span>${letter(index)}</span>${multiple ? ico("check") : ""}</span>` +
+const choiceRow = (index: number, words: string, note: string | undefined, attrs: string): string =>
+  btn(`<span data-choice-letter><span>${letter(index)}</span>${ico("check")}</span>` +
     `<span class="question-words"><span>${esc(words)}</span>${note ? `<span class="question-note">${esc(note)}</span>` : ""}</span>`, "question-choice", attrs);
 
 export function questionAnswerText(question: OwnerQuestion): string | null {
@@ -132,16 +135,21 @@ export function questionAnswerText(question: OwnerQuestion): string | null {
   return answer ? answer.replace(/\s*\n\s*/g, " ") : t("ownerQuestion.answered");
 }
 
+function answerMark(question: OwnerQuestion): string {
+  const answer = question.result?.answer, chosen = Array.isArray(answer) && answer.length === 1 ? answer[0] : answer;
+  const index = question.result?.skipped ? (question.skip ? question.options.length : -1) : typeof chosen === "string" ? question.options.indexOf(chosen) : -1;
+  return `<span data-choice-letter>${index < 0 ? ico("check") : `<span>${letter(index)}</span>`}</span>`;
+}
+
 function waitingForm(question: OwnerQuestion, id: string, multiple: boolean): string {
   const rows = question.options.map((option, index) => choiceRow(index, option, question.descriptions?.[index],
-    ` data-owner-option="${esc(option)}"${multiple ? ' role="checkbox" aria-checked="false"' : ""}`, multiple)).join("") +
-    (question.skip ? choiceRow(question.options.length, t("ownerQuestion.skip"), undefined, " data-owner-skip", false) : "");
+    ` data-owner-option="${esc(option)}"${multiple ? ' role="checkbox" aria-checked="false"' : ""}`)).join("") +
+    (question.skip ? choiceRow(question.options.length, t("ownerQuestion.skip"), undefined, " data-owner-skip") : "");
   const own = question.free_text ? `<div class="question-own question-submit"><textarea class="mb-fin" rows="1" data-owner-answer-input="${id}" aria-label="${esc(t("cards.answer"))}" maxlength="4000" placeholder="${esc(t("cards.answer"))}"></textarea>` +
     (multiple ? "" : btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="text" hidden disabled')) + `</div>` : "";
   return `<div class="owner-question-form">` +
-    (question.kind === "show_page" ? `<div class="card-actions">${btn(esc(t("desktop.done")), "sm pri", ` data-owner-option="${esc(t("desktop.done"))}"`)}</div>` : "") +
-    (rows || own ? `<div class="card-well question-choices">${rows}${own}</div>` : "") +
-    `<div role="alert" hidden></div></div>`;
+    (rows || own ? `<div class="question-choices">${rows}${own}</div>` : "") +
+    `</div>`;
 }
 
 export const settledByMessage = (question: OwnerQuestion): boolean => question.result?.by === "message";
@@ -158,8 +166,9 @@ export function ownerQuestionHTML(question: OwnerQuestion, stopped = false): str
     hideStatus: (waiting && cardPromptText("question") === undefined) || (!waiting && line !== null) || (stopped && question.state === "cancelled"),
     body: waiting ? question.subtitle || (multiple ? t("ownerQuestion.many") : undefined) : undefined,
     content: waiting ? waitingForm(question, id, multiple) : line !== null
-      ? `<div class="card-well question-answer">${btn(`<span class="question-answer-text">${esc(line)}</span>${ico("check")}`, "question-answer-line", ' data-owner-line aria-expanded="false"')}</div>` : "",
-    actions: waiting && multiple ? btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="choices" disabled') : "",
+      ? `<div class="question-answer">${btn(`${answerMark(question)}<span class="question-answer-text">${esc(line)}</span>`, "question-answer-line", ' data-owner-line aria-expanded="false"')}</div>` : "",
+    actions: !waiting ? "" : (multiple ? btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="choices" disabled') : "") +
+      (question.kind === "show_page" ? btn(esc(t("desktop.done")), "sm pri", ` data-owner-option="${esc(t("desktop.done"))}"`) : ""),
     close: waiting ? waitingCloseHTML(' data-owner-answer="cancel"', t("common.close")) : "", cls: "permission-card owner-question",
     attrs: ` data-owner-question="${id}" data-owner-turn="${question.turn_id}" data-owner-kind="${esc(question.kind)}" data-owner-page="${esc(question.kind === "show_page" ? question.card_id : "")}" data-card-state="${question.state}"${multiple ? ' data-owner-multiple="true"' : ""} tabindex="0"`,
   });
@@ -168,8 +177,12 @@ export function ownerQuestionHTML(question: OwnerQuestion, stopped = false): str
 const drawsCard = (turn: AgentTurn, id: string): boolean =>
   [...turn.secrets ?? [], ...turn.connectors ?? [], ...turn.drafts ?? [], ...turn.connection_proposals ?? []].some(card => card.id === id);
 
+export const showsOwnerQuestion = (turn: AgentTurn, question: OwnerQuestion): boolean =>
+  question.kind === "ask_owner" || question.kind === "show_page" ? !settledByMessage(question)
+    : question.state === "asked" && !drawsCard(turn, question.card_id);
+
 export const ownerQuestionsHTML = (turn: AgentTurn, settled?: boolean): string => (turn.owner_questions ?? [])
-  .filter(question => settled === undefined || (question.state !== "asked") === settled).map(question =>
+  .filter(question => (settled === undefined || (question.state !== "asked") === settled) && showsOwnerQuestion(turn, question)).map(question =>
   question.kind === "ask_owner" || question.kind === "show_page" ? ownerQuestionHTML(question, stoppedTurn(turn)) :
-    question.state === "asked" && !drawsCard(turn, question.card_id) ? `<div class="cc-actions" data-owner-question="${esc(question.id)}">` +
-      btn(esc(t("common.cancel")), "sm", ' data-owner-answer="cancel"') + `<div role="alert" hidden></div></div>` : "").join("");
+    `<div class="cc-actions" data-owner-question="${esc(question.id)}">` +
+      btn(esc(t("common.cancel")), "sm", ' data-owner-answer="cancel"') + `<div role="alert" hidden></div></div>`).join("");

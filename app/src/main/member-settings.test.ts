@@ -27,6 +27,8 @@ vi.mock("./api", () => api);
 
 import { createMemberSettings, type MemberSettings } from "./member-settings";
 import { setLocale, t } from "./i18n";
+import { describeError } from "./format";
+import { stepOpenLayer } from "./dismissals";
 import { resetAsks } from "./chat-ask";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
@@ -81,7 +83,7 @@ test.each([3, 0])("Computer comes first and holds the live computer settings for
   expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
   const tab = $('.ms-nav [data-cat="computer"]');
   expect(tab.textContent).toBe(t("members.panelTab.computer"));
-  expect(tab.querySelector("svg.i")).not.toBeNull();
+  expect(tab.querySelector("svg.i")).toBeNull();
   expect(tab.getAttribute("aria-current")).toBe("page");
   expect($('.ms-content[data-cat="computer"]').firstElementChild).toBe(computer);
   expect(shown).toHaveBeenCalledTimes(1);
@@ -116,7 +118,7 @@ beforeEach(() => {
 });
 
 describe("the page of a member", () => {
-  test("a cover, the face across its edge, the name and the role in place, then the kinds on the left and one kind shown", async () => {
+  test("a cover, the face across its edge, the name and the role in place, then the kinds in a row and one kind shown", async () => {
     await open();
     expect(page.isOpen()).toBe(true);
     expect($(".ms-cover").dataset.pattern).toBe("dots");
@@ -231,6 +233,9 @@ describe("the page of a member", () => {
     const choose = async (): Promise<void> => {
       await press('[data-ms="cover"]');
       document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+      vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementationOnce(async function (this: HTMLImageElement) {
+        Object.defineProperties(this, {naturalWidth: {value: 320}, naturalHeight: {value: 240}});
+      });
       const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
       Object.defineProperty(picker, "files", { value: [new File([new Uint8Array([137, 80, 78, 71])], "sea.png", { type: "image/png" })], configurable: true });
       picker.dispatchEvent(new Event("change"));
@@ -252,10 +257,40 @@ describe("the page of a member", () => {
     expect($(".ms-cover").dataset.pattern).toBe("dots");
     expect(host.back).not.toHaveBeenCalled();
     await choose();
+    const refusal = new Error("Picture refused");
+    api.membersSetCover.mockRejectedValueOnce(refusal);
     await press('[data-ms="cover-save"]');
+    expect(document.body.textContent).toContain(describeError(refusal));
+    expect(host.update).not.toHaveBeenCalled();
+    await press('[data-ms="cover-save"]');
+    expect(api.membersSetCover).toHaveBeenCalledTimes(2);
     expect(api.membersSetCover).toHaveBeenCalledWith(3, { name: "sea.png", mime: "image/png", data: "iVBORw==" });
-    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 });
+    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 }, undefined, t("memberSettings.positionNotSaved"));
     expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+  });
+
+  test("a new cover picture whose place cannot be saved ends the placing with the picture the core has and says so", async () => {
+    list = LIST;
+    await open();
+    await press('[data-ms="cover"]');
+    document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+    vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementationOnce(async function (this: HTMLImageElement) {
+      Object.defineProperties(this, {naturalWidth: {value: 320}, naturalHeight: {value: 240}});
+    });
+    const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
+    Object.defineProperty(picker, "files", { value: [new File([new Uint8Array([137, 80, 78, 71])], "sea.png", { type: "image/png" })], configurable: true });
+    picker.dispatchEvent(new Event("change"));
+    await flush();
+    host.update.mockImplementationOnce(async () => {
+      list = { ...LIST, members: LIST.members.map(m => m.id === 3 ? { ...m, cover: { kind: "image" as const, url: "data:image/png;base64,iVBORw==" } } : m) };
+      return false;
+    });
+    await press('[data-ms="cover-save"]');
+    expect(api.membersSetCover).toHaveBeenCalledTimes(1);
+    expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 }, undefined, t("memberSettings.positionNotSaved"));
+    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+    expect(page.el.querySelector('[data-ms="cover-cancel"]')).toBeNull();
+    expect($<HTMLImageElement>(".ms-cover-img").getAttribute("src")).toBe("data:image/png;base64,iVBORw==");
   });
 
   test("personality and instructions are one kind of row, whole: a press opens a field in place, as tall as its words, and leaving it saves", async () => {
@@ -299,7 +334,7 @@ describe("the page of a member", () => {
         const button = $(`[data-ms="edit"][data-field="${field}"]`);
         const card = button.parentElement!;
         const edge = getComputedStyle(card).borderTopWidth;
-        expect(edge).toBe("1px");
+        expect(edge).toBe("0.5px");
         document.documentElement.setAttribute("data-keys", "");
         await press(`[data-ms="edit"][data-field="${field}"]`);
         const box = $<HTMLTextAreaElement>(`#ms-${field}`);
@@ -316,8 +351,7 @@ describe("the page of a member", () => {
       }
       page.el.remove();
     }
-    const placeholder = style.textContent.match(/\.ms-field::placeholder\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(placeholder).toContain("padding-inline-start: var(--sp-1)");
+    expect(style.textContent).not.toContain(".ms-field::placeholder");
   });
 
   test("saving shows the words with the page's spinner for the pencil until the core answers, and says nothing when it has, as the name and the role beside it do", async () => {
@@ -635,14 +669,42 @@ describe("tools and notifications", () => {
   });
 });
 
+test("the page is one column of 859 px under a 125 px cover: a 26 px name, a row of 28 px pills, and cards as wide as the column whose rows are 56 px", () => {
+  const css = readFileSync(join(__dirname, "member-settings.css"), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector: string): string => css.split("\n").find((line) => line.startsWith(`${selector} {`)) ?? "";
+  expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toMatch(/--pa-page-w: 859px;\s+--pa-page-name: 26px;/);
+  expect(rule(".ms-body")).toContain("max-width: calc(var(--pa-page-w) + 2 * var(--sp-5)); margin-inline: auto; padding: 0 var(--sp-5) var(--sp-6);");
+  expect(css).toMatch(/\.ms-cover \{[^}]*position: relative; height: 125px;/);
+  expect(rule(".ms-name")).toContain("font-size: var(--pa-page-name); font-weight: var(--weight-regular); line-height: 32px;");
+  expect(rule(".ms-nav")).toContain("flex-wrap: wrap; gap: 2px;");
+  expect(rule(".ms-nav > .nav")).toContain("min-height: var(--h-tab); padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-sm);");
+  expect(rule(".ms-layout")).toContain("gap: calc(var(--sp-5) + var(--sp-1));");
+  expect(rule(".ms-pane .slist")).toBe(".ms-pane .slist { max-width: none; }");
+  expect(rule(".ms-list")).toContain("--ms-row: 56px;");
+  expect(css).not.toContain("@container");
+});
+
 describe("going back", () => {
+  test("a scrolled page fades out under the strip that drags the window", async () => {
+    await open();
+    const scroll = $<HTMLElement>(".ms-scroll"), pane = scroll.parentElement!;
+    expect(pane.hasAttribute("data-scrolled")).toBe(false);
+    scroll.scrollTop = 40;
+    scroll.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(pane.hasAttribute("data-scrolled")).toBe(true));
+    const css = readFileSync(join(__dirname, "member-settings.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain("\n.ms-pane[data-scrolled] > .ms-scroll { mask-image: linear-gradient(to bottom, transparent calc(var(--pa-top) - var(--sp-5)), var(--text) var(--pa-top)); }\n");
+  });
+
   test("the round × at the header's top right and Escape go back to the conversation, in a view the arrow and Escape step out to the page first", async () => {
     await open();
     const close = $('.ms-bar > .close-button[data-ms="close"]');
     expect(close.getAttribute("aria-label")).toBe(t("common.close"));
     expect(close.parentElement!.hasAttribute("data-window-drag")).toBe(true);
     const css = readFileSync(join(__dirname, "member-settings.css"), "utf8");
-    expect(css).toContain('.ms-pane[data-view="main"] .ms-bar { align-items: center; justify-content: flex-end; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-4); }');
+    expect(css).toContain("align-items: center; box-sizing: border-box; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 max(var(--sp-3), var(--pa-top-start)); }");
+    expect(css).toContain('.ms-pane[data-view="main"] .ms-bar { justify-content: flex-end; }');
+    expect(css).not.toMatch(/\.ms-bar[^{]*\{[^}]*background/);
     expect(css).toContain('.ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }');
     expect(css).not.toMatch(/.ms-bar {[^}]*pointer-events: none/);
     expect(css).toMatch(/\.page-agent > \.ms-pane \{ position: absolute; inset: 0; z-index: 21; display: grid;/);
@@ -753,4 +815,81 @@ describe("Raphael's page and the chief slime's", () => {
     expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     list = LIST;
   });
+});
+
+test("a cover with no decoded pixels cannot be positioned or saved", async () => {
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+  const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
+  Object.defineProperty(picker, "files", { value: [new File(["bad"], "broken.png", { type: "image/png" })], configurable: true });
+  picker.dispatchEvent(new Event("change"));
+  await flush();
+  expect(document.body.textContent).toContain(t("agent.attachUnreadable", {p0: "broken.png"}));
+  expect(page.el.querySelector('[data-ms="cover-save"]')).toBeNull();
+  expect(api.membersSetCover).not.toHaveBeenCalled();
+});
+
+test("a cover follows only its captured pointer and stops on capture loss", async () => {
+  list = {...LIST, members: LIST.members.map(m => m.id === 3 ? {...m, cover: {kind: "image" as const, url: "data:image/png;base64,AAAA", position: 30}} : m)};
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="reposition"]')!.click();
+  await flush();
+  const image = $<HTMLImageElement>(".ms-cover-img");
+  Object.defineProperties(image, {naturalWidth: {value: 200}, naturalHeight: {value: 200}});
+  $(".ms-cover").getBoundingClientRect = () => ({width: 200, height: 100}) as DOMRect;
+  const move = (type: string, pointerId: number, clientY: number) =>
+    image.dispatchEvent(new PointerEvent(type, {pointerId, clientY, button: 0, bubbles: true}));
+  move("pointerdown", 1, 60);
+  move("pointerdown", 2, 40);
+  move("pointermove", 2, 20);
+  move("pointercancel", 2, 20);
+  expect(image.style.objectPosition).toBe("50% 30%");
+  move("pointermove", 1, 50);
+  expect(image.style.objectPosition).toBe("50% 40%");
+  move("lostpointercapture", 1, 50);
+  move("pointermove", 1, 0);
+  expect(image.style.objectPosition).toBe("50% 40%");
+  move("pointerdown", 3, 60);
+  move("pointermove", 3, 70);
+  move("pointerup", 3, 70);
+  expect(image.style.objectPosition).toBe("50% 30%");
+  await press('[data-ms="cover-cancel"]');
+});
+
+test("a cover waits for its position to save and keeps the moved picture on failure", async () => {
+  list = {...LIST, members: LIST.members.map(m => m.id === 3 ? {...m, cover: {kind: "image" as const, url: "data:image/png;base64,AAAA", position: 30}} : m)};
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="reposition"]')!.click();
+  await flush();
+  const image = $<HTMLImageElement>(".ms-cover-img");
+  Object.defineProperties(image, {naturalWidth: {value: 200}, naturalHeight: {value: 200}});
+  $(".ms-cover").getBoundingClientRect = () => ({width: 200, height: 100}) as DOMRect;
+  const move = (type: string, pointerId: number, clientY: number) =>
+    image.dispatchEvent(new PointerEvent(type, {pointerId, clientY, button: 0, bubbles: true}));
+  move("pointerdown", 1, 60);
+  move("pointermove", 1, 50);
+  move("pointerup", 1, 50);
+  let finish!: (saved: boolean) => void;
+  host.update.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await press('[data-ms="cover-save"]');
+  for (const action of ["cover-save", "cover-cancel", "back", "close"]) {
+    expect($<HTMLButtonElement>(`[data-ms="${action}"]`).disabled).toBe(true);
+  }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  expect(stepOpenLayer("back")).toBe(true);
+  expect(host.back).not.toHaveBeenCalled();
+  expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(true);
+  expect(host.update).toHaveBeenCalledExactlyOnceWith(3, { cover_position: 40 });
+  finish(false);
+  await flush();
+  expect($(".ms-cover-img").style.objectPosition).toBe("50% 40%");
+  expect($<HTMLButtonElement>('[data-ms="cover-cancel"]').disabled).toBe(false);
+  await press('[data-ms="cover-save"]');
+  expect(host.update).toHaveBeenCalledTimes(2);
+  expect(host.update).toHaveBeenLastCalledWith(3, { cover_position: 40 });
+  expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+  expect($<HTMLButtonElement>('[data-ms="back"]').disabled).toBe(false);
 });

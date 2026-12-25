@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
+  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet", "ownerQuestionAnswer",
@@ -168,6 +168,22 @@ test("while work runs the field sends message after message and stops nothing", 
   expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["First addition", "Second addition", "Third addition"]);
   expect(api.agentStop).not.toHaveBeenCalled();
   expectStop();
+});
+
+test.each([0, 3])("Enter after a press in member %s's conversation sends what the box holds", async member => {
+  mount(); await flush(); await choose(member, member ? 31 : 1);
+  agent.el.hidden = false;
+  const input = $<HTMLTextAreaElement>(".cmp-input"), scroll = $(".ra-scroll");
+  input.value = "Ship it";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(scroll.tabIndex).toBe(0);
+  scroll.focus();
+  document.getSelection()!.collapse(input.querySelector("p")!.firstChild!, 7);
+  const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  scroll.dispatchEvent(event);
+  await flush();
+  expect(event.defaultPrevented).toBe(true);
+  expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["Ship it"]);
 });
 
 test("a quick voice turn replaces recognition with the transcript while the answer is pending", async () => {
@@ -1119,7 +1135,7 @@ test("a failed typed send restores the exact draft and clears the failure on suc
  expect(input.value).toBe("Please review the note"); expect(document.querySelector(".composer-failure [data-card-retry]")).not.toBeNull();
  const failed = $(".composer-failure");
  expect(failed.getAttribute("role")).toBe("alert"); expect(failed.querySelector(".card-title")!.textContent).toBe("你的訊息");
- expect(failed.querySelector(".card-status.is-failed")!.textContent).toBe("未能傳送"); expect(failed.querySelector(".card-failure p")).toBeNull();
+ expect(failed.querySelector(".card-status.is-failed")!.textContent).toBe("未能傳送"); expect(failed.querySelector(".card-failure-note")).toBeNull();
  input.dispatchEvent(new Event("input", {bubbles:true}));
  $(".cmp-send").click(); await flush();
  expect(api.agentAskText).toHaveBeenCalledTimes(2); expect(document.querySelector(".composer-failure")).toBeNull();
@@ -1139,7 +1155,7 @@ test("a message the core did not take comes back with its files and the reason, 
  refuse("[-32602] Invalid params: attachment is unavailable"); await flush();
  expect(input.value).toBe("Typed meanwhile\n\nPlease review the note");
  expect($(".cmp-file").textContent).toContain("note.txt");
- expect($(".composer-failure .card-failure p").textContent).toBe("附加的檔案無法讀取");
+ expect($(".composer-failure .card-failure-note").textContent).toBe("附加的檔案無法讀取");
  expect(document.querySelector(".owner-message")).toBeNull();
 });
 
@@ -1174,7 +1190,7 @@ test("a message refused while another conversation is open waits in its own with
  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe(""); expect(document.querySelector(".composer-failure")).toBeNull();
  await choose(0);
  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Please review the note");
- expect($(".composer-failure .card-failure p").textContent).toBe("附加的檔案無法讀取");
+ expect($(".composer-failure .card-failure-note").textContent).toBe("附加的檔案無法讀取");
  await choose(3, 31); expect(document.querySelector(".composer-failure")).toBeNull();
  window.dispatchEvent(new Event("pagehide")); agent.el.remove(); mount(); await flush();
  await choose(3, 31); await choose(0);
@@ -1210,7 +1226,7 @@ test("/compact typed over the words a page put in the composer is the command, n
  turns = [live({ status: "done", text: "Pick one", owner_questions: [{ id: "q1", turn_id: 11, kind: "show_page", state: "asked", question: "Pick one",
   options: [], card_id: "p1", created_at_ms: 1 }] as unknown as AgentTurn["owner_questions"] })];
  writeDraftWords("member:0:1", { text: "The second plan", pageId: "p1" });
- api.agentAskText.mockResolvedValue(undefined); api.ownerQuestionAnswer.mockResolvedValue({ status: "answered" });
+ api.agentAskText.mockResolvedValue(undefined); api.ownerQuestionAnswer.mockResolvedValue({ status: "answered", accepted: true });
  mount(); await flush();
  expect(document.querySelector('[data-owner-page="p1"][data-card-state="asked"]')).not.toBeNull();
  await sendWords("/compact");
@@ -1488,4 +1504,86 @@ test("the recording ended without being sent: the button is the voice emblem, no
   await flush();
   expect($(".composer").dataset.taskState).toBe("idle");
   expect(isMic($(".cmp-voice"))).toBe(true);
+});
+
+test.each(["away", "back"])("an accepted page answer leaves a later picture when the owner is %s", async where => {
+  turns = [live({ status: "done", owner_questions: [{
+    id: "date", kind: "show_page", state: "asked", question: "Which day?", options: [], free_text: true,
+    task_id: 1, turn_id: 11, member_id: 0, card_id: "calendar", result: null,
+  }] })];
+  writeDraftWords("member:0:1", { text: "Monday", pageId: "calendar" });
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
+  mount(); await flush();
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  $<HTMLFormElement>(".composer").requestSubmit();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("date", "Monday");
+  await compose("Monday");
+  await choose(3);
+  input.value = "Monday";
+  input.dispatchEvent(new Event("input"));
+  if (where === "back") await choose(0);
+  accept(); await flush();
+  if (where === "away") {
+    expect(input.value).toBe("Monday");
+    await choose(0);
+  }
+  expect(input.value).toBe("");
+  expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
+  expect($(".cmp-page-note").hidden).toBe(true);
+});
+
+test.each(["away", "back"])("a member keeps a file that finishes reading while the owner is %s", async where => {
+  mount(); await flush();
+  const picker = $<HTMLInputElement>(".cmp-picker");
+  let finish!: () => void;
+  const file = new File([PICTURE], "later.png", { type: "image/png" });
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise(resolve => { finish = () => resolve(PICTURE.buffer); }) });
+  Object.defineProperty(picker, "files", { value: [file] });
+  picker.dispatchEvent(new Event("change"));
+  await flush();
+  $<HTMLFormElement>(".composer").requestSubmit();
+  await choose(3);
+  expect(document.querySelector(".cmp-chip")).toBeNull();
+  expect($(".composer").hasAttribute("aria-busy")).toBe(false);
+  if (where === "back") await choose(0);
+  const chip = document.querySelector(".cmp-chip");
+  if (where === "back") expect(chip?.getAttribute("aria-busy")).toBe("true");
+  finish(); await flush();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  if (where === "away") {
+    expect(document.querySelector(".cmp-chip")).toBeNull();
+    await choose(0);
+  } else expect($(".cmp-chip")).toBe(chip);
+  expect($(".cmp-chip").hasAttribute("aria-busy")).toBe(false);
+  $<HTMLFormElement>(".composer").requestSubmit(); await flush();
+  expect(api.agentAskText.mock.calls[0][1]).toEqual([{ name: "later.png", mime: "image/png", data: expect.any(String) }]);
+});
+
+test.each(["recording", "transcribing", "back", "here"])("member dictation joins a page draft without sending while %s", async when => {
+  writeDraftWords("member:0:1", { text: "Page words", pageId: "pick" });
+  api.agentVoiceDraft.mockResolvedValue(true);
+  mount(); await flush();
+  const button = $(".cmp-voice");
+  pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(300); await flush();
+  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  if (when === "recording") await choose(3);
+  pointer(button, "pointerup"); pointerClick(button); await flush();
+  expect(api.agentVoiceDraft).toHaveBeenCalledExactlyOnceWith(0, 1, expect.any(Function));
+  expect(api.agentVoiceComposed).not.toHaveBeenCalled();
+  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
+  if (when === "transcribing" || when === "back") await choose(3);
+  if (when === "back") { await choose(0); await compose("Edited words"); }
+  api.agentVoiceDraft.mock.calls[0][2]("spoken words");
+  emit({ type: "Dictation", phase: "pasted", agent: true, member_id: 0 });
+  if (when === "recording" || when === "transcribing") {
+    expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
+    await choose(0);
+  }
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe(when === "back" ? "Edited words spoken words" : "Page words spoken words");
+  expect($(".cmp-page-note").hidden).toBe(false);
+  if (when === "back") expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
+  expect(document.querySelector('[data-key="hearing"]')).toBeNull();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
 });

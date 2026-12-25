@@ -1,3 +1,4 @@
+import { trapDialogTab } from "./dialog-focus";
 import { pickSlime } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML as slimeTabsPickerHTML } from "./slime-tabs";
 import { onLocaleChange, t } from "./i18n";
@@ -21,6 +22,7 @@ export interface Dialog {
 }
 
 export interface DialogOptions {
+  opener?: HTMLElement;
   title: string;
   body: string;
   describedByBody?: boolean;
@@ -29,6 +31,8 @@ export interface DialogOptions {
   onEnter?(dialog: Dialog): void;
   canClose?(): boolean;
   onClosing?(): void;
+  onDetach?(): void;
+  onResume?(): void;
   onClose?(): void;
   cls?: string;
   noClose?: boolean;
@@ -41,12 +45,12 @@ export interface DialogOptions {
 
 export function openDialog(o: DialogOptions): Dialog {
   closeMenu();
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const opener = o.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const scrim = document.createElement("div");
   scrim.className = "mb-scrim";
   const id = `mb-dlg-${Math.random().toString(36).slice(2, 8)}`;
   scrim.innerHTML =
-    `<div class="mb-dialog${o.cls ? ` ${o.cls}` : ""}" role="dialog" aria-modal="true" aria-labelledby="${id}"${o.describedByBody ? ` aria-describedby="${id}-body"` : ""}>` +
+    `<div class="mb-dialog${o.cls ? ` ${o.cls}` : ""}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${id}"${o.describedByBody ? ` aria-describedby="${id}-body"` : ""}>` +
     `<div class="mb-dlg-head"><h2 id="${id}">${esc(o.title)}</h2>${o.tools ?? ""}${o.noClose ? "" : headerCloseButton(t("common.close"), ' data-dlg="close"')}</div>` +
     `<div class="mb-dlg-body" id="${id}-body">${o.body}</div>` +
     (o.actions.primary || o.actions.secondary || o.actions.destructive ? actionRow({ ...o.actions, cls: "mb-dlg-act" }) : "") +
@@ -69,6 +73,7 @@ export function openDialog(o: DialogOptions): Dialog {
         document.activeElement !== document.body &&
         !scrim.contains(document.activeElement);
       o.onClosing?.();
+      o.onDetach?.();
       scrim.remove();
       document.removeEventListener("keydown", onKey, true);
       if (!keepFocus) opener?.focus({ preventScroll: true });
@@ -82,22 +87,7 @@ export function openDialog(o: DialogOptions): Dialog {
       e.stopImmediatePropagation();
       if (mayClose()) dialog.close();
     } else if (e.key === "Tab") {
-      const stops = [
-        ...dialog.el.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not([type=file]):not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter(element => !element.closest("[hidden]"));
-      if (stops.length === 0) return;
-      const first = stops[0]!;
-      const last = stops[stops.length - 1]!;
-      const active = document.activeElement as HTMLElement | null;
-      if (e.shiftKey && (active === first || !active || !dialog.el.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !active || !dialog.el.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
+      trapDialogTab(e, dialog.el);
     } else if (
       e.key === "Enter" &&
       !e.isComposing &&
@@ -120,6 +110,7 @@ export function openDialog(o: DialogOptions): Dialog {
   });
   let backFocus: HTMLElement | null = null;
   const detach = (): void => {
+    o.onDetach?.();
     backFocus = dialog.el.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     stopOutside();
     stopLocale();
@@ -136,7 +127,7 @@ export function openDialog(o: DialogOptions): Dialog {
     ),
     restore: () => {
       if (o.navigationRestore) return o.navigationRestore();
-      if (canResume) return () => { if (open) attach(backFocus); };
+      if (canResume) return () => { if (open) { attach(backFocus); o.onResume?.(); } };
     },
   };
   function attach(focus: HTMLElement | null): void {
@@ -144,11 +135,12 @@ export function openDialog(o: DialogOptions): Dialog {
     document.addEventListener("keydown", onKey, true);
     stopLocale = onLocaleChange(() => { if (mayClose()) dialog.close(); });
     stopOutside = registerDismissal(dialog.el, () => dialog.close(), mayClose, undefined, navigation);
-    focus?.focus({ preventScroll: true });
+    const target = focus && dialog.el.contains(focus) && !focus.closest("[hidden], :disabled") ? focus : dialog.el;
+    target.focus({ preventScroll: true });
   }
-  attach(dialog.el.querySelector<HTMLElement>("input:not([type=file]), textarea")
+  attach(dialog.el.querySelector<HTMLElement>("input:not([type=file], [type=hidden], :disabled), textarea:not(:disabled), select:not(:disabled)")
     ?? dialog.el.querySelector<HTMLElement>('[data-dlg="cancel"]')
-    ?? dialog.el.querySelector<HTMLElement>('.mb-dlg-act .btn'));
+    ?? dialog.el.querySelector<HTMLElement>('.mb-dlg-act .btn:not(:disabled)'));
   return dialog;
 }
 
@@ -230,7 +222,7 @@ export function askGroupName(title: string, current = "", label = t("members.gro
 
 function field(id: string, label: string, value: string, max: number): string {
   return (
-    `<label class="mb-frow" for="${id}"><span>${esc(label)}</span>` +
+    `<label class="mp-label" for="${id}"><span>${esc(label)}</span>` +
     `<input id="${id}" class="mb-fin" type="text" maxlength="${max}" value="${esc(value)}" autocomplete="off" spellcheck="false"></label>`
   );
 }

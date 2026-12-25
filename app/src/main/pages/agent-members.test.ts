@@ -728,7 +728,7 @@ test("the details panel has no fold button: its left edge drags it, narrower tha
   const drag = (...xs: number[]): void => {
     edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: xs[0], bubbles: true }));
     for (const x of xs.slice(1)) edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
-    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: xs[xs.length - 1], bubbles: true }));
   };
   drag(700, 600);
   expect(page.style.getPropertyValue("--panel-live")).toBe("520px");
@@ -1675,7 +1675,7 @@ describe("Raphael's thread", () => {
     expect(api.agentHistoryList).toHaveBeenCalledWith({ limit: 50 });
     expect($(".thread").textContent).toContain("回答 2");
     expect($(".thread").textContent).not.toContain("《");
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給拉斐爾");
     expect($(".cmp-voice").hidden).toBe(false);
     expect($(".mb-pill-t").textContent).toBe("拉斐爾");
     $<HTMLTextAreaElement>(".cmp-input").value = "你好";
@@ -1728,7 +1728,7 @@ describe("a member's thread", () => {
     mount();
     await flush();
     await pick(3);
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 日文老師");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給日文老師");
     expect($(".cmp-voice").hidden).toBe(false);
     expect($(".mb-pill-t").textContent).toContain("日文老師");
     expect(document.querySelector('[data-act="clear"]')).toBeNull();
@@ -1867,7 +1867,7 @@ describe("a member's thread", () => {
     expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50 });
     expect($(".thread").textContent).toContain("回答 2");
     expect($(".thread").textContent).not.toContain("今天的單字");
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給拉斐爾");
   });
 
   test("an unread thread opened is told to the core, and its dot goes", async () => {
@@ -2135,7 +2135,7 @@ describe("a new member", () => {
 });
 
 describe("the details panel", () => {
-  test("its × closes it, and the pill brings it back", async () => {
+  test("its × gives the conversation its room at once while the panel leaves, and the pill brings it back", async () => {
     vi.useFakeTimers();
     mount();
     await vi.runOnlyPendingTimersAsync();
@@ -2144,9 +2144,9 @@ describe("the details panel", () => {
     if (!open) $(".conversation-trigger").click();
     expect($(".mb-det").hidden).toBe(false);
     expect($(".page-agent").dataset.det).toBe("open");
-    $('[data-det="close"]').click();
+    $('[data-det="close"]').click(); expect([$(".page-agent").dataset.det, $(".mb-det").hidden, $(".mb-det").classList.contains("leaving"), $(".mb-det").style.width !== ""]).toEqual([undefined, false, true, true]);
     await vi.advanceTimersByTimeAsync(200);
-    expect($(".mb-det").hidden).toBe(true);
+    expect([$(".mb-det").hidden, $(".mb-det").style.width]).toEqual([true, ""]);
     expect($(".page-agent").dataset.det).toBeUndefined();
     await pick(0);
     expect($(".mb-det").hidden).toBe(true);
@@ -2170,7 +2170,7 @@ describe("the details panel", () => {
     name.value = "嚴格老師";
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     await flush();
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 嚴格老師");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給嚴格老師");
     expect($(".mb-pill-face svg.slime")).not.toBeNull();
     expect($(".thread .ra-face")).toBeNull();
   });
@@ -2672,7 +2672,7 @@ describe("Raphael apart from the slimes", () => {
     arrive(roster(3)); await flush();
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     expect(api.agentAskText).toHaveBeenCalledWith("早安", [], 0, expect.objectContaining({ requestId: expect.any(String) }));
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給拉斐爾");
     expect(document.querySelector<HTMLElement>(".conversation-head")!.hidden).toBe(false);
     expect(pillName()).toBe("拉斐爾");
     expect(api.agentHistoryList).toHaveBeenCalled();
@@ -2760,10 +2760,10 @@ describe("Raphael apart from the slimes", () => {
     const agent = mount(); await flush();
     for (const view of ["ideas", "tasks"]) {
       $(`[data-rz="view"][data-view="${view}"]`).click();
-      expect(agent.el.dataset.rzView).toBe(view);
+      expect($('.mb-chat').dataset.rzView).toBe(view);
       await vi.waitFor(() => expect($(".pending-questions:not([hidden]) .pending-question:not(:disabled)")).not.toBeNull());
       $(".pending-question").click();
-      await vi.waitFor(() => expect(agent.el.dataset.rzView).toBeUndefined());
+      await vi.waitFor(() => expect($('.mb-chat').dataset.rzView).toBeUndefined());
       expect(api.ownerQuestionBring).toHaveBeenLastCalledWith("first");
     }
     agent.hide();
