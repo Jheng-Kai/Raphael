@@ -1,3 +1,4 @@
+mod asked;
 mod microphone;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -759,6 +760,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             }
             "dictation.progress" => self.on_progress(&notification.params),
             "agent.progress" => self.on_agent_progress(&notification.params),
+            "agent.asked" => self.on_agent_asked(&notification.params),
             "dictation.silence" => drop(self.on_silence(&notification.params, now_ms)),
             "dictation.sound" => self.on_sound(&notification.params),
             CORE_RESTARTED => {
@@ -2124,43 +2126,15 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 self.overlay.hide();
             }
         }
-        let mut reply = self.core.call("agent.ask", params).await;
+        let reply = self.core.call("agent.ask", params).await;
         let refused = reply
             .as_ref()
             .err()
             .filter(|err| err.not_admitted())
             .cloned();
-        let mut asked = 0;
-        loop {
-            let notify = desktop || self.member_notifies(member).await;
-            lock(&self.state).notify_overlay = notify;
-            let may_ask = asked < MAX_QUESTIONS_IN_A_TURN;
-            let Some((prompt, answer)) =
-                self.show_reply(id, reply, may_ask, member, conversation_id)
-            else {
-                return refused;
-            };
-            asked += 1;
-            let notify_member = (!desktop).then_some(member);
-            let answer = self
-                .await_answer(id, &prompt, answer, notify_member)
-                .await?;
-            let mut params = json!({ "id": prompt.id, "approved": answer.approved });
-            if answer.approved && answer.always && prompt.always.is_some() {
-                params["always"] = json!(true);
-            }
-            if let Some(drafts) = lock(&self.state).drafts.take()
-                && answer.approved
-            {
-                params["drafts"] = Value::Array(drafts);
-            }
-            if let Some(groups) = lock(&self.state).group_drafts.take()
-                && answer.approved
-            {
-                params["groups"] = Value::Array(groups);
-            }
-            reply = self.core.call("agent.confirm", params).await;
-        }
+        self.answer_questions(id, reply, member, conversation_id, desktop)
+            .await;
+        refused
     }
 
     fn show_reply(
@@ -3195,6 +3169,7 @@ mod app {
 
 #[cfg(test)]
 mod tests {
+    mod asked;
     mod microphone;
     mod voice_draft;
 

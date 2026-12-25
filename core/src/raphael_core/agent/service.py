@@ -73,6 +73,7 @@ from ..members.activity import Activity, member_turn, step as activity_step, too
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
 from .answered import answered_through, left_unanswered
+from .asked import deliver_unheard, settle_setup, tell_asked, words_to_say
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.context import PROJECT_RULES
 from .cli.discovery import CliBrains, brain_ref
@@ -1000,8 +1001,7 @@ class AgentService:
         self._greeting_tasks[task] = member_id
         def finished(done):
             self._greeting_tasks.pop(done, None)
-            if not done.cancelled() and done.exception() is not None:
-                logger.warning("A new member's set-up turn failed: %s", type(done.exception()).__name__)
+            settle_setup(done, ask, self._notify)
         task.add_done_callback(finished)
         return True
 
@@ -1699,12 +1699,8 @@ class AgentService:
                     if turn and turn.status == 'queued' and self._was_cancelled(ask.session_id):
                         self._history.resolve(turn_id, prefix='', text='', detail=None, status='cancelled', cost_usd=0)
                         self._turn_changed(turn_id, scope[0])
-                    if (ask.source in _PLATFORMS and not ask.direct_reply and self.report_platform_reply
-                            and result.get("turn_id")):
-                        try:
-                            await self.report_platform_reply(ask.session_id, ask.language, result)
-                        except Exception as error:
-                            logger.warning("Platform reply delivery failed: %s", type(error).__name__)
+                    if not ask.direct_reply:
+                        await deliver_unheard(ask, result, self._notify, self.report_platform_reply, _PLATFORMS)
                     if first and not waiter.done():
                         waiter.set_result(result)
                 except asyncio.CancelledError:
@@ -4486,6 +4482,7 @@ class AgentService:
         reason = take_question(arguments, tool.schema)
         result = await self._carry_out(ask, [PlannedCall(tool, arguments, reason=reason)], [], ledger)
         if isinstance(result, dict):
+            tell_asked(self._notify, ask.session_id, ask.speaker.id, ask.conversation_id, result)
             return result
         self._history.add_steps(ask.turn_id, ask.steps)
         return self._page_result(ask, result[-1])
@@ -4496,7 +4493,7 @@ class AgentService:
             with self._conn:
                 self._conn.execute("UPDATE agent_turns SET status=? WHERE id=?", ("done" if result.ok else "error", ask.turn_id))
             self._turn_changed(ask.turn_id, ask.speaker.id)
-        return {"status": "done" if result.ok else "error", "prefix": "", "text": "", "ok": result.ok,
+        return {"status": "done", "prefix": "", "text": "", "ok": result.ok,
                 "tool_result": result.data, "error": result.error, "turn_id": ask.turn_id}
 
     async def _connection_icon(self, hub, ask, args):
@@ -4999,8 +4996,9 @@ class AgentService:
                                 report=report, failure=failure, composio_key_saved=composio is not None,
                                 composio_app=composio.server_id.partition(":")[2] if composio else "")
         language = report.language if report is not None else (apps or keys)[0].language if apps or keys else proposed[0]["language"]
-        result = await self.ask((f"failure-{turn_id}" if failure else f"connect-{turn_id}") + (f"-{attempt}" if attempt > 1 else ""), origin.question, language, RESUMED,
-                                member_id=origin.member_id, conversation_id=origin.conversation_id, resumption=resumption)
+        session = (f"failure-{turn_id}" if failure else f"connect-{turn_id}") + (f"-{attempt}" if attempt > 1 else "")
+        result = await self.ask(session, origin.question, language, RESUMED, member_id=origin.member_id, conversation_id=origin.conversation_id, resumption=resumption)
+        tell_asked(self._notify, session, origin.member_id, origin.conversation_id, result)
         written = self._history.get(result["turn_id"]) if type(result.get("turn_id")) is int and result["turn_id"] else None
         return Resumed(written is not None and written.status != "error", tuple(resumption.made))
 
@@ -6157,6 +6155,8 @@ class AgentService:
             elif expired and done.exception() is not None:
                 logger.warning("An expired CLI confirmation could not resume: %s", type(done.exception()).__name__)
                 self._failed(followup.ask, "answer", "error", followup.loop.ledger)
+            elif (expired or replaced) and done.exception() is None:
+                tell_asked(self._notify, session_id, followup.ask.speaker.id, followup.ask.conversation_id, done.result())
             self._leave(session_id, task, (followup.ask.speaker.id, followup.ask.conversation_id))
         task.add_done_callback(finished)
         return task
@@ -6203,7 +6203,7 @@ class AgentService:
         silent = status in _UNSPOKEN
         self._close_turn_browser(pending.turn_id)
         self._turn_changed(pending.turn_id)
-        result = {"status": "done", "turn_id": pending.turn_id, "prefix": prefix, "text": text}
+        result = {"status": "done", "turn_id": pending.turn_id, **words_to_say(pending.session_id, prefix, text)}
         return _Silent(result) if silent else result
 
     def _forget_cli_thread(self, conversation_id: int | None, *, in_transaction=False) -> None:

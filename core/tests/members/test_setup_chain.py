@@ -7,7 +7,7 @@ import pytest
 from agent.conftest import FakeActions
 from agent.test_narration import chat, use
 from agent.test_service import Rig
-from background.conftest import Rig as BackgroundRig, plugins, report, until  # noqa: F401
+from background.conftest import Rig as BackgroundRig, calls, plugins, report, until  # noqa: F401
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.agent.harness_tools import DEFINITIONS
 from raphael_core.protocol import INVALID_PARAMS, RpcError
@@ -521,6 +521,29 @@ async def test_a_setup_rename_waits_for_manual_approval(chain, client):
     [identifier] = rig.service._followups
     await rig.confirm(identifier)
     assert rig.team.members.store.member(new["id"]).name == "Jarvis"
+
+
+async def test_a_set_up_turn_that_needs_a_yes_asks_the_app_and_later_ones_go_to_whoever_said_yes(chain, client, plugins, calls):
+    rig = chain
+    await plugins.connect(note="T2")
+    rig.settings.set("action_mode", "ask")
+    told = []
+    rig.service._notify = lambda method, params: told.append(params) if method == "agent.asked" else None
+    new, turn = await greet(rig, client)
+    client.chats += [chat("I will save it.", use("Notes__note", {"text": "first"})),
+                     chat("And this one.", use("Notes__note", {"text": "second"})), chat("Saved both.")]
+    await answer(rig, turn["owner_questions"][0], "Save two notes")
+    step = await setup_turn(rig, new["id"])
+    await until(lambda: told)
+    [asked] = told
+    assert (asked["status"], asked["turn_id"], asked["session_id"], asked["member_id"], asked["conversation_id"]) == (
+        "confirm", step["id"], step["session_id"], new["id"], rig.service.conversations.main(new["id"]))
+    card = rig.service._confirmation_cards.get(asked["confirm"]["id"])
+    assert (card.turn_id, card.state) == (step["id"], "pending")
+    second = await rig.confirm(asked["confirm"]["id"])
+    assert second["status"] == "confirm" and second["turn_id"] == step["id"]
+    done = await rig.confirm(second["confirm"]["id"])
+    assert done["status"] == "done" and len(calls) == 2 and len(told) == 1
 
 
 async def test_setup_instructs_the_member_to_keep_its_name_without_a_new_one(chain, client):

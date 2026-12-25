@@ -373,6 +373,43 @@ async def test_mcp_resource_yields_page_and_calls_use_permission_card_gate_and_a
     assert error.value.data["kind"] == "server_removed"
 
 
+async def test_a_page_button_that_needs_a_yes_asks_the_app_and_every_answer_ends_quietly(make_rig, plugins, conn, client):
+    server_id, bought, _server = await app_server(plugins)
+    told = []
+    rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn),
+                   notify=lambda method, params: told.append(params) if method == "agent.asked" else None)
+    client.chats = [chat("Finding.", use("Shop__product", {"query": "Tea"})), chat('{"text":"Choose an item."}')]
+    await typed(rig, "Find tea")
+    [turn] = await rig.turns()
+    [page] = turn["pages"]
+    rig.settings.set("action_mode", "ask")
+
+    async def press(quantity):
+        pressed = await rig.call("pages.tool_call", {"id": page["id"], "tool": "buy", "arguments": {"quantity": quantity}})
+        asked = told.pop()
+        assert told == [] and pressed["status"] == "confirm"
+        assert (asked["status"], asked["turn_id"], asked["confirm"], asked["member_id"], asked["conversation_id"]) == (
+            "confirm", pressed["turn_id"], pressed["confirm"], 0, rig.service.conversations.main(0))
+        assert asked["session_id"] == rig.service.turn(pressed["turn_id"]).session_id
+        return asked
+
+    async def reply(asked, approved):
+        said = await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": approved,
+                                                "digest": asked["confirm"]["digest"]})
+        assert (said["status"], said["text"], said["silent"]) == ("done", "", True)
+        return said
+
+    await reply(await press(2), True)
+    assert bought == [2]
+    refused = await press(3)
+    await reply(refused, False)
+    assert bought == [2] and rig.service.turn(refused["turn_id"]).status == "denied"
+    failing = await press(4)
+    plugins.hub._failure[server_id] = "auth"
+    assert (await reply(failing, True))["ok"] is False
+    assert bought == [2] and rig.service.turn(failing["turn_id"]).status == "error" and told == []
+
+
 async def test_pages_open_reports_typed_gone_error(make_rig):
     rig = make_rig()
     with pytest.raises(RpcError) as error:
