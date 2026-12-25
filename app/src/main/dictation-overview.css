@@ -55,5 +55,4 @@
   .page-overview .icard { min-height: 156px; padding: var(--sp-5); }
   .page-overview .icard .v { font-size: calc(var(--fs-h1) * 1.45); }
   .page-overview .card { min-width: 0; padding: var(--sp-6); }
-  .page-overview .kc-row { padding-block: var(--sp-3); }
 }
