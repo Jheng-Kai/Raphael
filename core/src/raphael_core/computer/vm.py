@@ -154,7 +154,7 @@ class Docker:
             raise ValueError("Computer host must be a simple SSH config alias")
         return [docker_cli(), *(["--host", f"ssh://{self.alias}"] if self.alias else []), *args]
 
-    async def __call__(self, args, *, timeout=15, limit=MAX_OUTPUT, progress=None, input=None, env=None, redact=None, ends=False):
+    async def __call__(self, args, *, timeout=15, limit=MAX_OUTPUT, progress=None, input=None, env=None, redact=None, ends=False, stdout=None):
         from .desktop_host import NO_WINDOW
         process = await asyncio.create_subprocess_exec(
             *self.argv(args), stdin=asyncio.subprocess.DEVNULL if input is None else asyncio.subprocess.PIPE,
@@ -179,6 +179,9 @@ class Docker:
             kept, last, size = bytearray(), bytearray(), 0
             pending = b""
             while chunk := await stream.read(65536):
+                if stdout is not None and stream is process.stdout:
+                    stdout(chunk)
+                    continue
                 size += len(chunk)
                 room = max(0, limit * 4 - len(kept))
                 kept.extend(chunk[:room])
@@ -324,11 +327,8 @@ def build_args(context, previous=None):
 
 
 def scratch_args(target):
-    script = ('status=0; '
-              'find /tmp -xdev -mindepth 1 -type f ! -path "/tmp/.*" -mmin +4320 -amin +4320 -delete || status=$?; '
-              '{ mkdir -p -- "$1" && '
-              'find "$1" -maxdepth 1 -type f \\( -name "*.log" -o -name "*.exit" \\) -mmin +10080 -delete; } || status=$?; '
-              'exit "$status"')
+    from .vm_jobs import cleanup_script
+    script = cleanup_script(target.container == "shared")
     return exec_args(target, ["sh", "-c", script, "sh", f"{GUEST}/.raphael-jobs"])
 
 
@@ -511,6 +511,10 @@ class LocalVm:
         self.held_since = {}
         self.locks, self.targets = {}, {}
         self.task = None
+        from .vm_jobs import VmJobs
+        self.jobs = VmJobs(self)
+        from .private_pages import PrivatePages
+        self.private_pages = PrivatePages(self, conn)
         self.busy = lambda key: False
         self.mount_busy = lambda target: bool(self.unit_active(target) or self.unit_busy(target))
         self.native_busy = lambda target: False
@@ -587,7 +591,7 @@ class LocalVm:
         return any(other.key in self.held for other in self.unit_targets(target))
 
     def unit_busy(self, target, *, excluding=None):
-        return any(self.busy(other.key) for other in self.unit_targets(target) if other.key != excluding)
+        return self.jobs.busy(target) or any(self.busy(other.key) for other in self.unit_targets(target) if other.key != excluding)
 
     def units(self):
         return {(target.remote, target.name): target for target in self.targets.values()}.values()
@@ -808,7 +812,10 @@ class LocalVm:
 
     async def run_for(self, target, args, **kwargs):
         transport = await self.transport(target)
-        return await self.run([*transport, *args], **kwargs)
+        result = await self.run([*transport, *args], **kwargs)
+        if args[0] in ("stop", "restart", "rm") and args[-1] == target.name and not result.code:
+            self.private_pages.stopped(target)
+        return result
 
     async def installed(self):
         if not self.enabled or self.remote:
@@ -1213,6 +1220,8 @@ class LocalVm:
         running = raw.get("State", {}).get("Running") is True
         ready = False
         screens_pending = False
+        if raw.get("State", {}).get("Running") is False:
+            self.private_pages.stopped(target)
         if running and probe:
             version = await self.run_for(target, exec_args(target, ["sh", "-c", 'mark=$1; shift; "$@" || exit $?; test -f "$mark" || exit 42', "sh", SCREENS_READY, DRIVER, "--version"]))
             health = await self.run_for(target, exec_args(target, [DRIVER, "call", "health_report", "{}", "--socket", SOCKET]))
@@ -1543,6 +1552,7 @@ class LocalVm:
         if result.code:
             raise VmError("start_failed")
         if not already_running:
+            self.private_pages.stopped(target)
             self.wake_notice(target)
         self.last_activity[target.state_key] = self.clock()
         repaired = False
@@ -2018,7 +2028,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         return f"{GUEST}/members/{target.key}" if target.container == "shared" else GUEST
 
     async def execute(self, target, command, timeout=60, *, background=False, keys=None, member_workspace=False, work_folder=None,
-                      run=None, redact=None):
+                      run=None, redact=None, job_owner=("", 0, None)):
         if not isinstance(command, str) or not command.strip() or len(command) > 16_000:
             raise VmError("bad_arguments")
         if keys is not None and (not isinstance(keys, dict) or not keys or not all(
@@ -2037,7 +2047,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         else:
             in_workspace = f"mkdir -p {workspace} && cd {workspace} && {command}"
         if background:
-            return await self._detached(target, in_workspace, timeout, keys, folder=workspace, run=run)
+            return await self.jobs.start(target, in_workspace, timeout, keys, folder=workspace, run=run, owner=job_owner)
         token = secrets.token_hex(16)
         script = 'echo $$ > "$1"; shift; exec timeout --signal=TERM --kill-after=2 "$@"'
         pidfile = f"/tmp/raphael-exec-{token}.pid"
@@ -2055,23 +2065,6 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
             raise
         finally:
             await asyncio.shield(self.run_for(target, exec_args(target, ["rm", "-f", pidfile])))
-
-    async def _detached(self, target, command, timeout, keys=None, *, folder, run=None):
-        from . import job_log
-        from .checkpoints import JOB_MARK
-        job = secrets.token_hex(6)
-        base = f"{folder}/.raphael-jobs/{job}"
-        shell = "env -u DISPLAY sh" if target.container else "sh"
-        script = ('mkdir -p "$1" || exit; { timeout --signal=TERM --kill-after=2 "$2" ' + shell + ' -lc "$3"; echo $? > "$5"; } 2>&1 '
-                  '| "$6" -c "$7" "$4" "$8" "$9" "${10}" "${11}"')
-        args = exec_args(target, ["sh", "-c", script, "sh", f"{folder}/.raphael-jobs", str(timeout), command, f"{base}.log", f"{base}.exit",
-                                  GUEST_PYTHON, inspect.getsource(job_log), str(JOB_LOG_MAX - JOB_LOG_END), str(JOB_LOG_END),
-                                  JOB_LOG_GAP.format(size=JOB_LOG_END), ",".join(keys or ()), *([JOB_MARK + run] if run else [])],
-                         detached=True, env=tuple(keys or ()))
-        result = await self.run_for(target, args, timeout=30, **({"env": keys} if keys else {}))
-        if result.code:
-            raise VmError("start_failed")
-        return {"job": job, "log": f"{base}.log", "exit_file": f"{base}.exit"}
 
     async def read_file(self, target, guest_path, *, limit):
         path = PurePosixPath(guest_path) if isinstance(guest_path, str) else PurePosixPath("/")
@@ -2197,10 +2190,10 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
     async def recover(self):
         target = self.target()
         if not await self.available(target):
-            return
+            return False
         result = await self.run_for(target, ["ps", "-a", "--filter", f"label={LABEL}.owner={self.owner}", "--format", "{{.Names}}"])
         if result.code:
-            return
+            return False
         prefix = f"raphael-computer-{self.owner}-"
         for name in result.stdout.splitlines():
             key = name.removeprefix(prefix)
@@ -2222,20 +2215,25 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
         self.data.settle_soon()
 
     async def _monitor(self):
-        try:
-            self.relocate_soon()
-            await self.settled()
-            await self.recover()
-            while True:
-                await asyncio.sleep(30)
+        self.relocate_soon()
+        await self.settled()
+        recover = self.enabled
+        while True:
+            if recover:
+                try:
+                    recover = await self.recover() is False
+                except (OSError, TimeoutError, VmError):
+                    pass
+            await asyncio.sleep(30)
+            try:
                 if self.timezone_pending:
                     await self.refresh_timezone()
                 if self.mounts_pending and (self.mounts_task is None or self.mounts_task.done()):
                     self.refresh_mounts_soon()
                 await self.sweep()
                 self.data.settle_soon()
-        except (OSError, TimeoutError, VmError):
-            return
+            except (OSError, TimeoutError, VmError):
+                continue
 
     async def aclose(self, *, stop=True):
         await self.data.aclose()
@@ -2262,6 +2260,8 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
+        if stop:
+            await asyncio.gather(*self.jobs.stop_matching(lambda job: True))
         for target in list(self.units()) if stop else []:
             try:
                 await self.stop(target)

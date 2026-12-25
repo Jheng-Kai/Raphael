@@ -29,6 +29,7 @@ from .store import MemberError, clean_group_name
 from .exchanges import RoomExchanges, is_pass, bounded_transcript, ROOM_CONTEXT_CHARS
 from ..brain.windows import effective_window, fresh_budget
 from ..memory.compression import recent_turns
+from . import room_marks
 from .room_summary import RoomSummaries, summary_block
 from ..worker.guards import neutralize
 
@@ -103,8 +104,7 @@ class RoomsService:
         self._exchanges = RoomExchanges(self)
         self._reaction_runs = {}
         self._reaction_asks = ReactionAsks(conn, self._ask_about_reaction, self._withdraw_reaction)
-        self.summaries = RoomSummaries(conn, lambda room_id, thread_id, since: self._exchanges.transcript({"id": room_id}, thread_id, since=since),
-                                       now_ms=now_ms)
+        self.summaries = RoomSummaries(conn, self._exchanges.summary_records, now_ms=now_ms)
         members.rooms = self
 
     def start(self):
@@ -128,7 +128,7 @@ class RoomsService:
 
     @staticmethod
     def _room_turns(messages, limit):
-        encoded = [(item["id"], neutralize(json.dumps(item, ensure_ascii=False))) for item in messages]
+        encoded = [(arrival, neutralize(json.dumps(item, ensure_ascii=False))) for arrival, item in messages]
         return recent_turns(encoded, float("inf"), limit)
 
     def _changed(self, room_id):
@@ -870,7 +870,7 @@ class RoomsService:
             board.append(row)
         decisions = [{'id':r['id'],'member_id':r['member_id'],'text':r['text']} for r in self._conn.execute(
             "SELECT id,member_id,text FROM room_messages WHERE room_id=? AND thread_id=? AND kind='decision' "
-            "AND (? IS NULL OR id<=?) ORDER BY id DESC LIMIT 12", (room_id,thread_id,through,through))]
+            "AND (? IS NULL OR arrival_id<=?) ORDER BY arrival_id DESC LIMIT 12", (room_id,thread_id,through,through))]
         exchange = self._exchanges.latest(room_id, thread_id)
         meeting = {key:exchange[key] for key in ('origin_message_id','state','meeting','turns_taken','reason')} if exchange else None
         return {'board':board,'decisions':list(reversed(decisions)), 'meeting':meeting}
@@ -883,9 +883,8 @@ class RoomsService:
         reference = self._reply_reference(room, thread_id, source_id, member_id) if source_id is not None else None
         speaker = self._members.speaker(member_id)
         seen = target.get('seen_through')
-        cursor = self._conn.execute('SELECT seen_message_id FROM room_member_cursor WHERE room_id=? AND thread_id=? AND member_id=?',
-                                    (room['id'],thread_id,member_id)).fetchone()
-        transcript = self._exchanges.transcript(room,thread_id,since=cursor[0] if cursor else 0,through=seen)
+        cursor = room_marks.read_through(self._conn, room['id'], thread_id, member_id)
+        transcript = self._exchanges.transcript(room, thread_id, since=cursor, through=seen)
         roster = [{"id":s.id,"name":s.name,"role":s.role} for s in self._members.roster(with_raphael=True) if s.id in self._ids(room)]
         prompt = ("You are in a group chat with the owner and your colleagues. Everyone reads every message and decides for "
             "themselves whether to say something. Read the new messages; when you speak, say it the way you would to people "
@@ -967,10 +966,10 @@ class RoomsService:
         prompt += header + neutralize(json.dumps(transcript, ensure_ascii=False))
         room_context = None
         if cli:
-            room_context = {"room_id": room["id"], "thread_id": thread_id, "through": seen or 0, "sections": {},
-                            "user": turn_part, "summary": summary_block(summary), "summary_through": summary_through,
-                            "turns": self._room_turns([item for item in self._exchanges.transcript(room, thread_id, through=seen, newest=ROOM_THREAD_ROWS)
-                                                       if item["id"] > summary_through], hard)}
+            entries = self._exchanges.entries(room, thread_id, since=summary_through, through=seen, newest=ROOM_THREAD_ROWS)
+            room_context = {"room_id": room["id"], "thread_id": thread_id, "through_arrival": seen or 0, "sections": {},
+                            "user": turn_part, "summary": summary_block(summary), "summary_arrival": summary_through,
+                            "turns": self._room_turns(entries, hard)}
         session = f"room:{room['id']}:{exchange.origin_message_id}:{exchange.turns_taken}:{member_id}"
         metadata = [a.metadata() for a in attachments]
         turn_id = self._history.add(session_id=session, question=prompt, route="room", prefix="", text="", status="running",

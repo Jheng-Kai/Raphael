@@ -1,20 +1,23 @@
 import ast
 from pathlib import Path
 
-from raphael_core.brain import db
+from raphael_core.brain import db, later_migrations
 
 NEVER_SHIPPED = frozenset({65, 66, 105, 106})
 
 
 def _defined_numbers() -> list[int]:
-    tree = ast.parse(Path(db.__file__).read_text(encoding="utf-8"))
+    nodes = [node for module in (db, later_migrations) for node in ast.walk(ast.parse(Path(module.__file__).read_text(encoding="utf-8")))]
     numbers: list[int] = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "_MIGRATIONS":
             assert isinstance(node.value, ast.Dict)
             numbers.extend(key.value for key in node.value.keys if isinstance(key, ast.Constant))
         if isinstance(node, ast.Assign):
             for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "LATER_MIGRATIONS":
+                    assert isinstance(node.value, ast.Dict)
+                    numbers.extend(key.value for key in node.value.keys if isinstance(key, ast.Constant))
                 if (
                     isinstance(target, ast.Subscript)
                     and isinstance(target.value, ast.Name)
