@@ -66,7 +66,7 @@ export function peerChatHTML(host: number, tasks: readonly HandoffView[], people
       ? `<p class="peer-state" role="status">${esc(line.state)}</p>`
       : (line.text ? `<div class="chat-message" data-path-member="${line.from}"><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +
         (line.files.length ? `<ul class="handoff-files">${line.files.map(name => `<li>${ico("file")}<span>${esc(name)}</span></li>`).join("")}</ul>` : "");
-    return divider + `<li class="tn peer-line" data-peer-key="${esc(line.key)}" data-peer-from="${line.from}"><div class="ra">` +
+    return divider + `<li class="tn peer-line" data-peer-key="${esc(line.key)}" data-peer-from="${line.from}"><div class="ra" style="--member-accent:${esc(person.accent)}">` +
       `<span class="ra-face">${person.face}</span><div class="ra-body">` +
       `<b class="peer-who" style="--peer-accent:${esc(person.accent)}">${esc(person.name)}</b>${body}</div></div></li>`;
   }).join("");

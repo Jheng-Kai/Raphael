@@ -38,6 +38,17 @@ export function bareUrl(text: string): string {
   return raw;
 }
 
+const MAIL = /[a-z0-9._%+-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![a-z0-9_@-]|\.[a-z0-9]|\/|:\S)/iy;
+const MAIL_JOINED = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}._%+\-@\/\\]/u;
+
+export function bareMail(text: string, at: number): string {
+  if (MAIL_JOINED.test(text[at - 1] ?? "")) return "";
+  MAIL.lastIndex = at;
+  const address = MAIL.exec(text)?.[0] ?? "";
+  if (!address || /(?:mailto:|\/\/[^\s<>"']*)$/i.test(text.slice(Math.max(0, at - 2048), at))) return "";
+  return address;
+}
+
 export function linkDestination(raw: string): string {
   const value = raw.trim();
   const angled = /^<([^<>\n]*)>(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/.exec(value);
@@ -120,10 +131,10 @@ export function markdownCodeEnd(text: string, at: number): number {
   return end > at + marker.length ? end + marker.length : at + marker.length;
 }
 
-export function htmlElementAt(text: string, open: HtmlTag): HtmlElement | null {
+export function htmlElementAt(text: string, open: HtmlTag, paired: ReadonlySet<string> = PAIRED_HTML): HtmlElement | null {
   if (open.closing) return null;
   if (VOID_HTML.has(open.name)) return { ...open, inner: "" };
-  if (!PAIRED_HTML.has(open.name) || open.selfClosing) return null;
+  if (!paired.has(open.name) || open.selfClosing) return null;
   const stack = [open.name], next = /[<`~\\]/g;
   next.lastIndex = open.end;
   for (let match = next.exec(text); match; match = next.exec(text)) {
@@ -137,7 +148,7 @@ export function htmlElementAt(text: string, open: HtmlTag): HtmlElement | null {
     next.lastIndex = tag.end;
     if (parent === "pre" || parent === "code") {
       if (!tag.closing || tag.name !== parent) continue;
-    } else if (!PAIRED_HTML.has(tag.name) || tag.selfClosing) continue;
+    } else if (!paired.has(tag.name) || tag.selfClosing) continue;
     if (tag.closing) {
       if (tag.attributes || tag.name !== parent) return null;
       stack.pop();

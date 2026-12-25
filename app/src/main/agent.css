@@ -193,8 +193,6 @@
 .with-marks { display: inline-block; max-width: 100%; }
 .link-hold { white-space: nowrap; }
 .link-hold .link-name { white-space: normal; }
-.link-hold .link-chip .link-mark { position: relative; display: inline; padding-inline-start: 16px; vertical-align: baseline; }
-.link-hold .link-chip .link-mark > * { position: absolute; top: 50%; left: 0; margin-top: -8px; }
 .message-table :is(.short, [data-brief]) .link-hold .link-name { white-space: nowrap; }
 :is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }
 :is(.ans, .message-details, .message-table) .with-marks code:not(pre > code) { display: inline; overflow-wrap: break-word; }
@@ -268,10 +266,15 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .mb-chat[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:hover:not(:disabled) { background: color-mix(in srgb, black 16%, transparent); }
 .mb-chat[data-member-bubble="light"] .owner-message .bubble > .btn.message-expand:active:not(:disabled) { background: color-mix(in srgb, black 24%, transparent); }
 .link-chip { font-weight: var(--weight-medium); }
-:is(.ans, .message-details, .message-table) .message-link { color: var(--link); text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
-:is(.ans, .message-details, .message-table) .message-link:hover { text-decoration-color: currentColor; }
-.link-chip .link-mark { display: inline-flex; vertical-align: -3px; margin-inline-end: var(--sp-1); color: inherit; }
-.link-chip .link-mark .i, .link-chip .link-mark .logo { display: block; width: 16px; height: 16px; }
+.message-link.link-chip, .message-link.link-chip:hover { text-decoration: none; }
+.link-chip .link-name { text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; }
+.link-chip:hover .link-name { text-decoration-color: currentColor; }
+.link-chip[href^="mailto:"] .link-name { text-decoration-color: transparent; }
+.link-chip[href^="mailto:"]:hover .link-name { text-decoration-color: currentColor; }
+.link-chip .link-mark { position: relative; display: inline; padding-inline-start: 23px; }
+.link-chip .link-mark::before { content: ""; position: absolute; top: 50%; left: 0; box-sizing: border-box; width: 18px; height: 18px; margin-top: -9px; border: 1px solid color-mix(in srgb, currentColor 7%, transparent); border-radius: var(--mark-radius); }
+.link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 13px; height: 13px; margin-top: -6.5px; }
+.link-chip .link-mark > .i { color: var(--text-2); }
 .link-chip .link-mark.logo-mono[style] { color: var(--brand); }
 .link-chip .link-mark.logo-art .lg-d { display: none; }
 :root[data-theme="dark"] .link-chip .link-mark.logo-art .lg-d { display: block; }
@@ -678,7 +681,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 .mb-chat { background: none; }
 
-.owner-message .bubble .message-link { color: inherit; text-decoration: underline; }
+.owner-message .bubble .message-link { color: inherit; text-decoration: underline; text-underline-offset: auto; }
 .owner-skill-notice { text-align: end; margin: 0 0 var(--sp-2); }
 .cmp-pair { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); }
 .composer .cmp-pair .cmp-voice:is(:hover, :active) { transform: none; }

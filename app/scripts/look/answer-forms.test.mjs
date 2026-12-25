@@ -376,19 +376,19 @@ it("a card's well is a step from its card towards the words in both themes, on a
 
 it("a link in a bubble keeps the words' colour over a line, in a reply and in a group", () => {
   const browser = new Window(), doc = browser.document;
-  const chip = (url, name) => `<a class="message-link link-chip" data-url="${url}" data-link-state="ready"><span class="link-mark"><svg></svg></span><span class="link-name">${name}</span></a>`;
+  const chip = (url, name) => `<a class="message-link link-chip" data-url="${url}"><span class="link-mark"><svg></svg></span><span class="link-name">${name}</span></a>`;
   const address = "https://x.com/someone/status/1?ref_src=twsrc";
-  doc.body.innerHTML = `<div class="thread"><div class="chat-message" data-reply><div class="message-text">${chip("http://127.0.0.1:5173", "127.0.0.1:5173")}${chip("https://example.com", "Example page")}</div></div>
+  doc.body.innerHTML = `<div class="thread"><div class="chat-message" data-reply><div class="message-text">${chip("http://127.0.0.1:5173", "127.0.0.1:5173")}${chip("https://example.com/a", "example.com/a")}</div></div>
     <div class="au-room-message"><div class="message-text">${chip(address, "Sample")}</div></div></div>`;
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({ left: 0, right: 16, width: 16, height: 16 });
+    element.getBoundingClientRect = () => ({ left: 0, right: 13, width: 13, height: 13 });
   }
   let link;
   const plain = { color: "rgb(17, 17, 17)", lineHeight: "22px", textDecorationLine: "none" };
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", { __look: { calls: [{ method: "rooms.send", params: { text: address } }] } });
-  vi.stubGlobal("getComputedStyle", node => node.matches(".message-link") ? { ...plain, ...link } : plain);
+  vi.stubGlobal("getComputedStyle", node => node.matches(".message-link, .link-name") ? { ...plain, ...link } : plain);
   try {
     for (const name of ["link-chips", "room-link-sent"]) {
       link = { textDecorationLine: "underline" };

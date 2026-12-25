@@ -37,7 +37,7 @@ export async function eventStorm(page, options) {
   await page.evaluate(({ selector, hover, type, roster, calm }) => {
     const scroller = document.querySelector(selector);
     const seen = window.__storm = { replacedLines: 0, replacedCards: 0, replacedFaces: 0, scrollWrites: 0, longTaskMs: 0, keyMs: [],
-      cachedMisses: 0, changedKeys: [], calls: window.__look.calls.length, top: scroller.scrollTop, clock: Date.now(), startedMs: performance.now(), typed: "",
+      changedKeys: [], calls: window.__look.calls.length, top: scroller.scrollTop, clock: Date.now(), startedMs: performance.now(), typed: "",
       hovered: hover ? scroller.querySelector('[data-id="200000"] a.link-chip') : null };
     if (roster) {
       const onScreen = svg => {
@@ -92,10 +92,6 @@ export async function eventStorm(page, options) {
           seen.replacedCards += (node.matches("a.link-chip") ? 1 : 0) + node.querySelectorAll("a.link-chip").length;
           const face = ".av, .slime, .ra-face";
           seen.replacedFaces += (node.matches(face) ? 1 : 0) + node.querySelectorAll(face).length;
-        }
-        for (const node of record.addedNodes) {
-          if (node.nodeType !== 1 || !node.matches(".tn")) continue;
-          for (const chip of node.querySelectorAll("a.link-chip[data-link-title]")) if (!chip.dataset.linkState) seen.cachedMisses++;
         }
       }
     });
@@ -192,7 +188,7 @@ export async function eventStorm(page, options) {
       fromBottom: Math.round(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight), height: scroller.scrollHeight,
       keyMs: seen.keyMs, keySlowest: seen.keySlowest, startedMs: seen.startedMs, typed: seen.typed,
       typingIntact: !input || (seen.keyMs.length === seen.typed.length && input.value === seen.typed && document.activeElement === input && input.selectionStart === input.value.length),
-      cachedMisses: seen.cachedMisses, changedKeys: [...new Set(seen.changedKeys)],
+      changedKeys: [...new Set(seen.changedKeys)],
       hoverIntact: !hover || (seen.hovered.isConnected && seen.hovered.matches(":hover")),
       calmReplaced: calmSeen?.replaced, calmEmptied: calmSeen?.emptied, blankFrames: calmSeen?.blank, calmFrames: calmSeen?.frames,
       scrollMoved: calmSeen ? Math.round(calmSeen.scrolls.reduce((sum, [element, top]) => sum + Math.abs(element.scrollTop - top), 0)) : undefined,

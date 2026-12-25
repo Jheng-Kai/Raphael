@@ -101,7 +101,7 @@ test("only a checked path becomes a plain-looking keyboard link with a quiet fai
   expect(css).toContain(`:root[data-keys] ${style}:focus-visible { outline: 2px solid var(--focus)`);
 });
 
-test("a file URL line range is shown in owner messages and replies and opens the checked path", async () => {
+test("a file URL line range is shown in a reply and opens the checked path, and stays as typed in the owner's bubble", async () => {
   const path = "/sample/project/config.yml";
   const message = `[config.yml](file://${path}#L49-L70)`;
   const root = document.createElement("div");
@@ -111,12 +111,12 @@ test("a file URL line range is shown in owner messages and replies and opens the
   const owner = document.createElement("div");
   owner.innerHTML = ownerMessageHTML(message, "", []);
   expect.soft(root.textContent, "member reply").toBe("config.yml:49-70");
-  expect.soft(owner.textContent, "owner message").toBe("config.yml:49-70");
+  expect.soft(owner.textContent, "owner message").toBe(message);
 
   const code = root.querySelector<HTMLElement>("code[data-message-path]");
   expect(code?.title).toBe(path);
   expect(code?.dataset.messagePath).toBe(path);
-  expect(owner.querySelector("code")?.outerHTML).toBe(code?.outerHTML);
+  expect(owner.querySelector("code")).toBeNull();
 
   api.checkMessagePaths.mockClear().mockResolvedValue({ allowed: [path] });
   api.openMessagePath.mockClear().mockResolvedValue(undefined);
@@ -207,13 +207,13 @@ test("a team file URL with a line keeps the team file opener", () => {
   expect(button?.title).toBe("/home/cua/team/config.yml");
 });
 
-test("URLs stop at CJK punctuation, and a bare link is a chip that says its site", () => {
+test("URLs stop at CJK punctuation, and a bare link is a chip that says its short address", () => {
   const url = "https://www.cwa.gov.tw/V8/C/P/Typhoon/TY_WARN.html?lang=zh-TW&full=1";
   const text = `《答。${url}（颱風警報）。「https://example.com/a_(b)」》`;
   expect(messageUrls(text)).toEqual([url, "https://example.com/a_(b)"]);
   const el = document.createElement("div"); el.innerHTML = messageHTML(text);
   expect([...el.querySelectorAll("a")].map(a => a.dataset.url)).toEqual(messageUrls(text));
-  expect([...el.querySelectorAll("a")].map(a => a.textContent)).toEqual(["cwa.gov.tw", "example.com"]);
+  expect([...el.querySelectorAll("a")].map(a => a.textContent)).toEqual(["cwa.gov.tw/V8/C/P/Typhoon/TY_WARN.html", "example.com/a_(b)"]);
   expect(el.querySelector("a")!.classList.contains("link-chip")).toBe(true);
   expect(el.querySelector("a")!.getAttribute("href")).toBe(url);
   expect(el.querySelector("a")!.classList.contains("message-link")).toBe(true);
@@ -249,10 +249,10 @@ test("a file in the team folder is a real button that opens it, however the repl
   expect(el.querySelector("code")!.textContent).toBe("/home/cua/workspace/a.png");
 });
 
-test("a long bare link says its site on screen, opens its whole address and copies it whole, once", () => {
+test("a long bare link says its short address on screen, opens its whole address and copies it whole, once", () => {
   const url = "https://example.com/" + "a".repeat(60) + "?secret=full#target";
   const el = document.createElement("div"); el.innerHTML = messageHTML(`See ${url}（資料）`);
-  expect(el.querySelector("a")!.textContent).toBe("example.com");
+  expect(el.querySelector("a")!.textContent).toBe("example.com/…/" + "a".repeat(31) + "…");
   expect(el.querySelector("a")!.dataset.url).toBe(url);
   expect(messagePlainText(`See ${url}（資料）`, true)).toBe(`See ${url}（資料）`);
 });
@@ -419,14 +419,12 @@ test("inline HTML in a reply: code, inline or fenced, keeps a tag as its text", 
   expect(el.querySelectorAll("br, strong")).toHaveLength(0);
 });
 
-test("inline HTML in the owner's own bubble is drawn as a reply draws it", () => {
-  const text = "a<br>b <b>c</b> <u>d</u> &amp;";
+test("inline HTML in the owner's own bubble stays as typed, but for the underline", () => {
   const el = document.createElement("div");
-  el.innerHTML = ownerMessageHTML(text, "", []);
-  expect(el.innerHTML).toBe(messageHTML(text, "", true));
-  expect(el.querySelector("br")).not.toBeNull();
-  expect([el.querySelector("strong")?.textContent, el.querySelector("u")?.textContent]).toEqual(["c", "d"]);
-  expect(el.textContent).toBe("ab c d &");
+  el.innerHTML = ownerMessageHTML("a<br>b <b>c</b> <u>d</u> &amp;", "", []);
+  expect(el.textContent).toBe("a<br>b <b>c</b> d &amp;");
+  expect(el.querySelector("br, strong")).toBeNull();
+  expect(el.querySelector("u")?.textContent).toBe("d");
 });
 
 test("a reply shows an HTML entity as its character, in words, cells and labels, but not in code", () => {
@@ -438,10 +436,10 @@ test("a reply shows an HTML entity as its character, in words, cells and labels,
   expect(el.querySelector("tag")).toBeNull();
 });
 
-test("an autolink in angle brackets is the link without its brackets, and an e-mail autolink is its address as words", () => {
+test("an autolink in angle brackets is the link without its brackets, an e-mail one a mail link", () => {
   const el = drawn("See <https://example.com/docs> and <user@example.com> now, and <https://example.com/a?b=1&c=2>.");
   const links = [...el.querySelectorAll<HTMLElement>("a.message-link")];
-  expect(links.map(a => a.dataset.url)).toEqual(["https://example.com/docs", "https://example.com/a?b=1&c=2"]);
+  expect(links.map(a => a.dataset.url)).toEqual(["https://example.com/docs", "mailto:user@example.com", "https://example.com/a?b=1&c=2"]);
   expect(el.textContent).not.toMatch(/[<>]/);
   expect(el.textContent).toContain("and user@example.com now");
   expect(messageUrls("<https://example.com/docs>")).toEqual(["https://example.com/docs"]);
@@ -570,4 +568,44 @@ test.each([
   const el = document.createElement("div");
   el.innerHTML = messageHTML(words, "", true);
   expect([...el.querySelectorAll("code")].map(code => code.textContent)).toEqual(paths);
+});
+
+test.each([
+  ["指派給：kim@example.com", "kim@example.com"],
+  ["寄給kim.lee+a@mail.example.co.uk就好", "kim.lee+a@mail.example.co.uk"],
+  ["Write to kim_lee@example.com.", "kim_lee@example.com"],
+  ["（kim@example.com）、", "kim@example.com"],
+  ["**kim@example.com**: done", "kim@example.com"],
+  ["mail:kim@example.com, then", "kim@example.com"],
+  ["| a |\n| - |\n| kim@example.com |", "kim@example.com"],
+])("a bare mail address in a reply is a mail link and copies as the address: %s", (words, address) => {
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(words);
+  const [a, ...more] = [...el.querySelectorAll<HTMLElement>("a.message-link")];
+  expect(more).toEqual([]);
+  expect([a!.dataset.url, a!.textContent]).toEqual([`mailto:${address}`, address]);
+  expect(a!.querySelector(".link-mark")).toBeNull();
+  const copied = messagePlainText(words, true);
+  expect(copied).toContain(address);
+  expect(copied).not.toContain("mailto:");
+});
+
+test.each([
+  "`kim@example.com`", "```\nkim@example.com\n```", "ask @kim about it", "user@localhost and a@b", "git@example.com:org/repo.git",
+  "mail@example.com/x", "é@example.com", "mailto:kim@example.com", "kim@example.c", "kim@-example.com",
+])("no mail link is made of %s", words => {
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(words);
+  expect(el.querySelector('a[data-url^="mailto:"]')).toBeNull();
+});
+
+test("an address inside a link or a web address stays part of it, and the owner's bubble keeps it plain", () => {
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML("https://user@example.com https://user:pass@example.com https://example.com/?to=kim@example.com [kim@example.com](https://example.com/x) <a href=\"https://example.com\">kim@example.com</a>");
+  expect(el.querySelector('a[data-url^="mailto:"]')).toBeNull();
+  expect(el.querySelector("a a")).toBeNull();
+  const labelled = replyContentHTML("[kim@example.com](mailto:kim@example.com)");
+  expect(labelled.match(/<a /g)).toHaveLength(1);
+  expect(messagePlainText("[kim@example.com](mailto:kim@example.com)", true)).toBe("kim@example.com");
+  const owner = document.createElement("div"); owner.innerHTML = ownerMessageHTML("指派給：kim@example.com <kim@example.com>", "", []);
+  expect(owner.querySelector("a")).toBeNull();
+  expect(owner.textContent).toBe("指派給：kim@example.com <kim@example.com>");
 });

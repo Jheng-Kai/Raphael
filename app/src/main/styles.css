@@ -20,7 +20,7 @@
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 17px; --fs-h1: 22px;
   --weight-regular: 400; --weight-medium: 500; --weight-semibold: 500; --weight-bold: 600;
-  --r-sm: 8px; --r-item: 10px; --r-md: 12px; --r-lg: 12px; --r-row: 14px; --r-card: 16px; --r-dialog: 20px; --r-pill: 999px; --hair: 0.5px; --card-pad: 14px; --variants-w: 260px;
+  --r-sm: 8px; --r-item: 10px; --r-md: 12px; --r-lg: 12px; --r-row: 14px; --r-card: 16px; --r-dialog: 20px; --r-pill: 999px; --mark-radius: 5px; --hair: 0.5px; --card-pad: 14px; --variants-w: 260px;
   --h-ctl: 30px; --h-ctl-sm: 24px; --h-ctl-lg: 36px; --h-menu: 32px; --h-field: 32px; --h-row: 48px; --h-tab: 28px;
   --h-page-peek: 160px;
   --brand-telegram: #26a5e4;
@@ -315,8 +315,10 @@ code, pre, samp { font-family: var(--mono); }
 [data-chip-row][data-more-before] > .chip-step[data-chip-step="-1"], [data-chip-row][data-more-after] > .chip-step[data-chip-step="1"] { display: inline-flex; align-items: center; justify-content: center; }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: var(--mark-radius); background: var(--key); border: var(--hair) solid var(--key-edge); font: 400 var(--fs-2xs)/1 var(--ui); color: var(--text-2); white-space: nowrap; }
 .rec-hint { color: var(--accent-text); font-size: var(--fs-xs); }
-.message-link { overflow-wrap: anywhere; color: var(--link); text-decoration: none; cursor: pointer; }
-.message-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.message-link { overflow-wrap: anywhere; color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 22%, transparent); text-underline-offset: 4px; cursor: pointer; }
+.message-link:hover { text-decoration-color: currentColor; }
+.message-link:is([href^="mailto:"], [href^="tel:"]) { color: var(--member-accent, var(--link)); text-decoration-color: transparent; }
+.message-link:is([href^="mailto:"], [href^="tel:"]):hover { text-decoration-color: currentColor; }
 :root[data-keys] .message-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--r-sm); }
 .st { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
 .dot { width: var(--dot-8); height: var(--dot-8); border-radius: var(--r-pill); background: var(--text-3); flex: none; }

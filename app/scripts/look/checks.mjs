@@ -5441,16 +5441,16 @@ export function checkRendered(name, context = {}) {
     const line = parseFloat(getComputedStyle(reply.querySelector('.message-text')).lineHeight) || 26;
     for (const chip of chips) {
       const mark = chip.querySelector('.link-mark svg, .link-mark img'), box = chip.getBoundingClientRect(), icon = mark?.getBoundingClientRect();
-      require(visible(mark) && Math.round(icon.width) === 16, "each chip leads with the site's mark at 16 px");
+      require(visible(mark) && Math.round(icon.width) === 13, "each chip leads with the site's mark at 13 px in its tile");
       require(box.height <= line * 1.25, `a chip sits on the line of the words (${box.height} of ${line})`);
-      require(getComputedStyle(chip).color === getComputedStyle(chip.closest('.message-text')).color && getComputedStyle(chip).textDecorationLine === "underline", "a chip keeps the words' colour over a line");
+      require(getComputedStyle(chip).color === getComputedStyle(chip.closest('.message-text')).color && getComputedStyle(chip.querySelector('.link-name')).textDecorationLine === "underline", "a chip keeps the words' colour over a line");
     }
     require(chips[0].querySelector('.link-name').textContent === "127.0.0.1:5173", `an address of this machine says itself once: ${chips[0].textContent}`);
-    require(chips[1].dataset.linkState === "ready" && !chips[1].querySelector('.link-name').textContent.includes("http"), `a bare public address says the page's title once read: ${chips[1].textContent}`);
+    require(chips[1].querySelector('.link-name').textContent === "example.com/a", `a bare public address says its short form: ${chips[1].textContent}`);
     return { check: name, names: chips.map(chip => chip.textContent) };
   }
   if (name === "link-hover") {
-    const chip = document.querySelector('.thread .chat-message[data-reply] a.link-chip[data-link-title]'), card = document.querySelector('.link-hover');
+    const chip = document.querySelector('.thread .chat-message[data-reply] a.link-chip[data-link-bare]'), card = document.querySelector('.link-hover');
     require(visible(card) && card.getAttribute('role') === 'tooltip' && card.querySelector('.preview-title').textContent.trim(), "the page's preview shows under the pointer");
     const c = card.getBoundingClientRect(), k = chip.getBoundingClientRect();
     require(c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight, "the preview stays in the window");
@@ -7067,7 +7067,7 @@ export function checkRendered(name, context = {}) {
         const strong = words.querySelector('strong'), em = words.querySelector('em'), del = words.querySelector('del'), code = words.querySelector('code'), link = words.querySelector('a.message-link');
         require(strong?.textContent === "粗體" && Number(style(strong).fontWeight) > Number(style(words).fontWeight) && em?.textContent === "斜體" && style(em).fontStyle === 'italic', `bold and italic: ${style(strong).fontWeight} against ${style(words).fontWeight}, ${style(em).fontStyle}`);
         require(del?.textContent === "刪除線" && style(del).textDecorationLine.includes('line-through') && code?.textContent === "程式碼", "strike and code");
-        require(link?.dataset.url === "https://example.com/docs" && link.classList.contains("link-chip") && [strong, em, del, code, link].every(node => style(node).color === own), "the link is a reply's chip, and it and every mark wear the bubble's words colour");
+        require(link?.textContent === "https://example.com/docs" && link.dataset.url === "https://example.com/docs" && !link.classList.contains("link-chip") && [strong, em, del, code, link].every(node => style(node).color === own), "the link is the address as typed, and it and every mark wear the bubble's words colour");
         const card = table.querySelector('.message-text > .message-table:only-child'), cells = [...table.querySelectorAll('.message-table th, .message-table td')];
         require(card && cells.length === 6 && card.querySelector('[data-rich-act="copy-table"]') && box(card).right <= box(table).right - parseFloat(style(table).paddingRight) + 1, "the table is a reply's card with its six cells and its copy button, inside the bubble");
         const details = toggle.querySelector('details.message-details');
@@ -7232,7 +7232,7 @@ export function checkRendered(name, context = {}) {
     const shown = [...document.querySelectorAll(".au-room-message .message-link")].filter(visible).at(-1);
     require(shown && shown.matches(".link-chip") && shown.dataset.url.includes("ref_src=twsrc") && shown.dataset.url.startsWith("https://x.com/someone/status/") && shown.querySelector(".link-name")?.textContent.trim(),
       `the group's message links the whole address as a chip: ${shown?.textContent} → ${shown?.dataset.url}`);
-    require(getComputedStyle(shown).color === getComputedStyle(shown.closest(".message-text")).color && getComputedStyle(shown).textDecorationLine === "underline", `in the words' colour over a line: ${getComputedStyle(shown).color}, ${getComputedStyle(shown).textDecorationLine}`);
+    require(getComputedStyle(shown).color === getComputedStyle(shown.closest(".message-text")).color && getComputedStyle(shown.querySelector(".link-name")).textDecorationLine === "underline", `in the words' colour over a line: ${getComputedStyle(shown).color}, ${getComputedStyle(shown.querySelector(".link-name")).textDecorationLine}`);
     return { check: name };
   }
   if (name === "room-composer-files") {
