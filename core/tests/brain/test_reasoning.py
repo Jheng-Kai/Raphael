@@ -11,7 +11,7 @@ from raphael_core.agent.narration import NarratedLoop
 from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError
 from raphael_core.brain.providers.bedrock import BedrockProvider
 from raphael_core.brain.providers.clients import AnthropicProvider, CompatibleProvider
-from raphael_core.brain.reasoning import split_reasoning
+from raphael_core.brain.reasoning import split_notes, split_reasoning
 from raphael_core.brain.spend import SpendTracker
 
 MESSAGES = [{"role": "system", "content": "Work."}, {"role": "user", "content": "AAPL?"}]
@@ -61,6 +61,69 @@ def test_what_leads_a_reply_as_reasoning_is_told_apart_from_the_answer(text, ans
 def test_a_ticker_or_order_number_is_never_taken_for_reasoning():
     for text in ("AAPL 190.2, order #4471, stage S2-03 </b>", "reasoning: AAPL", "<b>think</b> twice"):
         assert split_reasoning(text) == (text, "")
+
+
+ZH = "我先看一下。"
+JA = "はい、確認します。"
+KO = "네, 확인해 볼게요."
+DISABLED = "<thinking_mode>disabled</thinking_mode>"
+
+
+@pytest.mark.parametrize("language, text, answer", [
+    ("zh-TW", f'蛇The owner said "好" with no prior context.{ZH}', ZH),
+    ("zh-TW", f"骨It's 9:05, so \"早安\" is late. Keep it short.{ZH}", ZH),
+    ("zh-TW", f'業者 is "好" with no context. I should check history.{ZH}', ZH),
+    ("zh-TW", f"理由: \nIt's noon, so just greet warmly.\n\n{ZH}", ZH),
+    ("zh-TW", f"Simple request, no tools needed. Answer in Traditional Chinese.{ZH}", ZH),
+    ("zh-TW", f"Note: it's 13:41, so 午安 really.\n\n{ZH}", ZH),
+    ("zh-TW", f"藏 Some notes to myself here.\n\n<system-reminder>\nToday is a day.\n</system-reminder>{ZH}", ZH),
+    ("zh-TW", f"約 You can see the date.\n\n<budget:token_budget>25</budget:token_budget>Reply style: short.{ZH}", ZH),
+    ("zh-TW", f"物<thinking_mode>**{ZH}**", f"**{ZH}**"),
+    ("zh-TW", f"lt;reasoning_effort&gt;15&lt;/reasoning_effort&gt;{ZH}", ZH),
+    ("zh-TW", f"&lt;max_thinking_length&gt;900&lt;/max_thinking_length&gt;{ZH}", ZH),
+    ("en", "<token_budget>25</token_budget>\nDone.", "Done."),
+    ("en", "</reasoning_effort>Done.", "Done."),
+    ("en", "<progress_reminder>\nStay on it.\n</progress_reminder>\nDone.", "Done."),
+    ("zh-TW", f"\ufffd{ZH}", ZH),
+    ("en", ", Done.", "Done."),
+    ("zh-TW", f"：{ZH}", ZH),
+    ("zh-TW", f"醒\n\n{ZH}", ZH),
+    ("ja", f"The user wants a short greeting, no tools needed.{JA}", JA),
+    ("ja", f"I'll just answer in Japanese.\n\n{JA}", JA),
+    ("ko", f"User asks for a time. I should reply briefly.{KO}", KO),
+    ("ko", f"Just reply warmly, no context here.\n\n{KO}", KO),
+])
+def test_tags_notes_and_stray_marks_before_an_answer_are_cut(language, text, answer):
+    assert split_notes(split_reasoning(text)[0], language)[0] == answer
+
+
+@pytest.mark.parametrize("language, text", [
+    ("zh-TW", "Dear Ms. Chen,\n\nI will confirm the new delivery date tomorrow and explain the delay in detail."
+              "\n\nBest regards,\nJack\n\n要再正式一點嗎？"),
+    ("zh-TW", "Hi Anna,\n\nI want to ask whether we can move the meeting to Friday.\n\nThanks!\n\n這樣語氣比較輕鬆，要改正式一點跟我說。"),
+    ("zh-TW", "I should have told you earlier that the user account was closed.\n\n這句是「我早該告訴你」的意思。"),
+    ("zh-TW", "\"I'll answer you later, keep it short.\"\n\n這句是「我晚點回你」。"),
+    ("zh-TW", "Attack on Titan.這部我很推薦。"),
+    ("zh-TW", "推薦 The Lord of the Rings.這部很好看。"),
+    ("zh-TW", "OK.我來看看"),
+    ("zh-TW", "用 Python 寫比較快。"),
+    ("zh-TW", "git push origin main\n\n這樣就會推上去。"),
+    ("zh-TW", "| Name | Price |\n|---|---|\n| AAPL | 190 |\n\n以上是價格。"),
+    ("zh-TW", "- no tools needed\n- keep it short\n\n這是清單。"),
+    ("zh-TW", f"`{DISABLED}` 是一個設定標籤。"),
+    ("zh-TW", f"```\n{DISABLED}\n```\n這是範例。"),
+    ("zh-TW", f"這個標籤長這樣：{DISABLED}"),
+    ("zh-TW", "API: <system-reminder>x</system-reminder> 是提醒。"),
+    ("zh-TW", ":D 太好了！"),
+    ("zh-TW", ";)好喔"),
+    ("zh-TW", "好\n\n我馬上處理。"),
+    ("ko", "네\n\n바로 할게요."),
+    ("ja", "Attack on Titan.これはおすすめです。"),
+    ("en", "I should reply that no tools are needed.\n\nThat is the whole answer."),
+    ("zh-TW", "Just reply with yes or no. No context is needed."),
+])
+def test_an_answer_that_only_looks_like_notes_stays_whole(language, text):
+    assert split_notes(split_reasoning(text)[0], language) == (text, "")
 
 
 def whole(content, **message):
