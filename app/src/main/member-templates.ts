@@ -42,7 +42,7 @@ export function starterTemplate(index: number): MemberTemplate {
 }
 
 export function openTemplateGallery(create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void): void {
-  const dialog = openDialog({title: t("template.gallery"), body: `<p>${esc(t("template.galleryHelp"))}</p><div class="template-gallery">` +
+  const dialog = openDialog({title: t("template.gallery"), cls: "template-starters", body: `<p>${esc(t("template.galleryHelp"))}</p><div class="template-gallery">` +
     STARTERS.map(([, avatar], index) => btn(slimeFaceHTML({id: -index - 1, avatar: `slime:${avatar}`}, 54) + `<span>${esc(starterTemplate(index).name)}</span>`, "template-starter", ` data-dlg="starter" data-index="${index}"`)).join("") + `</div>`,
     actions: {secondary: btn(esc(t("template.open")), "", ' data-dlg="open"')},
     onAct(action, button) {

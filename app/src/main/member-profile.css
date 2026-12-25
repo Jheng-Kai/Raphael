@@ -1,4 +1,4 @@
-.mp-label.mb-frow, .mp-label { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); margin: 0; min-width: 0; font-size: var(--fs-xs); }
+.mp-label { display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--sp-2) - 2px); margin: 0; min-width: 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .mp-label > span:first-child { color: var(--text-2); width: auto; flex: initial; }
 .mp-label .mb-fin { width: 100%; min-width: 0; }
 .mp-label .sel, .mb-new-group .sel { width: 100%; }

@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import {
@@ -6,6 +9,7 @@ import {
   fitFor,
   chooserPrice,
   modelPickerHTML,
+  modelRowHTML,
   usableFor,
   formatContext,
   modelDisplayName,
@@ -163,10 +167,10 @@ describe("prices", () => {
   test("a price is drawn in parts that never break inside, and reads as the text does", () => {
     const first = "輸入 $2.00 / 輸出 $12 約每百萬字", second = "圖片輸出 $30 每百萬單位";
     const html = priceHTML(`${first} · ${second}`);
-    expect(html).toBe(`<span class="price-part">${first}</span> <span class="price-part">· ${second}</span>`);
-    expect(html.replace(/<[^>]+>/g, "")).toBe(`${first} · ${second}`);
+    expect(html).toBe(`<span class="price-part">${first}\u00a0·</span> <span class="price-part">${second}</span>`);
+    expect(html.replace(/<[^>]+>/g, "")).toBe(`${first}\u00a0· ${second}`);
     expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">$0.10 / $0.50</span>');
-    expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;</span> <span class="price-part">· $1</span>');
+    expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;\u00a0·</span> <span class="price-part">$1</span>');
   });
 
   test("context lengths are short", () => {
@@ -464,6 +468,34 @@ describe("the picker of 看圖片 (the role vision)", () => {
     expect(modelPickerHTML({ ...look, current: "" })).toContain('<strong class="mp-tname">與回答相同</strong>');
     expect(modelPickerHTML({ ...look, current: "" })).toContain('aria-label="看圖片: 與回答相同 · 與回答相同"');
     expect(modelPickerHTML({ ...look, current: "google/gemini-4-flash" })).toContain('<strong class="mp-tname">Gemini 4 Flash</strong>');
+  });
+});
+
+describe("the row of a model in Settings", () => {
+  const css = readFileSync(join(__dirname, "model-picker.css"), "utf8").replace(/\r\n/g, "\n");
+  const look = (over: Record<string, unknown> = {}) => ({ role: "cleanup" as const, label: "整理文字", catalog: CATALOG, current: "openai/gpt-6-luna", showPrice: false, ...over });
+  const drawn = (html: string): HTMLElement => { const host = document.createElement("div"); host.innerHTML = html; return host.firstElementChild as HTMLElement; };
+
+  test("its name stands over the provider and the price, its dropdown holds the maker's mark and the model's name", () => {
+    const row = drawn(modelRowHTML(look(), '<span class="price"><span class="price-part">$1</span></span>', { attrs: ' data-row="model"' }));
+    expect(row.matches('.row.row-model[data-row="model"]')).toBe(true);
+    expect([...row.querySelector(".lbl")!.children].map(line => [line.className, line.textContent])).toEqual([["t", "整理文字"], ["d", "OpenRouter $1"]]);
+    const chip = row.querySelector(".ctl > .mp-slot > .sel.mp-trigger")!;
+    expect([...chip.children].map(part => part.classList[0])).toEqual(["mono", "mp-ttext", "i"]);
+    expect(chip.querySelector(".mp-tname")!.textContent).toBe("GPT-6 Luna");
+  });
+
+  test("a provider that is not connected is said in the warning colour", () => {
+    const row = drawn(modelRowHTML(look({ providers: [{ id: "openrouter", kind: "openrouter", name: "OpenRouter", base_url: "", has_key: false, enabled: false, status: "unknown", models: 0 }] })));
+    expect(row.querySelector(".mp-from")!.className).toBe("mp-from is-off");
+    expect(css).toContain(".mp-from.is-off { color: var(--warn); }");
+  });
+
+  test("its dropdown is the shared one: a 16 px mark, no size and no weight of its own", () => {
+    expect(css).toContain(".mp-trigger > .mono { width: 16px; height: 16px;");
+    expect(css).toContain(".mp-trigger .mp-source { display: none; }");
+    expect(css).toMatch(/\.mp-tname \{[^}]*font-weight: inherit;/);
+    for (const [, body] of css.matchAll(/^[^\n{]*\.mp-trigger(?![^\n{]*\.mono)[^\n{]*\{([^}]*)\}/gm)) expect(body).not.toMatch(/height|padding|border|font/);
   });
 });
 

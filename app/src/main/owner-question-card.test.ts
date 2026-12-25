@@ -51,8 +51,8 @@ describe("the question card's shape", () => {
     expect(card.querySelector(".card-head > .close-button")).not.toBeNull();
     expect(mount().querySelector(".question-text")).toBeNull();
     const css = readFileSync(join(__dirname, "card.css"), "utf8");
-    expect(css).toContain(".owner-question > .card-head { align-items: start; }");
-    expect(css).toContain(".owner-question > .card-head > .card-heading { min-height: 36px; }");
+    expect(css).toContain(".card-head, .card-heading { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; }");
+    expect(css).toContain(".card-head > .btn.icon.close-button { margin: -7px -6px -7px -4px; }");
     expect(css).toContain(".owner-question > .question-text { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }");
   });
 

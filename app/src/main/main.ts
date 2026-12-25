@@ -65,6 +65,7 @@ import { installWindowZoom } from "./window-zoom";
 import { setPageZoom } from "./frame-zoom";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
+import { markScrolling } from "./scroll-marks";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
 import { Undoable } from "./undo";
 import { Cleared } from "./cleared";
@@ -78,6 +79,7 @@ import "./sidebar.css";
 
 guardImeKeys();
 sizeFieldsByScript();
+markScrolling(document);
 
 const GLYPH_URL = "/brand/glyph-ring.png";
 

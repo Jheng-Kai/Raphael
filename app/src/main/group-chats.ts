@@ -479,13 +479,19 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       for (let i = index; runOf(mounted[i]) === run; i++) tasks.push((mounted[i] as { task: HandoffView }).task);
       return [{ entry, tasks }];
     });
-    preserveRichScroll(scroll, () => { const wanted = entries.length ? grouped.map(({ entry, tasks }) => ({
+    const spoken = (item: typeof grouped[number] | undefined): RoomMessage | undefined => item && "message" in item.entry && !item.entry.message.report && !thinking(item.entry.message) ? item.entry.message : undefined;
+    const continued = (index: number): boolean => {
+      const before = spoken(grouped[index - 1]), after = spoken(grouped[index]);
+      return !!before && !!after && before.member_id === after.member_id && before.kind === after.kind && !after.reply_reference && !before.reply_count &&
+        !(before.turn && conversationCardsHTML(before.turn));
+    };
+    preserveRichScroll(scroll, () => { const wanted = entries.length ? grouped.map(({ entry, tasks }, index) => ({
       key: "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
       turnId: "message" in entry ? entry.message.id : undefined,
       html: renderedMessages.line("message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
         "task" in entry ? tasks : entry, [presentation, addressable, "message" in entry && replySpeechEnabled(), "message" in entry && expandedMessages.has(entry.message.id),
           "message" in entry && entry.message.status === "running" ? person(entry.message.member_id)?.activity_label : "",
-          "message" in entry ? replyQuoteHTML(entry.message.reply_reference) : ""], () => {
+          "message" in entry ? replyQuoteHTML(entry.message.reply_reference) : "", continued(index)], () => {
       if("intent" in entry){
         const intent=entry.intent,name=person(intent.recipient_id)?.name??intent.recipient_name;
         return `<li class="tn room-intent-blocked" role="status">${eventLineHTML(t("rooms.intentBlocked",{p0:NAME,p1:t(BLOCKED[intent.reason as keyof typeof BLOCKED]??"rooms.blockedWorker")}),faceOf(intent.recipient_id,name),name)}</li>`;
@@ -506,7 +512,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const drawn=!owner&&parts.some(part=>part.trim()),bubbleActions=drawn?partActionsHTML(m.status!=="running"):"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
       const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t("rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
       const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
-      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>`<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+replyContentHTML(part,"",m.status==="running",undefined,undefined,bubbleActions,bubbleActions,addressable),m.reactions):replyContentHTML(part,"",m.status==="running",undefined,undefined,bubbleActions,bubbleActions,addressable)}${index===parts.length-1?rowActions+metadata:""}</div>`).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${continued(index)?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>`<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+replyContentHTML(part,"",m.status==="running",undefined,undefined,bubbleActions,bubbleActions,addressable),m.reactions):replyContentHTML(part,"",m.status==="running",undefined,undefined,bubbleActions,bubbleActions,addressable)}${index===parts.length-1?rowActions+metadata:""}</div>`).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
     }), })).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
     renderedMessages.retain(new Set(grouped.map(({entry}) => entryKey(entry))));
     const changed = patchThread(thread, wanted, drawn, {

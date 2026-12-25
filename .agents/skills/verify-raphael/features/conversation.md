@@ -143,7 +143,7 @@ harness renders in Chromium, so it runs the repaint without proving the WebKit o
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
 presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
 thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. The composer itself, its attach and send
+down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over the same length below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
 with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
 
@@ -183,7 +183,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
-| Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
+| Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 24 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
 | Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and the strips at the window's sides also turn pictures: a strip shows the picture beside, pale, and a little brighter when pointed at. When zoomed the keys pan and the strips hide. The viewer is dark in both themes, with a bare × and copy at the window's top right. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture opens empty (`samePictures`, R-MEDIA-07). A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
@@ -648,7 +648,7 @@ words at 420 px and cut a long text with `chat.showAll` ("Show all") far earlier
 and the message is as wide as the wider of the picture and the bubble, both at its right edge: the bubble is as wide as the same words without a picture.
 The group room's messages and threads draw the same markup and follow.
 
-One picture keeps its own shape and size within 420 by 420 px (or the column), never enlarged, at the column's right
+One picture keeps its own shape and size within 420 by 200 px (or the column), never enlarged, at the column's right
 (`.attachment-grid:not(.is-multiple)`): a phone's screenshot is not a narrow strip in a 420 by 300 box (100% wide,
 at most 300 px high, `object-fit: contain`) small enough to read as blurred, and the box shows no grey under the pointer (the
 button's hover fill); a small picture is not enlarged to 420 px wide. The picture's button is the picture's own size and keeps no
@@ -716,19 +716,20 @@ clearing (`confirmDelete` in member-dialogs.ts: a member, a group, a room, a con
 
 | | Raphael |
 | --- | --- |
-| box | 320 x 130 (the member's sentence fits one line) |
-| padding (top, right, bottom, left) | 12, 16, 12, 16 |
-| title | 14 px (`--fs-sm`), the app's semibold |
-| title to sentence | 8 px (`--sp-2`) |
+| box | the small dialogs' own: 442 px wide on `--float`, 20 px corners |
+| padding | 24 px at the top and the sides, 16 px at the right and under the buttons |
+| title | 17 px (`--fs-lg`), regular |
+| title to sentence | 16 px (`--sp-4`) |
+| sentence | 14 px in `--text-2` |
 | sentence to buttons | 24 px (`--sp-5`) |
-| buttons | 30 px tall (`--h-field`), 139 + 139, 8 px apart, pill |
+| buttons | 32 px tall (`--h-field`), as wide as their words, 8 px apart, at the right, pill |
 | colours | Cancel `--btn`, ordinary action `--accent` with `--on-accent`, high-impact action `--close` with `--on-close` (R-UI-184) |
 
-`delete-confirmation` asserts the shape (box 320, two buttons of one width filling it, Delete at the right in the
+`delete-confirmation` asserts the shape (box 442, the two buttons side by side at the right, Delete last in the
 red, no ×, no rule line, the focus on `common.cancel`, a sentence of two lines whose longest line takes at least three quarters of
 the box) and returns these numbers. The sentence wraps as ordinary text (`text-wrap: pretty`): `balance` cut it into two
-half-width lines with the right of the box empty. The restore and reset confirmations and
-`members.newMember` keep the 440 px shell with hairlines (`member-maker`, `member-maker-taken`).
+half-width lines with the right of the box empty. The restore and reset confirmations have the same form with
+their own primary; `members.newMember` is the small dialog with a form in it (`member-maker`, `member-maker-taken`).
 
 ```powershell
 npm run look -- member-delete-ask member-delete-ask-computer member-delete press-through-delete-dialog room-delete polish-caption-confirm member-maker member-maker-taken --theme both --width 1120,720,1920x1080
@@ -738,11 +739,10 @@ npm run look -- member-delete-ask member-delete-ask-computer member-delete press
 
 A conversation card's
 `.card-actions` stands at its right (`row-reverse`): the primary rightmost, the others and the quiet exit to its left,
-the primary still first in the markup (R-CARD-01). A confirmation (`.mb-confirm`: restore, reset) is a 440 px
-dialog: a compact semibold question over a hairline, the consequence in secondary words, a footer
-over a hairline with Cancel then the action at the right, and no × beside a Cancel (R-UI-27). The question before a
-deletion or a history clearing is the exception (R-UI-146, see
-[Delete dialog](#the-delete-dialog)). A card drawn failed keeps
+the primary still first in the markup (R-CARD-01). A confirmation (`.mb-confirm`: restore, reset) is a small
+dialog: the question at 17 px, the consequence in secondary words, Cancel then the action at the right, no
+line inside it and no × beside a Cancel (R-UI-27). The question before a deletion or a history clearing has the
+same form with a red action (R-UI-146, see [Delete dialog](#the-delete-dialog)). A card drawn failed keeps
 one ×: `cardFailure` reuses it instead of adding a second (a message that could not be sent has one). Checks:
 the card shell (`the card's buttons stand at its right`), `delete-confirmation`, card-send-failed. A card's and a
 confirmation's text buttons stand at the field height (`--h-field`), not the compact one.
@@ -882,12 +882,12 @@ rows stay unread (core/tests/test_no_voice.py, R-BATCH-03). Read aloud and `text
 
 ## Message metadata and side threads
 
-Reactions are owner-authored message metadata: one hover control opens 👍, ❤, ✓ and ?;
+Reactions are owner-authored message metadata: the message's menu offers 👍, 😂, 👎, ❤️, 🎉 and every other emoji (R-UI-108);
 a selected reaction stands on its message's bubble, a 30 px round centred on the top-right corner (the owner's own
 bubble: top-left) with a 2 px ring of the page's colour (R-UI-108). It is drawn inside the first bubble, so a button
 (`conn.relogin`), card, attachment or failure row under the bubble never takes it from its message. A message that
 carries one keeps 8 px more room above it, and its bubble stands 24 px under another bubble of the same run, its own
-quote or its own files, so the round never touches what stands above. A message that is only files carries it on its first file. The buttons beside the bubble begin past it, so it
+quote, its own files or a card, so the round never touches what stands above. A message that is only files carries it on its first file. The buttons beside the bubble begin past it, so it
 covers neither the words nor the hover actions.
 A message carries one reaction of the owner's (R-REACT-01): choosing another emoji replaces
 it, choosing the same again takes it back, and the bar, the menu and the grid press only that one. The core
@@ -1104,8 +1104,8 @@ R-NAV-01 reuses the shared popover, cross-conversation search and the existing
 chief/member/room finders. The Ctrl shortcuts (K, F, Shift+F, B, N, 1..9) work
 while typing, so they work from the composer the moment a conversation opens; Alt+Up/Down, the combinations a field uses itself and IME are left alone. The palette filters names and shortcut labels,
 restores focus on dismissal and routes selection through the existing shell.
-Its field is the member access menu's search field (a search icon, no clear
-button) and its list shows six rows, then scrolls.
+Its field is the first line of the card (a search icon and the words, no box and no
+clear button) and its rows stand in two named groups that scroll inside the card.
 See [Daily work](daily-work.md) for the full behavior and native limits.
 This selected rendered matrix covers it; native/live remain deferred.
 
@@ -2299,7 +2299,7 @@ as updated (R-SKILL-43).
 
 ## Acceptance fixes
 
-Conversation approval cards use the shared 520px card width, independently of the
+Conversation approval cards use the shared card width (at most 560 px), independently of the
 composer and the thread. The selected matrix covers admin-approval,
 admin-approval-batch, admin-approval-long, admin-delete-approval, admin-approved
 and admin-denied, plus chat as the neighbouring ordinary composer consumer.
@@ -2622,7 +2622,7 @@ Raphael's flows use one form of choices for set-up and for everyday work
   is not drawn (`ownerQuestionHTML` returns nothing), and the member's reply that repeated its question is a bubble again.
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
-  a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
+  a several-choice card's checks and one submit. Answered, one row under the title, a letter badge (or a check) before its words; the typed words on one line with an ellipsis, a press shows them whole.
   Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row. What is typed or ticked on a waiting card is kept by the question in memory (`typed-answers.ts`) and put back on every new drawing of its card; a card that moves to another line takes everything typed into it along (`patchThread`'s `moved`, `typed-carry.ts`), R-WORDS-01.
 - A question of several lines (R-CARD-25): its first line is the title, drawn with inline Markdown (`inlineMarkdownHTML`), and the
   rest is a `.message-text.question-text` block right under the head (`cardHTML`'s `lead`), drawn as a reply's Markdown is (lists,
@@ -2857,7 +2857,7 @@ selection `composer-rich-toolbar.ts`, Markdown `composer-rich-markdown.ts`, past
 after the words changed), so drafts, history, dictation, the @ and / menus, the attachments and the send are unchanged. The owner's
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
-(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 (`ui-rules.test.ts`).
+(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`).
 
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
@@ -3812,7 +3812,7 @@ Voice over an open page is heard by the corner emblem, its own window over the p
 A page in the conversation is a card of one fixed height, not the page shown whole (R-PAGE-02): a whole page (a
 daily-news page, about 470 px wide and more than 700 px tall) with its own scrollbar and working buttons would fill the window with one
 page. The card is its title row and the top of the page as a preview of `--h-page-peek` (styles.css, 160 px at
-720, 1120 and 1920; the card is 226 px tall at every width), clipped, with no scrollbar, faded into the card's surface over its last
+720, 1120 and 1920; the card is 235 px tall at every width), clipped, with no scrollbar, faded into the card's surface over its last
 56 px (no light edge in the dark theme), and a bare expand icon in the fade's corner. The frame behind the clip keeps the height the
 page says (`--pg-h`) so the page never scrolls behind it, and it is `inert` with no pointer, so nothing in it can be pressed, focused
 or scrolled and the thread scrolls over it. The preview is the card's one control (`role="button"`, one Tab stop once the page is

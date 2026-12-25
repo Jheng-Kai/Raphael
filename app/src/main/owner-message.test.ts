@@ -141,8 +141,8 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
     expect(agent).toContain("--pa-bj: 6px;");
     const joined = rules.filter(rule => rule.body.includes("var(--pa-bj)"));
     expect(joined.map(rule => rule.body.trim()).sort()).toEqual([
-      "border-end-end-radius: var(--pa-bj);", "border-end-start-radius: var(--pa-bj);",
-      "border-start-end-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);",
+      "border-end-end-radius: var(--pa-bj);", "border-end-start-radius: var(--pa-bj);", "border-end-start-radius: var(--pa-bj);",
+      "border-start-end-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);",
     ]);
     document.body.innerHTML = '<ol class="thread">' +
       '<li class="tn is-owner-only"><div class="me"><div class="owner-message"><div class="bubble" id="o1"></div></div></div></li>' +
@@ -150,7 +150,7 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
       '<div data-seq="1"><div class="chat-message"><div class="ans-line"><div class="ans" id="r1"></div></div></div></div>' +
       '<div data-seq="2"><div class="chat-message"><div class="ans-line"><div class="ans" id="r2"></div></div><div class="rich-block"></div><div class="ans-line"><div class="ans" id="r3"></div></div></div></div>' +
       '</div></div></li></ol>';
-    const corners = (id: string): string[] => joined.filter(rule => document.getElementById(id)!.matches(rule.selectors)).map(rule => rule.body.trim().split("-radius")[0]!.replace("border-", "")).sort();
+    const corners = (id: string): string[] => joined.filter(rule => !rule.selectors.includes("> .ra > .ra-body >") && document.getElementById(id)!.matches(rule.selectors)).map(rule => rule.body.trim().split("-radius")[0]!.replace("border-", "")).sort();
     expect(corners("o1")).toEqual(["end-end"]);
     expect(corners("o2")).toEqual(["start-end"]);
     expect(corners("r1")).toEqual(["end-start"]);

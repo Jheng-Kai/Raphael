@@ -31,7 +31,7 @@ export function mcpProposalHTML(card: ConnectionProposal, configure?: string, st
   return cardHTML({ title: card.fields.name, mark: connectionMarkHTML(card.fields.name), status: card.error ? "failed" : card.state === "enabled" ? "done" : card.state === "tested" || card.state === "cancelled" ? "ready" : "waiting",
     statusText: card.error ? t("cards.failed") : t(stateKeys[card.state]), body: card.error ? t("cards.retained") : card.state === "approval" ? t("mcp.approval") : settled ? undefined : t("cards.mcpReview"),
     content: (settled ? cardDisclosureHTML(card.id, content) : content) + `<div class="mcp-error" role="alert"${card.error ? "" : " hidden"}>${card.error ? esc(t(card.error === "missing_secret" ? "mcp.missingSecret" : card.error === "local_disabled" ? "mcp.localDisabled" : "mcp.failed")) : ""}</div>`,
-    actions, cls: "mcp-proposal", ...(stopped && card.state === "cancelled" && !card.error ? { hideStatus: true } : {}), attrs: ` data-mcp-proposal="${esc(card.id)}" data-mcp-revision="${card.revision}" data-mcp-fields="${esc(JSON.stringify(card.fields))}" data-card-state="${card.state}"`,
+    actions, cls: `service-card mcp-proposal${settled ? "" : " has-form"}`, ...(stopped && card.state === "cancelled" && !card.error ? { hideStatus: true } : {}), attrs: ` data-mcp-proposal="${esc(card.id)}" data-mcp-revision="${card.revision}" data-mcp-fields="${esc(JSON.stringify(card.fields))}" data-card-state="${card.state}"`,
   });
 }
 

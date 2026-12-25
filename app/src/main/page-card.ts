@@ -1,6 +1,7 @@
 import "./page-card.css";
 import { cardFailure, cardHTML, cardStatusHTML, failedClose } from "./card";
 import * as api from "./api";
+import { pageIcon } from "./attachments";
 import { describeError } from "./format";
 import { loadingHTML } from "./loading";
 import { t } from "./i18n";
@@ -28,7 +29,7 @@ const MCP_PROTOCOL = "2026-01-26";
 
 const reportLinkHTML = (page: PageCard): string =>
   `<button type="button" class="btn attachment-file pg-link" data-page-act="report" data-page="${esc(page.id)}" data-page-rev="${page.rev}">` +
-  `${ico("report")}<span class="attachment-name"><span class="me-file-t">${esc(page.title)}</span><small>${esc(t("page.kind"))}</small></span></button>`;
+  `${pageIcon("report")}<span class="attachment-name"><span class="me-file-t">${esc(page.title)}</span><small>${esc(t("page.kind"))}</small></span></button>`;
 
 type Failure = "open" | "draw";
 const failureWords = (why: Failure): string => t(why === "draw" ? "page.notDrawn" : "page.failed");
@@ -36,7 +37,7 @@ const failureWords = (why: Failure): string => t(why === "draw" ? "page.notDrawn
 function failedHTML(page: PageCard): string {
   const words = page.fallback?.trim();
   return `<div class="pg-failed" hidden><p class="card-body cc-state" role="alert">${esc(failureWords("open"))}</p>` +
-    (words ? `<p class="card-well pg-fallback">${esc(words)}</p>` : "") +
+    (words ? `<p class="pg-fallback">${esc(words)}</p>` : "") +
     `<div class="card-actions">${btn(esc(t("page.retry")), "sm pri", ' data-page-act="retry"')}</div></div>`;
 }
 

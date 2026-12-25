@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import type { TurnAttachment } from "./types";
-import { esc, ico, iconButton } from "./ui";
+import { esc, ico, iconButton, type IconName } from "./ui";
 import * as api from "./api";
 import { audioPlayerHTML, videoPlayerHTML } from "./media-player";
 import { IS_MAC } from "../shared/platform";
@@ -72,14 +72,23 @@ export function fileSize(size?: number): string {
   if (size === undefined) return "";
   return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : size >= 1024 ? `${Math.ceil(size / 1024)} KB` : `${size} B`;
 }
-export function fileIcon(file: Pick<TurnAttachment, "name" | "mime">): string {
-  const kind = fileKind(file.mime);
-  if (kind !== "file") return ico(kind === "audio" ? "voice" : kind === "video" ? "play" : "image");
-  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase().slice(0, 6) : "";
-  const mark = /^(HTML?)$/.test(ext) || file.mime === "text/html" ? "report"
+const fileExt = (name: string): string => name.includes(".") ? name.split(".").pop()!.toUpperCase() : "";
+function fileMark(file: Pick<TurnAttachment, "name" | "mime">): IconName {
+  const kind = fileKind(file.mime), ext = fileExt(file.name);
+  if (kind !== "file") return kind === "audio" ? "voice" : kind === "video" ? "play" : "image";
+  return /^(HTML?)$/.test(ext) || file.mime === "text/html" ? "report"
     : /^(PDF|DOCX?|XLSX?|PPTX?|ODT|ODS|ODP|RTF|TXT|MD|CSV|TSV|JSON)$/.test(ext) ? "fileText"
       : /^(ZIP|7Z|RAR|TAR|GZ|BZ2|XZ|TGZ)$/.test(ext) ? "fileArchive" : "file";
-  return `<span class="attachment-icon" data-mark="${mark}">${ico(mark)}<small>${esc(ext)}</small></span>`;
+}
+export function fileIcon(file: Pick<TurnAttachment, "name" | "mime">): string {
+  const mark = fileMark(file);
+  return fileKind(file.mime) !== "file" ? ico(mark)
+    : `<span class="attachment-icon" data-mark="${mark}">${ico(mark)}<small>${esc(fileExt(file.name).slice(0, 6))}</small></span>`;
+}
+export const pageIcon = (mark: IconName): string => `<span class="attachment-icon" data-mark="${mark}">${ico(mark)}</span>`;
+function fileNameHTML(name: string): string {
+  const dot = name.lastIndexOf("."), split = dot > 0 && name.length - dot <= 8 ? dot : name.length;
+  return `<span class="me-file-t"><span>${esc(name.slice(0, split))}</span><span>${esc(name.slice(split))}</span></span>`;
 }
 export function draftFileHTML(file: { name: string; mime: string; size?: number }, removeAttrs: string): string {
   if (fileKind(file.mime) === "image") return `<button type="button" class="btn cmp-pic" data-act="attachment-image" aria-label="${esc(file.name)}">` +
@@ -99,9 +108,8 @@ export function sentFileHTML(file: TurnAttachment, options: { open?: boolean } =
   if ((id || source) && kind === "image") return `<div class="me-file attachment-image"><button type="button" class="btn attachment-picture" data-act="attachment-image"${attrs}${original} aria-label="${esc(file.name)}"><img${src} alt="${esc(file.name)}"${attrs}></button></div>`;
   if ((id || source) && kind === "video") return videoPlayerHTML(`${src}${attrs}`, file.name, open);
   if ((id || source) && kind === "audio") return audioPlayerHTML(`${src}${attrs}`, file.name, open);
-  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase() : "";
-  const details = [fileSize(file.size), ext].filter(Boolean).join(" · ");
-  return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"${original}` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${fileIcon(file)}<span class="attachment-name"><span class="me-file-t">${esc(file.name)}</span><small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
+  const details = [fileSize(file.size), fileExt(file.name)].filter(Boolean).join(" · ");
+  return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"${original}` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${pageIcon(fileMark(file))}<span class="attachment-name">${fileNameHTML(file.name)}<small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
 }
 
 export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (files: File[]) => void): () => void {

@@ -880,7 +880,7 @@ npm run look -- desktop-takeover desktop-takeover-owner desktop-takeover-done de
 
 `computer-takeover` asserts the card fills its column, its screen is 1280 / 900 and the stream fills it;
 `computer-takeover-owner` asserts the larger view holds the frame, the pill reads `desktop.operating` ("You are in control") with `desktop.done` ("I'm done") and
-synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from 520 px.
+synthetic keys reach the RFB surface; `card-shell` exempts only the handoff card from the 560 px limit.
 
 ## Image layer 6: the desktop's picture, its keys, a lost X server
 
@@ -1304,17 +1304,17 @@ undelivered screenshots), split into all, pages, media and files. member-panel-w
 - A row of chips under the tabs, always `members.libraryAll` / `members.libraryPages` / `members.libraryMedia` / `members.libraryFiles` ("All" / "Pages" / "Media" / "Files") in that order, also for a member with one kind
   alone, or none yet: pages; pictures, videos and audio; documents, archives and other files. A chip of a kind
   the member has not delivered shows one quiet line in the cards' place (`members.libraryNoPages` / `members.libraryNoMedia` / `members.libraryNoFiles`; `members.libraryAll` keeps `members.panelNoFiles`,
-  loading and failed keep theirs), under the group labels' inset. The pressed chip is the light one (the accent fill with dark
+  loading and failed keep theirs), centred in a card of its own. The pressed chip is the light one (the accent fill with dark
   words in the dark theme, inverted in the light), the others soft. Links are never listed (a link is no deliverable), so there is no link chip. The kind is set by the core (`members/library.py::_kind`): the mime type decides media,
   and when the host's mime table does not know a type (Windows has none for .webp, an upload can arrive as
   application/octet-stream) the extension does, so a picture, a recording, an archive (.tgz, .zst) or a document is never filed
   under `members.libraryFiles` by mistake.
 - A quiet label per recency group, newest first: `format.001`, `format.002`, `members.libraryWeek`, `members.libraryOlder` ("Today", "Yesterday", "Past week", "Older") (a group with nothing in it is not drawn); the label
   starts where a row's mark does. Each group's items are one rounded card (the second surface, a hairline edge, 12 px radius,
-  8 px inside).
-- Each item is one 36 px row: a 20 px mark and the title (ellipsis), nothing else. A delivered picture's mark is its own rounded
-  20 px thumbnail (loaded through `attachments.get` like a chat's; one with no stored copy keeps the picture icon); every other
-  kind has its own icon (page: the document with bars, document, archive, video, audio, file). Delivered file names are data
+  4 px inside).
+- Each item is one 36 px row: a 24 px mark and the 13 px title (ellipsis), nothing else. A delivered picture's mark is its own rounded
+  24 px thumbnail (loaded through `attachments.get` like a chat's; one with no stored copy keeps the picture icon); every other
+  kind has its own 20 px icon (page: the document with bars, document, archive, video, audio, file). Delivered file names are data
   for the look audit's language check (`.lib-title`).
 - Everything at once up to the core's bound of 100, scrolling inside the panel; there is no "Show more" control.
   The empty and failed sentences stand under the four chips.

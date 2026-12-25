@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { closeMenu, esc, ico, openPopover } from "./ui";
+import { CHECK, closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
 
 export interface LanguageChoice { value: string; label: string; english?: string }
@@ -15,7 +15,7 @@ export function languageButtonHTML(languages: readonly LanguageChoice[], current
 }
 
 export function openLanguagePicker(anchor: HTMLElement, languages: readonly LanguageChoice[], current: string, onPick: (value: string) => void,
-  words = { label: t("settings.059"), search: t("lang.search"), none: t("lang.none") }): void {
+  words = { label: t("settings.059"), search: t("lang.search"), none: t("lang.none") }, query = ""): void {
   const searchable = languages.length > SEARCH_FROM;
   const rows = (query: string): string => {
     const wanted = fold(query.trim());
@@ -23,13 +23,13 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
       findsName([language.label, language.english ?? "", language.value], wanted));
     return found.length
       ? found.map(language => `<button type="button" class="menu-choice" role="menuitemradio" tabindex="-1" data-choice="${esc(language.value)}" aria-checked="${language.value === current}">` +
-        `<span class="mt">${esc(language.label)}</span>${language.english && language.english !== language.label ? `<small class="msource">${esc(language.english)}</small>` : ""}</button>`).join("")
+        `<span class="ck">${language.value === current ? CHECK : ""}</span><span class="mt">${esc(language.label)}</span>${language.english && language.english !== language.label ? `<small class="msource">${esc(language.english)}</small>` : ""}</button>`).join("")
       : `<p class="lang-none">${esc(words.none)}</p>`;
   };
   const search = searchable
-    ? `<label class="lang-search">${ico("search")}<input type="search" data-choice-search autocomplete="off" spellcheck="false" placeholder="${esc(words.search)}" aria-label="${esc(words.search)}"></label>`
+    ? `<label class="lang-search">${ico("search")}<input type="search" data-choice-search autocomplete="off" spellcheck="false" placeholder="${esc(words.search)}" aria-label="${esc(words.search)}" value="${esc(query)}"></label>`
     : "";
-  const panel = openPopover(anchor, `${search}<div class="lang-list" role="group" aria-label="${esc(words.label)}">${rows("")}</div>`,
+  const panel = openPopover(anchor, `${search}<div class="lang-list" role="group" aria-label="${esc(words.label)}">${rows(query)}</div>`,
     { className: "menu lang-menu", role: "menu", label: words.label });
   const input = panel.querySelector<HTMLInputElement>("[data-choice-search]");
   input?.addEventListener("input", () => { panel.querySelector(".lang-list")!.innerHTML = rows(input.value); });

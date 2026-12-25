@@ -9,6 +9,7 @@ export function bindTabPages(root: ParentNode, reopen?: (key: string) => void): 
   }
   bindPageForward(root, reopen);
 }
+import { openLanguagePicker } from "../language-picker";
 import { openTimezoneMenu } from "../timezones";
 import { knownCatalog, rememberCatalog } from "../brain-lists";
 import { getLocale, isUiLocale, onLocaleChange, t } from "../i18n";
@@ -70,6 +71,7 @@ import {
 } from "../ui";
 import { AUTO_MICROPHONE } from "../microphone";
 import { optionalRead } from "../startup-reads";
+import { markScrolled } from "../scroll-marks";
 import {
   APPEARANCES,
   quickModels,
@@ -93,6 +95,8 @@ import {
   visionPickerLook,
   paneHTML,
   paneListHTML,
+  paneTitle,
+  settingsCloseHTML,
   localView,
   priceTexts,
   priceMarkup,
@@ -153,14 +157,14 @@ export function createSettings(app: AppContext): SettingsPage {
     `<nav class="modal-nav" aria-label="${esc(t("nav.settings"))}">` +
     `<div class="set-list"></div>` +
     `</nav>` +
+    settingsCloseHTML() +
+    `<div class="modal-bar" aria-hidden="true"><span></span></div>` +
     `<div class="modal-body"></div>` +
     `</div>`;
+  const frame = el.querySelector<HTMLElement>(".modal")!;
+  const barTitle = el.querySelector<HTMLElement>(".modal-bar > span")!;
   const body = el.querySelector<HTMLElement>(".modal-body")!;
-  body.addEventListener("click", event => {
-    const target = event.target as Element;
-    if (target.closest(".back-button")) return;
-    target.closest(".back-title")?.querySelector<HTMLButtonElement>(".back-button:not(:disabled)")?.click();
-  });
+  const followScroll = markScrolled(body, frame);
   const navList = el.querySelector<HTMLElement>(".set-list")!;
   let pane: SettingsPane = "general";
   let usageTab: UsageTab = "overview";
@@ -255,6 +259,11 @@ export function createSettings(app: AppContext): SettingsPage {
   const showMenu = (anchor: HTMLElement, menu: MenuSpec): void =>
     openMenu(anchor, menu.choices, menu.current, menu.pick, menu.head, menu.actions);
 
+  const searchMenus: Record<string, (anchor: HTMLElement, query?: string) => void> = {
+    "ui-language": (anchor, query) => openLanguagePicker(anchor, UI_LANGUAGES, view().device.ui_language, value => { if (isUiLocale(value)) void changeDevice({ ui_language: value }); }, undefined, query),
+    "routine-timezone": (anchor, query) => openTimezoneMenu(anchor, brain?.routine_timezone ?? "", value => void changeBrain("routine_timezone", value), query),
+  };
+
   function menuFor(k: string): MenuSpec | null {
     const v = view();
     const d = v.device;
@@ -268,12 +277,6 @@ export function createSettings(app: AppContext): SettingsPage {
           actions: anchor ? [searchAction(anchor)] : [],
         };
       }
-      case "ui-language":
-        return {
-          choices: UI_LANGUAGES,
-          current: d.ui_language,
-          pick: (value) => { if (isUiLocale(value)) void changeDevice({ ui_language: value }); },
-        };
       case "worker-cap":
         return {
           choices: WORKER_COST_CAPS,
@@ -379,6 +382,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
+    const query = document.querySelector<HTMLInputElement>("#app-popover [data-choice-search]")?.value;
     const scroll = body.scrollTop;
     body.setAttribute("aria-busy", String(loading && pane !== "about"));
     usageHost.remove();
@@ -403,6 +407,10 @@ export function createSettings(app: AppContext): SettingsPage {
       if (input && !input.disabled) input.value = value;
     }
     body.scrollTop = scroll;
+    const paged = body.querySelector(".page-bar") !== null;
+    frame.toggleAttribute("data-paged", paged);
+    barTitle.textContent = paged || body.querySelector("[data-stick]") ? "" : paneTitle(pane);
+    followScroll();
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((b) => b.setAttribute("aria-current", b.dataset.pane === pane ? "page" : "false"));
     if ((el.dataset.standalone ?? "") !== (pane === STANDALONE_PANE ? pane : "")) {
       if (pane === STANDALONE_PANE) el.dataset.standalone = pane; else delete el.dataset.standalone;
@@ -416,6 +424,7 @@ export function createSettings(app: AppContext): SettingsPage {
       const anchor = el.querySelector<HTMLElement>(`.sel[data-k="${openK}"]`);
       const menu = menuFor(openK);
       if (anchor && openK === "languages") openLanguages(anchor);
+      else if (anchor && searchMenus[openK]) searchMenus[openK](anchor, query);
       else if (anchor && menu) showMenu(anchor, menu);
     }
     if (capOpen) cap.follow(body.querySelector<HTMLElement>('[data-act="usage-cap"]'));
@@ -433,6 +442,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   function translateNav(): void {
     el.querySelector(".modal-nav")!.setAttribute("aria-label", t("nav.settings"));
+    for (const name of ["aria-label", "title"]) el.querySelector(".modal-x")!.setAttribute(name, t("common.close"));
     paintNav();
   }
   translateNav();
@@ -910,7 +920,6 @@ export function createSettings(app: AppContext): SettingsPage {
     if (target.closest("[data-cli], [data-cli-disconnect], [data-chatgpt], [data-chatgpt-disconnect]")) { void cliBrains.click(target); return; }
     if (providers.click(target)) return;
     const choose = target.closest<HTMLElement>(".sel");
-    if (choose?.dataset.k === "routine-timezone") { openTimezoneMenu(choose, brain?.routine_timezone ?? "", value => void changeBrain("routine_timezone", value)); return; }
     if (choose && !choose.closest(".vault, .skl, #svc-dialog")) {
       if (menuIsOpenFor(choose)) {
         closeMenu();
@@ -920,6 +929,8 @@ export function createSettings(app: AppContext): SettingsPage {
         openLanguages(choose);
         return;
       }
+      const searchMenu = searchMenus[choose.dataset.k ?? ""];
+      if (searchMenu) { searchMenu(choose); return; }
       const menu = menuFor(choose.dataset.k ?? "");
       if (menu) showMenu(choose, menu);
       if (choose.dataset.k === "mic") void refreshMicrophones(choose);

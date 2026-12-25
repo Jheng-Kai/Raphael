@@ -82,9 +82,9 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
 
 Settings > Dictation > `transcription.title` ("Languages you speak") opens one picker with every language on one row (checked or not, up to five). A
 language with several written forms (中文: 台灣、香港、簡體、粵語; English; Español) ends its row with a dropdown naming the form
-in use or the default form when unchecked (`data-variant-menu`). It is the settings rows' own dropdown (`.sel`, the rule of settings-polish.css): its value and a
-chevron with no box, fill or pill, at rest or under the pointer, where only its words brighten, as the card's `transcription.title` ("Languages you speak") and
-`settings.055` ("Dictation mode") do; it keeps the app's keyboard ring rather than a menu item's. The dropdown, or Right on it, opens the forms in a
+in use or the default form when unchecked (`data-variant-menu`). It is a `.sel` without the box of a settings row's dropdown: its value and a
+chevron in the secondary text colour, with no frame, fill or pill at rest, under the pointer or while its forms are open, where only its words brighten to the
+text colour; it keeps the app's keyboard ring rather than a menu item's. The mark of a chosen language stands before its name. The dropdown, or Right on it, opens the forms in a
 submenu beside the picker (`placement: "beside"`, `variantMenuHTML`), so the list never grows or jumps. A pick closes the submenu (`closeSubmenus`) and keeps the picker open.
 Pressing a language row updates its check, the form, the selected count and the Settings summary together (R-UI-175).
 The core rules hold: one form per language, the order is the priority.
@@ -117,8 +117,8 @@ npm run look -- dictation-languages dictation-language-variant-hover dictation-l
 
 `dictation-languages` hovers 中文's row and checks that every dropdown stands on its lit row with no fill or frame;
 `dictation-language-variant-hover` points at 中文's dropdown and checks that it has no fill, frame or shadow at rest or under
-the pointer, is written as the `settings.055` ("Dictation mode") dropdown at rest, brightens to the colour of the `transcription.title` ("Languages you speak") open dropdown, has the same
-chevron, and never covers the language's name; `dictation-language-variant-focus` presses Tab from 中文 and checks that its
+the pointer, is written in the size of the `settings.055` ("Dictation mode") dropdown and in the secondary text colour at rest, brightens to the text colour, has the
+card dropdowns' chevron, and never covers the language's name; `dictation-language-variant-focus` presses Tab from 中文 and checks that its
 dropdown draws the app's ring (a 2 px outline 2 px outside, no inset frame or fill), whole inside the list.
 `dictation-language-untick` presses the checked Chinese row with its Taiwan written forms submenu open. It checks that
 the submenu closes, the row is unchecked and its dropdown shows the default form, the count falls to one, and English

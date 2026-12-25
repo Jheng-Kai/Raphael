@@ -2,7 +2,7 @@ import { connectorsSetKey, connectorsStatus, core } from "./api";
 import { composioKeyProblem } from "./connections";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
-import { actionRow, backButton, btn, esc, fieldHTML, ico, iconButton, openMenu, tabs } from "./ui";
+import { actionRow, backButton, btn, dotted, esc, fieldHTML, ico, iconButton, openMenu, pageBar, tabs } from "./ui";
 import { libraryLabelHTML } from "./skill-library";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import { bindNavLayer } from "./nav-layers";
@@ -23,6 +23,7 @@ export interface VaultView {
 }
 export const emptyVaultView = (): VaultView => ({ entries: [], filter: "all", loaded: false, error: "", busy: false, editing: null, kind: null, preview: null });
 const kinds = ["login", "contact", "card"] as const;
+const KIND_ICONS = { login: "globe", contact: "person", card: "wallet", key: "lock" } as const;
 const privateFields = { login: ["username", "password"], contact: ["name", "address", "phone", "email"], card: ["name", "number", "expiry", "cvc"], key: ["value"] } as const;
 const COMPOSIO = "composio";
 const composioEntry = (): VaultEntry => ({ id: COMPOSIO, kind: "key", label: "Composio", hint: t("vault.composioHint"), origin: "", system: "composio" });
@@ -47,14 +48,14 @@ const secretHTML = (field: string, label: string, value: string, shown: boolean)
 const labelledHTML = (label: string, value: string, id: string): string =>
   `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML(label, value, { id })}</div>`;
 
-function pageHTML(v: VaultView, close: string): string {
+function pageHTML(v: VaultView): string {
   const editing = v.editing, kind = v.kind!, composio = editing?.system === "composio";
   const draft = v.draft ?? null, values = { ...(v.values ?? {}), ...(draft ?? {}) }, shown = new Set(v.revealed ?? []);
   const title = composio ? "Composio" : editing ? editing.label : `${word("new")} · ${word(kind)}`;
   const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove"', "", { danger: true }) : "";
-  const head = `<header class="set-head vault-page-head"><span class="back-title">${backButton(word("back"), ' data-vault="cancel" data-k="vault-back"', "back-link")}` +
-    `<h1 class="vault-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1></span><span class="sp"></span>${remove}${close}</header>`;
-  const save = actionRow({ cls: "vault-actions", primary: { label: esc(word("save")), kind: "sm", attrs: ' data-vault="save" data-k="vault-save"' } });
+  const head = pageBar(backButton(word("back"), ' data-vault="cancel" data-k="vault-back"'),
+    `<h1 class="vault-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`, remove);
+  const save = actionRow({ cls: "vault-actions cs-dlg-act", primary: { label: esc(word("save")), attrs: ' data-vault="save" data-k="vault-save"' } });
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
   if (editing && v.values === null) return `<section class="vault vault-page" aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
   const body = composio
@@ -71,10 +72,10 @@ function pageHTML(v: VaultView, close: string): string {
 
 const rowHTML = (e: VaultEntry): string =>
   `<div class="row row-open skl-entry skl-pack vault-row" data-vault-row="${esc(e.id)}">` +
-  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}">${libraryLabelHTML(e.label, [e.origin, e.hint].filter(Boolean).join(" · "))}</button></div>`;
+  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}"><span class="vault-tile" aria-hidden="true">${ico(KIND_ICONS[e.kind])}</span>${libraryLabelHTML(e.label, dotted([e.origin, e.hint].filter(Boolean).join(" · ")))}<span class="chev" aria-hidden="true">${ico("right")}</span></button></div>`;
 
-export function vaultHTML(v: VaultView, close = ""): string {
-  if (v.kind) return pageHTML(v, close);
+export function vaultHTML(v: VaultView): string {
+  if (v.kind) return pageHTML(v);
   const rows = v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(rowHTML).join("");
   const filters: ("all" | EntryKind)[] = ["all", ...kinds, ...(v.entries.some(e => e.kind === "key") ? ["key" as const] : [])];
   const preview = v.preview ? `<div class="vault-editor" data-trap><h3>${esc(word("preview"))}</h3><p class="dim">${esc(word("previewAbout"))}</p>` +

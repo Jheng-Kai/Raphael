@@ -4,21 +4,21 @@
 
 R-UI-147: a member's theme is not only its message bubble; the toggle buttons take its colour too. A member's colour is its slime's (`owner-bubble.ts` `memberColor`; the first member's is that of the slime the owner dressed it in, the first blue slime's until then). The conversation
 already wears it on the owner's bubble and on send, stop and the computer (`--member-bubble`, `--member-accent` on `.mb-chat`).
-`memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on, its outline and its knob:
-`drawFaces` in pages/agent.ts sets `--member-switch`, `--member-accent` and `--member-knob` and the mark `data-member-switch`
+`memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on and its knob:
+`drawFaces` in pages/agent.ts sets `--member-switch` and `--member-knob` and the mark `data-member-switch`
 on the member's panel (`.mb-det`) and its settings page (`.ms-pane`'s host), and styles.css gives
 `[data-member-switch] .tg[aria-checked="true"]` those. On the white theme the track is the bubble's colour, on the black theme
-the lighter colour send wears (the bubble's darker shade would sink into the black panel); the outline is send's colour. The
+the lighter colour send wears (the bubble's darker shade would sink into the black panel), with no outline. The
 knob follows the bubble's rule for light colours: white, dark on a yellow or white-ish slime (whose bubble takes dark words;
-on the black theme dark wherever white does not stand 3:1 off the track). The off state is untouched, and the Settings
-dialog, Home, the store and Connect apps carry no mark. A routine is only read in the panel (its view has no switch), so
+on the black theme dark wherever white does not stand 3:1 off the track). A switch that is off is the grey of `--tg-off`, and the Settings
+dialog, Home, the store and Connect apps carry no mark: theirs are blue when on (`--tg-on`). A routine is only read in the panel (its view has no switch), so
 no routine editor has switches to colour.
 
 The scenes: member-switch (the panel's routine), member-switch-yellow and member-switch-white (light slimes, with the
 check `member-switch-light`), member-switch-raphael, member-switch-tools, member-switch-tools-yellow,
-member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the accent).
-`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme), the outline
-is send's colour, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
+member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the ordinary blue).
+`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme) with no
+outline, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
 (`member-switch-off`).
 
 ```powershell
@@ -48,16 +48,16 @@ the owner's picture (`members.set_cover`, `members.update {cover}`), changed fro
 icon at the cover's lower right whose menu shows the patterns as small covers and `members.fromPc` ("From this PC…"); the picture
 stays put under the pointer and cannot be dragged out of the window, as no picture in the app can (R-UI-119).
 Over the picture, the window caption uses the shared square buttons and their usual hover fills, including red for Close (R-UI-141).
-The face sits large across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
-name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in a
-column on the left, as Settings' own, each an icon and a name, and only the chosen kind is shown beside
-it; a page narrower than 680 px puts the
-kinds in a row of small pills that wrap above it. What the panel beside the page shows (routines,
+The face (64 px) sits across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
+name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in one
+row of 28 px pills, each its name alone, and only the chosen kind is shown under the row; on a page narrower than
+680 px the pills wrap. The page is one column of 859 px, and its round buttons float over what scrolls under
+them. What the panel beside the page shows (routines,
 messaging) is not here. The kinds are the same for every member and for Raphael, in the owner's order
 (memory is not among them, see [No memory on screen](#no-memory-on-screen)): Computer, Tools (the mail and Slack drafts switch,
 then the final connector card, with each app's own mark and its switch over the member's `tools` list),
 `members.profile.skills` ("Skills & commands"; skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
-waits in a ⋯ and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
+is the red trash beside the view's name and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
 their words, whole, each with a pencil; a press opens a field in the row's place. The card keeps its frame and its
 line lengths, keyboard focus follows the card edge, and an empty field leaves room before its hint for the caret. Enter on
 one line, Ctrl+Enter or leaving it saves without a word (a spinner for the pencil meanwhile), Escape restores; nothing written is one quiet line of
@@ -237,11 +237,11 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
 corners, 12 px in from the list's edges and 58 px from the next (before: 48 px, inset 8, 50 px apart), the 40 px face centred on it,
-the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 26 px over it and 18 px
-under it to its first row. The list is 280 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 32 px over it and 18 px
+under it to its first row. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
-under Raphael's row and between folders, the unread dot on the face's corner, the name as the face's tooltip, a right click opens the row menu,
+under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
 and the owner's face (the account menu). Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
 (widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 32 px face and the 36 px Connections pill, with no tooltip,
@@ -387,8 +387,8 @@ see [Member computer](member-computer.md#deleting-a-member-removes-its-computer)
 conversation list and nothing that makes one (one conversation per
 member, R-UI-103);
 `member-maker*` is `members.newMember` ("New teammate") as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the
-store). It is centred over the dimmed window, as wide as its slime picker needs (about 350 px in Chinese)
-and about 560 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
+store). It is centred over the dimmed window, 442 px wide like the small dialogs
+and about 540 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
 (96 px), the name (centred placeholder `members.name`, "Name", the only field), the same tabbed picker as a member's face popover
 (`slime-tabs.ts`, one component with two consumers: the dialog stands it in a `.menu.mb-avpop.cr-picker`
 wrapper and takes off only the popover's chrome), and `common.cancel` / `members.create` ("Create") at the right (`members.create` disabled until a name).
@@ -1039,9 +1039,9 @@ Markdown. A single skill defaults to every member. A multi-skill import defaults
 an empty audience. Each member's details summarize assigned, switched-on packages
 under `members.skills.list.library`. Private skills keep their own edit controls.
 A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
-the round back button. On plugin and standalone skill pages the latest mark or Update button stands immediately
-to the right of the title, before the space leading to the trash and close (R-SKILL-42). The source line shows only
-the source and version. It lines up with the back button, as do the description and the equal-height skill rows.
+the shared back button. On plugin and standalone skill pages the latest mark or Update button stands in the page's bar
+just before the trash (R-SKILL-42). The source line shows only
+the source and version. It shares the page's left edge with the description and the equal-height skill rows.
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the

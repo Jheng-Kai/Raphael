@@ -5,7 +5,7 @@ import * as api from "./api";
 import { createMessageSearch } from "./message-search";
 import { setLocale } from "./i18n";
 
-test("results name only the member, escape markup, mark matches and navigate to the turn", async () => {
+test("a result is its words over the member's name and the time, escapes markup, marks the match and navigates to the turn", async () => {
   setLocale("en");
   vi.mocked(api.core).mockResolvedValue({ turns: [{ id: 9, member_id: 3, conversation_id: 7, conversation_title: "Budget", question: "cobalt <script>", text: "A cobalt report", created_at_ms: 1000 }] });
   const host = document.createElement("div"), open = vi.fn();
@@ -14,12 +14,33 @@ test("results name only the member, escape markup, mark matches and navigate to 
   await vi.waitFor(() => expect(host.querySelector("mark")?.textContent).toBe("cobalt"));
   expect(host.querySelector("script")).toBeNull();
   expect(host.textContent).not.toContain("Budget");
-  expect(host.querySelector(".message-search-title")?.textContent).toContain("Researcher <b>");
-  expect(host.querySelector(".message-search-title b b")).toBeNull();
+  const result = host.querySelector<HTMLElement>(".nav.side-search-row[data-message-result]")!;
+  expect(result.querySelector(".side-search-main > b")?.textContent).toBe("cobalt <script>");
+  expect(result.querySelector(".side-search-main > span")?.textContent).toMatch(/^Researcher <b> · \S/);
+  expect(result.querySelector("b b")).toBeNull();
+  expect([...host.children].map(part => part.className || part.textContent)).toEqual(["Team member", "side-search-label", "nav side-search-row"]);
   host.querySelector<HTMLButtonElement>("[data-message-result]")!.click();
   expect(open).toHaveBeenCalledWith(3, 7, 9);
   search.draw("", "<b>Members again</b>");
   expect(host.textContent).toBe("Members again");
+});
+
+test("nothing found is said in one line, once the search has ended, and only when no other row is left", async () => {
+  setLocale("en");
+  let answer = (_: { turns: unknown[] }): void => {};
+  vi.mocked(api.core).mockImplementation(() => new Promise(resolve => { answer = resolve as typeof answer; }));
+  const host = document.createElement("div"), search = createMessageSearch(host, { face: () => "", name: () => "", open: vi.fn() });
+  vi.mocked(api.core).mockClear();
+  search.draw("zzqx", "");
+  expect(host.innerHTML, "nothing is said while it still looks").toBe("");
+  await vi.waitFor(() => expect(api.core).toHaveBeenCalledTimes(1));
+  expect(host.innerHTML).toBe("");
+  answer({ turns: [] });
+  await vi.waitFor(() => expect(host.querySelector(".mb-none:only-child")?.textContent).toBe("No matches"));
+  search.draw("zzqx", "<button>Team member</button>", "<button>New member</button>");
+  expect(host.textContent).toBe("Team memberNew member");
+  search.draw("", "<button>Team member</button>", "<button>New member</button>");
+  expect(host.textContent).toBe("Team memberNew member");
 });
 
 test("an unchanged member column parses nothing, and leaving a search draws it again", async () => {
@@ -45,7 +66,7 @@ test.each(["routine", "calendar", "meeting", "skill_learned"])("%s search snippe
   const host = document.createElement("div");
   createMessageSearch(host, {face: () => "", name: () => "Sample", open: vi.fn()}).draw("orchard", "");
   await vi.waitFor(() => expect(host.querySelector("mark")?.textContent).toBe("orchard"));
-  expect(host.querySelector('.message-search-snippet')?.textContent).toBe("已建立 · Sample orchard");
+  expect(host.querySelector(".side-search-main > b")?.textContent).toBe("已建立 · Sample orchard");
   expect(host.textContent).not.toContain('987654321');
 });
 

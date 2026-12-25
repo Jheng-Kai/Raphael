@@ -166,10 +166,48 @@ describe("rendered look checks", () => {
       expect(violations()).toHaveLength(1);
     } finally { browser.happyDOM.abort(); }
   });
-  it("rejects an unframed or misaligned header close and a bare close glyph", () => {
+  it("rejects a close away from its dialog's corner, two of them and a bare close glyph", () => {
     const browser = new Window();
     const { document: doc } = browser;
-    doc.body.innerHTML = '<div role="dialog"><header><button class="back-button"></button><h2>Title</h2><button class="close-button"><svg></svg></button></header></div>';
+    doc.body.innerHTML = '<div class="modal" role="dialog"><button class="close-button"><svg></svg></button><header><h2>Title</h2></header></div>';
+    const rect = (left, top, width, height) => ({ left, right: left + width, top, bottom: top + height, width, height });
+    for (const node of doc.querySelectorAll("*")) node.getBoundingClientRect = () => rect(0, 0, 400, 100);
+    const dialog = doc.querySelector(".modal"), close = doc.querySelector("button");
+    close.style.borderTopLeftRadius = "999px";
+    let at = [356, 8, 36, 36];
+    close.getBoundingClientRect = () => rect(...at);
+    const reasons = () => auditDocument(doc, { width: 720, height: 480 }).productRules.filter(item => item.rule === "R-UI-179").map(item => item.reason);
+    try {
+      expect(reasons()).toEqual([]);
+      for (const away of [[340, 8, 36, 36], [356, 30, 36, 36], [320, 44, 36, 36]]) {
+        at = away;
+        expect(reasons()).toEqual(["The close stands away from its dialog's top right corner"]);
+      }
+      at = [360, 8, 30, 30];
+      expect(reasons()).toContain("The dialog's close is not the shared round button");
+      at = [356, 8, 36, 36];
+      close.style.boxShadow = "inset 0 0 0 1px rgb(0, 0, 0)";
+      expect(reasons()).toEqual(["The dialog's close has a ground of its own at rest"]);
+      close.style.boxShadow = "none";
+      close.style.backgroundColor = "rgb(48, 48, 48)";
+      expect(reasons()).toEqual(["The dialog's close has a ground of its own at rest"]);
+      close.style.backgroundColor = "transparent";
+      const second = close.cloneNode(true);
+      second.getBoundingClientRect = () => rect(...at);
+      doc.querySelector("header").append(second);
+      expect(reasons()).toEqual(["A dialog has more than one close"]);
+      second.remove();
+      const glyph = doc.createElement("span");
+      glyph.textContent = "×";
+      glyph.getBoundingClientRect = () => rect(300, 10, 36, 36);
+      dialog.querySelector("header").append(glyph);
+      expect(reasons()).toEqual(["A bare close glyph stands in a dialog header"]);
+    } finally { browser.happyDOM.abort(); }
+  });
+  it("rejects a panel's close that differs from its way back or leaves the title's line", () => {
+    const browser = new Window();
+    const { document: doc } = browser;
+    doc.body.innerHTML = '<aside><header><button class="back-button"></button><h2>Title</h2><button class="close-button"><svg></svg></button></header></aside>';
     const rect = (left, top, width, height) => ({ left, right: left + width, top, bottom: top + height, width, height });
     for (const node of doc.querySelectorAll("*")) node.getBoundingClientRect = () => rect(0, 0, 400, 100);
     const [back, close] = doc.querySelectorAll("button");
@@ -200,14 +238,8 @@ describe("rendered look checks", () => {
       top = 12;
       expect(violations().map(item => item.reason)).toContain("The header close does not share the title's vertical centre");
       top = 10;
-      close.style.boxShadow = "none";
-      expect(violations().map(item => item.reason)).toContain("The header close is missing its shared round button or frame");
-      close.remove();
-      const glyph = doc.createElement("span");
-      glyph.textContent = "×";
-      glyph.getBoundingClientRect = () => rect(350, 10, 36, 36);
-      doc.querySelector("header").append(glyph);
-      expect(violations().map(item => item.reason)).toContain("A bare close glyph stands in a dialog header");
+      close.style.borderTopLeftRadius = "4px";
+      expect(violations().map(item => item.reason)).toContain("The header close is not the shared round button");
     } finally { browser.happyDOM.abort(); }
   });
   it("accepts the complete 1Password brand while still rejecting an untranslated Password label", () => {
@@ -338,31 +370,51 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("chief-crown")).toThrow("1 faces wear a crown that are not the chief's");
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
-  it("requires a round 40 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
+  it("requires a round 32 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
     const browser = new Window();
     browser.document.body.innerHTML = '<div><div class="ra-scroll" style="scrollbar-width:none"></div><button class="conversation-latest" style="border:1px solid gray;border-radius:50%;background:white"><svg><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></button></div><form class="composer"></form>';
     const scroll = browser.document.querySelector(".ra-scroll"), latest = browser.document.querySelector("button"), composer = browser.document.querySelector(".composer");
-    let size = 40, left = 80;
+    let size = 32, left = 84;
     for (const element of [scroll, latest]) {
       element.checkVisibility = () => true;
       element.getBoundingClientRect = () => ({ width: size, height: size, left, top: 552 - size, bottom: 552 });
     }
     composer.checkVisibility = () => true;
-    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 });
     vi.stubGlobal("document", browser.document);
     vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
     try {
       expect(() => checkRendered("conversation-up")).not.toThrow();
       latest.style.borderRadius = "8px";
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      latest.style.borderRadius = "50%"; size = 32; left = 84;
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      size = 40; left = 80; latest.querySelector("path").remove();
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      latest.style.borderRadius = "50%"; size = 40; left = 80;
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      size = 32; left = 84;
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+      expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 }); latest.querySelector("path").remove();
       expect(() => checkRendered("conversation-up")).toThrow("down arrow");
       latest.querySelector("svg").insertAdjacentHTML("afterbegin", '<path d="M12 5v14"></path>'); latest.style.backgroundColor = "rgba(0, 0, 0, 0)";
       expect(() => checkRendered("conversation-up")).toThrow("latest has its own opaque surface");
       latest.style.backgroundColor = "white"; left = 150;
       expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+  });
+  it("requires the thread to be clear under Raphael's tabs, with a soft ramp and its first message below it (R-UI-193)", () => {
+    const browser = new Window();
+    browser.document.body.innerHTML = '<div class="mb-chat"><div class="ra-scroll"></div></div><div class="rz-tabs"></div>';
+    const scroller = browser.document.querySelector(".ra-scroll"), tabs = browser.document.querySelector(".rz-tabs");
+    tabs.checkVisibility = () => true;
+    scroller.getBoundingClientRect = () => ({ top: 0 }); tabs.getBoundingClientRect = () => ({ bottom: 84, width: 200, height: 28 });
+    let at = { clear: 84, whole: 152, padding: 152 };
+    vi.stubGlobal("document", browser.document); vi.stubGlobal("innerHeight", 771);
+    vi.stubGlobal("getComputedStyle", () => ({ maskImage: `linear-gradient(rgba(0, 0, 0, 0) ${at.clear}px, rgb(245, 245, 245) ${at.whole}px)`, paddingTop: `${at.padding}px` }));
+    try {
+      expect(() => checkRendered("conversation-scroll-edge")).not.toThrow();
+      for (const changes of [{ clear: 60 }, { whole: 104, padding: 104 }, { padding: 104 }]) {
+        at = { clear: 84, whole: 152, padding: 152, ...changes };
+        expect(() => checkRendered("conversation-scroll-edge"), JSON.stringify(changes)).toThrow("the ramp under it is soft");
+      }
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
   it("requires an event check button to match the scope control height and baseline", () => {
@@ -684,8 +736,8 @@ describe("rendered look checks", () => {
   it.each([["zh-TW", "拉斐爾的快速提問"], ["en", "Raphael's quick question"], ["ja", "ラファエルのクイック質問"]])("quick model purpose uses its current localized row label in %s without a helper paragraph", (locale, purpose) => {
     const win = new Window();
     win.document.documentElement.lang = locale;
-    win.document.body.innerHTML = `<div data-row="quick-model"><div class="t">${purpose}</div><button class="mp-trigger"><span class="mp-tname">GPT</span><span class="mp-source">Codex</span></button><span data-price="quick-model">Subscription</span></div>`;
-    win.document.querySelector('.mp-trigger').getBoundingClientRect = () => ({ width: 200, height: 60 });
+    win.document.body.innerHTML = `<div data-row="quick-model"><div class="lbl"><div class="t">${purpose}</div><div class="d"><span class="mp-from">Codex</span> <span data-price="quick-model">Subscription</span></div></div><button class="mp-trigger"><span class="mp-tname">GPT</span></button></div>`;
+    for (const part of win.document.querySelectorAll('.mp-trigger, .mp-from')) part.getBoundingClientRect = () => ({ width: 200, height: 32 });
     vi.stubGlobal('document', win.document);
     try {
       expect(() => checkRendered('quick-model-row')).not.toThrow();
@@ -1122,6 +1174,12 @@ describe("rendered look checks", () => {
       '<div class="peer-chat"><button class="btn icon conversation-latest peer-latest" style="border:1px solid gray;background:white"></button></div><button class="btn icon conversation-latest" style="border:1px solid gray;background:white"></button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-16', 'R-UI-18']);
   });
+  it("permits the hairline of the round header buttons and of no other icon", () => {
+    const button = '<button class="btn icon" style="border:0.5px solid gray"></button>';
+    const { audit } = productAudit(`<div class="page-agent"><aside class="mb-det"><div class="mb-det-head">${button}</div>${button}</aside><div class="mb-head"><div class="ra-tools">${button}</div>${button}</div></div>` +
+      `<div class="ms-bar">${button}</div><div class="ms-cover">${button}</div><div class="ms-head">${button}</div>`);
+    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18', 'R-UI-18', 'R-UI-18']);
+  });
   it("checks text frames and bare icon borders", () => {
     const { audit } = productAudit('<button class="btn" style="border: none">Save</button><button class="btn icon" style="border: 1px solid red">X</button><button class="btn" style="border: 1px solid red">Cancel</button><p class="desktop-docker-setup">尚未安裝 Docker <button class="btn desktop-docker-help" data-docker-help style="border: none">請 Raphael 安裝</button></p>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18', 'R-UI-18']);
@@ -1451,10 +1509,10 @@ it("rejects divergent store add classes, row markup and card styling", () => {
 
 it("rejects a Composio row that the dialog's edge cuts, or that sinks under its list (composio-foot)", () => {
   const browser = new Window();
-  browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="cs-results" data-cs-scroll style="overflow-y:auto"><div data-cs-body>' +
-    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div>';
+  browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="modal-body" style="overflow-y:auto"><div class="cs-results" data-cs-scroll><div data-cs-body>' +
+    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div></div>';
   const doc = browser.document, box = (top, bottom) => ({ left: 0, right: 600, top, bottom, width: 600, height: bottom - top });
-  const scroller = doc.querySelector('[data-cs-scroll]'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
+  const scroller = doc.querySelector('.modal-body'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
   const sentence = row.children[1], button = row.querySelector('button');
   let rowBox = box(430, 480), lineBox = box(440, 456), cardBox = box(300, 360);
   modal.getBoundingClientRect = () => box(50, 500); scroller.getBoundingClientRect = () => box(100, 500);
@@ -1480,7 +1538,7 @@ it("rejects a price broken inside a part that a line of its row could hold, and 
   const browser = new Window();
   const parts = ['輸入 $2.00 / 輸出 $12 約每百萬字', '圖片輸出 $30 每百萬單位'];
   browser.document.body.innerHTML = '<div class="mc-row" style="padding:0"><span class="mc-model-line"><strong>Gemini</strong></span><span class="mc-price">' +
-    `<span class="price-part">${parts[0]}</span> <span class="price-part">· ${parts[1]}</span></span></div>`;
+    `<span class="price-part">${parts[0]}\u00a0·</span> <span class="price-part">${parts[1]}</span></span></div>`;
   const doc = browser.document, row = doc.querySelector('.mc-row'), price = doc.querySelector('.mc-price'), strong = doc.querySelector('strong');
   price.checkVisibility = () => true; price.getBoundingClientRect = () => ({ width: 200, height: 40 });
   Object.defineProperty(row, 'clientWidth', { value: 500 });

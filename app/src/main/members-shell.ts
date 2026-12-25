@@ -1,7 +1,7 @@
 import { bindNavLayer } from "./nav-layers";
 import * as api from "./api";
 import { settleAsks } from "./chat-ask";
-import { shortcut, openCommandPalette, type Command } from "./shortcuts";
+import { shortcut, openCommandPalette, searchIconHTML, type Command } from "./shortcuts";
 import { eventRead } from './event-read';
 import { describeError } from "./format";
 import { currentRoomId, openNewGroupChat, openRoomsMenu } from "./group-chats";
@@ -35,7 +35,7 @@ import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
 import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember } from "./types";
 import type { ContextRequest } from "./usage-analytics-types";
-import { type Choice, type IconName, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
+import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
 
 export const DETAILS_COLUMN_MIN_PX = 1440;
@@ -479,7 +479,6 @@ export function createMembers(host: MembersHost): MembersShell {
     });
   }
 
-  const commandIcon = (name: IconName): string => `<span class="side-search-icon">${ico(name)}</span>`;
   const command = (id: string): void => {
     if (id === "search") column.openSearch(picker);
     else if (id === "sidebar") window.dispatchEvent(new Event("raphael:toggle-sidebar"));
@@ -493,17 +492,18 @@ export function createMembers(host: MembersHost): MembersShell {
     if (["find", "previous", "next", "new"].includes(id) && !host.visible()) return;
     event.preventDefault();
     if (id !== "palette") { command(id); return; }
+    const group = t("completion.commands"), team = t("chat.members");
     const commands: Command[] = [
-      { id: "search", label: t("chat.searchAll"), face: commandIcon("search"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
-      { id: "sidebar", label: t("shortcuts.sidebar"), face: commandIcon("sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
-      { id: "settings", label: t("nav.settings"), face: commandIcon("gear"), run: () => host.app.go("settings", "general") },
-      ...orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, label: member.name, face: faceHTML(member, 28), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) })),
+      { id: "search", group, label: t("chat.searchAll"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "Shift", "F"]), run: () => command("search") },
+      { id: "sidebar", group, label: t("shortcuts.sidebar"), face: searchIconHTML("sidebar"), keys: shortcutText(["Primary", "B"]), run: () => command("sidebar") },
+      { id: "settings", group, label: t("nav.settings"), face: searchIconHTML("gear"), run: () => host.app.go("settings", "general") },
+      ...orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, group: team, label: member.name, face: faceHTML(member, 32), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) })),
     ];
     if (host.visible()) commands.unshift(
-      { id: "find", label: t("agent.search"), face: commandIcon("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
-      { id: "previous", label: t("shortcuts.previous"), face: commandIcon("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
-      { id: "next", label: t("shortcuts.next"), face: commandIcon("arrowDown"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
-      { id: "new", label: t("members.newMember"), face: commandIcon("plus"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
+      { id: "find", group, label: t("agent.search"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
+      { id: "previous", group, label: t("shortcuts.previous"), face: searchIconHTML("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
+      { id: "next", group, label: t("shortcuts.next"), face: searchIconHTML("arrowDown"), keys: shortcutText(["Alt", "↓"]), run: () => command("next") },
+      { id: "new", group, label: t("members.newMember"), face: searchIconHTML("plus"), keys: shortcutText(["Primary", "N"]), run: () => command("new") },
     );
     openCommandPalette(picker, commands);
   });

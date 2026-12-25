@@ -76,7 +76,7 @@ test("a switch that is on wears the member's colour and its knob stands off it i
 
 test("only a member's panel and settings page wear the colour on switches, the rest of the app keeps its own", () => {
   const css = readFileSync(join(__dirname, "styles.css"), "utf8");
-  expect(css).toContain('[data-member-switch] .tg[aria-checked="true"] { background: var(--member-switch); border-color: var(--member-accent); }');
+  expect(css).toContain('[data-member-switch] .tg[aria-checked="true"] { background: var(--member-switch); }');
   expect(css).toContain('[data-member-switch] .tg[aria-checked="true"]::after { background: var(--member-knob); }');
   const source = readFileSync(join(__dirname, "pages", "agent.ts"), "utf8");
   expect(source).toContain("for (const place of [members.details, members.settings.el]) {");

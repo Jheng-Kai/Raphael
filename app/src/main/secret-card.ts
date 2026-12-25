@@ -68,9 +68,9 @@ function botCardHTML(card: SecretCard & { platform: "telegram" | "slack" | "disc
     status: card.state === "failed" ? "failed" : active || card.state === "resuming" ? "waiting" : "done",
     statusText: active ? cardPromptText("key") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
     body: active ? failed || plain(card.platform === "telegram" ? "cards.botHowTelegram" : card.platform === "slack" ? "cards.botHowSlack" : "cards.botHowDiscord") : undefined,
-    content: active ? (card.platform === "slack" ? `<p class="card-body bot-scopes">${SLACK_SCOPES.map((scope) => `<code>${scope}</code>`).join(" ")}</p>` : "") + `<div class="card-actions-inline">${make}</div>` + actionHTML(card) + `<p class="card-shield">${ico("lock")}<span>${esc(t("cards.vault"))}</span></p>` : "",
-    close, statusInHeading: !!close,
-    cls: "secret-card bot-card", attrs: ` data-secret-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-platform="${card.platform}"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}`,
+    content: active ? (card.platform === "slack" ? `<p class="card-body card-well bot-scopes">${SLACK_SCOPES.map((scope) => `<code>${scope}</code>`).join(" ")}</p>` : "") + `<div class="card-actions-inline">${make}</div>` + actionHTML(card) + `<p class="card-shield">${ico("lock")}<span>${esc(t("cards.vault"))}</span></p>` : "",
+    close, statusInHeading: !!close || !!card.error,
+    cls: "secret-card service-card bot-card", attrs: ` data-secret-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-platform="${card.platform}"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}`,
   });
 }
 
@@ -90,9 +90,9 @@ function keyCardHTML(card: SecretCard, close: string | undefined): string {
 
 export function secretCardHTML(card: SecretCard, canCancelTurn = false, waiting?: OwnerQuestion, stopped = false): string {
   if (stopped && card.state === "cancelled") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name), status: "ready", hideStatus: true,
-    cls: `secret-card${card.key ? " key-card" : ""}`, attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled"` });
+    cls: `secret-card${card.key ? " key-card" : " service-card"}`, attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled"` });
   if (card.state === "cancelled" && card.error === "skipped") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name),
-    status: "ready", statusText: t("ownerQuestion.left"), cls: `secret-card${card.key ? " key-card" : ""}`,
+    status: "ready", statusText: t("ownerQuestion.left"), cls: `secret-card${card.key ? " key-card" : " service-card"}`,
     attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled" data-card-error="skipped"` });
   const close = canCancelTurn && secretNeedsInput(card) ? waitingCloseHTML(' data-act="cancel-secret-turn"')
     : waiting || secretNeedsInput(card) ? cardCloseHTML(card.id) : undefined;
@@ -104,8 +104,8 @@ export function secretCardHTML(card: SecretCard, canCancelTurn = false, waiting?
     statusText: active ? cardPromptText("key") : card.error ? t("cards.failed") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
     body: active ? card.state === "failed" ? secretStateText(card) : t("cards.keyWhy") : card.error ? secretStateText(card) : undefined,
     content: active ? action + `<p class="card-shield">${ico("lock")}<span>${esc(t("cards.vault"))}</span></p>` + cardDisclosureHTML(`key-${card.id}`, `<div class="card-well card-body" data-secret-guide="${esc(card.name)}">${esc(card.login ? t("card.loginHint") : card.secret)}</div>`, t("setup.where")) : card.error ? "" : cardDisclosureHTML(`key-${card.id}`, `<p class="card-body">${esc(secretStateText(card))}</p>`),
-    actions: active ? "" : action, close, statusInHeading: !!close,
-    cls: "secret-card", attrs: ` data-secret-card="${esc(card.id)}" data-card-state="${esc(card.state)}"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}`,
+    actions: active ? "" : action, close, statusInHeading: !!close || !!card.error,
+    cls: "secret-card service-card", attrs: ` data-secret-card="${esc(card.id)}" data-card-state="${esc(card.state)}"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}`,
   });
 }
 

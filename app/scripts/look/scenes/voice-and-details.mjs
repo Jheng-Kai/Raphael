@@ -2,7 +2,7 @@ import { accountMenu, check, click, hold, key, member, page, scene, settings, wa
 
 const details = [{ action: "open-details" }, wait('.mb-det:not([hidden])')];
 const voice = id => [click('.mb-det [data-det="close"]'), wait('.conversation-trigger[aria-expanded="false"]'), id ? hold('.cmp-voice') : click('.cmp-voice')];
-const language = locale => [click('[data-k="ui-language"]'), click(`#app-popover [data-value="${locale}"]`), wait(`html[lang="${locale}"]`), check(`locale-${locale}`)];
+const language = locale => [click('[data-k="ui-language"]'), click(`#app-popover [data-choice="${locale}"]`), wait(`html[lang="${locale}"]`), check(`locale-${locale}`)];
 const panes = ["general", "models", "tools", "dictation", "safety", "about"];
 
 export default [

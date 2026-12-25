@@ -112,8 +112,8 @@ test("palette filters escaped labels, executes once by Enter and dismisses throu
 test("the palette is the member search's card in the middle of the dimmed window: its field, its rows with a face or the command's icon, and the keys at the right", () => {
   const anchor = document.createElement("button"); document.body.append(anchor); anchor.focus();
   const face = '<span class="av" data-face></span>', icon = '<span class="side-search-icon" data-icon></span>';
-  openCommandPalette(anchor, [{ id: "find", label: "Find", face: icon, keys: "Ctrl+F", run: vi.fn() },
-    ...Array.from({ length: 30 }, (_, at) => ({ id: `c${at}`, label: `Person ${at}`, face, run: vi.fn() }))]);
+  openCommandPalette(anchor, [{ id: "find", group: "Commands", label: "Find", face: icon, keys: "Ctrl+F", run: vi.fn() },
+    ...Array.from({ length: 30 }, (_, at) => ({ id: `c${at}`, group: "Team", label: `Person ${at}`, face, run: vi.fn() }))]);
   const card = document.querySelector<HTMLElement>("#app-popover")!;
   expect(card.matches(".menu.side-search[role=dialog]")).toBe(true);
   const field = card.querySelector<HTMLElement>("[data-command-palette]")!;
@@ -127,11 +127,15 @@ test("the palette is the member search's card in the middle of the dimmed window
   expect(rows[0].querySelector(".side-search-keys")?.textContent).toBe("Ctrl+F");
   expect(rows[1].querySelector("[data-face]")).not.toBeNull();
   expect(rows[1].querySelector(".side-search-keys")).toBeNull();
+  const heads = (): (string | undefined)[][] => [...card.querySelectorAll<HTMLElement>(".side-search-rows > .side-search-label")].map(head => [head.textContent ?? "", (head.nextElementSibling as HTMLElement).dataset.command]);
+  expect(heads(), "a name over the commands and one over the people").toEqual([["Commands", "find"], ["Team", "c0"]]);
   const input = field.querySelector("input")!;
+  input.value = "Person 7"; input.dispatchEvent(new Event("input"));
+  expect(heads(), "a group with no match has no name").toEqual([["Team", "c7"]]);
   input.value = "nothing like it"; input.dispatchEvent(new Event("input"));
-  expect(card.querySelector(".side-search-rows > .mb-none")?.textContent).not.toBe("");
+  expect(card.querySelector(".side-search-rows > .mb-none:only-child")?.textContent).not.toBe("");
   const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
-  expect(read("members.css")).toMatch(/\.menu\.side-search \{[^}]*width: min\(560px, calc\(100vw - 24px\)\);[^}]*height: min\(480px, calc\(100vh - 96px\)\);[^}]*box-shadow: 0 0 0 100vmax var\(--scrim\)/);
+  expect(read("members.css")).toMatch(/\.menu\.side-search \{[^}]*width: min\(563px, calc\(100vw - 24px\)\);[^}]*height: min\(643px, calc\(100vh - 96px\)\);[^}]*box-shadow: 0 0 0 100vmax var\(--scrim\)/);
   expect(read("conversations.css")).not.toMatch(/command-palette|command-results|conversation-search/);
 });
 

@@ -90,7 +90,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|cs-acct-add|conn-icon|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|mc-inherit|mc-add|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -379,11 +379,15 @@ describe("buttons", () => {
     expect(all).not.toMatch(/icon-btn|class="link"|class="quiet"/);
   });
 
-  test("page back controls use one shared round button", () => {
+  test("page back and close controls use one shared button: a 20 px glyph in a round 36 px place that fills only under the pointer", () => {
     for (const file of sources.filter(file => file !== join(MAIN, "ui.ts"))) {
       expect(read(file), file).not.toMatch(/\bicon(?:Button|Btn)\("left", t\("[^"]*(?:back|Back)"\)/);
     }
-    expect(read(join(MAIN, "styles.css"))).toMatch(/\.btn\.icon\.back-button\s*\{[^}]*width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
+    const styles = read(join(MAIN, "styles.css"));
+    const shared = /^\.btn\.icon:is\(\.back-button, \.close-button\)\s*\{([^}]*)\}/m.exec(styles)?.[1] ?? "";
+    expect(shared).toMatch(/width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
+    expect(shared).not.toMatch(/background|box-shadow|border:/);
+    expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; stroke-width: 1\.6; \}/m);
   });
 
   test("icon-only controls have no hover/active surface and keep keyboard focus", () => {
@@ -419,7 +423,7 @@ describe("buttons", () => {
       "sidebar.css: .side .btn.icon.mb-tool[data-col]:hover:not(:disabled)", "sidebar.css: .side .btn.icon.mb-tool[data-col]:active:not(:disabled)",
       'sidebar.css: :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn):is(:hover, :active):not(:disabled)',
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
-        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
+        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
@@ -461,12 +465,13 @@ describe("type weight", () => {
   const stripComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const sheets = (): [string, string][] => mainFiles.filter((f) => f.endsWith(".css")).map((f) => [rel(f), stripComments(read(f))]);
 
-  test("weights come from the tokens, and only headings and bold words of a message or the composer are heavier than medium", () => {
+  test("weights come from the tokens, and only a card's title and the headings and bold words of a message or the composer are heavier than medium", () => {
     const bad: string[] = [];
     for (const [file, css] of sheets()) {
       for (const m of css.matchAll(/([^{}]*)\{[^{}]*?font-weight:\s*([^;}\s]+)/g)) {
         if (m[1].trim() === "@font-face") continue;
-        const inWords = m[2] === "var(--weight-bold)" && /^\.(message-text|cmp-input) :is\(h1, h2, h3, h4, h5, h6, b, strong\)$/.test(m[1].trim());
+        const inWords = m[2] === "var(--weight-bold)" &&
+          (/^\.(message-text|cmp-input) :is\(h1, h2, h3, h4, h5, h6, b, strong\)$/.test(m[1].trim()) || [".card-title", ".conversation-card.next-step p"].includes(m[1].trim()));
         if (!inWords && !/^(var\(--weight-(regular|medium|semibold)\)|400|500|inherit|100)$/.test(m[2])) bad.push(`${file}: ${m[1].trim()} ${m[2]}`);
       }
       for (const m of css.matchAll(/\bfont:\s*(\d{3}|bold)\b/g)) if (!/^(400|500)$/.test(m[1])) bad.push(`${file}: ${m[0]}`);
@@ -566,7 +571,7 @@ describe("translations", () => {
 });
 
 describe("icons", () => {
-  const SIZES = new Set(["16px", "18px", "20px"]);
+  const SIZES = new Set(["16px", "18px", "20px", "var(--menu-icon)", "var(--menu-mark)"]);
   const NOT_ICONS = new Set([".slime-cels > svg", ".slime-prop-cels > svg", ".slime-blink-cels > svg", ".window-button svg", ".rs-spark > svg", ".rc-svg", ".rc-disc > svg"]);
   const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const cssFiles = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
@@ -581,18 +586,25 @@ describe("icons", () => {
       ),
     );
 
-  test("an icon is shown at 16 or 20 px, never 12 to 15", () => {
+  test("an icon is shown at 16 to 20 px, in a menu at 15 and its search mark at 13, never smaller but for the marks named here", () => {
+    const GLASS = new Map([[".field.search > .i", "14px"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
-        .filter(([, , value]) => !SIZES.has(value.trim()) && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
+        .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
         .map(([, prop, value]) => `${file}: ${selector} { ${prop}: ${value.trim()} }`),
     );
     expect(iconRules().length).toBeGreaterThan(10);
     expect(bad).toEqual([]);
+    const defined = cssFiles.flatMap((file) => [...strip(read(file)).matchAll(/([^{}]+)\{[^{}]*?--menu-icon: ([^;]+); --menu-mark: ([^;]+);/g)].map(([, selector, icon, mark]) => [rel(file), selector!.trim(), icon, mark]));
+    expect(defined).toEqual([["styles.css", ".menu", "15px", "13px"]]);
   });
 
-  test("an icon keeps the stroke of 2 it is drawn for", () => {
+  test("an icon keeps the stroke of 2 it is drawn for, and only the way back and the close are drawn with 1.6", () => {
+    const WAY_OUT = ".btn.icon:is(.back-button, .close-button) .i { width: 20px; height: 20px; stroke-width: 1.6; }";
+    expect(read(join(MAIN, "styles.css"))).toContain(WAY_OUT);
     const bad = iconRules()
+      .filter(({ file, selector }) => file !== "styles.css" || selector !== ".close-button) .i")
       .filter(({ body }) => [...body.matchAll(/stroke-width\s*:\s*([^;]+)/g)].some(([, value]) => value.trim() !== "2"))
       .map(({ file, selector }) => `${file}: ${selector}`);
     expect(bad).toEqual([]);
@@ -715,7 +727,7 @@ describe("selection and arrival", () => {
   });
 });
 
-test("a Settings section's title stands on its card's left edge: no stylesheet insets it like the card's content", () => {
+test("a Settings section's title starts where its card's words start: every stylesheet insets it by the card's own padding", () => {
   const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2|\.set-messaging\s*>\s*h2/;
   const inset: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
@@ -725,11 +737,15 @@ test("a Settings section's title stands on its card's left edge: no stylesheet i
       for (const [, property, value] of body!.matchAll(/(margin(?:-left|-inline(?:-start)?)?|padding(?:-left|-inline(?:-start)?)?)\s*:\s*([^;]+)/g)) {
         const parts = value!.trim().split(/\s+/);
         const left = /-(?:left|inline-start)$/.test(property!) ? parts[0] : /-inline$/.test(property!) ? parts[0] : parts[parts.length === 4 ? 3 : parts.length >= 2 ? 1 : 0];
-        if (left && !/^0(?:px)?$/.test(left) && !/^auto$/.test(left)) inset.push(`${rel(file)}: ${selectors!.trim()} { ${property}: ${value!.trim()} }`);
+        if (left && left !== "var(--card-pad)" && !(left === "0" && selectors!.includes(".data-heading"))) inset.push(`${rel(file)}: ${selectors!.trim()} { ${property}: ${value!.trim()} }`);
       }
     }
   }
   expect(inset).toEqual([]);
+  const shared = read(join(MAIN, "styles.css"));
+  expect(shared).toMatch(/^\.sgroup > h2 \{ margin: 0 0 var\(--sp-2\) var\(--card-pad\); \}$/m);
+  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline: var\(--card-pad\); \}$/m);
+  expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
 });
 
 test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {

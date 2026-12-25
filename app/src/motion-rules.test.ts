@@ -2,12 +2,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
-test('member question cards retain their quiet appearance when glows move to pseudo elements', () => {
-  for(const [file,selector] of [['agent.css','.ask-card.is-member::before'],['background-questions.css','.bgq-card.is-member::before']]){
-    const css=readFileSync(resolve(__dirname,'main',file!),'utf8');
-    const rule=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(match=>match[1]!.split(',').some(value=>value.trim()===selector));
-    expect(rule?.[2]?.includes('display: none')).toBe(true);
+test('no card in a conversation glows or moves by itself, a question of a member included', () => {
+  for (const file of ['card.css', 'agent.css', 'background-questions.css', 'members.css']) {
+    const css = readFileSync(resolve(__dirname, 'main', file), 'utf8').replace(/\r\n/g, '\n');
+    const cards = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => /(?:ask|bgq|conversation|connector)-card/.test(match[1]!));
+    expect(cards.filter(match => /::(?:before|after)|glow/.test(match[0])).map(match => match[1]!.trim())).toEqual([]);
+    expect(cards.filter(match => /animation[^;]*\binfinite\b/.test(match[2]!)).map(match => match[1]!.trim())).toEqual([]);
   }
+  expect(readFileSync(resolve(__dirname, 'main/card.css'), 'utf8')).toMatch(/\.conversation-card\.connector-card \{[^}]*animation: none;/);
 });
 
 test('R-PERF-01: endless motion only changes compositable properties with the named large-avatar container exception', () => {

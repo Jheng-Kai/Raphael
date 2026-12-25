@@ -503,11 +503,15 @@ describe("the panel's sections share one card pattern", () => {
     for (const group of groups) expect([...group.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card.lib-card") ? "card" : "other")).toEqual(["label", "card"]);
   });
 
-  test("the stylesheet gives every card one frame, padding and row height, and keeps no second list style", () => {
+  test("the stylesheet gives every card one hairline frame, one side inset for its rows and its label, and one row height, and keeps no second list style", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
-    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge-rim\)[^}]*background: var\(--rise\)/);
-    expect(css).toMatch(/--mb-row-h:/);
-    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".lib-row.btn"]) {
+    const card = css.split(/\r?\n/).find(line => line.startsWith(".mb-det .mb-card {"))!;
+    expect(card).toMatch(/overflow: hidden; border: var\(--hair\) solid var\(--mb-hair\); border-radius: var\(--r-lg\); background: var\(--rise\); \}$/);
+    expect(card).not.toContain("padding");
+    expect(css).toMatch(/^\.mb-det \{ --mb-row-pad: var\(--sp-3\); --mb-row-h: 38px; --mb-hair: var\(--row-line\);/m);
+    expect(css).toMatch(/^\.mb-det \.lib-card\.mb-card \{ padding: var\(--sp-1\); \}$/m);
+    expect(css).toMatch(/^\.lib-row\.btn \{[^}]*padding: 0 var\(--sp-2\);/m);
+    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
       expect(rule, selector).toMatch(/--mb-row-pad/);
     }

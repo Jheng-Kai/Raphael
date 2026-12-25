@@ -12,7 +12,7 @@ let shown: { dialog: Dialog; code: CodeEvent } | null = null;
 
 export function deviceCodeHTML(code: Pick<CodeEvent, "user_code">): string {
   const caps = [...code.user_code].map((ch) => (ch === "-" ? '<span class="dl-dash">-</span>' : `<span class="dl-cap">${esc(ch)}</span>`)).join("");
-  return `<p class="dl-hint">${esc(t("conn.device.hint"))}</p><div class="dl-code" aria-label="${esc(code.user_code)}">${caps}</div>`;
+  return `<p class="dl-hint dlg-sub">${esc(t("conn.device.hint"))}</p><div class="dl-code" aria-label="${esc(code.user_code)}">${caps}</div>`;
 }
 
 function takeDown(): void {

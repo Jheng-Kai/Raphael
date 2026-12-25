@@ -146,7 +146,7 @@ test("the close button keeps a connector being set up after it was tested too", 
   await writeConnector();
   click('[data-conn="test-draft"]'); await flush();
   expect(await writtenConnector()).toEqual(WRITTEN);
-  click('.cs-form [data-act="close"]'); await flush();
+  click('.modal > [data-act="close"]'); await flush();
   expect(await writtenConnector()).toEqual(WRITTEN);
 });
 

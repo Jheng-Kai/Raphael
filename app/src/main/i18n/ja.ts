@@ -596,7 +596,6 @@ export const ja = {
   "chat.searchAll": "名前とメッセージを検索",
   "chat.members": "チーム",
   "chat.messages": "メッセージ",
-  "chat.noMessages": "一致するメッセージはありません",
   "chooser.back": "戻る",
   "chooser.title": "モデルを選択",
   "chooser.slot": "用途：{name}",
