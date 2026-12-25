@@ -44,3 +44,25 @@ it.each(navInputs)("opens server actions and retraces the editor and app views w
   await Promise.resolve();
   expect(api.integrationsDisconnect).not.toHaveBeenCalled();
 });
+
+it("a built-in app offers only Disconnect and uses the same words in confirmation", async () => {
+  const app = { id: "builtin", name: "Notes", catalog_id: "notes", auth: "oauth", enabled: true, status: "ready", transport: "http", url: "", args: [], headers: [], env: [], tools: [] };
+  api.toolsetsList.mockResolvedValue({ groups: [app] });
+  api.integrationsCatalog.mockResolvedValue({ services: [] });
+  api.integrationsAudit.mockResolvedValue({ entries: [] });
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
+  api.integrationsInventory.mockResolvedValue({ state: "complete", count: 1, apps: [{ ...app, connected: true, tools: 1, state: "ready" }] });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const control = createConnections({ root, visible: () => true, redraw() { root.innerHTML = connectionsHTML(control.view()); }, tryPrompt: vi.fn() });
+  await control.load();
+  control.showNavView("connected/group:builtin");
+  control.click(root.querySelector('[data-conn="server-menu"]')!);
+  const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  expect(items.map(item => item.textContent)).toEqual(["中斷連線"]);
+  items[0]!.click();
+  expect(document.querySelector(".mb-delete h2")?.textContent).toContain("中斷");
+  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("中斷連線");
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
+  control.reset();
+});

@@ -1426,7 +1426,7 @@ Synthetic zh-TW matrix, both themes and 1120/720/1920x1080:
 npm run look -- computer-maintenance-menu computer-maintenance-restart computer-maintenance-update computer-maintenance-repair computer-maintenance-reset computer-maintenance-reset-done computer-sleep-menu computer-state-sleeping computer-state-waking computer-state-updating computer-state-repairing computer-low-disk desktop-panel takeover-menu --theme both --width 1120,720,1920x1080
 ```
 
-Compare the maintenance rows and sleep choice with other grouped settings cards. The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
+Compare the maintenance rows and sleep choice with other grouped settings cards. Refuse a sleep change, check the failure message and try again from the last confirmed duration (R-COMP-CHOICE-01). The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
 
 The existing read-only SSH repair consumer also remains mapped separately; it is
 not part of the selected lifecycle capture:
@@ -1438,7 +1438,7 @@ npm run look -- desktop-host-repair --theme both --width 1120,720,1920x1080
 
 ## Smooth computer work and private inline sign-in
 
-The details screen has a separate Enlarge icon. It carries the existing iframe
+The whole screen is one button. Its accessible name and tooltip say whether a press wakes the computer, starts Docker Desktop, prepares its image, retries a connection or opens the larger view (R-PANEL-04). The larger view carries the existing iframe
 into the window area beside the sidebar, retains no member-specific expansion,
 preserves the guest aspect ratio through noVNC scaleViewport and never acquires
 input. Its thin bar reuses the current public action words, Stop and collapse;
@@ -1900,7 +1900,7 @@ Every nested exec/file call retains the member grant, target and owner-control c
 
 ## Teach by demonstration
 
-The member computer has one Teach a task / Stop recording button. Starting uses
+The member computer has one Teach a task / Stop recording button. More follows that button, including when disabled or hidden. Back lets the owner resume the unsaved draft (R-PANEL-08). Starting uses
 the existing input lease and shows a persistent privacy line and one-press discard.
 The member's own available computer can record in either mode. Shared recordings use only the current seat's window list and clipped RFB picture, never canvas-wide accessibility or desktop calls. Docker absent,
 stopped computers and previews retain their existing prerequisite controls.

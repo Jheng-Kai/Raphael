@@ -17,6 +17,7 @@ const keyOwners: Record<string, RegExp> = {
   "ui.ts:listenForMenuEvents": /registerDismissal\(el, dismiss/,
   "composer-rich-toolbar.ts:composerToolbar": /backToWords\(\)/,
   "chat-composer.ts:bindComposerPrediction": /if \(event\.key === "Escape"\) clear\(\)/,
+  "pages/dictation-overview.ts:createDictationOverview": /if \(day\) showDay\(day, true\);\s+else hideDay\(\)/,
 };
 
 function uncovered(file: string, source: string): string[] {

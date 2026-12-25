@@ -243,10 +243,10 @@ describe("the chip of the connected apps", () => {
     expect(every.querySelectorAll(".cs-mini")).toHaveLength(4);
   });
 
-  test("says only 已連結 while the count is not read, cannot be read, is not whole or is nothing, and is absent with no connected apps", () => {
+  test("names the management list neutrally for zero or unknown counts and hides it with no saved apps", () => {
     const partial: AppsInventory = { state: "partial", count: null, apps: INVENTORY.apps };
     for (const inventory of ["loading", "failed", partial, inventoryOf([])] as const) {
-      expect(chip({ inventory })!.querySelector(".cs-have-t")!.textContent, JSON.stringify(inventory)).toBe("已連結");
+      expect(chip({ inventory })!.querySelector(".cs-have-t")!.textContent, JSON.stringify(inventory)).toBe(t("conn.apps"));
     }
     expect(chip({ groups: [], inventory: inventoryOf([]) })).toBeNull();
     expect(chip({ groups: "loading" })).toBeNull();
@@ -312,7 +312,7 @@ describe("the sections of 全部", () => {
     expect(sections[0]).toEqual({ title: "為你推薦", names: ["Linear"], all: null });
     const rest = sections.slice(1).flatMap((section) => section.names);
     expect(rest).toEqual(expect.arrayContaining(["Slack", "Gmail", "Notion"]));
-    expect(cardOf("gmail", { catalog, groups: [...GROUPS, slack] }).querySelector(".cs-state")).not.toBeNull();
+    expect(cardOf("gmail", { catalog, groups: [{ ...notes, id: "g1", name: "Gmail" }], inventory: inventoryOf([app("g1", "Gmail")]) }).querySelector(".cs-state")).not.toBeNull();
     const none = sectionsOf(connectionsHTML(view({ catalog: [service("sentry", "Sentry")] })));
     expect(none.map((s) => s.title)).not.toContain("為你推薦");
   });
@@ -535,7 +535,7 @@ describe("a row of the apps", () => {
     expect(card.querySelector('[data-conn="join"]')).not.toBeNull();
     expect(card.innerHTML).toMatch(/<span class="mono md logo-mono" style="--brand:#EA4B71">/);
     const own: ConnectionGroup = { ...custom, id: "n1", name: "Workflows", transport: "http", url: "https://n8n.example.com/mcp-server/http" };
-    const connected = cardOf("n8n", { groups: [...GROUPS, own] });
+    const connected = cardOf("n8n", { groups: [...GROUPS, own], inventory: inventoryOf([app(own.id, own.name)]) });
     expect(connected.querySelector(".cs-state")).not.toBeNull();
     expect(connected.querySelector('[data-conn="join"]')).toBeNull();
   });
@@ -694,7 +694,7 @@ describe("the connected apps", () => {
       const html = connectedList({ groups: [notes], inventory: partial });
       expect(html).toContain("無法讀取");
       expect(connectionsHTML(view({ groups: [notes], inventory: partial })).includes("0 個")).toBe(false);
-      expect(dom(connectionsHTML(view({ groups: [notes], inventory: partial }))).querySelector(".cs-have-t")!.textContent).toBe("已連結");
+      expect(dom(connectionsHTML(view({ groups: [notes], inventory: partial }))).querySelector(".cs-have-t")!.textContent).toBe(t("conn.apps"));
     });
 
     test("the dialog holds connectors only: no skills section, no import button, no skill rows", () => {
@@ -2493,7 +2493,7 @@ describe("what the dialog does", () => {
     vi.mocked(confirmDelete).mockResolvedValueOnce(false);
     c.click(button("disconnect", { id: "ab12" }));
     await settle();
-    expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Notion", { words: { title: "刪除「Notion」？", hint: "此操作無法復原。", action: "刪除" } });
+    expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("Notion", { words: { title: "中斷連線 Notion？", hint: "重新連線之前，就不能再使用它。", action: "中斷連線" } });
     expect(api.integrationsDisconnect).not.toHaveBeenCalled();
     expect(c.view().open).not.toBeNull();
     api.toolsetsList.mockResolvedValue({ groups: [custom] });

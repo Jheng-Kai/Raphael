@@ -75,7 +75,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const panel = document.createElement("section");
   panel.className = "desktop-panel"; panel.id = 'member-computer-panel'; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'member-tab-computer'); panel.hidden = true;
   panel.innerHTML = `<div class="desktop-takeover-bar" hidden>${roundBackButton(t("members.panelBack"), ' data-desktop="back" hidden')}${iconButton("shrink", t("desktop.collapse"), ' data-desktop="collapse" hidden')}</div><div class="desktop-shell">` +
-    `<div class="desktop-stand"><div class="desktop-screen"><img class="desktop-wallpaper" alt=""><img class="desktop-last" alt="" hidden><div class="desktop-placeholder"></div>${btn("", "sm", ' data-desktop="retry" hidden')}` +
+    `<div class="desktop-stand"><div class="desktop-screen"><img class="desktop-wallpaper" alt=""><img class="desktop-last" alt="" hidden><div class="desktop-placeholder"></div>` +
     `<iframe referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin" hidden></iframe>` +
     `<button type="button" class="btn desktop-open" data-desktop="enlarge" hidden><span class="desktop-open-pill">${ico("open")}<span></span></span></button></div>` +
     `<div class="desktop-under"><p class="desktop-docker-setup" hidden></p><p class="desktop-caption" role="status" hidden></p></div></div><div class="desktop-review" hidden></div>` +
@@ -134,6 +134,13 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (computerSettings.contains(note)) options.showConversation?.();
     });
   }
+  const shell = panel.querySelector<HTMLElement>('.desktop-shell')!;
+  const beneath = [...shell.querySelectorAll<HTMLElement>('.desktop-docker-setup, .desktop-caption, .desktop-foot')];
+  const room = new ResizeObserver(() => {
+    const gap = parseFloat(getComputedStyle(shell).rowGap) || 0;
+    shell.style.setProperty("--desktop-foot", `${beneath.reduce((sum, item) => sum + (item.offsetHeight ? item.offsetHeight + gap : 0), 0)}px`);
+  });
+  for (const item of beneath) room.observe(item);
   const frameTemplate = panel.querySelector<HTMLIFrameElement>('iframe')!;
   frameTemplate.remove();
   function newFrame(): HTMLIFrameElement {
@@ -160,12 +167,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   if (tabBar) tabBar.after(panel); else (host.querySelector('.mb-det-scroll') ?? host).prepend(panel);
   const take = panel.querySelector<HTMLButtonElement>('[data-desktop="take"]')!;
   const action = panel.querySelector<HTMLButtonElement>('[data-desktop="return"]')!;
-  const retry = panel.querySelector<HTMLButtonElement>('[data-desktop="retry"]')!;
   const placeholder = panel.querySelector<HTMLElement>('.desktop-placeholder')!;
-  const stateContent = document.createElement('div'); stateContent.className = 'desktop-state-content';
-  const stateActions = document.createElement('div'); stateActions.className = 'desktop-state-actions';
-  const stateRecovery = document.createElement('span'); stateRecovery.className = 'desktop-state-recovery';
-  stateActions.append(retry, stateRecovery); placeholder.append(stateContent, stateActions);
   const enlarge = panel.querySelector<HTMLButtonElement>('[data-desktop="enlarge"]')!;
   const screen = panel.querySelector<HTMLElement>('.desktop-screen')!;
   const modePill = panel.querySelector<HTMLElement>(".desktop-mode")!;
@@ -191,6 +193,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       observed_transport: observed.transport ?? 'docker', observed_target: observed.target,
     }).catch(() => {});
   }
+  const more = panel.querySelector<HTMLButtonElement>('[data-desktop="menu"]')!;
   const teach = panel.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!;
   const discardTeach = panel.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!;
   const review = panel.querySelector<HTMLElement>('.desktop-review')!;
@@ -284,6 +287,14 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     if (target.getAttribute(name) !== value) target.setAttribute(name, value);
   }
 
+  function screenAction() {
+    if (isAsleep(state)) return "desktop.wake";
+    if (state?.state === "running" && !stalled) return "desktop.openLarger";
+    if (state?.error === "docker_stopped") return "desktop.startDocker";
+    if (state?.state === "missing" && state.image === false) return "desktop.prepareImage";
+    return "desktop.retry";
+  }
+
   function draw(): void {
     const inline = inlineScreen();
     const face = inline || options.panelVisible() || panel.hasAttribute('data-expanded') ? options.face?.() ?? "" : "";
@@ -300,10 +311,11 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     caption.toggleAttribute('data-certificate', !!signing);
     options.status?.(state?.state === "running");
     paint(frame, "title", t("desktop.open"));
-    const asleep = isAsleep(state);
-    attr(enlarge, 'aria-label', t(asleep ? "desktop.wake" : "desktop.openLarger"));
-    enlarge.toggleAttribute('data-asleep', asleep);
-    paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t("desktop.openShort"));
+    const command = screenAction();
+    attr(enlarge, 'aria-label', t(command));
+    attr(enlarge, 'title', t(command));
+    enlarge.toggleAttribute('data-asleep', command === "desktop.wake");
+    paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t(command === "desktop.openLarger" ? "desktop.openShort" : command));
     if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(notice);
     else if (!expanded && notice.parentElement !== under) under.append(notice);
     const dockerMissing = actual() === "docker" && state?.error === "docker_missing";
@@ -337,12 +349,20 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const live = !!running && connected;
     const destination = !expanded && inline && state?.transport !== 'host' && !options.panelVisible() ? inline : screen;
     const screenInput = visible && live && expanded && interactive && review.hidden;
-    attr(enlarge, 'title', t(asleep ? "desktop.wake" : "desktop.openLarger"));
     const recording = demonstration && ["recording", "full"].includes(demonstration.state);
     panel.toggleAttribute('data-teaching', !!recording || drafting || !!demonstration);
-    paint(teach, "textContent", t(drafting ? "teach.drafting" : recording ? "teach.stop" : demonstration ? "teach.review" : "teach.start"));
-    paint(teach, "disabled", teachingBusy || changing || !demonstration && (!running || !connected || !!pending() || state?.teach_available === false));
-    paint(teach, "hidden", !!skillEditor || drafting);
+    const teachLabel = t(drafting ? "teach.drafting" : recording ? "teach.stop" : demonstration ? "teach.review" : "teach.start");
+    const teachDisabled = teachingBusy || changing || !demonstration && (!running || !connected || !!pending() || state?.teach_available === false);
+    const teachHidden = drafting || !!skillEditor && !review.hidden;
+    const hideMenu = !expanded || watching || state?.transport === 'host';
+    if (menuIsOpenFor(more) && (hideMenu || teach.disabled !== teachDisabled || teach.hidden !== teachHidden || teach.textContent !== teachLabel)) {
+      closeMenu();
+      if (!hideMenu) more.focus({ preventScroll: true });
+    }
+    paint(more, "hidden", hideMenu);
+    paint(teach, "textContent", teachLabel);
+    paint(teach, "disabled", teachDisabled);
+    paint(teach, "hidden", teachHidden);
     const missing = panel.querySelector<HTMLElement>('.desktop-teach-missing')!;
     paint(missing, "hidden", state?.teach_available !== false);
     patchHTML(missing, state?.teach_available === false ? noticeHTML('member_computer', 'computer', 'computer') : '');
@@ -365,11 +385,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paint(frame.style, "pointerEvents", screenInput ? "auto" : "none");
     paint(frame, "tabIndex", screenInput ? 0 : -1);
     paint(action, "textContent", t(pending() ? "desktop.done" : "desktop.release")); paint(action, "hidden", !expanded || watching || !!recording || !owner && !(expanded && pending()));
-    paint(panel.querySelector<HTMLElement>('[data-desktop="menu"]')!, "hidden", !expanded || watching || state?.transport === 'host'); paint(action, "disabled", changing);
-    paint(retry, "textContent", t(state?.error === 'docker_stopped' ? 'desktop.startDocker' : state?.state === 'missing' && state.image === false ? 'desktop.prepareImage' : "desktop.retry"));
-    paint(retry, "hidden", true); paint(retry, "disabled", opening);
+    paint(action, "disabled", changing);
     paint(enlarge, 'hidden', expanded || !!preparing || (state?.transport === 'host' || state?.transport === 'idle') && !running);
-    paint(enlarge, 'disabled', asleep && opening);
+    paint(enlarge, 'disabled', opening && command !== "desktop.openLarger");
     const source = ownWallpaper ?? fallback;
     const paintWallpaper = (image: HTMLImageElement): void => {
       if (wallpaperKnown && image.getAttribute('src') !== source) image.setAttribute('src', source);
@@ -385,8 +403,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paint(last, "hidden", !picture);
     if (picture && last.src !== picture) paint(last, "src", picture);
     paint(placeholder, "hidden", (!!running && connected) || (!!picture && !stalled));
-    patchHTML(stateContent, '');
-    patchHTML(stateRecovery, '');
     if (!running && frame.hasAttribute('src')) { frame.remove(); frame.removeAttribute('src'); connected = painted = interactive = false; }
     if (running && session && !frame.hasAttribute('src') && active()) { paint(frame, "src", session.url); panel.querySelector('.desktop-screen')!.append(frame); }
     if (inline) {
@@ -402,7 +418,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       let waiting = inline.querySelector<HTMLElement>(':scope > .desktop-placeholder');
       if (!waiting) { waiting = document.createElement('div'); waiting.className = 'desktop-placeholder'; inline.append(waiting); }
       paint(waiting, 'hidden', !!running && connected);
-      patchHTML(waiting, stateContent.innerHTML);
+      patchHTML(waiting, '');
       inline.toggleAttribute("data-owner-control", !!owner);
       const cover = inline.querySelector<HTMLButtonElement>(":scope > button"); if (cover) paint(cover, "hidden", !!owner);
     }
@@ -659,11 +675,12 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       return new DOMRect(outer.left + left, outer.top + top, width, height);
     } });
   }
-  async function openStream(): Promise<void> {
+  async function openStream(retrying = false): Promise<void> {
     if (session || keptForPlace() || opening || suspended || stalled && (!visibleTarget() || Date.now() < retryAt)
       || maintenance?.member === member() || !active()) return;
     if (state?.transport === "host" && state.state !== "running" || state?.transport === "idle") return;
     opening = true;
+    if (retrying) { stalled = true; draw(); }
     const current = generation, id = member(), conversation = options.conversation();
     const observed = state;
     const here = () => current === generation && id === member() && conversation === options.conversation();
@@ -869,10 +886,11 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     void openStream();
   }
   enlarge.addEventListener('click', () => {
-    if (isAsleep(state)) { wake(); return; }
-    if (state && state.state !== 'running') { if (!opening && !state.lifecycle) retry.click(); return; }
-    if (state?.state !== 'running') return;
-    if (stalled) { retry.click(); return; }
+    if (!state || state.lifecycle || enlarge.disabled) return;
+    const command = screenAction();
+    if (command === "desktop.wake") { wake(); return; }
+    if (command === "desktop.startDocker") { startDocker(); return; }
+    if (command !== "desktop.openLarger") { suspended = false; closeStream(); void openStream(true); return; }
     suspended = false;
     if (!interactive && !changing && takeTimer === undefined) watching = true;
     expand(true);
@@ -991,17 +1009,17 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (work) void options.stop?.(work.turn_id).catch(() => cardFailure(button.closest('.conversation-card'), () => button.click(), undefined, t('memberComputer.stopFailed')));
     }
   });
-  retry.addEventListener('click', () => {
-    if (state?.error !== 'docker_stopped') { suspended = false; closeStream(); void openStream(); return; }
+  function startDocker(): void {
+    if (!state || opening) return;
     const id = member(), current = generation, capturedHost = state.host ?? '';
     opening = true; state = {...state, lifecycle:'waking'}; draw();
     void api.core<DesktopState>('computer.viewer_status', {member_id:id, start_docker:true, host:capturedHost})
       .then(next => { if (id === member() && current === generation) { update(next); showNotice(t('desktop.dockerReady')); } })
       .catch(() => { if (id === member() && current === generation) { if (state) state = {...state, lifecycle:undefined}; reportProblem("show the screen"); } })
       .finally(() => { if (current === generation) { opening = false; draw(); } });
-  });
-  panel.querySelector('[data-desktop="menu"]')!.addEventListener('click', event => openActions(event.currentTarget as HTMLElement, [
-    { id: 'teach', label: teach.textContent ?? t('teach.start'), icon: 'steps' },
+  }
+  more.addEventListener('click', () => openActions(more, [
+    ...teach.hidden ? [] : [{ id: 'teach', label: teach.textContent ?? t('teach.start'), icon: 'steps' as const, disabled: teach.disabled }],
     { id: 'send-file', label: t('desktop.sendFile'), icon: 'attach' },
   ], id => { if (id === 'send-file') picker.click(); else teach.click(); }));
   bindNavLayer(review, () => backButton.click(), {

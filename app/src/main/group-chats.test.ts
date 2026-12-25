@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
+import * as timeline from "./timeline";
 const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
@@ -660,6 +664,25 @@ test("room thread uses owner bubbles and keeps room turns out of private navigat
  expect(document.querySelector('[data-room-act="turn"]')).toBeNull();expect(document.querySelector('.cmp-attach')).not.toBeNull();expect(document.querySelector('.cmp-voice')).not.toBeNull();expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
+test("the focused room pill opens its context menu with either key and regains focus", async () => {
+  const stop = installContextMenus(), view = await pane();
+  try {
+    const pill = view.el.querySelector<HTMLElement>(".au-room-heading")!;
+    expect(pill.tabIndex).toBe(0);
+    pill.focus();
+    for (const key of ["ContextMenu", "F10"]) {
+      const event = new KeyboardEvent("keydown", { key, shiftKey: key === "F10", bubbles: true, cancelable: true });
+      pill.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.querySelector('#app-popover [data-pick="members"]')).not.toBeNull();
+      expect(pill.getAttribute("aria-expanded")).toBe("true");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(pill.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(pill);
+    }
+  } finally { stop(); view.close(); }
+});
+
 test("room header members menu saves selected identities",async()=>{
  await pane();document.querySelector<HTMLElement>('[data-room-menu]')!.click();document.querySelector<HTMLElement>('#app-popover [data-pick="members"]')!.click();
  await flush();
@@ -990,9 +1013,106 @@ test.each([[2, 2, undefined], [4, 4, undefined], [9, 4, "+5"], [24, 4, "+20"]])(
   expect(heading.querySelector(".au-room-rest")?.textContent).toBe(more);
   expect(heading.querySelector(".au-room-rest")?.getAttribute("data-tooltip")?.split(" · ").length).toBe(more ? size - 4 : undefined);
   expect(heading.querySelector("b")?.textContent).toBe("Launch");
-  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".au-room-rest { align-self: center; margin-left: var(--sp-1); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }");
   view.close();
   api.membersList.mockResolvedValue(plain);
   api.roomsList.mockResolvedValue({ rooms: [room] });
+});
+
+test("composing a room name leaves the room open until the next Enter", async () => {
+  await openNewGroupChat();
+  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+  const input = document.querySelector<HTMLInputElement>("#room-name")!;
+  const commit = startComposition(input, "會議");
+  expect(api.roomsCreate).not.toHaveBeenCalled();
+  commit();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(api.roomsCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "會議" }));
+});
+
+test("a chosen row is filled with the selected fill, at rest and under the pointer", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('\n.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }\n');
+});
+
+test("group saves hold every choice and Cancel until a failure restores the draft", async () => {
+  for (const kind of ["create", "members", "roles"]) {
+    if (kind === "create") {
+      await openNewGroupChat();
+      document.querySelector<HTMLElement>('[data-dlg="member"][data-member="2"]')!.click();
+    } else {
+      await pane();
+      document.querySelector<HTMLElement>('[data-room-menu]')!.click();
+      document.querySelector<HTMLElement>(`#app-popover [data-pick="${kind}"]`)!.click();
+      await flush();
+    }
+    const dialog = document.querySelector<HTMLElement>(".au-group-dialog")!;
+    const name = dialog.querySelector<HTMLInputElement>("#room-name");
+    if (name) name.value = "Draft";
+    const controls = [...dialog.querySelectorAll<HTMLButtonElement>("button")];
+    const before = controls.map(button => button.disabled);
+    const call = kind === "create" ? api.roomsCreate : api.roomsUpdate;
+    let refuse!: (error: Error) => void;
+    call.mockClear().mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }));
+    const save = dialog.querySelector<HTMLButtonElement>('[data-dlg="create"], [data-dlg="save"]')!;
+    save.click();
+    expect(controls.every(button => button.disabled)).toBe(true);
+    if (name) expect(name.readOnly).toBe(true);
+    save.click();
+    dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+    expect(dialog.isConnected).toBe(true);
+    expect(call).toHaveBeenCalledOnce();
+    refuse(new Error("offline"));
+    await flush();
+    expect(controls.map(button => button.disabled)).toEqual(before);
+    if (name) {
+      expect(name.value).toBe("Draft");
+      expect(name.readOnly).toBe(false);
+    }
+    dialog.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    expect(dialog.isConnected).toBe(false);
+    document.body.replaceChildren();
+  }
+});
+
+test("generated group names fit the field without splitting a visible character", async () => {
+  const list = await api.membersList();
+  const prefix = "a".repeat(23);
+  for (const character of ["😀", "a\u0301", "👩‍💻", "🇵🇹"]) {
+    for (const initial of [true, false]) {
+      const start = initial ? prefix : "a".repeat(20);
+      api.membersList.mockResolvedValueOnce({...list, members: [
+        {id: 1, name: initial ? start + character : start, avatar: ""},
+        {id: 2, name: character, avatar: ""},
+      ]});
+      await openNewGroupChat();
+      const name = document.querySelector<HTMLInputElement>("#room-name")!;
+      if (!initial) document.querySelector<HTMLButtonElement>('[data-dlg="member"][data-member="2"]')!.click();
+      expect(name.value).toBe(start);
+      expect(name.value.length).toBeLessThanOrEqual(name.maxLength);
+      document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+    }
+  }
+});
+
+test("grouping checks each adjacent pair once and never draws cards for a cached row", async () => {
+  const messages = [1, 2, 3].map(id => ({ id, member_id: 1, text: String(id), created: id, status: "done", turn: {
+    id, pairings: id === 2 ? [{ id: "pair", member_id: 1, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] : [],
+  } }));
+  const render = vi.spyOn(timeline, "conversationCardsHTML");
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    expect(render).toHaveBeenCalledTimes(3);
+    expect([...view.el.querySelectorAll(".au-room-message")].map(item => item.classList.contains("is-continued"))).toEqual([false, true, false]);
+    const check = vi.spyOn(timeline, "hasConversationCards");
+    render.mockClear();
+    view.el.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(render).not.toHaveBeenCalled();
+    check.mockRestore();
+  } finally { render.mockRestore(); view.close(); }
 });

@@ -9,9 +9,9 @@ import { NAME, eventLineHTML, eventPeopleHTML } from "./event-line";
 import { delegateGroupHTML } from "./delegate-line";
 import { handoffGroupHTML } from "./handoff-line";
 import { reactionRowHTML, withReactions } from "./message-metadata";
-import { mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
+import { showsMailCard, mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
-import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
+import { showsOwnerQuestion, waitsForYes, ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
 import { feedCardsHTML, type ProposalOf, type TaskStateOf } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
@@ -368,6 +368,20 @@ function liveStepHTML(task: AgentTask): string {
 }
 
 const actionsText = (count: number): string => (count === 1 ? t("agent.stepsDoneOne") : t("agent.stepsDone", { p0: count }));
+
+const cardPresence = new WeakMap<AgentTurn, boolean>();
+
+export function hasConversationCards(turn: AgentTurn): boolean {
+  const known = cardPresence.get(turn);
+  if (known !== undefined) return known;
+  const shown = !!(turn.connectors?.length || turn.connection_proposals?.length || turn.secrets?.length ||
+    turn.pairings?.length || turn.templates?.length || turn.permissions?.some(waitsForYes) ||
+    turn.drafts?.some(draft => showsMailCard(turn, draft)) || turn.pages?.length ||
+    turn.owner_questions?.some(question => showsOwnerQuestion(turn, question)) ||
+    turn.messages?.some(message => message.kind === "media" && (mediaMissing(message.text) || mediaAttachment(message.text))));
+  cardPresence.set(turn, shown);
+  return shown;
+}
 
 export function conversationCardsHTML(turn: AgentTurn, memberName?: string, pictureActions?: string): string {
   return connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + permissionCardsHTML(turn, () => false, memberName) +

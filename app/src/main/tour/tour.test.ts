@@ -672,6 +672,10 @@ test("Tab cycles through the framed control and the close button while outside p
   expect(document.activeElement).toBe(trigger);
   key("Tab", trigger);
   expect(document.activeElement).toBe(button("close"));
+  trigger.setAttribute("tabindex", "-1");
+  key("Tab", button("close"));
+  expect(document.activeElement).toBe(button("close"));
+  trigger.removeAttribute("tabindex");
   expect(key("Escape").defaultPrevented).toBe(true);
   expect(tour.navigate("back")).toBe(true);
   expect(stepId()).toBe("model");

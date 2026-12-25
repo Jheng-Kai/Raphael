@@ -1,3 +1,4 @@
+import { chartIndex } from "./chart-reading";
 import { getLocale, t } from "./i18n";
 
 import { formatCount, longDate } from "./stats";
@@ -117,7 +118,7 @@ export function heatmapSVG(grid: Grid): string {
       : `<text class="ax" x="${LEFT + m.column * PITCH}" y="${7 * PITCH - GAP + 14}">${esc(m.text)}</text>`)
     .join("");
   return (
-    `<svg class="heat" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(label)}">` +
+    `<svg class="heat" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${days.length ? ' tabindex="0"' : ""} role="group" aria-label="${esc(label)}">` +
     `<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
     `<rect width="4" height="4" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="4" class="hatch-line"/></pattern></defs>` +
     rows +
@@ -125,4 +126,15 @@ export function heatmapSVG(grid: Grid): string {
     months +
     `</svg>`
   );
+}
+
+export function heatReading(chart: Element, date: string | undefined, key: string): SVGRectElement | null {
+  const days = [...chart.querySelectorAll<SVGRectElement>("rect[data-tip]")];
+  const first = days.findIndex(day => !day.classList.contains("nodata"));
+  if (first < 0) return null;
+  let last = days.length - 1;
+  while (days[last].classList.contains("nodata")) last--;
+  const at = days.findIndex(day => day.dataset.date === date);
+  const index = chartIndex(key, (at < first || at > last ? last : at) - first, last - first + 1, 7);
+  return index === null ? null : days[first + index];
 }

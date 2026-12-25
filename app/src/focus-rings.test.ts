@@ -130,3 +130,11 @@ describe("focus rings follow the keyboard only", () => {
     expect(right).toMatch(/border: 0; border-radius: var\(--r-pill\); background: var\(--round-fill, var\(--accent\)\); box-shadow: none/);
   });
 });
+
+test("a name or role that can be edited draws the ring, and a row that fills a card draws it whole, inside its edges", () => {
+  const css = (file: string): string => read(join(SRC, "main", file)).replace(/\r\n/g, "\n");
+  expect(css("members.css")).not.toMatch(/\.mb-edit[^{]*\{[^}]*outline/);
+  for (const [file, row] of [["automations.css", ".au-group-dialog .btn.room-row"], ["member-store.css", ".tpr-row.btn"], ["member-panel.css", ".mb-det .mb-rt.btn"]] as const) {
+    expect(css(file), file).toContain(`\n:root[data-keys] ${row}:focus-visible { outline-offset: -2px; }\n`);
+  }
+});

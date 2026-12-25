@@ -31,3 +31,51 @@ it("auto-discovers and shows an empty list with import disabled", async () => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
+
+const candidate = (id: string) => ({ id, name: id, source: "JSON", transport: "stdio", command: "notes", args: [] });
+const action = (name: string) => document.querySelector<HTMLButtonElement>(`[data-dlg="${name}"]`)!;
+
+it("the first edit invalidates both a pending preview and a displayed choice", async () => {
+  let answer!: (value: unknown) => void;
+  api.integrationsPreview.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }))
+    .mockResolvedValueOnce({ candidates: [candidate("new")] });
+  api.integrationsImport.mockClear();
+  openMcpImport(false, vi.fn());
+  const field = document.querySelector<HTMLTextAreaElement>("[data-mcp-json]")!;
+  const edit = (value: string) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
+  edit("one");
+  action("preview").click();
+  edit("two");
+  edit("one");
+  answer({ candidates: [candidate("old")] });
+  await vi.waitFor(() => expect(action("preview").disabled).toBe(false));
+  expect(document.querySelector("[data-mcp-candidate]")).toBeNull();
+  expect(action("import").disabled).toBe(true);
+  action("preview").click();
+  await flush();
+  expect(action("import").disabled).toBe(false);
+  edit("three");
+  expect(document.querySelector("[data-mcp-candidate]")).toBeNull();
+  expect(action("import").disabled).toBe(true);
+  action("import").click();
+  expect(api.integrationsImport).not.toHaveBeenCalled();
+});
+
+it("a failed import keeps the same checked and unchecked choices for retry", async () => {
+  api.integrationsDiscover.mockResolvedValueOnce({ candidates: [candidate("one"), candidate("two")] });
+  api.integrationsImport.mockReset().mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce({ servers: [] });
+  const changed = vi.fn();
+  openMcpImport(true, changed);
+  await flush();
+  const first = document.querySelector<HTMLInputElement>("[data-mcp-candidate]")!;
+  first.click();
+  action("import").click();
+  expect(first.disabled).toBe(true);
+  await vi.waitFor(() => expect(document.querySelector('[data-mcp-preview] [role="alert"]')).not.toBeNull());
+  expect(first.disabled).toBe(false);
+  expect(first.checked).toBe(false);
+  expect(changed).not.toHaveBeenCalled();
+  action("import").click();
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(api.integrationsImport.mock.calls).toEqual([[["two"]], [["two"]]]);
+});

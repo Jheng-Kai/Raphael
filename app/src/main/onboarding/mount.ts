@@ -1,3 +1,5 @@
+import { deferRepaint } from "../composition";
+import { keepView } from "../repaint";
 import { bindLayerCancels, bindNavLayer, LayerViews } from "../nav-layers";
 import { onLocaleChange, t } from "../i18n";
 import { Emblem } from "../../overlay/emblem";
@@ -10,6 +12,7 @@ import { wireKeyField } from "../keyfield";
 import { UI_LANGUAGES } from "../pages/settings-view";
 import { languageButtonHTML, openLanguagePicker } from "../language-picker";
 import { dictationLanguagesFor } from "../languages";
+import type { InventoryView } from "../apps-inventory";
 import { storePlugin } from "../plugins-data";
 import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections";
 import { openConnectionSetup } from "../connection-setup";
@@ -78,7 +81,10 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let servicesLoaded = false;
   let servicesReading = false;
   let servicesRead = 0;
-  let waitingService: string | null = null;
+  let inventory: InventoryView = "loading";
+  let inventoryRead = 0;
+  const savedServers = new Map<string, string>();
+  let waitingService: { id: string } | null = null;
   let connectFailed: string | null = null;
   let query = "";
   let composio: ComposioView = emptyComposioView();
@@ -86,7 +92,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let serverEntry: { id: string; busy: boolean } | null = null;
   let serverError: (() => string) | null = null;
   const servicesView = () => ({
-    services, waiting: waitingService, failed: connectFailed, query,
+    services, inventory, savedServers, waiting: waitingService?.id ?? null, failed: connectFailed, query,
     composio: { ...composio, error: composioError?.() ?? null },
     server: serverEntry ? { ...serverEntry, error: serverError?.() ?? null } : null,
   });
@@ -243,21 +249,28 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     emblem.appear();
   }
 
+  function keepInputs(host: HTMLElement) {
+    const restore = keepView(host, focusSelector(host), [".ob-body"]);
+    const typed = Array.from(host.querySelectorAll<HTMLInputElement>("input[id]"), input => [input.id, input.value] as const);
+    return () => {
+      for (const [id, value] of typed) {
+        const input = host.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`);
+        if (input) input.value = value;
+      }
+      restore();
+    };
+  }
+
   function repaintBody(): void {
     const col = root.querySelector<HTMLElement>(".ob-col");
-    if (!col) return;
-    const typed = Array.from(col.querySelectorAll<HTMLInputElement>("input")).map((input) => [input.id, input.value] as const);
-    const focus = focusSelector(col);
+    if (!col || deferRepaint(repaintBody, col)) return;
+    const restore = keepInputs(col);
     closeMenu();
     const abilitiesHost = flow.step === "abilities" ? col.querySelector<HTMLElement>("[data-ob-abilities]") : null;
     if (abilitiesHost) swapHTML(abilitiesHost, abilitiesInnerHTML());
     else col.innerHTML = bodyHTML();
     bindEditors();
-    for (const [id, value] of typed) {
-      const input = id ? col.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
-      if (input) input.value = value;
-    }
-    if (focus) col.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    restore();
     centreFirstName();
     mountVisionPicker();
   }
@@ -343,6 +356,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (firstKept && firstKept.name === name && (firstKept.avatar || START_LOOK) === firstSlime) return true;
     if (isMemberNameTaken(name, [])) { toaster.info(t("members.nameTaken", { p0: name })); return false; }
     firstSaving = true;
+    const field = root.querySelector<HTMLInputElement>("#ob-first-name");
+    if (field) field.disabled = true;
     paintFoot();
     try {
       if (firstId === null) firstId = (await api.membersCreate({ name, avatar: firstSlime })).member.id;
@@ -428,7 +443,22 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
+  async function readInventory(): Promise<void> {
+    const mine = ++inventoryRead;
+    inventory = "loading";
+    let next: InventoryView;
+    try {
+      next = await within(api.integrationsInventory(), SERVICES_WAIT_MS);
+    } catch {
+      next = "failed";
+    }
+    if (destroyed || mine !== inventoryRead) return;
+    inventory = next;
+    if (flow.step === "services" && Array.isArray(services) && services.some(service => service.server_id)) repaintBody();
+  }
+
   async function loadServices(): Promise<void> {
+    void readInventory();
     const mine = ++servicesRead;
     servicesReading = true;
     if (!Array.isArray(services)) {
@@ -448,7 +478,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         }
         if (destroyed || mine !== servicesRead) return;
       }
-      services = mergeServices(builtin.value.services, ownServerApps(), managed);
+      services = mergeServices(builtin.value.services, ownServerApps(id => savedServers.get(id) ?? null), managed);
       servicesLoaded = true;
     } catch {
       if (mine !== servicesRead) return;
@@ -461,20 +491,21 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   async function connectService(id: string): Promise<void> {
     const entry = Array.isArray(services) ? services.find((s) => s.id === id) : undefined;
     if (!entry || waitingService) return;
-    waitingService = id;
+    const attempt = { id };
+    waitingService = attempt;
     connectFailed = null;
     repaintBody();
     try {
       const result = entry.source ? await api.connectorsConnect(id) : await api.integrationsConnect({ catalog_id: id });
-      if (waitingService !== id) return;
+      if (waitingService !== attempt) return;
       if (result.connected) {
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
-        if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
+        added(id, serverId);
       } else if (result.error !== "cancelled") {
         connectFailed = t("onboarding.connFailed");
       }
     } catch (err) {
-      if (waitingService !== id) return;
+      if (waitingService !== attempt) return;
       connectFailed = describeError(err);
     }
     waitingService = null;
@@ -482,6 +513,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   }
 
   function added(id: string, serverId: string): void {
+    if (destroyed) return;
+    void readInventory();
     if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
   }
 
@@ -521,6 +554,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     repaintBody();
     try {
       const result = await api.integrationsAdd({ name: form.name, transport: "http", url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] });
+      savedServers.set(entry.id, result.server.id);
       added(entry.id, result.server.id);
       serverEntry = null;
     } catch (err) {
@@ -565,7 +599,9 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   }
 
   function onAppEvent(event: MainEvent): void {
-    if (!destroyed) accounts.followEvent(event);
+    if (destroyed) return;
+    accounts.followEvent(event);
+    if ((event.type === "ConnectionsChanged" || event.type === "ConnectionLost") && !waitingService && !serverEntry?.busy) void readInventory();
   }
   const stopEvents = app.onEvent(onAppEvent);
 
@@ -615,9 +651,14 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         void connectService(button.dataset.service ?? "");
         break;
       case "conn-cancel":
-        if (!(Array.isArray(services) && services.find((s) => s.id === waitingService)?.source)) void api.integrationsConnectCancel().catch(() => {});
+        if (!waitingService) break;
+        void api.integrationsConnectCancel().catch(error => toaster.info(describeError(error)));
         waitingService = null;
         connectFailed = null;
+        repaintBody();
+        break;
+      case "retry-inventory":
+        void readInventory();
         repaintBody();
         break;
       case "conn-reload":
@@ -705,17 +746,13 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     void addServer();
   }, { signal });
 
-  const stopLocale = onLocaleChange(() => {
-    if (destroyed) return;
-    const focus = focusSelector(root);
-    const typed = Array.from(root.querySelectorAll<HTMLInputElement>("input")).map((input) => [input.id, input.value] as const);
+  function changeLocale(): void {
+    if (destroyed || deferRepaint(changeLocale, root)) return;
+    const restore = keepInputs(root);
     render();
-    for (const [id, value] of typed) {
-      const input = id ? root.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
-      if (input) input.value = value;
-    }
-    if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
-  });
+    restore();
+  }
+  const stopLocale = onLocaleChange(changeLocale);
 
   void loadServices();
   render();

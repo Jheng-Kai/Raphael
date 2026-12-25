@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   connectorsTools: vi.fn(), connectorsSetTools: vi.fn(), connectorsConnect: vi.fn(),
   connectorsGoogleConnect: vi.fn(), connectorsDisconnect: vi.fn(), connectorsSetKey: vi.fn(),
   integrationsInventory: vi.fn(), membersList: vi.fn(), membersSkillsList: vi.fn(),
-  connectorsToolkit: vi.fn(), openExternalUrl: vi.fn(),
+  connectorsToolkit: vi.fn(), openExternalUrl: vi.fn(), core: vi.fn(),
 }));
 vi.mock("./api", () => api);
 vi.mock("./ui", async original => ({ ...(await original<typeof import("./ui")>()), toaster: { info: vi.fn() } }));
@@ -36,7 +36,10 @@ beforeEach(() => {
     { ...managedGroup(connectors[0]!), id: "connectors_composio" }, { ...managedGroup(connectors[1]!), id: "connectors_google" }] });
   api.integrationsCatalog.mockResolvedValue({ services: [] });
   api.integrationsAudit.mockResolvedValue({ entries: [] });
-  api.integrationsInventory.mockResolvedValue({ state: "complete", count: 0, apps: [] });
+  api.integrationsInventory.mockImplementation(async () => {
+    const apps = connectors.map(c => ({ id: c.id, name: c.name, enabled: c.enabled, state: c.enabled ? "ready" : "disabled", connected: c.enabled, tools: Number(c.enabled) }));
+    return { state: "complete", count: apps.filter(app => app.connected).length, apps };
+  });
   api.membersList.mockResolvedValue({ members: [], groups: [] });
   api.membersSkillsList.mockResolvedValue({ skills: [] });
   api.connectorsStatus.mockImplementation(async () => ({ connectors: structuredClone(connectors), composio_configured: true, google_configured: true }));
@@ -116,6 +119,38 @@ test("managed app switches preserve exclusions when disabling and enabling the a
   click("enable", "composio:notion"); await settle();
   expect(api.connectorsSetTools).toHaveBeenLastCalledWith("composio:notion", { enabled: true });
   expect(connectors[0]!.disabled_tools).toEqual(["NOTION_DELETE"]); c.reset();
+});
+
+test("turning on the last app keeps every heading and row in place and updates its connection line", async () => {
+  connectors[0]!.enabled = false;
+  connectors.push({ ...connectors[0]!, id: "composio:notes", name: "Notes", enabled: true, enabled_tools: [] });
+  api.toolsetsList.mockResolvedValue({ groups: [] });
+  api.integrationsInventory.mockImplementation(async () => {
+    const apps = connectors.map(({ id, enabled }) => {
+      const connected = enabled && id !== "composio:notes";
+      return { id, enabled, connected, state: connected ? "ready" : enabled ? "no_tools" : "disabled", tools: Number(connected) };
+    });
+    return { state: "complete", count: apps.filter(app => app.connected).length, apps };
+  });
+  const { c, root, click } = setup();
+  await c.load();
+  click("connected");
+  const order = () => [...root.querySelectorAll<HTMLElement>(".cs-body h3, .cs-linked")].map(el => el.dataset.id ?? el.textContent);
+  const initial = order();
+  expect(initial).toEqual(["Apps", "google", "Not connected", "composio:notes", "Turned off", "composio:notion"]);
+  const row = () => root.querySelector<HTMLElement>('.cs-linked[data-id="composio:notion"]')!;
+  const toggle = () => row().querySelector('[role="switch"]')!;
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  c.click(toggle());
+  await settle();
+  expect(order()).toEqual(initial);
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(row().querySelector(".ds")?.textContent).toBe("Connected");
+  click("back");
+  click("connected");
+  expect(order()).toEqual(["Apps", "composio:notion", "google", "Not connected", "composio:notes"]);
+  expect(row().querySelector(".ds")?.textContent).toBe("Workspace notes");
+  c.reset();
 });
 
 test("managed kind switches preserve other and unknown exclusions, leave the app off, and turn a partial kind fully on", async () => {
@@ -371,6 +406,8 @@ test.each(["available", "added", "connecting", "needs-key"])("both sources of ap
     const root = document.createElement("div");
     root.innerHTML = connectionsHTML({ ...emptyConnectionsView(), configured: true,
       catalog: managed ? [] : [item], composioCatalog: managed ? [item] : [],
+      groups: [managedGroup({ ...connectors[0]!, id: "existing" })],
+      inventory: { state: "complete", count: 1, apps: [{ id: "existing", name: item.name, state: "ready", connected: true, enabled: true, tools: 1 }] },
       login: state === "connecting" ? { target: item.id, name: item.name } : null });
     return root.querySelector(`[data-conn="open-store"][data-id="${item.id}"]`)?.closest<HTMLElement>(".cs-card") ?? null;
   };
@@ -426,4 +463,130 @@ test("managed rows open the shared page and connect through their own provider",
   expect(root.querySelector(".cs-page")).not.toBeNull();
   expect(root.querySelector(".cs-join .cs-connect")?.getAttribute("data-conn")).toBe("join");
   expect(root.querySelector('.note[role="alert"]')).toBeNull(); c.reset();
+});
+
+test("a refresh with old tools visible disables the switches and shows progress until the new tools arrive", async () => {
+  const { c, root, click } = setup();
+  await c.load();
+  click("open", "composio:notion");
+  await settle();
+  click("tool-list");
+  let answer!: (value: unknown) => void;
+  api.connectorsTools.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+  click("refresh", "composio:notion");
+  const controls = () => [...root.querySelectorAll<HTMLButtonElement>('[data-conn="kind"], [data-conn="tool"], [data-conn="refresh"]')];
+  expect(controls()).toHaveLength(6);
+  expect(controls().every(control => control.disabled)).toBe(true);
+  expect(root.querySelector('[data-conn="refresh"]')?.textContent).toBe("Reading…");
+  for (const button of controls()) c.click(button);
+  expect(api.connectorsTools).toHaveBeenCalledTimes(2);
+  expect(api.connectorsSetTools).not.toHaveBeenCalled();
+  answer({ items: tools });
+  await settle();
+  expect(controls()).toHaveLength(6);
+  expect(controls().every(control => !control.disabled)).toBe(true);
+  c.reset();
+});
+
+test("key Save requires a nonblank value and follows the restored value on failure", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false });
+  api.connectorsSetKey.mockRejectedValueOnce(new Error("auth"));
+  const { root, c, click } = setup();
+  await c.load();
+  click("configure-composio");
+  const save = () => root.querySelector<HTMLButtonElement>('[data-conn="save-key"]')!;
+  const edit = (value: string) => {
+    const field = root.querySelector<HTMLInputElement>("#conn-key")!;
+    field.value = value;
+    c.input(field);
+  };
+  expect(save().disabled).toBe(true);
+  edit("  ");
+  expect(save().disabled).toBe(true);
+  edit(" example ");
+  expect(save().disabled).toBe(false);
+  c.click(save());
+  expect(save().disabled).toBe(true);
+  await settle();
+  expect(api.connectorsSetKey).toHaveBeenCalledExactlyOnceWith("example");
+  expect(save().disabled).toBe(false);
+  edit("");
+  expect(save().disabled).toBe(true);
+  c.reset();
+});
+
+test("account Save follows the initial label, edits and a failed write", async () => {
+  connectors[0]!.accounts = [{ id: "work", status: "ACTIVE", label: "Work" }, { id: "new", status: "ACTIVE" }];
+  api.core.mockRejectedValueOnce(new Error("offline"));
+  const { c, click, root } = setup();
+  await c.load();
+  click("open", "composio:notion");
+  await settle();
+  for (const account of ["work", "new"]) {
+    c.click(root.querySelector(`[data-conn="account-menu"][data-account="${account}"]`)!);
+    document.querySelector<HTMLButtonElement>('[data-conn="account-label"]')!.click();
+    const field = document.querySelector<HTMLInputElement>("[data-account-name]")!;
+    const save = document.querySelector<HTMLButtonElement>('[data-dlg="save"]')!;
+    const edit = (value: string) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
+    expect(save.disabled).toBe(account === "new");
+    edit("   ");
+    expect(save.disabled).toBe(true);
+    edit(" Team ");
+    expect(save.disabled).toBe(false);
+    if (account === "work") {
+      save.click();
+      expect(save.disabled && field.disabled).toBe(true);
+      await settle();
+      expect(api.core).toHaveBeenCalledExactlyOnceWith("connectors.label", { id: "composio:notion", account_id: "work", label: "Team" });
+      expect(save.disabled || field.disabled).toBe(false);
+    }
+    document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
+  }
+  c.reset();
+});
+
+test("a timeout stays with the initiating catalog row or page and clears on retry", async () => {
+  api.connectorsConnect.mockResolvedValue({ connected: false, error: "timeout" });
+  const { root, c, click } = setup();
+  await c.load();
+  const message = "The sign-in took too long and was stopped.";
+  const row = () => root.querySelector('[data-conn="join"][data-id="github"]')!.closest('[role="group"]');
+  click("join", "github");
+  await settle();
+  expect(row()?.querySelector('[role="status"]')?.textContent).toBe(message);
+  expect(root.querySelectorAll(".note")).toHaveLength(1);
+  expect(toaster.info).not.toHaveBeenCalled();
+  click("open-store", "github");
+  expect(root.textContent).not.toContain(message);
+  click("back");
+  expect(row()?.textContent).toContain(message);
+  click("join", "github");
+  expect(root.textContent).not.toContain(message);
+  await settle();
+  click("open-store", "github");
+  click("join", "github");
+  await settle();
+  expect(root.querySelector('.cs-page .note[role="status"]')?.textContent).toBe(message);
+  click("back");
+  expect(root.textContent).not.toContain(message);
+  expect(toaster.info).not.toHaveBeenCalled();
+  c.reset();
+});
+
+test("retry reads missing app details in place and a later failed read removes the old connected mark", async () => {
+  api.toolsetsList.mockRejectedValueOnce(new Error("offline"));
+  const { c, root, click } = setup();
+  await c.load();
+  click("open-store", "notion");
+  expect(root.querySelector('[data-conn="join"], .cs-join .cs-state')).toBeNull();
+  c.click(root.querySelector('[data-conn="retry-connections"]')!);
+  await settle();
+  expect(root.querySelector(".cs-join .cs-state")?.textContent).toBe("Connected");
+  expect(root.querySelector('[data-conn="retry-connections"]')).toBeNull();
+  api.toolsetsList.mockRejectedValueOnce(new Error("offline"));
+  await c.load();
+  expect(root.querySelector(".cs-join .cs-state")).toBeNull();
+  expect(root.querySelector('[data-conn="retry-connections"]')).not.toBeNull();
+  expect(api.connectorsConnect).not.toHaveBeenCalled();
+  c.reset();
 });

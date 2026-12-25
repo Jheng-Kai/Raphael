@@ -1,5 +1,13 @@
 # Group chats and folders
 
+## Generated names
+
+Open a new group with a long chief name, then add members. A combined emoji or accented character at the limit stays whole or is omitted along with any trailing separator. A typed name stays when participants change (R-ROOM-NAME-01).
+
+## Saving a group
+
+During creation or a participants or roles update, try a second submit, changing a member, Cancel, Escape and Close. The choices wait for the reply. On failure the name and draft choices remain, the chief stays fixed and retry is available (R-MEMBER-SAVE-01).
+
 ## Room cards, side-thread pages and the composer's voice (R-ROOM-15, R-ROOM-16, R-COMPOSER-02)
 
 - `mountConversationCardActions` (rooms and side threads) sends pairing, template, computer-suggestion and bot-link buttons
@@ -8,7 +16,7 @@
   (`conversationCardsHTML`), since the room's background question list answers them. A computer suggestion whose setup
   needs the container engine installed is only passed to the core.
 - Retry on a key that failed to save focuses its field, the key still in it, so it can be checked with the eye and fixed.
-- A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load.
+- A room's side thread mounts the page host (`mountPages` in `room-thread.ts`), so its page cards load. Drag a file onto a reply. Only the side thread shows the drop target and takes the file. Close and reopen it and check that the next drop adds one copy.
 - `setTaskState` cancels voice that is starting or being written out when the conversation starts working, so Send and the
   voice button work once it is idle.
 

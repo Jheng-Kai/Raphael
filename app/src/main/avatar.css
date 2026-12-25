@@ -12,6 +12,7 @@
 .av.av-custom > img { object-fit: cover; }
 
 .menu.mb-avpop .mb-slime-tabs { padding: var(--sp-3) 6px 14px; }
+.menu.mb-avpop .mb-slime-tabs > .mb-slime-tablist { width: calc(6 * 32px + 5 * var(--sp-2)); }
 .menu.mb-avpop .mb-slime-tablist > .mb-slime-family { width: 32px; min-width: 32px; height: 32px; min-height: 32px; }
 .menu.mb-avpop .mb-slime-tablist > .mb-slime-family[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 20%, transparent); }
 .menu.mb-avpop .mb-family-dot { width: 24px; height: 24px; }

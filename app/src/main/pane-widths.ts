@@ -65,7 +65,7 @@ class Panes {
   }
 
   private fit(list = this.listWidth, panel = this.panelWidth) {
-    return paneWidths(this.view, list ?? this.defaultList, panel ?? 320,
+    return paneWidths(this.view, list ?? this.defaultList, panel ?? 301,
       this.list?.rail() ?? false, this.details?.open() ?? false);
   }
 

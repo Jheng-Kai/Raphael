@@ -15,6 +15,13 @@ test("the react button opens the quick bar, a reaction only updates its message 
   const unmount = mountMessageMetadata(host, () => ({reactions:["👍"],react}), refresh, fail);
   host.querySelector<HTMLButtonElement>('[data-act="react-message"]')!.click();
   const bar = document.querySelector<HTMLElement>("#app-popover.reaction-bar")!;
+  const trigger = host.querySelector('[data-act="react-message"]')!;
+  expect(trigger.hasAttribute("aria-haspopup")).toBe(false);
+  expect(trigger.getAttribute("aria-controls")).toBe(bar.id);
+  expect(bar.getAttribute("role")).toBe("group");
+  expect(bar.getAttribute("aria-label")).toBeTruthy();
+  bar.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  expect(document.activeElement).toBe(bar.querySelector('[data-quick="+"]'));
   expect([...bar.querySelectorAll<HTMLElement>("[data-quick]")].map(b => b.dataset.quick)).toEqual(["👍", "😂", "👎", "❤️", "🎉", "+"]);
   expect(bar.querySelector('[data-quick="👍"]')!.getAttribute("aria-pressed")).toBe("true");
   bar.querySelector<HTMLButtonElement>('[data-quick="🎉"]')!.click(); await flush();

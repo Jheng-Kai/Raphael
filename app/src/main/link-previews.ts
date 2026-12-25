@@ -1,6 +1,6 @@
 import { bindNavLayer } from "./nav-layers";
 import { isLocalAddress, messageUrl, urlLabel } from "./message-content";
-import { claimTip, esc, releaseTip } from "./ui";
+import { claimTip, describeTip, esc, releaseTip } from "./ui";
 
 export interface LinkPreview {
   url: string;
@@ -77,7 +77,12 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
   };
 
   let hover: HTMLElement | null = null, timer = 0, over: HTMLElement | null = null;
-  const hide = (): void => { releaseTip(hide); clearTimeout(timer); timer = 0; over = null; hover?.remove(); hover = null; };
+  const hide = (): void => {
+    releaseTip(hide);
+    clearTimeout(timer);
+    if (over && hover) describeTip(over, hover.id, false);
+    timer = 0; over = null; hover?.remove(); hover = null;
+  };
   const place = (chip: HTMLElement, card: HTMLElement): void => {
     const box = chip.getBoundingClientRect(), width = card.offsetWidth, height = card.offsetHeight, gap = 6;
     const left = Math.max(8, Math.min(box.left, innerWidth - width - 8));
@@ -92,9 +97,11 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
       hover?.remove();
       hover = document.createElement("div");
       hover.className = "link-hover";
+      hover.id = `link-preview-${crypto.randomUUID()}`;
       hover.setAttribute("role", "tooltip");
       hover.innerHTML = previewHTML(url, usable(url, result));
       document.body.append(hover);
+      describeTip(chip, hover.id, true);
       bindNavLayer(hover, hide);
       place(chip, hover);
     };
@@ -107,7 +114,7 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
     if (!chip || !active || chip === over) return;
     hide();
     const url = messageUrl(chip.dataset.linkUrl);
-    if (!url || isLocalAddress(url) || !claimTip(hide)) return;
+    if (!url || isLocalAddress(url) || !claimTip(hide, chip)) return;
     over = chip;
     timer = window.setTimeout(() => show(chip, url), HOVER_MS);
   };

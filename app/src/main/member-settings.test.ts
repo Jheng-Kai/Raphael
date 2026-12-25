@@ -231,6 +231,9 @@ describe("the page of a member", () => {
     const choose = async (): Promise<void> => {
       await press('[data-ms="cover"]');
       document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+      vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementationOnce(async function (this: HTMLImageElement) {
+        Object.defineProperties(this, {naturalWidth: {value: 320}, naturalHeight: {value: 240}});
+      });
       const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
       Object.defineProperty(picker, "files", { value: [new File([new Uint8Array([137, 80, 78, 71])], "sea.png", { type: "image/png" })], configurable: true });
       picker.dispatchEvent(new Event("change"));
@@ -650,6 +653,17 @@ test("the page is one column of 859 px under a 125 px cover: a 26 px name, a row
 });
 
 describe("going back", () => {
+  test("a scrolled page fades out under the strip that drags the window", async () => {
+    await open();
+    const scroll = $<HTMLElement>(".ms-scroll"), pane = scroll.parentElement!;
+    expect(pane.hasAttribute("data-scrolled")).toBe(false);
+    scroll.scrollTop = 40;
+    scroll.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(pane.hasAttribute("data-scrolled")).toBe(true));
+    const css = readFileSync(join(__dirname, "member-settings.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain("\n.ms-pane[data-scrolled] > .ms-scroll { mask-image: linear-gradient(to bottom, transparent calc(var(--pa-top) - var(--sp-5)), var(--text) var(--pa-top)); }\n");
+  });
+
   test("the round × at the header's top right and Escape go back to the conversation, in a view the arrow and Escape step out to the page first", async () => {
     await open();
     const close = $('.ms-bar > .close-button[data-ms="close"]');
@@ -769,4 +783,45 @@ describe("Raphael's page and the chief slime's", () => {
     expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     list = LIST;
   });
+});
+
+test("a cover with no decoded pixels cannot be positioned or saved", async () => {
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+  const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
+  Object.defineProperty(picker, "files", { value: [new File(["bad"], "broken.png", { type: "image/png" })], configurable: true });
+  picker.dispatchEvent(new Event("change"));
+  await flush();
+  expect(document.body.textContent).toContain(t("agent.attachUnreadable", {p0: "broken.png"}));
+  expect(page.el.querySelector('[data-ms="cover-save"]')).toBeNull();
+  expect(api.membersSetCover).not.toHaveBeenCalled();
+});
+
+test("a cover follows only its captured pointer and stops on capture loss", async () => {
+  list = {...LIST, members: LIST.members.map(m => m.id === 3 ? {...m, cover: {kind: "image" as const, url: "data:image/png;base64,AAAA", position: 30}} : m)};
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="reposition"]')!.click();
+  await flush();
+  const image = $<HTMLImageElement>(".ms-cover-img");
+  Object.defineProperties(image, {naturalWidth: {value: 200}, naturalHeight: {value: 200}});
+  $(".ms-cover").getBoundingClientRect = () => ({width: 200, height: 100}) as DOMRect;
+  const move = (type: string, pointerId: number, clientY: number) =>
+    image.dispatchEvent(new PointerEvent(type, {pointerId, clientY, button: 0, bubbles: true}));
+  move("pointerdown", 1, 60);
+  move("pointerdown", 2, 40);
+  move("pointermove", 2, 20);
+  move("pointercancel", 2, 20);
+  expect(image.style.objectPosition).toBe("50% 30%");
+  move("pointermove", 1, 50);
+  expect(image.style.objectPosition).toBe("50% 40%");
+  move("lostpointercapture", 1, 50);
+  move("pointermove", 1, 0);
+  expect(image.style.objectPosition).toBe("50% 40%");
+  move("pointerdown", 3, 60);
+  move("pointermove", 3, 70);
+  move("pointerup", 3, 70);
+  expect(image.style.objectPosition).toBe("50% 30%");
+  await press('[data-ms="cover-cancel"]');
 });

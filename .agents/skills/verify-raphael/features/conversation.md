@@ -405,7 +405,7 @@ npm run verify -- --contract                                                    
 
 ## An address in words read whole is a link (R-LINK-01)
 
-Outside a message an address would be dead text, as in a permission card's words or a routine's instructions. `linkedText` (`message-content.ts`, sharing `bareUrl` with the message renderer) draws plain
+Focus a link and check that its preview describes it until Escape. Outside a message an address would be dead text, as in a permission card's words or a routine's instructions. `linkedText` (`message-content.ts`, sharing `bareUrl` with the message renderer) draws plain
 words with each `http(s)` address as a link whose words are the address itself, and `installLinkOpener` (`link-opener.ts`, started in
 `main.ts`) is the window's one listener for every `[data-act="open-url"]`: a click, Ctrl or Shift click and middle click open it
 through `open_external_url`, taken before the row, card or panel around it hears the press (the conversation page has no
@@ -684,7 +684,7 @@ pictures stand as small squares, not a two-column grid of tiles about 230 px wid
 The composer's files (`composerHTML` in `chat-composer.ts`, shared by a member's conversation and a group room) are the shared
 chip row: `.cmp-files[data-chip-row]` around `.cmp-file[data-chip-scroll]`, so the wheel moves the row sideways, an arrow and a fade
 stand only at an end with more behind it, and a picture reached by Tab comes into view (`chip-scroll.ts`, which also marks the ends
-again when chips are added or removed without the row changing size). The row is gone with its last file (`.cmp-files:has(> .cmp-file[hidden])`). A picture pressed there opens large and turns to the other waiting pictures (R-MEDIA-07); a file's right click, in a member's composer and a room's alike (`openWaitingFileMenu`), offers `chat.copyImage` for a picture, `chat.saveFileAs` once its bytes are read and `agent.unattach` (R-ATTACH-08).
+again when chips are added or removed without the row changing size). Both arrows scroll in all three composers, including a side thread. Remove follows the chosen file through a read finishing under the open menu. A press of Send or Enter waits once for all files with a spinner in Send. Editing, removing a file, changing the conversation or a read failure cancels that send (R-ATTACH-04). The row is gone with its last file (`.cmp-files:has(> .cmp-file[hidden])`). A picture pressed there opens large and turns to the other waiting pictures (R-MEDIA-07); a file's right click, in a member's composer and a room's alike (`openWaitingFileMenu`), offers `chat.copyImage` for a picture, `chat.saveFileAs` once its bytes are read and `agent.unattach` (R-ATTACH-08).
 
 Sent: `filesHTML` in `timeline.ts` puts two or more pictures in `.attachment-thumbs`, squares of `--pa-pic` (96 px) side by side,
 wrapping, every row ending at the bubble's right edge; one picture keeps the R-UI-149 size, a video keeps `.attachment-grid`, and
@@ -1426,7 +1426,7 @@ small section labels in Unicode's order (names from emojibase-data in the app's 
 tones left out, emoji newer than 15.1 left out because a Windows font may draw them as boxes), and
 a footer naming the emoji under the pointer. Search filters in place with no labels; the arrows walk
 the grid; a click chooses and closes; one Esc leaves. The data loads the first time the card opens.
-A message shows the one emoji it has as a chip (one per message, R-REACT-01); the core accepts any
+The quick bar is a named group. Left and Right wrap across its six buttons. A message shows the one emoji it has as a chip (one per message, R-REACT-01); the core accepts any
 single emoji and takes back ✓ and ? from earlier data.
 
 ```powershell
@@ -2449,7 +2449,7 @@ Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):
 8 px above and below, 14 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
 that padding (`--pa-br`), so a one-line message is a 38 px pill and a longer one keeps the same corners. The
 owner's bubble, a member's reply in a conversation or a group and the conversation between members share it;
-short windows set no padding of their own. Bubbles in a row from one speaker stand 4 px apart and read as one group:
+short windows set no padding of their own. Rooms and side threads check for intervening cards without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
 the two corners that face each other on that speaker's side are 6 px (`--pa-bj`), every other stays round, and the next
 speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to the slightly darker
 `--reply-foot` at its bottom edge (R-UI-186). A turn that failed before its member said a word draws no empty reply,
@@ -3735,7 +3735,7 @@ parts, presence hovers and handovers when changing this shared style boundary.
 R-CARD-11 / R-SEC-05: a sure page gesture never sends an owner message or answers
 a waiting question. Both generated HTML send and MCP ui/message append bounded
 plain text on a new line in that conversation's composer, preserving existing
-words, files and quotes. Focus moves to the field. The shared one-line hint reads
+words, files and quotes. Each append is a separate undo step, including the page that supplied it. Focus moves to the field. The shared one-line hint reads
 `page.composerNote` ("This text came from a page. Review it before sending.") in zh-TW, with English/Japanese translations. It
 uses the existing hint typography/color and spacing tokens below the controls;
 no success toast or second send button appears. The draft keeps page provenance

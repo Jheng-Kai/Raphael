@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { emojiSections, searchEmoji, type Emoji, type EmojiSection } from "./emoji-data";
 import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
@@ -15,7 +16,15 @@ export function quickReactionsHTML(chosen: readonly string[], attr: string): str
 }
 
 export function openReactionBar(anchor: HTMLElement, chosen: readonly string[], onPick: (emoji: string) => void): void {
-  const el = openPopover(anchor, quickReactionsHTML(chosen, "data-quick"), { className: "menu reaction-bar", role: "menu", label: t("chat.react"), placement: "below" });
+  const el = openPopover(anchor, quickReactionsHTML(chosen, "data-quick"), {
+    className: "menu reaction-bar", role: "group", label: t("chat.react"), placement: "below",
+    onKey(event) {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return false;
+      const buttons = [...el.querySelectorAll("button")], index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      buttons[(index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length].focus();
+      return true;
+    },
+  });
   void emojiSections().catch(() => {});
   el.addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLElement>("[data-quick]");
@@ -115,7 +124,7 @@ export function openEmojiPicker(anchor: HTMLElement, chosen: readonly string[], 
   });
   grid.addEventListener("pointerover", (event) => name((event.target as Element).closest<HTMLElement>(".emoji-cell") ?? undefined));
   grid.addEventListener("focusin", (event) => name((event.target as Element).closest<HTMLElement>(".emoji-cell") ?? undefined));
-  input.addEventListener("input", draw);
+  searchOnCommit(input, draw);
   input.value = query;
   input.focus();
   void emojiSections().then((loaded) => {

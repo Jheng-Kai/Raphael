@@ -8,6 +8,7 @@
 .ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }
 
 .ms-scroll { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+.ms-pane[data-scrolled] > .ms-scroll { mask-image: linear-gradient(to bottom, transparent calc(var(--pa-top) - var(--sp-5)), var(--text) var(--pa-top)); }
 
 .ms-cover { --ms-ink: color-mix(in srgb, var(--ms-tint) 45%, transparent);
   --ms-wash: linear-gradient(135deg, color-mix(in srgb, var(--ms-tint) 56%, var(--content)), color-mix(in srgb, var(--ms-tint) 24%, var(--content)) 62%, color-mix(in srgb, var(--ms-tint) 14%, var(--content)));

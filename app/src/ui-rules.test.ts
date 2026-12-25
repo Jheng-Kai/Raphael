@@ -173,7 +173,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "vault.ts: confirmDelete(entry.label)",
     "cli-brains.ts: danger for iconButton(\"unplug\", `${t(\"brains.disconnect\")} ${name}`, attrs, \"cli-disconnect\", { danger: true }) = true",
     "computer-lifecycle.ts: confirmDelete('')",
-    'connections.ts: danger for t(group.source ? "conn.disconnect" : "mcp.delete") = true',
+    'connections.ts: danger for t(customServer(group) ? "mcp.delete" : "conn.disconnect") = true',
     'group-chats.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.delete") = true',
     'member-column.ts: danger for t("members.sideDelete") = true',
@@ -192,7 +192,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(isPlugin(p) ? \"skillLib.removePlugin\" : \"skillLib.removeSkill\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busyAttr(p, v)}`, \"\", { danger: true }) = true",
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
-    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
+    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"', \"\", { danger: true }) = true",
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
@@ -390,6 +390,8 @@ describe("buttons", () => {
     expect(shared).toMatch(/width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
     expect(shared).not.toMatch(/background|box-shadow|border:/);
     expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; stroke-width: 1\.6; \}/m);
+    expect(styles).toContain(".store-dialog) .btn.icon:not(.back-button, .close-button) .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }");
+    expect(read(join(MAIN, "members.css"))).not.toContain(".close-button .i {");
   });
 
   test("icon-only controls have no hover/active surface and keep keyboard focus", () => {
@@ -532,9 +534,9 @@ describe("colours", () => {
 });
 
 describe("tabs", () => {
-  test("the segmented filter is used by History, Dictionary, the member Library, Usage's analysis and the monthly limit only", () => {
+  test("the segmented filter is used by History, Dictionary, Vault, the member Library, Usage's analysis and the monthly limit only", () => {
     const users = sources.filter((f) => /kind: "filter"|\btabs seg\b/.test(read(f))).map(rel).sort();
-    expect(users).toEqual(["member-panel-work.ts", "pages/dictionary.ts", "pages/history.ts", "ui.ts", "usage-analysis.ts", "usage-cap.ts"]);
+    expect(users).toEqual(["member-panel-work.ts", "pages/dictionary.ts", "pages/history.ts", "ui.ts", "usage-analysis.ts", "usage-cap.ts", "vault.ts"]);
   });
 
   test("there is one tab implementation: the old class names are gone", () => {

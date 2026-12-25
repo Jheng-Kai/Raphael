@@ -2,7 +2,7 @@ import { openReactionBar, quickReactionsHTML } from "./emoji-picker";
 import { t } from "./i18n";
 import { esc, iconButton } from "./ui";
 
-export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-haspopup="menu"').replace(" title=", " data-tooltip=");
+export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-expanded="false"').replace(" title=", " data-tooltip=");
 export const ownReaction = (reactions: readonly string[] | undefined): readonly string[] => (reactions ?? []).slice(-1);
 export function reactionRowHTML(reactions: readonly string[] = []): string {
   const own = ownReaction(reactions);

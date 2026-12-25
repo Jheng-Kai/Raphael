@@ -1,5 +1,31 @@
 # Settings and appearance
 
+## Keeping a place in the model chooser (R-CHOOSER-01)
+
+Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, both controls still let the owner clear the filters. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
+
+## Search and text composition (R-INPUT-METHOD-01)
+
+On General, filter the language and time zone lists, select part of the query, then refresh Settings.
+The selection stays put. Repeat on a focused result lower in the list. Choosing the checked result
+returns focus to its opener. On Dictation, press a spoken language and change its written form
+near the bottom of the list. The list stays still on the press and after saving.
+
+Compose a query with a Chinese or Japanese input method in Models, Add provider, Connect apps,
+Team skills access, the guide, the sidebar, the command palette, the emoji and member pickers
+and the member store. Compose a member or room name too. Enter accepts the text once,
+without choosing a result or saving the name. Escape cancels composition inside the field.
+Change the language of the guide during composition. The tool search waits and retains its selection.
+
+## Keyboard focus in dialogs (R-DIALOG-01)
+
+In `vault-entry-page`, Tab from Save reaches Back and Shift+Tab returns to Save.
+Delete is between Back and the first field. In `settings-keys-dialog` and `dictation-keys-dialog`,
+the loop goes from Save to the first pencil and back. On both service pages under Tools and on
+an app page under Connect Apps, the dialog takes its name from the visible heading.
+Check a modal with all actions disabled and a tour step with the target outside the Tab order.
+Neither should send Tab to the page behind it.
+
 ## Per-member computer choice
 
 The owner chooses this computer or the virtual machine in the Computer settings tab for any member, including Raphael.
@@ -541,8 +567,12 @@ acceptance. This unit explicitly skips full verify/core suites and forbids netwo
 
 Payment permission cards deliberately show their merchant, amount and label in the
 shared card body without disclosure, and omit Always. Other permission cards keep
-their existing disclosure and policy. Vault kind filters use the same plain
-navigation tabs and inline counts as Connections; segmented filters remain exclusive to History and Dictionary.
+their existing disclosure and policy. Vault kind filters use the same segmented buttons as History and Dictionary.
+Tab reaches each counted button. Space or Enter presses it and leaves focus there (`vault-filter`).
+In `vault-import-preview`, refresh Settings after excluding an entry. Its check stays off and it is
+absent from the confirmed import. In `vault-edit-values`, delay Save and then fail it. Fields and
+Save are disabled until the error appears, when the same values are editable again.
+Check that a selection in the field returns unless the owner moved focus during the save.
 
 
 ## The Keychain is asked once, and a Deny stands

@@ -1,3 +1,4 @@
+import { closeHistory, isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
 import { cardFailure, cardHTML } from "./card";
 import * as api from "./api";
 import { cancelGesture } from "../shared/cancel-gesture";
@@ -6,7 +7,8 @@ import "../shared/task-action.css";
 import { bindComposerHistory } from "./composer-history";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { bindComposerLearning, learnComposerCorrections } from "./composer-learning";
-import { ATTACH_MAX, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileKind, fileMime } from "./attachments";
+import { chooseFiles } from "./composer-files";
+import { readComposerFile, base64Of, bindFilePaste, draftFileHTML, fileKind } from "./attachments";
 import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
@@ -15,6 +17,7 @@ import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sen
 import { SEP, openActions, type ActionItem } from "./member-column";
 import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
+import { pendingSend } from "./composer-send";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
 import "./agent.css";
@@ -52,7 +55,26 @@ export function bindComposerPrediction(input: HTMLTextAreaElement) {
 export function bindPageComposer(input: HTMLTextAreaElement) {
   const composer = input.closest<HTMLFormElement>(".composer")!;
   const note = composer.querySelector<HTMLElement>(".cmp-page-note")!;
+  const { editor, view } = richFieldOf(input)!;
   let pageId: string | undefined;
+  const pageChanges = new Map<number, { before?: string; after: string }>();
+  editor.on("beforeTransaction", ({ transaction, nextState }) => {
+    if (!pageChanges.size || !transaction.docChanged) return;
+    const before = undoDepth(editor.state), after = undoDepth(nextState);
+    if (isHistoryTransaction(transaction)) {
+      const change = pageChanges.get(Math.max(before, after));
+      if (change) pageId = after < before ? change.before : change.after;
+      return;
+    }
+    if (redoDepth(editor.state)) for (const at of pageChanges.keys()) if (at > before) pageChanges.delete(at);
+    if (after < before) {
+      const dropped = before + 1 - after;
+      for (const [at, change] of [...pageChanges]) {
+        pageChanges.delete(at);
+        if (at > dropped) pageChanges.set(at - dropped, change);
+      }
+    }
+  });
   const draw = (): void => {
     if (!input.value.trim()) pageId = undefined;
     if (note.hidden === !!pageId) note.hidden = !pageId;
@@ -63,20 +85,23 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
     note.title = label;
   };
   input.addEventListener("input", draw);
-  input.addEventListener("composer-draft-restored", () => { pageId = undefined; draw(); });
+  input.addEventListener("composer-draft-restored", () => { pageChanges.clear(); pageId = undefined; draw(); });
   const dispose = onLocaleChange(translate);
   translate();
   return {
     dispose,
     get pageId() { return input.value.trim() ? pageId : undefined; },
-    restore(id?: string) { pageId = id; draw(); },
+    restore(id?: string) { pageChanges.clear(); pageId = id; draw(); },
     place(id: string, text: string): boolean {
       if (!input.isConnected || input.disabled || input.readOnly || composer.closest("[hidden]")) return false;
-      input.value += (input.value && !input.value.endsWith("\n") ? "\n" : "") + text;
+      const words = input.value, end = words.length;
+      view.dispatch(closeHistory(view.state.tr));
+      input.setRangeText((words && !words.endsWith("\n") ? "\n" : "") + text, end, end, "end");
+      view.dispatch(closeHistory(view.state.tr));
+      pageChanges.set(undoDepth(view.state), { before: pageId, after: id });
       pageId = id;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
       return true;
     },
   };
@@ -98,6 +123,7 @@ export function drawTaskSlot(el: HTMLElement, state: ComposerTaskState, stopping
 
 export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: number }, file: WireAttachment & { pending?: boolean }, remove: () => void): void {
   const anchor = chip.querySelector<HTMLElement>(".cmp-pic") ?? chip, ready = !file.pending && !!(file.data || file.stored_id);
+  const composer = chip.closest<HTMLElement>(".composer") ?? undefined;
   const items: (ActionItem | typeof SEP)[] = [];
   if (ready && fileKind(file.mime) === "image") items.push({ id: "copy", label: t("chat.copyImage"), icon: "copy" });
   if (ready) items.push({ id: "save", label: t("chat.saveFileAs"), icon: "download" }, SEP);
@@ -108,7 +134,7 @@ export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: numbe
     const done = pick === "copy"
       ? file.data ? copyPicture(async () => ({ mime: file.mime, data: file.data })) : copyStoredPicture(file.stored_id!, file.name)
       : file.data ? api.savePicture(file.name, Uint8Array.from(atob(file.data), c => c.charCodeAt(0))) : api.saveAttachment(file.stored_id!, file.name);
-    void done.catch(error => toaster.info(describeError(error)));
+    void done.catch(error => toaster.info(describeError(error), composer));
   });
 }
 
@@ -116,7 +142,7 @@ export function composerHTML(folder = false): string {
   return `<div class="cmp-quote" hidden></div><div class="cmp-files" data-chip-row><div class="cmp-file" data-chip-scroll hidden></div>${chipSteps()}</div><div class="cmp-row">` +
     `<div class="cmp-field"><div class="cmp-input"></div></div>` +
     `<div class="cmp-bar"><button type="button" class="btn cmp-attach"${folder ? ' aria-haspopup="menu" aria-expanded="false"' : ' data-act="attach"'}>${ico("plus")}</button>` +
-    `<button type="button" class="btn sm cmp-mode" aria-haspopup="menu" aria-expanded="false" data-mode="direct">${ico(MODES.direct.icon)}<span></span></button>` +
+    `<button type="button" class="btn sm cmp-mode" aria-haspopup="dialog" aria-expanded="false" data-mode="direct">${ico(MODES.direct.icon)}<span></span></button>` +
     (folder ? `<button type="button" class="btn sm cmp-work cmp-folder" aria-haspopup="menu" aria-expanded="false" hidden>${ico("folder")}<span class="owner-data"></span></button>` : "") +
     `<span class="cmp-model"></span>` +
     `<span class="cmp-pair">` +
@@ -146,7 +172,7 @@ export function bindActionMode(button: HTMLElement): () => void {
   };
   const choose = (value: ActionMode): void => {
     mode = value; draw();
-    void api.core("settings.set", { key: "action_mode", value }).then(() => window.dispatchEvent(new Event(MODE_CHANGED))).catch(error => toaster.info(describeError(error)));
+    void api.core("settings.set", { key: "action_mode", value }).then(() => window.dispatchEvent(new Event(MODE_CHANGED))).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
   };
   const read = async (): Promise<void> => {
     try { mode = (await api.core<{ settings: { action_mode?: ActionMode } }>("settings.get"))?.settings?.action_mode ?? "direct"; draw(); }
@@ -240,7 +266,7 @@ export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8
   return bytes;
 }
 
-export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; stopTask?(): Promise<void> }) {
+export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
   const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML();
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
@@ -250,11 +276,72 @@ export function createChatComposer(options: { placeholder(): string; history?():
   let speaking: { handed?(speech: string): void } = {};
   let revision=0, taskState: ComposerTaskState = "idle", stoppingTask = false;
   el.addEventListener("click",e=>e.stopPropagation());
-  type DraftFile=WireAttachment&{pending?:true;preview?:string};
-  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),attaching=0,busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
-  const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);send.disabled=busy||attaching>0||recording||starting||(!input.value.trim()&&!files.length);if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
-  const drawFiles=():void=>{if(drawnFiles===files)return;drawnFiles=files;const chips=el.querySelector<HTMLElement>(".cmp-file")!;chips.hidden=!files.length;chips.replaceChildren(...files.map((f,i)=>{const chip=document.createElement("span");chip.className="cmp-chip";if(f.pending)chip.setAttribute("aria-busy","true");chip.innerHTML=draftFileHTML({name:f.name,mime:f.mime,size:f.size??Math.round(f.data.length*0.75)},`data-file="${i}" aria-label="${esc(t("agent.unattach"))}"`);const thumb=chip.querySelector<HTMLImageElement>(".cmp-thumb");if(thumb){if(f.preview)thumb.src=f.preview;else if(f.stored_id)void api.attachmentSource(f.stored_id).then(url=>{if(thumb.isConnected)thumb.src=url;}).catch(()=>{});else thumb.src=`data:${f.mime};base64,${f.data}`;}return chip;}));};
-  const addFiles=(list:readonly File[]):void=>{const mine=revision,placed:{draft:DraftFile;file:File}[]=[];for(const file of list){const mime=fileMime(file),name=file.name.trim()||`image.${mime.slice(mime.indexOf("/")+1)}`,refusal=attachRefusal(files.length,mime,file.size,files.reduce((n,f)=>n+(f.size??f.data.length*0.75),0));if(refusal==="count"){toaster.info(t("agent.attachTooMany",{p0:ATTACH_MAX}));break;}if(refusal==="size"){toaster.info(t("agent.attachTooBig",{p0:name,p1:attachmentLimit(mime)/1024/1024}));continue;}if(refusal==="total"){toaster.info(t("agent.attachTotal",{p0:TOTAL_MAX_BYTES/1024/1024}));continue;}if(refusal==="empty"){toaster.info(t("agent.attachUnreadable",{p0:name}));continue;}const draft:DraftFile={name,mime,data:"",size:file.size,pending:true,...(fileKind(mime)==="image"?{preview:URL.createObjectURL(file)}:{})};files=[...files,draft];placed.push({draft,file});}if(!placed.length)return;attaching++;draw();attachQueue=attachQueue.then(async()=>{for(const {draft,file} of placed){const kept=():boolean=>mine===revision&&files.includes(draft);if(!kept()){if(draft.preview)URL.revokeObjectURL(draft.preview);continue;}try{const attached=await readComposerFile(file,draft.mime,kept);if(kept()){files=files.map(f=>f===draft?{...attached,name:draft.name,mime:draft.mime}:f);draw();}}catch{if(kept()){files=files.filter(f=>f!==draft);draw();toaster.info(t("agent.attachUnreadable",{p0:draft.name}));}}finally{if(draft.preview)URL.revokeObjectURL(draft.preview);}}}).finally(()=>{attaching--;draw();});};
+  type DraftFile = { id: number; wire: WireAttachment; pending?: true; preview?: string };
+  let fileId = 0;
+  const identify = (file: WireAttachment): DraftFile => ({ wire: file, id: ++fileId });
+  const readyFiles = (): WireAttachment[] => files.filter(file => !file.pending).map(file => file.wire);
+  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
+  const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), page: pageDraft.pageId }));
+  const syncSend = (): void => {
+    const disabled = busy || recording || starting || (!input.value.trim() && !files.length);
+    if (send.disabled !== disabled) send.disabled = disabled;
+    pending.sync();
+  };
+  const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);syncSend();if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
+  const drawFiles = (): void => {
+    if (drawnFiles === files) return;
+    drawnFiles = files;
+    const chips = el.querySelector<HTMLElement>(".cmp-file")!;
+    chips.hidden = !files.length;
+    chips.replaceChildren(...files.map(({ id, wire, pending, preview }) => {
+      const chip = document.createElement("span");
+      chip.className = "cmp-chip";
+      if (pending) chip.setAttribute("aria-busy", "true");
+      chip.innerHTML = draftFileHTML({ ...wire, size: wire.size ?? Math.round(wire.data.length * 0.75) }, `data-file="${id}" aria-label="${esc(t("agent.unattach"))}"`);
+      const thumb = chip.querySelector<HTMLImageElement>(".cmp-thumb");
+      if (thumb) {
+        if (preview) thumb.src = preview;
+        else if (wire.stored_id) void api.attachmentSource(wire.stored_id).then(url => { if (thumb.isConnected) thumb.src = url; }).catch(() => {});
+        else thumb.src = `data:${wire.mime};base64,${wire.data}`;
+      }
+      return chip;
+    }));
+  };
+  const addFiles = (list: readonly File[]): void => {
+    const mine = revision, placed: { draft: DraftFile; file: File; failed(): void }[] = [];
+    const choice = chooseFiles(list, files.map(f => f.wire), el);
+    for (const { file, name, mime, failed } of choice.accepted) {
+      const draft: DraftFile = { ...identify({ name, mime, data: "", size: file.size }), pending: true };
+      if (fileKind(mime) === "image") draft.preview = URL.createObjectURL(file);
+      files = [...files, draft];
+      placed.push({ draft, file, failed });
+    }
+    if (!placed.length) return;
+    draw();
+    attachQueue = attachQueue.then(async () => {
+      for (const { draft, file, failed } of placed) {
+        const { id, wire: { name, mime } } = draft;
+        const kept = (): boolean => mine === revision && files.some(f => f.id === id);
+        try {
+          if (!kept()) continue;
+          const attached = await readComposerFile(file, mime, kept);
+          if (kept()) {
+            files = files.map(f => f.id === id ? { id, wire: { ...attached, name, mime } } : f);
+            draw();
+          }
+        } catch {
+          if (kept()) {
+            files = files.filter(f => f.id !== id);
+            draw();
+            failed();
+          }
+        } finally {
+          if (draft.preview) URL.revokeObjectURL(draft.preview);
+        }
+      }
+      if (mine === revision) choice.report();
+    });
+  };
   const fit=():void=>{draw();};
   const settleFailure = (): void => el.querySelector(".composer-failure")?.remove();
   const showFailure = (): void => {
@@ -265,18 +352,18 @@ export function createChatComposer(options: { placeholder(): string; history?():
     el.prepend(failed);
     cardFailure(failed.firstElementChild, () => el.requestSubmit(), settleFailure, null);
   };
-  const giveBack = (text: string, back: DraftFile[], pageId = pageDraft.pageId, failed = true): void => {
+  const giveBack = (text: string, back: WireAttachment[], pageId = pageDraft.pageId, failed = true): void => {
     input.value = [input.value, text].filter(Boolean).join("\n\n");
     pageDraft.restore(pageId);
-    files = [...files, ...back];
+    files = [...files, ...back.map(identify)];
     if (failed) showFailure();
     fit();
   };
   el.addEventListener("submit", e => {
     e.preventDefault();
-    if (send.disabled) return;
+    if (disposed || send.disabled || pending.defer(attachQueue, () => el.requestSubmit())) return;
     settleFailure();
-    const text = input.value, snapshot = files, submitted = revision;
+    const text = input.value, snapshot = readyFiles(), submitted = revision;
     const sourcePage = pageDraft.pageId;
     const dictation = learning.snapshot(), corrections = learning.take(text);
     input.value = ""; files = [];
@@ -292,16 +379,32 @@ export function createChatComposer(options: { placeholder(): string; history?():
       giveBack(text, snapshot, sourcePage);
     }).finally(() => { if (submitted === revision) { fit(); input.focus(); } });
   });
-  input.addEventListener("input", () => {
-    const disabled = busy || attaching > 0 || recording || starting || (!input.value.trim() && !files.length);
-    if (send.disabled !== disabled) send.disabled = disabled;
-  });
+  input.addEventListener("input", syncSend);
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
   el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});
   const stopMode = bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!), stopRow = bindComposerRow(el);
-  el.querySelector(".cmp-file")!.addEventListener("click",e=>{const picture=(e.target as Element).closest<HTMLElement>(".cmp-pic"),src=picture?.querySelector("img")?.getAttribute("src");if(picture){if(src)openMediaLightbox(picture,src);return;}const button=(e.target as Element).closest<HTMLElement>("[data-file]");if(button){files=files.filter((_,i)=>i!==Number(button.dataset.file));draw();}});
-  el.querySelector<HTMLElement>(".cmp-file")!.addEventListener("contextmenu",e=>{const chip=(e.target as Element).closest<HTMLElement>(".cmp-chip"),file=files[Number(chip?.querySelector<HTMLElement>("[data-file]")?.dataset.file)];if(!chip||!file)return;e.preventDefault();openWaitingFileMenu(chip,{x:e.clientX,y:e.clientY},file,()=>{files=files.filter(f=>f!==file);draw();});});
-  picker.addEventListener("change",()=>addFiles([...picker.files??[]]));bindFilePaste(input,addFiles,fit,()=>files.map(file=>file.name));
+  const chips = el.querySelector<HTMLElement>(".cmp-file")!;
+  const removeFile = (id: number): void => { files = files.filter(file => file.id !== id); draw(); };
+  chips.addEventListener("click", event => {
+    const target = event.target as Element;
+    const picture = target.closest<HTMLElement>(".cmp-pic");
+    if (picture) {
+      const src = picture.querySelector("img")?.getAttribute("src");
+      if (src) openMediaLightbox(picture, src);
+      return;
+    }
+    const button = target.closest<HTMLElement>("[data-file]");
+    if (button) removeFile(Number(button.dataset.file));
+  });
+  chips.addEventListener("contextmenu", event => {
+    const chip = (event.target as Element).closest<HTMLElement>(".cmp-chip");
+    const id = Number(chip?.querySelector<HTMLElement>("[data-file]")?.dataset.file);
+    const file = files.find(item => item.id === id);
+    if (!chip || !file) return;
+    event.preventDefault();
+    openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, { ...file.wire, pending: file.pending }, () => removeFile(id));
+  });
+  picker.addEventListener("change",()=>addFiles([...picker.files??[]]));bindFilePaste(input,addFiles,fit,()=>files.map(file=>file.wire.name));
   const release=():void=>{stream?.getTracks().forEach(track=>track.stop());stream=undefined;recording=false;draw();};
   const stop=():void=>{if(recorder?.state==="recording")recorder.stop();};
   const cancelVoice=():void=>{if(!starting&&!recording&&!transcribing)return;taskRun++;discardVoice=true;starting=false;transcribing=false;busy=false;stop();release();};
@@ -311,10 +414,14 @@ export function createChatComposer(options: { placeholder(): string; history?():
     speaking.handed = options.handOver();
     draw();
   };
-  const say = (text: string): void => { input.value += (input.value ? " " : "") + text; learning.seed(input.value, text); };
+  const say = (text: string): void => {
+    const end = input.value.length;
+    input.setRangeText((end ? " " : "") + text, end, end, "end");
+    learning.seed(input.value, text);
+  };
   voice.addEventListener("click",()=>{
     if(transcribing)return;
-    if(taskState!=="idle"){if(stoppingTask)return;stoppingTask=true;draw();void options.stopTask?.().catch(error=>toaster.info(describeError(error))).finally(()=>{stoppingTask=false;draw();});return;}
+    if(taskState!=="idle"){if(stoppingTask)return;stoppingTask=true;draw();void options.stopTask?.().catch(error=>toaster.info(describeError(error),el)).finally(()=>{stoppingTask=false;draw();});return;}
     if(recording){stop();return;}if(starting)return;
     starting=true;const run=++taskRun, destinationRevision=revision;
     draw();void(async()=>{
@@ -323,7 +430,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
       stream=acquired;
       const chunks:Blob[]=[];recorder=new MediaRecorder(stream);
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-      recorder.onerror=()=>{if(run!==taskRun)return;discardVoice=true;stop();release();toaster.info(t("rooms.voiceFailed"));};
+      recorder.onerror=()=>{if(run!==taskRun)return;discardVoice=true;stop();release();toaster.info(t("rooms.voiceFailed"),el);};
       recorder.onstop=()=>{
         if(run!==taskRun)return;
         release();if(discardVoice){discardVoice=false;return;}
@@ -338,25 +445,26 @@ export function createChatComposer(options: { placeholder(): string; history?():
             const data=wavBytes(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i)),decoded.sampleRate);
             const result=await api.roomTranscribe(base64Of(data),getLocale());
             if(cancelled())return;
-            if(speech.handed){speech.handed(result.text.trim());if(!result.text.trim())toaster.info(t("chat.voiceEmpty"));return;}
+            if(speech.handed){speech.handed(result.text.trim());if(!result.text.trim())toaster.info(t("chat.voiceEmpty"),el);return;}
             if(result.text.trim()){say(result.text);fit();}
             busy=false;transcribing=false;draw();
-            if(result.text.trim()){handedOff=true;if(!pageDraft.pageId)el.requestSubmit();}else toaster.info(t("chat.voiceEmpty"));
+            if(result.text.trim()){handedOff=true;if(!pageDraft.pageId)el.requestSubmit();}else toaster.info(t("chat.voiceEmpty"),el);
           }finally{await audio.close();}
-        })().catch(error=>{if(cancelled())return;speech.handed?.("");toaster.info(t("chat.voiceFailed",{p0:describeError(error)}));}).finally(()=>{if(run===taskRun){if(!handedOff)busy=false;transcribing=false;draw();}});
+        })().catch(error=>{if(cancelled())return;speech.handed?.("");toaster.info(t("chat.voiceFailed",{p0:describeError(error)}),el);}).finally(()=>{if(run===taskRun){if(!handedOff)busy=false;transcribing=false;draw();}});
       };
       discardVoice=false;recorder.start(1000);recording=true;
-    })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error));}).finally(()=>{if(run===taskRun)starting=false;draw();});
+    })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error),el);}).finally(()=>{if(run===taskRun)starting=false;draw();});
   });
-  const stopCancel = cancelGesture().register(() => (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
+  const stopCancel = cancelGesture().register(() => !pending.busy && (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
   const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); });
   draw();
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    pending.cancel();
     leaveVoice(); revision++;
     stopCancel(); stopLocale(); stopRow(); stopMode(); pageDraft.dispose();
     richFieldOf(input)?.destroy();
   };
-  return {el,input,draw,dispose,addFiles,giveBack,placePageText:pageDraft.place,get visit(){return revision;},snapshot:()=>({text:input.value,files:files.filter(file=>!file.pending),...(pageDraft.pageId ? {pageId:pageDraft.pageId} : {}),...(el.querySelector(".composer-failure") ? {failed:true} : {})}),setTaskState(state:ComposerTaskState){if(taskState==="idle"&&state!=="idle")cancelVoice();taskState=state;draw();},stopVoice:leaveVoice,say,setDraft(text:string,draftFiles:WireAttachment[]=[],pageId?:string,failed=false){leaveVoice();learning.clear();revision++;settleFailure();input.dispatchEvent(new Event("composer-draft-restored"));input.value=text;pageDraft.restore(pageId);files=[...draftFiles];if(failed)showFailure();fit();input.setSelectionRange(text.length,text.length);}};
+  return {el,input,draw,dispose,addFiles,giveBack,placePageText:pageDraft.place,get visit(){return revision;},snapshot:()=>({text:input.value,files:readyFiles(),...(pageDraft.pageId ? {pageId:pageDraft.pageId} : {}),...(el.querySelector(".composer-failure") ? {failed:true} : {})}),setTaskState(state:ComposerTaskState){if(taskState==="idle"&&state!=="idle")cancelVoice();taskState=state;draw();},stopVoice:leaveVoice,say,setDraft(text:string,draftFiles:WireAttachment[]=[],pageId?:string,failed=false){leaveVoice();learning.clear();revision++;settleFailure();input.dispatchEvent(new Event("composer-draft-restored"));input.value=text;pageDraft.restore(pageId);files=draftFiles.map(identify);if(failed)showFailure();fit();input.setSelectionRange(text.length,text.length);}};
 }

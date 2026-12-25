@@ -1,3 +1,4 @@
+import { searchOnCommit } from "./composition";
 import { DRAFT_EVENT, unsentWords } from "./composer-drafts";
 import { createRoomsSection, openNewGroupChat } from "./group-chats";
 import { t } from "./i18n";
@@ -9,7 +10,7 @@ import { lightHTML, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
 import type { Member, MembersList } from "./types";
 import { type ConfirmWords, confirmDelete } from "./member-dialogs";
-import { closeMenu, esc, ico, iconButton, openPopover } from "./ui";
+import { closeMenu, closeMenuAndFocus, esc, ico, iconButton, openPopover } from "./ui";
 import { shortcutText } from "./keys";
 
 export interface ColumnView {
@@ -125,7 +126,7 @@ export interface MemberColumn {
   menu(id: number, anchor: HTMLElement): void;
 }
 
-export interface ActionItem { disabled?: string; id: string; label: string; keys?: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
+export interface ActionItem { disabled?: string | boolean; id: string; label: string; keys?: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
 export const SEP = "-";
 
 export function openActions(anchor: HTMLElement, items: readonly (ActionItem | typeof SEP)[], onPick: (id: string, row: HTMLElement) => void,
@@ -137,7 +138,7 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
         (item) => item === SEP ? `<div class="menu-sep" role="separator"></div>` :
           `<button type="button" role="menuitem"${item.danger ? ' class="danger"' : ""} tabindex="-1" data-pick="${esc(item.id)}"${item.disabled ? ' disabled aria-disabled="true"' : ""}${item.ask ? " data-confirm" : ""}${item.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ""}>` +
           `<span class="ck">${item.icon ? ico(item.icon) : ""}</span>` +
-          (item.disabled ? `<span class="mtd"><span class="mt">${esc(item.label)}</span><span class="mdesc">${esc(item.disabled)}</span></span>`
+          (typeof item.disabled === "string" && item.disabled ? `<span class="mtd"><span class="mt">${esc(item.label)}</span><span class="mdesc">${esc(item.disabled)}</span></span>`
             : `<span class="mt">${esc(item.label)}</span>`) + (item.keys ? `<span class="mtrail">${esc(item.keys)}</span>` : "") + (item.submenu ? ico("right") : "") + "</button>",
       )
       .join(""),
@@ -146,24 +147,22 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
   );
   el.addEventListener("click", (e) => {
     const led = lead && (e.target as Element).closest<HTMLElement>("[data-lead]");
-    if (led) { closeMenu(); anchor.focus({ preventScroll: true }); lead.onPick(led.dataset.lead ?? ""); return; }
+    if (led) { closeMenuAndFocus(anchor); lead.onPick(led.dataset.lead ?? ""); return; }
     const pick = (e.target as Element).closest<HTMLElement>("[data-pick]");
     if (!pick || pick.hasAttribute("disabled")) return;
     const id = pick.dataset.pick ?? "";
     const words = items.find((item): item is ActionItem => item !== SEP && item.id === id)?.ask;
     if (pick.hasAttribute("data-confirm") && words) {
-      closeMenu();
-      anchor.focus({ preventScroll: true });
+      closeMenuAndFocus(anchor);
       void confirmDelete("", { words }).then(yes => { if (yes) onPick(id, pick); });
       return;
     }
     if (!pick.hasAttribute("aria-haspopup")) {
-      closeMenu();
-      anchor.focus({ preventScroll: true });
+      closeMenuAndFocus(anchor);
     }
     onPick(id, pick);
   });
-  el.querySelector<HTMLElement>("button")?.focus();
+  el.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
 }
 
 export function memberMenu(id: number, anchor: HTMLElement, host: Pick<ColumnHost, "view" | "moveMember" | "deleteMember" | "memberAction">): void {
@@ -433,7 +432,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       open: (member, conversation, turn) => { leave(); host.openMessage?.(member, conversation, turn); },
     });
     const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value), searchNewHTML(input.value));
-    input.addEventListener("input", redraw);
+    searchOnCommit(input, redraw);
     panel.addEventListener("click", event => {
       const target = event.target as Element;
       if (target.closest("[data-search-new]")) { leave(); host.newMember(null); return; }

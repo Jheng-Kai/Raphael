@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
+import { richFieldOf } from "./composer-rich-field";
 import { watchChipRows } from "./chip-scroll";
 import { setLocale } from "./i18n";
 import { ico } from "./ui";
@@ -28,6 +29,32 @@ test("page provenance follows its draft across restoration, localization and fai
  view.el.requestSubmit();await flush();expect(note.hidden).toBe(true);
  expect(send).toHaveBeenCalledTimes(2);
  view.el.hidden=true;expect(view.placePageText("p2","Stale page")).toBe(false);
+});
+
+test("each page append undoes and redoes with its page and leaves adjacent typing separate", () => {
+  const { view, send } = mount();
+  const { editor } = richFieldOf(view.input)!;
+  const edit = (text: string) => editor.view.dispatch(editor.state.tr.insertText(text));
+  edit("Typed");
+  const heard = vi.fn();
+  view.input.addEventListener("input", heard);
+  view.placePageText("one", "First");
+  view.placePageText("two", "Second");
+  expect(heard).toHaveBeenCalledTimes(2);
+  edit("!");
+  for (const [text, page] of [["Typed\nFirst\nSecond", "two"], ["Typed\nFirst", "one"], ["Typed", undefined], ["", undefined]]) {
+    expect(editor.commands.undo()).toBe(true);
+    expect(view.input.value).toBe(text);
+    expect(view.snapshot().pageId).toBe(page);
+  }
+  expect(view.el.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(true);
+  for (const page of [undefined, "one", "two", "two"]) {
+    expect(editor.commands.redo()).toBe(true);
+    expect(view.snapshot().pageId).toBe(page);
+  }
+  expect(view.input.value).toBe("Typed\nFirst\nSecond!");
+  expect(send).not.toHaveBeenCalled();
+  view.dispose();
 });
 
 test("a page's pending question is answered only after the owner submits the composer", () => {
@@ -94,6 +121,23 @@ test("a file waiting in the composer is copied, saved or removed from its right-
  expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")!.textContent)).toEqual(["notes.txt","old.png"]);
  expect(view.input.value).toBe("keep");vi.unstubAllGlobals();
 });
+test("Remove still targets the same file when the read finishes under its menu", async () => {
+  let finish!: (data: ArrayBuffer) => void;
+  const file = new File(["first"], "report.pdf");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) });
+  const { view, send } = mount();
+  const el = view.el;
+  view.addFiles([file, new File(["second"], "report.pdf")]); await flush();
+  el.querySelector(".cmp-chip")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  finish(new Uint8Array([1]).buffer); await flush();
+  expect(el.querySelectorAll(".cmp-chip[aria-busy]")).toHaveLength(0);
+  document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
+  expect(el.querySelectorAll(".cmp-chip")).toHaveLength(1);
+  el.querySelector<HTMLButtonElement>(".cmp-send")!.click(); await flush();
+  expect(send.mock.lastCall![1]).toMatchObject([{ data: btoa("second") }]);
+  view.dispose();
+});
+
 test("attachment-only delivery uses the shared composer and keeps the file on failure",async()=>{
  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;
  Object.defineProperty(picker,"files",{value:[{name:"notes.txt",type:"text/plain",size:5,arrayBuffer:async()=>new TextEncoder().encode("notes").buffer}]});picker.dispatchEvent(new Event("change"));await flush();
@@ -101,16 +145,46 @@ test("attachment-only delivery uses the shared composer and keeps the file on fa
  view.el.requestSubmit();await flush();expect(send).toHaveBeenLastCalledWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);expect(view.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(true);
 });
 
-test("a room's chip stands the moment a file is added, busy and unsendable until its bytes are read",async()=>{
+test("a room offers Send while its file is busy and waits for its bytes",async()=>{
  const {view,send}=mount();const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;let read!:(buffer:ArrayBuffer)=>void;
  Object.defineProperty(picker,"files",{value:[{name:"notes.txt",type:"text/plain",size:5,arrayBuffer:()=>new Promise<ArrayBuffer>(resolve=>{read=resolve;})}]});picker.dispatchEvent(new Event("change"));
  const chip=view.el.querySelector<HTMLElement>(".cmp-file .cmp-chip")!;
  expect(chip.textContent).toContain("notes.txt");expect(chip.getAttribute("aria-busy")).toBe("true");
- expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(true);
+ const button = view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+ view.setTaskState("running");
+ expect(button.disabled).toBe(false);
  expect(view.snapshot().files).toEqual([]);
- await flush();read(new TextEncoder().encode("notes").buffer);await flush();
- expect(view.el.querySelector(".cmp-file .cmp-chip")!.hasAttribute("aria-busy")).toBe(false);
- view.el.requestSubmit();await flush();expect(send).toHaveBeenLastCalledWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);
+ button.click(); view.el.requestSubmit(); await flush();
+ expect(button.disabled).toBe(false);
+ expect(button.getAttribute("aria-busy")).toBe("true");
+ expect(send).not.toHaveBeenCalled();
+ read(new TextEncoder().encode("notes").buffer);await flush();
+ expect(button.hasAttribute("aria-busy")).toBe(false);
+ expect(view.el.querySelector(".cmp-chip")).toBeNull();
+ expect(send).toHaveBeenCalledExactlyOnceWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);
+});
+
+test.each(["words", "add", "remove", "room", "failure", "close"])("a room sends no changed draft after waiting for a read (%s)", async action => {
+  const { view, send } = mount();
+  view.setDraft("Draft");
+  let finish!: () => void;
+  const file = new File(["first"], "one.txt");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+    finish = () => action === "failure" ? reject(new Error()) : resolve(new Uint8Array([1]).buffer);
+  }) });
+  view.addFiles([file]); await flush();
+  view.el.requestSubmit();
+  expect(view.el.querySelector(".cmp-send[aria-busy=true]")).not.toBeNull();
+  if (action === "words") { view.input.value = "Changed"; view.input.dispatchEvent(new Event("input")); }
+  if (action === "add") view.addFiles([new File(["second"], "two.txt")]);
+  if (action === "remove") view.el.querySelector<HTMLButtonElement>(".chip-x")!.click();
+  if (action === "room") view.setDraft("Draft");
+  if (action === "close") view.dispose();
+  finish(); await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.el.querySelector(".cmp-send[aria-busy]")).toBeNull();
+  if (action === "failure") expect(document.querySelector(".toast")?.textContent).toContain("one.txt");
+  view.dispose();
 });
 
 test("plus only attaches, and the permission mode is its own named control on the model menu's card, with what each mode does", async () => {
@@ -118,7 +192,9 @@ test("plus only attaches, and the permission mode is its own named control on th
  const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!,pick=vi.spyOn(picker,"click");
  view.el.querySelector<HTMLButtonElement>(".cmp-attach")!.click();
  expect(pick).toHaveBeenCalledTimes(1);expect(document.querySelector("#app-popover")).toBeNull();
+ expect(view.el.querySelector(".cmp-mode")!.getAttribute("aria-haspopup")).toBe("dialog");
  view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();
+ expect(document.getElementById("app-popover")!.getAttribute("role")).toBe("dialog");
  expect(document.querySelector("#app-popover.menu.cb-menu > .cb-modes")).not.toBeNull();
  const rows=[...document.querySelectorAll<HTMLElement>("#app-popover [data-mode]")];
  expect(rows.map(row=>row.dataset.mode)).toEqual(["ask","plan","direct","bypass"]);
@@ -334,6 +410,22 @@ test("an image pasted into the composer is attached with its picture, and its wo
  view.el.requestSubmit();await flush();
  expect(send).toHaveBeenCalledWith("caption",[{name:"shot.png",mime:"image/png",data:"AAAAAA=="}]);
 });
+test("several files that fail to read in one room choice produce one notice and no send", async () => {
+  const {view, send} = mount();
+  view.setDraft("Keep this");
+  const files = ["one.txt", "two.txt", "three.txt"].map(name => {
+    const file = new File(name === "two.txt" ? [] : ["data"], name);
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(new Error());
+    return file;
+  });
+  view.addFiles(files);
+  view.el.requestSubmit();
+  await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.input.value).toBe("Keep this");
+  expect(document.querySelectorAll(".toast")).toHaveLength(1);
+  expect(document.querySelector(".toast")!.textContent).toContain("one.txt (+2)");
+});
 test("too many files says so and the first ones stay",async()=>{
  const {view}=mount();view.addFiles(Array.from({length:21},(_,i)=>png(`${i}.png`)));await new Promise(resolve=>setTimeout(resolve,10));await flush();
  expect(view.el.querySelectorAll(".cmp-chip")).toHaveLength(20);
@@ -351,6 +443,12 @@ test("the files wait in one row that the mouse wheel scrolls sideways, and every
   Object.defineProperty(strip,"scrollWidth",{configurable:true,value:12*64});Object.defineProperty(strip,"clientWidth",{configurable:true,value:400});
   const wheel=new WheelEvent("wheel",{deltaY:120,bubbles:true,cancelable:true});strip.dispatchEvent(wheel);
   expect(wheel.defaultPrevented).toBe(true);expect(strip.scrollLeft).toBe(120);
+  const scroll = vi.spyOn(strip, "scrollBy").mockImplementation(() => {});
+  for (const dir of [1, -1]) {
+    row.querySelector<HTMLButtonElement>(`[data-chip-step="${dir}"]`)!.click();
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ left: dir * 280 }));
+  }
+  expect(scroll).toHaveBeenCalledTimes(2);
   const buttons=[...strip.querySelectorAll<HTMLButtonElement>("button")];
   expect(buttons.map(button=>button.classList.contains("cmp-pic")?"picture":button.classList.contains("chip-x")?"remove":"other")).toEqual(Array.from({length:12},()=>["picture","remove"]).flat());
   expect(buttons.every(button=>button.tabIndex===0)).toBe(true);

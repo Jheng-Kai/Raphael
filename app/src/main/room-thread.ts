@@ -6,9 +6,10 @@ import { describeError } from "./format";
 import { t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
+import { mountStageDrop } from "./attachments";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
-import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
+import { hasConversationCards, conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -51,7 +52,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   const media = createAttachmentMedia(pane, id => api.core("attachments.get", { id }));
   const render = (message: RoomMessage, before?: RoomMessage): string => {
-    const continued = !!before && before.member_id === message.member_id && !(before.turn && conversationCardsHTML(before.turn));
+    const continued = !!before && before.member_id === message.member_id && before.kind === message.kind &&
+      !before.report && !message.report && !message.reply_reference && !before.reply_count && !(before.turn && hasConversationCards(before.turn));
     const member = people.members.find(person => person.id === message.member_id);
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
     const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
@@ -96,7 +98,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
       if (!text.trim() && !files.length) return;
       composer.setTaskState("running");
       await deliver({ text, files });
-      if (alive) { await refresh().catch(error => toaster.info(describeError(error))); changed(); }
+      if (alive) { await refresh().catch(error => toaster.info(describeError(error), composer.el)); changed(); }
     },
     stopTask: async () => { await api.roomStop(roomId, side); if (alive) await refresh(); },
   });
@@ -104,7 +106,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     onTheWay++;
     try { await sendToRoom({ room: roomId, thread: side, text, files }); }
     catch (error) {
-      toaster.info(describeError(error));
+      toaster.info(describeError(error), composer.el);
       if (alive) composer.setTaskState("idle"); else giveBack(side, { text, files, failed: true });
       throw error;
     } finally { onTheWay--; }
@@ -114,25 +116,26 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   if (held) composer.setDraft(held.text, held.files, undefined, held.failed);
   openThreads.set(side, back => composer.giveBack(back.text, back.files, undefined, !!back.failed));
   pane.querySelector(".room-thread-dock")!.append(composer.el);
+  const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
   const pagesHost = mountPages(pane.querySelector<HTMLElement>(".room-side-scroll")!, { place: (id, text) => composer.placePageText(id, text),
     people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
   pane.querySelector(".room-thread-dock")!.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
-  const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error))); });
+  const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const stopRich = mountRichContent(pane);
   const unmount = mountMessageMetadata(pane, button => {
     const message = messages.find(item => item.id === Number(button.closest<HTMLElement>("[data-side-message]")?.dataset.sideMessage));
     return message ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
-  }, () => { void refresh().catch(error => toaster.info(describeError(error))); }, error => toaster.info(describeError(error)));
+  }, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); }, error => toaster.info(describeError(error), composer.el));
   pane.addEventListener("click", event => {
     const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="read-aloud"]');
     if (!button) return;
     event.stopPropagation();
-    if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error))); return; }
+    if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error), composer.el)); return; }
     if (button.dataset.act === "copy-picture") {
       const picture = pictureIdAt(button);
-      if (picture) void copyButton(button, () => copyPicture(() => api.core<{ mime: string; data: string }>("attachments.get", { id: picture }))).catch(error => toaster.info(describeError(error)));
+      if (picture) void copyButton(button, () => copyPicture(() => api.core<{ mime: string; data: string }>("attachments.get", { id: picture }))).catch(error => toaster.info(describeError(error), composer.el));
       return;
     }
     const message = messages.find(message => message.id === Number(button.closest<HTMLElement>('[data-side-message]')?.dataset.sideMessage));
@@ -142,13 +145,15 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     }
     const said = message && message.member_id !== null ? pressedPart(button, message.text) ?? message.text : message?.text;
     const scope = button.closest(".ans-line") ?? button.closest(".chat-message");
-    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true, undefined, false, scope), messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error)));
+    if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true, undefined, false, scope), messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error), composer.el));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
-  const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });
+  const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const close = (): void => {
     if (!alive) return;
     alive = false; generation++;
+    drop.reset();
+    for (const event of ["dragend", "drop", "blur"]) window.removeEventListener(event, drop.reset);
     unsubscribe(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
     questions.dispose(); pagesHost.dispose();
     composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot());

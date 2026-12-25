@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "../test-support/composition";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { navInputs, pressLayer } from "../test-support/nav-layer-input";
@@ -8,6 +9,7 @@ const api = vi.hoisted(() => ({
   secretsStatus: vi.fn(),
   secretsSetOpenrouterKey: vi.fn(),
   integrationsCatalog: vi.fn(),
+  integrationsInventory: vi.fn(),
   integrationsConnect: vi.fn(),
   integrationsConnectCancel: vi.fn(),
   connectorsStatus: vi.fn(),
@@ -122,6 +124,7 @@ beforeEach(() => {
   api.providersList.mockResolvedValue({ providers: [] });
   api.chatgptStatus.mockResolvedValue({ signed_in: false });
   api.integrationsCatalog.mockResolvedValue({ services: [entry("notion", "Notion"), entry("github", "GitHub")] });
+  api.integrationsInventory.mockResolvedValue({ state: "complete", count: 2, apps: ["composio:gmail", "srv-notion"].map(id => ({ id, name: id, state: "ready", enabled: true, tools: 1, connected: true })) });
   api.connectorsStatus.mockResolvedValue({ composio_configured: true, connectors: [] });
   api.connectorsCatalog.mockResolvedValue({ items: [{ slug: "gmail", name: "Gmail", description: "", logo: "", categories: ["communication"], needs: "sign_in", no_auth: false }], categories: [] });
   api.connectorsConnect.mockResolvedValue({ connected: true, connector: { id: "composio:gmail" } });
@@ -419,10 +422,26 @@ describe("step 1: the AI tools", () => {
     await open();
     await toTools();
     const find = root.querySelector<HTMLInputElement>("#ob-tools-find")!;
-    find.value = "clau";
-    find.dispatchEvent(new Event("input", { bubbles: true }));
+    const commit = startComposition(find, "clau");
+    expect(root.querySelector("#ob-tools-find")).toBe(find);
+    commit();
     expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["claude"]);
     expect(root.querySelector("#ob-tools-find")).toBe(find);
+  });
+
+  test("the guide waits for composition before translating the tool search and keeps its selection", async () => {
+    await open();
+    await toTools();
+    const field = () => root.querySelector<HTMLInputElement>("#ob-tools-find")!;
+    const before = field();
+    const commit = startComposition(before, "clau");
+    before.setSelectionRange(1, 3);
+    setLocale("ja");
+    expect(field()).toBe(before);
+    commit(); await flush();
+    expect(field()).not.toBe(before);
+    expect(document.activeElement).toBe(field());
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["clau", 1, 3]);
   });
 
   test("a command-line tool that is installed but signed out connects through the account controller", async () => {
@@ -440,6 +459,27 @@ describe("step 1: the AI tools", () => {
     await press('[data-cli="gemini"]');
     expect(api.openExternalUrl).toHaveBeenCalledWith(expect.stringContaining("antigravity"));
   });
+});
+
+test("the first name stays locked until the save ends and is editable again on failure", async () => {
+  let fail!: (reason: Error) => void;
+  api.membersCreate.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  await open();
+  await press('[data-ob="next"]');
+  nameFirst("Mochi");
+  const field = root.querySelector<HTMLInputElement>("#ob-first-name")!;
+  await press('[data-ob="next"]');
+  expect(field.disabled).toBe(true);
+  expect(root.querySelector("#ob-first-name")).toBe(field);
+  fail(new Error("unavailable"));
+  await flush();
+  expect(root.dataset.step).toBe("slime");
+  expect(field.disabled).toBe(false);
+  expect(field.value).toBe("Mochi");
+  nameFirst("Bean");
+  await press('[data-ob="next"]');
+  expect(api.membersCreate).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Bean" }));
+  expect(root.dataset.step).toBe("tools");
 });
 
 describe("step 2: the services", () => {
@@ -469,6 +509,39 @@ describe("step 2: the services", () => {
     expect(root.querySelector('[data-item="notion"].on .ob-tick')).not.toBeNull();
   });
 
+  test("an existing service waits for inventory in its tile before showing a check", async () => {
+    let answer!: (inventory: unknown) => void;
+    api.integrationsCatalog.mockResolvedValueOnce({ services: [entry("notion", "Notion", { server_id: "srv-notion" })] });
+    api.integrationsInventory.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    await toServices();
+    expect(root.querySelector('[data-item="notion"] .spin[role="status"][aria-label]')).not.toBeNull();
+    expect(root.querySelector('[data-item="notion"].on, [data-item="notion"] .ob-tick')).toBeNull();
+    answer({ state: "complete", count: 1, apps: [{ id: "srv-notion", name: "Notion", state: "ready", tools: 1, connected: true }] });
+    await flush();
+    expect(root.querySelector('[data-item="notion"].on .ob-tick')).not.toBeNull();
+  });
+
+  test("a sign-in only earns a check from the current inventory and an unreadable app offers Retry", async () => {
+    let earlier!: (inventory: unknown) => void;
+    api.integrationsInventory.mockReturnValueOnce(new Promise(resolve => { earlier = resolve; }));
+    await toServices();
+    api.integrationsInventory.mockResolvedValueOnce({ state: "complete", count: 0, apps: [
+      { id: "composio:gmail", name: "Gmail", state: "no_tools", enabled: true, tools: 0, connected: false },
+    ] });
+    await press('[data-item="gmail"][data-ob="conn-login"]');
+    earlier({ state: "complete", count: 1, apps: [{ id: "composio:gmail", name: "Gmail", state: "ready", connected: true }] });
+    await flush();
+    expect(text('[data-item="gmail"] [role="status"]')).toBe("Saved");
+    expect(root.querySelector('[data-item="gmail"] .ob-tick')).toBeNull();
+    api.integrationsInventory.mockRejectedValueOnce(new Error("unavailable"));
+    await press('[data-item="notion"][data-ob="conn-login"]');
+    expect(text('[data-item="notion"]')).toContain("Cannot be read");
+    expect(root.querySelector('[data-item="notion"] .ob-tick, [data-item="notion"][data-ob="conn-login"]')).toBeNull();
+    await press('[data-item="notion"] [data-ob="retry-inventory"]');
+    expect(root.querySelector('[data-item="notion"].on .ob-tick')).not.toBeNull();
+    expect(api.integrationsConnect).toHaveBeenCalledOnce();
+  });
+
   test("a sign-in that did not come through is told, a cancelled one is not", async () => {
     api.integrationsConnect.mockResolvedValueOnce({ connected: false, error: "denied" });
     await toServices();
@@ -482,8 +555,9 @@ describe("step 2: the services", () => {
   test("the search narrows the tiles in place and keeps what was typed through a sign-in", async () => {
     await toServices();
     const find = root.querySelector<HTMLInputElement>("#ob-find")!;
-    find.value = "git";
-    find.dispatchEvent(new Event("input", { bubbles: true }));
+    const commit = startComposition(find, "git");
+    expect(root.querySelector("#ob-find")).toBe(find);
+    commit();
     expect([...root.querySelectorAll(".ob-tile")].map((el) => (el as HTMLElement).dataset.item)).toEqual(["github"]);
     expect(root.querySelector("#ob-find")).toBe(find);
     await press('[data-item="github"][data-ob="conn-login"]');
@@ -589,6 +663,29 @@ describe("step 2: the services", () => {
     expect(root.querySelector('button.ob-tile[data-item="github"]')!.hasAttribute("disabled")).toBe(false);
   });
 
+  test("cancelling either sign-in stops it at the core and an old answer cannot finish a retry", async () => {
+    api.integrationsConnectCancel.mockResolvedValue({ cancelled: true });
+    await toServices();
+    for (const [id, connect] of [["gmail", api.connectorsConnect], ["notion", api.integrationsConnect]] as const) {
+      let answer!: (value: unknown) => void, reject!: (error: Error) => void;
+      connect.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }))
+        .mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+      const login = `[data-item="${id}"][data-ob="conn-login"]`;
+      await press(login);
+      await press('[data-ob="conn-cancel"]');
+      expect(api.integrationsConnectCancel).toHaveBeenCalledOnce();
+      api.integrationsConnectCancel.mockClear();
+      await press(login);
+      answer({ connected: true, server: { id: "earlier" } });
+      await flush();
+      expect(root.querySelector(`[data-item="${id}"] [data-ob="conn-cancel"]`)).not.toBeNull();
+      reject(new Error("unavailable"));
+      await flush();
+      expect(root.querySelector(login)).not.toBeNull();
+      expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    }
+  });
+
   test("without Composio its card comes first, then the built-in apps that need none", async () => {
     api.connectorsStatus.mockResolvedValue({ composio_configured: false, connectors: [] });
     await toServices();
@@ -640,12 +737,23 @@ describe("step 2: the services", () => {
     expect(text('[role="alert"]')).toBe("Enter an address");
     root.querySelector<HTMLInputElement>("#ob-server-url")!.value = "https://flows.example.test/mcp-server/http";
     root.querySelector<HTMLInputElement>("#ob-server-token")!.value = "synthetic-token";
+    api.integrationsInventory.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce({ state: "complete", count: 0, apps: [
+      { id: "srv-n8n", name: "n8n", state: "disabled", enabled: false, tools: 0, connected: false },
+    ] });
     await press('[data-ob="server-add"]');
     expect(api.integrationsAdd).toHaveBeenCalledWith({
       name: "n8n", transport: "http", url: "https://flows.example.test/mcp-server/http",
       headers: [{ name: "Authorization", value: "Bearer synthetic-token" }],
     });
-    expect(root.querySelector('[data-item="n8n"].on .ob-tick')).not.toBeNull();
+    expect(text('[data-item="n8n"] [role="status"]')).toContain("Saved");
+    expect(root.querySelector('[data-item="n8n"] .ob-tick')).toBeNull();
+    await press('[data-item="n8n"] [data-ob="retry-inventory"]');
+    expect(api.integrationsAdd).toHaveBeenCalledOnce();
+    expect(text('[data-item="n8n"] [role="status"]')).toBe("Saved");
+    const again = root.querySelector<HTMLInputElement>("#ob-find")!;
+    again.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(text('[data-item="n8n"] [role="status"]')).toBe("Saved");
+    expect(root.querySelector('[data-item="n8n"].on, [data-item="n8n"] .ob-tick, [data-ob="server-open"]')).toBeNull();
     expect(root.querySelector("#ob-server-token")).toBeNull();
   });
 });

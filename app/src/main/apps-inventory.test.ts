@@ -45,6 +45,8 @@ describe("the owner's count of connected apps", () => {
     expect(isConnected(whole, "a")).toBe(true);
     expect(isConnected(whole, "w")).toBe(false);
     expect(isConnected(whole, "nope")).toBeNull();
+    expect(isConnected(partial, "x")).toBeNull();
+    expect(isConnected(partial, "a")).toBe(true);
     expect(isConnected("loading", "a")).toBeNull();
     expect(isConnected("failed", "a")).toBeNull();
   });

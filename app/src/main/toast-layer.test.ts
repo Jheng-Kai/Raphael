@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { setToastPlace, toaster } from "./ui";
+import { claimTip, infoMs, releaseTip, setToastPlace, toaster } from "./ui";
+import { Undoable, UNDO_MS } from "./undo";
 
 const zIndex = (css: string, selector: string): number =>
   Number(new RegExp(`^${selector.replace(/\./g, "\\.")} \\{[^}]*?z-index: (\\d+);`, "m").exec(css)?.[1]);
@@ -10,6 +11,9 @@ const toastSaying = (words: string): HTMLElement =>
   [...document.querySelectorAll<HTMLElement>(".toast")].find(toast => toast.textContent?.includes(words))!;
 
 afterEach(() => {
+  toaster.hush()();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   setToastPlace(() => "");
   document.body.replaceChildren();
 });
@@ -36,12 +40,124 @@ test("a toast shows only in the place it was raised in, and again if that place 
   expect(toast.hidden).toBe(false);
   for (const elsewhere of ["dictation", "member settings", "another conversation", "settings"]) {
     here = elsewhere;
+    toaster.sync();
     await vi.waitFor(() => expect(toast.hidden).toBe(true));
   }
   here = "conversation";
+  toaster.sync();
   await vi.waitFor(() => expect(toast.hidden).toBe(false));
   here = "dictation";
   toaster.info("Added to the dictionary");
   await vi.waitFor(() => expect(toast.hidden).toBe(true));
   expect(toastSaying("Added to the dictionary").hidden).toBe(false);
+});
+
+const visible = () => [...document.querySelectorAll(".toast:not([hidden])")].map(el => el.querySelector("span")?.textContent);
+
+test("one notice speaks at a time and a queued failure keeps its reading time after Undo", () => {
+  vi.useFakeTimers();
+  const hide = vi.fn(() => releaseTip(hide));
+  expect(claimTip(hide)).toBe(true);
+  const undo = new Undoable(toaster), commit = vi.fn();
+  undo.begin({ message: "Removed", commit, restore: vi.fn() });
+  expect(hide).toHaveBeenCalledOnce();
+  toaster.info("First");
+  toaster.info("Second");
+  expect(visible()).toEqual(["Removed"]);
+  expect(claimTip(hide)).toBe(false);
+  vi.advanceTimersByTime(UNDO_MS - 1);
+  expect(commit).not.toHaveBeenCalled();
+  expect(visible()).toEqual(["Removed"]);
+  vi.advanceTimersByTime(1);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(visible()).toEqual(["First"]);
+  vi.advanceTimersByTime(infoMs("First"));
+  expect(visible()).toEqual(["Second"]);
+  vi.advanceTimersByTime(infoMs("Second"));
+  expect(visible()).toEqual([]);
+  expect(claimTip(hide)).toBe(true);
+  releaseTip(hide);
+});
+
+test("Undo interrupts a plain notice and its original deadline survives leaving and coming back", () => {
+  vi.useFakeTimers();
+  let here = "room";
+  setToastPlace(() => here);
+  const undo = new Undoable(toaster), commit = vi.fn();
+  toaster.info("Failure");
+  undo.begin({ message: "Removed", commit, restore: vi.fn() });
+  expect(visible()).toEqual(["Removed"]);
+  vi.advanceTimersByTime(4000);
+  here = "settings";
+  toaster.info("Failure");
+  expect(visible()).toEqual(["Failure"]);
+  vi.advanceTimersByTime(2000);
+  here = "room";
+  toaster.sync();
+  expect(visible()).toEqual(["Removed"]);
+  expect(toastSaying("Removed").querySelector<HTMLElement>(".toast-bar")!.style.animationDelay).toBe("-6000ms");
+  vi.advanceTimersByTime(3999);
+  expect(commit).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(visible()).toEqual(["Failure"]);
+});
+
+test("a side notice follows only its own composer on resize and scroll without polling", async () => {
+  vi.useFakeTimers();
+  const watched = new Set<Element>();
+  let resize!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe(element: Element) { watched.add(element); }
+    disconnect() { watched.clear(); }
+  });
+  document.body.innerHTML = '<section class="page-agent"><form class="composer"></form><aside class="room-side-thread"><form class="composer"><input></form></aside></section>';
+  const [main, side] = document.querySelectorAll<HTMLElement>(".composer");
+  const first = vi.spyOn(main, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 500, 400, 100));
+  let top = 480.5;
+  const second = vi.spyOn(side, "getBoundingClientRect").mockImplementation(() => new DOMRect(550, top, 320.25, 100));
+  toaster.info("Read failed", side);
+  const host = document.querySelector<HTMLElement>(".toasts")!;
+  expect(host.style.right).toBe((innerWidth - 870.25) + "px");
+  expect(host.style.bottom).toBe((innerHeight - top + 8) + "px");
+  expect(host.style.getPropertyValue("--toast-max")).toBe("320.25px");
+  expect(watched.has(side)).toBe(true);
+  const before = second.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(160);
+  expect(second).toHaveBeenCalledTimes(before);
+  expect(first).not.toHaveBeenCalled();
+  top -= 40; resize();
+  expect(host.style.bottom).toBe((innerHeight - top + 8) + "px");
+  top += 10; window.dispatchEvent(new Event("resize"));
+  expect(host.style.bottom).toBe((innerHeight - top + 8) + "px");
+  top += 10; side.parentElement!.dispatchEvent(new Event("scroll"));
+  expect(host.style.bottom).toBe((innerHeight - top + 8) + "px");
+  side.parentElement!.remove();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual([]);
+  expect(watched.size).toBe(0);
+  expect(first).not.toHaveBeenCalled();
+});
+
+test("a hidden place does not measure a composer and a focused side reply owns its notice", async () => {
+  let here = "room";
+  setToastPlace(() => here);
+  document.body.innerHTML = '<section class="page-agent"><form class="composer"></form><aside class="room-side-thread"><form class="composer"><input></form></aside></section>';
+  const [main, side] = document.querySelectorAll<HTMLElement>(".composer");
+  const first = vi.spyOn(main, "getBoundingClientRect");
+  const second = vi.spyOn(side, "getBoundingClientRect").mockReturnValue(new DOMRect(560, 490, 310, 90));
+  side.querySelector("input")!.focus();
+  toaster.info("Failed");
+  expect(second).toHaveBeenCalledOnce();
+  here = "settings";
+  document.querySelector("section")!.hidden = true;
+  await vi.waitFor(() => expect(visible()).toEqual([]));
+  window.dispatchEvent(new Event("resize"));
+  expect(second).toHaveBeenCalledOnce();
+  expect(first).not.toHaveBeenCalled();
+  here = "room";
+  document.querySelector("section")!.hidden = false;
+  await vi.waitFor(() => expect(visible()).toEqual(["Failed"]));
+  expect(second).toHaveBeenCalledTimes(2);
 });

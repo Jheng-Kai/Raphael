@@ -1,7 +1,7 @@
 import * as api from "./api";
 import { dayNumber } from "./format";
 import { t } from "./i18n";
-import { loadingHTML } from "./loading";
+import { spinnerHTML } from "./loading";
 import { esc, ico, tabs, type IconName } from "./ui";
 
 export type LibraryKind = "document" | "page" | "image" | "video" | "audio" | "archive" | "file" | "link";
@@ -57,7 +57,7 @@ export function panelLibraryHTML(work: PanelWork | null, failed: boolean, now = 
   const shown = FILTERS.includes(filter) ? filter : "all";
   const files = (shown === "all" ? all : all.filter(item => FILTER_OF[item.kind] === shown)).sort((a, b) => b.at_ms - a.at_ms);
   const bar = `<div class="lib-filters">${tabs(FILTERS.map(id => ({ id, label: t(FILTER_KEYS[id]), attrs: ` data-lib-filter="${id}"` })), shown, { label: t("members.panelTab.library"), kind: "filter" })}</div>`;
-  if (!work && !failed) return bar + loadingHTML();
+  if (!work && !failed) return bar + `<div class="mb-card mb-card-wait">${spinnerHTML()}</div>`;
   if (!files.length) return bar + `<p class="mb-card mp-empty">${esc(t(failed ? "members.panelReadFailed" : EMPTY_KEYS[shown]))}</p>`;
   return bar + GROUPS.map(group => {
     const items = files.filter(item => groupOf(item.at_ms, now) === group.id);

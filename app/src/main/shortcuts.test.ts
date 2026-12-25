@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -98,7 +99,10 @@ test("palette filters escaped labels, executes once by Enter and dismisses throu
   expect(document.activeElement).toBe(input);
   expect(press(input, "k")).toBe("palette");
   expect(document.querySelector("files")).toBeNull();
-  input.value = "files"; input.dispatchEvent(new Event("input"));
+  const commit = startComposition(input, "files");
+  expect(run).not.toHaveBeenCalled();
+  expect(document.querySelectorAll("[data-command]")).toHaveLength(2);
+  commit();
   expect(document.querySelectorAll("[data-command]")).toHaveLength(1);
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   expect(run).toHaveBeenCalledTimes(1);

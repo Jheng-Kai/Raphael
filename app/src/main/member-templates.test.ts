@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 /// <reference types="node" />
+import { startComposition } from "./test-support/composition";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { previewTemplate, previewTemplateFile, starterTemplate, templateContents } from "./member-templates";
+import { stepOpenLayer } from "./dismissals";
 import { openMemberStore } from "./member-store";
 import { setLive } from "./live-size";
 import type { Member } from "./types";
@@ -130,7 +132,9 @@ test("store filtering stays local and install carries catalogue identity", async
   const store = openMemberStore({groupId:null, create});
   for (let i=0;i<6;i++) await Promise.resolve();
   const input = document.querySelector<HTMLInputElement>("[data-store-search]")!;
-  input.value = "Writer"; input.dispatchEvent(new Event("input"));
+  const commit = startComposition(input, "Writer");
+  expect(document.querySelectorAll(".store-grid .store-entry")).toHaveLength(2);
+  commit();
   expect(document.querySelectorAll(".store-entry")).toHaveLength(1);
   expect(api.core).toHaveBeenCalledTimes(1);
   expect(store.el.querySelector(".mb-dlg-head h2")!.textContent).toBe(t("store.title"));
@@ -177,12 +181,16 @@ test("an empty name is refused in the field, nothing is added, and typing again 
   const create = vi.fn(async () => ({id: 9, name: "Developer", tools: []}) as unknown as Member);
   await previewTemplate(starterTemplate(3), "slime:streaks-charcoal", create, null, vi.fn());
   const field = document.querySelector<HTMLInputElement>("[data-template-name]")!;
+  const reveal = vi.spyOn(field, "scrollIntoView");
   field.value = "   ";
+  document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!.focus();
   document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!.click();
   await flush();
   expect(create).not.toHaveBeenCalled();
   const again = document.querySelector<HTMLInputElement>("[data-template-name]")!;
   expect(again.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(again);
+  expect(reveal).toHaveBeenCalledWith(expect.objectContaining({block: "center"}));
   expect(document.querySelector(".field-error")!.textContent).toBe(t("members.nameEmpty"));
   expect(document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!.disabled).toBe(false);
   again.value = "Dev";
@@ -305,4 +313,162 @@ test.each(["en", "zh-TW", "zh-CN", "ja", "ko", "de", "es", "fr", "it", "pt-BR", 
 
 test("the opened words of a skill start on the row's own line", () => {
   expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain(".tpl-row-t .card-detail pre { padding-inline: 0; }");
+});
+
+test("the preview and the review are the wider dialog, their cards keep the hairline and a warning keeps its tint under the shared sheet", () => {
+  const plain: Record<string, string> = { "min(563px, 100%)": "563px", "min(442px, 100%)": "442px", "var(--hair)": "0.5px", "var(--chip-edge)": "teal", "var(--float-edge)": "gray", "var(--warn-soft)": "olive", "var(--panel)": "navy" };
+  const style = document.createElement("style");
+  style.textContent = Object.entries(plain).reduce((css, [from, to]) => css.split(from).join(to), ["member-store.css", "styles.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\r\n/g, "\n")).join("\n"));
+  document.head.append(style);
+  document.body.innerHTML = `<div class="mb-dialog template-preview"><div class="mb-dlg-body"><div class="tpl-alert is-risk"></div><div class="tpl-card"></div><div class="tpr-list"></div><div class="tpr-box"></div></div></div>`;
+  const of = (selector: string): CSSStyleDeclaration => getComputedStyle(document.querySelector(selector)!);
+  expect(of(".template-preview").width).toBe("563px");
+  expect(of(".template-preview").maxHeight).toBe("min(704px, 100%)");
+  expect(of(".tpl-alert").backgroundColor || of(".tpl-alert").background).toContain("olive");
+  for (const card of [".tpl-alert", ".tpl-card", ".tpr-list", ".tpr-box"]) expect([of(card).borderTopWidth, of(card).borderTopColor], card).toEqual(["0.5px", "teal"]);
+  style.remove();
+});
+
+test("a long word without spaces breaks inside the preview and the review", () => {
+  const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }\n.tpl-app > span, .tpr-app > b { min-width: 0; }\n");
+});
+
+test("each clipped instruction, personality, skill and schedule can be read at every width", async () => {
+  let resize!: () => void;
+  const disconnect = vi.fn();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(measure: () => void) { resize = measure; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  try {
+    const sample = starterTemplate(0);
+    const template = {...sample, instructions: "字".repeat(180), personality: "i".repeat(225),
+      skills: [...sample.skills, ...sample.skills], routines: [...sample.routines, ...sample.routines]};
+    await previewTemplate(template, "slime:blue-plain", vi.fn(), null, vi.fn());
+    const fields = [...document.querySelectorAll<HTMLElement>("[data-tpl-text]")];
+    expect(fields).toHaveLength(6);
+    let narrow = true;
+    for (const [index, field] of fields.entries()) {
+      Object.defineProperties(field, {clientHeight: {value: 40}, scrollHeight: {get: () => narrow && index !== 1 ? 60 : 40}});
+    }
+    const buttons = fields.map(field => field.nextElementSibling as HTMLButtonElement);
+    resize();
+    expect(buttons.map(button => button.hidden)).toEqual([false, true, false, false, false, false]);
+    for (const [index, button] of buttons.entries()) {
+      if (button.hidden) continue;
+      button.click();
+      expect(fields[index].hasAttribute("data-open")).toBe(true);
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+      expect(button.textContent).toBe(t("chat.showLess"));
+      if (index !== 0) button.click();
+    }
+    narrow = false;
+    resize();
+    expect(buttons.map(button => button.hidden)).toEqual([false, true, true, true, true, true]);
+    buttons[0].click();
+    expect(buttons.every(button => button.hidden)).toBe(true);
+    narrow = true;
+    resize();
+    expect(buttons[0].hidden).toBe(false);
+    document.querySelector<HTMLButtonElement>('.template-preview [data-dlg="close"]')!.click();
+    expect(disconnect).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+function gallery(): HTMLElement {
+  const store = openMemberStore({groupId: null, create: vi.fn()});
+  store.el.querySelector<HTMLButtonElement>('[data-dlg="templates"]')!.click();
+  return document.querySelector(".template-starters")!;
+}
+
+test("only the latest starter opens once and a local starter keeps scan findings without a third party notice", async () => {
+  const root = gallery();
+  const [first, second] = root.querySelectorAll<HTMLButtonElement>('[data-dlg="starter"]');
+  let finish!: (value: unknown) => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  first.click();
+  first.click();
+  expect(first.disabled).toBe(true);
+  expect(api.core).toHaveBeenCalledTimes(2);
+  api.core.mockResolvedValueOnce({template: starterTemplate(1), findings: [{kind:"injection", path:"template.instructions"}]});
+  second.click();
+  await flush();
+  finish({template: starterTemplate(0)});
+  await flush();
+  expect(document.querySelectorAll(".template-preview")).toHaveLength(1);
+  expect(document.querySelector<HTMLInputElement>("[data-template-name]")!.value).toBe(starterTemplate(1).name);
+  expect(said()).not.toContain(t("store.thirdParty"));
+  expect(said()).toContain(t("store.injection", {p0:t("members.instructions")}));
+});
+
+test("a closed gallery discards both the file chooser and a pending preview", async () => {
+  for (const action of ["open", "starter"]) {
+    const root = gallery();
+    const request = action === "open" ? api.memberTemplateFile : api.core;
+    let finish!: (value: unknown) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const button = root.querySelector<HTMLButtonElement>(`[data-dlg="${action}"]`)!;
+    button.click();
+    button.click();
+    expect(button.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('[data-dlg="close"]')!.click();
+    const reads = api.core.mock.calls.length;
+    finish(action === "open" ? JSON.stringify(starterTemplate(0)) : {template: starterTemplate(0)});
+    await flush();
+    expect(api.core.mock.calls).toHaveLength(reads);
+    expect(document.querySelector(".template-preview")).toBeNull();
+  }
+});
+
+test("Forward shows the catalogue received while away and never revives an old preview", async () => {
+  let finish!: (value: unknown) => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const store = openMemberStore({groupId: null, create: vi.fn()});
+  expect(stepOpenLayer("back")).toBe(true);
+  expect(store.el.isConnected).toBe(false);
+  finish({entries: [{id:"writer",name:"Writer",creator:"Example",summary:"Text",category:"marketing",avatar:"small-horns-pink",featured:true}]});
+  await flush();
+  expect(stepOpenLayer("forward")).toBe(true);
+  const entries = [...store.el.querySelectorAll<HTMLButtonElement>('[data-dlg="store-preview"]')];
+  expect(entries).toHaveLength(2);
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  entries.forEach(button => button.click());
+  expect(entries.every(button => button.disabled)).toBe(true);
+  expect(api.core).toHaveBeenCalledTimes(2);
+  stepOpenLayer("back");
+  stepOpenLayer("forward");
+  finish({template: starterTemplate(1)});
+  await flush();
+  expect(document.querySelector(".template-preview")).toBeNull();
+  expect(entries.every(button => !button.disabled)).toBe(true);
+  api.core.mockResolvedValueOnce({template: starterTemplate(1)});
+  entries[0].click();
+  await flush();
+  expect(document.querySelector(".template-preview")!.textContent).toContain(t("store.thirdParty"));
+});
+
+test("import holds the submitted name and restores the same open review on failure", async () => {
+  let finish!: (member: null) => void;
+  const create = vi.fn(() => new Promise<null>(resolve => { finish = resolve; }));
+  await previewTemplate(starterTemplate(3), "slime:blue-plain", create, null, vi.fn());
+  const field = document.querySelector<HTMLInputElement>("[data-template-name]")!;
+  field.value = "Draft";
+  const submit = document.querySelector<HTMLButtonElement>('[data-dlg="import"]')!;
+  document.querySelector<HTMLButtonElement>("[data-card-disclosure]")!.click();
+  submit.click();
+  submit.click();
+  expect(create).toHaveBeenCalledOnce();
+  expect(field.readOnly).toBe(true);
+  expect(submit.disabled).toBe(true);
+  expect(document.querySelector<HTMLButtonElement>('[data-dlg="close"]')!.disabled).toBe(true);
+  finish(null);
+  await flush();
+  expect(field.isConnected).toBe(true);
+  expect(field.value).toBe("Draft");
+  expect(field.readOnly).toBe(false);
+  expect(submit.disabled).toBe(false);
+  expect(document.querySelector<HTMLElement>(".card-detail")!.hidden).toBe(false);
+  expect(document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.disabled).toBe(true);
 });

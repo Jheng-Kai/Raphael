@@ -108,8 +108,7 @@ export function createMembers(host: MembersHost): MembersShell {
   let open = typeof innerWidth === "number" ? innerWidth >= DETAILS_COLUMN_MIN_PX : true;
   let panelBeforePage: { open: boolean; owned: boolean; tab: DetailsTab } | null = null;
   let stopLeaving: (() => void) | null = null;
-  let panelRead = false;
-  let refreshOnShow = false;
+  let panelFor: number | null = null;
   let saving = 0;
   let saved: Promise<unknown> = Promise.resolve();
   let rosterRead = (): void => {};
@@ -150,7 +149,7 @@ export function createMembers(host: MembersHost): MembersShell {
   });
 
   const details = createDetails({
-    visible: host.visible,
+    visible: panelVisible,
     app: host.app,
     member,
     list: () => list,
@@ -217,11 +216,25 @@ export function createMembers(host: MembersHost): MembersShell {
     panes.place();
   }
 
+  function panelVisible(): boolean {
+    return open && host.visible() && !details.el.parentElement?.classList.contains("is-room");
+  }
+
+  function syncPanel(keepTab = false): boolean {
+    if (!panelVisible()) {
+      if (panelFor !== null) details.suspend();
+      panelFor = null;
+      return false;
+    }
+    if (panelFor === current) return false;
+    panelFor = current;
+    details.showMember(keepTab);
+    return true;
+  }
+
   async function load(fromEvent = false): Promise<void> {
     if (saving) return;
     const mine = ++loads;
-    if (panelRead && refreshOnShow) details.refreshRoutines();
-    refreshOnShow = false;
     let read: MembersList;
     try {
       const fetch = () => api.membersList(getLocale());
@@ -231,7 +244,7 @@ export function createMembers(host: MembersHost): MembersShell {
       if (mine !== loads) return;
       if (list === null) {
         drawAll();
-        if (!panelRead) { panelRead = true; details.showMember(); }
+        syncPanel();
         rosterRead();
       }
       return;
@@ -261,16 +274,14 @@ export function createMembers(host: MembersHost): MembersShell {
     for (const m of read.members) previews.set(m.id, m.preview ?? "");
     for (const field of fields) field.refresh();
     const open = current === RAPHAEL_ID || ids.has(current) ? current : fallbackMemberId(read, current);
-    const firstPanel = !panelRead;
-    panelRead = true;
     if (open !== current) {
       current = open;
       host.onSelect(current);
-      details.showMember();
-    } else if (firstPanel) details.showMember();
+    }
+    const started = syncPanel();
     drawAll(!settled || current !== openMember || faceKey(member()) !== panelFace);
     rosterRead();
-    if (!first && !settled) details.refreshResources();
+    if (!first && !settled && !started) details.refreshResources();
     host.onUpdate?.();
     readCurrent();
   }
@@ -344,7 +355,7 @@ export function createMembers(host: MembersHost): MembersShell {
     current = id;
     fresh = new Set();
     host.onSelect(id);
-    details.showMember(keepDetailsTab);
+    syncPanel(keepDetailsTab);
     drawAll();
     column.reveal(id);
     host.onOpenThread?.();
@@ -377,10 +388,11 @@ export function createMembers(host: MembersHost): MembersShell {
       details.el.classList.remove("is-in");
       void details.el.offsetWidth;
       details.el.classList.add("is-in");
+      syncPanel();
       details.overview();
-      details.refreshRoutines();
       if (document.documentElement.hasAttribute("data-keys")) details.el.querySelector<HTMLElement>('[data-det="close"]')?.focus({ preventScroll: true });
     } else {
+      syncPanel();
       details.el.classList.remove("is-in");
       const fold = (): void => {
         details.el.hidden = true;
@@ -615,7 +627,7 @@ export function createMembers(host: MembersHost): MembersShell {
     load,
     loaded: () => list !== null,
     ready: () => rosterReady,
-    show: () => { column.draw(); panes.place(); },
+    show: () => { column.draw(); panes.place(); if (list) syncPanel(true); },
     changed,
     detailsOpen: () => open,
     setDetails,
@@ -645,7 +657,8 @@ export function createMembers(host: MembersHost): MembersShell {
     },
     refreshContext() { details.refreshContext(); },
     hide() {
-      refreshOnShow = true;
+      details.suspend();
+      panelFor = null;
       panes.place();
       column.draw();
       if (refreshTimer !== null) clearTimeout(refreshTimer);

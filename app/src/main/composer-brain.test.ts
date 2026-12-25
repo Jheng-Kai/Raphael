@@ -1,3 +1,4 @@
+import { startComposition } from "./test-support/composition";
 import { t } from "./i18n";
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
@@ -554,6 +555,18 @@ test("another provider starts with no search", async () => {
   expect(listed()).toHaveLength(13);
 });
 
+test("the model depth keeps the native range keys and focus", async () => {
+  await opened();
+  const range = q<HTMLInputElement>(".mc-range")!;
+  range.focus();
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    range.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(range);
+  }
+});
+
 test("a list that arrives while the owner drags the depth leaves the slider where it is", async () => {
   const { emit } = await opened();
   const range = q<HTMLInputElement>(".mc-range")!;
@@ -839,4 +852,20 @@ test("an effort slider's dot is drawn inside a box that is whole device pixels a
   const css = readFileSync(join(__dirname, "model-picker.css"), "utf8");
   expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }");
   expect(css).toContain(".mc-dots { position: absolute; inset: 0 4px;");
+});
+
+test("the composer keeps an active model search when a refresh shrinks the list", async () => {
+  crowd(13);
+  const view = await opened();
+  toModels();
+  const search = q<HTMLInputElement>(".cb-search")!;
+  const commit = startComposition(search, "newer 0");
+  search.setSelectionRange(1, 4);
+  crowd(12); view.emit("ProvidersChanged"); await flush();
+  expect(q(".cb-search")).toBe(search);
+  commit(); await flush();
+  const again = q<HTMLInputElement>(".cb-search")!;
+  expect(document.activeElement).toBe(again);
+  expect([again.selectionStart, again.selectionEnd]).toEqual([1, 4]);
+  expect(listed()).toEqual(["@p:n0"]);
 });
