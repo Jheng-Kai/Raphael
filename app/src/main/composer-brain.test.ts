@@ -1049,7 +1049,7 @@ test("the head of the model list draws its mark at 16 px with the same room eith
 });
 
 test("the provider button stands in the middle of the model list's head and wears the select's edge", () => {
-  expect(said("composer-brain.css", ".cb-body > .cb-head")).toContain("display: grid; grid-template-columns: var(--h-ctl) minmax(0, 1fr) var(--h-ctl);");
+  expect(said("composer-brain.css", ".cb-body > .cb-head")).toContain("display: grid; grid-template-columns: var(--h-ctl-lg) minmax(0, 1fr) var(--h-ctl-lg);");
   expect(said("composer-brain.css", ".cb-body > .cb-head h3")).toContain("justify-content: center;");
   const button = said("composer-brain.css", ".menu.cb-menu .cb-switch");
   for (const part of ["max-width: 100%;", "height: var(--h-field);", "border: 1px solid light-dark(var(--field-edge), var(--chip-edge));", "border-radius: var(--r-sm);", "font-size: var(--fs-xs);"]) expect(button).toContain(part);
