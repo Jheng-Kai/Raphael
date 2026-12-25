@@ -1,10 +1,11 @@
 import { proactiveId } from "./proactive-catalogs";
-import { rewindId } from "./rewind-catalogs";
+import { updateId } from "./update-catalogs";
+import { rewindId } from "./rewind-catalogs"; import { skillEditsId } from "./skill-edit-catalogs";
+import { accountId } from "./account-catalogs";
 import { permissionId } from "./permission-catalogs";
 import { tourId } from "./tour-catalogs";
 import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const id = {
   "settings.nextMessagePrediction": "Sarankan pesan berikutnya",
   "settings.memoryBackground": "Rapikan memori di latar belakang",
@@ -218,7 +219,6 @@ export const id = {
   "services.why.visionSame": "Model tiap anggota membaca gambarnya sendiri; jika tidak bisa, model jawaban yang membacanya, atau pilih model lain di sini.",
   "services.why.visionModel": "Model ini membaca gambar hanya untuk anggota yang modelnya tidak bisa.",
   "update.openReleases": "Buka halaman rilis",
-  "update.waiting": "Pembaruan dimulai setelah anggota selesai",
   "update.cancel": "Batalkan pembaruan",
   "update.unavailable": "Pembaruan tidak tersedia di versi ini",
   "update.versionError": "Versi bertanda tangan tidak cocok. Pembaruan lama atau yang diputar ulang ditolak",
@@ -554,7 +554,7 @@ export const id = {
   "missing.docker": "Komputer memerlukan Docker Desktop. Unduh dan pasang dari tab Komputer.",
   "missing.hidden": "Karakter dan grup yang disembunyikan tidak bisa dibaca sekarang. Jika masih gagal, mulai ulang Raphael.",
   "missing.routines": "Rutinitas tidak bisa dibaca sekarang. Buka lagi detailnya lalu coba lagi.",
-  "missing.startup": "Raphael gagal menyelesaikan startup sehingga pengaturan tidak tersedia. Tutup jendela dan mulai ulang; laporkan jika berlanjut.",
+  "missing.startup": "Raphael gagal dimulai sehingga pengaturan tidak dapat dibuka.",
   "missing.newerDatabase": "Data ini dibuat oleh versi Raphael yang lebih baru. Perbarui Raphael untuk membukanya.",
   "missing.databaseRecovery": "Raphael tidak dapat membuka datanya. Tutup Raphael sebelum memindahkan atau memulihkan berkas.",
   "missing.databaseRecoveryPath": "Berkas basis data: {p0}",
@@ -2311,5 +2311,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...permissionId,
+  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...skillEditsId, ...accountId, ...updateId, ...permissionId,
 } satisfies Messages;

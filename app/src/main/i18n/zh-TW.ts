@@ -1,5 +1,7 @@
 import { proactiveZh } from "./proactive-catalogs";
-import { rewindZh } from "./rewind-catalogs";
+import { updateZh } from "./update-catalogs";
+import { rewindZh } from "./rewind-catalogs"; import { skillEditsZh } from "./skill-edit-catalogs";
+import { accountZh } from "./account-catalogs";
 import { permissionZh } from "./permission-catalogs";
 import { tourZh } from "./tour-catalogs";
 import { analysisZh } from "./analysis-catalogs";
@@ -193,7 +195,6 @@ export const zhTW = {
   "services.why.visionSame": "成員的模型看得懂圖就自己看；看不懂的，由回答模型看，或在這裡另選一個模型。",
   "services.why.visionModel": "成員自己的模型看不懂圖時，才由這個模型看。",
   "update.openReleases": "開啟發布頁",
-  "update.waiting": "成員忙完就會更新",
   "update.cancel": "取消更新",
   "update.unavailable": "這個版本無法使用更新功能",
   "update.versionError": "更新簽章的版本不符，已拒絕安裝舊版或重播的更新",
@@ -577,8 +578,7 @@ export const zhTW = {
   "mail.errCc": "這個寄件者不能加副本", "mail.errEmpty": "主旨和內文都要寫", "mail.errForbidden": "你的安全規則不允許寄出這封信",
   "mail.errFailed": "請先確認信件是否已寄出，若確定未寄出，修改草稿後再傳送。", "mail.errOther": "沒有傳送成功",
   "mail.updated": "草稿剛被更新，請看過新內容再傳送",
-  ...navZh,
-  ...homeZh,
+  ...navZh, ...homeZh,
   ...reviewZh,
   "conversations.now": "剛剛",
   "conversations.minutes": "{p0} 分鐘前",
@@ -2118,7 +2118,7 @@ export const zhTW = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每週額度 · Opus",
   "usage.weeklySonnet": "每週額度 · Sonnet",
-  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...permissionZh,
+  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...skillEditsZh, ...accountZh, ...updateZh, ...permissionZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

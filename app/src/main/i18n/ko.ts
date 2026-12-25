@@ -1,10 +1,11 @@
 import { proactiveKo } from "./proactive-catalogs";
-import { rewindKo } from "./rewind-catalogs";
+import { updateKo } from "./update-catalogs";
+import { rewindKo } from "./rewind-catalogs"; import { skillEditsKo } from "./skill-edit-catalogs";
+import { accountKo } from "./account-catalogs";
 import { permissionKo } from "./permission-catalogs";
 import { tourKo } from "./tour-catalogs";
 import { analysisKo } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const ko = {
   "settings.nextMessagePrediction": "다음 메시지 추천",
   "settings.memoryBackground": "백그라운드에서 기억 정리",
@@ -218,7 +219,6 @@ export const ko = {
   "services.why.visionSame": "멤버의 모델이 이미지를 읽을 수 있으면 직접 읽습니다. 읽을 수 없으면 답변 모델이 읽거나, 여기에서 다른 모델을 선택하세요.",
   "services.why.visionModel": "멤버 자신의 모델이 이미지를 읽을 수 없을 때만 이 모델이 읽습니다.",
   "update.openReleases": "릴리스 페이지 열기",
-  "update.waiting": "멤버가 작업을 마치면 업데이트합니다",
   "update.cancel": "업데이트 취소",
   "update.unavailable": "이 빌드에서는 업데이트할 수 없습니다",
   "update.versionError": "서명된 버전이 일치하지 않습니다. 이전 업데이트나 재전송된 업데이트는 거부됩니다",
@@ -554,7 +554,7 @@ export const ko = {
   "missing.docker": "컴퓨터에 Docker Desktop이 필요합니다. 컴퓨터 탭에서 다운로드하여 설치하세요.",
   "missing.hidden": "숨긴 캐릭터와 그룹을 지금 읽을 수 없습니다. 다시 시도해도 실패하면 Raphael을 다시 시작하세요.",
   "missing.routines": "지금 정기 작업을 읽을 수 없습니다. 세부 정보를 다시 열고 다시 시도하세요.",
-  "missing.startup": "Raphael을 시작하지 못해 설정을 사용할 수 없습니다. 창을 닫고 재시작하세요. 계속되면 문제를 보고하세요.",
+  "missing.startup": "Raphael을 시작하지 못해 설정을 열 수 없습니다.",
   "missing.newerDatabase": "이 데이터는 더 최신 버전의 Raphael에서 생성되었습니다. Raphael을 업데이트한 후 열어 주세요.",
   "missing.databaseRecovery": "Raphael에서 데이터를 열지 못했습니다. 파일을 이동하거나 복원하기 전에 Raphael을 종료하세요.",
   "missing.databaseRecoveryPath": "데이터베이스 파일: {p0}",
@@ -2311,5 +2311,5 @@ export const ko = {
   "report.allWellNoLimit": "《알림. 모두 정상입니다.》",
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
-  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...permissionKo,
+  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...skillEditsKo, ...accountKo, ...updateKo, ...permissionKo,
 } satisfies Messages;

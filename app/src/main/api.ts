@@ -86,12 +86,16 @@ function answered(): void {
   coreAnswered();
 }
 
+let rosterRead = 0;
+
 function ask<T>(method: string, params: object): Promise<T> {
+  const roster = method === "members.list" && !("panel_member_id" in params) ? ++rosterRead : undefined;
   const asked = invoke<T>("core_call", { method, params });
   trackCoreCall(asked);
   const call = asked.then(answer => {
     answered();
-    remember(method, params, answer);
+    if (method === "members.delete") rosterRead++;
+    if (roster === undefined || roster === rosterRead) remember(method, params, answer);
     return answer;
   });
   if (!method.startsWith("members.") || method === "members.picture") return call;
@@ -157,7 +161,7 @@ export const brainsCli = (): Promise<{ clis: CliBrain[] }> => core("brains.cli")
 export const chatgptStatus = (): Promise<ChatGptStatus> => core("chatgpt.status");
 export const chatgptSignIn = (language: string): Promise<ChatGptStatus> => core("chatgpt.sign_in", { enable_plan: true, language });
 export const chatgptCancel = (): Promise<{ cancelled: boolean }> => core("chatgpt.cancel");
-export const chatgptSignOut = (): Promise<{ signed_out: boolean }> => core("chatgpt.sign_out");
+export const chatgptSignOut = (): Promise<{ signed_out: boolean; remote_revocation_confirmed: boolean; warning: string }> => core("chatgpt.sign_out");
 export const chatgptModels = (): Promise<{ models: unknown[] }> => core("chatgpt.models");
 export const brainsCliLogin = (id: CliBrainId, options: { again?: boolean; cancel?: boolean } = {}): Promise<{ started: boolean; reconnected?: boolean; running?: boolean }> => core("brains.cli_login", { id, ...options });
 export const brainsCliDisconnect = (id: CliBrainId): Promise<{ disconnected: true }> => core("brains.cli_disconnect", { id });
@@ -498,7 +502,7 @@ export const speechSay = (text: string, language: string): Promise<{ id?: string
   core("speech.say", { text, language });
 
 export interface UpdateView { state: "idle" | "checking" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
-export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });
+export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel" | "restart"): Promise<UpdateView> => invoke("update_control", { action });
 export const openTeamFile = (path: string): Promise<void> => invoke("open_team_file", { path });
 export const checkMessagePaths = (member_id: number, paths: string[]): Promise<{ allowed: string[] }> =>
   core("computer.message_paths", { member_id, paths });

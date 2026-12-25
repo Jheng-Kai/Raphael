@@ -1,10 +1,11 @@
 import { proactiveRu } from "./proactive-catalogs";
-import { rewindRu } from "./rewind-catalogs";
+import { updateRu } from "./update-catalogs";
+import { rewindRu } from "./rewind-catalogs"; import { skillEditsRu } from "./skill-edit-catalogs";
+import { accountRu } from "./account-catalogs";
 import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
 import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const ru = {
   "settings.nextMessagePrediction": "Предлагать следующее сообщение",
   "settings.memoryBackground": "Упорядочивать память в фоне",
@@ -218,7 +219,6 @@ export const ru = {
   "services.why.visionSame": "Модель участника сама читает изображения; если не умеет, их читает модель ответа, или выберите здесь другую.",
   "services.why.visionModel": "Эта модель читает изображения только для участника, чья модель этого не умеет.",
   "update.openReleases": "Открыть страницу выпусков",
-  "update.waiting": "Обновление начнётся, когда участники закончат работу",
   "update.cancel": "Отменить обновление",
   "update.unavailable": "В этой сборке обновления недоступны",
   "update.versionError": "Подписанная версия не совпадает. Старые или повторно отправленные обновления отклоняются",
@@ -554,7 +554,7 @@ export const ru = {
   "missing.docker": "Компьютеру нужен Docker Desktop. Скачайте и установите его на вкладке «Компьютер».",
   "missing.hidden": "Скрытых персонажей и группы сейчас не удаётся прочитать. Если сбой повторится, перезапустите Raphael.",
   "missing.routines": "Сейчас не удаётся прочитать регулярные задачи. Откройте подробности снова и повторите попытку.",
-  "missing.startup": "Raphael не завершил запуск, настройки недоступны. Закройте окно и перезапустите; сообщите, если проблема остаётся.",
+  "missing.startup": "Не удалось запустить Raphael. Настройки недоступны.",
   "missing.newerDatabase": "Эти данные созданы более новой версией Raphael. Обновите Raphael, чтобы открыть их.",
   "missing.databaseRecovery": "Raphael не удалось открыть данные. Закройте Raphael перед перемещением или восстановлением файлов.",
   "missing.databaseRecoveryPath": "Файл базы данных: {p0}",
@@ -2311,5 +2311,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...permissionRu,
+  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...skillEditsRu, ...accountRu, ...updateRu, ...permissionRu,
 } satisfies Messages;

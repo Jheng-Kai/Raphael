@@ -2,15 +2,17 @@ import asyncio
 import json
 import re
 import sqlite3
+from contextlib import ExitStack
 from pathlib import Path
 from typing import NamedTuple
 
 from ..brain.settings import SettingsStore
 from ..folders import choice, path_key
 from .store import MemberError, MemberStore, _text
-from ..bots.homes import HomeError, digest, redact_secrets
+from ..bots.homes import HomeError, atomic, digest, redact_secrets
 from .project_skills import SECRET_FILE, project_documents, project_rules, read_project_text, safe_project_path
 from .skill_library import SHARED, SkillHomes, SkillLibrary
+from .skill_names import with_name
 from .skill_plugins import PluginSets
 from .skill_references import SHARED_FOLDER
 
@@ -324,17 +326,19 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
     def _mirror(self, member_id: int, overrides=None) -> None:
         self._write_skill_mirror(member_id, self._owned_skill_inputs(member_id), overrides)
 
-    def _write_skill_mirror(self, member_id, inputs, overrides=None):
+    def _write_skill_mirror(self, member_id, inputs, overrides=None, *, journal_dates=True):
         skills = []
-        for skill, (_, _, path, _) in zip(self._read_skill_details(inputs), inputs, strict=True):
+        details = self._read_skill_details(inputs, journal_dates=journal_dates)
+        for skill, (_, _, path, _) in zip(details, inputs, strict=True):
             skills.append({**skill, **(overrides or {}).get(skill["id"], {}), "references": self._file_reference_hashes(member_id, path)})
         self.homes.mirror(member_id, "skills.json", json.dumps(skills, ensure_ascii=False, indent=2) + "\n")
 
-    async def _mirror_async(self, member_id, overrides=None):
+    async def _mirror_async(self, member_id, overrides=None, *, journal_dates=True):
         while True:
             revision = self.skill_revision()
             try:
-                await asyncio.to_thread(self._write_skill_mirror, member_id, self._owned_skill_inputs(member_id), overrides)
+                await asyncio.to_thread(self._write_skill_mirror, member_id, self._owned_skill_inputs(member_id), overrides,
+                                        journal_dates=journal_dates)
             except OSError:
                 if revision == self.skill_revision():
                     raise
@@ -431,21 +435,28 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
 
     def _document(self, inputs):
         skill = self._read_skill_details(inputs, tolerate_missing=True)[0]
-        path = self.homes.safe(inputs[0][2])
+        owner, _, document, plugin = inputs[0]
+        path = self.homes.safe(document)
         try:
             if path.stat().st_size > MAX_SKILL_BYTES:
                 raise MemberError("size", "skill document is too large")
+            if owner == SHARED and plugin is None and not skill.get("shared"):
+                pending = self._package_info_at(path).get("pending_text")
+                if pending:
+                    skill["update_text"] = pending
             return skill, path.read_text(encoding="utf-8")
         except FileNotFoundError:
             raise MemberError("not_found", "the skill document is gone") from None
         except (OSError, UnicodeError):
             raise MemberError("io", "could not read the skill document") from None
 
-    def rewrite_skill(self, member_id: int, skill_id: int, text: object, *, mirror=True) -> dict:
+    def rewrite_skill(self, member_id: int, skill_id: int, text: object, *, mirror=True, rename=False) -> dict:
         self.require_owned(member_id, skill_id)
         current = self._skill(member_id, skill_id)
         if not isinstance(text, str):
             raise MemberError("skill", "skill must be a UTF-8 Markdown document")
+        info = self.package_info(member_id, skill_id) if member_id == SHARED else {}
+        accepting = not rename and info.get("pending_text") == text
         text = redact_secrets(text.replace("\r\n", "\n"))
         if len(text.encode("utf-8")) > MAX_SKILL_BYTES:
             raise MemberError("size", "skill document is too large")
@@ -454,18 +465,32 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         metadata = parse_skill(text, writing=True, previous_name=current["name"])
         name = metadata.name
         _, previous_text = self.document(member_id, skill_id)
-        if skill_metadata(previous_text)[0] == skill_metadata(text)[0]:
+        if accepting or skill_metadata(previous_text)[0] == skill_metadata(text)[0]:
             name = current["name"]
         source = current["source"]
         name = self._available_skill_name(member_id, source, text, name, exclude=skill_id)
         path = self._path(member_id, skill_id)
         try:
-            with self.conn:
-                self.conn.execute("UPDATE member_skills SET name=?,description=?,disable_model_invocation=?,user_invocable=? "
-                                  "WHERE member_id=? AND id=?", (stored_skill_name(name, skill_plugin(text, source)),
-                                  metadata.description, metadata.disable_model_invocation, metadata.user_invocable, member_id, skill_id))
-                path.parent.mkdir(parents=True, exist_ok=True)
-                self.homes.keep(member_id, f"skills/{skill_id}/SKILL.md", text)
+            with ExitStack() as rollback:
+                with self.conn:
+                    self.conn.execute("UPDATE member_skills SET name=?,description=?,disable_model_invocation=?,user_invocable=? "
+                                      "WHERE member_id=? AND id=?", (stored_skill_name(name, skill_plugin(text, source)),
+                                      metadata.description, metadata.disable_model_invocation, metadata.user_invocable, member_id, skill_id))
+                    if accepting or rename and info:
+                        record = self.homes.safe(path.with_name(".raphael-source.json"))
+                        original = record.read_bytes()
+                        if accepting:
+                            info.pop("pending_text")
+                        else:
+                            info.update(renamed=True, upstream_name=info.get("upstream_name") or skill_metadata(previous_text)[0])
+                            if info.get("pending_text"):
+                                info["pending_text"] = with_name(info["pending_text"], name)
+                        if accepting or current["revision"] == info.get("installed_hash"):
+                            info["installed_hash"] = digest(text.encode())
+                        atomic(record, json.dumps(info).encode())
+                        rollback.callback(atomic, record, original)
+                    self.homes.write(member_id, f"skills/{skill_id}/SKILL.md", text, expected_hash=current["revision"])
+                rollback.pop_all()
         except OSError:
             raise MemberError("io", "could not keep the skill document") from None
         if mirror:

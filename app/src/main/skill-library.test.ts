@@ -1034,3 +1034,93 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   root.querySelector("#skl-rename")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
 });
+
+test("a waiting update keeps the open document and replaces it in one press with the displayed revision", async () => {
+  const original = { ...packages()[2]!, updatable: true, source: "example/notes" };
+  const pending = { ...original, skills: [{ ...original.skills[0]!, update_waiting: true, revision: "owner-copy" }] };
+  let replaced = false;
+  const { root, library, state } = await setup((method, params) => {
+    if (method === "skills.library.update") return { package: pending };
+    if (method === "members.skills.read") return replaced
+      ? { text: "New instructions" }
+      : { text: "My instructions", skill: { revision: "owner-copy", update_text: "New instructions" } };
+    if (method === "members.skills.update" && params.id === 6) replaced = true;
+    return {};
+  });
+  state.packages = [original];
+  await library.load();
+  press(root, '[data-skl="open-skill"]');
+  await settle();
+  press(root, '[data-skl="refresh"]');
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("My instructions");
+  expect(root.querySelector(".skl-latest")).toBeNull();
+  expect(root.querySelector('[data-skl="refresh"]')).toBeNull();
+  const button = root.querySelector<HTMLButtonElement>('[data-skl="replace"]')!;
+  expect(button.classList.contains("danger")).toBe(true);
+  expect(button.textContent).toBe("用新版取代我的版本");
+  const warning = root.querySelector(`#${button.getAttribute("aria-describedby")}`)!;
+  expect(warning.textContent).toContain("「會議紀錄」有新版本");
+  expect(warning.textContent).toContain("就會失去你做的修改");
+  expect(api.core.mock.calls.filter(([method]) => method === "members.skills.update")).toHaveLength(0);
+  button.click();
+  expect(root.querySelector('[data-skl="replace"][disabled][aria-busy="true"] .spin')).not.toBeNull();
+  expect(root.querySelector('[data-skl="remove"][disabled]')).not.toBeNull();
+  await settle();
+  expect(api.core).toHaveBeenCalledWith("members.skills.update", { member_id: 0, shared: true, id: 6, expected_hash: "owner-copy", text: "New instructions" });
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("New instructions");
+  expect(root.querySelector('[data-skl="replace"]')).toBeNull();
+  expect(root.querySelector(".skl-latest")?.textContent).toBe("最新");
+});
+
+test("a package names each waiting skill and a single press replaces only the chosen one", async () => {
+  const pack = packages()[1]!;
+  const pending = { ...pack, latest: true, skills: pack.skills.map(s => ({ ...s, update_waiting: true, revision: "copy-" + s.id })) };
+  const { root, library, state } = await setup((method, params) => {
+    if (method === "members.skills.read") return { text: "Local instructions", skill: { revision: "copy-" + params.id, update_text: "Source instructions" } };
+    if (method === "members.skills.update") state.packages = [{ ...pack, skills: [pending.skills[0]!, pack.skills[1]!] }];
+    return {};
+  });
+  state.packages = [pending];
+  await library.load();
+  expect(root.querySelector(".skl-description")?.textContent).toBe("有更新可用");
+  press(root, '[data-skl="open"]');
+  expect(root.querySelector(".skl-latest")).toBeNull();
+  expect(root.querySelectorAll('[data-skl="replace"]')).toHaveLength(2);
+  expect(root.querySelectorAll('[role="status"]')[0]?.textContent).toContain("來源核對");
+  expect(root.querySelectorAll('[role="status"]')[1]?.textContent).toContain("每週摘要");
+  press(root, '[data-skl="open-skill"][data-id="4"]');
+  await settle();
+  expect(root.querySelectorAll('[data-skl="replace"]')).toHaveLength(1);
+  expect(root.querySelector('[data-skl="replace"]')?.getAttribute("data-id")).toBe("4");
+  press(root, '[data-skl="back"]');
+  press(root, '[data-skl="replace"][data-id="5"]');
+  await settle();
+  expect(api.core.mock.calls.filter(([method]) => method === "members.skills.update")).toEqual([
+    ["members.skills.update", { member_id: 0, shared: true, id: 5, expected_hash: "copy-5", text: "Source instructions" }],
+  ]);
+  expect(root.querySelectorAll('[data-skl="replace"]')).toHaveLength(1);
+  expect(root.querySelector('[data-skl="replace"]')?.getAttribute("data-id")).toBe("4");
+  expect(root.querySelector(".skl-latest")).toBeNull();
+});
+
+test.each(["edited", "failed"])("a replacement that cannot be made keeps the warning and reloads the current skill (%s)", async reason => {
+  const pack = packages()[1]!;
+  const pending = { ...pack, skills: [{ ...pack.skills[0]!, update_waiting: true, revision: "before" }, pack.skills[1]!] };
+  const { root, library, state } = await setup(method => {
+    if (method === "members.skills.read") return { text: "Still mine", skill: { revision: reason === "edited" ? "after" : "before", update_text: "New" } };
+    throw new Error("Could not write");
+  });
+  state.packages = [pending];
+  await library.load();
+  const info = vi.spyOn(toaster, "info").mockImplementation(() => {});
+  press(root, '[data-skl="open"]');
+  press(root, '[data-skl="open-skill"][data-id="4"]');
+  await settle();
+  press(root, '[data-skl="replace"]');
+  await settle();
+  expect(api.core.mock.calls.filter(([method]) => method === "members.skills.update")).toHaveLength(reason === "edited" ? 0 : 1);
+  expect(info).toHaveBeenCalledWith("沒有成功，請再試一次。");
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Still mine");
+  expect(root.querySelector('[data-skl="replace"]:not([disabled])')).not.toBeNull();
+});

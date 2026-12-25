@@ -273,7 +273,12 @@ pub fn run() {
                         launched_at.elapsed().as_millis()
                     );
                 }
-                Err(err) => log::error!("the Python core is not running: {err}"),
+                Err(err) => {
+                    log::error!("the Python core is not running: {err}");
+                    if let Some(event) = core_launch_failed(app.handle()) {
+                        commands::tell_main_window(event);
+                    }
+                }
             }
 
             for (level, message) in &migration.notes {
@@ -461,6 +466,19 @@ pub fn startup_plugins_for_tests<R: Runtime>(
     })
 }
 
+struct CoreLaunchFailed;
+
+fn core_launch_failed<R: Runtime>(app: &AppHandle<R>) -> Option<commands::MainEvent> {
+    app.manage(CoreLaunchFailed);
+    commands::main_event_from(
+        &rpc::Notification {
+            method: core_process::CORE_DOWN.into(),
+            params: serde_json::json!({}),
+        },
+        false,
+    )
+}
+
 fn early_state<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .manage(overlay::mouse::Windows::default())
@@ -616,6 +634,20 @@ fn log_plugin<R: Runtime>() -> TauriPlugin<R> {
 #[cfg(test)]
 mod early_state_tests {
     use super::*;
+
+    #[test]
+    fn a_failed_launch_reports_the_same_startup_notice_as_exhausted_retries() {
+        let app = early_state(tauri::test::mock_builder())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        assert!(app.try_state::<CoreLaunchFailed>().is_none());
+        let event = core_launch_failed(app.handle());
+        assert!(app.try_state::<CoreLaunchFailed>().is_some());
+        assert!(
+            matches!(event, Some(commands::MainEvent::SetupMissing { missing })
+            if missing["requirement"] == "startup" && missing["state"] == "broken")
+        );
+    }
 
     #[test]
     fn a_page_finds_the_update_state_before_setup_runs() {

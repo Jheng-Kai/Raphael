@@ -4,6 +4,7 @@ import pytest
 
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.cli.loop import Sessions
+from raphael_core.agent.history import AgentHistory
 from raphael_core.background.cli import RoomCliSessions, room_conversation
 from .conftest import until
 from .test_room_cli import Brains
@@ -184,3 +185,45 @@ async def test_a_resumed_room_session_is_told_project_rules_once_when_they_chang
     assert first.count("Use tabs.") == 1 and "Project rules" not in second
     assert third.count("Use spaces.") == 1 and "replaces any earlier copy" in third and "Use tabs." not in third
     assert "Project rules: none now." in fourth and "Use spaces." not in fourth
+
+
+@pytest.mark.parametrize("fold", [False, True])
+async def test_a_resumed_room_session_reads_a_late_reply_once_with_its_original_message_id(meeting, monkeypatch, tmp_path, fold):
+    rig, members, rooms, room, alice = meeting
+    members.store.update_member(alice.id, model="cli:claude")
+    rig.service.use_cli(Brains(tmp_path))
+    calls = []
+    play(monkeypatch, calls)
+    await ask(rooms, room, "@Alice open the agenda", "open")
+    thread = rooms._thread(room)
+    history = AgentHistory(rig.conn)
+    turn = history.add(session_id="schedule", question="Choose a time", route="room", prefix="", text="",
+                       status="running", source="room", scope="room", room_id=room["id"], thread_id=thread)
+    with rig.conn:
+        message = rig.conn.execute("INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id) "
+                                   "VALUES (?,?,0,'',1,?)", (room["id"], thread, turn)).lastrowid
+    await ask(rooms, room, "@Alice check the date", "date")
+    if fold:
+        through = rig.conn.execute("SELECT arrival_id FROM room_messages WHERE request_id='date'").fetchone()[0]
+        rooms.summaries._save(room["id"], thread, "The date was checked.", through)
+    history.resolve(turn, prefix="", text="Meet at noon.", status="done")
+    await ask(rooms, room, "@Alice what time?", "time")
+    await ask(rooms, room, "@Alice confirm", "confirm")
+    assert [call["user"].count("Meet at noon.") for call in calls] == [0, 0, 1, 0]
+    assert all(call["session"] == "native-1" for call in calls[1:])
+    prompt = calls[2]["user"]
+    assert prompt.index("Answer 2.") < prompt.index("Meet at noon.") < prompt.index("what time?")
+    assert f'"id": {message}, "member_id": 0' in prompt and "check the date" not in prompt
+
+
+async def test_a_late_cli_save_cannot_rewind_the_same_room_session(meeting):
+    rig, _, rooms, room, alice = meeting
+    sessions = RoomCliSessions(rig.conn)
+    key = room_conversation(room["id"], rooms._thread(room))
+    sessions.put(alice.id, "cli:claude", "current", key)
+    sessions.put_context(alice.id, "cli:claude", "current", {"turn": 12, "tokens": 40}, key)
+    sessions.put_context(alice.id, "cli:claude", "current", {"turn": 9, "tokens": 20}, key)
+    assert sessions.get_context(alice.id, "cli:claude", "current", key) == {"turn": 12, "tokens": 40}
+    sessions.put(alice.id, "cli:claude", "renewed", key)
+    sessions.put_context(alice.id, "cli:claude", "renewed", {"turn": 9}, key)
+    assert sessions.get_context(alice.id, "cli:claude", "renewed", key) == {"turn": 9}

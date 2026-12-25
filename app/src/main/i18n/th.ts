@@ -1,10 +1,11 @@
 import { proactiveTh } from "./proactive-catalogs";
-import { rewindTh } from "./rewind-catalogs";
+import { updateTh } from "./update-catalogs";
+import { rewindTh } from "./rewind-catalogs"; import { skillEditsTh } from "./skill-edit-catalogs";
+import { accountTh } from "./account-catalogs";
 import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
 import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const th = {
   "settings.nextMessagePrediction": "แนะนำข้อความถัดไป",
   "settings.memoryBackground": "จัดระเบียบความจำเบื้องหลัง",
@@ -218,7 +219,6 @@ export const th = {
   "services.why.visionSame": "โมเดลของสมาชิกอ่านภาพเอง หากอ่านไม่ได้ โมเดลตอบจะอ่านแทน หรือเลือกโมเดลอื่นที่นี่",
   "services.why.visionModel": "โมเดลนี้อ่านภาพเฉพาะให้สมาชิกที่โมเดลของตัวเองอ่านไม่ได้",
   "update.openReleases": "เปิดหน้าเผยแพร่",
-  "update.waiting": "จะอัปเดตเมื่อสมาชิกทำงานเสร็จ",
   "update.cancel": "ยกเลิกการอัปเดต",
   "update.unavailable": "บิลด์นี้ไม่รองรับการอัปเดต",
   "update.versionError": "เวอร์ชันที่ลงนามไม่ตรงกัน ปฏิเสธการอัปเดตเก่าหรือที่ส่งซ้ำ",
@@ -554,7 +554,7 @@ export const th = {
   "missing.docker": "คอมพิวเตอร์ต้องใช้ Docker Desktop ดาวน์โหลดและติดตั้งได้จากแท็บคอมพิวเตอร์",
   "missing.hidden": "ตอนนี้อ่านตัวละครและกลุ่มที่ซ่อนไว้ไม่ได้ หากยังล้มเหลว ให้รีสตาร์ต Raphael",
   "missing.routines": "ตอนนี้อ่านงานประจำไม่ได้ เปิดรายละเอียดอีกครั้งแล้วลองใหม่",
-  "missing.startup": "Raphael เริ่มไม่สำเร็จจึงใช้การตั้งค่าไม่ได้ ปิดหน้าต่างแล้วเริ่มใหม่ หากยังมีปัญหาให้รายงาน",
+  "missing.startup": "เริ่ม Raphael ไม่สำเร็จ จึงเปิดการตั้งค่าไม่ได้",
   "missing.newerDatabase": "ข้อมูลนี้สร้างด้วย Raphael เวอร์ชันใหม่กว่า โปรดอัปเดต Raphael เพื่อเปิดข้อมูล",
   "missing.databaseRecovery": "Raphael เปิดข้อมูลไม่ได้ โปรดปิด Raphael ก่อนย้ายหรือกู้คืนไฟล์",
   "missing.databaseRecoveryPath": "ไฟล์ฐานข้อมูล: {p0}",
@@ -2311,5 +2311,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...permissionTh,
+  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...skillEditsTh, ...accountTh, ...updateTh, ...permissionTh,
 } satisfies Messages;

@@ -1,10 +1,11 @@
 import { proactiveEs } from "./proactive-catalogs";
-import { rewindEs } from "./rewind-catalogs";
+import { updateEs } from "./update-catalogs";
+import { rewindEs } from "./rewind-catalogs"; import { skillEditsEs } from "./skill-edit-catalogs";
+import { accountEs } from "./account-catalogs";
 import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
 import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const es = {
   "settings.nextMessagePrediction": "Sugerir el siguiente mensaje",
   "settings.memoryBackground": "Ordenar la memoria en segundo plano",
@@ -218,7 +219,6 @@ export const es = {
   "services.why.visionSame": "El modelo de cada miembro lee sus imágenes; si no puede, las lee el modelo de respuesta, o elige aquí otro.",
   "services.why.visionModel": "Este modelo lee imágenes solo para un miembro cuyo modelo no puede.",
   "update.openReleases": "Abrir página de versiones",
-  "update.waiting": "Se actualizará cuando terminen los miembros",
   "update.cancel": "Cancelar actualización",
   "update.unavailable": "Esta compilación no admite actualizaciones",
   "update.versionError": "La versión firmada no coincide. Se rechazan actualizaciones antiguas o repetidas",
@@ -554,7 +554,7 @@ export const es = {
   "missing.docker": "El ordenador necesita Docker Desktop. Descárgalo e instálalo desde la pestaña Ordenador.",
   "missing.hidden": "Ahora no se pueden leer los personajes y grupos ocultos. Si vuelve a fallar, reinicia Raphael.",
   "missing.routines": "Ahora no se pueden leer las rutinas. Abre de nuevo los detalles y vuelve a intentarlo.",
-  "missing.startup": "Raphael no terminó de iniciar y los ajustes no están disponibles. Cierra la ventana y reinicia; informa si persiste.",
+  "missing.startup": "Raphael no pudo iniciarse, así que los ajustes no están disponibles.",
   "missing.newerDatabase": "Estos datos se crearon con una versión más reciente de Raphael. Actualiza Raphael para abrirlos.",
   "missing.databaseRecovery": "Raphael no pudo abrir sus datos. Cierra Raphael antes de mover o restaurar archivos.",
   "missing.databaseRecoveryPath": "Archivo de base de datos: {p0}",
@@ -2311,5 +2311,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...permissionEs,
+  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...skillEditsEs, ...accountEs, ...updateEs, ...permissionEs,
 } satisfies Messages;

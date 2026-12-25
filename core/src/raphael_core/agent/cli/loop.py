@@ -46,7 +46,7 @@ from .discovery import NAMES, brain_ref, brain_effort, older_session_brains, ses
 from .drivers import KEEPS_SESSION, RESUME_AGAIN, Driver
 from .brains import BRAINS
 from .compact import summarize_session
-from .context import changed_sections, context_tokens, fresh_user, line_hashes, resumed_user, should_compact
+from .context import context_tokens, fresh_user, line_hashes, record_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from ..interruption import RESUME_NOTE
@@ -70,7 +70,7 @@ RATE_LIMIT_WAITS_S = RETRY_WAITS
 ROOM_RATE_LIMIT_WAITS_S = (30.0, 60.0, 120.0, 240.0)
 CLI_SILENCE_S = MODEL_SILENCE_S
 CLI_TOOL_S = 7200.0
-NATIVE_READS = frozenset(("Read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
+NATIVE_READS = frozenset(("Read", "read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
                           "webSearch", "search_web"))
 OWN_SEARCH = ("Search the web with your own built-in web search: it is the one action you take without a Raphael tool. Use "
               "Raphael's web_search only when yours fails, finds nothing useful, or the search needs ask_first. "
@@ -697,6 +697,8 @@ class CliLoop:
                 return ToolOutcome(False, "stopped")
             if self._handoff_pending and name != "handoff":
                 return ToolOutcome(False, 'waiting_for_handoff')
+            if not self._worked and not self._calls and self.turn_id:
+                self._save_context()
             self._calls += 1
             self._progress(card=_is_card(name))
             if (snapshot := getattr(self, "snapshot", None)) and (reason := snapshot.extract(name, args)):
@@ -1059,7 +1061,7 @@ class CliLoop:
     def _recovery_user(self):
         owner_messages = [message["content"] for message in self.tool_messages if message["role"] == "user"]
         base = f"<question>\n{self.owner_text}\n</question>" if self._session and self.owner_text else self._turn_user
-        if self._session:
+        if self._session and self.owner_text:
             owner_messages = [*self._continuation_steers, *owner_messages]
         request = "\n\n".join([base, *owner_messages, *self._prompted_words()])
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
@@ -1082,11 +1084,15 @@ class CliLoop:
         window = next((value for value in (self._usage.get("context_window"), self._context_state.get("window"), self._context_window)
                        if type(value) is int and value > 0), None)
         self._context_window = window
+        current = self.resume_user or None
+        earlier = () if self.interrupted_turn else self._continuation_steers
+        if not current and not self.owner_text:
+            current, earlier = self._turn_user, ()
         user = fresh_user(self.owner_text, self.attachments,
-            [*self._continuation_steers, *(message["content"] for message in self.tool_messages if message["role"] == "user"), *self._prompted_words()],
+            [*earlier, *(message["content"] for message in self.tool_messages if message["role"] == "user"), *self._prompted_words()],
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
             summary=self.context_summary, sections=self.context_sections, skills=self._fresh_skills,
-            owner_words=self.context_owner_words, current_user=self.resume_user or (self._turn_user if not self.owner_text else None),
+            owner_words=self.context_owner_words, current_user=current,
             window=window, reserve=estimate_tokens(self.system))
         self._fresh_sections = {name: text for name, text in self.context_sections.items() if text and text in user}
         return user
@@ -1107,6 +1113,7 @@ class CliLoop:
         if not self.resume_session or not self._session_current() or not self._session or self.resume_user is None:
             return
         state = {"turn": max([self.turn_id or 0, *(identifier for identifier, _ in self.context_turns)]),
+                 **record_hashes(self.context_turns, self.context_summary),
                  "sections": {name: line_hashes(text) for name, text in getattr(self, "_fresh_sections", self.context_sections).items()},
                  "tokens": context_tokens(self._usage),
                  "estimated_tokens": self._context_state.get("estimated_tokens", 0) + estimate_tokens(self._submitted_user),
@@ -1133,7 +1140,8 @@ class CliLoop:
 
     @property
     def acted(self):
-        return bool(self._made()) or any(item["name"] not in NATIVE_READS for item in self._native_records())
+        return bool(self._made()) or any(item["name"] not in NATIVE_READS and not item.get("rejected")
+                                         for item in self._native_records())
 
     def _heard(self):
         self._heard_at = asyncio.get_running_loop().time()
@@ -1210,14 +1218,13 @@ class CliLoop:
                         self._rewind_at = self._context_state.pop("rewind_at", None)
                         self._skills_pending = self._context_state.get("restore_skills", False)
                         self._context_window = self._saved_window = self._context_state.get("window")
-                        if self.interrupted_turn and (self._context_state.get("turn") == self.interrupted_turn
-                                                      or self.interrupted_history):
-                            self.user = "\n\n".join([RESUME_NOTE, *changed_sections(self.context_sections, self._context_state)])
-                        elif not self._context_state:
+                        if not self._context_state and not (self.interrupted_turn and self.interrupted_history):
                             self._forget_session()
                             self._session = None
                         else:
-                            self.user = resumed_user(self.resume_user, self.context_sections, self.context_turns, self._context_state,
+                            continued = self.interrupted_turn and self._context_state.get("turn") == self.interrupted_turn
+                            self.user = resumed_user(RESUME_NOTE if continued else self.resume_user,
+                                                     self.context_sections, self.context_turns, self._context_state,
                                                      summary=self.context_summary, summary_through_turn_id=self.context_summary_through)
                     self._submitted_user = self.user
                     self._turn_user = self.user
@@ -1451,6 +1458,11 @@ class CliLoop:
         for index, (model, row, fields) in enumerate(rows):
             self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0, **fields)
         self._metered = self._metered or bool(rows)
+        if self.resume_session and (marks := self._usage_marks.get(self._session)) and self._session_current():
+            saved = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id)
+            if saved and saved.get("model_usage") != marks:
+                self.sessions.put_context(self.member_id, self.model, self._session,
+                                          {**saved, "model_usage": marks}, self.conversation_id)
 
     def _claude_rows(self, usage, main, *, resumed):
         heard = [(key, entry) for key, entry in self._requests.items() if key not in self._recorded]
@@ -1599,6 +1611,11 @@ class CliLoop:
                     self._rewind_at = None
                     self._turn_open = True
                     self._schedule_native_steers()
+                elif event.kind == "retry":
+                    self._buffer = self._thought = ""
+                    self._completed_buffer, self._separated = False, []
+                    self._held.clear()
+                    self._message_ids.clear()
                 elif event.kind == "text_delta":
                     if self._completed_buffer:
                         self._buffer = ""
@@ -1689,6 +1706,8 @@ class CliLoop:
                         self._schedule_native_steers()
                     if key in stream_records:
                         stream_records[key]["status"] = "completed" if event.data.get("ok") else "failed"
+                        if event.data.get("rejected"):
+                            stream_records[key]["rejected"] = True
                     if event.data.get("effect") and event.data.get("ok"):
                         self.event(_FILE_CHANGE[fixed_language(self.language)])
                 elif event.kind == "error":

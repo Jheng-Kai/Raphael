@@ -1,10 +1,11 @@
 import { proactiveZhCN } from "./proactive-catalogs";
-import { rewindZhCN } from "./rewind-catalogs";
+import { updateZhCN } from "./update-catalogs";
+import { rewindZhCN } from "./rewind-catalogs"; import { skillEditsZhCN } from "./skill-edit-catalogs";
+import { accountZhCN } from "./account-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
 import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const zhCN = {
   "settings.nextMessagePrediction": "建议下一条消息",
   "settings.memoryBackground": "在后台整理记忆",
@@ -218,7 +219,6 @@ export const zhCN = {
   "services.why.visionSame": "成员的模型看得懂图就自己看；看不懂的，由回答模型看，或在这里另选一个模型。",
   "services.why.visionModel": "成员自己的模型看不懂图时，才由这个模型看。",
   "update.openReleases": "打开发布页",
-  "update.waiting": "成员忙完后就会更新",
   "update.cancel": "取消更新",
   "update.unavailable": "此版本无法使用更新功能",
   "update.versionError": "更新签章的版本不符，已拒绝安装旧版或重播的更新",
@@ -554,7 +554,7 @@ export const zhCN = {
   "missing.docker": "电脑需要 Docker Desktop，请在电脑页签下载并完成安装。",
   "missing.hidden": "目前无法读取已隐藏的角色与群组；再试一次仍然失败时，请重新启动拉斐尔。",
   "missing.routines": "目前无法读取例行任务，请重新打开详细信息再试。",
-  "missing.startup": "拉斐尔未能完成启动，目前无法打开设置，请关闭窗口后重新启动；仍失败时请回报问题。",
+  "missing.startup": "拉斐尔启动失败，暂时无法打开设置。",
   "missing.newerDatabase": "这份数据由较新版本的 Raphael 创建。请更新 Raphael 后再打开。",
   "missing.databaseRecovery": "Raphael 无法打开数据。移动或恢复文件前，请先关闭 Raphael。",
   "missing.databaseRecoveryPath": "数据库文件：{p0}",
@@ -2311,5 +2311,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...permissionZhCN,
+  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...skillEditsZhCN, ...accountZhCN, ...updateZhCN, ...permissionZhCN,
 } satisfies Messages;

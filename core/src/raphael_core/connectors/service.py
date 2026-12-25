@@ -1397,19 +1397,22 @@ class ConnectorsService:
     async def call_google(self, name, args, *, idempotency_key=None):
         if not self.tool_available(GOOGLE_SERVER, name) or not _validate(args, TOOLS[name][1]):
             raise ConnectorFailure("blocked")
-        try:
-            await self.google.access_token()
-            entry = self.store.connectors["google"]
+        entry = self.store.connectors["google"]
+
+        async def check_access():
+            if self.store.connectors.get("google") is not entry:
+                raise ConnectorFailure("blocked")
             if self.google.scopes is not None and entry.granted_scopes != self.google.scopes:
                 entry.granted_scopes = self.google.scopes
                 await self.sync_google()
                 self._save()
             if not self.tool_available(GOOGLE_SERVER, name):
                 raise ConnectorFailure("blocked")
-            return await self.google.call(name, args, idempotency_key=idempotency_key)
+
+        try:
+            return await self.google.call(name, args, idempotency_key=idempotency_key, check_access=check_access)
         except ConnectorFailure as error:
-            if error.kind in ("auth", "reconnect"):
-                entry = self.store.connectors["google"]
+            if error.kind == "reconnect" and self.store.connectors.get("google") is entry:
                 entry.status = "EXPIRED"
                 await self.sync_google()
                 self._save()
