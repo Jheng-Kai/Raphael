@@ -60,6 +60,21 @@ async def test_a_setting_the_model_wrote_before_its_answer_is_neither_the_reply_
     assert (result.status, result.final, thoughts) == ("done", "AAPL closed at 190.", [])
 
 
+async def test_notes_and_tags_before_an_answer_are_in_neither_the_message_nor_the_kept_reply(monkeypatch, tmp_path):
+    spoken = []
+    whole = f"蛇No tools needed, just greet.\n\n{SETTING}早安，今天要忙什麼？"
+
+    async def play(loop, attempt):
+        yield Event("message", whole, data={"id": "m1", "final": True})
+        yield Event("final", whole)
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude", reply=lambda reply: spoken.extend(reply.messages or [reply.text]))
+    rig.loop.language = "zh-TW"
+    result = await rig.loop.run()
+    assert spoken == ["早安，今天要忙什麼？"]
+    assert rig.loop.reply(result).text == "早安，今天要忙什麼？"
+
+
 @LEADS
 async def test_a_message_shown_before_the_next_one_is_written_has_nothing_before_its_words_and_is_shown_once(
         monkeypatch, tmp_path, lead, thought):
