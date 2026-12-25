@@ -6,14 +6,14 @@
   .au-room-pane.has-side-thread .ans-line:has(> .shared-actions) > .shared-actions, :where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) > .message-actions.shared-actions { margin-inline-start: 0; }
 }
 @media (hover: hover) {
-  .au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1)); }
-  .au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1)); }
+  .au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1) + var(--sp-3)); }
+  .au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--sp-3)); }
   .au-room-pane .ra-body > .chat-message:has(> .ans-line > .ans > .message-reactions) { --reaction-clear: calc(15px - var(--sp-1)); }
   .au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)):has(> .message-quote) { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)):has(> .message-quote) { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions::after { margin-inline-start: 0; }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions:has(:focus-visible) { z-index: 1; clip-path: none; }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }
@@ -51,11 +51,12 @@
 :is(.message-table, .message-code):is(:hover, :has(:focus-visible)) > .rich-head { opacity: 1; }
 @media (hover: none) { :is(.message-table, .message-code) > .rich-head { position: static; opacity: 1; } }
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
-.message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: var(--hair) solid var(--line); }
+.message-table th, .message-table td { padding: var(--sp-2); vertical-align: top; overflow-wrap: break-word; border-bottom: var(--hair) solid var(--line); }
 .message-table :is(th, td):first-child { padding-inline-start: 0; }
 .message-table :is(th, td):last-child { padding-inline-end: 0; }
-.message-table :is(th, td):not(.short) { min-width: 12em; }
+.message-table :is(th, td):not(.short) { min-width: 6em; }
 .message-table .short { word-break: keep-all; }
+.ans .message-table tr:has(> :not(.short)) > .short { width: 1%; }
 .message-table :is(.short, [data-brief], .whole-word) { white-space: nowrap; }
 .message-table .short :is(a, code) { white-space: nowrap; }
 .message-table th { color: var(--text); font-weight: var(--weight-medium); }
@@ -120,10 +121,7 @@
 .message-text .message-task:not(.message-tasks *) > input { position: absolute; inset-inline-start: 0; top: calc((1lh - 18px) / 2); }
 :is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) > input:checked ~ :is(span, p) { color: var(--text-2); }
 :is(.ans, .message-details) .message-text li.has-blocks > input + * { margin-block-start: 0; }
-.ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }
-.ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
-.ans > .message-text > :is(.message-table, .message-code, hr) { max-width: 100%; }
-.ans > .message-text > .message-table:has(> .table-chart:not([hidden])) { width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
+.ans:has(.message-table:not(details:not([open]) .message-table)) { width: var(--reply-width, 100%); }
 .ans .message-text .rich-block:is(.message-table, .message-tasks, .message-details, .message-code:not(.message-diagram)) { padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .ans .message-text .rich-block.message-code:not(.message-diagram) { position: relative; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); }
 .ans .message-text .message-code:not(.message-diagram) > .rich-head > .rich-language { display: none; }

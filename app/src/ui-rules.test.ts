@@ -41,7 +41,8 @@ test("reply bubbles, block cards and the table minimum share one width (R-FORM-0
   expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.ans-line:has\(> \.shared-actions\)[^{]*\{[^}]*flex-direction: column;/);
   expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
   expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
-  expect(rich).toMatch(/\.ans > \.message-text > \* \{ max-width: calc\(var\(--reply-width, 100%\) - 2 \* var\(--pa-bpx, 0px\)\);/);
+  expect(rich).toContain(".ans:has(.message-table:not(details:not([open]) .message-table)) { width: var(--reply-width, 100%); }");
+  expect(rich + agent).not.toMatch(/\.ans[^{}]*message-table[^{}]*\{[^}]*max-width/);
   expect(rich).not.toContain("480px");
 });
 
