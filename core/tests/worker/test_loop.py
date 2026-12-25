@@ -478,6 +478,12 @@ async def test_worker_reports_one_missing_terminal_outcome_after_two_blanks():
     assert outcome.model_calls == 2 and host.conversations[1][-1]["content"] == FINAL_REPORT
 
 
+async def test_an_empty_envelope_on_the_final_report_is_still_no_answer():
+    host = FakeHost([Turn('{"messages":[]}'), Turn('{"text":"  "}')])
+    outcome = await run(host)
+    assert (outcome.status, outcome.kind, outcome.model_calls) == ("stopped", "missing_terminal", 2)
+
+
 async def test_the_loop_does_not_catch_a_bug_of_the_host():
     host = FakeHost([RuntimeError("the host broke")])
     with pytest.raises(RuntimeError):

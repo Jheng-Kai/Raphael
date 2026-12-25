@@ -388,3 +388,43 @@ async def test_send_now_cancels_an_api_turn_and_the_message_runs_next(make_rig, 
     ended = next(turn for turn in await rig.turns() if turn["question"] == "Request A")
     assert ended["status"] == "superseded"
     assert not ended["text"] and not any(message["kind"] == "reply" for message in ended["messages"])
+
+
+def telegram(rig, number, words, files=()):
+    return rig.call("agent.ask", dict(session_id="telegram:42", ui_language="en", source="telegram",
+                                      channel_message=f"bot#{number}", text=words, attachments=list(files)))
+
+
+@pytest.mark.parametrize("number", [1, 2])
+async def test_send_now_selects_the_requested_file_in_one_telegram_chat(make_rig, client, number):
+    rig = make_rig()
+    entered, started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        entered.set()
+        await release.wait()
+        return chat("Finished.")
+
+    running = []
+
+    async def next_file(**kwargs):
+        running.extend(t["id"] for t in await rig.turns() if t["status"] == "running")
+        started.set()
+        return chat("Read.")
+
+    client.chats = [slow, next_file, chat("Read.")]
+    first = asyncio.create_task(typed(rig, "Check the schedule"))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        for index in (1, 2):
+            assert (await telegram(rig, index, f"Read file {index}", [FILE]))["status"] == "queued"
+        target = next(t for t in await rig.turns() if t["question"] == f"Read file {number}")
+        with pytest.raises(RpcError):
+            await send_now(rig, {"turn_id": target["id"]}, "telegram:99")
+        reply = await send_now(rig, {"turn_id": target["id"]}, target["session_id"])
+        assert reply.get("sent"), reply
+        await asyncio.wait_for(started.wait(), 5)
+        assert running == [target["id"]]
+    finally:
+        release.set()
+        await asyncio.gather(first, *list(rig.service._drains.values()), return_exceptions=True)

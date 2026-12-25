@@ -243,8 +243,8 @@ async def test_input_during_the_final_model_reply_is_not_lost_and_the_answer_alr
     [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
                 if m["role"] == "user" and "The old answer" in str(m["content"])]
     first_reply = rig.history.messages([result["turn_id"]])[result["turn_id"]][0]
-    assert first_reply["after_turn_id"] >= rig.history.get(extra["turn_id"]).read_id
-    assert prompt.index("owner: The final condition") < prompt.index("The old answer") < prompt.index("Answer including the addition")
+    assert first_reply["after_turn_id"] < rig.history.get(extra["turn_id"]).read_id
+    assert prompt.index("The old answer") < prompt.index("owner: The final condition") < prompt.index("Answer including the addition")
     assert prompt.count("The final condition") == 1
 
 

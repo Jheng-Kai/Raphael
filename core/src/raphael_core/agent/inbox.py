@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from contextlib import contextmanager
 
 from .interruption import CLOSED, CONTINUATION
 from .persona import PREFIXES, fixed_language, phrase
@@ -20,11 +21,23 @@ class AgentInbox:
             (member, conversation, request),
         ).fetchone()
 
+    @contextmanager
+    def message_transaction(self, ask):
+        notify = []
+        with self.conn:
+            yield
+            for answer in ask.pending_answers:
+                if (task_id := answer.save()) is not None:
+                    notify.append((answer.questions.changed, task_id))
+        ask.pending_answers.clear()
+        for changed, task_id in notify:
+            changed(task_id)
+
     def admit(self, ask, payload, claim_files=None):
         existing = self.find(ask.speaker.id, ask.conversation_id, ask.session_id)
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
-        with self.conn:
+        with self.message_transaction(ask):
             question = ask.original_text if ask.original_text is not None else ask.text
             turn_id = self.history.add(
                 session_id=ask.session_id, question=question,
@@ -50,16 +63,19 @@ class AgentInbox:
         self.conn.execute("UPDATE agent_turn_sequence SET last_id=last_id+1")
         self.conn.execute(
             "UPDATE agent_inbox SET payload_json=json_set(payload_json,'$.read_id',"
-            "(SELECT last_id FROM agent_turn_sequence)) WHERE turn_id=?", (turn_id,),
+            "COALESCE(json_extract(payload_json,'$.original_read_id'),(SELECT last_id FROM agent_turn_sequence)))"
+            " WHERE turn_id=?", (turn_id,),
+        )
+
+    def queued(self, scope):
+        return self.conn.execute(
+            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq", scope,
         )
 
     def claim(self, scope, *, aside=()):
         aside = sorted(aside)
         with self.conn:
-            row = self.conn.execute(
-                "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq LIMIT 1",
-                scope,
-            ).fetchone()
+            row = self.queued(scope).fetchone()
             if not row:
                 return None
             apart = f" AND turn_id NOT IN ({','.join('?' * len(aside))})" if aside else ""
@@ -89,21 +105,25 @@ class AgentInbox:
 
     def transfer(self, turn_id):
         with self.conn:
-            if not self.conn.execute("UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'",
-                                     (self.boot_id, turn_id)).rowcount:
+            if not self.conn.execute(
+                "UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'"
+                " AND json_extract(payload_json,'$.original_read_id') IS NULL", (self.boot_id, turn_id),
+            ).rowcount:
                 return False
             self.conn.execute("UPDATE agent_turns SET status='done',route='owner_input' WHERE id=?", (turn_id,))
             return True
 
-    def settle(self, turn_id, outcome):
+    def settle(self, turn_id, outcome, *, claim=None):
+        condition = "state!='terminal'"
+        params = (outcome, self.now_ms(), turn_id)
+        if claim is not None:
+            condition = "state='started' AND request_id=? AND boot_id=?"
+            params += (claim["request_id"], claim["boot_id"])
         with self.conn:
-            row = self.get(turn_id)
-            if not row or row['state'] == 'terminal':
-                return
-            self.conn.execute(
-                "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? WHERE turn_id=?",
-                (outcome, self.now_ms(), turn_id),
-            )
+            return bool(self.conn.execute(
+                "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? "
+                f"WHERE turn_id=? AND {condition}", params,
+            ).rowcount)
 
     def stopping(self, session_id, *, turn_id=None):
         with self.conn:
