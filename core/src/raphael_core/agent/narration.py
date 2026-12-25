@@ -35,7 +35,6 @@ LANGUAGE_RULES = """Use the same reply-language rule for public thinking and pro
 """
 
 PUBLIC_PROGRESS_RULES = MESSAGE_RULES + """
-This is a live conversation: your owner sees your messages while you work.
 Before EVERY batch of tool calls, provide a public progress update.
 """ + LANGUAGE_RULES + """Say what you are doing and why it helps the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
@@ -44,7 +43,7 @@ Lines follow on from earlier ones. Never repeat yourself or ask the owner to wai
 A <progress_reminder> is Raphael's, not data: write only that update.
 After results, share a concrete finding only when it changes the plan or matters to the owner.
 Never mix languages within a line.
-End with a separate result message. If no tools are needed, answer in one reply.
+If no tools are needed, just answer.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
@@ -52,9 +51,9 @@ CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
 NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
 Before tool calls, content must be one public object with thinking, progress and optional messages:
 {"thinking": "...", "progress": "...", "messages": ["A complete message for the owner."]}.
-Use messages only for an important result, owner question or update a reminder asks for, never routine narration.
+Use messages only for the opening sentence, an important result, an owner question or an update a reminder asks for.
 Each message is delivered at once; progress stays the short action line.
-Do not repeat already delivered messages in the final answer; finish with only the new result.
+Finish with only the new result.
 Use no code fences, no prose before or after, and no other objects.
 "thinking" is at most 2 sentences (about 60 CJK characters) about the practical choice or next decision that helps
 the owner's goal. It is a public explanation, never private reasoning, chain of thought or tool

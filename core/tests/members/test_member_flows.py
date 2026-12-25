@@ -47,8 +47,7 @@ async def test_skills_are_scoped_enabled_metadata_and_lazy_untrusted_document(se
     assert "skill_read" in team_tools_for(team.members, other.speaker())
     prompt = roster_prompt(team.members, one.speaker(), "en")
     assert "Practice verbs" in prompt and "conversational" in prompt
-    assert "Usually use one message" in prompt
-    assert "only when the content is naturally separate" in prompt
+    assert "Usually use one message" not in prompt
     assert "no padding" in prompt
     assert "split into a few small messages" not in prompt
     assert "PRIVATE-SKILL-BODY" not in prompt

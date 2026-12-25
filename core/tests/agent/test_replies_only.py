@@ -40,7 +40,7 @@ async def test_cli_completed_narration_stays_progress_and_final_is_written_once(
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
     async def run(driver, **kwargs):
-        assert "Never narrate steps" in kwargs["system"]
+        assert "Steps, retries and tool trouble are never messages" in kwargs["system"]
         for index in range(5):
             text = f"Checking source {index}."
             yield Event("text_delta", text)
@@ -74,7 +74,7 @@ async def test_structured_lookup_narration_stays_progress(make_rig, client, memo
     async def final(**kwargs):
         assert bodies(rig) == []
         assert rig.conn.execute("SELECT 1 FROM agent_messages WHERE kind='progress'").fetchone()
-        assert "Never narrate steps" in kwargs["system"]
+        assert "Steps, retries and tool trouble are never messages" in kwargs["system"]
         return completion({"text": "The result."})
     client.decisions.append(decision("chat"))
     client.replies = [completion({"text": "Checking earlier messages.", "need": {"search": "earlier"},
