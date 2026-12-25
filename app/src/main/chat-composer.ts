@@ -1,6 +1,7 @@
 import { closeHistory, isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
 import { cardFailure, cardHTML } from "./card";
 import * as api from "./api";
+import { pageAnswers } from "./page-answers";
 import { cancelGesture } from "../shared/cancel-gesture";
 import "../shared/cancel-gesture.css";
 import "../shared/task-action.css";
@@ -266,11 +267,30 @@ export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8
   return bytes;
 }
 
-export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
+export function composerFailure(el: HTMLElement, failure: { reason: string | null; retry(): void } | undefined, dismiss: () => void): void {
+  el.querySelector(".composer-failure")?.remove();
+  if (!failure) return;
+  const failed = document.createElement("div");
+  failed.className = "composer-failure";
+  if (!failure.reason) failed.setAttribute("role", "alert");
+  failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
+  el.prepend(failed);
+  cardFailure(failed.firstElementChild, () => { dismiss(); failure.retry(); }, dismiss, failure.reason);
+}
+
+interface ComposerPages {
+  thread: HTMLElement;
+  opened(): string | undefined;
+  settled(text: string, pageId: string): (accepted: boolean) => void;
+}
+
+export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
   const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML();
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
   const pageDraft = bindPageComposer(input);
+  const answers = options.pages && pageAnswers(options.pages.thread);
+  const source = () => pageDraft.pageId ?? options.pages?.opened();
   let disposed = false;
   let taskRun=0, discardVoice=false, transcribing=false;
   let speaking: { handed?(speech: string): void } = {};
@@ -283,7 +303,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
   const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), page: pageDraft.pageId }));
   const syncSend = (): void => {
-    const disabled = busy || recording || starting || (!input.value.trim() && !files.length);
+    const disabled = busy || answers?.busy(source()) || recording || starting || (!input.value.trim() && !files.length);
     if (send.disabled !== disabled) send.disabled = disabled;
     pending.sync();
   };
@@ -344,13 +364,8 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   const fit=():void=>{draw();};
   const settleFailure = (): void => el.querySelector(".composer-failure")?.remove();
-  const showFailure = (): void => {
-    settleFailure();
-    const failed = document.createElement("div");
-    failed.className = "composer-failure"; failed.setAttribute("role", "alert");
-    failed.innerHTML = cardHTML({title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed")});
-    el.prepend(failed);
-    cardFailure(failed.firstElementChild, () => el.requestSubmit(), settleFailure, null);
+  const showFailure = (reason: string | null = null, retry = () => el.requestSubmit()): void => {
+    composerFailure(el, { retry, reason }, settleFailure);
   };
   const giveBack = (text: string, back: WireAttachment[], pageId = pageDraft.pageId, failed = true): void => {
     input.value = [input.value, text].filter(Boolean).join("\n\n");
@@ -364,14 +379,32 @@ export function createChatComposer(options: { placeholder(): string; history?():
     if (disposed || send.disabled || pending.defer(attachQueue, () => el.requestSubmit())) return;
     settleFailure();
     const text = input.value, snapshot = readyFiles(), submitted = revision;
-    const sourcePage = pageDraft.pageId;
+    const sourcePage = pageDraft.pageId, page = source();
+    if (page && answers && !snapshot.length && !options.quoteId?.()) {
+      const settled = options.pages!.settled(text, page);
+      const sameDraft = () => submitted === revision && input.value === text && !files.length && !options.quoteId?.();
+      if (answers.send(page, wholeLinks(text).trim(), {
+        changed: fit,
+        accepted() {
+          if (sameDraft()) {
+            void learnComposerCorrections(learning.take(text));
+            input.value = "";
+            input.dispatchEvent(new Event("composer-draft-restored"));
+          }
+          settled(true);
+        },
+        failed(reason, retry) {
+          if (submitted === revision) showFailure(reason, () => sameDraft() ? retry() : el.requestSubmit());
+          settled(false);
+        },
+      })) return;
+    }
     const dictation = learning.snapshot(), corrections = learning.take(text);
     input.value = ""; files = [];
     input.dispatchEvent(new Event("composer-draft-restored"));
     if (options.stopTask) taskState = "ack";
     fit();
-    const delivered = sourcePage && !snapshot.length && options.answerPage?.(sourcePage, wholeLinks(text).trim());
-    void (delivered ? Promise.resolve() : options.send(wholeLinks(text).trim(), snapshot)).then(() => {
+    void options.send(wholeLinks(text).trim(), snapshot).then(() => {
       void learnComposerCorrections(corrections);
     }).catch(() => {
       if (submitted !== revision) return;

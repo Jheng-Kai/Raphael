@@ -101,8 +101,7 @@ export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   if (waiting.kind === "create_member") return createCardHTML(plan, waiting, busy);
   if (waiting.kind === "stuck") return stuckCardHTML(plan, waiting, busy);
   if (waiting.kind === "elsewhere") return elsewhereCardHTML(plan, waiting);
-  const asker = { face: look.face(waiting.member_id, 22), name: waiting.member_name || null };
-  return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, asker)}</div>`;
+  return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, waiting.member_name)}</div>`;
 }
 
 export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }

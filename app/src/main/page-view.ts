@@ -21,6 +21,7 @@ export interface PageView {
   readonly body: HTMLElement;
   open(page: PageViewOpen): void;
   close(): void;
+  dispose(): void;
   shown(): { id: string; kind: "page" | "report"; title: string } | null;
   watchClose(done: () => void): void;
   sent(): Promise<void> | null;
@@ -38,7 +39,7 @@ function replyOpening(thread: HTMLElement | null) {
   const last = bubbles[bubbles.length - 1];
   const item = last?.closest<HTMLElement>(".tn");
   const owner = item ?? last?.closest(".chat-message") ?? thread;
-  const key = item?.dataset.id ?? item?.dataset.roomMessage ?? item?.dataset.key;
+  const key = item?.dataset.id ?? item?.dataset.roomMessage ?? item?.dataset.sideMessage ?? item?.dataset.key;
   let text = "";
   function read(node: Node): void {
     if (node.nodeType === Node.TEXT_NODE) { text += node.textContent; return; }
@@ -53,14 +54,15 @@ function replyOpening(thread: HTMLElement | null) {
     if (owner?.contains(bubble) || item?.dataset.id && bubble.closest<HTMLElement>(".tn")?.dataset.id === item.dataset.id) read(bubble);
     if (text.length >= 240) break;
   }
-  return { key, words: text.replace(/\s+/g, " ").trim().slice(0, 240) };
+  return { key, speaker: last?.closest(".ra")?.querySelector(":scope > .ra-face"), words: text.replace(/\s+/g, " ").trim().slice(0, 240) };
 }
 
-export interface PageShell { fold(): void; unfold(): void }
+export interface PageShell { fold(): void; unfold(): void; face?(size: number): string }
 
 export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
-  const pane = stage.parentElement;
-  const thread = stage.querySelector<HTMLElement>(".thread");
+  const side = stage.matches(".room-side-thread");
+  const pane = side ? stage : stage.parentElement;
+  const thread = stage.querySelector<HTMLElement>(".room-side-scroll > .thread, .ra-scroll > .thread") ?? stage.querySelector<HTMLElement>(".thread");
   let view: HTMLElement | null = null;
   let body: HTMLElement;
   let status: HTMLElement;
@@ -70,16 +72,16 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   let pill: HTMLElement | null = null;
   const closing: (() => void)[] = [];
   let current: PageViewOpen | null = null;
-  let awaiting: (ReturnType<typeof replyOpening> & { face?: string }) | null = null;
+  let awaiting: { key?: string; words: string } | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
-  const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
+  const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock, :scope > .room-thread-dock");
   let foot: ResizeObserver | null = null;
   const gesture = cancelGesture();
 
   const faceOf = (presence: Element | null | undefined): string => {
     const face = presence?.querySelector(":scope > .av")?.cloneNode(true) as HTMLElement | undefined;
-    if (!face) return "";
+    if (!face) return shell?.face?.(19) ?? "";
     face.style.setProperty("--av", "19px");
     face.querySelector("[data-offscreen]")?.removeAttribute("data-offscreen");
     return face.outerHTML;
@@ -88,14 +90,16 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   function drawStatus(): void {
     frame = 0;
     if (!current || !view) return;
-    const working = thread?.querySelector<HTMLElement>(".live-presence .live-action")?.textContent?.trim();
+    const updates = awaiting && thread?.querySelectorAll(".live-presence .live-action, .ans:not(.progress) > .message-text");
+    const action = updates ? updates[updates.length - 1] : undefined;
+    const working = action?.matches(".live-action") && action.textContent?.trim();
     let html = "";
-    if (awaiting) awaiting.face ||= faceOf(thread?.querySelector(".live-presence"));
-    const strip = (kind: string, words: string): string => `<div class="pgv-join"><div class="pgv-strip${kind}">${awaiting?.face ?? ""}${words}</div></div>`;
-    if (awaiting && working) html = strip(" live-presence pgv-live", `<span class="live-action shimmer">${esc(working)}</span>`);
+    const strip = (kind: string, speaker: Element | null | undefined, words: string): string =>
+      `<div class="pgv-join"><div class="pgv-strip${kind}">${faceOf(speaker)}${words}</div></div>`;
+    if (awaiting && working) html = strip(" live-presence pgv-live", action?.closest(".live-presence"), `<span class="live-action shimmer">${esc(working)}</span>`);
     else if (awaiting) {
-      const { key, words } = replyOpening(thread);
-      if (words && (key !== awaiting.key || words !== awaiting.words)) html = strip("", `<p class="pgv-reply">${esc(words)}</p>`);
+      const { key, words, speaker } = replyOpening(thread);
+      if (words && (key !== awaiting.key || words !== awaiting.words)) html = strip("", speaker, `<p class="pgv-reply">${esc(words)}</p>`);
     }
     status.hidden = !html;
     const same = status.dataset.drawn === html;
@@ -135,20 +139,33 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     view.innerHTML = `<div class="pgv-body"></div><div class="pgv-status" role="status" hidden></div>`;
     body = view.querySelector<HTMLElement>(".pgv-body")!;
     status = view.querySelector<HTMLElement>(".pgv-status")!;
-    stage.insertBefore(view, stage.querySelector(":scope > .ra-dock"));
-    const slot = pane?.querySelector<HTMLElement>(":scope > .mb-head .mb-head-l, :scope > .mb-head .room-picker");
+    stage.insertBefore(view, dock);
+    return view;
+  }
+
+  function attachHeader(): void {
+    const slot = pane?.querySelector<HTMLElement>(side ? ":scope > header" : ":scope > .mb-head .mb-head-l, :scope > .mb-head .room-picker");
     if (slot) {
       slot.insertAdjacentHTML("afterbegin", backButton(t("chooser.back"), ' data-page-back hidden', "ra-tool pgv-back"));
-      back = slot.querySelector<HTMLButtonElement>("[data-page-back]");
-      back!.addEventListener("click", goBack);
+      back = slot.firstElementChild as HTMLButtonElement;
+      back.addEventListener("click", goBack);
     }
-    tools = pane?.querySelector<HTMLElement>(":scope > .mb-head .ra-tools") ?? null;
+    tools = pane?.querySelector<HTMLElement>(side ? ":scope > header" : ":scope > .mb-head .ra-tools") ?? null;
     const centre = pane?.querySelector<HTMLElement>(":scope > .mb-head .mb-head-c");
     if (centre) {
       centre.insertAdjacentHTML("beforeend", '<span class="pgv-pill" hidden></span>');
-      pill = centre.querySelector<HTMLElement>(":scope > .pgv-pill");
+      pill = centre.lastElementChild as HTMLElement;
     }
-    return view;
+  }
+
+  function detachHeader(): void {
+    back?.removeEventListener("click", goBack);
+    back?.remove();
+    back = null;
+    pill?.remove();
+    pill = null;
+    drawAction();
+    tools = null;
   }
 
   function drawPill(): void {
@@ -157,19 +174,24 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     pill.innerHTML = current ? `${ico("report")}<span class="pgv-pill-t">${esc(current.title)}</span>` : "";
   }
 
+  function runAction(): void { current?.action?.run(); }
+
   function drawAction(): void {
+    act?.removeEventListener("click", runAction);
     act?.remove();
     act = null;
     const action = current?.action;
     if (!action || !tools) return;
-    tools.insertAdjacentHTML("afterbegin", iconButton(action.icon, action.label, " data-page-act", "ra-tool pgv-act"));
-    act = tools.querySelector<HTMLButtonElement>(":scope > [data-page-act]");
-    act!.addEventListener("click", () => current?.action?.run());
+    const close = tools.querySelector(":scope > [data-thread-close]");
+    (close ?? tools).insertAdjacentHTML(close ? "beforebegin" : "afterbegin", iconButton(action.icon, action.label, " data-page-act", "ra-tool pgv-act"));
+    act = (close ? close.previousElementSibling : tools.firstElementChild) as HTMLButtonElement;
+    act.addEventListener("click", runAction);
   }
 
   function open(page: PageViewOpen): void {
     const host = element();
     const same = current?.id === page.id && !host.hidden;
+    if (!current) attachHeader();
     current = page;
     window.addEventListener("keydown", escape);
     host.setAttribute("aria-label", page.title);
@@ -212,9 +234,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     pane?.removeAttribute("data-conversation-page");
     delete stage.dataset.pageKind;
     unwatchFoot();
-    if (back) back.hidden = true;
-    drawPill();
-    drawAction();
+    detachHeader();
     page.leave();
     shell?.unfold();
     if (page.opener?.isConnected) page.opener.focus({ preventScroll: true });
@@ -234,12 +254,14 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     get body() { element(); return body; },
     open,
     close,
+    dispose() { close(); view?.remove(); },
     shown: () => (current ? { id: current.id, kind: current.kind, title: current.title } : null),
     watchClose: done => { closing.push(done); },
     sent() {
       const id = current?.id ?? null;
       if (current) {
-        awaiting = replyOpening(thread);
+        const { key, words } = replyOpening(thread);
+        awaiting = { key, words };
         if (thread) (observer ??= new MutationObserver(schedule)).observe(thread, { childList: true, subtree: true, characterData: true });
         schedule();
       }

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import pages from "./scenes/pages.mjs";
 import { bandPlan, bandProblems, contrast, rgb, toneOf } from "./page-band.mjs";
 
 const frame = { left: 260, top: 56, right: 1920, bottom: 1080 };
@@ -78,4 +79,13 @@ it("the window's buttons are read at a corner of their cell: their ink must read
   expect(wrong.some(problem => /window's buttons: ink rgb\(10, 10, 10\) on rgb\(10, 10, 10\) reads 1 to 1, under 3/.test(problem))).toBe(true);
   expect(contrast([10, 10, 10], [247, 241, 227])).toBeGreaterThan(10);
   expect(contrast([245, 245, 245], [247, 241, 227])).toBeLessThan(1.2);
+});
+
+it("the dashboard waits for values on each chart before moving on", () => {
+  const { steps } = pages.find(scene => scene.name === "page-dashboard-lines");
+  const readings = steps.filter(step => step.selector?.includes("data-report-chart") && ["hover", "wait"].includes(step.action));
+  expect(readings.map(step => step.action)).toEqual(["hover", "wait", "hover", "wait"]);
+  const chart = step => step.selector.split(" ")[0];
+  expect(chart(readings[0])).not.toBe(chart(readings[2]));
+  for (const index of [0, 2]) expect(readings[index + 1].selector).toBe(chart(readings[index]) + " .rc-tip");
 });

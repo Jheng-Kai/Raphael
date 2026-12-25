@@ -144,8 +144,9 @@ body {
   text-align: left;
 }
 .ask-title { margin: 0; font: 400 var(--fs-lg)/22px var(--display); overflow-wrap: anywhere; }
-.ask-details { max-height: 5lh; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; color: var(--text-2); }
-.ask-card[data-expanded="true"] .ask-details { max-height: 9lh; }
+.ask-details { overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; color: var(--text-2); }
+.ask-details:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
+.ask-card[data-expanded="true"] .ask-details:not([hidden]) { display: block; max-height: 9lh; overflow-y: auto; }
 .ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); margin: calc(var(--sp-5) - var(--sp-3)) calc(var(--sp-4) - var(--sp-5)) 0 0; }
 #ask-expand { justify-self: start; }
 .subs.asking { visibility: hidden; }

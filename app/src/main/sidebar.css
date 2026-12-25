@@ -2,6 +2,7 @@
 .side-edge { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
 .side-edge::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 0; border-right: 0.5px solid var(--wash); transition: border-color 0.16s ease; }
 .side-edge:hover::after, :root[data-keys] .side-edge:focus-visible::after, .side-edge.is-dragging::after { border-right-color: var(--line-lit); }
+:root[data-keys] .side-edge:focus-visible { outline-offset: -2px; }
 .edge-shield { position: fixed; inset: 0; z-index: 400; cursor: col-resize; user-select: none; }
 .side .btn.icon:hover:not(:disabled) { background: var(--hover); }
 .side .btn.icon:active:not(:disabled) { background: var(--pressed); }
@@ -9,7 +10,7 @@
 .side .mb-col { flex: 1; width: 100%; padding-top: 0; }
 .side .mb-top { justify-content: flex-end; min-height: 60px; margin-top: calc(-1 * var(--sp-2)); padding: 12px 0; gap: 10px; }
 .side .btn.mb-tool { flex: none; width: 36px; min-height: 36px; border-radius: var(--r-sm); }
-.side .mb-scroll { padding: 4px 0 var(--side-fade); scroll-padding-block-start: var(--sp-5); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); }
+.side .mb-scroll { padding: 4px 0 var(--side-fade); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); }
 .side .mb-scroll[data-under] { mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-5), var(--text) calc(100% - var(--side-fade)), transparent); }
 .side .mb-sec:has(> .mb-ghead) { margin-top: var(--sp-3); }
 .side .mb-list > .mb-sec:first-child { margin-top: 0; }
@@ -18,10 +19,9 @@
 .side :is(.mb-list, .mb-gclip) { gap: var(--sp-1); }
 .side .mb-row-t i { display: inline; max-width: 50%; }
 .side .mb-row-t b:not(:only-child) { max-width: none; }
-.side .mb-row-p { min-height: 17px; }
 .side .nav.mb-row { grid-template-columns: var(--side-face) minmax(0, 1fr) auto; gap: 10px; min-height: var(--side-row); padding-block: 0; border-radius: var(--r-md); }
 .side .nav.mb-row:hover { background: var(--wash); }
-.side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row { background: var(--wash); }
+.side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row:not([aria-current="true"]) { background: var(--wash); }
 .side .nav.mb-row[aria-current="true"] { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .side .mb-row-main { gap: 0; }
 .side .mb-row-t b { font-size: var(--fs-sm); font-weight: var(--weight-medium); line-height: 20px; }
@@ -53,9 +53,9 @@
 :root[data-sidebar-collapsed] .side .side-foot { grid-template-columns: var(--side-row); justify-content: center; gap: var(--sp-3); padding: 0; }
 :root[data-sidebar-collapsed] .side .side-foot > .sidebar-update { grid-column: 1 / -1; justify-self: center; }
 :root[data-sidebar-collapsed] .side .mb-top [data-col="search"] { display: none; }
-:root[data-sidebar-collapsed] .side .side-foot [data-col="add"] { grid-column: 1 / -1; order: 1; justify-self: center; }
-:root[data-sidebar-collapsed] .side .side-foot .sidebar-apps { grid-column: 1 / -1; order: 3; justify-self: center; }
-:root[data-sidebar-collapsed] .side .side-foot .sidebar-account { grid-column: 1 / -1; order: 4; justify-self: center; margin-top: calc(-1 * var(--sp-1)); width: var(--side-row); min-height: 0; height: var(--side-row); border-radius: var(--r-md); }
+:root[data-sidebar-collapsed] .side .side-foot [data-col="add"] { grid-column: 1 / -1; justify-self: center; }
+:root[data-sidebar-collapsed] .side .side-foot .sidebar-apps { grid-column: 1 / -1; justify-self: center; }
+:root[data-sidebar-collapsed] .side .side-foot .sidebar-account { grid-column: 1 / -1; justify-self: center; margin-top: calc(-1 * var(--sp-1)); width: var(--side-row); min-height: 0; height: var(--side-row); border-radius: var(--r-md); }
 :root[data-sidebar-collapsed] .side .sidebar-account .owner-face { --owner-face: var(--side-face) !important; }
 :root[data-sidebar-collapsed] .side .side-foot .nav { justify-content: center; padding: 0; }
 :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn) { width: 28px; min-height: 28px; height: 28px; padding: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; color: color-mix(in srgb, var(--text) 64%, transparent); }

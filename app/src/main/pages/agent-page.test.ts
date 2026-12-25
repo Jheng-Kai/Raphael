@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   agentAskText: vi.fn(),
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
+  ownerQuestionAnswer: vi.fn(),
   agentVoice: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
@@ -23,6 +24,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../api", () => api);
 
+import { writeDraftWords } from "../composer-drafts";
 import { Cleared } from "../cleared";
 import { installLinkOpener } from "../link-opener";
 import { createAgent } from "./agent";
@@ -91,6 +93,25 @@ beforeEach(() => {
   api.core.mockResolvedValue(null);
   api.agentQuestionOpen.mockResolvedValue(null);
   api.agentVoice.mockResolvedValue(undefined);
+});
+
+test("a draft change redraws Raphael's entry once through the member column", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount();
+  await flush();
+  const entry = agent.el.querySelector<HTMLElement>(".mb-col .rz-entry")!;
+  const updates = vi.spyOn(entry, "setAttribute");
+  const changes = () => updates.mock.calls.filter(([key]) => key === "aria-current");
+  try {
+    writeDraftWords("member:0:main", { text: "Unsent plan" });
+    expect(changes()).toHaveLength(1);
+    updates.mockClear();
+    writeDraftWords("member:0:main");
+    expect(changes()).toHaveLength(1);
+  } finally {
+    updates.mockRestore();
+    writeDraftWords("member:0:main");
+  }
 });
 
 function nextStep(seq: number, question: string, ...options: string[]) {
@@ -240,6 +261,37 @@ test("a continuation with an expired sign-in keeps its sign-in action without an
   expect(agent.el.querySelectorAll(".tn .owner-message")).toHaveLength(1);
   expect(agent.el.querySelector('[data-id="2"] [data-act="cli-signin"]')).toBeTruthy();
   expect(agent.el.querySelector('[data-act="continue-turn"]')).toBeNull();
+  agent.hide();
+});
+
+test("a page answer stays in the open composer through failure and clears only after retry succeeds", async () => {
+  const page = { id: "plan", title: "Plan", rev: 1, height: 320, fallback: "", server: "", source: "html" } as const;
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/plan" });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { pages: [page], owner_questions: [{
+    id: "choose", kind: "show_page", state: "asked", question: "Which plan?", options: [], free_text: true,
+    task_id: 1, turn_id: 1, member_id: 0, card_id: "plan", result: null,
+  }] })] });
+  let reject!: (error: Error) => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered" });
+  const agent = mount(); await flush();
+  agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
+  agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  const form = agent.el.querySelector<HTMLFormElement>(".ra-stage.is-page > .ra-dock .composer")!;
+  const input = form.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  input.value = "The second plan";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  form.requestSubmit(); form.requestSubmit(); await flush();
+  expect(input.value).toBe("The second plan");
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("choose", "The second plan");
+  reject(new Error("core is not running")); await flush();
+  expect(input.value).toBe("The second plan");
+  expect(agent.el.querySelector(".thread [data-card-retry]")).toBeNull();
+  form.querySelector<HTMLButtonElement>(".composer-failure [data-card-retry]")!.click();
+  await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(2);
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(form.querySelector(".composer-failure")).toBeNull();
+  expect(input.value).toBe("");
   agent.hide();
 });
 
@@ -710,6 +762,32 @@ describe("coming back to the page", () => {
 });
 
 describe("the search", () => {
+  test("paged Find counts only displayed table cells, owner words and literal code", async () => {
+    vi.useFakeTimers();
+    const table = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |";
+    api.agentHistoryList.mockResolvedValue({ turns: [
+      turn(52, { question: "**Frame**", text: table }), ...page(51, 49),
+      turn(2, { question: "Frame", source: "routine", text: "Result" }),
+      turn(1, { text: "```text\n---\n```" }),
+    ] });
+    mount(); await flush();
+    window.dispatchEvent(new CustomEvent("raphael:conversation-shortcut", { detail: "find" }));
+    const field = document.querySelector<HTMLInputElement>(".ra-find-input")!;
+    const search = async (words: string) => {
+      field.value = words; field.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(250);
+      return document.querySelector(".ra-find-count")!.textContent;
+    };
+    expect(await search("---")).toBe("1/1");
+    expect(document.querySelector('.tn[data-id="1"] code mark.is-current')?.textContent).toBe("---");
+    expect(await search("**")).not.toContain("/");
+    expect(document.querySelector('button[data-find="next"]')!.hasAttribute("disabled")).toBe(true);
+    expect(await search("Frame")).toBe("2/2");
+    expect(document.querySelector("td mark.is-current")?.textContent).toBe("Frame");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(document.querySelector(".owner-message strong mark.is-current")?.textContent).toBe("Frame");
+    expect(shownIds()).toHaveLength(25);
+  });
   test("the owner can navigate occurrences with a position and total", async () => {
     vi.useFakeTimers();
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { question: "needle and needle", text: "needle" })] });

@@ -61,9 +61,9 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   void refreshApps();
   const header = column.querySelector('.mb-top');
   nav.querySelector(".sidebar-conversations")!.append(column);
-  const search = column.querySelector<HTMLElement>('[data-col="search"]')!;
   const add = column.querySelector<HTMLElement>('[data-col="add"]')!;
-  const foot = nav.querySelector<HTMLElement>(".side-foot")!;
+  const footRow = nav.querySelector<HTMLElement>(".sidebar-foot-row")!;
+  const account = nav.querySelector<HTMLElement>(".sidebar-account")!;
   const compactWindow = matchMedia("(max-width: 767px)");
   let collapsed = false;
   try { collapsed = localStorage.getItem("raphael.sidebar.collapsed") === "true"; } catch { }
@@ -79,7 +79,16 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     const folded = rail();
     document.documentElement.toggleAttribute("data-sidebar-collapsed", folded);
     document.documentElement.toggleAttribute("data-sidebar-narrow", compactWindow.matches);
-    if (folded) foot.prepend(add); else header?.append(search, add);
+    if (add.parentElement !== (folded ? footRow.parentElement : header)) {
+      const focused = document.activeElement === add;
+      if (folded) footRow.before(add); else header?.append(add);
+      if (focused) add.focus({ preventScroll: true });
+    }
+    const first = folded ? apps : account, second = folded ? account : apps;
+    if (first.nextElementSibling !== second) {
+      if (document.activeElement === first) first.after(second);
+      else second.before(first);
+    }
     hideTooltip(); hideCard();
     if (next === undefined) panes.place(); else panes.resize("side", next);
   };
@@ -119,7 +128,6 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (drawnFace !== face) { account.innerHTML = face; drawnFace = face; }
     if (account.getAttribute("aria-label") !== ownerName()) account.setAttribute("aria-label", ownerName());
   };
-  const account = nav.querySelector<HTMLElement>(".sidebar-account")!;
   let drawnFace = "";
   account.addEventListener("click", () => {
     if (!app?.go) return;

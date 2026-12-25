@@ -26,6 +26,30 @@ test("the store's scrim starts where the list ends, wherever the list was dragge
   expect(store.el.closest<HTMLElement>(".mb-scrim")!.style.getPropertyValue("--side-live")).toBe("");
 });
 
+test("the store releases its width when detached and takes the current width on Forward", () => {
+  setLive("--side-live", "320px");
+  const store = openMemberStore({ groupId: null, create: vi.fn() });
+  const scrim = store.el.closest<HTMLElement>(".mb-scrim")!;
+  const width = () => scrim.style.getPropertyValue("--side-live");
+  try {
+    expect(stepOpenLayer("back")).toBe(true);
+    expect(scrim.isConnected).toBe(false);
+    setLive("--side-live", "276px");
+    expect(stepOpenLayer("forward")).toBe(true);
+    expect(width()).toBe("276px");
+    setLive("--side-live", "256px");
+    expect(width()).toBe("256px");
+    store.close();
+    document.body.append(scrim);
+    setLive("--side-live", "312px");
+    expect(width()).toBe("256px");
+  } finally {
+    store.close();
+    scrim.remove();
+    setLive("--side-live", null);
+  }
+});
+
 test("the store's template button opens eight local slime recipes without installing anything", () => {
   const create = vi.fn();
   const store = openMemberStore({groupId: null, create});
@@ -332,6 +356,7 @@ test("the preview and the review are the wider dialog, their cards keep the hair
 test("a long word without spaces breaks inside the preview and the review", () => {
   const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("\n.tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }\n.tpl-app > span, .tpr-app > b { min-width: 0; }\n");
+  expect(css).toContain("\n.tpl-row-t > span[data-open] { display: block; -webkit-line-clamp: unset; overflow-wrap: anywhere; }\n");
 });
 
 test("each clipped instruction, personality, skill and schedule can be read at every width", async () => {
@@ -360,6 +385,7 @@ test("each clipped instruction, personality, skill and schedule can be read at e
       if (button.hidden) continue;
       button.click();
       expect(fields[index].hasAttribute("data-open")).toBe(true);
+      expect(fields[index].getAttribute("style")).toBeNull();
       expect(button.getAttribute("aria-expanded")).toBe("true");
       expect(button.textContent).toBe(t("chat.showLess"));
       if (index !== 0) button.click();

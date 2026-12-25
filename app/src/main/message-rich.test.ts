@@ -270,6 +270,23 @@ test("asynchronous rich content follows latest but preserves the reader's visibl
   expect(root.scrollTop).toBe(1e9);
 });
 
+test("a picture growing under the header fade keeps the readable reply in place", () => {
+  const root = document.createElement("div");
+  root.innerHTML = '<ol class="thread"><li class="tn"><div class="rich-block"></div><div class="message-text">Reply</div></li></ol>';
+  document.body.append(root);
+  Object.defineProperties(root, { scrollHeight: { value: 1800 }, clientHeight: { value: 500 } });
+  root.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+  root.style.scrollPaddingTop = "104px";
+  root.scrollTop = 200;
+  const turn = root.querySelector("li")!;
+  turn.getBoundingClientRect = () => new DOMRect(0, -20, 500, 400);
+  let growth = 0;
+  turn.firstElementChild!.getBoundingClientRect = () => new DOMRect(0, -20, 500, 80 + growth);
+  turn.lastElementChild!.getBoundingClientRect = () => new DOMRect(0, 108 + growth, 500, 80);
+  preserveRichScroll(root, () => { growth = 120; }, true);
+  expect(root.scrollTop).toBe(320);
+});
+
 test("repainting a streaming reply above the reader restores the same persisted turn and content anchor", async () => {
   const root = document.createElement("div"); root.innerHTML = '<li class="tn" data-id="12"><div class="message-text">Still reading this reply</div></li>';
   document.body.append(root);

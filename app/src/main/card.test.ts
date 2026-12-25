@@ -22,7 +22,7 @@ const cards = {
   computer: () => computerCardHTML({ id: "computer", state: "control", app: "Browser", reason: "sign_in", note: null, seq: 1, error: null, expires_at_ms: 0 }),
   permission: () => permissionCardHTML({ id: "permission", source: "ask", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 }),
   question: () => ownerQuestionHTML(question),
-  background: () => backgroundQuestionHTML({ id: "background", task_id: 1, member_id: 1, prefix: "", text: "Save the note?", tier: null, created_at_ms: 0, expires_at_ms: 0 }, false, { name: "Alex", face: '<i class="av"></i>' }),
+  background: () => backgroundQuestionHTML({ id: "background", task_id: 1, member_id: 1, prefix: "", text: "Save the note?", tier: null, created_at_ms: 0, expires_at_ms: 0 }, false, "Alex"),
 };
 
 test("each card asks for its own kind of owner input in all three languages", () => {
@@ -143,13 +143,103 @@ test("a failed card says why under its title and keeps its retry at the foot, on
   expect(notes[0]!.getAttribute("role")).toBe("alert");
   card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   expect(card.querySelector(".card-failure-note")).toBeNull();
+  expect(card.querySelectorAll(".card-status")).toHaveLength(1);
+  expect(card.querySelector(".card-status.is-waiting")).not.toBeNull();
+  expect(card.querySelector(".card-close, .card-failure")).toBeNull();
+});
+
+test("repeated failures restore the original actions and leave no old dismiss handler", () => {
+  document.body.innerHTML = cardHTML({ title: "Approve", status: "ready", statusText: "Review", close: '<button class="card-close"></button>', actions: '<button>Allow</button>' });
+  const card = document.querySelector<HTMLElement>(".conversation-card")!;
+  const close = card.querySelector<HTMLButtonElement>(".card-close")!;
+  const allow = card.querySelector("footer button")!;
+  const old = vi.fn(), retry = vi.fn(), dismiss = vi.fn();
+  const original = card.innerHTML;
+  cardFailure(card, old, old);
+  const replaced = card.querySelector<HTMLButtonElement>("[data-card-retry]")!;
+  cardFailure(card, retry, dismiss);
+  replaced.click();
+  expect(old).not.toHaveBeenCalled();
+  expect(card.querySelector("footer")!.hidden).toBe(true);
+  card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(card.innerHTML).toBe(original);
+  expect(card.querySelector("footer button")).toBe(allow);
+  close.click();
+  expect(dismiss).not.toHaveBeenCalled();
+  cardFailure(card, old, old);
+  cardFailure(card, retry, dismiss);
+  close.click();
+  expect(old).not.toHaveBeenCalled();
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(card.innerHTML).toBe(original);
 });
 
 test("a status that does not fit beside a card's title takes a line of its own under it, and never squeezes the title", () => {
   const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8");
   const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
-  expect(css).toContain(`${head} { position: relative; flex-wrap: wrap; gap: var(--sp-1) 0; }`);
+  expect(css).toContain(`${head} { position: relative; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }`);
   expect(css).toContain(`${head} > .card-heading { flex: 1 1 auto; }`);
-  expect(css).toContain(`${head}:has(> .card-heading > .mono) > .card-status { margin-left: calc(20px + var(--sp-2)); }`);
+  expect(css).toContain(`${head}:has(> .card-heading > .mono) { padding-left: calc(20px + var(--sp-2)); }`);
   expect(css).toContain(`${head} > .card-close { position: absolute; top: 0; right: 0; }`);
+});
+
+test("a status kept beside the title goes under it when both do not fit, and the title keeps its words", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const heading = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) .card-heading:has(> .card-status)";
+  expect(css).toContain(`${heading} { position: relative; flex-wrap: wrap; row-gap: var(--sp-1); }`);
+  expect(css).toContain(`${heading} > .card-title { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }`);
+  expect(css).toContain(`${heading} > .card-status { max-width: 100%; }`);
+  expect(css).toContain(`${heading}:has(> .mono) { padding-left: calc(20px + var(--sp-2)); }`);
+  expect(css).toContain(`${heading} > .mono { position: absolute; top: 0; left: 0; }`);
+});
+
+test("a card's status stands beside its title while it has a ×, and closes the head at the right while it has none", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
+  expect(css).toContain(`${head}:has(> .card-close) > .card-heading { flex: 0 1 auto; }`);
+  const draw = (html: string): HTMLElement => { document.body.innerHTML = html; return document.querySelector<HTMLElement>(".conversation-card")!; };
+  const beside = (card: HTMLElement): boolean => !!card.querySelector(".card-heading > .card-status");
+  expect(beside(draw(cardHTML({ title: "Sample", status: "failed", cls: "service-card" })))).toBe(true);
+  expect(beside(draw(cardHTML({ title: "Sample", status: "failed" })))).toBe(false);
+  const card = draw(cardHTML({ title: "Sample", status: "waiting", cls: "service-card", actions: "<button></button>" }));
+  expect(beside(card)).toBe(false);
+  cardFailure(card, () => undefined);
+  expect(beside(card)).toBe(true);
+  card.querySelector<HTMLElement>("[data-card-retry]")!.click();
+  expect(beside(card)).toBe(false);
+  expect(card.querySelector(".card-head > .card-status")).not.toBeNull();
+});
+
+test("in the small failed card the sentence keeps its own distance under the title and 重試", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".composer-failure .conversation-card > .card-head + .card-failure-note { margin-top: var(--sp-1); }");
+  expect(css.indexOf(".composer-failure .conversation-card > .card-head + .card-failure-note")).toBeGreaterThan(css.indexOf(".conversation-card > .card-head + :is(.card-body, .key-context)"));
+});
+
+test("the bare fields of a mail card and a member draft show their focus and their invalid state", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card .mail-in.mb-fin:focus, .conversation-card .mail-body.mb-fin:focus, .conversation-card .draft-name.mb-fin:focus { border-color: var(--line-focus); }");
+  expect(css).toContain('.conversation-card :is(.mail-in, .mail-body, .draft-name).mb-fin[aria-invalid="true"] { border-color: var(--err); }');
+  expect(css).toContain('.draft-group-pill:has([aria-invalid="true"]) { border-color: var(--err); }');
+  for (const rule of css.match(/^\.conversation-card [^{\n]*\.(?:mail-in|mail-body|draft-name)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border: 0/);
+});
+
+test("a long option or note without spaces breaks inside its question card", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.question-words \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere; \}/m);
+});
+
+test("the field of a key keeps 160px and its Save wraps to the right end", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card .sc-form:not(.sc-login) > .sc-field { flex-basis: 160px; min-width: min(160px, 100%); }");
+  expect(css).toContain(".conversation-card .sc-form > .btn { margin-inline-start: auto; }");
+  expect(css).not.toMatch(/\.sc-form \{[^}]*flex-wrap: nowrap/);
+  expect(css).toMatch(/\.conversation-card \.sc-form \{[^}]*flex-wrap: wrap;/);
+});
+
+test("a field in a conversation card keeps the button's height in a wide window, so the two share one middle", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("  .page .field:not(.search):not(:where(.conversation-card *)) { height: 38px; font-size: var(--fs-md); }");
+  expect(css).not.toContain(".page .field:not(.search) {");
 });

@@ -1,4 +1,4 @@
-import { rememberLayerBack } from "./nav-history";
+import { clearLayerForward, rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { t } from "./i18n";
 import type { Dialog } from "./member-dialogs";
@@ -76,28 +76,42 @@ const pageOf = (go: string): ReviewPage => {
 export function mountTemplateReview(dialog: Dialog, template: MemberTemplate, o: ReviewOptions = {}): void {
   const head = dialog.el.querySelector<HTMLElement>(".mb-dlg-head")!, title = head.querySelector("h2")!, body = dialog.el.querySelector<HTMLElement>(".mb-dlg-body")!;
   dialog.el.classList.add("tpr");
+  type Visit = { page: ReviewPage; row?: string; top?: number };
+  const parents: Visit[] = [];
   let page: ReviewPage = { kind: "main" };
-  const show = (next: ReviewPage, focus = false): void => {
-    page = next;
+  const show = (next: Visit, focus = true): void => {
+    page = next.page;
     const { title: words, body: html } = reviewPageHTML(template, page, o);
     dialog.el.dataset.page = page.kind;
     title.textContent = words;
     head.querySelector("[data-tpl-back]")?.remove();
     if (page.kind !== "main") head.insertAdjacentHTML("afterbegin", backButton(t("template.review.back"), " data-tpl-back"));
     body.innerHTML = html;
-    body.scrollTop = 0;
-    if (focus) (head.querySelector<HTMLElement>("[data-tpl-back]") ?? body.querySelector<HTMLElement>("[data-tpl-go]"))?.focus();
+    body.scrollTop = next.top ?? 0;
+    if (!focus) return;
+    const row = next.row && body.querySelector<HTMLElement>(`[data-tpl-go="${next.row}"]`);
+    if (row) row.focus();
+    else head.querySelector<HTMLElement>("[data-tpl-back]")?.focus({ preventScroll: true });
   };
   const back = (): void => {
-    const opened = page;
-    if (opened.kind !== "main") rememberLayerBack(() => show({ kind: "main" }, true), () => show(opened, true));
+    const parent = parents.pop();
+    if (!parent) return;
+    const opened = { page, top: body.scrollTop, row: body.querySelector<HTMLElement>("[data-tpl-go]:focus")?.dataset.tplGo };
+    rememberLayerBack(() => show(parent), () => {
+      parents.push({ ...parent, top: body.scrollTop });
+      show(opened);
+    });
   };
   bindNavLayer(body, back, { active: () => page.kind !== "main" });
   dialog.el.addEventListener("click", (event) => {
     const target = event.target as Element;
     if (target.closest("[data-tpl-back]")) { back(); return; }
     const go = target.closest<HTMLElement>("[data-tpl-go]");
-    if (go?.dataset.tplGo) show(pageOf(go.dataset.tplGo), true);
+    const row = go?.dataset.tplGo;
+    if (!row) return;
+    clearLayerForward();
+    parents.push({ page, row, top: body.scrollTop });
+    show({ page: pageOf(row) });
   });
-  show(page);
+  show({ page }, false);
 }

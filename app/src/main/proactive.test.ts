@@ -80,7 +80,7 @@ test("Raphael's tabs keep one tab stop and follow arrows and both ends across re
 });
 
 describe("Raphael's entry at the top of the sidebar", () => {
-  test("stays hidden until the roster is read, then holds Raphael's moving face, name and light, never a count, and opens Raphael", async () => {
+  test("stays hidden until the roster is read, then holds Raphael's moving face and light under Raphael's name, no words or count, and opens Raphael", async () => {
     answers["proactive.overview"] = () => overview({ active: [task(1, "needs"), task(2, "review"), task(3, "running")], counts: { proposals: 2, active: 3, waiting: 1 } });
     const { proactive, host, state } = mount({ raphael: false, ready: false });
     proactive.draw();
@@ -90,8 +90,10 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.ready = true;
     await proactive.load();
     expect(entry.hidden).toBe(false);
-    expect(entry.textContent).toBe(raphaelName());
-    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, ""]);
+    expect([entry.textContent, entry.querySelector("b")]).toEqual(["", null]);
+    expect(entry.dataset.name).toBe(raphaelName());
+    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, raphaelName()]);
+    expect(entry.querySelector<HTMLElement>(".av")!.style.getPropertyValue("--av")).toBe("28px");
     expect(light()).toBe("waiting");
     expect(entry.querySelector<HTMLElement>('[data-presence-member="0"] .slime-surface[data-slime-reuse]')).not.toBeNull();
     expect($(".rz-tabs").hidden).toBe(true);
@@ -106,7 +108,6 @@ describe("Raphael's entry at the top of the sidebar", () => {
   test("the rail card leaves the waiting label to Raphael and still describes a full question", () => {
     const { proactive, state } = mount();
     const root = document.documentElement, hide = railCard($("#side"));
-    vi.spyOn($(".rz-entry"), "getBoundingClientRect").mockReturnValue(new DOMRect(17, 12, 54, 44));
     root.setAttribute("data-sidebar-collapsed", "");
     root.setAttribute("data-keys", "");
     try {
@@ -114,6 +115,7 @@ describe("Raphael's entry at the top of the sidebar", () => {
         state.member = { ...state.member, waiting: true, preview };
         proactive.draw();
         const entry = $(".rz-entry");
+        vi.spyOn(entry.querySelector(".av")!, "getBoundingClientRect").mockReturnValue(new DOMRect(30, 20, 28, 28));
         entry.focus();
         expect(entry.getAttribute("aria-label")).toContain(t("members.waitingShort"));
         const line = $(".rail-card > span");
@@ -131,17 +133,35 @@ describe("Raphael's entry at the top of the sidebar", () => {
 
   test("keeps the line a member's row would show, for the rail's card: the words not yet sent as they are typed, a question that waits, or the last line (R-SIDE-10)", () => {
     const { proactive, state } = mount();
-    const line = (): unknown[] => [$(".rz-entry").dataset.line, $(".rz-entry").dataset.lineKind];
+    const line = (): string | undefined => $(".rz-entry").dataset.line;
     proactive.draw();
-    expect(line()).toEqual(["", ""]);
+    expect(line()).toBe("");
     state.member = { ...state.member, preview: "今天有\n三件事" }; proactive.draw();
-    expect(line()).toEqual(["今天有 三件事", ""]);
+    expect(line()).toBe("今天有 三件事");
     writeDraftWords("member:0:main", { text: "好" });
-    expect(line()).toEqual([t("members.draft", { p0: "好" }), "is-draft"]);
+    $("#side").dispatchEvent(new Event("sidebar-draw"));
+    expect(line()).toBe(t("members.draft", { p0: "好" }));
     writeDraftWords("member:0:main");
-    expect(line()).toEqual(["今天有 三件事", ""]);
+    $("#side").dispatchEvent(new Event("sidebar-draw"));
+    expect(line()).toBe("今天有 三件事");
     state.member = { ...state.member, waiting: true }; proactive.draw();
-    expect(line()).toEqual([t("members.waiting", { p0: "今天有 三件事" }), "is-wait"]);
+    expect(line()).toBe(t("members.waiting", { p0: "今天有 三件事" }));
+    expect($(".rz-entry").hasAttribute("data-line-kind")).toBe(false);
+  });
+});
+
+describe("Raphael's tip", () => {
+  test("its name shows as a tip while the list is open, and not on the folded rail", async () => {
+    const { proactive } = mount({ raphael: false });
+    await proactive.load();
+    const entry = $<HTMLButtonElement>("#side > .rz-entry");
+    expect(entry.title).toBe(raphaelName());
+    document.documentElement.setAttribute("data-sidebar-collapsed", "");
+    await Promise.resolve();
+    expect(entry.title).toBe("");
+    document.documentElement.removeAttribute("data-sidebar-collapsed");
+    await Promise.resolve();
+    expect(entry.title).toBe(raphaelName());
   });
 });
 

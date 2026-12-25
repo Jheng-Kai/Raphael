@@ -12,11 +12,17 @@ export function installFocusKeys(doc: Document = document): () => void {
     root.removeAttribute(KEYS_ATTRIBUTE);
     root.setAttribute(POINTER_ATTRIBUTE, "");
   };
+  const onMove = (event: PointerEvent): void => {
+    if (!event.movementX && !event.movementY) return;
+    if (!root.hasAttribute(POINTER_ATTRIBUTE) && event.target instanceof Element && event.target.closest("button")) root.setAttribute(POINTER_ATTRIBUTE, "");
+  };
   doc.addEventListener("keydown", onKey, true);
   doc.addEventListener("pointerdown", onPointer, true);
+  doc.addEventListener("pointermove", onMove, true);
   return () => {
     doc.removeEventListener("keydown", onKey, true);
     doc.removeEventListener("pointerdown", onPointer, true);
+    doc.removeEventListener("pointermove", onMove, true);
     root.removeAttribute(KEYS_ATTRIBUTE);
     root.removeAttribute(POINTER_ATTRIBUTE);
   };

@@ -20,9 +20,9 @@ test("closing a side thread releases its theme, composer, questions and page lis
     const stop = subscribe(fn);
     return () => { release(fn); stop(); };
   };
-  const subscribeLocale = track(locale.onLocaleChange), subscribeAvatar = track(avatar.onAvatarChange);
+  const subscribeLocale = track(locale.onLocaleChange);
   const watchLocale = vi.spyOn(locale, "onLocaleChange").mockImplementation(subscribeLocale);
-  const watchAvatar = vi.spyOn(avatar, "onAvatarChange").mockImplementation(subscribeAvatar);
+  const watchAvatar = vi.spyOn(avatar, "onAvatarChange");
   const cancel = cancelGesture(), register = cancel.register.bind(cancel);
   const unregister = vi.fn();
   vi.spyOn(cancel, "register").mockImplementation(target => {
@@ -50,8 +50,8 @@ test("closing a side thread releases its theme, composer, questions and page lis
   expect(themes.length).toBeGreaterThanOrEqual(4);
   for (const theme of themes) expect(disconnect.mock.contexts).toContain(theme);
   expect(watchLocale).toHaveBeenCalled();
-  expect(watchAvatar).toHaveBeenCalled();
-  for (const [callback] of [...watchLocale.mock.calls, ...watchAvatar.mock.calls]) expect(release).toHaveBeenCalledWith(callback);
+  expect(watchAvatar).not.toHaveBeenCalled();
+  for (const [callback] of watchLocale.mock.calls) expect(release).toHaveBeenCalledWith(callback);
   api.core.mockClear();
   window.dispatchEvent(new Event("raphael:action-mode"));
   expect(api.core).not.toHaveBeenCalled();
@@ -100,6 +100,68 @@ test("dropping files on a side thread adds them only there and closing releases 
   const reset = added.mock.calls.find(([type]) => type === "dragend")![1];
   close();
   for (const event of ["dragend", "blur", "drop"]) expect(removed).toHaveBeenCalledWith(event, reset);
-  drag("drop", file);
-  expect(pane.querySelectorAll(".cmp-chip").length).toBeLessThanOrEqual(1);
+  expect(pane.querySelector(".attachment-drop")).toBeNull();
+  expect(drag("dragenter", file)).toBe(false);
+  expect(drag("drop", file)).toBe(false);
+});
+
+test("scrolling a side thread draws distant code and keeps the reply being read when the origin grows", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  let refresh!: () => void;
+  const app = { onEvent: (listen: (event: unknown) => void) => {
+    refresh = () => listen({ type: "RoomsChanged", room_id: 3 });
+    return vi.fn();
+  } } as unknown as AppContext;
+  const parent = { id: 4, member_id: 1, text: "Start", created: 1, status: "done" };
+  const messages = [{ ...parent, id: 5, text: "Read here" }, { ...parent, id: 6, text: "```js\nconst answer = 42;\n```" }];
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 17 } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ parent, messages });
+  const close = await openRoomThread(host, app, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  try {
+    const scroll = host.querySelector<HTMLElement>(".room-side-scroll")!;
+    const code = scroll.querySelector<HTMLElement>(".message-code")!;
+    const reply = scroll.querySelector<HTMLElement>('[data-side-message="5"]')!;
+    const shift = () => scroll.querySelector(".room-thread-origin p")?.textContent === "Longer" ? 26.5 : 0;
+    Object.defineProperties(scroll, { clientHeight: { value: 400 }, scrollHeight: { value: 1800 } });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 400));
+    vi.spyOn(reply, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 900 + shift() - scroll.scrollTop, 400, 120));
+    vi.spyOn(reply.querySelector("p")!, "getBoundingClientRect").mockImplementation(() => reply.getBoundingClientRect());
+    vi.spyOn(code.closest(".tn")!, "getBoundingClientRect").mockImplementation(() => code.getBoundingClientRect());
+    vi.spyOn(code, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 1100 + shift() - scroll.scrollTop, 400, 100));
+    scroll.scrollTop = 0;
+    await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+    expect(code.dataset.highlighted).toBeUndefined();
+    scroll.scrollTop = 910;
+    scroll.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(code.dataset.highlighted).toBe("true"));
+    api.roomMessages.mockResolvedValue({ parent: { ...parent, text: "Longer" }, messages });
+    refresh();
+    await vi.waitFor(() => expect(scroll.scrollTop).toBe(936.5));
+    expect(reply.getBoundingClientRect().top).toBe(-10);
+  } finally { close(); }
+});
+
+test("an open side thread redraws a grouped result in the new language without losing its draft", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const original = locale.getLocale();
+  locale.setLocale("en");
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 91 } : { questions: [] });
+  const text = JSON.stringify({ successful: true, data: { subject: "Orchard" } });
+  api.roomMessages.mockResolvedValue({ messages: [
+    { id: 1, member_id: 1, text: "First", created: 1, status: "done" },
+    { id: 2, member_id: 1, text, created: 2, status: "done" },
+  ] });
+  const close = await openRoomThread(host, { onEvent: () => vi.fn() } as unknown as AppContext, 3, 4, { members: [], groups: [] }, vi.fn());
+  try {
+    const words = () => host.querySelector('[data-side-message="2"] .message-text')!.textContent;
+    const input = host.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+    input.value = "Keep this";
+    const before = words();
+    expect(before).toContain(locale.t("composio.resultDone"));
+    locale.setLocale("ja");
+    expect(words()).toContain(locale.t("composio.resultDone"));
+    expect(words()).not.toBe(before);
+    expect(input.value).toBe("Keep this");
+    expect(input.isConnected).toBe(true);
+  } finally { close(); locale.setLocale(original); }
 });

@@ -17,9 +17,26 @@ test("the pane is marked snug, narrow or slim only when its width crosses a limi
   watch.observe(pane, { attributes: true });
   for (const width of [1100, 900, 820, 819, 761, 760, 700, 601, 600, 500, 0, 640, 800, 830]) tell(width);
   await Promise.resolve();
-  expect(writes).toHaveLength(6);
+  expect(writes).toHaveLength(8);
   expect(pane.className).toBe("");
   watch.disconnect();
+  vi.unstubAllGlobals();
+});
+
+test("each limit marks the pane at that width and below it, to the pixel", () => {
+  let tell: (width: number) => void = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: (entries: { contentRect: { width: number } }[]) => void) { tell = width => callback([{ contentRect: { width } }]); }
+    observe(): void {}
+    disconnect(): void {}
+  });
+  const pane = document.createElement("main");
+  followPaneWidth(pane);
+  const marks = (width: number): string => { tell(width); return [...pane.classList].sort().join(" "); };
+  const snug = "is-snug", narrow = "is-narrow is-snug", slim = "is-narrow is-slim is-snug";
+  expect([865, 864, 863.99, 864].map(marks)).toEqual(["can-split-thread", "can-split-thread", "", "can-split-thread"]);
+  expect(pane.style.getPropertyValue("--side-thread-width")).toBe("440px");
+  expect([820, 819, 818, 761, 760, 759, 601, 600, 599].map(marks)).toEqual(["", snug, snug, snug, narrow, narrow, narrow, slim, slim]);
   vi.unstubAllGlobals();
 });
 

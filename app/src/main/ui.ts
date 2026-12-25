@@ -16,6 +16,11 @@ function faceIdentity(surface: Element): string {
 }
 
 export function patchHTML(root: Element, html: string): void {
+  const triggers = new Map<Element, MenuState>();
+  for (let level = menu; level; level = level.parent) {
+    if (root.contains(level.anchor)) triggers.set(level.anchor, level);
+    if (level.invoker?.getAttribute("aria-haspopup") === "menu" && root.contains(level.invoker)) triggers.set(level.invoker, level);
+  }
   const faces = new Map<string, Element[]>(), retained: Element[] = [];
   for (const surface of root.querySelectorAll('.slime-surface[data-slime-reuse]')) {
     const id=`${surface.getAttribute('data-slime-reuse')}|${surface.getAttribute('data-state')}`;
@@ -78,6 +83,11 @@ export function patchHTML(root: Element, html: string): void {
             if (node.hasAttribute("data-moved")) fresh.setAttribute("data-moved", node.getAttribute("data-moved")!);
             if (node.getAttribute("style") === "" && !fresh.hasAttribute("style")) fresh.setAttribute("style", "");
           }
+          const level = triggers.get(node);
+          if (level) {
+            fresh.setAttribute("aria-expanded", "true");
+            fresh.setAttribute("aria-controls", level.el.id);
+          }
           for (const attr of [...node.attributes]) if (!fresh.hasAttribute(attr.name)) node.removeAttribute(attr.name);
           for (const attr of [...fresh.attributes]) if (node.getAttribute(attr.name) !== attr.value) node.setAttribute(attr.name, attr.value);
           if (!(keepMotion && sameDrawing)) walk(node, fresh, !!keepMotion);
@@ -88,6 +98,16 @@ export function patchHTML(root: Element, html: string): void {
     while (at) { const next = at.nextSibling; live.removeChild(at); at = next; }
   };
   walk(root, template.content);
+  for (const [trigger, level] of triggers) {
+    if (root.contains(trigger)) continue;
+    const id = trigger.getAttribute("data-k");
+    const next = id && root.querySelector<HTMLElement>(`[data-k="${CSS.escape(id)}"]`);
+    if (!next) { closeMenu(); break; }
+    if (level.anchor === trigger) level.anchor = next;
+    if (level.invoker === trigger) level.invoker = next;
+    next.setAttribute("aria-expanded", "true");
+    next.setAttribute("aria-controls", level.el.id);
+  }
 }
 
 export type IconName = keyof typeof ICON;
@@ -95,7 +115,7 @@ export type IconName = keyof typeof ICON;
 export const ico = (name: IconName): string =>
   `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
-export const dotted = (text: string): string => text.replace(/ · /g, "\u00a0· ");
+export const dotted = (text: string): string => text.replace(/ · /g, " ·\u00a0");
 
 export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: string } = {}): string {
   return (

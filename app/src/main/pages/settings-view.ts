@@ -11,7 +11,7 @@ import { type LanguageGroup, languageSelectHTML, normalizeLanguages } from "../l
 import type { LanguageChoice } from "../language-picker";
 import { type RulesView, rulesHTML } from "../safety-rules";
 import { type VaultView, emptyVaultView, vaultHTML } from "../vault";
-import { type SkillLibraryView, emptySkillLibraryView, importButtonHTML, skillLibraryHTML } from "../skill-library";
+import { type SkillLibraryView, emptySkillLibraryView, skillLibraryHTML } from "../skill-library";
 import { AUTO_MICROPHONE, microphoneChoices } from "../microphone";
 import type { AccessNeeded } from "../api";
 import { accessibilityNote, missingHTML } from "../missing";
@@ -231,7 +231,7 @@ export function mediaRowPrice(v: SettingsView, role: "image" | "video"): string 
 }
 const modelRow = (v: SettingsView, { role, k }: (typeof MODEL_ROWS)[number]): string =>
   modelRowHTML(modelPickerLook(v, role),
-    role === "image" || role === "video" ? `<span data-media-price="${role}">${priceHTML(mediaRowPrice(v, role))}</span>` : priceSpan(v, k, "price num"),
+    role === "image" || role === "video" ? `<span data-media-price="${role}">${priceHTML(mediaRowPrice(v, role), true)}</span>` : priceSpan(v, k, "price num"),
     { attrs: ` data-row="${k}"` });
 
 export const limitOf = (v: Pick<SettingsView, "spend" | "brain">): number | null => {
@@ -352,7 +352,7 @@ function toolsHTML(v: SettingsView): string {
 
 function skillsHTML(v: SettingsView): string {
   return skillLibraryHTML(v.skillLibrary ?? emptySkillLibraryView(), {
-    listHeader: settingsHeaderHTML(v, importButtonHTML()), notice: coreNote(v),
+    listHeader: settingsHeaderHTML(v), notice: coreNote(v),
   });
 }
 

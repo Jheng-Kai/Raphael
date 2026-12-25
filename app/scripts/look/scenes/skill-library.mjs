@@ -110,7 +110,7 @@ export default [
   scene("skill-library-needs-files-alone", "只匯入這段文字 imports the text as it is, once the owner says it needs nothing else", [
     ...importing, paste("#skl-input", { text: LAZY_TEXT }), wait(".skl-error"), click('[data-skl="import-alone"]'),
     wait('.skl-pack[data-skl-pack="pack:13"]'), check("skill-library-needs-files-alone")], { needsFiles: true }),
-  scene("skill-library-empty", "A library with nothing in it says so, and 匯入 stays in the header", [
+  scene("skill-library-empty", "A library with nothing in it says so, and 匯入 stays at its heading", [
     ...settings("skills"), wait(".skl-empty"), check("skill-library-empty")], { skillLibraryEmpty: true }),
   scene("skill-library-plugin-imported", "Skills of one name prefix imported from a GitHub link become one plugin that opens on its page at once", [
     ...importing, type("#skl-input", "https://github.com/owner/desk-kit"), click('[data-skl="import-go"]'),

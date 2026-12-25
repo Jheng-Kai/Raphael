@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { bindFilePaste, draftFileHTML, fileKind } from "./attachments";
+import { bindFilePaste, draftFileHTML, fileKind, mountStageDrop } from "./attachments";
 import { t } from "./i18n";
 
 test.each(['x'.repeat(2000), Array(40).fill('line').join('\n'), 'https://sample.invalid/'.repeat(200)])("long clipboard text becomes a numbered ordinary attachment before earlier paste listeners", text => {
@@ -56,4 +56,24 @@ test.each([["a.pdf", "application/pdf"], ["a.zip", "application/zip"], ["a.txt",
   expect(marks[0]!.closest(hidden)).not.toBeNull();
   expect(chip.querySelector(".cmp-chip-t")!.closest(hidden)).toBeNull();
   chip.remove();
+});
+
+test("disposing a file drop ends measurement and delivery and removes the overlay", () => {
+  const stage = document.createElement("div"), add = vi.fn(), control = vi.fn(() => stage);
+  const drag = (type: string) => {
+    const event = new Event(type, { cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [new File(["a"], "file.txt")] } });
+    stage.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const drop = mountStageDrop(stage, control, add);
+  expect(drag("dragenter")).toBe(true);
+  expect(drag("dragover")).toBe(true);
+  expect(drag("drop")).toBe(true);
+  expect(control).toHaveBeenCalledTimes(2);
+  drop.dispose();
+  expect(stage.childElementCount).toBe(0);
+  for (const type of ["dragenter", "dragover", "dragleave", "drop"]) expect(drag(type)).toBe(false);
+  expect(control).toHaveBeenCalledTimes(2);
+  expect(add).toHaveBeenCalledTimes(1);
 });

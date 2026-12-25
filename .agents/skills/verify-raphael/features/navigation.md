@@ -16,7 +16,7 @@ navigation history starts at that place. The app has no calendar of its own (R-C
 report is something the owner asks Raphael for, not a page. The foot of the sidebar is the owner's face and the Connections
 pill; dictation sits beside it in the account menu, and the pill has an effect on hover.
 
-- **The start.** The app opens on Raphael's conversation, its entry at the sidebar's top the open place and no slime's row selected
+- **The start.** The app opens on Raphael's conversation, its button in the sidebar's top row the open place and no slime's row selected
   (R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
@@ -35,8 +35,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
 - **The account menu.** If readings arrive with the pointer resting on Usage, its submenu opens after 120 ms. Later readings appear in that open submenu without moving focus away from Manage usage. Scrolling the parent closes the child. Pressing the face opens it above the face, left edges together (beside the whole rail, 8px past its right edge, ending where the face ends): `models.usage` ("Usage"; a chevron and no number: one provider's figure under the bare word would read as everyone's; pointing at it or pressing it opens a submenu at its right
   edge with a block for every provider the owner uses, in a stable order: the subscriptions the reading returns (Claude, Codex, Antigravity, in its order), the ChatGPT sign-in, then OpenRouter. A subscription: its tightest window's name such as the provider and `runs.weekly` ("Codex Weekly") and its `overview.used` ("Used N%"), with no reset time;
   one that reported no percentage says what it reported (`runs.allowanceAllowed` "Available", `runs.allowanceWarning` "Approaching limit", `runs.exhausted` "Allowance exhausted"); a reported window past its reset is `account.reset` ("Reset") with no number; one that cannot be read keeps its block and says `account.unreadable` ("Can't be read"; the ChatGPT sign-in has no usage to read). OpenRouter: the name and `account.thisMonth` with the spend ("OpenRouter This month US$3.21"), and what is left of the key's limit under it. Every provider in use is shown, unless it cannot be.
-  Then a hairline and `brains.manageUsage` ("Manage usage"), which opens Settings at its usage section; with no provider known the row has no chevron and opens that section directly), `nav.dictation` ("Dictation", the dictation page), a hairline, Raphael (its own conversation, its blue slime beside its name),
-  a hairline, `nav.settings` ("Settings"). Enter or Space on the face opens it with the focus on the first row, the arrows move, Esc closes it (the submenu alone
+  Then a hairline and `brains.manageUsage` ("Manage usage"), which opens Settings at its usage section; with no provider known the row has no chevron and opens that section directly), `nav.dictation` ("Dictation", the dictation page), a hairline, `nav.settings` ("Settings"). Enter or Space on the face opens it with the focus on the first row, the arrows move, Esc closes it (the submenu alone
   first) and returns the focus to the face, a press outside closes it, the face again closes it (R-UI-124). It uses the app's menu tokens.
 - **The member search.** Late messages leave the chosen member or command focused. The search button, Ctrl+Shift+F and the palette's Search (on the rail, which has no button, Ctrl+Shift+F) open one card in the middle of the dimmed window, across and down at every size (R-MENU-04): 563 px wide (the window's less 24), 643 px tall (the window's less 96), so the words typed never move it, always below the window controls and inside the window. Its rows stand in groups with a quiet name (the members, the messages found, and last the command that makes a new member, while the words match it); a message's row is its own words over who said it and when, and nothing found is one line in the middle of the card. `sidebar-search` (button, typing never moves it), `sidebar-search-rail` (Ctrl+Shift+F on the rail) and `shortcut-search` (the palette) each check it with `search-card-middle`.
 - **The rail.** Under 768px, or dragged narrow, the foot is a column: the plus alone (no search on the rail; Ctrl+Shift+F still opens it), the apps icon (Lucide `grid-2x2-plus`, accessible name
@@ -47,7 +46,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
 
 ## How to get to it (user POV)
 
-Open the app: Raphael's conversation. Press the round face at the bottom left (the bottom of the rail): `models.usage`, `nav.dictation`, Raphael (its own conversation; the guided tour presses the dictation row and this row in turn, onboarding.md), `nav.settings`. The
+Open the app: Raphael's conversation. Press the round face at the bottom left (the bottom of the rail): `models.usage`, `nav.dictation`, `nav.settings` (the guided tour presses the dictation row, onboarding.md). The
 pill beside it is `nav.apps` ("Connect apps").
 
 ## Driving it with look
@@ -63,8 +62,8 @@ starter stands once), foot-apps-two has Slack and GitHub (github, slack, gmail) 
 there are no marks.
 start-conversation and foot-rest measure the foot at rest in both shapes (the list's one row: face 32px, pill 36px and round on
 `--rise`, 8px between, the pill to the foot's right edge, one row of two, words whole; the rail's column with the 36px icon button
-and the face) and fail on any Home, house, microphone or page button; foot-account-menu measures the menu (four rows, 用量, 聽寫, Raphael and 設定, with distinct Lucide
-icons, Raphael's own slime on its row, a hairline each side of Raphael, placement above the face or right of it on the rail, inside the window, the chevron at the
+and the face) and fail on any Home, house, microphone or page button; foot-account-menu measures the menu (three rows, 用量, 聽寫 and 設定, with distinct Lucide
+icons, one hairline between 聽寫 and 設定, placement above the face or right of it on the rail, inside the window, the chevron at the
 right and no number, menu tokens); foot-usage-submenu and foot-usage-two the submenu (its place at the menu's edge and level with its row, one block per
 provider of the mock (the subscriptions in its order, the ChatGPT sign-in when signed in, OpenRouter with a key), in a stable order, each with name and its words (a number with no reset line, `account.reset`, `account.unreadable` or OpenRouter's spend), then a hairline and `brains.manageUsage`; the first with Claude, Codex and Antigravity (the fixture's Gemini CLI) and OpenRouter, the second with the two the owner has connected and OpenRouter;
 foot-usage-owner the owner's own mix (Codex live at 65% used, Claude whose reported window has reset, the ChatGPT sign-in, OpenRouter with its own spend: exactly those four blocks, in that order, Claude with no number);
@@ -129,7 +128,7 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | Member maker and avatar picker / slime tabs | Close the clean maker or the avatar picker. The maker keeps unsaved name and avatar changes. Tab choices stay within the picker. Photo crop keeps its edit controls. | Reopen on the selected tab. |
 | Model chooser / source tabs, filter, effort; composer model card ? sources ? models | Close the chooser from any source. From a composer model card inner page go to its parent, and from its root close it. | Reopen the chooser on its selected source or replay the composer model card levels. |
 | Primary contact or replacement, emoji, working folder and action mode pickers | Close the picker over its opener. | Reopen with its current selection or emoji search. |
-| Member store, template gallery and review / summary, profile, skills, routines, connections | Close a clean top-level dialog over its opener. A template detail goes to its review summary. | Reopen the preserved dialog or review detail with its controls. |
+| Member store, template gallery and review / summary, profile, skills, routines, connections | Close a clean top-level dialog over its opener. A skill returns to Content and a routine to Routines. Each section returns to the summary. Focus returns to the opening row. | Reopen the preserved dialog or review detail with its controls. |
 | Member/group forms, shortcut editor, MCP import and Settings/vault/safety inline forms | Close a clean dismissible dialog. Keep edited fields or follow the existing cancellation and recording policy. | Reopen a clean reversible dialog. Recovery and recording controls keep their own actions. |
 | Confirmation dialogs, menu confirmations, dictionary import review and inline permission / yes-no cards | Keep the question open for its answer controls. | Keep the question open. |
 | Dictionary add word | Close the empty add form. Keep entered words in the form. | Reopen the empty add form. |

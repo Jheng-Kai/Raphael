@@ -5,18 +5,18 @@ export function sameWire(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(right).length && keys.every(key => Object.prototype.hasOwnProperty.call(right, key) && sameWire(left[key], right[key]));
 }
 
-export class ThreadRenderCache {
-  private readonly lines = new Map<string, { source: unknown; dependencies: readonly unknown[]; html: string }>();
+export class ThreadRenderCache<Value = string, Key = string> {
+  private readonly lines = new Map<Key, { source: unknown; dependencies: readonly unknown[]; value: Value }>();
 
-  line(key: string, source: unknown, dependencies: readonly unknown[], draw: () => string): string {
+  line(key: Key, source: unknown, dependencies: readonly unknown[], draw: () => Value): Value {
     const before = this.lines.get(key);
     if (before && dependencies.length === before.dependencies.length && dependencies.every((value, index) => value === before.dependencies[index]) &&
-        (source === before.source || sameWire(source, before.source))) return before.html;
-    const html = draw();
-    this.lines.set(key, { source, dependencies, html });
-    return html;
+        (source === before.source || sameWire(source, before.source))) return before.value;
+    const value = draw();
+    this.lines.set(key, { source, dependencies, value });
+    return value;
   }
 
-  retain(keys: ReadonlySet<string>): void { for (const key of this.lines.keys()) if (!keys.has(key)) this.lines.delete(key); }
+  retain(keys: ReadonlySet<Key>): void { for (const key of this.lines.keys()) if (!keys.has(key)) this.lines.delete(key); }
   clear(): void { this.lines.clear(); }
 }

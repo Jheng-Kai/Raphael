@@ -64,7 +64,7 @@ test("holding an edge sets no inherited property on the root: one shield over th
   edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 348, bubbles: true }));
   expect(rootAttributes()).toBe(before);
   expect(document.querySelectorAll(".edge-shield")).toHaveLength(1);
-  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 348, bubbles: true }));
   expect(document.querySelectorAll(".edge-shield")).toHaveLength(0);
   expect(rootAttributes()).toBe(before);
   expect(strip("sidebar.css")).toContain(".edge-shield { position: fixed; inset: 0; z-index: 400; cursor: col-resize; user-select: none; }");

@@ -1,9 +1,12 @@
 .vault { margin-block: var(--sp-5); }
 .vault-heading, .vault-actions { display: flex; align-items: center; gap: 8px; }
-.vault-heading { justify-content: space-between; flex-wrap: wrap; }
-.vault-heading > .vault-actions { margin-block: calc((18px - var(--h-ctl)) / 2); }
+.vault-heading { align-items: flex-start; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+.vault-heading > .vault-actions { margin-block: calc((18px - var(--h-ctl)) / 2); margin-left: auto; }
+.vault-words { flex: 1 1 14em; min-width: 0; }
 .vault-heading h2 { margin: 0 0 0 var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
-.vault > .dim { margin: var(--sp-1) var(--card-pad) var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
+.vault > .dim, .vault-words > .dim { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
+.vault > .dim { margin: var(--sp-1) var(--card-pad) var(--sp-3); }
+.vault-words > .dim { margin: var(--sp-1) 0 0 var(--card-pad); }
 .vault-list { margin-top: var(--sp-5); }
 .vault-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4) var(--card-pad); margin-block: var(--sp-4); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
 .vault-editor h3, .vault-editor p { margin: 0; }

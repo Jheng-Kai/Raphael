@@ -124,11 +124,15 @@ function pluginSkillHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibrary
   return libraryRowHTML("skl-skill", `data-library-skill="${skill.id}"`, label, `<div class="ctl">${skillToggleHTML(p, skill, v)}</div>`);
 }
 
-function packageSectionHTML(kind: "plugins" | "skills", packages: LibraryPackage[], v: SkillLibraryView): string {
+const headingHTML = (kind: "plugins" | "skills", action: string): string => {
+  const words = '<h2 id="skl-' + kind + '">' + esc(t(kind === "plugins" ? "skillLib.plugins" : "skillLib.skills")) + '</h2>';
+  return action ? '<div class="data-heading">' + words + action + '</div>' : words;
+};
+
+function packageSectionHTML(kind: "plugins" | "skills", packages: LibraryPackage[], v: SkillLibraryView, action: string): string {
   if (!packages.length) return "";
   return '<section class="sgroup skl-section" data-skl-section="' + kind + '" aria-labelledby="skl-' + kind + '">' +
-    '<h2 id="skl-' + kind + '">' + esc(t(kind === "plugins" ? "skillLib.plugins" : "skillLib.skills")) + '</h2>' +
-    '<div class="slist skl-list">' + packages.map(p => packageHTML(p, v)).join("") + '</div></section>';
+    headingHTML(kind, action) + '<div class="slist skl-list">' + packages.map(p => packageHTML(p, v)).join("") + '</div></section>';
 }
 
 const tileHTML = (size: "lg" | "sm"): string => `<span class="cs-tile ${size} skl-tile" aria-hidden="true">${ico("sparkle")}</span>`;
@@ -168,7 +172,7 @@ export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\
 
 function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, notice: string): string {
   const alone = !isPlugin(p), renaming = v.renaming?.id === skill.id ? v.renaming : null;
-  const head = alone ? packageHeadHTML(p, v, skill.name, `<span>${esc(t("skillLib.skills"))}</span>`)
+  const head = alone ? packageHeadHTML(p, v, skill.name, `<span>${esc(t("template.review.skill"))}</span>`)
     : pageHeadHTML(renaming?.name ?? skill.name, `<span>${esc(p.name)}</span>`, skillRenameHTML(p, skill, v) + skillRemoveHTML(p, skill, v), "", !!renaming);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
@@ -177,7 +181,7 @@ function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryVi
     head + notice + aboutHTML(skill.description) + `<div class="skl-doc">${body}</div></section>`;
 }
 
-export const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "sm skl-head-import", ' data-skl="import-open"');
+const importButtonHTML = (): string => btn(esc(t("skillLib.import")), "skl-add", ' data-skl="import-open"');
 
 export function stepWords(step: ImportStep): string {
   if (step.kind === "install") return t("skillLib.stepInstall");
@@ -230,11 +234,12 @@ export function skillLibraryHTML(v: SkillLibraryView, { listHeader = "", notice 
   const skill = v.skill === null ? undefined : page?.skills.find(item => item.id === v.skill);
   if (page && skill) return skillPageHTML(page, skill, v, notice);
   if (hasPage(page)) return packagePageHTML(page, v, notice);
-  const quiet = (words: string, attrs = ""): string => `<div class="slist skl-list"><p class="skl-empty"${attrs}>${esc(words)}</p></div>`;
+  const quiet = (words: string, attrs = ""): string => headingHTML("skills", importButtonHTML()) + `<div class="slist skl-list"><p class="skl-empty"${attrs}>${esc(words)}</p></div>`;
+  const plugins = v.packages.filter(isPlugin), alone = v.packages.filter(p => !isPlugin(p));
   const list = v.failed ? quiet(t("skillLib.loadFailed"), ' role="alert"')
     : !v.loaded ? quiet(t("vault.busy"))
-    : v.packages.length ? packageSectionHTML("plugins", v.packages.filter(isPlugin), v) +
-      packageSectionHTML("skills", v.packages.filter(p => !isPlugin(p)), v)
+    : v.packages.length ? packageSectionHTML("plugins", plugins, v, importButtonHTML()) +
+      packageSectionHTML("skills", alone, v, plugins.length ? "" : importButtonHTML())
     : quiet(t("skillLib.empty"));
   return listHeader + notice + `<section class="sgroup skl" aria-label="${esc(t("settings.paneSkills"))}">` +
     skippedHTML(v) + list + `</section>`;

@@ -1,10 +1,9 @@
 import "./proactive.css";
 import * as api from "./api";
-import { cardFailure } from "./card";
+import { cardFailure, cardFailureReason } from "./card";
 import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
-import { DRAFT_EVENT } from "./composer-drafts";
 import { rowWords } from "./member-column";
 import { RAPHAEL_ID, faceHTML } from "./members";
 import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
@@ -13,7 +12,7 @@ import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
 import { lightHTML, lightName } from "./sidebar-light";
 import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
-import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
+import { backButton as backHTML, closeMenu, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
@@ -100,6 +99,8 @@ export function createProactive(host: ProactiveHost): Proactive {
   entry.type = "button"; entry.className = "rz-entry"; entry.hidden = true;
   host.sidebarTop?.prepend(entry);
   host.sidebarTop?.addEventListener("sidebar-draw", drawEntry);
+  const nameTip = (): void => { entry.title = document.documentElement.hasAttribute("data-sidebar-collapsed") ? "" : raphaelName(); };
+  new MutationObserver(nameTip).observe(document.documentElement, { attributeFilter: ["data-sidebar-collapsed"] });
 
   const allTasks = (): ProactiveTask[] => [...(overview?.active ?? []), ...(overview?.ended ?? []), ...extra.values(), ...plans.values()];
   const taskOf = (conversation: number | undefined): ProactiveTask | undefined =>
@@ -168,9 +169,11 @@ export function createProactive(host: ProactiveHost): Proactive {
       try { localStorage.setItem(SEEN_KEY, String(newestIdea(overview))); } catch { }
     }
     const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
-    patchHTML(entry, `${raphael ? faceHTML(raphael, 24, { moving: true }) : ""}<b>${esc(raphaelName())}</b>${lightHTML(light)}`);
+    patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light)}`);
     const words = raphael && rowWords(raphael, raphael.preview);
-    entry.dataset.line = words?.text ?? ""; entry.dataset.lineKind = words?.kind ?? "";
+    entry.dataset.line = words?.text ?? "";
+    entry.dataset.name = raphaelName();
+    nameTip();
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
     entry.hidden = !host.ready();
     entry.setAttribute("aria-current", String(open));
@@ -223,7 +226,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     if (busy.has(key)) return;
     busy.add(key); host.redraw(); draw();
     try { await run(); }
-    catch (error) { if (!cardFailure(card ?? null, () => { void act(key, run, card); })) toaster.info(describeError(error)); }
+    catch (error) { if (!cardFailure(card ?? null, () => { void act(key, run, card); }, undefined, cardFailureReason(error))) toaster.info(describeError(error)); }
     busy.delete(key);
     await load();
     host.refresh();
@@ -371,7 +374,6 @@ export function createProactive(host: ProactiveHost): Proactive {
   });
   entry.addEventListener("click", () => host.openRaphael());
   onLocaleChange(draw);
-  window.addEventListener(DRAFT_EVENT, event => { if (String((event as CustomEvent).detail).startsWith(`member:${RAPHAEL_ID}:`)) drawEntry(); });
 
   return {
     view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,

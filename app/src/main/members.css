@@ -1,10 +1,9 @@
 .page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) var(--panel-live, var(--pa-det)); }
 .mb-chat { --row-edge: var(--pa-chat-pad); --row-hang: 0px; --row-lead: calc(var(--pa-top) + var(--row-hang)); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; padding: 0 var(--pa-chat-pad); }
-.mb-chat[data-chat-caption] { --row-hang: 20px; }
 .mb-chat { --row-end: calc(max(var(--sp-3), var(--pa-top-end)) - var(--row-edge)); --row-start: calc(max(var(--sp-3), var(--pa-top-start)) - var(--row-edge)); }
 .page-agent[data-det="open"]:not(.is-room, [data-det-overlay]) .mb-chat { --row-end: calc(var(--sp-3) - var(--row-edge)); }
-@media (min-width: 1100px) { .au-room-pane.has-side-thread { --row-end: calc(var(--sp-3) - var(--row-edge)); } }
+:where(.main.can-split-thread) .au-room-pane.has-side-thread { --row-end: calc(var(--sp-3) - var(--row-edge)); }
 
 .mb-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 0; padding-top: calc(var(--window-controls-height) + 4px); }
 .mb-top { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--pa-pad) 6px; }
@@ -30,7 +29,8 @@
 .side-search-icon { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 32px; height: 32px; color: var(--text-2); }
 .side-search-icon .i { width: 16px; height: 16px; }
 .side-search-keys { flex: none; color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; }
-.side-search:has(.side-search-input:focus) .side-search-rows:not(:has(> button:hover)) > button:first-of-type { background: var(--hover); }
+.side-search:has(.side-search-input:focus) .side-search-rows:not(:has(> button:hover)) > button:first-of-type, :root:not([data-pointing]) .side-search:has(.side-search-input:focus) .side-search-rows > button:first-of-type { background: var(--hover); }
+:root:not([data-pointing]) .side-search:has(.side-search-input:focus) .side-search-rows > button:hover:not(:first-of-type), :root:not([data-pointing]) .side-search:has(.side-search-rows > button:focus) .side-search-rows > button:hover:not(:focus) { background: transparent; }
 .page-agent .btn.mb-tool { width: var(--pa-tool); min-height: var(--pa-tool); border-radius: var(--r-sm); }
 .mb-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 var(--pa-pad) 14px; }
 .mb-list { display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -94,6 +94,7 @@
 .det-edge { position: absolute; top: 0; left: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
 .det-edge::after { content: ""; position: absolute; top: 0; left: 0; bottom: 0; width: 0; border-left: var(--hair) solid var(--fill); transition: border-color 0.16s ease; }
 .det-edge:hover::after, :root[data-keys] .det-edge:focus-visible::after, .det-edge.is-dragging::after { border-left-color: var(--line-lit); }
+:root[data-keys] .det-edge:focus-visible { outline-offset: -2px; }
 :root[data-desktop-expanded] .det-edge, :root[data-desktop-watch] .det-edge { display: none; }
 .mb-det.is-in { animation: mb-det-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .mb-det.leaving { animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }
@@ -127,7 +128,6 @@
 .mb-fin { width: 100%; min-width: 0; min-height: var(--h-field); padding: 4px calc(var(--sp-2) + 2px); border: var(--hair) solid var(--field-edge); border-radius: var(--r-sm); background: var(--field, var(--panel)); font-size: var(--pa-dfs); color: var(--text); outline: 0; transition: border-color 0.12s; }
 .mb-fin:focus-visible { outline: 0; }
 .mb-fin:focus { border-color: var(--line-focus); }
-.mb-fin[aria-invalid="true"] { border-color: var(--err); }
 .field-error { margin: 0; color: var(--err); }
 .mb-ta { min-height: 72px; resize: vertical; line-height: 1.55; }
 .mb-field .sel, .mb-rsched .sel { width: 100%; max-width: 100%; justify-content: space-between; }

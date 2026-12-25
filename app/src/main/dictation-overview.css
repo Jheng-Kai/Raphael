@@ -27,11 +27,11 @@
 .page-overview .activity-nav .btn.icon.row:disabled { opacity: 0.35; cursor: default; background: transparent; }
 .page-overview .heat-box { overflow: hidden; }
 .heat { display: block; width: 100%; max-width: 100%; height: auto; }
-.heat .h0 { fill: var(--heat-0); }
+.heat .h0 { fill: var(--tg-off); }
 .heat .h1 { fill: var(--heat-1); } .heat .h2 { fill: var(--heat-2); } .heat .h3 { fill: var(--heat-3); } .heat .h4 { fill: var(--heat-4); }
 .heat .nodata { fill: url(#hatch); }
-.heat .hatch-bg { fill: transparent; }
-.heat .hatch-line { stroke: color-mix(in srgb, var(--hatch) 45%, transparent); stroke-width: 0.65; }
+.heat .hatch-bg { fill: var(--tg-off); }
+.heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }
 .heat .future { fill: none; stroke: var(--line); stroke-width: 1; }
 .heat rect.is-picked { stroke: var(--text-2); stroke-width: 1; }
 .heat .ax { font: 400 var(--fs-xs) var(--ui); fill: var(--text-2); }
@@ -49,15 +49,11 @@
 .page-overview .kc-keys > .keys { gap: var(--sp-1); }
 .page-overview .kc-keys > span:not(.keys) { font-size: var(--fs-xs); color: var(--text-3); }
 
-.home-version { position: fixed; right: 20px; bottom: 12px; z-index: 1; margin: 0; text-align: right; font-size: var(--fs-xs); color: var(--text-3); pointer-events: none; }
+.home-version { margin: var(--sp-3) 0 0; text-align: right; font-size: var(--fs-xs); color: var(--text-3); }
 
 @media (min-width: 1440px) and (min-height: 800px) {
   .page-overview .icard { min-height: 156px; padding: var(--sp-5); }
   .page-overview .icard .v { font-size: calc(var(--fs-h1) * 1.45); }
   .page-overview .card { min-width: 0; padding: var(--sp-6); }
   .page-overview .kc-row { padding-block: var(--sp-3); }
-}
-
-@media (max-width: 1439px) {
-  .home-version { display: none; }
 }

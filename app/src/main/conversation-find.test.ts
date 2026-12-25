@@ -150,10 +150,20 @@ test("paged find reveals the source cell through a chart and a folded row and ke
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     if (word === "Frame") toggle.click();
   }
-  find.close(); find.dispose();
+  find.close();
+  expect(thread.querySelector<HTMLElement>("tbody tr")!.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  find.open();
+  input.value = "Price"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
   thread.firstElementChild!.innerHTML = reply;
+  find.refresh();
   await new Promise(resolve => setTimeout(resolve, 40));
   expect(thread.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(false);
+  expect(thread.querySelector("mark.is-current")?.textContent).toBe("Price");
+  find.dispose();
+  expect(thread.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(true);
+  thread.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!.click();
 });
 
 test("disposing Find releases the opener and stops the previous bar from handling input", async () => {
@@ -176,11 +186,12 @@ test("disposing Find releases the opener and stops the previous bar from handlin
 
 test("find floats over the conversation as one box and makes room above the oldest message", () => {
   const css = (name: string): string => readFileSync(`src/main/${name}`, "utf8").replace(/\r\n/g, "\n");
+  expect([...css("members.css").matchAll(/--row-hang: ([^;]+);/g)].map(match => match[1])).toEqual(["0px"]);
   const agent = css("agent.css");
-  expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: var\(--pa-top\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
+  expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: calc\(var\(--pa-top\) \+ var\(--row-hang\)\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
   expect(agent).toContain(".thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }");
-  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); }");
-  expect(css("conversations.css")).toContain(".mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: max(0px, calc(var(--pa-top) + var(--h-ctl-lg) + var(--sp-2) - var(--row-lead))); }");
+  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
+  expect(css("conversations.css")).toContain(".mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: calc(var(--h-ctl-lg) + var(--sp-2)); }");
   document.body.innerHTML = '<aside></aside><main></main>';
   mountConversationFind({ bar: document.querySelector("aside")!, thread: document.querySelector("main")!, scroll: document.querySelector("main")!, load: async () => {} });
   expect([...document.querySelector(".ra-find")!.children].map(child => child.getAttribute("class")!.split(" ")[0])).toEqual(["ra-find-ic", "ra-find-input", "ra-find-count", "ra-find-sep", "btn", "btn", "btn"]);
@@ -194,4 +205,134 @@ test("opening find leaves the message being read where it was", () => {
   message.getBoundingClientRect = () => ({ top: bar.hidden ? 100 : 144, bottom: bar.hidden ? 140 : 184 }) as DOMRect;
   mountConversationFind({ bar, thread: document.querySelector("ol")!, scroll, load: async () => {} }).open();
   expect(scroll.scrollTop).toBe(244);
+});
+
+test("closing Find restores folds, work and whole words while holding the message now being read", async () => {
+  document.body.innerHTML = '<aside></aside><main><ol><li class="chat-message"><div class="message-text"><p>due <span class="whole-word">2026-12-18</span> noon</p>' +
+    '<details class="message-details" data-source="closed"><summary>Title</summary><p>due 2026-12-18 noon</p></details>' +
+    '<details open><summary>Open</summary><p>Keep</p></details></div></li>' +
+    '<li class="work-section" data-thinking-turn="5"><div class="work-body" hidden><div class="timeline-event"><span class="event-line">due 2026-12-18 noon</span></div></div></li>' +
+    '<li class="chat-message is-expanded"><div class="message-text">Reading</div></li></ol></main>';
+  const thread = document.querySelector("ol")!, scroll = document.querySelector("main")!;
+  const first = thread.querySelector<HTMLElement>(".chat-message")!, last = thread.lastElementChild as HTMLElement;
+  const original = thread.querySelector(".whole-word")!, fold = thread.querySelector("details")!;
+  const stop = mountRichContent(scroll);
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll, load: async () => {} });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "due 2026-12-18 noon"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(document.querySelector(".ra-find-count")!.textContent).toBe("3/3");
+  expect(thread.querySelector<HTMLElement>(".work-body")!.hidden).toBe(false);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true }));
+  expect(fold.open).toBe(true);
+  expect(first.classList.contains("is-search-expanded")).toBe(true);
+  scroll.scrollTop = 250;
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 500, 300);
+  first.getBoundingClientRect = () => new DOMRect(0, -250, 500, 100);
+  last.getBoundingClientRect = () => new DOMRect(0, fold.open ? 10 : -28, 500, 90);
+  find.close();
+  expect(first.classList.contains("is-search-expanded")).toBe(false);
+  expect(last.classList.contains("is-expanded")).toBe(true);
+  expect(fold.open).toBe(false);
+  expect(thread.querySelectorAll("details")[1]!.open).toBe(true);
+  expect(thread.querySelector<HTMLElement>(".work-body")!.hidden).toBe(true);
+  expect(thread.querySelector(".whole-word")).toBe(original);
+  expect(thread.querySelector("p")!.textContent).toBe("due 2026-12-18 noon");
+  expect(scroll.scrollTop).toBe(212);
+  find.dispose(); stop();
+});
+
+test("late syntax highlighting leaves the current code match in place and appears on close", async () => {
+  const reply = replyContentHTML("```js\nconst total = 42;\n```");
+  document.body.innerHTML = `<aside></aside><main>${reply}</main>`;
+  const thread = document.querySelector("main")!, block = thread.querySelector<HTMLElement>(".message-code")!;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {} });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "total = 42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const mark = thread.querySelector("mark.is-current")!;
+  expect(mark.textContent).toBe("total = 42");
+  thread.getBoundingClientRect = block.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  const stop = mountRichContent(thread);
+  await vi.waitFor(() => expect(block.dataset.highlighted).toBe("true"));
+  expect(thread.querySelector("mark.is-current")).toBe(mark);
+  find.close();
+  expect(thread.querySelector("code .hljs-keyword")?.textContent).toBe("const");
+  expect(thread.querySelector("mark")).toBeNull();
+  find.open(); input.value = "total = 42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(thread.querySelector("mark.is-current")?.textContent).toBe("total = 42");
+  find.dispose(); stop();
+});
+
+test("Find skips stale occurrences instead of counting the same mark twice", async () => {
+  document.body.innerHTML = '<aside></aside><main></main>';
+  const thread = document.querySelector("main")!;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {},
+    records: () => [{key: "turn:1", texts: ["cost cost"]}, {key: "turn:2", texts: ["cost"]}],
+    reveal: key => { thread.innerHTML = '<li data-key="' + key + '"><p class="message-text">' + (key === "turn:1" ? "İ cost" : "other") + '</p></li>'; },
+  });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "cost"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(document.querySelector(".ra-find-count")!.textContent).toBe("1/1");
+  expect(thread.querySelector("mark.is-current")?.textContent).toBe("cost");
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(document.querySelector(".ra-find-count")!.textContent).toBe("1/1");
+  find.dispose();
+});
+
+test("Find reveals matching diagram source only for the duration of the search", async () => {
+  const reply = replyContentHTML("```mermaid\nflowchart TD\n  Apple --> Pear\n```");
+  document.body.innerHTML = `<aside></aside><main>${reply}</main>`;
+  const thread = document.querySelector("main")!, pre = thread.querySelector("pre")!;
+  const toggle = thread.querySelector('[data-rich-act="view-source"]')!;
+  pre.hidden = true;
+  thread.querySelector<HTMLElement>(".message-diagram")!.dataset.diagramState = "rendered";
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {} });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "Pear"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(pre.querySelector("mark.is-current")?.textContent).toBe("Pear");
+  expect(pre.hidden).toBe(false);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  find.close();
+  expect(pre.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  find.dispose();
+});
+
+test("Find moves only the surfaces it would cover and undoes that move on an untouched close", () => {
+  for (const [kind, left, top, shift] of [
+    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 17.5], ["me-file", 300, 20, 44],
+    ["conversation-card", 300, 97, 0], ["media-card", 320, 67, 29], ["attachment-file", 300, 10, 0],
+  ] as const) {
+    document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind}"></div></li></ol></main>`;
+    const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!;
+    scroll.scrollTop = 200;
+    scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+    bar.getBoundingClientRect = () => new DOMRect(273, 60, 315, 36);
+    const y = () => top + (bar.hidden ? 0 : 44) + 200 - scroll.scrollTop;
+    scroll.querySelector("li")!.getBoundingClientRect = () => new DOMRect(0, y(), 600, 100);
+    const surface = scroll.querySelector("div")!;
+    surface.getBoundingClientRect = () => new DOMRect(left, y(), 120, 48);
+    const find = mountConversationFind({ bar, thread: scroll.querySelector("ol")!, scroll, load: async () => {} });
+    find.open();
+    scroll.dispatchEvent(new Event("scroll"));
+    find.open();
+    expect(y(), kind).toBe(top + shift);
+    find.close();
+    expect(y(), kind).toBe(top);
+    find.open();
+    scroll.scrollTop += 60;
+    scroll.dispatchEvent(new Event("scroll"));
+    const place = y();
+    find.close();
+    expect(y(), kind).toBe(place);
+    find.dispose();
+  }
 });

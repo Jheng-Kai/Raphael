@@ -39,10 +39,19 @@ export function setTableChart(block: HTMLElement, shown: boolean): void {
   showChart(block, shown);
 }
 
-export function revealTableCell(mark: HTMLElement): void {
+export function revealTableCell(mark: HTMLElement, restore: Map<HTMLElement, () => void>): void {
   for (let node = mark.parentElement; node; node = node.parentElement) {
-    if (node.matches("tr[hidden], tbody[hidden], thead[hidden]")) node.hidden = false;
-    if (node.matches(".message-table") && node.querySelector(":scope > .table-chart")) setTableChart(node, false);
+    const part = node;
+    if (part.matches("tr[hidden], tbody[hidden], thead[hidden]")) {
+      restore.set(part, () => { part.hidden = true; });
+      part.hidden = false;
+    }
+    if (!part.matches(".message-table")) continue;
+    const chart = part.querySelector<HTMLElement>(":scope > .table-chart");
+    if (!chart) continue;
+    const key = tableKey(part);
+    if (!chart.hidden || key && tableCharts.has(key)) restore.set(part, () => showChart(part, true));
+    if (!chart.hidden) showChart(part, false);
   }
 }
 

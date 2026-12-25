@@ -48,7 +48,7 @@ import { speechInUse } from "../hotkey-recording";
 import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
 import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
-import { createServices } from "../services";
+import { createServices, syncServiceSaves } from "../services";
 import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
@@ -406,6 +406,7 @@ export function createSettings(app: AppContext): SettingsPage {
       const input = id ? el.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
       if (input && !input.disabled) input.value = value;
     }
+    syncServiceSaves(body);
     body.scrollTop = scroll;
     const paged = body.querySelector(".page-bar") !== null;
     frame.toggleAttribute("data-paged", paged);
@@ -627,7 +628,7 @@ export function createSettings(app: AppContext): SettingsPage {
     paintPrices();
     for (const role of ["image", "video"] as const) {
       const price = body.querySelector<HTMLElement>(`[data-media-price="${role}"]`);
-      if (price) price.innerHTML = priceHTML(mediaRowPrice(view(), role));
+      if (price) price.innerHTML = priceHTML(mediaRowPrice(view(), role), true);
     }
     for (const [role, picker] of pickers) picker.update(lookFor(role));
   }

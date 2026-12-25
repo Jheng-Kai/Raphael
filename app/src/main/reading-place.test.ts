@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { messagePreviewMeasure } from "./message-preview";
+import { patchThread } from "./thread-diff";
 import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { followLines, keepReadingPlace, SETTLE_MS } from "./reading-place";
+import { followLines, keepReadingPlace, readLine, SETTLE_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -153,6 +155,7 @@ function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number
   scroller.append(column);
   document.body.append(scroller);
   const model = { perLine: 20, base: 100, top: 0, client: 600, col: 600, colLeft: 0 };
+  Object.defineProperty(column, "clientWidth", { get: () => model.col });
   const topOf = (at: number): number => model.base + Math.floor(at / model.perLine) * LINE - model.top;
   const rect = (top: number, height: number): DOMRect => ({ top, bottom: top + height, left: 0, right: 10, width: 10, height } as DOMRect);
   vi.spyOn(document, "createRange").mockImplementation(() => {
@@ -210,6 +213,78 @@ test("a dragged edge keeps the line read where it stands on the screen while the
   letGo();
   expect(at.topOf(line)).toBeCloseTo(stood, 0);
   scroller.remove();
+});
+
+test("a held edge reads the first complete line between the header fade and the composer", () => {
+  const scroller = document.createElement("div");
+  const at = textIn(scroller);
+  at.model.top = 160;
+  scroller.style.scrollPaddingTop = "104px";
+  scroller.style.scrollPaddingBottom = "120px";
+  expect(readLine(scroller, ".item")?.offset).toBe(180);
+  scroller.style.scrollPaddingBottom = "470px";
+  expect(readLine(scroller, ".item")).toBeNull();
+  scroller.remove();
+});
+
+test("resizing the window holds the same character inside a long reply without searching the thread every frame", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  scroll.style.scrollPaddingTop = "104px";
+  at.model.top = 960;
+  const position = readLine(scroll, ".item")!.offset, top = at.topOf(position);
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  const scan = vi.spyOn(scroll, "querySelectorAll");
+  for (const perLine of [19, 14, 12, 18, 20]) {
+    at.model.perLine = perLine;
+    at.model.col = perLine * 30;
+    at.fire();
+    expect(at.topOf(position)).toBe(top);
+    scroll.dispatchEvent(new Event("scroll"));
+    frames.splice(0).forEach(run => run(0));
+    expect(at.topOf(position)).toBe(top);
+  }
+  expect(scan).not.toHaveBeenCalled();
+  stop();
+  scroll.remove();
+});
+
+test("a replacement turn keeps its text position and an arriving turn joins the hold", () => {
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  const pane = paneOf(scroll), drawn = new WeakMap<Element, string>();
+  const thread = document.createElement("ol");
+  thread.className = "thread";
+  at.column.replaceChildren(thread);
+  const key = "message:17";
+  const row = (size: number) => ({ key, html: `<li>${"x".repeat(size)}</li>` });
+  patchThread(thread, [row(2000)], drawn);
+  const first = thread.firstElementChild as HTMLElement;
+  first.getBoundingClientRect = () => new DOMRect(0, at.model.base - at.model.top, 600, 2000);
+  at.model.top = 460;
+  const position = readLine(scroll, ".thread > li")!.offset;
+  const stop = keepReadingPlace(scroll, ".thread > li", 4, false);
+  const release = followLines();
+  patchThread(thread, [row(2100), { key: "message:18", html: "<li>New reply</li>" }], drawn);
+  const replacement = thread.firstElementChild as HTMLElement, added = thread.lastElementChild as HTMLElement;
+  replacement.getBoundingClientRect = () => new DOMRect(0, at.model.base - at.model.top, 600, 2500);
+  added.getBoundingClientRect = () => new DOMRect(0, 2000, 600, 170);
+  at.model.perLine = 15;
+  at.model.col = 450;
+  at.fire();
+  expect(at.topOf(position)).toBe(0);
+  expect(first.style.getPropertyValue("contain-intrinsic-size")).toBe("");
+  expect(replacement.style.getPropertyValue("contain-intrinsic-size")).toBe("auto 2500px");
+  expect(added.hasAttribute("data-far")).toBe(true);
+  expect(added.style.getPropertyValue("contain-intrinsic-size")).toBe("auto 170px");
+  at.model.perLine = 12;
+  at.fire();
+  expect(at.topOf(position)).toBe(0);
+  release();
+  stop();
+  expect(clean({ pane, turns: [first, replacement, added] })).toBe(true);
+  pane.remove();
 });
 
 test("the line read stays on the same device pixel although the window scrolls by whole CSS pixels only", () => {
@@ -436,25 +511,91 @@ test("letting go lays the turns out of view out over several frames, and holds t
   expect(frames.length).toBeGreaterThan(0);
   while (frames.length) frames.shift()!(0);
   expect(far(at.turns)).toEqual([]);
-  expect(at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
   expect(at.pane.dataset.dragging).toBeUndefined();
   at.pane.remove();
 });
 
 const clean = (at: { pane: HTMLElement; turns: HTMLElement[] }): boolean => at.pane.dataset.dragging === undefined
-  && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.hasAttribute("data-settled") && !turn.style.getPropertyValue("contain-intrinsic-size"));
+  && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.style.getPropertyValue("contain-intrinsic-size"));
 
-function settling(): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
+function settling(count = 40): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => { if (id > 0) frames.splice(0); });
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now += 4);
-  const at = longThread(40);
+  const at = longThread(count);
   const dispose = keepReadingPlace(at.scroller, ".item", 4, false);
   const letGo = followLines();
   return { at, frames, dispose, letGo };
 }
+
+test("a hundred turns settle by measuring only each batch and visible previews before one last full pass", () => {
+  const run = settling(100);
+  const { turns, scroller } = run.at, thread = turns[0].parentElement!;
+  const reads: number[] = [];
+  turns.forEach((turn, index) => {
+    turn.innerHTML = `<div data-expandable><div class="message-text">${"Long question ".repeat(20)}</div><button data-act="expand-message" hidden></button></div>`;
+    turn.firstElementChild!.getBoundingClientRect = turn.getBoundingClientRect;
+    Object.defineProperties(turn.querySelector(".message-text")!, {
+      clientHeight: { get: () => { reads.push(index); return 80; } }, scrollHeight: { value: 160 },
+    });
+  });
+  turns[16].firstElementChild!.getBoundingClientRect = () => new DOMRect(0, -200, 200, 120);
+  const scan = vi.spyOn(thread, "querySelectorAll");
+  const measure = messagePreviewMeasure(thread, scroller);
+  const resized = (height: number) => measure.resize([{ contentRect: { width: 560, height } } as ResizeObserverEntry]);
+  const visible = [17, 18];
+  let pending = far(turns), height = 30000;
+  run.letGo();
+  while (run.frames.length) {
+    const next = far(turns), restored = pending.filter(index => !next.includes(index));
+    expect(scan).not.toHaveBeenCalled();
+    expect(restored.length).toBeGreaterThan(0);
+    expect(new Set(reads)).toEqual(new Set([...visible, ...restored]));
+    expect(reads.filter(index => !visible.includes(index))).toHaveLength(restored.length);
+    pending = next;
+    reads.length = 0;
+    resized(++height);
+    measure();
+    expect(run.frames).toHaveLength(1);
+    run.frames.shift()!(0);
+  }
+  resized(++height);
+  expect(run.frames).toHaveLength(0);
+  expect(scan).toHaveBeenCalledTimes(1);
+  expect(reads.slice(-100)).toEqual(turns.map((_, index) => index));
+  expect(clean(run.at)).toBe(true);
+  run.dispose();
+  run.at.pane.remove();
+  vi.restoreAllMocks();
+});
+
+test("scrolling during release finishes every newly visible turn before paint and the nearest turns next", () => {
+  const run = settling(100);
+  const { turns, scroller } = run.at;
+  run.letGo();
+  const ranges = vi.mocked(document.createRange);
+  ranges.mockClear();
+  expect(turns[99].hasAttribute("data-far")).toBe(true);
+  for (const index of [80, 6]) {
+    run.at.move(-index * 300 - 20);
+    scroller.scrollTop = index * 10;
+    scroller.dispatchEvent(new Event("scroll"));
+    for (const turn of turns.slice(index, index + 3)) {
+      expect(turn.hasAttribute("data-far")).toBe(false);
+    }
+    expect(turns[index - 1].hasAttribute("data-far")).toBe(true);
+    run.frames.shift()!(0);
+    expect(turns[index - 1].hasAttribute("data-far")).toBe(false);
+    expect(turns[index + 3].hasAttribute("data-far")).toBe(false);
+    expect(turns[99].hasAttribute("data-far")).toBe(true);
+    expect(ranges).not.toHaveBeenCalled();
+  }
+  run.dispose();
+  run.at.pane.remove();
+  vi.restoreAllMocks();
+});
 
 test("leaving the conversation while an edge is held or settling leaves no mark on the page", () => {
   for (const released of [false, true]) {
@@ -489,12 +630,13 @@ test("a key or a press elsewhere lays every turn out at once, and a press on an 
   }
   const run = settling();
   run.letGo();
+  const marked = far(run.at.turns).length;
   run.frames.shift()!(0);
-  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(true);
+  expect(far(run.at.turns).length).toBeLessThan(marked);
   const again = followLines();
   expect(run.frames).toEqual([]);
   expect(run.at.pane.dataset.dragging).toBe("");
-  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
+  expect(far(run.at.turns).length).toBeGreaterThanOrEqual(marked);
   again();
   while (run.frames.length) run.frames.shift()!(0);
   expect(clean(run.at)).toBe(true);
@@ -520,17 +662,17 @@ test("a reader who scrolls while the turns settle stays where they scrolled, and
 test("a turn marked far takes no container unit: every conversation rule that uses one has a plain rule for it", () => {
   const css = ["agent.css", "message-rich.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
   const using = [...css.matchAll(/^\s*([^{}\n]+?) \{[^{}]*\dcq[iw][^{}]*\}/gm)].map(rule => rule[1]);
-  expect(using).toEqual([".ra-body", ".ra-body", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  expect(using).toEqual([".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  expect(css).toContain(".au-room-pane .thread > li[data-far] .ra-body > .chat-message > .ans-line > .ans { max-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }");
 });
 
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
+  expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li\[data-far\] \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
   expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.map(rule => rule.trim())).toEqual([
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
   ]);
 });
 
@@ -538,15 +680,14 @@ test("the stylesheet gives the column, the composer and the draft no place of th
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const held = css.match(/[^{}]*\[data-dragging\][^{}]*\{[^}]*\}/g) ?? [];
   expect(held.map(rule => rule.trim())).toEqual([
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
   ]);
   expect(css).not.toMatch(/--drag-lead|--drag-w|\[data-settling\] > \.ra-stage|data-stepping|--step-r/);
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });
 
 test("the thread fades out above the composer in every conversation and is gone at its top edge, by the scroll area's own mask and never by a band of the dock, and a thread at its end rests clear of the fade (R-UI-193)", () => {
-  const sheets = readdirSync(__dirname).filter(name => name.endsWith(".css")).map(name => ({ name, css: readFileSync(join(__dirname, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "") }));
+  const sheets = readdirSync(__dirname).filter(name => name.endsWith(".css")).map(name => ({ name, css: readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "") }));
   const css = sheets.find(sheet => sheet.name === "agent.css")!.css;
   expect(css).toMatch(/\n\.ra-stage \{[^}]*position: relative;/);
   const scroll = css.match(/\n\.ra-scroll \{([^}]*)\}/)![1];
@@ -554,7 +695,7 @@ test("the thread fades out above the composer in every conversation and is gone 
   expect(scroll).toContain("margin-bottom: var(--pa-dock-bottom); padding: var(--sp-1) var(--pa-dock-x) calc(var(--ra-dock, 0px) + var(--ra-foot))");
   expect(scroll).toContain("scroll-padding-bottom: calc(var(--ra-dock, 0px) + var(--ra-fade)); mask-image: linear-gradient(to bottom, transparent var(--ra-lead-from, 0px), var(--text) var(--ra-lead-fade), var(--text) calc(100% - var(--ra-dock, 0px) - var(--ra-fade)), transparent calc(100% - var(--ra-dock, 0px)))");
   expect(sheets.find(sheet => sheet.name === "conversations.css")!.css).toContain(".mb-chat .ra-scroll { --ra-lead-fade: calc(var(--row-lead) + var(--sp-2)); padding-top: calc(var(--row-lead) + var(--find-room, 0px)); scroll-padding-top: calc(var(--ra-lead-fade) + var(--find-room, 0px)); }");
-  expect(sheets.find(sheet => sheet.name === "proactive.css")!.css).toContain("> .ra-scroll:not(.pending-questions:not([hidden]) ~ .ra-scroll) { --ra-lead-from: calc(var(--row-lead) - var(--sp-5) + var(--sp-1)); --ra-lead-fade: calc(var(--ra-lead-from) + var(--sp-5) - var(--sp-1)); padding-top: var(--ra-lead-fade); scroll-padding-top: var(--ra-lead-fade); }");
+  expect(sheets.find(sheet => sheet.name === "proactive.css")!.css).toContain("> .ra-stage:not(:has(> .pending-questions:not([hidden]))) > .ra-scroll { --ra-lead-from: calc(var(--row-lead) - var(--sp-5) + var(--sp-1)); --ra-lead-fade: var(--row-lead); }");
   expect(css).toContain("\n.ra-dock { position: absolute; inset-inline: 0; bottom: var(--pa-dock-bottom); z-index: 2; padding: 0 var(--pa-dock-x); pointer-events: none; }");
   expect(css).toContain("\n.ra-dock > * { pointer-events: auto; }");
   const short = css.match(/@media \(max-height: 700px\) \{([\s\S]*?)\n\}/)![1];
@@ -596,4 +737,85 @@ test("a list standing in the thread's place is not sent to its end when the widt
   notify();
   expect(scroller.scrollTop).toBe(800);
   page.remove();
+});
+
+test("scroll events keep only the turn until rest, then a resize holds the new character", () => {
+  vi.useFakeTimers();
+  const frames: (() => void)[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const scroll = document.createElement("div"), at = textIn(scroll, 17000);
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  const reads = vi.mocked(document.createRange);
+  reads.mockClear();
+  try {
+    for (let i = 1; i <= 100; i++) {
+      scroll.scrollTop = i * 20;
+      scroll.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(16);
+    }
+    at.model.base += 35;
+    at.model.perLine = 15;
+    at.model.col = 450;
+    at.fire();
+    frame(frames);
+    expect(scroll.scrollTop).toBe(2035);
+    expect(reads).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(reads).toHaveBeenCalledTimes(2);
+    const position = 95 * 15;
+    const top = at.topOf(position);
+    at.model.col = 360;
+    at.model.perLine = 12;
+    at.fire();
+    frame(frames);
+    expect(at.topOf(position)).toBe(top);
+    reads.mockClear();
+    scroll.scrollTop += 500;
+    scroll.dispatchEvent(new Event("scroll"));
+    scroll.dispatchEvent(new Event("scrollend"));
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(reads).toHaveBeenCalledTimes(2);
+    reads.mockClear();
+    scroll.scrollTop += 40;
+    scroll.dispatchEvent(new Event("scroll"));
+    stop();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(reads).not.toHaveBeenCalled();
+  } finally { stop(); scroll.remove(); vi.restoreAllMocks(); }
+});
+
+test("an edge pressed during a scroll reads its own line before the scroll rests", () => {
+  vi.useFakeTimers();
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  scroll.scrollTop = 760;
+  scroll.dispatchEvent(new Event("scroll"));
+  const release = followLines();
+  at.model.perLine = 13;
+  at.model.col = 390;
+  at.fire();
+  expect(at.topOf(660)).toBe(0);
+  release();
+  stop();
+  scroll.remove();
+  vi.restoreAllMocks();
+});
+
+test("a reply or a new search mark at the same scroll position refreshes the rested line", async () => {
+  vi.useFakeTimers();
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  scroll.scrollTop = 500;
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  at.model.base += 100;
+  at.column.querySelector(".item")!.append(document.createElement("mark"));
+  await Promise.resolve();
+  vi.advanceTimersByTime(SETTLE_MS);
+  at.model.perLine = 12;
+  at.model.col = 360;
+  at.fire();
+  expect(at.topOf(300)).toBe(0);
+  stop();
+  scroll.remove();
+  vi.restoreAllMocks();
 });

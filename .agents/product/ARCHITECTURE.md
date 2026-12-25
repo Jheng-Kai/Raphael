@@ -714,8 +714,7 @@ previews/unread from the same visible messages, while `rooms.update` saves actio
 The mock IPC boundary projects those same summary fields from fixture messages.
 Conversation-row selection also requires the agent page to be visible; hiding it
 redraws the shared column immediately without losing the remembered conversation.
-Composite faces keep their own round backing and a 2px surface-coloured separator;
-only that group context frames Raphael's otherwise bare emblem.
+Composite faces are the members' own figures, overlapping, with no backing and no separator line.
 No new RPC boundary, settings registry or provider loop is introduced (A-01/06/08/11).
 
 ## No calendar of its own

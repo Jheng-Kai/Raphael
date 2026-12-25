@@ -4,9 +4,9 @@
 
 R-PROACTIVE-01 to R-PROACTIVE-12 (there is no 09) and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's
 pill with three tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael
-has an entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail (on a Mac it stands a
-little lower, just below the window's buttons that macOS draws at the top left, and is back at the top in full screen); the account
-menu has none. The entry is Raphael's face and name and nothing else: the face moves while it works, and its light is a slime's (what
+has a button of its own in the sidebar's top row, just before search: its slime alone in a circle as large as search's and the
+plus's, with its name as a tip. On the folded rail it is a square at the head of the faces, and in a Mac window it stands there just
+below the window's buttons that macOS draws at the top left; the account menu has none. The button is Raphael's face and nothing else: the face moves while it works, and its light is a slime's (what
 waits, a failure, a finished task, something new). A proposal waits in the proposals tab until the owner starts it from its preview, or
 puts it away from the preview's ⋯ menu: Skip and Not interested slide it out of the list and the feed at once, and it stays gone.
 Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too, with its own Start,
@@ -34,7 +34,7 @@ connecting an app brings the next one within a minute. A brief or a patrol that 
 conversation, no unread dot and no notice, and with something new or a failure it is shown like any routine's run. One due with the
 morning brief leaves the word to it. Nothing greets the owner for coming back.
 
-How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's row or its card in the feed opens its preview,
+How to get to it: press Raphael's slime beside search at the top of the sidebar, then a tab; a proposal's row or its card in the feed opens its preview,
 its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed and takes the idea out of the list; a task's row or
 its card in the feed opens the task; the task's line in the header opens its checklist; a task's row has Done, once there is a result, and
 Delete; the line at the end of the tasks tab opens the done ones; the face in the header opens the panel, where a built-in routine's row
@@ -73,7 +73,8 @@ Every routine setting is made through an agent, and the owner can read all of it
 a routine opens to read (`routine-view.ts`: its name, when it runs, who runs it, its instructions, no field and no
 footer) from the member panel, Raphael's two built-in ones included, and a conversation's receipt. A routine is made, changed,
 tested, paused for good or deleted by asking its member in the conversation (the routine tools; the member explains
-webhooks, tunnels and event filters there). The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface.
+webhooks, tunnels and event filters there). The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface. Under its trigger an event routine's row
+gives the two check times a line each, and a failed routine's row gives its error two lines at most (the view has all of it).
 
 ```powershell
 npm run look -- details-routine-view details-routine-hover routine-sentence context-menu-routine panel-routine-row --theme both --width 1120,720,1920x1080

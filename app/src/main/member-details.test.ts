@@ -479,6 +479,17 @@ describe("the panel's sections share one card pattern", () => {
     expect(panel.el.querySelectorAll(".mb-tab-body > section > .sgroup, .mb-tab-body > section > .slist")).toHaveLength(0);
   });
 
+  test("a failed routine's row keeps the check times on their own lines and gives its error at most two", async () => {
+    const when = { app: "Gmail", event: { tool: "mcp:Gmail/messages", arguments: {}, items: "messages", id: "id" }, filter: { field: "sender", equals: "a@example.com" } };
+    api.routinesList.mockResolvedValue({ routines: [{ ...ROUTINE, when, schedule: null, last_checked: 1, last_run: 1, last_error: "A long sentence about what failed" }] });
+    const panel = mount(); await flush();
+    const [, , times, error] = panel.el.querySelector(".mb-routine-row .mb-rt-main")!.children;
+    expect([times.textContent!.split("\n").length, error.className, error.textContent]).toEqual([2, "mb-rt-error", "A long sentence about what failed"]);
+    const css = readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".mb-routine-row .mb-rt-main span { white-space: pre-line; overflow-wrap: anywhere; }");
+    expect(css).toContain(".mb-routine-row .mb-rt-main > .mb-rt-error { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }");
+  });
+
   test("an empty list, a failed read and a waiting read keep the card, so the section never changes shape", async () => {
     api.routinesList.mockResolvedValue({ routines: [] });
     let panel = mount(); await flush();

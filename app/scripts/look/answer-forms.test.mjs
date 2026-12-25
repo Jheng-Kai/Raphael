@@ -91,7 +91,7 @@ it("a × in a card's head is always shown and ends the head at the right padding
 
 it("a card's buttons stand at the card's right padding, not only at the end of their own row", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><div class="card-actions"><button class="btn pri">Retry</button></div></section>';
+  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><footer class="card-actions"><button class="btn pri">Retry</button></footer></section>';
   const places = { "card-status": { left: 400, right: 480 }, "card-actions": { left: 0, right: 80 }, "btn pri": { left: 0, right: 80 } };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
@@ -104,26 +104,28 @@ it("a card's buttons stand at the card's right padding, not only at the end of t
     places["card-actions"] = { left: 0, right: 480 };
     places["btn pri"] = { left: 400, right: 480 };
     expect(() => checkRendered("card-shell")).not.toThrow();
+    doc.querySelector("button").checkVisibility = () => false;
+    expect(() => checkRendered("card-shell")).toThrow("a footer without a visible action");
+    doc.querySelector("footer").checkVisibility = () => false;
+    expect(() => checkRendered("card-shell")).not.toThrow();
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
-it("a question's answer button stands at the field height and shares the field's row (R-UI-17)", () => {
+it("a question's answer button stands inside its field (R-UI-17)", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="conversation-card" data-owner-question="q" data-card-state="asked"><header class="card-head"><h3>Question</h3><button data-owner-answer="cancel"></button></header>' +
     '<div class="question-submit"><input class="mb-fin"><button class="btn sm pri">Send</button></div></section>';
-  const places = { INPUT: { top: 0, bottom: 30, height: 30 }, BUTTON: { top: 0, bottom: 22, height: 22 } };
+  let button = { left: 440, right: 472, width: 32, top: 4, bottom: 28, height: 24 };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({ left: 0, right: 480, width: 480, top: 0, bottom: 50, height: 50, ...(element.matches('.question-submit *') ? places[element.tagName] : {}) });
+    element.getBoundingClientRect = () => element.matches('.question-submit > button') ? button : { left: 0, right: 480, width: 480, top: 0, bottom: 33, height: 33 };
   }
   vi.stubGlobal('document', doc);
-  vi.stubGlobal('getComputedStyle', () => ({ paddingRight: '0', borderRightWidth: '0', overflowY: 'visible', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '30px' }));
+  vi.stubGlobal('getComputedStyle', () => ({ paddingRight: '0', borderRightWidth: '0', overflowY: 'visible', backgroundColor: 'rgb(255, 255, 255)', getPropertyValue: () => '32px' }));
   try {
-    expect(() => checkRendered('card-shell')).toThrow(/a card's text button stands at the field height: Send is 22 px against 30/);
-    places.BUTTON = { top: 0, bottom: 30, height: 30 };
     expect(() => checkRendered('card-shell')).not.toThrow();
-    places.BUTTON = { top: 4, bottom: 36, height: 32 };
-    expect(() => checkRendered('card-shell')).toThrow(/share one height and centre/);
+    button = { ...button, top: 20, bottom: 44 };
+    expect(() => checkRendered('card-shell')).toThrow('the answer button stands inside its field');
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
@@ -461,5 +463,73 @@ it("shop form checks allow only lazy private pictures in their own boxes", () =>
     img.removeAttribute("onerror");
     img.removeAttribute("loading");
     expect(() => checkRendered("form-places")).toThrow(/form data/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("the checklist check rejects a row that blocks selecting the task words", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><div class="ans"><div class="message-text">
+    <section class="message-table"><table><thead><tr><th>Item</th></tr></thead></table></section>
+    <section class="rich-block message-tasks"><ul>${[true, true, false].map(tick => `<li class="message-task"><input type="checkbox"${tick ? " checked" : ""}><span>Task</span></li>`).join("")}</ul></section></div></div></section></div>`;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("localStorage", { getItem: () => '{"first":true}' });
+  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "0px", borderRightWidth: "0px", backgroundColor: "rgba(0, 0, 0, 0)", userSelect: node.style.userSelect || "text" }));
+  try {
+    expect(() => checkRendered("form-tasks")).not.toThrow();
+    doc.querySelector("li").style.userSelect = "none";
+    expect(() => checkRendered("form-tasks")).toThrow("task words");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("failed mail shows one explanation above the fields", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-mail-card data-mail-state="failed"><header class="card-head"></header><textarea data-mail-field="body"></textarea><p role="alert" class="card-failure-note">Check delivery</p><button data-act="mail-send"></button></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [], sent: [] } });
+  try {
+    const note = doc.querySelector("p");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 160, height: 20});
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+    doc.querySelector("header").after(note);
+    expect(() => checkRendered("card-mail-failed")).not.toThrow();
+    doc.querySelector("section").append(note.cloneNode(true));
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("connected drafts stay readable without opening a disclosure", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-permission-card><div class="card-well"><div class="card-field"></div><div class="card-field">#規劃</div><div class="card-field">123.456</div><p class="card-body" style="white-space:pre-wrap;overflow-wrap:anywhere">請確認範例排程，並回覆方便討論的時間。</p></div></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [] } });
+  vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    const body = doc.querySelector("p");
+    body.checkVisibility = () => true;
+    body.getBoundingClientRect = () => ({width: 160, height: 40});
+    expect(() => checkRendered("card-message")).not.toThrow();
+    body.style.whiteSpace = "normal";
+    expect(() => checkRendered("card-message")).toThrow("line breaks");
+    body.style.whiteSpace = "pre-wrap";
+    body.style.overflowWrap = "normal";
+    expect(() => checkRendered("card-message")).toThrow("wraps");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("an unreadable stored picture stays named and actionable in the thread", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-body"><button class="attachment-picture"><img data-attachment hidden alt="Plan.png"><span class="picture-error"><bdi>Plan.png</bdi><span>Could not load. Try again.</span></span></button></div>';
+  vi.stubGlobal("document", doc);
+  try {
+    const note = doc.querySelector(".picture-error");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 96, height: 96});
+    expect(() => checkRendered("generated-image-failed")).not.toThrow();
+    doc.querySelector("button").disabled = true;
+    expect(() => checkRendered("generated-image-failed")).toThrow("another try");
+    doc.querySelector("button").disabled = false;
+    doc.querySelector("bdi").remove();
+    expect(() => checkRendered("generated-image-failed")).toThrow("name");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

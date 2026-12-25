@@ -20,6 +20,7 @@ export interface CardOptions {
   mark?: string;
   lead?: string;
   body?: string;
+  failure?: string;
   content?: string;
   actions?: string;
   close?: string;
@@ -45,9 +46,11 @@ export function cardHTML(card: CardOptions): string {
   const actions = card.actions ?? "";
   const close = card.close ?? (card.status === "failed" ? failedClose() : "");
   const status = card.hideStatus ? "" : cardStatusHTML(card.status, card.statusText);
+  const inHeading = card.statusInHeading || !!close && /\bservice-card\b/.test(card.cls ?? "");
   return `<section class="conversation-card connector-card ${card.cls ?? ""}"${card.attrs ?? ""} role="group" aria-label="${esc(card.title)}">` +
-    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${card.statusInHeading ? status : ""}</div>` +
-    (card.statusInHeading ? "" : status) + close + `</header>` + (card.lead ?? "") +
+    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${inHeading ? status : ""}</div>` +
+    (inHeading ? "" : status) + close + `</header>` +
+    (card.failure ? `<p class="card-body cc-state card-failure-note" role="alert">${esc(card.failure)}</p>` : "") + (card.lead ?? "") +
     (card.body ? `<p class="card-body cc-state">${linkedText(card.body)}</p>` : "") +
     (card.content ?? "") + (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : "") + `</section>`;
 }
@@ -80,36 +83,62 @@ if (typeof document !== "undefined") document.addEventListener("click", event =>
   }
 });
 
-export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message: string | null = t("cards.retained")): boolean {
+export function cardFailureReason(error: unknown): string | undefined {
+  const message = describeError(error);
+  return message === t("missing.unknown") ? undefined : message;
+}
+
+const clearFailures = new WeakMap<Element, () => void>();
+
+export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null): boolean {
   if (!card) return false;
+  clearFailures.get(card)?.();
   let failure = card.querySelector<HTMLElement>(":scope > .card-failure");
   if (!failure) { failure = document.createElement("div"); failure.className = "card-failure"; card.append(failure); }
-  const original = [...card.querySelectorAll<HTMLElement>(":scope > .card-actions")];
+  const original = [...card.querySelectorAll<HTMLElement>(":scope > .card-actions:not([hidden])")];
   original.forEach(footer => { footer.hidden = true; });
   const status = card.querySelector(".card-status");
   const prior = status?.outerHTML;
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   let dismissButton = head?.querySelector<HTMLElement>(".card-close") ?? null;
   const added = !dismissButton;
-  card.querySelector(":scope > .card-failure-note")?.remove();
+  const previous = card.querySelector(":scope > .card-failure-note");
   let note: HTMLElement | null = null;
   if (message !== null) {
     note = document.createElement("p");
     note.className = "card-body cc-state card-failure-note";
     note.setAttribute("role", "alert");
-    note.textContent = message;
-    const above = card.querySelectorAll(":scope > :is(.card-head, .card-head + .card-body)");
-    if (above.length) above[above.length - 1]!.after(note);
+    note.textContent = message ?? previous?.textContent ?? t("cards.retained");
+    if (previous) previous.replaceWith(note);
+    else if (head) head.after(note);
     else card.prepend(note);
   }
-  const clear = (): void => { note?.remove(); failure!.remove(); if (added) dismissButton?.remove(); original.forEach(footer => { footer.hidden = false; }); if (prior) { const pill = card.querySelector(".card-status"); if (pill) pill.outerHTML = prior; } };
+  let moved: Element | null = null;
+  const clear = (): void => {
+    clearFailures.delete(card);
+    retryButton.removeEventListener("click", onRetry);
+    dismissButton?.removeEventListener("click", onDismiss);
+    if (previous) note?.replaceWith(previous); else note?.remove();
+    failure.remove();
+    if (added) dismissButton?.remove();
+    if (moved) head!.append(card.querySelector(".card-status")!);
+    original.forEach(footer => { footer.hidden = false; });
+    const pill = card.querySelector(".card-status");
+    if (prior && pill) pill.outerHTML = prior;
+  };
+  const onRetry = (): void => { clear(); retry(); };
+  const onDismiss = (): void => { clear(); dismiss?.(); };
+  clearFailures.set(card, clear);
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
   failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
   if (head && !dismissButton) {
     head.insertAdjacentHTML("beforeend", headerCloseButton(t("common.close"), " data-card-dismiss", "card-close"));
     dismissButton = head.querySelector<HTMLElement>("[data-card-dismiss]");
+    moved = card.matches(".service-card") && !card.closest(".composer-failure") ? head.querySelector(":scope > .card-status") : null;
+    if (moved) head.querySelector(":scope > .card-heading")!.append(moved);
   }
-  failure.querySelector("[data-card-retry]")!.addEventListener("click", () => { clear(); retry(); });
-  dismissButton?.addEventListener("click", () => { clear(); dismiss?.(); }, { once: true });
+  const retryButton = failure.querySelector("[data-card-retry]")!;
+  retryButton.addEventListener("click", onRetry);
+  dismissButton?.addEventListener("click", onDismiss);
   return true;
 }

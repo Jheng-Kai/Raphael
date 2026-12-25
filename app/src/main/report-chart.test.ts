@@ -175,3 +175,32 @@ test("a popover clears chart marks and cancels a reading queued for the next fra
     }
   } finally { closeMenu(); vi.useRealTimers(); }
 });
+
+test("moving directly between charts clears only the previous chart's highlight", () => {
+  vi.useFakeTimers();
+  const charts: ReportChart[] = [projects, { ...projects, type: "line" }, { ...projects, type: "hbar" }];
+  const root = drawn('<button class="is-on"></button>' + charts.map((chart, i) => chartHTML(chart, i, people)).join(""));
+  mountChartHover(root, i => charts[i] ?? null, () => people);
+  const [columns, lines, bars] = [...root.querySelectorAll<HTMLElement>(".rc-plot")];
+  const point = (plot: HTMLElement): void => {
+    plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    vi.advanceTimersToNextFrame();
+  };
+  try {
+    point(columns!);
+    expect(columns!.querySelector(".is-on")).not.toBeNull();
+    point(lines!);
+    expect(columns!.querySelector(".is-on")).toBeNull();
+    expect(lines!.querySelectorAll(".rc-cross")).toHaveLength(1);
+    expect(lines!.querySelectorAll(".rc-hover")).toHaveLength(4);
+    expect(root.querySelectorAll(".rc-tip")).toHaveLength(1);
+    point(bars!);
+    expect(root.querySelector(".rc-cross,.rc-hover,.rc-tip")).toBeNull();
+    point(lines!);
+    point(columns!);
+    expect(root.querySelector(".rc-cross,.rc-hover")).toBeNull();
+    root.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(root.querySelector(".rc-plot .is-on,.rc-tip")).toBeNull();
+    expect(root.querySelector("button.is-on")).not.toBeNull();
+  } finally { vi.useRealTimers(); }
+});

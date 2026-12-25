@@ -90,7 +90,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|cs-acct-add|conn-icon|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|mc-inherit|mc-add|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|cs-acct-add|conn-icon|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|mc-inherit|mc-add|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -665,7 +665,7 @@ describe("selection and arrival", () => {
         <div data-rich-act="open-diagram" data-select="none">Diagram</div><span role="button" data-select="none">Open</span>
       </section>
       <section class="rich-block message-tasks"><ul>
-        <li class="message-task"><input type="checkbox" data-select="none"><span data-select="none">Check</span></li>
+        <li class="message-task"><input type="checkbox" data-select="none"><span data-select="text">Check</span></li>
         <li class="message-task"><input type="checkbox" disabled><span data-select="text">Read only</span></li>
       </ul></section>
       <details class="rich-block message-details" open><summary data-select="none">Details</summary><p data-select="text">Paragraph</p></details>
@@ -750,7 +750,7 @@ test("a Settings section's title starts where its card's words start: every styl
   expect(inset).toEqual([]);
   const shared = read(join(MAIN, "styles.css"));
   expect(shared).toMatch(/^\.sgroup > h2 \{ margin: 0 0 var\(--sp-2\) var\(--card-pad\); \}$/m);
-  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline: var\(--card-pad\); \}$/m);
+  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline-start: var\(--card-pad\); border-inline-end-width: 0; \}$/m);
   expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
 });
 
@@ -801,14 +801,19 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
   expect(sheet("usage-analysis")).toMatch(/^\.usage-content:not\(\[hidden\]\) \{[^}]*gap: var\(--sp-5\);/m);
   expect(sheet("usage-analysis")).toMatch(/^\.ua-note \{ margin: var\(--sp-1\) 0 var\(--sp-2\);/m);
   expect(sheet("usage-analytics")).toMatch(/^\.run-allowance > header \{[^}]*margin-bottom: calc\(var\(--sp-2\) - var\(--sp-3\)\); \}$/m);
-  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
-  expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn\.sm \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
+  expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); margin-left: auto; \}$/m);
 });
 
 test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
   const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
-  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".run-allowance > header h2", ".sgroup > .ua-note"]) expect(edged, one).toContain(one);
+  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".sgroup > .ua-note", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
+  const proactive = read(join(MAIN, "proactive.css")).replace(/\r\n/g, "\n");
+  expect(proactive).toContain(".rz-h { margin: var(--sp-3) var(--sp-4) 0; border-inline: var(--hair) solid transparent;");
+  expect(proactive).toContain(".rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid");
+  expect(proactive).toContain("min-height: 58px; padding: 9px 12px;");
   expect(shared).toMatch(/^\.modal-nav \{[^}]*padding: var\(--nav-pad\) 0 var\(--nav-pad\) var\(--nav-pad\);/m);
   expect(shared).toMatch(/^\.modal-nav > \* \{ width: calc\(var\(--set-nav\) - 2 \* var\(--nav-pad\)\); \}$/m);
 });
@@ -868,7 +873,7 @@ test("a warning under a row wraps, and the row after it keeps its divider (R-UI-
 
 test("a search field keeps its height in a large window", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
-  expect([...shared.matchAll(/^\s*\.page \.field([^ {]*)[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
+  expect([...shared.matchAll(/^\s*\.page \.field(:not\([^)]*\))[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
 });
 
 test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {

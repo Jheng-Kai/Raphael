@@ -140,7 +140,7 @@ test("the chosen model and a provider's description take a second line before th
   const { readFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const clamp = "{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }";
-  expect(readFileSync(join(import.meta.dirname, "model-picker.css"), "utf8")).toContain(`.mc-selection:not(:empty) ${clamp}`);
+  expect(readFileSync(join(import.meta.dirname, "model-picker.css"), "utf8")).toContain(`.mc-selection:not(:empty) ${clamp.replace("white-space: normal", "white-space: pre-line")}`);
   expect(readFileSync(join(import.meta.dirname, "providers.css"), "utf8")).toContain(`.pv-add .ds ${clamp}`);
 });
 

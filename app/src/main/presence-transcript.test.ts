@@ -3,7 +3,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { slimeFaceHTML, slimeSVG, followSlimeRoster } from "./slime";
 import { emptyTimelineState, pendingTurnHTML, turnHTML } from "./timeline";
 import { threadItems, turnMatches, highlightHTML } from "./conversation";
-import { messagePlainText } from "./message-content";
+import { messageClipboardHTML, messagePlainText } from "./message-content";
+import { publicEventText } from "./public-event";
 import { mountConversationFind } from "./conversation-find";
 import { memberRowHTML } from "./member-column";
 import { messageTooltip } from "./message-tooltip";
@@ -31,9 +32,10 @@ test.each(["routine", "calendar", "meeting", "skill_learned"])("%s receipts expo
   const sample = turn({question: "", text: "", messages: [{seq: 1, kind: "event", text, at_ms: time}]});
   for (const query of [type, "created", "987654321", "876543219"]) expect(turnMatches(sample, query)).toBe(false);
   expect(turnMatches(sample, "orchard")).toBe(true);
-  expect(messagePlainText(text)).toBe("已建立 · Sample orchard");
-  expect(messagePlainText(text, true)).toBe("已建立 · Sample orchard");
-  expect(highlightHTML(text, "orchard")).toBe("已建立 · Sample <mark>orchard</mark>");
+  const words = publicEventText(sample.messages![0]);
+  expect(messagePlainText(words)).toBe("已建立 · Sample orchard");
+  expect(messagePlainText(words, true)).toBe("已建立 · Sample orchard");
+  expect(highlightHTML(words, "orchard")).toBe("已建立 · Sample <mark>orchard</mark>");
   const rendered = dom(turnHTML(sample, emptyTimelineState(), false, look));
   expect(rendered.textContent).toContain("Sample orchard");
   expect(rendered.textContent).not.toContain('987654321');
@@ -203,4 +205,19 @@ test("the thread diff reports no change for identical lines and a change for ins
   expect(patchThread(thread, [{...second, html: "<li>Edited</li>"}, first], drawn)).toBe(true);
   expect(patchThread(thread, [first], drawn)).toBe(true);
   expect(patchThread(thread, [first], drawn)).toBe(false);
+});
+
+test("owner and member words that look like internal events survive display, Find and both clipboard formats", () => {
+  for (const type of ["action", "context_compacted", "routine", "calendar", "meeting", "skill_learned"]) {
+    const text = JSON.stringify({ type, text: "Sample orchard" });
+    const sample = turn({ question: text, text, messages: [{ seq: 1, kind: "reply", text, at_ms: time }] });
+    const rendered = dom(turnHTML(sample, emptyTimelineState(), false, look));
+    expect(rendered.querySelector(".bubble .message-text")?.textContent).toBe(text);
+    expect(rendered.querySelector(".ans .message-text")?.textContent).toBe(text);
+    expect(turnMatches(turn({ question: "", text: "", messages: sample.messages }), type)).toBe(true);
+    expect(dom(highlightHTML(text, type)).querySelector("mark")?.textContent).toBe(type);
+    expect(messagePlainText(text)).toBe(text);
+    expect(messagePlainText(text, true)).toBe(text);
+    expect(dom(messageClipboardHTML(text)).textContent).toBe(text);
+  }
 });

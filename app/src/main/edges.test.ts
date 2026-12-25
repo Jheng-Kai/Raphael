@@ -24,7 +24,6 @@ const rule = (css: string, selector: string): string => {
 test("in both themes a pill's or a round button's rim is a shade off its fill, never the fill itself", () => {
   for (const body of [light, dark]) expect(token(body, "edge-rim")).not.toBe(token(body, "rise"));
   expect(token(dark, "edge-rim")).toBe("#2b2b2b");
-  for (const body of [light, dark]) expect(token(body, "ans-edge")).not.toBe(token(body, "panel"));
 });
 
 test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus is a lighter round with its own hairline", () => {
@@ -64,14 +63,15 @@ test("a placeholder starts one step right of the caret, in typed fields and in t
 test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
   expect(rule(styles, ".tabs .tab")).toContain("background: transparent;");
   expect(rule(styles, ".tabs .tab:hover")).toBe(" background: var(--wash); color: var(--text); ");
-  expect(rule(styles, ".modal-body .tabs .tab")).toBe(" padding-inline: var(--card-pad); ");
+  expect(rule(styles, ".tabs .tab")).toContain("padding: 0 var(--card-pad);");
+  expect(styles).not.toContain(".modal-body .tabs .tab");
   expect(rule(styles, '.tabs .tab:is([aria-selected="true"], [aria-pressed="true"])')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); ");
   expect(styles).not.toContain(".tabs.plain");
   expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
   expect(rule(styles, ".modal-body h1:not(:where(.message-text *))")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   const sidebar = read("sidebar.css");
-  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); scroll-padding-block-start: var(--sp-5); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
+  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
   expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 var(--sp-2) 8px");
 });
@@ -122,6 +122,7 @@ test("under the pointer the sidebar's rows, tiles, folder headings and round but
   for (const selector of [".side .nav.mb-row:hover", ".side .mb-ghead:hover"]) expect(rule(sidebar, selector), selector).toContain("background: var(--wash)");
   expect(rule(sidebar, ".side .sidebar-account:is(:hover, :active)")).toContain("background: var(--wash-soft)");
   expect(rule(sidebar, '.side .nav.mb-row[aria-current="true"]')).toContain("color-mix(in srgb, var(--text) 8%, transparent)");
+  expect(rule(sidebar, '.side :is(.mb-item, .au-room-row):has([data-member-more][aria-expanded="true"], [data-room-more][aria-expanded="true"]) > .nav.mb-row:not([aria-current="true"])')).toBe(" background: var(--wash); ");
   expect(rule(sidebar, ".side .mb-ghead .btn.icon, .side .mb-ghead .btn.icon:is(:hover, :active):not(:disabled)")).toContain("background: transparent; color: var(--text-2)");
   expect(rule(sidebar, ".side .btn.icon.mb-tool[data-col]:hover:not(:disabled)")).toBe(" background: var(--rise-wash); color: var(--icon-ink); ");
   expect(rule(sidebar, ".side .sidebar-apps:is(:hover, :active)")).toContain("background: var(--rise-wash)");
@@ -131,6 +132,7 @@ test("under the pointer the sidebar's rows, tiles, folder headings and round but
 test("the list stands apart by a hairline of the words' colour at 6 percent, and the rail draws one faint line at each break, none for an empty folder, over a bare plus and Connections icon", () => {
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side-edge::after")).toContain("border-right: 0.5px solid var(--wash)");
+  expect(rule(sidebar, ":root[data-keys] .side-edge:focus-visible")).toContain("outline-offset: -2px");
   expect(rule(sidebar, ":root[data-sidebar-narrow] .side")).toContain("border-right: 0.5px solid var(--wash)");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-top")).toContain("min-height: 52px");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .mb-pinned")).toContain("gap: 4px; padding: 0");
@@ -146,10 +148,9 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("margin-top: calc(-1 * var(--sp-1)); width: var(--side-row); min-height: 0; height: var(--side-row)");
 });
 
-test("a folder has 12 px of air above it and tells how many it holds only while it is folded", () => {
-  const sidebar = read("sidebar.css");
-  expect(rule(sidebar, ".side .mb-sec:has(> .mb-ghead)")).toBe(" margin-top: var(--sp-3); ");
-  expect(rule(sidebar, '.side .mb-ghead:is(:hover, :focus-within) .mb-gcount, .side .mb-sec[data-open="true"] > .mb-ghead .mb-gcount')).toBe(" opacity: 0; ");
+test("the keyboard's ring on a row of the list is drawn inside the row, which the list and a folder would cut outside it", () => {
+  expect(rule(styles, ":where(:root[data-keys]) .side .mb-scroll .nav.mb-row:focus-visible")).toBe(" outline-offset: -2px; ");
+  expect(styles.indexOf(".side .mb-scroll .nav.mb-row:focus-visible")).toBeGreaterThan(styles.indexOf(".side .nav:focus-visible {"));
 });
 
 test("a folder has 12 px of air above it and tells how many it holds only while it is folded", () => {

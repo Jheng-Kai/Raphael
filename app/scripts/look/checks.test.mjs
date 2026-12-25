@@ -424,15 +424,15 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz-mode="nav"><div class="rz-tabs"><button class="rz-tab" aria-selected="true"></button></div></header></div>
-    <aside class="mb-col"><div class="mb-top"><button class="rz-entry" aria-current="true" aria-label="One thing waits">
-      <span class="slime-surface"></span><b>Raphael</b><span class="mb-dot is-wait" data-light="waiting"></span></button><button class="btn"></button></div></aside>`;
+    <aside class="mb-col"><div class="mb-top"><button class="rz-entry" aria-current="true" aria-label="Raphael · one thing waits">
+      <span class="slime-surface"></span><span class="mb-dot is-wait" data-light="waiting"></span></button><button class="btn"></button></div></aside>`;
   for (const element of document.querySelectorAll("body *")) {
     element.checkVisibility = () => !element.hasAttribute("hidden");
-    element.getBoundingClientRect = () => ({ left: 0, right: 20, width: 20, top: 0, bottom: 20, height: 20 });
+    element.getBoundingClientRect = () => ({ left: 0, right: 36, width: 36, top: 0, bottom: 36, height: 36 });
     element.getAnimations = () => [];
   }
   const entry = document.querySelector(".rz-entry"), head = document.querySelector(".conversation-head"), tabs = document.querySelector(".rz-tabs");
-  const flat = { boxShadow: "none", borderTopWidth: "0px", outlineStyle: "none", outlineWidth: "0px", borderTopLeftRadius: "12px" };
+  const flat = { boxShadow: "none", borderTopWidth: "0px", outlineStyle: "none", outlineWidth: "0px", borderTopLeftRadius: "999px" };
   const styles = new Map([[entry, { ...flat, backgroundColor: "rgba(10, 10, 10, 0.08)" }], [document.querySelector(".rz-tab"), { ...flat, backgroundColor: "rgba(10, 10, 10, 0.08)" }]]);
   const calls = [];
   vi.stubGlobal("document", document);
@@ -440,7 +440,7 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
   vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [{ id: 0, name: "Raphael" }] }, calls } });
   const check = () => checkRendered("proactive-entry");
   try {
-    expect(check()).toEqual({ check: "proactive-entry", label: "One thing waits" });
+    expect(check()).toEqual({ check: "proactive-entry", label: "Raphael · one thing waits" });
     entry.querySelector(".mb-dot").classList.remove("is-wait");
     expect(check).toThrow("a task that waits lights its orange dot");
     entry.querySelector(".mb-dot").classList.add("is-wait");
@@ -453,16 +453,51 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
     styles.get(entry).boxShadow = "0 0 0 1px rgb(255, 255, 255)";
     expect(check).toThrow("it is flat: no ring, frame or shadow");
     styles.get(entry).boxShadow = "none";
-    styles.get(entry).borderTopLeftRadius = "999px";
-    expect(check).toThrow("the open place is filled and rounded as the selected tab is (rgba(10, 10, 10, 0.08), 999px)");
     styles.get(entry).borderTopLeftRadius = "12px";
+    expect(check).toThrow("the open place is filled as the selected tab is, in its circle (rgba(10, 10, 10, 0.08), 12px)");
+    styles.get(entry).borderTopLeftRadius = "999px";
+    entry.getBoundingClientRect = () => ({ left: 0, right: 120, width: 120, top: 0, bottom: 36, height: 36 });
+    expect(check).toThrow("a 36px button as search and the plus are (120 x 36)");
+    entry.getBoundingClientRect = () => ({ left: 0, right: 36, width: 36, top: 0, bottom: 36, height: 36 });
+    entry.insertAdjacentHTML("beforeend", "<b>Raphael</b>");
+    expect(check).toThrow("it shows Raphael's face alone, named for a screen reader");
+    entry.querySelector("b").remove();
     expect(() => checkRendered("proactive-entry-away")).toThrow("it is not the open place");
     entry.setAttribute("aria-current", "false");
     expect(() => checkRendered("proactive-entry-away")).toThrow("and a slime's header has no tabs");
     delete head.dataset.rzMode; tabs.setAttribute("hidden", "");
     expect(() => checkRendered("proactive-entry-away")).toThrow("it has no fill while elsewhere");
     styles.get(entry).backgroundColor = "rgba(0, 0, 0, 0)";
-    expect(checkRendered("proactive-entry-away")).toEqual({ check: "proactive-entry-away", label: "One thing waits" });
+    expect(checkRendered("proactive-entry-away")).toEqual({ check: "proactive-entry-away", label: "Raphael · one thing waits" });
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks the sidebar's top left corner: it moves the window, and Raphael's button stands just before search", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+    <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
+  const boxes = { ".rz-entry": [136, 172, 12, 48], '[data-col="search"]': [182, 218, 12, 48] };
+  const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
+  for (const element of document.querySelectorAll("body *")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => { const [left, right, top, bottom] = boxOf(element); return { left, right, width: right - left, top, bottom, height: bottom - top }; };
+  }
+  document.elementFromPoint = (x, y) => [...document.querySelectorAll("button")].find(element => { const [left, right, top, bottom] = boxOf(element); return x > left && x < right && y > top && y < bottom; }) ?? document.querySelector(".mb-top");
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [] }, calls: [] } });
+  const check = () => checkRendered("sidebar-shell");
+  const later = "no brand and no fold button", corner = "the top-left corner moves the window";
+  try {
+    expect(check).toThrow(later);
+    for (const box of [[12, 48, 12, 48], [60, 96, 12, 48], [100, 136, 12, 48], [190, 226, 12, 48]]) {
+      boxes[".rz-entry"] = box;
+      expect(check).toThrow(corner);
+    }
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
@@ -473,7 +508,7 @@ it("checks Raphael's entry on the folded rail: a flat square as wide and round a
   const browser = new Window();
   const { document } = browser;
   document.documentElement.setAttribute("data-sidebar-collapsed", "");
-  document.body.innerHTML = `<nav id="nav"><div class="mb-top"><button class="rz-entry"><span class="av"></span><b hidden>Raphael</b><span class="mb-dot"></span></button></div><button class="sidebar-account"></button></nav>`;
+  document.body.innerHTML = `<nav id="nav"><div class="mb-top"><button class="rz-entry"><span class="av"></span><span class="mb-dot"></span></button></div><button class="sidebar-account"></button></nav>`;
   const boxes = { ".rz-entry": [17, 71, 60, 104], ".sidebar-account": [17, 71, 800, 854], ".av": [30, 58, 68, 96], ".mb-dot": [53, 59, 65, 71] };
   for (const element of document.querySelectorAll("body *")) {
     element.checkVisibility = () => !element.hasAttribute("hidden");
@@ -509,9 +544,9 @@ it("checks Raphael's entry on the folded rail: a flat square as wide and round a
     hovered = false;
     expect(check).toThrow("under the pointer it brightens with the wash of the sidebar's rows");
     hovered = true;
-    entry.querySelector("b").removeAttribute("hidden");
+    entry.insertAdjacentHTML("beforeend", "<b>Raphael</b>");
     expect(check).toThrow("the entry is Raphael's face alone");
-    entry.querySelector("b").setAttribute("hidden", "");
+    entry.querySelector("b").remove();
     document.documentElement.removeAttribute("data-sidebar-collapsed");
     expect(check).toThrow("the sidebar is folded to its rail");
   } finally {
@@ -639,10 +674,11 @@ it.each([false, true])("measures the list, faces and controls in the open list a
   if (rail) {
     get("[data-col=search]").hidden = true;
     get(".side-foot").prepend(get("[data-col=add]"));
+    get(".sidebar-account").before(get(".sidebar-apps"));
   }
   const sizes = { "#nav": rail ? 88 : 300, ".av": rail ? 36 : 60, ".room-avatar": 36, ".owner-face": 36,
     ".sidebar-account": rail ? 54 : 36, "[data-col=add]": rail ? 28 : 36, ".sidebar-apps": rail ? 28 : 36, ".side-edge": 6 };
-  const offsets = { "#main": sizes["#nav"], ".side-edge": 294, "[data-col=search]": 202, "[data-col=add]": 246 };
+  const offsets = { "#main": sizes["#nav"], ".side-edge": 294, ".rz-entry": 156, "[data-col=search]": 202, "[data-col=add]": 246 };
   for (const element of document.querySelectorAll("body *")) {
     const value = (values, fallback) => values[Object.keys(values).find(selector => element.matches(selector))] ?? fallback;
     element.checkVisibility = () => !element.hidden;
@@ -669,6 +705,8 @@ it.each([false, true])("measures the list, faces and controls in the open list a
       expect(check, selector).toThrow();
       sizes[selector] = right;
     }
+    get(".sidebar-foot-row").append(get(".sidebar-foot-row").firstElementChild);
+    expect(check).toThrow(/Tab follows/);
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
@@ -800,6 +838,89 @@ it("checks that activity has one keyboard stop on the chart and none on its days
     document.querySelector("rect").removeAttribute("tabindex");
     document.querySelector(".heat").removeAttribute("tabindex");
     expect(check).toThrow("one keyboard stop");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("asks the other find hits for a fill of their own", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-find"><span class="ra-find-count">1/1</span><button></button><button></button><button></button></div><ol class="thread"><li><mark data-find-match class="is-current">a</mark><mark data-find-match>a</mark></li></ol>';
+  for (const element of doc.querySelectorAll("*")) { element.checkVisibility = () => true; element.getBoundingClientRect = () => ({ width: 10, height: 10, top: 0, bottom: 10, left: 0, right: 10 }); }
+  browser.__polishSearch = { total: 1, wrap: true, stable: true, noMatch: true, closedInPlace: true };
+  let other = "rgb(246, 223, 182)";
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", element => ({ outlineStyle: "none", textDecorationLine: "none", textDecorationStyle: "solid", color: "rgb(0, 0, 0)", backgroundColor: element.matches("mark.is-current") ? "rgb(200, 120, 13)" : element.matches("mark") ? other : "rgb(255, 255, 255)" }));
+  try {
+    expect(() => checkRendered("polish-search")).not.toThrow();
+    other = "rgba(0, 0, 0, 0)";
+    expect(() => checkRendered("polish-search")).toThrow("their own fill");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("measures the rail's foot as the plus, 12px, the Connections icon, 8px and the account", () => {
+  const browser = new Window(), { document } = browser;
+  document.documentElement.toggleAttribute("data-sidebar-collapsed", true);
+  document.documentElement.toggleAttribute("data-sidebar-narrow", true);
+  const row = n => `<div class="mb-item"><button class="nav mb-row" data-n="${n}"${n ? "" : ' aria-current="true"'}><span class="av"></span></button></div>`;
+  document.body.innerHTML = `<nav id="nav"><div class="mb-scroll">${[0, 1, 2, 3].map(row).join("")}</div><div class="side-foot">
+    <button data-col="add"></button><button class="sidebar-apps" aria-label="Connect apps"><span class="sidebar-apps-icon"><svg class="i"></svg></span></button><button class="sidebar-account"></button></div></nav>`;
+  const tops = { add: 500, apps: 540, account: 576 };
+  for (const element of document.querySelectorAll("body, body *")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => {
+      const [left, top, width, height] = element.matches("#nav") ? [0, 0, 88, 700] : element.matches(".mb-scroll") ? [0, 60, 88, 420]
+        : element.matches(".side-foot") ? [0, 500, 88, 130] : element.matches(".mb-row, .mb-item") ? [17, 60 + 58 * (element.dataset.n ?? element.querySelector("[data-n]").dataset.n), 54, 54]
+          : element.matches(".av") ? [26, 0, 36, 36] : element.matches(".i") ? [35, 545, 18, 18] : element.matches("[data-col=add]") ? [30, tops.add, 28, 28]
+            : element.matches(".sidebar-apps") ? [30, tops.apps, 28, 28] : element.matches(".sidebar-account") ? [17, tops.account, 54, 54] : [0, 0, 0, 0];
+      return { left, top, width, height, right: left + width, bottom: top + height };
+    };
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __look: { data: { members: [] } } });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("innerHeight", 700);
+  vi.stubGlobal("localStorage", browser.localStorage);
+  vi.stubGlobal("getComputedStyle", element => ({ backgroundColor: element.matches?.("[aria-current]") ? "white" : "rgba(0, 0, 0, 0)", borderTopLeftRadius: "12px", overflowY: "auto", display: "block", visibility: "visible", opacity: "1" }));
+  try {
+    expect(checkRendered("sidebar-air")).toMatchObject({ narrow: true, faces: 4 });
+    for (const [part, top] of [["apps", 534], ["account", 574]]) {
+      const right = tops[part];
+      tops[part] = top;
+      expect(() => checkRendered("sidebar-air"), part).toThrow("12px and then 8px apart");
+      tops[part] = right;
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it.each(["reading-place", "reading-line"])("checks %s against a readable line and ignores the fades", kind => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = '<div class="page-agent"><div class="ra-scroll"><p>Covered</p><p>Reading</p><p>Behind dock</p></div></div>';
+  const scroll = document.querySelector(".ra-scroll");
+  scroll.checkVisibility = () => true;
+  scroll.getBoundingClientRect = () => new browser.DOMRect(0, 0, 600, 500);
+  Object.defineProperties(scroll, { scrollHeight: { value: 2500 }, clientHeight: { value: 500 } });
+  const tops = { Covered: 60, Reading: 110, "Behind dock": 425 };
+  let text;
+  const rect = () => new browser.DOMRect(0, tops[text.data], 40, 20);
+  document.createRange = () => ({ selectNodeContents(node) { text = node; }, setStart(node) { text = node; }, setEnd() {}, getClientRects: () => [rect()], getBoundingClientRect: rect });
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("NodeFilter", browser.NodeFilter);
+  vi.stubGlobal("getComputedStyle", () => ({ scrollPaddingTop: "104px", scrollPaddingBottom: "100px" }));
+  try {
+    checkRendered(`${kind}-before`);
+    tops.Covered += 12;
+    expect(checkRendered(`${kind}-kept`).moved).toBe(0);
+    tops.Reading += 20;
+    expect(() => checkRendered(`${kind}-kept`)).toThrow("the line read");
+    tops.Reading = 405;
+    expect(() => checkRendered(`${kind}-before`)).toThrow("a line is whole");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

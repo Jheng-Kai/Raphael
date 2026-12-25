@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { leastListWidth } from "../../src/main/pane-widths";
 import { ZOOM_MAX, ZOOM_MIN } from "../../src/main/window-zoom";
 import { coveredByTrafficLights, trafficLights } from "./traffic-lights.mjs";
 
@@ -48,8 +49,8 @@ test("a button or a word under the Mac buttons is found, and the window's empty 
   }
 });
 
-test("on a Mac Raphael's entry stands just below the window's own buttons, in the list and on the rail and at every page zoom, and is back in the top row in full screen, where macOS takes them away", () => {
-  const mac = ':root[data-platform="macos"]:not([data-window-fullscreen]) .side .mb-top';
+test("on the folded rail of a Mac window Raphael's entry stands just below the window's own buttons at every page zoom, and is back at the top in full screen, where macOS takes them away", () => {
+  const mac = ':root[data-platform="macos"]:not([data-window-fullscreen])[data-sidebar-collapsed] .side .mb-top';
   const [above, , below = above] = pixels(value(rule(sidebar, ".side .mb-top"), "padding")), [strip] = pixels("var(--window-controls-height)");
   const row = rule(entries, mac), topAt = zoom => (above + strip / zoom) * zoom;
   expect(value(row, "--entry-drop")).toBe("calc(var(--window-controls-height) / var(--page-zoom, 1))");
@@ -58,6 +59,47 @@ test("on a Mac Raphael's entry stands just below the window's own buttons, in th
   for (const zoom of [ZOOM_MIN, 0.8, 1, 1.5, ZOOM_MAX]) expect(topAt(zoom), `page zoom ${zoom}`).toBeGreaterThan(lights.bottom);
   expect(topAt(1)).toBeGreaterThanOrEqual(lights.bottom + air);
   expect(topAt(1)).toBeLessThanOrEqual(lights.bottom + 2 * air);
-  expect(`${sidebar}\n${entries}`.split("\n").filter(line => line.includes('data-platform="macos"') && line.includes(".mb-top"))).toHaveLength(2);
+  expect(`${sidebar}\n${entries}`.split("\n").filter(line => line.includes('data-platform="macos"') && line.includes(".mb-top"))).toHaveLength(3);
   expect(sheet("main.ts")).toContain('document.documentElement.toggleAttribute("data-window-fullscreen", fullscreen);');
+});
+
+test("with the list open Raphael's button, search and the plus stand in one row whose left end stays clear of the window's own buttons at every page zoom", () => {
+  const button = Number(value(rule(entries, ".side .mb-top .rz-entry"), "width").replace("px", ""));
+  const tool = Number(value(rule(sidebar, ".side .btn.mb-tool"), "width").replace("px", ""));
+  const gap = Number(value(rule(sidebar, ".side .mb-top"), "gap").replace("px", ""));
+  const inner = parseFloat(value(rule(sidebar, ".side .mb-top"), "padding").split(" ")[1]);
+  const outer = Number(styles.match(new RegExp(`${value(rule(sidebar, ".side"), "padding").split(" ")[1].slice(4, -1)}: (\\d+)px`))[1]);
+  expect(button).toBe(tool);
+  const root = document.documentElement;
+  root.dataset.platform = "macos";
+  for (const zoom of [ZOOM_MIN, 0.6, 0.8, 1, 1.5, ZOOM_MAX]) {
+    root.style.setProperty("--page-zoom", String(zoom));
+    const narrowest = leastListWidth(root), left = (narrowest - outer - inner - button - 2 * (tool + gap)) * zoom;
+    expect(left, `page zoom ${zoom}`).toBeGreaterThanOrEqual(lights.right + 2 * air);
+    expect(narrowest).toBeGreaterThanOrEqual(240);
+    expect(narrowest).toBeLessThanOrEqual(400);
+    if (zoom >= 1) expect(narrowest).toBe(240);
+    else if (narrowest > 240) expect(left).toBeCloseTo(lights.right + 2 * air);
+  }
+  root.style.setProperty("--page-zoom", String(ZOOM_MIN));
+  root.setAttribute("data-window-fullscreen", "");
+  expect(leastListWidth(root)).toBe(240);
+  root.removeAttribute("data-window-fullscreen");
+  root.dataset.platform = "windows";
+  expect(leastListWidth(root)).toBe(240);
+  delete root.dataset.platform;
+  root.style.removeProperty("--page-zoom");
+});
+
+test("with the list open its first row is under the row's own padding, and at the smallest zooms still below the window's own buttons", () => {
+  const open = ':root[data-platform="macos"]:not([data-window-fullscreen]):not([data-sidebar-collapsed]) .side .mb-top';
+  expect(value(rule(entries, open), "padding-bottom")).toBe("max(12px, calc((var(--window-controls-height) + var(--sp-2)) / var(--page-zoom, 1) - 48px))");
+  const [above, , below = above] = pixels(value(rule(sidebar, ".side .mb-top"), "padding")), [strip] = pixels("var(--window-controls-height)"), [gap] = pixels("var(--sp-2)");
+  const button = Number(value(rule(sidebar, ".side .btn.mb-tool"), "width").replace("px", ""));
+  expect(above + button).toBe(48);
+  for (const zoom of [ZOOM_MIN, 0.6, 0.7, 1, ZOOM_MAX]) {
+    const under = Math.max(below, (strip + gap) / zoom - above - button);
+    expect((above + button + under) * zoom, `page zoom ${zoom}`).toBeGreaterThan(lights.bottom);
+    if (zoom >= 0.7) expect(under).toBe(below);
+  }
 });

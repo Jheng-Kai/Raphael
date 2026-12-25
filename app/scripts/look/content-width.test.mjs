@@ -85,6 +85,19 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
     measure($('.room-thread-dock .composer'), 732, 1148);
     expect(() => checkRendered('thread-edges')).toThrow(/the side thread spans/);
     measure($('.room-thread-dock .composer'), 744, 1136);
+    $('.ra-find').removeAttribute('hidden');
+    $('.mb-chat').classList.add("au-room-pane", "has-side-thread");
+    measure($('.mb-chat'), 0, 1160);
+    $('.ra-find').getBoundingClientRect = () => ({ top: 104, bottom: 140, height: 36, left: 833, right: 1148, width: 315 });
+    expect(() => checkRendered('thread-edges')).toThrow(/the search box floats inside the conversation/);
+    $('.ra-find').getBoundingClientRect = () => ({ top: 60, bottom: 96, height: 36, left: 393, right: 708, width: 315 });
+    $('.mb-chat').classList.remove("au-room-pane", "has-side-thread");
+    measure($('.mb-chat'), 0, 720);
+    measure($('.ra-stage'), 12, 708);
+    $('.mb-chat').insertAdjacentHTML("afterbegin", '<div class="rz-tabs"></div>');
+    $('.rz-tabs').getBoundingClientRect = () => ({ bottom: 88 });
+    expect(() => checkRendered('thread-edges')).toThrow(/the search box floats inside/);
+    $('.ra-find').getBoundingClientRect = () => ({ top: 104, bottom: 140, height: 36, left: 393, right: 708, width: 315 });
     expect(checkRendered('thread-edges').edges.map(edge => [edge.where, edge.owner, edge.replies])).toEqual([["the thread", 1, 1], ["the members' conversation", 0, 1], ["the side thread", 0, 1]]);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
@@ -242,5 +255,26 @@ it("a reply's buttons stand against its bubble, or clear of the reaction on its 
     doc.querySelector(".ans").insertAdjacentHTML("beforeend", '<span class="message-reactions"></span>');
     expect(check).not.toThrow();
     for (gap of [-1, 17]) expect(check, `${gap}`).toThrow("the actions stand against the bubble");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("takes the composer's own 28px buttons as whole", async () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<form class="composer"><div class="cmp-bar"><button class="cmp-attach" aria-label="+"></button><button class="cmp-mode" aria-label="Manual"><svg class="i"></svg><span>Manual</span></button>' +
+    '<div class="cmp-model"><button class="mp-trigger"><span class="mp-tname">Sol</span><svg class="i"></svg></button></div><div class="cmp-pair"><button></button></div></div></form>';
+  const place = (selector, left, width, height) => { const element = doc.querySelector(selector); element.getBoundingClientRect = () => ({ left, right: left + width, top: (28 - height) / 2, bottom: (28 + height) / 2, width, height }); };
+  place(".composer", 0, 400, 28); place(".cmp-bar", 0, 400, 28); place(".cmp-attach", 0, 28, 28); place(".cmp-mode", 32, 60, 28); place(".cmp-mode svg", 36, 16, 16); place(".cmp-mode span", 56, 32, 16);
+  place(".cmp-model", 280, 88, 28); place(".mp-trigger", 280, 88, 28); place(".mp-tname", 288, 40, 16); place(".mp-trigger svg", 344, 16, 16); place(".cmp-pair", 372, 28, 28); place(".cmp-pair button", 372, 28, 28);
+  for (const element of doc.querySelectorAll("*")) element.checkVisibility = () => true;
+  Object.defineProperty(doc.querySelector(".cmp-bar"), "clientWidth", { value: 400 });
+  const style = { borderLeftWidth: "0", borderRightWidth: "0", borderTopWidth: "0", borderBottomWidth: "0", paddingLeft: "0", paddingRight: "0", paddingTop: "0", paddingBottom: "0", columnGap: "4px", fontSize: "12px", font: "12px serif" };
+  const create = doc.createElement.bind(doc);
+  doc.createElement = tag => tag === "canvas" ? { getContext: () => ({ measureText: () => ({ width: 1 }) }) } : create(tag);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => style);
+  try {
+    expect((await checkRendered("composer-row-fits")).rows).toHaveLength(1);
+    place(".cmp-attach", 0, 24, 24);
+    await expect(checkRendered("composer-row-fits")).rejects.toThrow(/keeps its 28px/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

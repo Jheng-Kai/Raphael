@@ -15,7 +15,7 @@ the window's creation and again whenever its theme changes, so no light strip sh
 `after-onboarding` those at its end: one size and one place request in all, none after the guide.
 The welcome's language is a quiet button at the card's top left (globe, the language's own name, chevron; its
 name is its aria-label) that opens the language picker (language-picker.ts: each language in its own script, a
-search field once there are more than eight).
+search field once there are more than eight, the check at the right end of the chosen row).
 
 A welcome, the first slime (its look and its name), then three steps that are each a choice, then entry into the usable
 app with first-run state saved. There are no practice lessons, no microphone step and no completion screen. Everything sits in one card of a designed size (at most 1080 x 720) in the middle of
@@ -62,8 +62,8 @@ Settings has no tour entry;
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
    square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows
-   only its account), and on the right its one button, then the check of a ready tile (black edge in
-   light, lifted fill in dark; the check carries the word a reader hears). Three tiles to a row where
+   only its account), and on the right its one button, then the check of a ready tile (the tile wears the
+   fill of a chosen row in both themes, with no ring; the check carries the word a reader hears). Three tiles to a row where
    each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has `providers.connect` ("Connect"),
    which opens the same editor as Settings › `providers.title` ("Models") › `providers.add` ("Add a provider") (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own
    (R-COPY-02). ChatGPT and the command-line tools are driven by the same account controller as
@@ -161,7 +161,7 @@ the offer leaves it unanswered. The account menu has no route to relaunch the to
 lines, progress labels and confirmation copy come from fifteen `tour.*` catalogues.
 
 - **The offer** (`tour-offer`, `tour-offer-returning`, `tour-offer-skip`, `tour-offer-escape`):
-  Raphael grows from the face in its own entry at the sidebar's top (from the account button while there is no entry) and touches down under it at 250 ms, revealing its blue light.
+  Raphael grows from the face in its own button at the sidebar's top (from the account button while there is no button) and touches down under it at 250 ms, revealing its blue light.
   The bubble appears after the landing settles, at 430 ms. The offer says about two minutes. Start begins immediately.
   `tour-offer-settings-open` opens Settings over the offer and checks its portrait, light and
   buttons are hidden, its controls are inert and the answer is still unwritten.
@@ -185,7 +185,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   | `tour-step-7`, `tour-step-7-seen` | Press the model name inside the lit menu | The model list |
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
   | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
-  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's entry at the sidebar's top | Raphael's own conversation, which stays open to the end |
+  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's slime beside search | Raphael's own conversation, which stays open to the end |
   | `tour-step-11` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
@@ -210,7 +210,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   whole pixels, and only the light breathes over 2.6 s. The words being left fade where they stand; the new ones appear
   after landing. Reduced motion places both immediately.
 - **The goodbye** (`tour-end`, `tour-end-closed`): Finish clears the dim, Raphael returns to
-  its entry at the sidebar's top and hops twice as the farewell appears. Each hop is 12 px high and
+  its button at the sidebar's top and hops twice as the farewell appears. Each hop is 12 px high and
   takes 150 ms. The farewell fades 4.5 s after it appears. Reduced motion skips both hops.
 - **The checks**: `page-unshifted` checks the app root and the zero scroll offsets in
   `after-onboarding`, the offer scenes, `tour-step-1`, `tour-step-5`, every `-seen` scene and

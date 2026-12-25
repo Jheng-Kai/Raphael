@@ -14,10 +14,11 @@ export function setLive(name: string, value: string | null): void {
   }
 }
 
-export function useLive(name: string, el: HTMLElement | null | undefined): void {
-  if (!el) return;
+export function useLive(name: string, el: HTMLElement | null | undefined): () => void {
+  if (!el) return () => {};
   let set = users.get(name);
   if (!set) users.set(name, set = new Set());
   set.add(el);
   write(el, name, values.get(name));
+  return () => { set.delete(el); };
 }

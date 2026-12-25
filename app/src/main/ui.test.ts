@@ -12,8 +12,8 @@ test("trash icons use the ordinary icon style unless explicitly marked as high-i
 });
 
 test("a dot between two parts of a description stays with the word before it, so no line starts with one", () => {
-  expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in\u00a0· v2.1\u00a0· owner");
-  expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in\u00a0· v2.1</div>');
+  expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in ·\u00a0v2.1 ·\u00a0owner");
+  expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in ·\u00a0v2.1</div>');
 });
 
 describe("popover placement", () => {
@@ -92,7 +92,7 @@ describe("popover placement", () => {
 
 describe("submenu placement", () => {
   const viewport = { width: 720, height: 900, headerBottom: 32 };
-  test("a submenu stands four pixels right of its menu, level with its row", () => {
+  test("a submenu's words start four pixels past the inner edge it is given, level with its row", () => {
     expect(submenuPlacement({ left: 100, right: 350, top: 650 }, { width: 180, height: 120 }, viewport))
       .toEqual({ left: 354, top: 650, maxHeight: 848 });
     expect(submenuPlacement({ left: 100, right: 350, top: 820 }, { width: 180, height: 120 }, viewport).top).toBe(768);

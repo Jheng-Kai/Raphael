@@ -27,7 +27,7 @@ const LIST: MembersList = {
   groups: [],
 };
 const view = (list = LIST): ColumnView => ({ list, current: 0, previews: new Map(list.members.map(m => [m.id, m.preview ?? ""])), folded: new Set(), fresh: new Set() });
-const ENTRY = '<button type="button" class="rz-entry" aria-label="Raphael" data-line="Three things for today" data-line-kind=""><span class="av" data-presence-member="0" aria-hidden="true"></span><b>Raphael</b></button>';
+const ENTRY = '<button type="button" class="rz-entry" aria-label="Raphael · New message" data-name="Raphael" data-line="Three things for today"><span class="av" data-presence-member="0" aria-hidden="true"></span></button>';
 
 const nav = (): HTMLElement => document.getElementById("nav")!;
 const card = (): HTMLElement => document.getElementById("rail-card")!;
@@ -50,6 +50,8 @@ async function mount(folded = true, list = LIST): Promise<void> {
   await pass(0);
   for (const face of nav().querySelectorAll<HTMLElement>(".mb-row, .rz-entry, .sidebar-account")) {
     vi.spyOn(face, "getBoundingClientRect").mockReturnValue(new DOMRect(17, 110, 54, 54));
+    vi.spyOn(face.querySelector(".av, .room-avatar, .owner-face")!, "getBoundingClientRect").mockImplementation(() =>
+      new DOMRect(26, face.getBoundingClientRect().top + 9, 36, 36));
   }
   vi.spyOn(column.querySelector(".mb-scroll")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 88, innerHeight));
 }
@@ -358,7 +360,7 @@ describe("the rail's card by keyboard and to a screen reader (R-SIDE-10)", () =>
   test("a focused face that scrolls past either edge cannot reopen over another face", async () => {
     const scroll = document.querySelector(".mb-scroll")!;
     vi.mocked(scroll.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 88, 300));
-    for (const top of [-200, 46, 400]) {
+    for (const top of [-200, 46, 51, 395, 400]) {
       vi.mocked(row(1).getBoundingClientRect).mockReturnValue(new DOMRect(17, 110, 54, 54));
       tab(row(1));
       expect(words()).not.toBeNull();
@@ -400,6 +402,29 @@ describe("where the rail's card stands (R-SIDE-10)", () => {
       await see(row(1));
       expect(card().style.top, String(top)).toBe(`${want}px`);
     }
+  });
+
+  test("a focused card follows its face across insertions and leaves when only the button is visible", async () => {
+    const tile = row(4), item = tile.closest(".mb-item")!, above = document.createElement("div");
+    const face = vi.mocked(tile.querySelector(".av")!.getBoundingClientRect);
+    face.mockReturnValue(new DOMRect(26, 130, 36, 36));
+    vi.spyOn(card(), "getBoundingClientRect").mockReturnValue(new DOMRect(100, 0, 200, 74));
+    tab(tile);
+    expect(card().style.top).toBe("111px");
+    face.mockReturnValue(new DOMRect(26, 188, 36, 36));
+    item.before(above);
+    await pass(1);
+    expect(card().style.top).toBe("169px");
+    face.mockReturnValue(new DOMRect(26, -36, 36, 36));
+    above.remove();
+    await pass(1);
+    expect(words()).toBeNull();
+    expect(tile.hasAttribute("aria-describedby")).toBe(false);
+    face.mockReturnValue(new DOMRect(26, 130, 36, 36));
+    item.before(above);
+    await pass(1);
+    expect(card().style.top).toBe("111px");
+    expect(tile.getAttribute("aria-describedby")).toBe(card().id);
   });
 
   test("one measurement for the preview, one placement and no work for another face", async () => {

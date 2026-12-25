@@ -17,7 +17,7 @@ import { storePlugin } from "../plugins-data";
 import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections";
 import { openConnectionSetup } from "../connection-setup";
 import { modelRowHTML, mountModelPicker, type ModelPickerLook } from "../model-picker";
-import { createServices, onboardingAbilitiesHTML } from "../services";
+import { createServices, onboardingAbilitiesHTML, syncServiceSaves } from "../services";
 import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../members";
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
@@ -271,6 +271,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     else col.innerHTML = bodyHTML();
     bindEditors();
     restore();
+    syncServiceSaves(col);
     centreFirstName();
     mountVisionPicker();
   }

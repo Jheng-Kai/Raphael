@@ -47,6 +47,23 @@ test("payment approval shows merchant, amount and card label without expanding d
   expect(html).not.toContain('class="card-detail"');
 });
 
+test("permission drafts preserve blank lines and wrap unbroken text before and after approval", () => {
+  const browser = new Window(), doc = browser.document;
+  const style = doc.createElement("style");
+  style.textContent = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  doc.head.append(style);
+  const body = "Updates\n\n  " + "x".repeat(300) + "\nhttps://example.test/";
+  for (const state of ["pending", "allowed"] as const) {
+    doc.body.innerHTML = permissionCardHTML(card({ state, message: { to: "#planning", body } }));
+    const draft = doc.querySelector(".card-well > .card-body:last-child")!;
+    expect(draft.textContent).toBe(body);
+    expect(draft.querySelector("a")?.textContent).toBe("https://example.test/");
+    expect(browser.getComputedStyle(draft).whiteSpace).toBe("pre-wrap");
+    expect(browser.getComputedStyle(draft).overflowWrap).toBe("anywhere");
+  }
+  void browser.happyDOM.abort();
+});
+
 test("real app permissions name their member and action in all window languages", () => {
   const words = {
     "zh-TW": ["Alex想要傳送 Slack 訊息", "Alex想要寄信", "Alex想要使用 Slack"],
@@ -141,7 +158,7 @@ test("a local command that waits shows the command itself and its directory, wit
   const html = permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", always: false }));
   expect(html).toContain('<b class="card-title cc-name">Alex 想要執行指令</b>');
   expect(html).toContain('<p class="card-body cc-state">在你的電腦執行這個指令前，需要你確認。</p>');
-  expect(html).toContain('<pre class="local-command">Get-Process</pre>');
+  expect(html).toContain('<pre class="local-command"><span>Get-Process</span></pre>');
   expect(html).not.toContain("data-card-disclosure");
   expect(html).toContain("D:\\Project");
   expect(html).not.toContain('data-act="local-settings"');
@@ -156,7 +173,7 @@ test("a local command the member explained says it in plain words and keeps the 
   expect(html).not.toContain("在你的電腦執行這個指令前");
   const detail = html.slice(html.indexOf('<div class="card-detail"'));
   expect(detail).toMatch(/^<div class="card-detail" id="[^"]+" hidden>/);
-  expect(detail).toContain('<pre class="local-command">Get-Process</pre>');
+  expect(detail).toContain('<pre class="local-command"><span>Get-Process</span></pre>');
   expect(detail).toContain("D:\\Project");
   const first = permissionCardHTML(card({ kind: "local_access", service: "Alex", summary: "Get-Process", reason: "D:\\Project", explain: "看看哪個程式最吃 CPU", always: true }));
   expect(first).toContain("看看哪個程式最吃 CPU");
@@ -311,4 +328,21 @@ test("an approval that could not be saved says it was allowed only once", () => 
   const failed = card({ state: "allowed", save_failed: true });
   expect(permissionStateText(failed)).toBe("Allowed once. Could not save this approval.");
   expect(permissionCardHTML(failed)).toContain("Could not save this approval.");
+});
+
+test("the refusals are one group, so a row that does not hold every answer keeps them together above the yes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.conversation-card \.card-actions:has\(> \.card-refusals\) \{ flex-wrap: wrap-reverse; \}$/m);
+  expect(css).toMatch(/^\.card-refusals \{ display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: var\(--sp-2\); \}$/m);
+  expect(readFileSync("src/main/permission-card.ts", "utf8")).toContain('`<span class="card-refusals">`');
+});
+
+test("an option of a command stays one piece on a line, and the text to read and copy is the exact command", () => {
+  const command = "Get-Process | Select-Object -First 10\n  grep --max-count=1 <a>";
+  const holder = new Window().document;
+  holder.body.innerHTML = permissionCardHTML(card({ kind: "local_command", service: "Alex", summary: command, always: false }));
+  const pre = holder.querySelector(".local-command")!;
+  expect(pre.textContent).toBe(command);
+  expect([...pre.children].map(piece => piece.textContent)).toEqual(["Get-Process", "Select-Object", "-First", "--max-count=1"]);
 });

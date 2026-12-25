@@ -107,7 +107,7 @@ describe("a conversation's header is the window's top row", () => {
     expect(members).toMatch(/\.mb-head \.ra-tools \{[^}]*margin-right: var\(--row-end\);/);
     expect(members).toContain("--row-end: calc(max(var(--sp-3), var(--pa-top-end)) - var(--row-edge));");
     expect(members).toMatch(/\.page-agent\[data-det="open"\]:not\(\.is-room, \[data-det-overlay\]\) \.mb-chat \{ --row-end: calc\(var\(--sp-3\) - var\(--row-edge\)\); \}/);
-    expect(members).toMatch(/@media \(min-width: 1100px\) \{ \.au-room-pane\.has-side-thread \{ --row-end: calc\(var\(--sp-3\) - var\(--row-edge\)\); \} \}/);
+    expect(members).toMatch(/:where\(\.main\.can-split-thread\) \.au-room-pane\.has-side-thread \{ --row-end: calc\(var\(--sp-3\) - var\(--row-edge\)\); \}/);
     expect(members).toMatch(/\.mb-det-head \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\) 0 var\(--sp-3\);/);
     expect(agent).toMatch(/\.room-side-thread > header \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\)/);
   });

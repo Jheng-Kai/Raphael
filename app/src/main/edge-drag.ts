@@ -26,12 +26,13 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
     const pointer = event.pointerId, scale = pixelScale();
     const box = edge.getBoundingClientRect();
     const grip = box.width ? ((o.grow > 0 ? box.right : box.left) - event.clientX) * scale : 0;
-    let fixed = o.fixed(), x = event.clientX * scale;
+    const start = event.clientX * scale;
+    let fixed = o.fixed(), x = start;
     let moved = false, applied = false, last: number | undefined, frame: number | undefined;
     try { edge.setPointerCapture(pointer); } catch { return; }
     active = edge;
     const listeners = new AbortController(), { signal } = listeners;
-    const letLinesGo = followLines();
+    const letLinesGo = followLines(() => cancel?.());
     edge.classList.add("is-dragging");
     const shield = document.createElement("div");
     shield.className = "edge-shield";
@@ -49,9 +50,9 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
       if (release && release.pointerId !== pointer) return;
       listeners.abort();
       if (frame !== undefined) cancelAnimationFrame(frame);
-      if (release?.type === "pointerup" && moved) {
+      if (release?.type === "pointerup") {
         x = release.clientX * pixelScale();
-        apply();
+        if (applied || withoutRoundoff(x - start)) apply();
       }
       active = null;
       cancel = undefined;
@@ -74,7 +75,7 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
     };
     cancel = () => end();
     edge.addEventListener("pointermove", move => {
-      if (move.pointerId !== pointer || (!moved && move.clientX === event.clientX && pixelScale() === scale)) return;
+      if (move.pointerId !== pointer || (!moved && !withoutRoundoff(move.clientX * pixelScale() - start))) return;
       moved = true;
       x = move.clientX * pixelScale();
       schedule();

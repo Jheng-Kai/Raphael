@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { connectorCardHTML } from "./connector-card";
 import { mountInlineConnectionSetup } from "./connection-setup";
@@ -109,4 +110,11 @@ describe("the owner's own Google card", () => {
     await vi.waitFor(() => expect(written).toEqual([SCOPES.join("\n"), "http://127.0.0.1"]));
     controller.disconnect();
   });
+});
+
+test("the box for copying several lines is as high as its lines: no page-wide field height cuts it", () => {
+  const card = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  expect(card).toMatch(/^\.cn-copy textarea\.field \{ display: block; height: auto;[^}]*white-space: pre; \}$/m);
+  const shared = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n");
+  expect(shared).not.toMatch(/^ *\.page \.field:not\(\.search\) \{[^}]*height/m);
 });

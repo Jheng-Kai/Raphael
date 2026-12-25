@@ -327,11 +327,12 @@ test("a picture the cache cannot name is read whole, only the last turn asked fo
 
   vi.mocked(api.attachmentSource).mockRejectedValueOnce(new Error("no path"));
   vi.mocked(api.core).mockRejectedValueOnce(new Error("gone"));
-  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${storedButton(stored("g"))}${pictureButton("three.png")}</div>`;
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${storedButton(stored("8"))}${pictureButton("three.png")}</div>`;
   openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "one.png");
   press("ArrowRight");
   await vi.waitFor(() => expect(edges()).toHaveLength(2));
   expect(shown()).toBe("");
+  expect(document.querySelector("[data-lb=retry]")?.textContent).toContain(t("members.panelReadFailed"));
   press("ArrowRight");
   expect(shown()).toBe("three.png");
   vi.mocked(api.attachmentSource).mockImplementation(async id => `full-${id}`);
@@ -396,7 +397,7 @@ test("the viewer is dark in both themes, with bare close and copy at the window'
   const rule = (selector: string): string => { const at = css.indexOf(`\n${selector} {`); expect(at, selector).toBeGreaterThan(-1); return css.slice(at).split("}")[0]!; };
   const scrim = rule(".mb-scrim.media-lightbox");
   for (const part of ["--lb-rail: calc(36px + 2 * var(--sp-2));", "--focus: var(--photo-mark);", "padding: calc(var(--window-controls-height) + var(--lb-rail)) var(--lb-side) var(--lb-rail);",
-    "background: color-mix(in srgb, var(--photo-ground) 96%, transparent);"]) expect(scrim).toContain(part);
+    "background: var(--photo-ground);"]) expect(scrim).toContain(part);
   expect(rule(".media-lightbox .lb-img")).toContain("max-width: min(1400px, calc(100vw - 2 * var(--lb-side))); max-height: calc(100vh - var(--window-controls-height) - 2 * var(--lb-rail));");
   expect(rule(".media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy)")).toContain("position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3);");
   expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *)")).toContain("border-radius: var(--r-pill); background: transparent; box-shadow: none; color: var(--photo-edge);");
@@ -414,4 +415,30 @@ test("the viewer is dark in both themes, with bare close and copy at the window'
   expect(opacity(".media-lightbox .lb-edge:is(:hover, :focus-visible) > img")).toBeLessThan(0.7);
   expect(rule(".media-lightbox .lb-foot")).toContain("position: fixed; left: 50%; bottom: var(--sp-2); translate: -50% 0;");
   expect(css).not.toMatch(/\[data-zoomed\][^{]*\.lb-foot\s*\{[^}]*display: none/);
+});
+
+test("a failed picture in the viewer keeps its name and can be retried in place", async () => {
+  const api = await import("./api");
+  const id = "9".repeat(32) + ".png";
+  vi.mocked(api.attachmentSource).mockResolvedValueOnce("full-" + id);
+  document.body.innerHTML = `<div class="me">${pictureButton("first.png")}<button data-act="attachment-image" data-attachment="${id}"><img alt="Plan.png"></button></div>`;
+  openMediaLightbox(document.querySelector<HTMLElement>(".attachment-picture")!, "first.png");
+  press("ArrowRight");
+  await vi.waitFor(() => expect(shown()).toBe("full-" + id));
+  const img = document.querySelector<HTMLImageElement>(".lb-img")!;
+  img.dispatchEvent(new Event("error"));
+  const retry = document.querySelector<HTMLButtonElement>(".lb-card [data-lb=retry]")!;
+  expect(retry.textContent).toContain("Plan.png");
+  expect(retry.textContent).toContain(t("members.panelReadFailed"));
+  expect(img.hidden).toBe(true);
+  vi.mocked(api.attachmentSource).mockResolvedValueOnce("new-address");
+  retry.focus();
+  retry.click();
+  expect(retry.querySelector(".spin")?.getAttribute("aria-label")).toBe(t("common.loading"));
+  await vi.waitFor(() => expect(shown()).toBe("new-address"));
+  expect(img.hidden).toBe(false);
+  expect(retry.isConnected).toBe(false);
+  expect(document.activeElement).toBe(document.querySelector(".lb-close"));
+  press("ArrowLeft");
+  expect(shown()).toBe("first.png");
 });

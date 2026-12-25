@@ -17,7 +17,7 @@ the timeline. The conversation page tests cover the position, replacement, histo
 - A T3 question is armed 600 ms after it reaches the page (`armsAt` in `pages/agent.ts`). A yes before then is dropped, as the
   shell's dictation controller drops one before its own `T3_ARMS_AFTER_MS`, and the buttons stay ready. A no always answers.
 - A failed answer lands on the open question's own card: its permission card, else the draft panel only when the question
-  carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`.
+  carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`. A page answer waits in the composer until accepted. Failure and Retry stand above that same composer in a conversation, room or side thread. Retry addresses the original question and newer words survive a late success.
 - Stop and Send now answer the question the turn left open in the shell with a no (`declineLeftQuestion`), after the core
   stopped the turn. The Stop of a recording does not.
 - Send now returns at once while the running turn's tool waits on the owner: ending its CLI never leaves the tool server
@@ -131,7 +131,7 @@ waiting question leave it to the stick and write no `scrollTop = scrollHeight` w
 frame held with the newest reply's top, or the owner's message above it, at that line as standing right.
 
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
-`reading-place.ts`). Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
+`reading-place.ts`). Scroll events keep only the first visible turn and its offset. A resize uses that turn until scroll end or 150 ms of rest, when the window records the first complete readable line. Both edges read their own character on press even during a scroll. Let the reply grow or change its markup during a drag. The same turn key and text offset keep that line still, and new turns join the hold. Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
 was last read is the app's own (an opening at the newest message or the new-messages line, the latest button), and it stays, even when
 its scroll is reported after the width changed (R-FOLLOW-02). On a Mac it then repaints the view once the width has stayed the same
 for 150 ms (R-FOLLOW-03): WebKit can leave part of a thread whose place was set while its width changed unpainted, a hard cut over the
@@ -152,7 +152,7 @@ column at an old width or an old place, so no word is covered by the list or the
 taken: each conversation finds the line its owner reads (`readLine`: the first line whole in view, by its text position, or the bottom for a
 thread at its bottom) and makes one ResizeObserver, told after the page's own, that puts that line back where it stood in the frame of each
 change. A thread read in the middle is told to hold its place (`conversation-hold`); the page's message folds are measured in the same frame
-(`conversation-measure`), so a fold never lags the width by a frame. The column, the composer and the draft stay centred in their pane by their own rule while the edge is held (`--col-lead`, on whole pixels), so they move half a pixel for each pixel of the pane's change and wrap again once the pane is narrower than the column's measure; the line read does not move, and letting go moves nothing. While the edge is held (`data-dragging` on the conversation's pane) each turn keeps the height it had at the press and is not laid out again when out of view (`content-visibility: auto` on `.thread > li` under `data-dragging`; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go lays the turns out once, with the line read put back. Letting go measures once more and gives the page its own anchor back.
+(`conversation-measure`), so a fold never lags the width by a frame. The column, the composer and the draft stay centred in their pane by their own rule while the edge is held (`--col-lead`, on whole pixels), so they move half a pixel for each pixel of the pane's change and wrap again once the pane is narrower than the column's measure; the line read does not move, and letting go moves nothing. While the edge is held (`data-dragging` on the conversation's pane) each turn keeps the height it had at the press and is not laid out again when far from view (`content-visibility: auto` on `.thread > li[data-far]` under `data-dragging`, the turns more than a view away; `followLines` writes each `contain-intrinsic-size`), which keeps a frame's own work within 16 ms although the lines wrap again at every pixel; letting go restores distant turns in batches within 6 ms per frame, with the line put back after each batch; a key or a press finishes them at once. Scrolling finishes newly visible turns before paint. The nearest waiting turns come next. Only visible previews and those in restored turns are measured, with all reads before fold changes. A final pass checks the whole thread and gives the page its own anchor back.
 
 ```powershell
 npm run look -- follow-reply-bottom follow-reply-reading follow-reply-near follow-open-pictures chat send-prompt busy-team-follow busy-team-anchor generated-image picture-message picture-message-menu picture-message-reply page-composer-grows member-settings-back-bottom member-settings-back-kept conversation-member-up conversation-member-bottom conversation-room-up conversation-room-bottom owner-question-brought owner-question-pending-page owner-question-pending-room --theme both --width 1120,720,1920x1080
@@ -183,8 +183,8 @@ What a member or the owner can put in a conversation, and how it is shown:
 
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
-| Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 24 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and the strips at the window's sides also turn pictures: a strip shows the picture beside, pale, and a little brighter when pointed at. When zoomed the keys pan and the strips hide. The viewer is dark in both themes, with a bare × and copy at the window's top right. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture opens empty (`samePictures`, R-MEDIA-07). A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 24 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded. A conversation opened again sets them in the same frame and asks nothing. In `generated-image-failed` the filename and a retry appear in place. Opening it retries once and shows loading feedback | the composer's draft thumbnail is its own bytes or the same URL |
+| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and the strips at the window's sides also turn pictures: a strip shows the picture beside, pale, and a little brighter when pointed at. When zoomed the keys pan and the strips hide. The viewer is dark in both themes, with a bare × and copy at the window's top right. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture shows its name and offers another try without blocking the next picture (`samePictures`, R-MEDIA-07). A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it decodes (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -237,7 +237,7 @@ older URL card are unchanged (a video is a message too, R-MEDIA-02, below); savi
 are in its right-click menu (R-FILE-08, below), and opening one is `attachment-open`.
 
 ```powershell
-npm run look -- picture-message picture-message-menu picture-message-reply room-picture-message generated-image message-hugs-bubble reaction-row room-text --theme both --width 1120,720,1920x1080
+npm run look -- picture-message picture-message-menu picture-message-reply room-picture-message generated-image generated-image-failed message-hugs-bubble reaction-row room-text --theme both --width 1120,720,1920x1080
 ```
 
 `picture-message` (a square and a landscape picture before the reply, the landscape one with ❤️) asserts both pictures carry the reply's
@@ -259,8 +259,8 @@ button put the plain words and the same content as formatted HTML on the clipboa
 card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
 math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
 table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
-block copy their exact text only. Tests: `copy-button.test.ts`, `message-rich.test.ts` (table), `agent-page.test.ts` (reply). Not
-covered offline: what another program makes of the pasted HTML.
+block copy their exact text only. The menu keeps the original owner text available beside a selection or even one code block. Owner selections use plain text alone, including skill names. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
+In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep even one list number, separate formula blocks, open disclosure lines and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source.
 
 ## Words meant for the model stay out of what the owner reads
 
@@ -792,9 +792,9 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 ## One column with the composer
 
 R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
-starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
-over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
+starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread and the members'
+conversation laid over it take the composer's sides (`--pa-dock-x`); the search box floats at the top right, at most
+315 px wide and 36 px high. At every width it starts below the header and any tabs, adding 44 px above the first message, waiting question or floating card. Scroll a right bubble under the future box. Opening Find moves it just clear, by at most 44 px. A short reply at the left stays still. Close without scrolling or visiting a hit to return to the original pixel. A group's side thread aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
@@ -807,8 +807,8 @@ npm run look -- chat shortcut-find-member room-thread-open peer-chat --theme bot
 npm run look -- page-room-draft owner-card-room-page room-text --theme both --width 1120,720,1920x1080
 ```
 
-The question card in page-room-draft (R-UI-17): its `ownerQuestion.submit` ("Submit answer") button is as tall as the 30 px field, not 22 px. A card's text buttons, the answer's included, stand at the field height (`--h-field`) and the answer
-field and its button share one height; `card-shell` asserts both.
+The question card in page-room-draft (R-UI-17): its answer field is `--h-field` tall (32 px, 33 with its hairline box) and its
+24 px `ownerQuestion.submit` button stands inside it, at its right end. A card's other text buttons are `--h-field` tall (`card-shell`).
 
 ## Finding by name forgives typos (R-FIND-01)
 
@@ -860,11 +860,11 @@ npm run look -- status-light-idle status-light-idle-open status-light-list statu
 A card that waits for the owner stays where it was born (card-float.ts, R-CARD-FLOAT-01). When the newest one is read
 out of sight, a pill shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in the fill and words of that member's own
 bubbles. It stands one gap below the top row, Raphael's tabs or the search box, whichever hangs over the thread. The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
-fixed and centred under the pill, with its original width and a spacer in its place. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
+fixed and centred 8 px under the pill, with its original width and no margins. The spacer keeps its exact dimensions and margins, including after a reply. No following turn moves. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
-restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint.
+restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint. Check both fades while scrolling and growing the composer. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
 A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
 is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
 (member, room, room row) fail when a question shows both.
@@ -916,7 +916,7 @@ the room. The mock core of `look` simulates the member's decision for `reaction-
 the tests of `core/tests/members/test_reaction_ask.py`, with fake models only. Not proved by either: a real model
 choosing well between words and a pass.
 
-Room action rows open a side thread. The main room keeps only an N-reply chip under
+Room action rows open a side thread. At 864 px of main area and above the thread takes 440 px beside the room. Below that width it covers the right side. Resize across the limit with a draft and check that the thread stays open and the room holds its place. Room Find and Reply close a covering thread, preserving its draft. A neighbouring thread stays open. The main room keeps only an N-reply chip under
 the root; rooms.messages defaults to the main thread. The existing room worker and
 thread_id carry the replies, with only the root plus that thread in member context.
 No sibling or main-room discussion joins the side context.
@@ -1119,7 +1119,7 @@ including compact focus, filtering, long names and the room finder.
 
 ## Pending conversation questions and readable results
 
-R-OWNER-03, R-CARD-09 and R-CARD-10 extend the shared conversation cards.
+R-OWNER-03, R-CARD-09 and R-CARD-10 extend the shared conversation cards. Change language with a connected app result in a side thread. Grouped replies update in place with the draft intact.
 The existing Other/free-answer field remains in ownerQuestionHTML. A shared
 pending-questions controller mounts above each private/room scrollport, below the
 top row (R-TOP-01; the stage reaches the window's top, so the row takes the thread's lead
@@ -1408,7 +1408,7 @@ the reactions above `chat.reply` and `chat.copy` on every sent message (the owne
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
 the last is not drawn again. The room's reactions, thread and reply controls follow Copy and Read aloud beside the last bubble
-in a wide window and take a row of their own under it otherwise (see [Team and rooms](team-and-rooms.md)).
+at every width under a pointer (see [Team and rooms](team-and-rooms.md)).
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
@@ -1766,7 +1766,7 @@ nothing else: the connection's own mark, the secret's name, a masked field and `
 to `integrations.card_save`, straight into that slot of the vault (an Authorization header given as a bare token is
 kept as a bearer); the field keeps the key until it is saved (an eye shows it, and a failed save leaves it to fix), and the key is in no row, notification, reply, exception,
 history, room, file or log, and the model learns only that a card is shown. Saved and resumed are two states: the card
-reads `card.keyResumed` ("Saved · the task continued"); when the resume failed it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
+reads `card.keyResumed` ("Saved · the task continued"); when the resume failed, including for a messaging key, it reads `card.keyNotResumed` ("The key is saved; the task did not continue") with `card.retry` ("Try again")
 (`integrations.card_resume`), which carries the task on without asking for the key again and without repeating what
 the failed attempt did. A replayed save does not touch the vault and resumes nothing; Stop, expiry (24 hours) and a
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
@@ -2449,7 +2449,7 @@ Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):
 8 px above and below, 14 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
 that padding (`--pa-br`), so a one-line message is a 38 px pill and a longer one keeps the same corners. The
 owner's bubble, a member's reply in a conversation or a group and the conversation between members share it;
-short windows set no padding of their own. Rooms and side threads check for intervening cards without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
+short windows set no padding of their own. A side thread loads rich content from its inner scroll area and holds the reply in view as its origin changes. Rooms and side threads join only where two bubbles meet. They check for intervening cards, diagrams, pictures, forms and files without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
 the two corners that face each other on that speaker's side are 6 px (`--pa-bj`), every other stays round, and the next
 speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to the slightly darker
 `--reply-foot` at its bottom edge (R-UI-186). A turn that failed before its member said a word draws no empty reply,
@@ -2988,8 +2988,8 @@ npm run look -- form-flights form-hotels form-cars form-events --theme both --wi
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
-conversation cards use (R-FORM-05): a 1 px edge, the bubbles' own corner (16 px outside a
-conversation) and the reply's surface; a head row with the form's own name (the forecast's place,
+conversation cards use (R-FORM-05): in a message a hairline edge, 24 px corners, 16 px of padding, a raised surface and
+a soft shadow (outside a message a 1 px edge and 16 px corners); a head row with the form's own name (the forecast's place,
 a chart's or a map's title) at the start and its controls at the end; rows parted by hairlines; no
 copy button, since the message menu's `chat.copy` over a form copies its source. The widest bubble
 and each card share the right edge defined by R-FORM-05. Copy and
@@ -3084,7 +3084,7 @@ words, points at 健身房 B and reads the tag, the kept words and that no ask w
 
 Text selection in cards (R-FORM-06, R-UI-195). In `form-map`, press, double-press and drag
 from a map row. Its label stays unselected. In `form-table`, drag across a column name and a cell to
-select and copy them. Check the same distinction on a chart point, a board card, a checklist label
+select and copy them. Drag from the words beside an enabled checkbox to select them. Check the same distinction on a chart point, a board card
 and the controls of a conversation card. Plain descriptions and read-only labels stay selectable. Tab
 to the controls to check their focus rings. The selection test in `ui-rules.test.ts` reads the CSS.
 
@@ -3095,12 +3095,12 @@ sign, grouped thousands, a decimal point or a percent; anything with a unit is w
 2-24 rows with a whole column of numbers has a `chat.tableChart` switch among its icons that shows
 the first such column as a bar chart (two columns of different units would hide the smaller),
 labelled by the first column of words, in the table's order, and back; each table keeps its own
-chart by version, segment, message and table position. Find reveals the matching cell and folded row, leaving the chart unmarked. `chat.copyTable`
-copies rows in order. Reply copies keep separate tables and ticks in both formats, including a drag from the first task label. A `- [ ]` item in a reply or in a room's side thread
+chart by version, segment, message and table position. Repeated searches reuse the displayed words of loaded turns until an edit, language, name or content change. Find reveals the matching cell and folded row, leaving the chart unmarked. Clearing or closing Find restores the chart, rows, disclosures, work and whole words at the current reading position. `chat.copyTable`
+copies rows in order. Both formats keep separate tables and each task's live tick in disclosures, quotes and table cells, including a drag from the first label. A `- [ ]` item in a reply or in a room's side thread
 can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the newest 500, keyed by turn,
 message part and item) and put back when the reply is drawn again; the owner's own lists stay
 read-only. `form-table` reads the rows in the written order and that no column name can be pressed;
-`form-table-chart` and `form-tasks` press the switch and a task in the same reply.
+`form-table-chart` and `form-tasks` press the switch and a task in the same reply. Task words stay selectable and only the checkbox toggles.
 
 The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
 choices (R-FORM-08), 62 characters more, within the default prompt budget.
@@ -3239,7 +3239,7 @@ Rules R-CARD-01 through R-CARD-04 map to `app/src/main/card.ts` and `card.css`.
 Consumers: mail/offer, durable owner question, main/background approval,
 permission, connector and inline credential setup, MCP proposal, team draft and
 settled decision, page, computer takeover and composer
-failure. Rooms reuse the same renderers and services.
+failure. Rooms reuse the same renderers and services. Background questions show the member’s name without a portrait. When inline setup replaces the last visible button its footer takes no space, including after a redraw. After repeated failures, Retry and dismissal restore the original badge, actions and × once (R-CARD-24).
 
 Run the `card-*` scenes listed by `npm run look -- --list`, plus existing
 `email-draft-*`, `owner-question-*`, `admin-approval*`, `local-permission-card`,
@@ -3250,7 +3250,7 @@ The shared `card-shell` rendered assertion checks every visible production card
 in these consumers. `card-sheet` places production card data in one conversation
 column; focused scenes inspect each card/state and its real mock-boundary flow.
 Question key/text, once/always/deny, inline key isolation, failed-send retry and
-single-stream takeover/handback are explicit journeys. Checkpoint file counts
+single-stream takeover/handback are explicit journeys. Check one localized reason directly below the heading on failed mail, proposals and permissions, with no repeated message below the fields. Checkpoint file counts
 must use actual stored diffs; no-files tasks remain prose.
 
 Inspect every contact sheet and relevant full-size images. Fixture success does not establish judge, native,
@@ -3281,7 +3281,7 @@ npm run look -- card-key-guide-retry --theme both --width 1120,720,1920x1080
 
 | One-card local command consent | `npm run look -- local-command-consent local-command-later local-command-background room-question-card card-background --theme both --width 1120,720,1920x1080` | Exact command/directory remain in disclosure; named command consent and the original answer remain; the card has no way into a setting. |
 | One-card settled local command | `npm run look -- local-command-once --theme both --width 1120,720,1920x1080` | One answer settles the original card and removes decision/settings controls. |
-| Connected message draft rows | `npm run look -- card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry --theme both --width 1120,720,1920x1080` | Exact delivery fields and body survive settlement/failure; retry answers only the original approval. |
+| Connected message draft rows | `npm run look -- card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry --theme both --width 1120,720,1920x1080` | The three delivery fields and exact body are visible before approval and after failure. Blank lines survive and long words wrap. Retry answers only the original approval. |
 
 ### Card wording and disclosures
 
@@ -3355,8 +3355,7 @@ npm run look -- event-routine-spacing --theme both --width 1120,720,1920x1080
 
 centred-system-events retains handoff receipt states; historical and meeting receipts live in reply detail.
 Private ordered event containers live inside collapsed reply detail
-while reply bubbles retain their reading-width limit.
-
+while reply bubbles retain their reading-width limit. Only messages marked as events supply receipt words. Owner and member text shaped like an event stays intact on screen, in search and on the clipboard.
 
 Review regression coverage (R-UI-79): test_event_readers.py exercises both search
 RPCs, repaired historical indexes, model context, voice and Telegram delivery;
@@ -3490,7 +3489,7 @@ interrupted at dispatch and assert one actionable correction. `test_native_steer
 a native tool open and verifies the delivery order.
 
 A message queued behind running work is either taken by the model at its next step or sent now. Both are built: the model takes a new message at its next step, and `chat.sendNow` on a
-queued bubble (a quiet text button beside `common.cancel`, in a right-aligned row beneath the bubble; both controls are frameless at rest) interrupts the work now and adds the message as context. R-QUEUE-05:
+queued message interrupts the work now and adds the message as context. The two quiet buttons sit below the bubble or directly below files sent alone, without an empty bubble (R-QUEUE-05).
 `agent.history.send_now {session_id, member_id, turn_id}` puts that inbox row first and ends the
 running work without the cancel memory (Codex `turn/interrupt`; a Claude Code or
 Antigravity child is ended and the next turn resumes its stored native session; an API loop's
@@ -3612,14 +3611,14 @@ across history prepends, capped windows and bottom arrivals. Existing history
 before/around paging remains unchanged. A turn contains owner words, reply, work
 and cards, so its cold window is smaller than a message-only transcript.
 
-Search indexes loaded wire records and mounts the selected result's surrounding
+Search indexes the rendered words of loaded records, including source it can reveal, and mounts the selected result's surrounding
 window before highlighting. Explicit quote jumps, member links and pending-question
 bring reveal an unmounted target first; latest restores the tail. Opening an unread
 conversation reveals the unread boundary rather than dropping its divider.
 Window search and quote-source matching use the rendered Composio projection with
 action context; room multi-message parts are projected individually before indexing.
 Typing selections inside editable fields never query document selection or message
-geometry; message selections retain the existing shared quote pill. Visible slime
+geometry. The shared quote pill can span a disclosure. A jump uses its rendered summary and body and keeps adjacent numeric cells separate. Visible slime
 occurrences for one member share old-pose reads, new-pose reads and style flushes
 instead of forcing layout separately for each avatar.
 
@@ -3779,7 +3778,7 @@ What the member answers to a message written under the page shows under the page
 its opening words across bubbles, skipping tables and code at any depth and hiding an empty line (page-inplace-answered). The whole reply is in the thread, one press of the arrow away. The window tells the core which page is open before it
 sends (`pages.viewing`, answered `{viewing}`; the look fixture records them in `window.__look.viewing`), and the core's context says "the page the owner is looking at now: page_id=…" so "here" means it.
 Checks: page-inplace (also under the names page-expanded, page-opened-whole and page-library-open) measures the place, the one frame, the absence of any dialog, scrim or ×, the arrow's size, place, name and
-surface, the folded panel, the page's pill (and that the member's gave way; a room keeps its heading), Share leading the tools at 36 px level with the arrow, the area against the pane and the sidebar, the page's frame against the view's left and right edges (within 1 px, to the window's right edge) and (R-PAGE-11) the area's bottom and the frame's bottom at the window's foot with the composer standing over it on its own surface, no band in its row (the dock transparent and taking no pointer), nothing painted behind the page (no `::before`, no `--pgv-bg`) and only a measuring `.pgv-foot` in the area, (R-PAGE-15) the composer one line (the +, the permission, the folder and branch and the model are `display: none`, the words and the send or voice button stand in one row; the look checks the pill's 52 px height within 2 px, its 660 px maximum width and its 14 px bottom gap within 1 px) and, at rest, no frame (no corner, edge or clip), the area not scrolling; page-inplace-before/-kept the thread's place, the same frame and no reload; page-inplace-escaped the draft and that nothing was sent or stopped.
+surface, the folded panel, the page's pill (and that the member's gave way; a room keeps its heading), Share leading the tools at 36 px level with the arrow, the area against the pane and the sidebar, the page's frame against the view's left and right edges (within 1 px, to the window's right edge) and (R-PAGE-11) the area's bottom and the frame's bottom at the window's foot with the composer standing over it on its own surface, no band in its row (the dock transparent and taking no pointer), nothing painted behind the page (no `::before`, no `--pgv-bg`) and only a measuring `.pgv-foot` in the area, (R-PAGE-15) the composer one line (the permission, the folder and branch and the model are `display: none`; the +, the words and the send or voice button stand in one row; the look checks the pill's 52 px height within 2 px, its 660 px maximum width and its 14 px bottom gap within 1 px) and, at rest, no frame (no corner, edge or clip), the area not scrolling; page-inplace-before/-kept the thread's place, the same frame and no reload; page-inplace-escaped the draft and that nothing was sent or stopped.
 
 A page opened from the member's Library (R-PAGE-08) opens the page itself, with its share button, and not the thread at its reply: the press folds the panel, stands the view with the page's title at once and takes the page's place when its card has read it (`pagesHost.show`, `agent.ts openLibraryPage`);
 a page of an older conversation opens that conversation quietly (no turn marked) and the arrow brings back the one that was open, the thread where it was (`TranscriptWindow.snapshot` / `restore`, the scroll) and the panel on its Library tab (`members.foldForPage` / `unfoldAfterPage`, which every open page uses, so a press on the card folds the panel too).
@@ -3790,7 +3789,7 @@ The scenes use the fixture's `libraryPages` (the Library lists the page scenes' 
 A link in an HTML page never takes the page's frame away (R-PAGE-21): the helper takes a press on a link the page did not handle and sends `open` with its address, as `window.raphael.open` does, so an https link opens in the owner's browser through the same ask and the page stays; a link to a place in the same page still scrolls there. `page-links.test.ts` runs the helper itself, read from `pages.py`.
 An open page is edge to edge (R-PAGE-10: a page opens as an HTML file does in a browser, not in a centred 1280 px frame between two dark margins): `.pgv` takes back the pane's side padding (`--row-edge`; a room's pane has none) and `.pgv-page` has no side padding and no width cap, so the iframe spans the view and the page's own background reaches the sidebar and the window's right edge. The composer is kept (R-PAGE-03: a change is asked for under the page) and, since R-PAGE-11, floats over the page (below); the header floats over the page's head, transparent (R-PAGE-16), and the frame starts at the window's top edge. A report's background fills the view the same way, its column keeping `--pa-colw`. `page-inplace`, `page-base` and `page-report-open` assert the frame's and the report's left and right edges against the view's (1 px), the window's right edge and (R-PAGE-11) the area's bottom at the window's foot with the composer over it; `answer-forms.test.mjs` refuses a page with margins, a page cut off above the composer's row (a strip under it), anything painted behind the page, a composer that keeps its setting-up controls and a composer that is not one row. Run `page-inplace page-inplace-room page-base page-library-open page-report page-dashboard` at 1120, 720 and 1920x1080 in both themes.
 
-The page runs under the composer (R-PAGE-11: the composer is a small pill floating over the page, with no band, row or fade across the page's foot): `.pgv` takes both rows of the stage, down to the window's foot, while the thread hidden under it keeps its own row beside the composer (its place does not move); the dock (`.ra-dock`) stands over the page with no background and takes no pointer, only what stands in it does (the pill on its own `--panel`, hairline and `--composer-shadow`), `--pgv-pill-gap` above the window's foot. page-view.ts measures the dock and the answer line while a page stands (`--pgv-dock`, `--pgv-say`, a ResizeObserver) and `--pgv-under` is the pill's room (the dock, the answer line and a small gap): an HTML page's frame runs to the window's foot (the area has no bottom padding; the area does not scroll, so `100vh`, sticky and fixed parts act in the frame as in a browser, and a page cannot say it is taller and grow its frame) and the page is told the room (`.pgv-foot`, a hidden box of `--pgv-under`'s height that page-card.ts measures with a ResizeObserver; it posts `foot` and the helper keeps it as the root's own bottom padding, so the last line scrolls clear above the composer and the page's own canvas runs under it; `page-card.test.ts` drives the observer), a report scrolls its last line clear of it (the bottom padding of `.rp-scroll`). Nothing is painted behind the page: the window paints no reported `background` (`--pgv-bg`) under the composer's row and the core's document does not paint the page's body with the app's colour, which would show black bands above and below a page's own light theme over the app's dark one (the base style narrows the root, so that body is a strip of the column's width); the helper reports no background and `document()` leaves the body alone (R-PAGE-10). The answer line (`.pgv-status`) floats just over the composer on the composer's surface and takes no pointer. The check `page-under-composer` (scenes page-end, page-report-end, page-room-end, page-inplace-reply-end) reads the page to its end with the wheel (`frame-scroll` turns the page in its frame or a report; `frame-expect` waits for the page's own scroll) and asserts the area at the window's foot, the pill over it with no band and as one row, an HTML page's frame bottom at the window's foot (its own last line is `page-band`'s, below) and a report's last section clear above the composer and the answer line with at most a gap's room past it, an HTML page's area not scrolling, and `elementFromPoint` on the composer the composer's, beside and under it the area's or the report. `page-inplace`, `page-base`, `page-report-open` and `page-inplace-working`/`-answered` assert the same placement at rest. The look audit (R-UI-145, audit.mjs `coverOf`) lets the pill stand over what has scrolled under it, as the header's row (R-TOP-01), and still judges a control of the pill: before this, a report's tabs under the composer failed page-report.
+A preview that has never become ready keeps its failure across redraws, including a 15 second timeout. Only Retry, a new revision or a changed theme requests it again. Only the latest refresh may replace an open page. A failed request or replacement frame keeps the current page and retries on the next change. A side thread gives the page its full width (up to 440 px) and height, with the same floating composer and its own Back and Share controls. Back and thread closure remove the controls and their listeners and leave the room header untouched. The page runs under the composer (R-PAGE-11: the composer is a small pill floating over the page, with no band, row or fade across the page's foot): `.pgv` takes both rows of the stage, down to the window's foot, while the thread hidden under it keeps its own row beside the composer (its place does not move); the dock (`.ra-dock`) stands over the page with no background and takes no pointer, only what stands in it does (the pill on its own `--panel`, hairline and `--composer-shadow`), `--pgv-pill-gap` above the window's foot. page-view.ts measures the dock and the answer line while a page stands (`--pgv-dock`, `--pgv-say`, a ResizeObserver) and `--pgv-under` is the pill's room (the dock, the answer line and a small gap): an HTML page's frame runs to the window's foot (the area has no bottom padding; the area does not scroll, so `100vh`, sticky and fixed parts act in the frame as in a browser, and a page cannot say it is taller and grow its frame) and the page is told the room (`.pgv-foot`, a hidden box of `--pgv-under`'s height that page-card.ts measures with a ResizeObserver; it posts `foot` and the helper keeps it as the root's own bottom padding, so the last line scrolls clear above the composer and the page's own canvas runs under it; `page-card.test.ts` drives the observer), a report scrolls its last line clear of it (the bottom padding of `.rp-scroll`). Nothing is painted behind the page: the window paints no reported `background` (`--pgv-bg`) under the composer's row and the core's document does not paint the page's body with the app's colour, which would show black bands above and below a page's own light theme over the app's dark one (the base style narrows the root, so that body is a strip of the column's width); the helper reports no background and `document()` leaves the body alone (R-PAGE-10). The answer line (`.pgv-status`) shows the 19 px face of the speaker whose working line or reply it quotes, even on an immediate reply. It floats just over the composer on the composer's surface and takes no pointer. The check `page-under-composer` (scenes page-end, page-report-end, page-room-end, page-inplace-reply-end) reads the page to its end with the wheel (`frame-scroll` turns the page in its frame or a report; `frame-expect` waits for the page's own scroll) and asserts the area at the window's foot, the pill over it with no band and as one row, an HTML page's frame bottom at the window's foot (its own last line is `page-band`'s, below) and a report's last section clear above the composer and the answer line with at most a gap's room past it, an HTML page's area not scrolling, and `elementFromPoint` on the composer the composer's, beside and under it the area's or the report. `page-inplace`, `page-base`, `page-report-open` and `page-inplace-working`/`-answered` assert the same placement at rest. The look audit (R-UI-145, audit.mjs `coverOf`) lets the pill stand over what has scrolled under it, as the header's row (R-TOP-01), and still judges a control of the pill: before this, a report's tabs under the composer failed page-report.
 
 R-PAGE-18 (every page the same; the compact composer; the contents box) and R-PAGE-19 (no stutter): `pageUnderComposer` in checks.mjs, which every page scene runs (`page-inplace`, `page-inplace-room`, `page-light`, `page-end`, `page-report`, `page-report-end`, `page-library-open`, `page-dashboard`), holds the composer over a page to the pill: the +, the words and the send or voice button in one row (32 px round buttons with 20 px icons), the permission, folder, branch and model away, as tall as `--pgv-pill-h` (52 px, within 2 px), no wider than `--pgv-pill-max` (660 px), its foot `--pgv-pill-gap` (14 px) above the window's foot (within 1 px), centred over the page, fully rounded with a 1 px hairline, the + and the button on its last line. `page-pill-draft` (in `page-inplace`) types a long draft: the pill grows upward past its token with its foot in place and its buttons on its last line, and the words scroll within the input past five lines (R-COMPOSER-RICH-13). It also holds that no element of the app paints a band or fade across the page's foot (an edge-to-edge element within reach of the foot that is not the page, the pill or the answer line, with a colour, gradient, mask or backdrop of its own), and `page-band` that the helper draws no fade at the foot (one fade, at the head). A report's checks hold the pill inside its column and the contents box between the summary and the first section (`page-report`, `page-document`: a bordered box as wide as the page; `page-dashboard`: ten links above the sections at every width, never a column beside them). The unit tests `page-view-global.test.ts` open a page and a report in a member's conversation and in a room and compare them, and read the stylesheets for any rule keyed to the kind of page; the stutter is guarded by `test_scrolling_a_page_never_reads_the_style_of_every_element_of_it` (core) and by the source checks of `page-view-global.test.ts` (no scroll listener of the window's on a page, a chart's pointer once a frame, a report laid out once when it opens).
 
@@ -3881,7 +3880,7 @@ The core stamps `as_of` (ISO text, never 13 digits of milliseconds, which can pa
   matching continuation when a visible credential may extend farther (R-PERF-31).
   The page says it states recorded facts only; the tool says to write only these.
 - **Link card.** In the reply, after the member's words: the same `.btn.attachment-file` card as a
-  file a member made (56 px, `--surface-2`), the Lucide `file-chart-column` icon (`report`), the
+  file a member made (73 px high, at most 356 px wide, on a ground 3% of the text colour over `--rise`), the Lucide `file-chart-column` icon (`report`), the
   title and `page.kind` ("Page"). No frame, no expand control.
 - **Open.** The card opens the report in the thread's place (`.ra-stage.is-report`): the thread
   stays laid out and hidden under it, so its scroll is kept; the composer floats over the page and the
@@ -3991,7 +3990,7 @@ secret check passes two ordinary links on it (a weather forecast address and a p
   Single-series columns write every value and draw no axis; otherwise at most five round ticks.
 - **Pointing.** `mountChartHover` (report view): `.rc-tip` in the app's float, crosshair and points
   on lines, the column on columns, the row on bars, the part on a pie; arrow keys on the focused
-  plot (`role="img"`, named with every value) do the same.
+  plot (`role="img"`, named with every value) do the same. Move directly from the project columns to the lines and back. Only the active chart keeps its marks and values.
 - **The secret check.** (R-SECRET-01) Nothing is a key for how it looks:
   `memory/scan.py` `find_secret` finds credentials and payment secrets only (see "Only credentials are secret"
   below); card numbers begin with 2–6. `agent/pages.py` `_readings`: embedded binary
@@ -4223,19 +4222,19 @@ Core-only change; no UI/native/live/provider acceptance follows from offline tes
 A conversation, a member's and a group's, has one row above its thread, and it is the window's own top row (measured at
 1120, 720 and 1920): the header (`.mb-head`) is 60 px (`--pa-top`), the pill's centre 30 px from the window's top and the round buttons
 level with it, nothing above it. The header takes no room (its height is its negative bottom margin), so the stage, and the thread in it,
-reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 44 px
-more while the find box floats under the row's right end) as its top padding, and its mask fades what scrolls up as it reaches the row. A report's
+reach the window's top. The top padding starts at `--row-lead`, the header plus 44 px for Raphael's tabs only. Find adds another
+44 px below the header and any tabs. The mask hides words behind the tabs even while Find is open. A report's
 `.rp-scroll` does the same; an HTML page (`.pgv-page`) and the conversation between members (`.peer-chat`) stand under the row.
 
 At the right the tools end 14 px short of the window's three buttons (`--pa-top-end`) where the pane reaches the window's edge. With the
 details panel open as a column (1120 and wider) the panel's own head (`.mb-det-head`) is the row over it, its last button 14 px short of the
 window's buttons, and the conversation's tools go to the pane's edge; under 1120 px the panel lies over the chat and its scrim dims the
-header. A group's side thread does the same with its header. On a Mac there are no caption buttons at the right (macOS draws its traffic lights at the top left), so `--window-controls-width` is 0 and `--window-controls-gap` the panel's padding there (styles.css): the panel's close stands 16 px from the window's edge, mirroring its gear, and the conversation's tools keep the pane's inset. The look checks that measure against the caption buttons measure against the window's edge on a Mac. Under 900 px the sidebar is the 88px rail of faces beside the pane (no menu button),
+header. A group's side thread does the same with its header. On a Mac there are no caption buttons at the right (macOS draws its traffic lights at the top left), so `--window-controls-width` is 0 and `--window-controls-gap` the panel's padding there (styles.css): the panel's close stands 16 px from the window's edge, mirroring its gear, and the conversation's tools keep the pane's inset. The look checks that measure against the caption buttons measure against the window's edge on a Mac. Under 768 px the sidebar is the 88px rail of faces beside the pane (no menu button),
 so the pill row starts at the pane's own edge.
 
 Dragging: the header carries `data-window-drag` (and the panel's and the side thread's heads, and the peer view's), so its empty parts move
 the window and a double press maximises, as the strip does; while a conversation's header is shown the strip (`.window-chrome`, whose drag
-cell would lie over the pill and the buttons) lets the pointer through (`pointer-events: none`, styles.css), its window buttons and the sidebar's menu button still answering. A dialog, the store
+cell would lie over the pill and the buttons) lets the pointer through (`pointer-events: none`, styles.css), its window buttons still answering. A dialog, the store
 (a page over the conversation, which starts its content under the strip), the narrow sidebar, the member's settings page and the larger computer
 view keep the cell. The details panel lying over the chat (under 1120 px) dims the
 row with its scrim, whose own top row (`.mb-det-scrim-row`) moves the window instead. A wheel

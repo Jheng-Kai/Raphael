@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi, type Mock } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -323,4 +324,9 @@ test("every word of the menu is in each language: no key is left as its own name
     }
   }
   setLocale("zh-TW");
+});
+
+test("the plus menu's switches take no edge colour, having no edge", () => {
+  const css = readFileSync("src/main/composer-plus.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).not.toContain("border-color");
 });
