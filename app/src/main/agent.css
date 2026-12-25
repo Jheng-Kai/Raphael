@@ -468,6 +468,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .composer .btn.cmp-mode:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
 .composer .btn.cmp-mode .i { width: 16px; height: 16px; }
 .cmp-model { display: flex; flex: 0 1 auto; min-width: calc(2 * var(--sp-2) + 16px); margin-inline-start: auto; }
+.cmp-model:has(.cb-zap) { min-width: calc(2 * var(--sp-2) + 2 * var(--sp-1) + 32px); }
 .cmp-model .mp-slot { display: inline-flex; flex: 0 1 auto; min-width: 0; }
 .cmp-model .sel.mp-trigger { flex: 0 1 auto; width: fit-content; min-width: 0; max-width: 220px; height: var(--h-tab); min-height: var(--h-tab); gap: var(--sp-1); padding: 0 var(--sp-2); border-color: var(--key-edge); border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--fs-xs); }
 .cmp-model .sel.mp-trigger:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -477,6 +478,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-model .mp-source, .cmp-model .mp-trigger .mono { display: none; }
 .cmp-model .mp-ttext { flex: 0 1 auto; min-width: 0; max-width: 170px; overflow: hidden; }
 .cmp-model .mp-trigger .i { flex: none; width: 16px; height: 16px; }
+.cmp-model .mp-trigger .cb-zap { display: inline-flex; flex: none; }
+.cmp-model .mp-trigger .cb-zap .i { width: 14px; height: 14px; color: inherit; fill: currentColor; }
 .cmp-model .mp-tname { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-model .mp-tlevel { flex: none; color: var(--text-3); white-space: nowrap; }
 .page-agent .btn.cmp-attach { flex: none; width: var(--pa-cmp-btn); min-height: var(--pa-cmp-btn); padding: 0; border-radius: var(--r-sm); border-color: transparent; background: transparent; color: var(--text-2); }

@@ -4279,7 +4279,8 @@ button that opens the model list (`.cb-pick`: the level's name over the source's
 only while the level differs from the model's default, the way back to it (`.cb-reset`, `chooser.reset`). The ruler runs
 below (`.cb-ruler`). The provider is changed at the head of the model list (`.cb-switch`); only a choice whose source is off
 keeps the source's button at the card's top left. Switched on, the bolt is filled in the ruler's blue (`--effort-ink`). The
-composer's model button shows the model's name and its level, never the bolt.
+composer's model button shows a filled bolt before the model's name while fast mode runs (not while it is off or
+`fast_off`), then the name and its level.
 
 A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
 the next turn. Claude Code gets `"fastMode": true` in `--settings`; Codex gets `serviceTier` on every thread start and
@@ -4299,8 +4300,8 @@ points (`.mc-spark`, the first child of `.mc-track`) drift toward the thumb insi
 thumb, fade in at the left end and are absent for reduced motion and forced colours. Fast mode does not change the live
 line of a running turn: its light (R-UI-200) is the same for every member and speed.
 
-To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with the ruler's blue, the model button
-still shows the model's name and its level, no bolt, and points drift along the slider's filled part. Send a message: with Codex on a ChatGPT plan the turn uses the
+To check by hand: choose a Claude Code or Codex model and press the bolt: it fills with the ruler's blue, a filled bolt stands before the model's
+name on the composer's button, and points drift along the slider's filled part. Send a message: with Codex on a ChatGPT plan the turn uses the
 plan's allowance faster. With Claude Code on an account without usage credits the bolt turns dim after the first turn
 starts, the points go, and the line above the composer says to turn usage credits on, with Manage usage opening
 Claude's usage settings.
@@ -4342,7 +4343,7 @@ turns violet. Press the infinity mark again, or the way back at the top right, a
 
 ## The composer's row gives way (R-UI-160)
 
-Under the field stand `+`, the permission (its mode's icon and word), the model (its name, then its level and a chevron; the fast mode is in its card) and, at the
+Under the field stand `+`, the permission (its mode's icon and word), the model (a bolt while fast mode runs, its name, then its level and a chevron) and, at the
 right end, the one button (`.cmp-voice`, the microphone while idle). However narrow the composer is, the row stays one row
 inside it. Short of room the model's name shortens first (CSS: the model stands at the right and shrinks, its level and chevron
 keep their width); once the name would go under six letters the permission's word hides and its icon stays, the button still
@@ -4351,7 +4352,8 @@ word or the model changes, with a pixel of hysteresis so the word never flickers
 `+`, the permission's icon and the right-hand button never shrink. The narrowest composer is 301 px (the details panel as wide as it goes
 at 1120).
 
-The model button (`paintButton` in `composer-brain.ts`) is the model's name (`.mp-tname`, the button's colour), then the
+The model button (`paintButton` in `composer-brain.ts`) is, while fast mode runs for the member, a filled 14 px bolt
+(`.cb-zap`, in the name's own ink, never shrinking; the accessible name ends in `chooser.fast`), then the model's name (`.mp-tname`, the button's colour), then the
 level its card says (`.mp-tlevel`, `--text-3`, the card's and the slider's words from `effortText`: Low, Medium, High, Extra
 high, Maximum, Ultra or the persistent mode, in each language), then the chevron; the level is also the last part of the
 button's accessible name. A model with no levels, or no model chosen, shows the name alone. Choosing a level or a model in

@@ -67,6 +67,12 @@ const crowd = (count: number): void => { state.extra = Array.from({ length: coun
 const slide = (index: number): void => { const range = q<HTMLInputElement>(".mc-range")!; range.value = String(index); range.dispatchEvent(new Event("input", { bubbles: true })); };
 const release = (): void => { q(".mc-range")!.dispatchEvent(new Event("change", { bubbles: true })); };
 const slideTo = (level: string): void => { slide(q<HTMLInputElement>(".mc-range")!.dataset.levels!.split(",").indexOf(level)); release(); };
+const BOLT = ["cb-zap", "true", true];
+const bolt = (slot: HTMLElement) => {
+  const mark = slot.querySelector(".cb-zap");
+  return mark && [mark.className, mark.getAttribute("aria-hidden"), !!mark.nextElementSibling?.matches(".mp-ttext")];
+};
+const named = (slot: HTMLElement): string => slot.querySelector(".mp-trigger")!.getAttribute("aria-label")!;
 const level = (slot: HTMLElement): string | null => slot.querySelector(".mp-ttext + .mp-tlevel")?.textContent ?? null;
 const rested = (): string | undefined => q<HTMLInputElement>(".mc-range")!.dataset.levels!.split(",")[Number(q<HTMLInputElement>(".mc-range")!.value)];
 
@@ -761,7 +767,7 @@ test("only a model whose CLI says it runs fast has the fast switch, at the card'
   expect([fast.getAttribute("aria-pressed"), fast.getAttribute("aria-label"), fast.title]).toEqual(["false", "快速模式", `快速模式\n${t("chooser.fastPlan")}`]);
 });
 
-test("the fast switch is the member's own: it is kept with the member, says how its source bills it and sets the level slider flowing, the model button shows the model and its level but never the bolt, and a second press takes it all back", async () => {
+test("the fast switch is the member's own: it is kept with the member, says how its source bills it and sets the level slider flowing, the model button shows a bolt before the model's name, and a second press takes it all back", async () => {
   state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
   state.fast_members = [7];
   const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3?effort=high" } as Member);
@@ -774,13 +780,15 @@ test("the fast switch is the member's own: it is kept with the member, says how 
   expect(q(".cb-fast")!.getAttribute("aria-pressed")).toBe("true");
   expect(q<HTMLElement>(".cb-fast")!.title).toBe(`快速模式\n${t("chooser.fastPlan")}`);
   expect(q(".cb-now")!.textContent).not.toContain(t("chooser.fastPlan"));
-  expect([level(slot), slot.querySelector(".cb-zap")]).toEqual(["高", null]);
+  expect([level(slot), bolt(slot)]).toEqual(["高", BOLT]);
+  expect(named(slot)).toMatch(/ · 高 · 快速模式$/);
   expect(q(".cb-now")!.hasAttribute("data-fast")).toBe(true);
   expect(q(".cb-now .mc-track")).not.toBeNull();
   q(".cb-fast")!.click();
   await flush();
   expect(api.settingsSet).toHaveBeenLastCalledWith("fast_members", [7]);
   expect([q(".cb-fast")!.getAttribute("aria-pressed"), slot.querySelector(".cb-zap"), q(".cb-now")!.hasAttribute("data-fast")]).toEqual(["false", null, false]);
+  expect(named(slot)).toMatch(/ · 高$/);
 });
 
 test("a Claude Code model in fast mode says it is billed apart from the plan, and Raphael's own switch is kept the same way", async () => {
@@ -969,12 +977,13 @@ test("the persistent switch is the member's level: switched on, the slider stand
   expect([q(".cb-persist")!.getAttribute("aria-pressed"), slot.querySelector(".cb-inf"), q<HTMLInputElement>(".mc-range")!.disabled, rested(), q(".cb-now")!.hasAttribute("data-persistent"), level(slot)]).toEqual(["false", null, false, "medium", false, "中"]);
 });
 
-test("a member in the persistent mode with fast mode on has both marks on the card, so the glint drifts along the violet slider, and the model button says the mode but never the bolt", async () => {
+test("a member in the persistent mode with fast mode on has both marks on the card, so the glint drifts along the violet slider, and the model button says the mode with the bolt before the model's name", async () => {
   state.clis = [CODEX([RUNNABLE, { ...ASTRA, fast: true }])];
   state.fast_members = [3];
   const { slot } = await opened({ id: 3, name: "Ada", model: "cli:codex:gpt-6.3-astra?effort=persistent" } as Member);
   expect([q(".cb-now")!.hasAttribute("data-persistent"), q(".cb-now")!.hasAttribute("data-fast"), q(".mc-track")!.hasAttribute("data-empty")]).toEqual([true, true, true]);
-  expect([level(slot), slot.querySelector(".cb-zap")]).toEqual(["持續模式", null]);
+  expect([level(slot), bolt(slot)]).toEqual(["持續模式", BOLT]);
+  expect(named(slot)).toMatch(/ · 持續模式 · 快速模式$/);
 });
 
 test("the persistent switch is the thumb's white face at the track's end, and switched on turns the track violet under it, the level's name and a running bolt", () => {
@@ -1099,3 +1108,32 @@ test("the composer keeps an active model search when a refresh shrinks the list"
   expect([again.selectionStart, again.selectionEnd]).toEqual([1, 4]);
   expect(listed()).toEqual(["@p:n0"]);
 });
+
+test("the bolt before the model's name is filled in the name's own ink, keeps its 14 px while the name shortens, and widens the button's narrowest size", () => {
+  const rule = (selector: string): string => said("agent.css", selector);
+  expect(rule(".cmp-model .mp-trigger .cb-zap")).toBe(" { display: inline-flex; flex: none; }");
+  expect(rule(".cmp-model .mp-trigger .cb-zap .i")).toBe(" { width: 14px; height: 14px; color: inherit; fill: currentColor; }");
+  expect(rule(".cmp-model:has(.cb-zap)")).toBe(" { min-width: calc(2 * var(--sp-2) + 2 * var(--sp-1) + 32px); }");
+  expect(rule(".cmp-model .sel.mp-trigger")).toContain("gap: var(--sp-1);");
+});
+
+test("the composer's bolt follows the member, its model and a late answer of the settings", async () => {
+  state.clis = [CODEX([RUNNABLE, FAST_CODEX])];
+  state.fast_members = [3];
+  const who = { id: 3, name: "Ada", model: "cli:codex:gpt-6.3" } as Member;
+  const { slot, brain } = await opened(who);
+  expect(bolt(slot)).toEqual(BOLT);
+  Object.assign(who, { id: 4, name: "Bo" });
+  brain.reload();
+  await flush();
+  expect(bolt(slot)).toBeNull();
+  state.fast_members = [3, 4];
+  brain.reload();
+  await flush();
+  expect(bolt(slot)).toEqual(BOLT);
+  Object.assign(who, { model: "cli:codex:gpt-6.1" });
+  brain.reload();
+  await flush();
+  expect([bolt(slot), named(slot).includes("快速模式")]).toEqual([null, false]);
+});
+
