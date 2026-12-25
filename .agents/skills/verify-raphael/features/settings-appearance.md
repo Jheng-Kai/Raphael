@@ -286,9 +286,14 @@ effort respectively (low if unlisted). Explicit answer efforts stay. The picker 
 role usability; structured output and max_tokens remain required.
 
 Model choosers for answers, cleanup, speech and vision share one list of rows with no
-borders, 1 px apart; the chosen row is filled. Local speech models show languages, size,
+borders, 1 px apart; a check at the right end alone says which row and which source is chosen (the source being
+read keeps the list's fill, and the row for the answering model is a row like the sources). The source's name and
+line head the models. Local speech models show languages, size,
 notes and download state; choosing a row only previews it until the fixed footer's action
 is used. Keyboard focus is visible, and metadata wraps inside narrow panes.
+
+`providers.add` ("Add a provider") is a directory: its rows have no card and no outline, a soft fill only under the pointer,
+and a connected one says so with a quiet grey word.
 
 ## How to get to it (user POV)
 

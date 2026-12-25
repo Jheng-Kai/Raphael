@@ -53,7 +53,7 @@ describe("everything that floats", () => {
     expect(token(dark, "float-pressed")).toBe("#2a2a2a");
     expect(token(dark, "float-sel")).toBe("#f5f5f5");
     expect(token(dark, "float-on-sel")).toBe("#0a0a0a");
-    expect(token(light, "dialog")).toBe("#fcfcfc");
+    expect(token(light, "dialog")).toBe("#f8f8f8");
     expect(token(light, "float")).toBe("#ffffff");
     expect(token(light, "float-edge")).toBe("#e0e0e0");
     expect(token(light, "float-sel")).toBe("#0a0a0a");
@@ -137,10 +137,10 @@ describe("inner cards on a floating surface", () => {
     expect(rule("members.css", ".mb-fin")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);
   });
 
-  test("the model chooser is one tone with a hairline between its columns, the chosen row the selected fill and no light edge", () => {
+  test("the model chooser is one tone with a hairline between its columns, the chosen row told by its check alone and no light edge", () => {
     expect(rule("model-picker.css", ".mc-rail")).toMatch(/background:\s*transparent[^}]*border-right:\s*var\(--hair\) solid var\(--row-line\)/);
     expect(rule("model-picker.css", ".mc-pane")).toMatch(/background:\s*transparent/);
-    expect(rule("model-picker.css", '.mc-row[aria-checked="true"], .lm-row:has(> .lm-main[aria-checked="true"])')).toMatch(/^\s*background:\s*var\(--fill\);\s*$/);
+    expect(strip(read("model-picker.css"))).not.toMatch(/\.(?:mc-row|lm-row|lm-main)[^{}]*aria-checked[^{}]*\{[^{}]*background/);
     expect(rule("model-picker.css", '.mc-rail .btn.mc-source[aria-pressed="true"]')).toMatch(/^\s*background:\s*var\(--fill\);\s*$/);
     expect(rule("model-picker.css", ".mc-row, .model-chooser .lm-main")).toMatch(/border:\s*0;/);
     for (const file of ["model-picker.css", "members.css", "automations.css", "composer-brain.css", "connections.css"]) {
@@ -154,7 +154,7 @@ test("a menu's row steps back while pressed, the completion lists and the langua
   const lines = styles.split("\n");
   const at = (start: string): number => lines.findIndex(line => line.startsWith(start));
   const hover = at('.menu button:where(:not(.lang-variant-sel, :disabled, [aria-disabled="true"])):hover {');
-  const pressed = at('.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-fast, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }');
+  const pressed = at('.menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }');
   expect(hover).toBeGreaterThanOrEqual(0);
   expect(pressed).toBeGreaterThan(at(".completion-menu button:hover:not(.is-active) {"));
   expect(styles).not.toContain(".menu button:where(:not(.lang-variant-sel)):hover {");

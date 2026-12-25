@@ -635,7 +635,7 @@ export const en = {
   "chooser.off": "{p0} is not connected",
   "chooser.noSource": "No model can answer yet",
   "chooser.noSourceNote": "Connect a provider to start talking",
-  "chooser.switchSource": "Change provider: {p0}",
+  "chooser.switchSource": "Change provider: {p0}", "chooser.reset": "Reset to default",
   "providers.apiKey": "API key",
   "providers.subscriptionsNote": "Sign in with a subscription you already pay for. No extra charge.",
   "providers.officialNote": "Paste the key the provider gives you. You pay for what you use.",

@@ -4,6 +4,7 @@ import { startComposition } from "./test-support/composition";
 import { afterEach, expect, test, vi } from "vitest";
 import { chooserPrice, chooserSources, mountModelPicker, priceText, type ModelPicker } from "./model-picker";
 import type { CatalogModel, ModelCatalog, ModelProvider } from "./types";
+import { t } from "./i18n";
 const model = (id: string, provider_id = "openrouter", provider = "OpenAI"): CatalogModel => ({
   id, provider_id, provider_name: provider_id === "openrouter" ? "OpenRouter" : provider_id, name: id, provider,
   input_per_mtok: null, output_per_mtok: null, per_minute: null, free: false, variable_price: false,
@@ -276,4 +277,59 @@ test("a short catalog keeps one search field above the list through maker change
   click("[data-maker]"); click('[data-value=""]');
   expect(document.querySelector(".mc-tools")).toBeNull();
   expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
+});
+test("a chooser whose page is drawn again is taken over by the new picker, the same dialog with what was typed and focused", () => {
+  const stars = model("openai/star-me"), others = Array.from({ length: 13 }, (_, i) => model(`openai/m${i}`));
+  const first = document.createElement("div"); document.body.append(first);
+  const chooseOld = vi.fn(), chooseNew = vi.fn(), favoriteOld = vi.fn(), favoriteNew = vi.fn();
+  const options = { role: "answer" as const, key: "answer", current: "openai/m0", catalog: catalog([...others, stars]), label: "Answer" };
+  picker = mountModelPicker(first, { ...options, onChoose: chooseOld, onFavorite: favoriteOld }); picker.open();
+  const dialog = document.querySelector<HTMLElement>(".model-chooser")!;
+  const search = dialog.querySelector<HTMLInputElement>(".mc-search")!;
+  search.value = "m"; search.dispatchEvent(new Event("input", { bubbles: true }));
+  const list = dialog.querySelector<HTMLElement>(".mc-scroll")!;
+  list.scrollTop = 40;
+  const star = dialog.querySelector<HTMLButtonElement>('[data-star="openai/star-me"]')!;
+  star.focus(); star.click();
+  expect(favoriteOld).toHaveBeenCalledWith("openai/star-me", true);
+  const removed: Node[] = [];
+  const watch = new MutationObserver(records => records.forEach(record => removed.push(...record.removedNodes)));
+  watch.observe(document.body, { childList: true });
+  first.remove();
+  const second = document.createElement("div"); document.body.append(second);
+  picker = mountModelPicker(second, { ...options, favorites: ["openai/star-me"], onChoose: chooseNew, onFavorite: favoriteNew });
+  removed.push(...watch.takeRecords().flatMap(record => [...record.removedNodes])); watch.disconnect();
+  expect(removed.filter(node => (node as Element).classList?.contains("mb-scrim"))).toEqual([]);
+  expect(document.querySelectorAll(".model-chooser")).toHaveLength(1);
+  expect(document.querySelector(".model-chooser")).toBe(dialog);
+  expect(dialog.querySelector('[data-star="openai/star-me"]')).toBe(star);
+  expect(document.activeElement).toBe(star);
+  expect(dialog.querySelector(".mc-search")).toBe(search);
+  expect(search.value).toBe("m");
+  expect(list.scrollTop).toBe(40);
+  star.click();
+  expect(favoriteNew).toHaveBeenCalledWith("openai/star-me", false);
+  expect(favoriteOld).toHaveBeenCalledTimes(1);
+  search.value = "m1"; search.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(dialog.querySelector('[data-model="openai/star-me"]')).toBeNull();
+  dialog.querySelector<HTMLButtonElement>('[data-model="openai/m1"]')!.click();
+  dialog.querySelector<HTMLButtonElement>('[data-dlg="use"]')!.click();
+  expect(chooseNew).toHaveBeenCalledWith("openai/m1");
+  expect(chooseOld).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(second.querySelector(".mp-trigger"));
+});
+test("an open filter menu stays with a chooser that is taken over and answers to the new picker", () => {
+  const models = Array.from({ length: 13 }, (_, i) => model(`openai/m${i}`));
+  const first = document.createElement("div"); document.body.append(first);
+  const options = { role: "answer" as const, key: "answer", current: "openai/m0", catalog: catalog(models), label: "Answer", onChoose: vi.fn() };
+  picker = mountModelPicker(first, options); picker.open();
+  document.querySelector<HTMLButtonElement>(".model-chooser [data-sort]")!.click();
+  expect(document.querySelector("#app-popover")).not.toBeNull();
+  first.remove();
+  const second = document.createElement("div"); document.body.append(second);
+  picker = mountModelPicker(second, options);
+  expect(document.querySelector("#app-popover")).not.toBeNull();
+  [...document.querySelectorAll<HTMLButtonElement>('#app-popover [data-value="newest"]')][0]!.click();
+  picker.update({});
+  expect(document.querySelector(".model-chooser [data-sort]")!.textContent).toContain(t("picker.sortNewest"));
 });

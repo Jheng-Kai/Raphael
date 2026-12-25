@@ -1,9 +1,10 @@
 .models-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-top: var(--sp-5); }
 .models-page > .sgroup { margin: 0; }
-.pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; gap: var(--sp-3); }
-.cli-card.pv-card { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--card-pad); }
+.pv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 2px var(--sp-6); }
+.cli-card.pv-card { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
 :where(:root[data-keys]) .cli-card:has(.btn:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.pv-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: 62px; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
+.pv-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: 62px; margin-inline: calc(-1 * var(--sp-3)); border-radius: var(--r-card); }
+.pv-card:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 :is(.pv-card, .pv-open, .cli-card) .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; }
 :is(.pv-card, .pv-open, .cli-card) .mono.md { width: 24px; height: 24px; }
 :is(.pv-card, .pv-open, .cli-card) .mono .i { width: 20px; height: 20px; }
@@ -21,14 +22,14 @@
 .pv-open .chev { display: inline-flex; color: var(--text-3); }
 .pv-create .i { inline-size: 24px; block-size: 24px; }
 .pv-create .chev .i { inline-size: 16px; block-size: 16px; }
-.pv-add { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--card-pad); }
+.pv-add { grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
 .pv-kind-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
-.pv-connected { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 var(--sp-2); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-size: var(--fs-2xs); }
+.pv-connected { flex: none; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 :where(:root[data-keys]) .pv-add:has(.btn:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pv-directory { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
 .pv-directory .sgroup { margin: 0; }
-.pv-directory h3 { margin: 0 var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
-.pv-directory .pv-group-note { margin: 0 var(--card-pad) var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
+.pv-directory h3 { margin: 0; font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
+.pv-directory .pv-group-note { margin: 0 0 var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
 .cs-dialog.pv-catalog { width: min(904px, 100%); height: min(704px, 100%); container: providers / inline-size; }
 .pv-catalog > .cs-dlg-head { padding-left: var(--sp-6); }
 .pv-catalog .pv-for { min-width: 0; overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }

@@ -921,7 +921,7 @@ export const de = {
   "chooser.off": "{p0} ist nicht verbunden",
   "chooser.noSource": "Noch kein Modell kann antworten",
   "chooser.noSourceNote": "Verbinde einen Anbieter, um loszulegen",
-  "chooser.switchSource": "Anbieter wechseln: {p0}",
+  "chooser.switchSource": "Anbieter wechseln: {p0}", "chooser.reset": "Auf Standard zurücksetzen",
   "providers.apiKey": "API-Schlüssel",
   "providers.subscriptionsNote": "Melde dich mit einem Abo an, das du schon bezahlst. Keine Zusatzkosten.",
   "providers.officialNote": "Füge den Schlüssel des Anbieters ein. Du zahlst, was du nutzt.",

@@ -22,9 +22,9 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
-  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, no
+  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, the field's edge in the light, no
   tooltip): its words (medium weight) and the connected apps' marks (up to three) are one group centred in it, the marks right after the
-  words, each on a white tile (`.sidebar-app-mark`, 14 x 16px, radius 4px, `--marks-tile`) with the tiles touching at rest. The update notice stays above
+  words, each on a white tile (`.sidebar-app-mark`, 14 x 16px, radius 4px, `--marks-tile`) with the tiles 2px apart at rest, each with its own edge (`--tile-edge`). The update notice stays above
   the row. The words never wrap; the marks that do not fit are dropped, last first (`fitMarks` in `sidebar.ts`, on every resize of the
   pill); only a translation longer than the whole pill is cut, with an ellipsis.
 - **The hover.** Under the pointer the marks fan out like a hand of cards, with measured values: the outer ones move 3px away
@@ -126,7 +126,7 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | Conversation picture, picture draft and fullscreen video | Close the viewer. The place, draft chips and video playback position stay with their source. | Reopen the same viewer. |
 | Routine view, routine template review | Close the read-only view over its source. A preview of a routine or template field returns to the review. The top-level review closes over its place. | Reopen the view or review level. |
 | Member maker and avatar picker / slime tabs | Close the clean maker or the avatar picker. The maker keeps unsaved name and avatar changes. Tab choices stay within the picker. Photo crop keeps its edit controls. | Reopen on the selected tab. |
-| Model chooser / source tabs, filter, effort; composer model card ? sources ? models | Close the chooser from any source. From a composer model card inner page go to its parent, and from its root close it. | Reopen the chooser on its selected source or replay the composer model card levels. |
+| Model chooser / source tabs, filter, effort; composer model card ? models ? sources | Close the chooser from any source. From a composer model card inner page go to its parent, and from its root close it. | Reopen the chooser on its selected source or replay the composer model card levels. |
 | Primary contact or replacement, emoji, working folder and action mode pickers | Close the picker over its opener. | Reopen with its current selection or emoji search. |
 | Member store, template gallery and review / summary, profile, skills, routines, connections | Close a clean top-level dialog over its opener. A skill returns to Content and a routine to Routines. Each section returns to the summary. Focus returns to the opening row. | Reopen the preserved dialog or review detail with its controls. |
 | Member/group forms, shortcut editor, MCP import and Settings/vault/safety inline forms | Close a clean dismissible dialog. Keep edited fields or follow the existing cancellation and recording policy. | Reopen a clean reversible dialog. Recovery and recording controls keep their own actions. |

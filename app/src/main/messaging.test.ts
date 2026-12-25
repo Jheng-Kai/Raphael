@@ -81,47 +81,47 @@ describe("the setup", () => {
 });
 
 describe("when connected", () => {
-  test("Telegram shows the bot and paired person as two rows with one red unplug", () => {
+  test("Telegram shows the bot, the paired person and one row that disconnects", () => {
     const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Ann" }] }) }));
     const rows = html.split('<div class="row ').slice(1);
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(html).toContain("@raph_bot");
     expect(html).toContain('class="dot ok" role="img" aria-label="已連接"');
     expect(rows[0]).toContain('role="switch" aria-checked="true"');
     expect(rows[0]).not.toContain('data-msg="disconnect"');
-    const label = t("msg.tg.disconnectTitle");
     expect(rows[1]).toContain('class="msg-avatar"');
     expect(rows[1]).toContain('class="msg-who" title="1">Ann');
-    expect(rows[1]).toContain(`<div class="ctl"><button type="button" class="btn icon danger" aria-label="${label}" title="${label}" data-msg="disconnect"><svg`);
-    expect(rows[1]).toContain('<path d="m19 5 3-3"/>');
+    expect(rows[1]).not.toContain('data-msg="disconnect"');
+    expect(rows[2]).toContain("msg-disconnect");
+    expect(rows[2]).toContain(t("msg.tg.disconnectAbout"));
+    expect(rows[2]).toContain(`data-msg="disconnect" aria-label="${t("msg.tg.disconnectTitle")}"`);
     expect(html).not.toContain('data-msg="expand"');
-    expect(visible(html)).toBe("@raph_bot A Ann");
   });
 
-  test("before anyone has paired the bot row holds the unplug and the pairing instruction follows", () => {
+  test("before anyone has paired the disconnect row follows the bot and the pairing instruction follows", () => {
     const html = messagingHTML(view({ status: status() }));
-    expect(html.match(/<div class="row /g)).toHaveLength(1);
+    expect(html.match(/<div class="row /g)).toHaveLength(2);
     expect(html).toContain("用 Telegram 傳訊息給 @raph_bot");
-    expect(html).toMatch(/class="row msg-head".*data-msg="disconnect".*data-msg="enable"/);
+    expect(html).toMatch(/class="row msg-head".*data-msg="enable".*data-msg="disconnect"/);
   });
 
-  test("a waiting code has a row of its own, with its approve and reject buttons named for the code", () => {
+  test("a waiting code has a row of its own: who and when, the code with its copy, then refuse and allow", () => {
     const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Bo" }], pending: [{ code: "AB3DEF", name: "Ann", expires_in_s: 540 }] }) }));
-    expect(html).toMatch(/<div class="row msg-sub">.*AB3DEF/);
-    expect(html).toContain('aria-label="核准 AB3DEF" title="核准 AB3DEF" data-msg="approve" data-code="AB3DEF"');
-    expect(html).toContain('aria-label="拒絕 AB3DEF" title="拒絕 AB3DEF" data-msg="reject" data-code="AB3DEF"');
-    expect(html).not.toContain('data-msg="copy-code"');
+    expect(html).toMatch(/<div class="row msg-sub msg-pending">.*msg-who">Ann.*msg-mins.*msg-code-line.*AB3DEF.*data-msg="copy-code" data-code="AB3DEF".*msg-answers.*data-msg="reject".*data-msg="approve"/);
+    expect(html).toContain('data-msg="approve" data-code="AB3DEF" aria-label="核准 AB3DEF"');
+    expect(html).toContain('data-msg="reject" data-code="AB3DEF" aria-label="拒絕 AB3DEF"');
+    expect(html).toContain(`>${t("cards.pairAllow")}</button>`);
     expect(html).toContain('class="msg-badge num"');
   });
 
-  test("multiple paired people are all shown with one unplug on the final row", () => {
+  test("multiple paired people are all shown above the one disconnect row", () => {
     const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "42", name: "Ann <b>" }, { user_id: "43", name: "Bo" }] }) }));
     const rows = html.split('<div class="row msg-sub msg-person">').slice(1);
     expect(rows).toHaveLength(2);
     expect(html).toContain("Ann &lt;b&gt;");
     expect(rows[0]).not.toContain('data-msg="disconnect"');
     expect(rows[1]).toContain('title="43">Bo');
-    expect(rows[1]).toContain('data-msg="disconnect"');
+    expect(html.match(/data-msg="disconnect"/g)).toHaveLength(1);
   });
 
   test("an off switch is a grey dot; a revoked token is a red dot and the reason in words", () => {

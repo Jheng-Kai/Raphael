@@ -2,6 +2,7 @@
 .side .mb-top .rz-entry:hover { background: var(--wash); }
 .side .mb-top .rz-entry[aria-current="true"] { background: color-mix(in srgb, var(--text) 8%, transparent); }
 :root:not([data-sidebar-collapsed]) .side .mb-top .rz-entry:active { background: var(--pressed); filter: none; }
+:root:not([data-sidebar-collapsed]) .side .mb-top .rz-entry[aria-current="true"] { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .rz-entry .av { --av: 28px !important; flex: none; }
 :root:not([data-sidebar-collapsed]) .rz-entry .av { pointer-events: none; }
 .side .mb-top .rz-entry .mb-dot { position: absolute; top: 1px; right: 1px; }
@@ -62,6 +63,7 @@
 .rz-fold[aria-expanded="false"] .i { transform: rotate(-90deg); }
 .rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--rise); }
 .rz-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 9px 12px; border-radius: var(--r-md); color: var(--text); cursor: pointer; }
+.rz-row + .rz-row::before { content: ""; position: absolute; top: 0; inset-inline: calc(var(--sp-3) + 32px + var(--sp-3)) var(--sp-3); border-top: var(--hair) solid var(--row-line); pointer-events: none; }
 .rz-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 :root[data-keys] .rz-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .rz-row[aria-busy="true"] { opacity: .6; pointer-events: none; }
@@ -73,13 +75,11 @@
 .rz-row-by { flex: none; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; }
 .rz-row-by[data-tone="wait"] { color: var(--wait); }
 .rz-row-by[data-tone="look"] { color: var(--text); }
-.rz-faces { flex: none; display: inline-flex; align-items: center; gap: 3px; }
-.rz-faces .av { --av: 20px !important; flex: none; }
-.rz-faces small { margin-left: 2px; font-size: var(--fs-2xs); color: var(--text-3); }
 .rz-row .rz-del { flex: none; }
 .rz-row > :is(.rz-row-by, .btn.sm) { flex: none; min-width: 56px; text-align: right; }
 .rz-new, .rz-tag { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--text-2); }
 .rz-new { border: 1px dashed color-mix(in srgb, var(--text) 34%, transparent); }
+.rz-row > :is(.rz-tag, .rz-new) { width: 32px; height: 32px; border: 0; border-radius: var(--r-md); background: var(--float-ctl); }
 .rz-row-who { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: var(--h-ctl); }
 .rz-empty { margin: 0; padding: 16px 14px; font-size: var(--fs-xs); line-height: 20px; color: var(--text-3); }
 .rz-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); background: var(--ok); vertical-align: middle; animation: rz-pop 420ms ease both; }

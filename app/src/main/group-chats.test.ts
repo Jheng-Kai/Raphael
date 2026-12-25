@@ -1032,14 +1032,14 @@ test("a member's own work is its own line that opens its conversation, and each 
  view.close();
 });
 
-test("the board a group's strip opens ends on the strip's right edge, its hairline included",async()=>{
+test("the board a group's pill opens hangs centred under it",async()=>{
  api.roomMessages.mockResolvedValue({messages:[],handoffs:[],decisions:[{id:4,member_id:0,text:'One stage owner'}]});
  const view=await pane();
  const toggle=view.el.querySelector<HTMLButtonElement>('.room-meeting-row button')!;
  toggle.getBoundingClientRect=()=>new DOMRect(101,40,768,32);
  const spies=[vi.spyOn(HTMLElement.prototype,"clientLeft","get").mockReturnValue(1),vi.spyOn(HTMLElement.prototype,"offsetWidth","get").mockReturnValue(360)];
  toggle.click();
- expect(parseFloat(document.getElementById("app-popover")!.style.left)+360).toBe(869);
+ expect(parseFloat(document.getElementById("app-popover")!.style.left)+180).toBe(485);
  toggle.click();
  for(const spy of spies)spy.mockRestore();
  view.close();
@@ -1228,6 +1228,12 @@ test("composing a room name leaves the room open until the next Enter", async ()
 test("a chosen row is filled with the selected fill, at rest and under the pointer", () => {
   const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain('\n.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }\n');
+});
+
+test("in the group dialog a chosen row has no fill of its own and its circle wears the switch's colour", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('\n.au-group-dialog .btn.room-row[aria-pressed="true"]:not(:hover) { background: transparent; }\n');
+  expect(css).toContain('\n.au-group-dialog .btn.room-row[aria-pressed="true"] .room-row-mark { background: var(--tg-on); }\n');
 });
 
 test("group saves hold every choice and Cancel until a failure restores the draft", async () => {

@@ -921,7 +921,7 @@ export const th = {
   "chooser.off": "{p0} ยังไม่ได้เชื่อมต่อ",
   "chooser.noSource": "ยังไม่มีโมเดลที่ตอบได้",
   "chooser.noSourceNote": "เชื่อมต่อผู้ให้บริการเพื่อเริ่มคุย",
-  "chooser.switchSource": "เปลี่ยนผู้ให้บริการ: {p0}",
+  "chooser.switchSource": "เปลี่ยนผู้ให้บริการ: {p0}", "chooser.reset": "คืนค่าเริ่มต้น",
   "providers.apiKey": "คีย์ API",
   "providers.subscriptionsNote": "เข้าสู่ระบบด้วยการสมัครสมาชิกที่คุณจ่ายอยู่แล้ว ไม่มีค่าใช้จ่ายเพิ่ม",
   "providers.officialNote": "วางคีย์ที่ผู้ให้บริการให้มา จ่ายตามที่ใช้",

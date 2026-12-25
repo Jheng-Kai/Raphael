@@ -186,7 +186,6 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "messaging.ts: danger for iconButton(\"trash\", t(\"msg.tg.removeUser\", { p0: name }), ` data-msg=\"user-remove\" data-user=\"${u.user_id}\"${off}`, \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"skill-delete\"', \"\", { danger: true }) = true",
-    'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     "pages/dictionary.ts: danger for iconBtn(\"trash\", t(\"dictionary.006\", { p0: entry.word }), ' data-act=\"word-delete\"', \"\", { danger: true }) = true",
     "pages/history.ts: danger for iconBtn(\"trash\", t(\"history.004\"), ' data-act=\"history-delete\"', \"\", { danger: true }) = true",
     "proactive-panes.ts: danger for iconButton(\"trash\", t(\"members.delete\"), ` data-rz=\"task-delete\" data-task=\"${task.id}\" data-k=\"task-delete:${task.id}\"`, \"rz-del\", { danger: true }) = true",
@@ -210,6 +209,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'ui.ts: options.danger ? " danger" : ""',
   ];
   const notActions = [
+    "composer-brain.ts: chooser.reset",
     "composer-folder.ts: projectFolders.remove",
     "composer-rich-toolbar.ts: composer.fmt.unlink",
     "composer-rich-toolbar.ts: composer.table.delete",
@@ -598,7 +598,7 @@ describe("icons", () => {
 
   test("an icon is shown at 16 to 20 px, in a menu at 15, never smaller but for the marks named here", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
-    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"], [".sys.event-line .event-lead > .i", "var(--fs-xs)"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"], [".sys.event-line .event-lead > .i", "var(--fs-xs)"], [".cb-pick-name .i", "14px"], [".cmp-model .mp-trigger .cb-zap .i", "14px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
         .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
@@ -908,7 +908,7 @@ test("a search field keeps its height in a large window", () => {
   expect([...shared.matchAll(/^\s*\.page \.field(:not\([^)]*\))[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
 });
 
-test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {
+test("with forced colours a switch, the chosen tab and the chosen model's check keep colours of their own (R-UI-178)", () => {
   const forced = (file: string): string => /^@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}$/m.exec(read(join(MAIN, file)).replace(/\r\n/g, "\n"))?.[1] ?? "";
   const shared = forced("styles.css"), picker = forced("model-picker.css");
   expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
@@ -919,7 +919,7 @@ test("with forced colours a switch, the chosen tab and the chosen model's dot ke
   expect(shared).toContain(":where(:root[data-keys]) .tabs .tab:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }");
   expect(read(join(MAIN, "services.css"))).toContain("@media (forced-colors: active) { :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }");
   expect(read(join(MAIN, "model-picker.css"))).toMatch(/@media \(forced-colors: active\) \{\s*\.mc-dot \{ background: none; \}\s*\.mc-dot::after \{[^}]*border: 2px solid CanvasText;/);
-  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
+  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio::after { border-color: Highlight; }');
 });
 
 test("every custom colour of a switch, a tab and a chip stays out of forced colours", () => {

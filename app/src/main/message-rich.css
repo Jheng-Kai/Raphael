@@ -223,9 +223,10 @@
 .board-card > span { color: var(--text-2); }
 .board-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); align-items: start; gap: var(--sp-4); }
 .board-column { min-width: 0; }
-.board-column h4 { margin: 0 0 var(--sp-1); padding-inline: var(--sp-2); color: var(--text-2); font: inherit; font-weight: var(--weight-semibold); }
-.board-card { padding: var(--sp-2); border-radius: var(--r-sm); }
-.board-card + .board-card { box-shadow: inset 0 1px var(--line); }
+.board-column h4 { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding-inline: var(--sp-2); color: var(--text-2); font: inherit; font-weight: var(--weight-semibold); }
+.board-column h4 small { color: var(--text-3); font-size: var(--fs-xs); font-weight: var(--weight-regular); }
+.board-card { padding: var(--sp-2); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-md); background: var(--rise); }
+.board-card + .board-card { margin-top: var(--sp-2); }
 .board-card p { margin: var(--sp-1) 0; }
 .board-card > span { font-size: var(--fs-xs); }
 .form-chart { display: block; width: 100%; height: auto; max-height: 300px; overflow: visible; }
@@ -233,6 +234,7 @@
 .chart-axis { fill: none; stroke: var(--edge); stroke-width: 1; }
 .chart-series { fill: var(--chart-1); stroke: var(--chart-1); stroke-width: 2; }
 .chart-series-1 { fill: color-mix(in srgb, var(--chart-1) 40%, var(--panel)); stroke: color-mix(in srgb, var(--chart-1) 55%, var(--panel)); }
+.form-chart rect.chart-series-1 { stroke: none; }
 .chart-grid { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
 .form-chart polyline { fill: none; }
 .form-chart polyline.chart-series-1 { stroke-dasharray: 6 4; }

@@ -891,7 +891,7 @@ def _page_file(**overrides):
 def test_an_html_page_file_is_the_page_without_the_window_helper_under_the_pages_own_policy():
     text = _page_file(html="<h1>Hello</h1><script>document.title = 'x'</script>")
     assert "<h1>Hello</h1><script>document.title = 'x'</script>" in text and "<title>Product</title>" in text
-    assert "--bg:#fcfcfc" in text and "@media (prefers-color-scheme:dark){:root{--bg:#121212" in text
+    assert "--bg:#f8f8f8" in text and "@media (prefers-color-scheme:dark){:root{--bg:#121212" in text
     assert "parent.postMessage" not in text and "window.raphael" not in text
     head = text.index("<meta http-equiv=\"Content-Security-Policy\"")
     assert head < text.index("<title>") < text.index("<h1>")
@@ -1025,7 +1025,7 @@ def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages
     from raphael_core.agent.pages import _HELPER
     ground = _HELPER[_HELPER.index("const ground = () => {"):_HELPER.index("const lin = ")]
     assert "style.backgroundImage !== 'none'" in ground and "if (root.image || body.image) return null;" in ground
-    assert ground.index("getComputedStyle(element)") < ground.index("colorScheme === 'dark' ? [18, 18, 18] : [252, 252, 252]")
+    assert ground.index("getComputedStyle(element)") < ground.index("colorScheme === 'dark' ? [18, 18, 18] : [248, 248, 248]")
     assert "(own.length > 3 && own[3] !== 1)" in ground
     assert "!clear(root.numbers) ? root.numbers : !clear(body.numbers) ? body.numbers : null" in ground
     shade = _HELPER[_HELPER.index("const shade = () => {"):_HELPER.index("const lift = () => {")]

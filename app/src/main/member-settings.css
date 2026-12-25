@@ -89,12 +89,12 @@
 
 .ms-subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--h-field); }
 .ms-subhead > .btn.icon { margin-right: calc(-1 * var(--sp-1) - 1px); }
-.ms-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-lg); font-weight: var(--weight-regular); line-height: 22px; }
+.ms-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--weight-medium) var(--fs-h1)/1.3 var(--display); letter-spacing: -0.015em; }
 .ms-meta { margin: calc(-1 * var(--sp-3)) 0 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); overflow-wrap: anywhere; }
 .ms-meta:empty { display: none; }
 .ms-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 23px; margin-top: var(--sp-1); }
 .ms-fields > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
-:where(.ms-fields) .mb-fin { width: 100%; min-height: calc(var(--h-field) + var(--sp-3) + 1px); padding: var(--sp-3) calc(var(--sp-4) + 1px); border-color: var(--tile-edge); border-radius: var(--r-card); background: var(--rise); font-size: var(--fs-sm); line-height: 20px; color: var(--text); }
+:where(.ms-fields) .mb-fin { width: 100%; min-height: calc(var(--h-field) + var(--sp-3) + 1px); padding: var(--sp-3) calc(var(--sp-4) + 1px); border-color: light-dark(var(--field-edge), var(--tile-edge)); border-radius: var(--r-card); background: var(--rise); font-size: var(--fs-sm); line-height: 20px; color: var(--text); }
 .ms-fields .mb-ta { font-family: var(--mono); font-size: var(--fs-xs); }
 :where(:root:not([data-theme="dark"]) .ms-fields) .ms-text { border-color: var(--field-edge); }
 .ms-actions { justify-content: flex-end; margin-top: var(--sp-3); }

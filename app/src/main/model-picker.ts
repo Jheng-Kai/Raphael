@@ -617,7 +617,7 @@ export function effortSliderHTML(levels: readonly string[], value: string, known
   const percent = stopPercent(at, stops.length);
   const note = known && !offered.length ? t("chooser.noDepth") : "";
   return `<div class="mc-depth"><span class="mc-depth-title">${esc(t("chooser.effort"))}</span>` +
-    `<div class="mc-track"${offered.length ? "" : " data-empty"} style="--p:${percent / 100}"><input type="range" class="mc-range" min="0" max="${stops.length - 1}" step="1" value="${at}"${offered.length < 2 ? " disabled" : ""} aria-label="${esc(t("chooser.effort"))}" aria-valuetext="${esc(note || effortText(stops[at] ?? ""))}" data-levels="${esc(stops.join(","))}" data-at="${at}" style="--at:${percent}%">` +
+    `<div class="mc-track"${offered.length ? "" : " data-empty"} style="--p:${percent / 100}"><span class="mc-spark" aria-hidden="true"><i></i><i></i></span><input type="range" class="mc-range" min="0" max="${stops.length - 1}" step="1" value="${at}"${offered.length < 2 ? " disabled" : ""} aria-label="${esc(t("chooser.effort"))}" aria-valuetext="${esc(note || effortText(stops[at] ?? ""))}" data-levels="${esc(stops.join(","))}" data-at="${at}" style="--at:${percent}%">` +
     `<span class="mc-dots" aria-hidden="true">${stops.map((level, index) => `<i class="mc-dot" data-dot="${esc(level)}" data-on="${!!level && index === at}"></i>`).join("")}</span></div>` +
     `<div class="mc-stops" aria-hidden="true">${offered.length ? stops.map((level, index) => `<span class="mc-stop" data-effort="${esc(level)}" data-on="${!!level && index === at}">${esc(effortText(level || (RULER[index] ?? "")))}</span>`).join("") : note ? `<span class="mc-stop" data-on="true">${esc(note)}</span>` : ""}</div></div>`;
 }
@@ -694,6 +694,7 @@ class MountedPicker implements ModelPicker {
   private sort: PickerSort = "name";
   private maker = "";
   private localDraft: string | null = null;
+  private held: { picker: MountedPicker } = { picker: this };
 
   constructor(container: HTMLElement, options: ModelPickerOptions) {
     this.o = { ...options };
@@ -705,14 +706,17 @@ class MountedPicker implements ModelPicker {
     this.button.addEventListener("keydown", (event) => {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); this.open(); }
     });
-    if (opened && !opened.button.isConnected && opened.o.role === options.role && opened.o.key === options.key) {
-      const previous = opened;
-      this.source = previous.source; this.draft = previous.draft; this.effort = previous.effort;
-      this.query = previous.query; this.sort = previous.sort; this.maker = previous.maker; this.localDraft = previous.localDraft;
-      const restore = keepChooser(previous.dialog!.el);
-      previous.close(); this.show();
-      restore(this.dialog!.el);
-    }
+    if (opened && !opened.button.isConnected && opened.o.role === options.role && opened.o.key === options.key) this.takeOver(opened);
+  }
+
+  private takeOver(previous: MountedPicker): void {
+    this.source = previous.source; this.draft = previous.draft; this.effort = previous.effort;
+    this.query = previous.query; this.sort = previous.sort; this.maker = previous.maker; this.localDraft = previous.localDraft;
+    this.dialog = previous.dialog; previous.dialog = null;
+    this.held = previous.held; this.held.picker = this;
+    opened = this;
+    if (this.o.disabled) { this.close(); return; }
+    this.paint(); this.paintButton();
   }
 
   get isOpen(): boolean { return this.dialog !== null; }
@@ -762,46 +766,53 @@ class MountedPicker implements ModelPicker {
     this.button.setAttribute("aria-label", face.label); this.button.disabled = !!this.o.disabled;
     this.button.setAttribute("aria-expanded", String(this.isOpen));
   }
+  private act(act: string): void {
+    if (act === "use") this.use();
+    if (act === "reload") void this.reload();
+    if (act === "sources") { this.close(); this.o.onSources?.(); }
+    if (act === "chatgpt") this.o.onChatgpt?.("sign-in");
+    if (act === "chatgpt-cancel") this.o.onChatgpt?.("cancel");
+    if (act === "login") {
+      const id = this.source.slice(4) as CliBrainId;
+      if (this.o.onCliAction) this.o.onCliAction(id);
+    }
+  }
   private show(): void {
     opened?.close();
+    const held = this.held = { picker: this as MountedPicker };
     this.dialog = openDialog({ title: t("chooser.title"), cls: "model-chooser", body: "",
       actions: { secondary: `<span class="mc-selection"></span>${btn(esc(t("common.cancel")), "", ' data-dlg="close" data-k="model-cancel"')}`,
         primary: { label: esc(t("chooser.use")), attrs: ' data-dlg="use"' } },
-      onAct: (act) => {
-        if (act === "use") this.use();
-        if (act === "reload") void this.reload();
-        if (act === "sources") { this.close(); this.o.onSources?.(); }
-        if (act === "chatgpt") this.o.onChatgpt?.("sign-in");
-        if (act === "chatgpt-cancel") this.o.onChatgpt?.("cancel");
-        if (act === "login") {
-          const id = this.source.slice(4) as CliBrainId;
-          if (this.o.onCliAction) this.o.onCliAction(id);
-        }
-      },
+      onAct: (act) => held.picker.act(act),
       navigationRestore: () => {
-        const source = this.source;
-        return () => { if (this.button.isConnected) { this.open(); this.selectSource(source); } };
+        const owner = held.picker, source = owner.source;
+        return () => { if (owner.button.isConnected) { owner.open(); owner.selectSource(source); } };
       },
-      onClose: () => { this.dialog = null; if (opened === this) opened = null; this.paintButton(); if (this.button.isConnected) this.button.focus({ preventScroll: true }); },
+      onClose: () => {
+        const owner = held.picker;
+        owner.dialog = null; if (opened === owner) opened = null; owner.paintButton();
+        if (owner.button.isConnected) owner.button.focus({ preventScroll: true });
+      },
     });
     opened = this;
     this.dialog.el.querySelector(".mb-dlg-head h2")?.insertAdjacentHTML("afterend", `<span class="mc-slot">${esc(t("chooser.slot", { name: this.o.label }))}</span>`);
-    this.dialog.el.addEventListener("click", (event) => this.click(event));
+    this.dialog.el.addEventListener("click", (event) => held.picker.click(event));
     this.dialog.el.addEventListener("scroll", (event) => {
       const box = event.target as HTMLElement;
       box.toggleAttribute("data-under", box.scrollTop > 0);
     }, true);
     this.dialog.el.addEventListener("input", (event) => {
       const input = event.target as HTMLInputElement;
-      if (input.matches(".mc-range")) { this.effort = moveEffortSlider(input); this.paintFooter(); }
+      if (input.matches(".mc-range")) { held.picker.effort = moveEffortSlider(input); held.picker.paintFooter(); }
     });
-    this.dialog.el.addEventListener("keydown", (event) => {
+    const { el } = this.dialog;
+    el.addEventListener("keydown", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLButtonElement>(".mc-row, .lm-main");
       if (!row || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      const rows = [...this.dialog!.el.querySelectorAll<HTMLButtonElement>(".mc-row:not(:disabled), .lm-main:not(:disabled)")];
+      const rows = [...el.querySelectorAll<HTMLButtonElement>(".mc-row:not(:disabled), .lm-main:not(:disabled)")];
       const at = rows.indexOf(row), next = moveIndex(rows.length, at, event.key);
-      if (next !== null) { rows[next]?.click(); this.dialog?.el.querySelector<HTMLButtonElement>('.mc-row[aria-checked="true"], .lm-main[aria-checked="true"]')?.focus(); }
+      if (next !== null) { rows[next]?.click(); el.querySelector<HTMLButtonElement>('.mc-row[aria-checked="true"], .lm-main[aria-checked="true"]')?.focus(); }
     });
     this.paint(); this.paintButton();
     this.dialog.el.querySelector<HTMLElement>('.mc-source[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest" });
@@ -829,10 +840,10 @@ class MountedPicker implements ModelPicker {
         ? `<p class="mc-source-note">${esc(t("chooser.chatgptDrawingUnavailable"))}</p>` : "";
       return !items.length && !note ? "" : `<section><h3>${esc(t(groupKeys[group]))}</h3>` + items.map((source) => {
         const status = sourceStatus(source, this.o);
-        return `<button type="button" class="btn mc-source" data-source="${esc(source.id)}" aria-pressed="${this.source === source.id}">${sourceMark(source)}<span><strong>${esc(source.name)}</strong><small>${esc(status)}</small></span>${source.id === (this.o.local?.active ? "local-speech" : savedSource) ? '<i class="mc-current" aria-hidden="true"></i>' : ""}</button>`;
+        return `<button type="button" class="btn mc-source" data-source="${esc(source.id)}" aria-pressed="${this.source === source.id}">${sourceMark(source)}<span><strong>${esc(source.name)}</strong><small>${esc(status)}</small></span>${source.id === (this.o.local?.active ? "local-speech" : savedSource) ? `<i class="mc-current" aria-hidden="true">${ico("check")}</i>` : ""}</button>`;
       }).join("") + note + `</section>`;
     }).join("");
-    const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}"><span class="mc-radio" aria-hidden="true"></span>${esc(this.o.lead.name)}</button>` : "";
+    const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}">${esc(this.o.lead.name)}<span class="mc-radio" aria-hidden="true"></span></button>` : "";
     const body = this.dialog.el.querySelector(".mb-dlg-body")!;
     if (!body.querySelector(".mc-layout")) body.innerHTML = '<div class="mc-layout"><aside class="mc-rail"></aside><div class="mc-pane"></div></div>';
     patchHTML(body.querySelector(".mc-rail")!, `${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}`);
@@ -889,7 +900,8 @@ class MountedPicker implements ModelPicker {
     patchHTML(pane, head + tools + `<div class="mc-scroll"><div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}">${rows}</div></div><div class="mc-effort"></div>`);
     const search = pane.querySelector<HTMLInputElement>(".mc-search");
     if (search && search.value !== this.query) search.value = this.query;
-    if (search && search !== previous) searchOnCommit(search, () => { this.query = search.value; this.paintRows(); });
+    const held = this.held;
+    if (search && search !== previous) searchOnCommit(search, () => { held.picker.query = search.value; held.picker.paintRows(); });
     this.paintRows();
   }
   private paintRows(): void {
@@ -943,12 +955,13 @@ class MountedPicker implements ModelPicker {
   }
   private async reload(): Promise<void> {
     if (this.o.loading) return;
+    const held = this.held;
     this.o = { ...this.o, loading: true }; this.paint();
     try {
       const [catalog, clis] = await Promise.all([api.modelsCatalog(), api.brainsCli()]);
-      this.o = { ...this.o, catalog, clis: clis.clis };
+      held.picker.o = { ...held.picker.o, catalog, clis: clis.clis };
     } catch { }
-    finally { this.o = { ...this.o, loading: false }; this.paint(); }
+    finally { held.picker.o = { ...held.picker.o, loading: false }; held.picker.paint(); }
   }
   private paintFooter(): void {
     if (!this.dialog) return;
@@ -969,10 +982,11 @@ class MountedPicker implements ModelPicker {
     const sorting = dropdown.matches("[data-sort]");
     const source = this.selectedSource();
     const choices = sorting || !source ? sortChoices() : this.makers(source);
+    const held = this.held;
     openMenu(dropdown, choices, sorting ? this.sort : this.maker, (value) => {
-      if (sorting) this.sort = value as PickerSort; else this.maker = value;
+      if (sorting) held.picker.sort = value as PickerSort; else held.picker.maker = value;
       setSelection(dropdown, choices, value);
-      this.paintRows();
+      held.picker.paintRows();
     });
   }
   private click(event: MouseEvent): void {
@@ -1007,7 +1021,8 @@ class MountedPicker implements ModelPicker {
     if (act === "cancel") this.o.onCancelLocal?.();
     if (act === "local-delete" && name) {
       const local = this.o.local, model = Array.isArray(local?.models) ? local.models.find(item => item.name === name) : undefined;
-      if (local && model) void confirmDelete(model.title, { words: deleteWords(model, local) }).then(yes => { if (yes) this.o.onDeleteLocal?.(name); });
+      const held = this.held;
+      if (local && model) void confirmDelete(model.title, { words: deleteWords(model, local) }).then(yes => { if (yes) held.picker.o.onDeleteLocal?.(name); });
     }
   }
   private use(): void {

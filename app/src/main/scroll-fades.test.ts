@@ -15,6 +15,7 @@ test("each scrolling mask reserves its full fade in the direction of focus trave
   for (const {selector, body} of rules) {
     const mask = property(body, "mask-image");
     if (!mask || mask === "none" || selector === "[data-expandable].is-clipped .message-text") continue;
+    if (property(body, "overflow") === "hidden" && property(body, "pointer-events") === "none") continue;
     checked.add(selector);
     const base = selector.replace(/\[data-under\]$/, "").replace(/^.*\[data-scrolled\] > /, "");
     const padding = bodyOf(base);

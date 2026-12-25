@@ -272,7 +272,7 @@ describe("a day is read", () => {
     const { host, plot, tip } = reading();
     point(plot.querySelector(".ua-field")!, 760);
     expect(tip.hidden).toBe(false);
-    expect(tip.matches(".message-tooltip.is-dots")).toBe(true);
+    expect(tip.matches(".message-tooltip.ua-tip")).toBe(true);
     expect(texts(tip, ".ua-tip-day > *")).toEqual(["11/21", "US$2.70"]);
     expect(rows(tip)).toEqual([["對話", "US$1.00"], ["畫圖", "US$1.00"], ["其他", "US$0.50"], ["聽寫整理", "US$0.20"]]);
     expect(plot.querySelectorAll(".ua-field > .ua-guide")).toHaveLength(1);
@@ -366,7 +366,6 @@ describe("a day is read", () => {
     laidOut(box);
     point(box, 800);
     const tip = host.querySelector<HTMLElement>(".ua-tip")!;
-    expect(tip.classList.contains("is-dots")).toBe(false);
     expect(texts(tip, ".ua-tip-day > *")).toEqual(["c"]);
     expect(rows(tip)).toEqual([["上下文", "3"], ["快取讀取", "z"]]);
     expect(box.querySelector<HTMLElement>(":scope > .ua-guide")!.style.left).toBe("100%");

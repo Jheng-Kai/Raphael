@@ -16,6 +16,7 @@
 .btn.data-toggle { flex: 1; text-align: start; font: inherit; color: inherit; background: transparent; border-color: transparent; white-space: normal; justify-content: space-between; gap: var(--sp-3); }
 .data-toggle .i { flex: none; color: var(--text-2); }
 .data-toggle[aria-expanded=true] .i { transform: rotate(180deg); }
+.rich-form .data-toggle[aria-expanded=true]:hover:not(:active) { background: transparent; }
 .data-quote { flex: none; }
 .data-label { flex: 1; min-width: 0; }
 .data-amount { text-align: end; font-weight: var(--weight-semibold); max-width: 48%; }
@@ -31,8 +32,8 @@
 .card-detail .wx-foot { flex-wrap: wrap; padding-bottom: var(--sp-2); }
 .data-pills, .rich-head > .data-pills { display: flex; gap: var(--sp-1); overflow-x: auto; min-width: 0; max-width: 100%; margin: 0; padding-block: var(--sp-1); scrollbar-width: thin; }
 .message-spending .rich-head { flex-wrap: wrap; }
-.data-pills .btn { flex: none; max-width: 100%; overflow: hidden; }
-.data-pills .btn[aria-pressed=true] { color: var(--text); background: var(--surface-2); border-color: var(--text-2); }
+.data-pills .btn { flex: none; max-width: 100%; overflow: hidden; background: transparent; border-color: transparent; color: var(--text-2); }
+.data-pills .btn[aria-pressed=true], .data-pills .btn[aria-pressed=true]:hover:not(:disabled) { color: var(--text); background: var(--fill); }
 .stock-plot { display: flex; gap: var(--sp-3); margin-block: var(--sp-2) var(--sp-3); }
 .stock-plot > span { display: flex; flex-direction: column; justify-content: space-between; text-align: end; }
 .stock-chart, .stock-spark { display: block; stroke: var(--chart-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; fill: none; }

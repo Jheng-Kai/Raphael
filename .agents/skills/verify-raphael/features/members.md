@@ -390,9 +390,10 @@ complete flow for creation changes.
 including a long unbroken code, and checks that each row offers a copy action for the whole code (R-PANEL-12).
 
 Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
-Each person has a monogram and name. The last person's row ends with the shared red unplug icon. Before pairing,
-the unplug is beside the bot switch. It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184)
-and returns the platform to its setup row. The icon uses `msg.tg.disconnectTitle` for its tooltip and accessible name.
+Each person has a monogram and name. A pairing request is a row with the platform's logo, who asks and the minutes
+left, under it the code on one line with its copy button and the `cards.pairDeny` and `cards.pairAllow` pills. The last
+row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word red). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
+platform to its setup row.
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
@@ -667,7 +668,7 @@ a project folder and a skill or command all ask in that dialog. A clear of data 
 
 The audit of every look scene (`R-UI-56`) fails a button named for clearing, deleting or removing, in any of the three languages, unless it stands in a menu, in a
 dialog about that one thing (`.mb-dialog`, `.cs-dialog`), or in what is being composed (`.composer`, `.draft-panel`); a question that replaces a row in its own place is rejected. The Settings window is a page: it is
-not excepted. Telegram's unplug is a direct action like the subscription account unplug: both open the same red
+not excepted. A chat platform's disconnect word is a direct action like the subscription account unplug: both open the same red
 confirmation. The Telegram journey checks that cancellation keeps the pairing and confirmation sends the disconnect once.
 
 ```powershell
@@ -836,6 +837,8 @@ memory tools and the `MemoryChanged` event as before; the app neither reads nor 
 owner tells the member in the conversation and the member corrects its own file with its memory tool. The member page's
 kinds are `settings.paneTools` ("Tools"), `members.profile.skills` ("Skills & commands"), `members.profile.soul` ("Personality & instructions") and `memberSettings.notify` ("Notifications"); Settings' tabs are `settings.paneGeneral` ("General"), `providers.title` ("Models"), `models.usage` ("Usage"), `settings.paneTools`, `settings.paneSkills` ("Team skills"), `settings.paneDictation` ("Dictation & shortcuts"), `settings.paneSafety` ("Safety") and `common.about` ("About"); a link to a removed memory tab
 lands on `settings.paneGeneral`. There is no `memory-view.ts`, no style or scene for a memory view.
+
+A command's or skill's own view titles itself at the page title's size; its fields wear the field edge, its trash is red, and its save ends at the right of the last field.
 
 ```powershell
 npm run verify -- --contract
@@ -1256,6 +1259,7 @@ Core fakes cover export/import, no-side-effect preview, no grants, disabled rout
 
 A template preview shows, over the name and role, the face the member will be created with.
 Template previews keep one quiet no-grants/privacy notice immediately above the Close/Import actions in the fixed footer. Skills and paused routines use the shared compact list rows with names and muted detail. Templates have no status pill; a connection gains its own signed-in status only after a successful explicit connection. The member-template-preview scene asserts these contracts; compare it with member-panel-details and calm-thread after merging.
+Each skill, routine and app row leads with a 32 px icon slot, and a row with full text has its disclosure at its right end.
 
 ## Member store
 

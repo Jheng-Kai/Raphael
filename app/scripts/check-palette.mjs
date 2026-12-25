@@ -59,10 +59,13 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
   if (Object.keys(washes).length !== 3 || Object.values(contrast.replyParts).some((value) => value < 4.5)) process.exitCode = 1;
   contrast.replyLinks = Object.fromEntries(["reply-surface", "reply-foot"].map((surface) => [surface, +ratio(palette.link, palette[surface]).toFixed(2)]));
   if (Object.values(contrast.replyLinks).some((value) => value < 4.5)) process.exitCode = 1;
+  if (theme === "light" && !(luminance(palette["reply-surface"]) < luminance(palette["reply-foot"]) && luminance(palette["reply-foot"]) < luminance(palette.content) && luminance(palette.content) < luminance(palette.panel))) process.exitCode = 1;
   const fills = ["accent", "accent-hover", "accent-pressed"];
   const minimum = Math.min(...fills.map((fill) => ratio(palette["on-accent"], palette[fill])));
   contrast["on-accent"] = { foreground: palette["on-accent"], fill: palette.accent, ratio: +ratio(palette["on-accent"], palette.accent).toFixed(2), minimum: +minimum.toFixed(2) };
   if (minimum < 4.5) process.exitCode = 1;
+  contrast.effortInk = +ratio(palette["effort-ink"], palette.float).toFixed(2);
+  if (contrast.effortInk < 4.5) process.exitCode = 1;
   contrast.captionClose = +ratio(palette["on-close"], palette.close).toFixed(2);
   if (contrast.captionClose < 4.5) process.exitCode = 1;
   contrast.captionInk = { onLight: +ratio(palette["caption-ink-on-light"], "#ffffff").toFixed(2), onDark: +ratio(palette["caption-ink-on-dark"], "#0a0a0a").toFixed(2) };

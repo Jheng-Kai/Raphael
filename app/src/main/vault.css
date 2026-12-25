@@ -39,7 +39,7 @@
 .vault-secret-field { padding-right: var(--sp-1); }
 .vault-secret-field input { flex: 1; }
 .vault-secret-field .vault-eye { flex: none; width: 28px; height: 28px; min-height: 28px; }
-.vault-site { margin: 0; font-size: var(--fs-sm); color: var(--text-3); overflow-wrap: anywhere; }
+.vault-site { display: flex; align-items: center; min-height: var(--h-field); margin: 0; padding: 0 calc(var(--sp-2) + 2px); border: var(--hair) solid transparent; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
 .vault-form > .vault-actions { justify-content: flex-end; padding: var(--sp-3) 0 0; }
 .vault-row .skl-open { border-radius: var(--r-md); }
 .vault-row .skl-open > .vault-tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: var(--sp-2); border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); pointer-events: none; }

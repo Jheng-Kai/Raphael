@@ -56,20 +56,17 @@ test("a key's name never breaks, and a shortcut with no room goes whole under it
   expect(sheet).toMatch(/^\.row-shortcut \.keys, \.page-overview \.kc-keys > \.keys \{[^}]*flex-wrap: wrap;[^}]*min-height: var\(--h-ctl\); max-width: 100%;/m);
 });
 
-test("a day without words is filled as an empty switch is, and a day before the first record also carries lines", () => {
+test("a day without words is filled as the empty step of the scale, and a day before the first record also carries lines", () => {
   const sheet = css("dictation-overview.css").replace(/\r\n/g, "\n");
-  expect(sheet).toContain(".heat .h0 { fill: var(--tg-off); }");
-  expect(sheet).toContain(".heat .hatch-bg { fill: var(--tg-off); }");
+  expect(sheet).toContain(".heat .h0 { fill: var(--heat-0); }");
+  expect(sheet).toContain(".heat .hatch-bg { fill: var(--heat-0); }");
   expect(sheet).toContain(".heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }");
   expect(css("styles.css")).toContain("background: var(--tg-off);");
 });
 
-test("a chosen tile of the first run is filled as a chosen row is, in both themes, and wears no ring", () => {
+test("a chosen tile of the first run is told by its check alone, in both themes, and wears no fill or ring", () => {
   const styles = css("styles.css");
-  expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toEqual([
-    ".ob-tile.on { border-color: transparent; background: var(--fill); }",
-    "button.ob-tile.on:hover:not(:disabled) { background: var(--fill-hover); }",
-  ]);
+  expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toBeNull();
 });
 
 test("the keyboard ring of the details panel's edge handle stays inside the window", () => {

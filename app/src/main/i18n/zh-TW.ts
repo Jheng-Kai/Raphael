@@ -633,7 +633,7 @@ export const zhTW = {
   "chooser.off": "{p0} 未連上",
   "chooser.noSource": "還沒有能回答的模型",
   "chooser.noSourceNote": "連上一個供應商，就能開始對話",
-  "chooser.switchSource": "更換供應商：{p0}",
+  "chooser.switchSource": "更換供應商：{p0}", "chooser.reset": "回到預設",
   "providers.apiKey": "API 金鑰",
   "providers.subscriptionsNote": "用你已經付費的訂閱登入就好，不另外收費。",
   "providers.officialNote": "貼上供應商給你的金鑰，用多少付多少。",

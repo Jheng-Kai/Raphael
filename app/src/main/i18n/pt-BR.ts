@@ -921,7 +921,7 @@ export const ptBR = {
   "chooser.off": "{p0} não está conectado",
   "chooser.noSource": "Ainda não há modelo que possa responder",
   "chooser.noSourceNote": "Conecte um provedor para começar",
-  "chooser.switchSource": "Trocar de provedor: {p0}",
+  "chooser.switchSource": "Trocar de provedor: {p0}", "chooser.reset": "Restaurar padrão",
   "providers.apiKey": "Chave de API",
   "providers.subscriptionsNote": "Entre com uma assinatura que você já paga. Sem custo extra.",
   "providers.officialNote": "Cole a chave que o provedor lhe dá. Você paga pelo que usar.",

@@ -27,7 +27,6 @@ import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
 import { openActions, SEP } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
-import { flushAnchor } from "./composer-edge";
 import { sendToRoom } from "./room-outbox";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML, withSharedActions } from "./message-content";
 import { followRichScroll, mountRichContent, preserveRichScroll, richScrollFollows, releaseRichScroll } from "./message-rich";
@@ -381,9 +380,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   let meetingPanel: HTMLElement | undefined;
   meetingRow.addEventListener("click", () => {
     if (meetingPanel?.isConnected) { closeMenu(); return; }
-    const toggle = meetingRow.querySelector("button")!, edge = flushAnchor(toggle.getBoundingClientRect());
+    const toggle = meetingRow.querySelector("button")!, under = toggle.getBoundingClientRect();
     meetingPanel = openPopover(toggle, boardHTML(), {
-      anchorRect: () => edge, className: "menu room-meeting-board", role: "dialog", label: t("rooms.board"), onClose: () => { meetingPanel = undefined; },
+      anchorRect: () => under, placement: "center", className: "menu room-meeting-board", role: "dialog", label: t("rooms.board"), onClose: () => { meetingPanel = undefined; },
     });
     meetingPanel.focus();
   });

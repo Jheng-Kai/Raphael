@@ -42,9 +42,10 @@ test("a connection shows only the latest failure and restores the saved reason o
   expect(api.core).not.toHaveBeenCalled();
 });
 
-test("mail uses a well, primary first, and a compact settled disclosure", () => {
+test("mail stands on the card without a well, primary first, and a compact settled disclosure", () => {
   document.body.innerHTML = mailCardHTML(mail);
-  expect(document.querySelector(".conversation-card .card-well [data-mail-field=body]")).not.toBeNull();
+  expect(document.querySelector(".conversation-card .mail-form [data-mail-field=body]")).not.toBeNull();
+  expect(document.querySelector(".conversation-card .card-well")).toBeNull();
   expect(document.querySelector(".card-actions")?.firstElementChild?.getAttribute("data-act")).toBe("mail-send");
   document.body.innerHTML = mailCardHTML({ ...mail, state: "sent" });
   expect(document.querySelector(".conversation-card .card-detail[hidden]")).not.toBeNull();

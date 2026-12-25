@@ -635,7 +635,7 @@ export const ja = {
   "chooser.off": "{p0} は未接続です",
   "chooser.noSource": "まだ回答できるモデルがありません",
   "chooser.noSourceNote": "プロバイダーを接続すると会話を始められます",
-  "chooser.switchSource": "プロバイダーを変更：{p0}",
+  "chooser.switchSource": "プロバイダーを変更：{p0}", "chooser.reset": "デフォルトに戻す",
   "providers.apiKey": "API キー",
   "providers.subscriptionsNote": "すでに支払っているサブスクリプションでログインするだけ。追加料金はかかりません。",
   "providers.officialNote": "プロバイダーから発行されたキーを貼り付けます。使った分だけ支払います。",

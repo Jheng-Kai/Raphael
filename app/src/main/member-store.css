@@ -55,13 +55,17 @@
 .tpl-row { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; }
 .tpl-row + .tpl-row { border-top: 1px solid var(--edge); }
 .mb-dialog .tpl-row + .tpl-row { border-top: var(--hair) solid var(--row-line); }
-.tpl-row > .i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--text-3); }
-.tpl-row-t { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; flex: 1; }
+.tpl-ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); }
+.tpl-ico > .i { width: 16px; height: 16px; }
+.tpl-row[data-template-connection] > :first-child { display: grid; place-items: center; flex: none; width: 32px; height: 32px; }
+.tpl-row-t { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 2px var(--sp-2); min-width: 0; flex: 1; }
+.tpl-row-t > * { grid-column: 1; }
+.tpl-row-t > .card-disclosure { display: contents; }
 .tpl-row-t > b { font-size: var(--fs-sm); font-weight: var(--weight-semibold); color: var(--text); overflow-wrap: anywhere; }
 .tpl-row-t > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-sm); color: var(--text-2); }
 .tpl-row-t > span[data-open] { display: block; -webkit-line-clamp: unset; overflow-wrap: anywhere; }
-.tpl-row-t .card-disclosure { margin-top: var(--sp-1); }
-.tpl-row-t .card-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-2); }
+.tpl-row-t .card-disclosure > .card-disclosure-toggle.btn { grid-column: 2; grid-row: 1; align-self: start; margin-block: 0; }
+.tpl-row-t .card-detail { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-2); }
 .tpl-row-t .card-detail[hidden] { display: none; }
 .tpl-row-t .card-detail pre { padding-inline: 0; }
 .tpl-foot { margin: calc(-1 * var(--sp-1)) var(--card-pad) 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
