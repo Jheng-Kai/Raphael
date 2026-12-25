@@ -133,7 +133,7 @@ img { -webkit-user-drag: none; }
 input, textarea { font-weight: var(--weight-regular); }
 h1, h2, h3, h4, h5, h6, b, strong { font-weight: var(--weight-semibold); }
 button { cursor: pointer; }
-:focus-visible { outline: none; }
+:focus { outline: none; }
 :where(:root[data-keys]) :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 button:active:not(:disabled) { filter: brightness(0.97); }
 button:disabled { cursor: default; }
