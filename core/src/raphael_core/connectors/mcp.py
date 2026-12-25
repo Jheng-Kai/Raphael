@@ -169,4 +169,4 @@ class GoogleTools:
         except ConnectorFailure as error:
             kind = {"reconnect": "auth", "invalid_request": "bad_arguments", "blocked": "denied"}.get(error.kind, error.kind)
             raise McpFailure(kind) from None
-        return _result({"content": [{"type": "text", "text": json.dumps(data)}]})
+        return _result({"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}]})
