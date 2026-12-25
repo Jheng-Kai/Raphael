@@ -39,8 +39,10 @@ export function panBy(view: ZoomView, box: ZoomBox, dx: number, dy: number): Zoo
   return keepInStage({ ...view, x: view.x + dx, y: view.y + dy }, box);
 }
 
+export const wheelPixels = (delta: number, mode: number, page = 800): number => delta * (mode === 1 ? 100 / 3 : mode === 2 ? page : 1);
+
 export function wheelFactor(event: Pick<WheelEvent, "deltaY" | "deltaMode" | "ctrlKey">, page = 800): number {
-  const pixels = event.deltaY * (event.deltaMode === 1 ? 100 / 3 : event.deltaMode === 2 ? page : 1);
+  const pixels = wheelPixels(event.deltaY, event.deltaMode, page);
   return clamp(Math.exp(-pixels * (event.ctrlKey ? 0.01 : Math.log(1.2) / 100)), 1 / ZOOM_STEP, ZOOM_STEP);
 }
 

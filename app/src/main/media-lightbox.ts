@@ -3,7 +3,7 @@ import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
-import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
+import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor, wheelPixels } from "./diagram-zoom";
 import { pictureFeedback } from "./picture-feedback";
 import { forgetPicture, isKept, knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
 import { core } from "./api";
@@ -246,9 +246,17 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
     return [event.clientX - box.left, event.clientY - box.top];
   };
   const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
-  card.addEventListener("wheel", event => { if (!ready()) return; event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
+  card.parentElement!.addEventListener("wheel", event => {
+    event.preventDefault();
+    if (!ready()) return;
+    if (event.ctrlKey) { zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); return; }
+    if (scale === 1) return;
+    const pixels = (delta: number): number => wheelPixels(delta, event.deltaMode, card.clientHeight);
+    const turned = event.shiftKey && !event.deltaX;
+    set(scale, x - pixels(turned ? event.deltaY : event.deltaX), y - pixels(turned ? 0 : event.deltaY));
+  }, { passive: false });
   img.addEventListener("click", event => {
-    if (!ready() || dragged || event.detail > 1) return;
+    if (!ready() || dragged) return;
     if (scale > 1) set(1, 0, 0, true);
     else zoomAt(pressZoom(), ...at(event), true);
   });
