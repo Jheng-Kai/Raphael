@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { draftFileHTML } from "./attachments";
 const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),ownerQuestionAnswer:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
@@ -162,7 +163,7 @@ test("a file waiting in the composer is copied, saved or removed from its right-
  expect(menu(".cmp-chip:nth-child(3) .cmp-pic")).toEqual(["copy","save","remove"]);await pick("save");
  expect(api.saveAttachment).toHaveBeenCalledWith("a".repeat(32)+".png","old.png");
  expect(menu(".cmp-chip:nth-child(1) .cmp-pic")).toEqual(["copy","save","remove"]);await pick("remove");
- expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")!.textContent)).toEqual(["notes.txt","old.png"]);
+ expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")?.textContent??chip.querySelector(".cmp-pic")!.getAttribute("aria-label"))).toEqual(["notes.txt","old.png"]);
  expect(view.input.value).toBe("keep");vi.unstubAllGlobals();
 });
 test("a waiting file menu returns to its button, a neighbour or the message field", async () => {
@@ -504,7 +505,7 @@ test("an image pasted into the composer is attached with its picture, and its wo
  expect(view.input.value).toBe("caption");
  expect(view.el.querySelector<HTMLImageElement>(".cmp-chip img.cmp-thumb")!.src).toContain("data:image/png;base64,");
  expect(view.el.querySelector(".cmp-chip .cmp-pic")!.getAttribute("aria-label")).toBe("shot.png");
- expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("shot.png");
+ expect(view.el.querySelector(".cmp-chip")!.textContent!.trim()).toBe("");
  view.el.querySelector<HTMLButtonElement>(".cmp-chip .cmp-pic")!.click();
  expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toContain("data:image/png;base64,");
  document.querySelector<HTMLButtonElement>('.media-lightbox [data-lb="close"]')!.click();
@@ -593,9 +594,30 @@ test("the composer is marked while the owner is in it, never by a focus the app 
 test("a waiting file is one line: a 16 px mark, the name and its remove button right after it",()=>{
  const css=readFileSync("src/main/agent.css","utf8").replace(/\r\n/g,"\n");
  expect(css).toContain(".cmp-chip { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: var(--sp-2); height: var(--h-ctl-sm);");
- expect(css).toContain(".cmp-thumb { display: block; flex: none; width: var(--sp-4); height: var(--sp-4);");
  expect(css).toContain(".cmp-chip-t { min-width: 0; max-width: 240px; }");
  expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }');
+});
+
+test("a waiting picture is a tile of itself without its name, with the remove button inside its corner", () => {
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const chip = document.createElement("span");
+  chip.innerHTML = draftFileHTML({ name: "shot.png", mime: "image/png", size: 2048 }, 'data-file="1"');
+  const [picture, remove] = [...chip.querySelectorAll("button")];
+  expect([chip.textContent!.trim(), picture!.getAttribute("aria-label")]).toEqual(["", "shot.png"]);
+  expect(picture!.title).toMatch(/^shot\.png · /);
+  expect(picture!.nextElementSibling).toBe(remove);
+  expect(css).toContain("--pa-wait-pic: calc(2 * var(--sp-6));");
+  expect(css).toContain(".cmp-thumb { display: block; width: auto; height: var(--pa-wait-pic); min-width: var(--pa-wait-pic); max-width: 116px; object-fit: cover; object-position: left top; }");
+  expect(css).toContain("border-radius: var(--r-item); background: var(--surface-2); }");
+  const edge = (name: string): string => css.split("\n").find(line => line.startsWith(`${name}::after {`))!.slice(name.length);
+  expect(edge(".cmp-pic")).toBe(edge(".attachment-picture"));
+  expect(css).toMatch(/\.cmp-pic \+ \.chip-x \{ position: absolute; [^}]*width: 20px; opacity: 0;/);
+  expect(css).toContain('.composer .cmp-chip .cmp-pic + .chip-x::before { content: ""; position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--photo-dim); }');
+  expect(css).toContain(".composer .cmp-chip .cmp-pic + .chip-x > .i { position: relative; color: var(--photo-mark); }");
+  expect(css).toContain(".composer .cmp-chip:is(:hover, :focus-within) .cmp-pic + .chip-x { opacity: 1; }");
+  expect(css).toContain("@media (hover: none) { .composer .cmp-chip .cmp-pic + .chip-x { opacity: 1; } }");
+  expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-thumb { width: var(--pa-wait-pic); }');
+  expect(css).toContain(".cmp-files:has(.cmp-pic) { margin: 0 0 calc(-1 * var(--sp-1)); }");
 });
 
 test("an answer cannot clear identical words in a replacement draft", async () => {
