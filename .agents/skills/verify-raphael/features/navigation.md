@@ -22,9 +22,9 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
-  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, no
+  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, the field's edge in the light, no
   tooltip): its words (medium weight) and the connected apps' marks (up to three) are one group centred in it, the marks right after the
-  words, each on a white tile (`.sidebar-app-mark`, 14 x 16px, radius 4px, `--marks-tile`) with the tiles touching at rest. The update notice stays above
+  words, each on a white tile (`.sidebar-app-mark`, 14 x 16px, radius 4px, `--marks-tile`) with the tiles 2px apart at rest, each with its own edge (`--tile-edge`). The update notice stays above
   the row. The words never wrap; the marks that do not fit are dropped, last first (`fitMarks` in `sidebar.ts`, on every resize of the
   pill); only a translation longer than the whole pill is cut, with an ellipsis.
 - **The hover.** Under the pointer the marks fan out like a hand of cards, with measured values: the outer ones move 3px away

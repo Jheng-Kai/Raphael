@@ -26,9 +26,19 @@ test("in both themes a pill's or a round button's rim is a shade off its fill, n
   expect(token(dark, "edge-rim")).toBe("#2b2b2b");
 });
 
+test("in the light theme the sidebar's own white controls take the field's edge, and its app marks a darker tile edge at rest", () => {
+  expect([token(light, "tile-edge"), token(dark, "tile-edge")]).toEqual(["rgba(0, 0, 0, 0.15)", "rgba(0, 0, 0, 0.08)"]);
+  const sidebar = read("sidebar.css");
+  for (const selector of [".side .btn.icon.mb-tool[data-col], :root:not([data-sidebar-collapsed]) .side .mb-top .rz-entry", ".side .side-foot .sidebar-apps"]) {
+    expect(rule(sidebar, selector), selector).toContain("box-shadow: inset 0 0 0 1px light-dark(var(--field-edge), var(--edge-rim))");
+  }
+  expect(rule(sidebar, ".sidebar-app-mark")).toContain("box-shadow: inset 0 0 0 1px var(--tile-edge)");
+  expect(rule(sidebar, ".sidebar-app-marks")).toContain("gap: 2px;");
+});
+
 test("the Connections pill wears the rim in the list and none on the rail, and the composer's plus is a lighter round with its own hairline", () => {
   const sidebar = read("sidebar.css");
-  expect(rule(sidebar, ".side .side-foot .sidebar-apps")).toContain("box-shadow: inset 0 0 0 1px var(--edge-rim)");
+  expect(rule(sidebar, ".side .side-foot .sidebar-apps")).toContain("box-shadow: inset 0 0 0 1px light-dark(var(--field-edge), var(--edge-rim))");
   expect(rule(sidebar, ':root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn)')).toContain("box-shadow: none");
   expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach")).toContain("border: var(--hair) solid light-dark(var(--key-edge), var(--float-edge)); background: light-dark(var(--well), var(--float-ctl)); box-shadow: none");
 });

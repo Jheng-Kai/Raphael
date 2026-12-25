@@ -42,7 +42,8 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     if (!marks.length) return;
     const style = getComputedStyle(apps), words = apps.querySelector<HTMLElement>(".nav-t")!;
     const room = apps.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - words.scrollWidth - parseFloat(style.columnGap || "8") - 8;
-    const fit = Math.max(0, Math.min(marks.length, Math.floor(room / parseFloat(style.getPropertyValue("--marks-tile-w") || "14"))));
+    const gap = parseFloat(getComputedStyle(host).columnGap) || 0, tile = parseFloat(style.getPropertyValue("--marks-tile-w") || "14");
+    const fit = Math.max(0, Math.min(marks.length, Math.floor((room + gap) / (tile + gap))));
     marks.forEach((mark, at) => {
       const shown = at < fit, spread = String(at - (fit - 1) / 2);
       if (mark.hidden === shown) mark.hidden = !shown;

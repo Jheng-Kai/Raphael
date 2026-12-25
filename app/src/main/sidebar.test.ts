@@ -54,6 +54,31 @@ test("the foot is one row, the owner's face and the Connections pill, and refres
   observer.disconnect(); read.mockRestore();
 });
 
+test("the marks' fit counts the gap between their tiles", async () => {
+  const empty = { state: "complete", count: 0, apps: [] };
+  const read = vi.spyOn(api, "integrationsInventory").mockResolvedValue(empty as never);
+  let event!: (value: MainEvent) => void;
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!;
+  const column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="add"></button></div>';
+  createSidebar(nav, column, { onEvent: handler => { event = handler; return () => {}; } } as AppContext);
+  await vi.waitFor(() => expect(nav.querySelectorAll(".sidebar-app-mark")).toHaveLength(3));
+  const apps = nav.querySelector<HTMLElement>(".sidebar-apps")!;
+  let width = 92;
+  Object.defineProperty(apps, "clientWidth", { get: () => width });
+  Object.defineProperty(apps.querySelector(".nav-t")!, "scrollWidth", { get: () => 30 });
+  apps.style.cssText = "padding: 0px; column-gap: 8px; --marks-tile-w: 14px";
+  apps.querySelector<HTMLElement>(".sidebar-app-marks")!.style.columnGap = "2px";
+  const shown = () => nav.querySelectorAll(".sidebar-app-mark:not([hidden])").length;
+  event({ type: "ConnectionsChanged" });
+  await vi.waitFor(() => expect(shown()).toBe(3));
+  width = 90;
+  event({ type: "ConnectionsChanged" });
+  await vi.waitFor(() => expect(shown()).toBe(2));
+  read.mockRestore();
+});
+
 test("with nothing connected the pill shows Gmail, Notion and Google Calendar, then the owner's own apps once one is connected", async () => {
   const empty = { state: "complete", count: 0, apps: [{ name: "Slack", connected: false, last_used_at: null }] };
   const read = vi.spyOn(api, "integrationsInventory").mockResolvedValue(empty as never);

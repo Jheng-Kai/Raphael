@@ -59,7 +59,7 @@
   --dialog: #f8f8f8;
   --float: #ffffff; --float-edge: #e0e0e0; --float-ctl: #ededed; --float-ctl-hover: #e4e4e4; --float-ctl-raised: #d6d6d6; --float-hover: #ededed; --float-pressed: #e4e4e4; --row-press: color-mix(in srgb, var(--text) 10%, transparent);
   --float-ctl-edge: #e0e0e0; --float-rise: #ffffff; --well: #ffffff; --float-sel: #0a0a0a; --float-on-sel: #ffffff;
-  --tile: #ffffff; --on-tile: #0a0a0a; --tile-edge: rgba(0, 0, 0, 0.08);
+  --tile: #ffffff; --on-tile: #0a0a0a; --tile-edge: rgba(0, 0, 0, 0.15);
   --pop: 0 20px 64px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(0, 0, 0, 0.07);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
@@ -101,7 +101,7 @@
   --effort: #167bf9; --effort-ink: #6cb1ff;
   --meter: var(--raphael-color);
   --reply-surface: #232323; --reply-foot: #1b1b1b;
-  --field-edge: #313131; --key: #303030; --key-edge: #373737;
+  --field-edge: #313131; --key: #303030; --key-edge: #373737; --tile-edge: rgba(0, 0, 0, 0.08);
   --chip-edge: #393939; --row-line: #303030; --dialog-edge: #262626; --tg-off: color-mix(in srgb, var(--text) 8%, transparent); --tg-knob: #f5f5f5;
   --track: #333333; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.71);
   --dialog: #121212; --close: #d72e39;

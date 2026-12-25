@@ -4297,7 +4297,7 @@ export function checkRendered(name, context = {}) {
     if(tiles.length){
       const white=(()=>{const probe=document.createElement('span');probe.style.backgroundColor='var(--photo-mark)';document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value;})();
       require(tiles.every(tile=>getComputedStyle(tile).backgroundColor===white&&Math.abs(box(tile).height-16)<=1&&parseFloat(getComputedStyle(tile).borderTopLeftRadius)>=3),'each mark sits on its own white tile, 16px tall with rounded corners, in both themes');
-      require(tiles.slice(1).every((tile,i)=>Math.abs(box(tile).left-box(tiles[i]).right)<=0.5),'at rest the tiles touch edge to edge, one strip');
+      require(tiles.slice(1).every((tile,i)=>Math.abs(box(tile).left-box(tiles[i]).right-2)<=0.5),'at rest the tiles stand 2px apart');
     }
     require(!pill.hasAttribute('data-tooltip')&&!pill.hasAttribute('title'),'nothing shows under the pointer over the pill');
     return {check:name,narrow:false,rows:rows.length,pitch:pairs.slice(0,3).map(([a,b])=>box(b).top-box(a).top),foot:Math.round(box(foot).height),width:Math.round(n.width)};
