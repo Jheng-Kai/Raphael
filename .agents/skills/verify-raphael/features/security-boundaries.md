@@ -43,7 +43,7 @@ checked, approved, run, stored or sent back. No separate model request is made f
 command counts only mail and uploads. A desktop step gives the kind of its keys (`computer/safety.py` `step_kinds`); what a
 button or a link does is the member's to judge. An app's own page calls its tools with no member in between, so
 `AgentService._screen_call` asks before one that changes something while an ask or never rule stands. A task that cannot wait refuses the call, goes on and names it in its report
-(`skipped_actions`).
+(`skipped_actions`); a call no yes could open is told to the member alone and adds no line there.
 
 A message that needs a yes is asked by its draft (R-AG-DRAFT-01). `drafts.sends_message` names the kind of a call a draft
 card can send ("email" or "slack"; none for one that carries a file). In a turn `AgentService._draft_asks` looks at the

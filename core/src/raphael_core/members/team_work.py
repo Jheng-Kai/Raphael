@@ -3,7 +3,7 @@ import re
 from datetime import datetime, timedelta
 from unicodedata import normalize
 
-from ..agent.history import UNFINISHED
+from ..agent.history import UNFINISHED, performer_sql
 from ..agent.owner_questions import OwnerQuestions
 from ..brain.runs import TASK_TITLE
 from ..home_digest import _ended
@@ -184,7 +184,7 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
                 output(mid, "attachment:" + key, title or key, timestamp, "attachment")
 
     for row in conn.execute(
-        "SELECT m.*,t.member_id FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
+        f"SELECT m.*,{performer_sql('t')} AS member_id FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
         " WHERE m.kind IN ('media','reply') AND m.at_ms>=? AND m.at_ms<=?", (start, now_ms)):
         if row["kind"] == "reply":
             reply(row["member_id"], row["text"], row["at_ms"])
@@ -194,7 +194,8 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
             if isinstance(file, dict) and isinstance(file.get("id"), str) and ID.fullmatch(file["id"]) and isinstance(file.get("name"), str):
                 output(row["member_id"], "attachment:" + file["id"], file["name"], row["at_ms"], "attachment")
     for row in conn.execute(
-        "SELECT t.* FROM agent_turns t WHERE t.status='done' AND t.created_at_ms>=? AND t.created_at_ms<=?"
+        f"SELECT {performer_sql('t')} AS member_id,t.text,t.created_at_ms FROM agent_turns t"
+        " WHERE t.status='done' AND t.created_at_ms>=? AND t.created_at_ms<=?"
         " AND NOT EXISTS (SELECT 1 FROM agent_messages m WHERE m.turn_id=t.id AND m.kind='reply')", (start, now_ms)):
         reply(row["member_id"], row["text"], row["created_at_ms"])
     for row in conn.execute(
@@ -203,7 +204,7 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
         output(row["member_id"], f"artifact:{row['workspace']}:{row['uri']}", row["uri"].replace("\\", "/").rsplit("/", 1)[-1],
                row["verified_at_ms"], "artifact")
     for row in conn.execute(
-        "SELECT p.* FROM pages p JOIN agent_turns t ON t.id=p.turn_id AND t.member_id=p.member_id"
+        f"SELECT p.* FROM pages p JOIN agent_turns t ON t.id=p.turn_id AND {performer_sql('t')}=p.member_id"
         " WHERE p.created_at_ms>=? AND p.created_at_ms<=?", (start, now_ms)):
         output(row["member_id"], "page:" + row["id"], row["title"], row["created_at_ms"], "page")
     for (mid, identifier), (timestamp, value) in outputs.items():

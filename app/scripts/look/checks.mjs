@@ -4679,7 +4679,9 @@ export function checkRendered(name, context = {}) {
       if (pill.getAttribute('aria-expanded') !== "true") pill.click();
       const pop = shown('.rz-plan-pop')[0].getBoundingClientRect(), under = pill.getBoundingClientRect(), off = round((pop.left + pop.right - under.left - under.right) / 2);
       require(Math.abs(off) <= 1 && pop.top >= under.bottom, `its pill opens the checklist right beneath it and centred on it (${off} px)`);
-      none('.thread .rz-steps');
+      const live = ["running", "needs"].includes(look.proactiveTasks().find(task => task.title === title)?.state), here = shown('.thread .rz-steps');
+      require(here.length === Number(live), live ? "the checklist stands in the conversation while the task works or waits" : "and leaves it once every step is done");
+      if (live) require([...document.querySelectorAll('.thread > li')].filter(line => visible(line) && !line.matches('.tn-presence')).at(-1) === here[0].closest('li'), "as the last thing in it");
     };
     if (name === "proactive-feed") {
       require(head.dataset.rzMode === "nav", "the header is Raphael's navigation");
@@ -4816,7 +4818,7 @@ export function checkRendered(name, context = {}) {
       require(head.dataset.rzMode === "nav" && shown('.rz-tabs .rz-tab[aria-selected="true"]').map(tab => tab.dataset.view).join() === "feed" && !shown('.rz-preview').length, "Start returns to the feed");
       const quote = shown('.thread .owner-message .message-quote').at(-1), card = shown('.thread .rz-link[data-rz="open-task"]').at(-1);
       require(quote?.tagName === "SPAN" && words(quote.querySelector('.quote-author')) === TITLE && words(quote.closest('.owner-message')).includes("開始"), "the owner's Start quotes the idea, which has nothing to jump to");
-      require(card && Number(card.dataset.task) === focus()?.id && card.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom, "and Raphael's reply below it carries the task's card");
+      require(card && Number(card.dataset.task) === focus()?.id && card.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom, "and the task's card stands below it");
       require(look.proactiveProposals().find(item => item.id === 1).state === "accepted" && calls("proactive.proposal_start").length === 1, "the proposal is settled by one call");
       return { check: name };
     }
@@ -4826,7 +4828,7 @@ export function checkRendered(name, context = {}) {
       const started = calls("proactive.proposal_start");
       require(started.length === 1 && started[0].params.id === 1 && !look.calls.some(call => String(call.method).startsWith("agent.ask")), "Start is one call of its own, not a typed message");
       const opening = data.turns.filter(turn => turn.conversation_id === focus()?.conversation_id);
-      require(opening.length === 1 && opening[0].question === "開始" && document.querySelector('.thread').textContent.includes(opening[0].text), "the owner's Start opens it, answered once");
+      require(opening.length === 1 && !document.querySelector('.thread .chat-message:not(.rz-steps-host)'), "its conversation opens with the checklist alone");
       require(focus()?.proposal_id === 1 && look.proactiveProposals().find(item => item.id === 1).state === "accepted", "the task is the proposal's, which is settled");
       require(count() === "進行中 0/4", `the header counts (${count()})`);
       return { check: name };
@@ -4844,17 +4846,17 @@ export function checkRendered(name, context = {}) {
       const cards = shown('.thread .ra-body > .conversation-card.rz-ask, .thread .ra-body > .rz-question .conversation-card');
       require(cards.length === 1, `one card waits (${cards.length})`);
       const card = cards[0], messages = [...document.querySelectorAll('.thread .ra-body > .chat-message')].filter(visible);
-      require(messages.length, "the card stands under the conversation's replies");
+      require(messages.length, "the card stands under the task's checklist");
       const frame = element => ([...element.children].find(visible) ?? element).getBoundingClientRect().left;
-      const left = card.getBoundingClientRect().left, reply = frame(messages[messages.length - 1]), difference = round(left - reply);
-      require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the reply above it: ${round(left)} against ${round(reply)} (${difference} px)`);
+      const left = card.getBoundingClientRect().left, list = frame(messages[messages.length - 1]), difference = round(left - list);
+      require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the checklist above it: ${round(left)} against ${round(list)} (${difference} px)`);
       require(card.getBoundingClientRect().width <= 560.5, "at the shared card width");
       const fields = [...card.querySelectorAll('.card-well > .card-field')].filter(visible).map(row => {
         const [word, value] = [...row.children].map(part => part.getBoundingClientRect());
         return round(value.left - word.right);
       });
       require(fields.every(gap => gap >= 8), `each field's value stands clear of its name (${fields.join()} px)`);
-      return { check: name, viewport: window.innerWidth, card: round(left), reply: round(reply), difference, ...(fields.length ? { fields } : {}) };
+      return { check: name, viewport: window.innerWidth, card: round(left), list: round(list), difference, ...(fields.length ? { fields } : {}) };
     }
     if (name === "proactive-member-card") {
       inTask();
@@ -5025,15 +5027,15 @@ export function checkRendered(name, context = {}) {
       require(switches.map(item => item.dataset.rzBuiltin).join() === "brief,patrol", "the two built-in routines");
       require(!panel.querySelector('.rz-limit, .mb-panel-limits, input[type="number"]'), "and no numbers to tune");
       const set = calls("proactive.builtin_set"), mine = title => data.routines.filter(routine => routine.member_id === 0 && routine.title === title);
-      require(mine("晨間簡報").length === 1 && mine("定時巡查").length === 1, "each built-in routine exists once");
+      require(mine("今天的重點").length === 1 && mine("定時巡查").length === 1, "each built-in routine exists once");
       if (name === "proactive-details") {
-        require(switches.every(item => item.getAttribute('aria-checked') === "true") && !set.length && !calls("routines.create").length, "all start on, and opening the panel changed nothing");
+        require(switches.map(item => item.getAttribute('aria-checked')).join() === "false,true" && !set.length && !calls("routines.create").length, "the patrol starts on and the brief off, and opening the panel changed nothing");
       } else {
-        require(set.length === 1 && set[0].params.key === "brief" && set[0].params.enabled === false, "one switch, one call");
-        require(switches.map(item => item.getAttribute('aria-checked')).join() === "false,true,true", "only the brief is off");
-        require(!mine("晨間簡報")[0].enabled && mine("定時巡查")[0].enabled, "that routine is off and the patrol still runs");
+        require(set.length === 1 && set[0].params.key === "patrol" && set[0].params.enabled === false, "one switch, one call");
+        require(switches.map(item => item.getAttribute('aria-checked')).join() === "false,false", "both are off now");
+        require(!mine("定時巡查")[0].enabled, "that routine is off");
       }
-      require(![...panel.querySelectorAll('.mb-panel-routines [data-routine]')].some(row => /晨間簡報|定時巡查/.test(words(row))), "neither is listed twice");
+      require(![...panel.querySelectorAll('.mb-panel-routines [data-routine]')].some(row => /今天的重點|定時巡查/.test(words(row))), "neither is listed twice");
       return { check: name, tabs };
     }
     if (name === "proactive-slime-unchanged") {
@@ -7395,11 +7397,11 @@ export function checkRendered(name, context = {}) {
   }
   if(name === "dictation-layout") {
     const cards=[...document.querySelectorAll('.page-overview .icard')].map(el=>el.getBoundingClientRect()), keys=document.querySelector('.keys-card').getBoundingClientRect(), activity=document.querySelector('.activity').getBoundingClientRect();
-    const columns=document.querySelector('.dictation-content').clientWidth>=676?4:2;
-    require(cards.length===4 && Math.abs(cards[0].top-cards[1].top)<1 && (columns===4 ? Math.abs(cards[0].top-cards[3].top)<1 : cards[2].top>cards[0].bottom),"dictation stats form one row, or two rows when narrow");
-    require(activity.top>=cards[3].bottom && keys.top>=activity.bottom,"the order is stats, activity, shortcuts");
-    for (const box of [keys,activity]) require(Math.abs(box.left-cards[0].left)<1 && Math.abs(box.right-Math.max(cards[1].right,cards[3].right))<1,"the cards share the tiles' edges");
-    return {check:name,columns};
+    require(cards.length===4 && Math.abs(cards[0].top-cards[1].top)<1 && cards[2].top>cards[0].bottom && Math.abs(cards[2].top-cards[3].top)<1,"dictation stats form a 2 by 2 grid");
+    require(Math.abs(activity.right-(keys.left>cards[1].right?keys.right:cards[1].right))<1,"activity spans the page's content to its right edge");
+    if(keys.left>cards[1].right) require(Math.abs(keys.top-cards[0].top)<1 && Math.abs(keys.bottom-cards[2].bottom)<1 && activity.top>=Math.max(cards[2].bottom,keys.bottom) && Math.abs(activity.left-cards[0].left)<1,"shortcuts stand beside the totals and end with them, and the heatmap runs under both");
+    else require(activity.top>=cards[2].bottom && keys.top>=activity.bottom,"narrow order is stats, activity, shortcuts");
+    return {check:name,columns:keys.left>cards[1].right?2:1};
   }
   if(name === "thread-measure") {
     const composer=[...document.querySelectorAll('.page-agent .composer')].find(el=>visible(el)&&!el.closest('[hidden]')), cap=parseFloat(getComputedStyle(composer).maxWidth);
@@ -11054,12 +11056,12 @@ export function checkRendered(name, context = {}) {
     require(document.querySelectorAll('.page-overview .keys-card .kc-row').length === 5, "the shortcuts card lists the tidy key beside the others");
     const boxes = cards.map(card => card.getBoundingClientRect());
     const desktop = document.querySelector('.dictation-content').clientWidth >= 700;
-    require(desktop ? boxes.every(box => box.top === boxes[0].top) : boxes[0].top === boxes[1].top && boxes[2].top > boxes[0].bottom && boxes[2].top === boxes[3].top, "totals stand in one row, or two rows when narrow");
+    require(boxes[0].top === boxes[1].top && boxes[2].top > boxes[0].bottom && boxes[2].top === boxes[3].top, "totals keep two by two rows at every width");
     for (const card of cards) require(getComputedStyle(card).borderTopWidth === '1px' && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', "each total has its own card surface");
     const activity = document.querySelector('.page-overview .activity').getBoundingClientRect();
     const shortcuts = document.querySelector('.page-overview .keys-card').getBoundingClientRect();
-    require(activity.top >= boxes[3].bottom && shortcuts.top >= activity.bottom, "totals, activity and shortcuts follow each other");
-    require(Math.abs(shortcuts.width - activity.width) < 1 && Math.abs(shortcuts.left - boxes[0].left) < 1, "both cards share the totals' edges");
+    require(activity.top >= boxes[3].bottom, "activity follows the totals");
+    require(desktop ? shortcuts.left >= boxes[1].right && activity.top >= shortcuts.bottom && Math.abs(activity.right - shortcuts.right) < 1 : shortcuts.top >= activity.bottom && Math.abs(shortcuts.width - activity.width) < 1, "side by side the heatmap runs under totals and shortcuts; compact windows order totals, full-width activity, then full-width shortcuts");
     require(document.querySelector('.heat rect.h1, .heat rect.h2, .heat rect.h3, .heat rect.h4').getBoundingClientRect().width >= 17, "activity days retain larger readable cells");
     return { check: name, desktop, cardWidth: boxes[0].width };
   }

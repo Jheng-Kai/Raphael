@@ -23,8 +23,8 @@ WAITING_RULE = (
     "from the kind marked not_wanted; skipped says only that this one was passed over. At most three proposals a run."
 )
 BRIEF_PROMPT = (
-    "Morning brief. Read what changed since yesterday with the read tools this run has (mail, calendar, tasks, the team's "
-    "recent work), then write one short brief: what happened, what waits for the owner today, what is at risk. "
+    "Today's highlights. Read what changed since yesterday with the read tools this run has (mail, calendar, tasks, the team's "
+    "recent work), then tell the owner in one short message: what happened, what waits for them today, what is at risk. "
     "Read only: send, post, pay, delete and change nothing. " + WAITING_RULE
 )
 NOTHING_NEW = " When nothing new waits on the owner, end with one short line and propose nothing."

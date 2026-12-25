@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -351,6 +352,24 @@ def test_loading_builds_the_segmenter_and_the_engine_once(speech_in):
     assert loads.segmenters[0].path == manager.dir("silero-vad") / "silero_vad_v5.onnx"
     assert speech.engine() is loads.engines[0]
     assert speech.dictation_segmenter is speech.dictation_segmenter
+
+
+def test_the_voice_loads_while_windows_has_its_driver_names_ready(speech_in, monkeypatch):
+    ready = []
+
+    @contextmanager
+    def names():
+        ready.append(True)
+        yield
+        ready.pop()
+
+    monkeypatch.setattr(app_module, "compiled_driver_names", names)
+    speech, loads, _ = speech_in()
+    seen = []
+    loads.segmenter_gate = SimpleNamespace(wait=lambda _s: seen.append(("ears", *ready)) or True)
+    loads.engine_gate = SimpleNamespace(wait=lambda _s: seen.append(("words", *ready)) or True)
+    speech.load_pending()
+    assert seen == [("ears", True), ("words", True)] and ready == []
 
 
 def test_loading_builds_only_what_is_downloaded(speech_in):

@@ -197,6 +197,11 @@ checked version job output in both modes. Signed mode refuses missing or malform
 and a mismatched trusted-comment version. These offline contracts do not prove a CI build or
 GitHub publication. Without a compiled public key the native check returns before contacting the feed, and only the
 newer-data startup screen offers the releases page.
+An update fetches only the pieces of the app's files that this copy lacks and swaps the changed files with no installer window
+(R-APP-UPDATE-02, `update_files.rs`; the release side is `scripts/make-update-pack.mjs`); the whole installer stays the way
+whenever that cannot be done, and the first version that knows this still arrives by the whole installer. The offline tests cover the pieces, the swap, its undoing and the fallback;
+`verify-windows-install.ps1` makes the pack from the installed app and checks that uninstalling removes files an update added.
+A real swap with a restart on Windows and on a Mac is a native check.
 Checks go on even when a download is ready; a newer signed download replaces it only after it passes verification.
 A check or press with a ready download looks for a newer version first and uses the ready download if checking or
 downloading fails. The selected download is verified again before installation. Active or waiting members defer

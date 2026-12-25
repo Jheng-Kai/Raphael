@@ -64,6 +64,12 @@ test("a day without words is filled as the empty step of the scale, and a day be
   expect(css("styles.css")).toContain("background: var(--tg-off);");
 });
 
+test("the outline of a day at the edge of the activity chart is whole", () => {
+  const sheet = css("dictation-overview.css").replace(/\r\n/g, "\n");
+  expect(sheet).toMatch(/^\.heat \{[^}]*overflow: visible;/m);
+  expect(sheet).not.toMatch(/\.heat-box[^{]*\{[^}]*overflow/);
+});
+
 test("a chosen tile of the first run is told by its check alone, in both themes, and wears no fill or ring", () => {
   const styles = css("styles.css");
   expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toBeNull();

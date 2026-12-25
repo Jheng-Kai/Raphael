@@ -8,6 +8,7 @@ export const READ_BY_RUST_TESTS = [
   "app/package.json",
   "app/package-lock.json",
   "app/scripts/tauri.mjs",
+  "app/scripts/make-update-pack.mjs",
   "app/scripts/look/native/startup-probe.js",
   "app/vite.config.ts",
   "app/tsconfig.json",

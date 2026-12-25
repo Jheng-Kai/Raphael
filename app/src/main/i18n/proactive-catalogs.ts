@@ -11,6 +11,7 @@ export const proactiveZh = {
   "proactive.tasksEmpty": "還沒有任務",
   "proactive.routine": "例行任務", "proactive.newMember": "需要新史萊姆", "proactive.members": "{p0} 位史萊姆", "proactive.membersOne": "1 位史萊姆", "proactive.dismiss": "不感興趣", "proactive.start": "開始", "proactive.like": "喜歡這類提議", "proactive.skip": "略過", "proactive.finish": "完成", "proactive.willCreate": "會新建史萊姆：{p0}", "proactive.included": "會做的事",
   "proactive.stepLine": "來自{p0}的任務", "proactive.idea": "任務提議",
+  "proactive.out": "正在做任務：{p0}", "proactive.outWaiting": "在任務裡等你：{p0}", "proactive.openTask": "開啟任務",
   "proactive.replyTask": "回覆這個任務", "proactive.suggest": "建議", "proactive.notNow": "先不用",
   "proactive.builtin": "內建例行任務",
 } as const;
@@ -30,6 +31,7 @@ export const proactiveEn: ProactiveWords = {
   "proactive.tasksEmpty": "No tasks yet",
   "proactive.routine": "Routine", "proactive.newMember": "Needs a new slime", "proactive.members": "{p0} slimes", "proactive.membersOne": "1 slime", "proactive.dismiss": "Not interested", "proactive.start": "Start", "proactive.like": "I like ideas like this", "proactive.skip": "Skip", "proactive.finish": "Done", "proactive.willCreate": "Will create a new slime: {p0}", "proactive.included": "What's included",
   "proactive.stepLine": "Task from {p0}", "proactive.idea": "Task idea",
+  "proactive.out": "Working on a task: {p0}", "proactive.outWaiting": "Waiting for you in a task: {p0}", "proactive.openTask": "Open task",
   "proactive.replyTask": "Reply to this task", "proactive.suggest": "Suggested", "proactive.notNow": "Not now",
   "proactive.builtin": "Built-in routines",
 };
@@ -47,6 +49,7 @@ export const proactiveJa: ProactiveWords = {
   "proactive.tasksEmpty": "タスクはまだありません",
   "proactive.routine": "定期タスク", "proactive.newMember": "新しいスライムが必要", "proactive.members": "スライム {p0} 体", "proactive.membersOne": "スライム 1 体", "proactive.dismiss": "興味なし", "proactive.start": "開始", "proactive.like": "こういう提案が好き", "proactive.skip": "スキップ", "proactive.finish": "完了", "proactive.willCreate": "新しいスライムを作成します：{p0}", "proactive.included": "含まれること",
   "proactive.stepLine": "{p0} からのタスク", "proactive.idea": "タスクの提案",
+  "proactive.out": "タスクを進めています：{p0}", "proactive.outWaiting": "タスクで返事を待っています：{p0}", "proactive.openTask": "タスクを開く",
   "proactive.replyTask": "このタスクに返信", "proactive.suggest": "おすすめ", "proactive.notNow": "今はしない",
   "proactive.builtin": "組み込みの定期タスク",
 };
@@ -64,6 +67,7 @@ export const proactiveZhCN: ProactiveWords = {
   "proactive.tasksEmpty": "还没有任务",
   "proactive.routine": "例行任务", "proactive.newMember": "需要新史莱姆", "proactive.members": "{p0} 位史莱姆", "proactive.membersOne": "1 位史莱姆", "proactive.dismiss": "不感兴趣", "proactive.start": "开始", "proactive.like": "喜欢这类提议", "proactive.skip": "跳过", "proactive.finish": "完成", "proactive.willCreate": "会新建史莱姆：{p0}", "proactive.included": "会做的事",
   "proactive.stepLine": "来自{p0}的任务", "proactive.idea": "任务提议",
+  "proactive.out": "正在做任务：{p0}", "proactive.outWaiting": "在任务里等你：{p0}", "proactive.openTask": "打开任务",
   "proactive.replyTask": "回复这个任务", "proactive.suggest": "建议", "proactive.notNow": "先不用",
   "proactive.builtin": "内置例行任务",
 };
@@ -81,6 +85,7 @@ export const proactiveKo: ProactiveWords = {
   "proactive.tasksEmpty": "아직 작업이 없습니다",
   "proactive.routine": "정기 작업", "proactive.newMember": "새 슬라임 필요", "proactive.members": "슬라임 {p0}명", "proactive.membersOne": "슬라임 1명", "proactive.dismiss": "관심 없음", "proactive.start": "시작", "proactive.like": "이런 제안이 좋아요", "proactive.skip": "건너뛰기", "proactive.finish": "완료", "proactive.willCreate": "새 슬라임을 만듭니다: {p0}", "proactive.included": "포함된 일",
   "proactive.stepLine": "{p0}의 작업", "proactive.idea": "작업 제안",
+  "proactive.out": "작업을 하고 있습니다: {p0}", "proactive.outWaiting": "작업에서 답을 기다리고 있습니다: {p0}", "proactive.openTask": "작업 열기",
   "proactive.replyTask": "이 작업에 답장", "proactive.suggest": "추천", "proactive.notNow": "나중에",
   "proactive.builtin": "기본 정기 작업",
 };
@@ -98,6 +103,7 @@ export const proactiveEs: ProactiveWords = {
   "proactive.tasksEmpty": "Aún no hay tareas",
   "proactive.routine": "Rutina", "proactive.newMember": "Hace falta un slime nuevo", "proactive.members": "{p0} slimes", "proactive.membersOne": "1 slime", "proactive.dismiss": "No me interesa", "proactive.start": "Empezar", "proactive.like": "Me gustan estas propuestas", "proactive.skip": "Omitir", "proactive.finish": "Completar", "proactive.willCreate": "Creará un slime nuevo: {p0}", "proactive.included": "Qué incluye",
   "proactive.stepLine": "Tarea de {p0}", "proactive.idea": "Propuesta de tarea",
+  "proactive.out": "Trabajando en una tarea: {p0}", "proactive.outWaiting": "Te espera en una tarea: {p0}", "proactive.openTask": "Abrir tarea",
   "proactive.replyTask": "Responder a esta tarea", "proactive.suggest": "Sugerencia", "proactive.notNow": "Ahora no",
   "proactive.builtin": "Rutinas integradas",
 };
@@ -115,6 +121,7 @@ export const proactiveFr: ProactiveWords = {
   "proactive.tasksEmpty": "Aucune tâche pour l’instant",
   "proactive.routine": "Routine", "proactive.newMember": "Nouveau slime nécessaire", "proactive.members": "{p0} slimes", "proactive.membersOne": "1 slime", "proactive.dismiss": "Pas intéressé", "proactive.start": "Commencer", "proactive.like": "J’aime ce genre de proposition", "proactive.skip": "Passer", "proactive.finish": "Terminer", "proactive.willCreate": "Créera un nouveau slime : {p0}", "proactive.included": "Ce qui est prévu",
   "proactive.stepLine": "Tâche confiée par {p0}", "proactive.idea": "Proposition de tâche",
+  "proactive.out": "Travaille sur une tâche : {p0}", "proactive.outWaiting": "Vous attend dans une tâche : {p0}", "proactive.openTask": "Ouvrir la tâche",
   "proactive.replyTask": "Répondre à cette tâche", "proactive.suggest": "Suggestion", "proactive.notNow": "Pas maintenant",
   "proactive.builtin": "Routines intégrées",
 };
@@ -132,6 +139,7 @@ export const proactiveDe: ProactiveWords = {
   "proactive.tasksEmpty": "Noch keine Aufgaben",
   "proactive.routine": "Routine", "proactive.newMember": "Braucht einen neuen Slime", "proactive.members": "{p0} Slimes", "proactive.membersOne": "1 Slime", "proactive.dismiss": "Kein Interesse", "proactive.start": "Starten", "proactive.like": "Solche Vorschläge gefallen mir", "proactive.skip": "Überspringen", "proactive.finish": "Erledigt", "proactive.willCreate": "Legt einen neuen Slime an: {p0}", "proactive.included": "Was dazugehört",
   "proactive.stepLine": "Aufgabe von {p0}", "proactive.idea": "Aufgabenvorschlag",
+  "proactive.out": "Arbeitet an einer Aufgabe: {p0}", "proactive.outWaiting": "Wartet in einer Aufgabe auf dich: {p0}", "proactive.openTask": "Aufgabe öffnen",
   "proactive.replyTask": "Auf diese Aufgabe antworten", "proactive.suggest": "Empfohlen", "proactive.notNow": "Jetzt nicht",
   "proactive.builtin": "Eingebaute Routinen",
 };
@@ -149,6 +157,7 @@ export const proactivePtBR: ProactiveWords = {
   "proactive.tasksEmpty": "Ainda não há tarefas",
   "proactive.routine": "Rotina", "proactive.newMember": "Precisa de um slime novo", "proactive.members": "{p0} slimes", "proactive.membersOne": "1 slime", "proactive.dismiss": "Não tenho interesse", "proactive.start": "Começar", "proactive.like": "Gosto de propostas assim", "proactive.skip": "Pular", "proactive.finish": "Concluir", "proactive.willCreate": "Vai criar um slime novo: {p0}", "proactive.included": "O que inclui",
   "proactive.stepLine": "Tarefa de {p0}", "proactive.idea": "Proposta de tarefa",
+  "proactive.out": "Trabalhando em uma tarefa: {p0}", "proactive.outWaiting": "Esperando você em uma tarefa: {p0}", "proactive.openTask": "Abrir tarefa",
   "proactive.replyTask": "Responder a esta tarefa", "proactive.suggest": "Sugestão", "proactive.notNow": "Agora não",
   "proactive.builtin": "Rotinas integradas",
 };
@@ -166,6 +175,7 @@ export const proactiveIt: ProactiveWords = {
   "proactive.tasksEmpty": "Ancora nessuna attività",
   "proactive.routine": "Routine", "proactive.newMember": "Serve un nuovo slime", "proactive.members": "{p0} slime", "proactive.membersOne": "1 slime", "proactive.dismiss": "Non mi interessa", "proactive.start": "Inizia", "proactive.like": "Mi piacciono proposte così", "proactive.skip": "Salta", "proactive.finish": "Completa", "proactive.willCreate": "Creerà un nuovo slime: {p0}", "proactive.included": "Cosa include",
   "proactive.stepLine": "Attività da {p0}", "proactive.idea": "Proposta di attività",
+  "proactive.out": "Sta lavorando a un'attività: {p0}", "proactive.outWaiting": "Ti aspetta in un'attività: {p0}", "proactive.openTask": "Apri attività",
   "proactive.replyTask": "Rispondi a questa attività", "proactive.suggest": "Consigliata", "proactive.notNow": "Non ora",
   "proactive.builtin": "Routine integrate",
 };
@@ -183,6 +193,7 @@ export const proactiveRu: ProactiveWords = {
   "proactive.tasksEmpty": "Задач пока нет",
   "proactive.routine": "Регулярная задача", "proactive.newMember": "Нужен новый слайм", "proactive.members": "Слаймов: {p0}", "proactive.membersOne": "Слаймов: 1", "proactive.dismiss": "Неинтересно", "proactive.start": "Начать", "proactive.like": "Нравятся такие предложения", "proactive.skip": "Пропустить", "proactive.finish": "Завершить", "proactive.willCreate": "Создаст нового слайма: {p0}", "proactive.included": "Что входит",
   "proactive.stepLine": "Задача от {p0}", "proactive.idea": "Идея задачи",
+  "proactive.out": "Работает над задачей: {p0}", "proactive.outWaiting": "Ждёт вас в задаче: {p0}", "proactive.openTask": "Открыть задачу",
   "proactive.replyTask": "Ответить в этой задаче", "proactive.suggest": "Совет", "proactive.notNow": "Не сейчас",
   "proactive.builtin": "Встроенные регулярные задачи",
 };
@@ -200,6 +211,7 @@ export const proactiveVi: ProactiveWords = {
   "proactive.tasksEmpty": "Chưa có nhiệm vụ",
   "proactive.routine": "Tác vụ định kỳ", "proactive.newMember": "Cần slime mới", "proactive.members": "{p0} slime", "proactive.membersOne": "1 slime", "proactive.dismiss": "Không quan tâm", "proactive.start": "Bắt đầu", "proactive.like": "Tôi thích đề xuất kiểu này", "proactive.skip": "Bỏ qua", "proactive.finish": "Hoàn thành", "proactive.willCreate": "Sẽ tạo slime mới: {p0}", "proactive.included": "Bao gồm",
   "proactive.stepLine": "Nhiệm vụ từ {p0}", "proactive.idea": "Đề xuất nhiệm vụ",
+  "proactive.out": "Đang làm nhiệm vụ: {p0}", "proactive.outWaiting": "Đang chờ bạn trong nhiệm vụ: {p0}", "proactive.openTask": "Mở nhiệm vụ",
   "proactive.replyTask": "Trả lời nhiệm vụ này", "proactive.suggest": "Gợi ý", "proactive.notNow": "Để sau",
   "proactive.builtin": "Tác vụ định kỳ có sẵn",
 };
@@ -217,6 +229,7 @@ export const proactiveTh: ProactiveWords = {
   "proactive.tasksEmpty": "ยังไม่มีงาน",
   "proactive.routine": "งานประจำ", "proactive.newMember": "ต้องมีสไลม์ใหม่", "proactive.members": "สไลม์ {p0} ตัว", "proactive.membersOne": "สไลม์ 1 ตัว", "proactive.dismiss": "ไม่สนใจ", "proactive.start": "เริ่ม", "proactive.like": "ชอบข้อเสนอแบบนี้", "proactive.skip": "ข้าม", "proactive.finish": "เสร็จสิ้น", "proactive.willCreate": "จะสร้างสไลม์ใหม่: {p0}", "proactive.included": "สิ่งที่จะทำ",
   "proactive.stepLine": "งานจาก {p0}", "proactive.idea": "ข้อเสนองาน",
+  "proactive.out": "กำลังทำงาน: {p0}", "proactive.outWaiting": "รอคุณอยู่ในงาน: {p0}", "proactive.openTask": "เปิดงาน",
   "proactive.replyTask": "ตอบกลับงานนี้", "proactive.suggest": "แนะนำ", "proactive.notNow": "ยังไม่ใช้",
   "proactive.builtin": "งานประจำในตัว",
 };
@@ -234,6 +247,7 @@ export const proactiveId: ProactiveWords = {
   "proactive.tasksEmpty": "Belum ada tugas",
   "proactive.routine": "Rutinitas", "proactive.newMember": "Perlu slime baru", "proactive.members": "{p0} slime", "proactive.membersOne": "1 slime", "proactive.dismiss": "Tidak tertarik", "proactive.start": "Mulai", "proactive.like": "Suka usulan seperti ini", "proactive.skip": "Lewati", "proactive.finish": "Selesaikan", "proactive.willCreate": "Akan membuat slime baru: {p0}", "proactive.included": "Yang termasuk",
   "proactive.stepLine": "Tugas dari {p0}", "proactive.idea": "Usulan tugas",
+  "proactive.out": "Sedang mengerjakan tugas: {p0}", "proactive.outWaiting": "Menunggu Anda di tugas: {p0}", "proactive.openTask": "Buka tugas",
   "proactive.replyTask": "Balas tugas ini", "proactive.suggest": "Saran", "proactive.notNow": "Nanti saja",
   "proactive.builtin": "Rutinitas bawaan",
 };
@@ -251,6 +265,7 @@ export const proactiveTr: ProactiveWords = {
   "proactive.tasksEmpty": "Henüz görev yok",
   "proactive.routine": "Rutin", "proactive.newMember": "Yeni bir slime gerekiyor", "proactive.members": "{p0} slime", "proactive.membersOne": "1 slime", "proactive.dismiss": "İlgilenmiyorum", "proactive.start": "Başlat", "proactive.like": "Bu tür önerileri beğeniyorum", "proactive.skip": "Geç", "proactive.finish": "Tamamla", "proactive.willCreate": "Yeni slime oluşturacak: {p0}", "proactive.included": "Neler var",
   "proactive.stepLine": "{p0} tarafından verilen görev", "proactive.idea": "Görev önerisi",
+  "proactive.out": "Bir görev üzerinde çalışıyor: {p0}", "proactive.outWaiting": "Bir görevde sizi bekliyor: {p0}", "proactive.openTask": "Görevi aç",
   "proactive.replyTask": "Bu görevi yanıtla", "proactive.suggest": "Öneri", "proactive.notNow": "Şimdi değil",
   "proactive.builtin": "Yerleşik rutinler",
 };

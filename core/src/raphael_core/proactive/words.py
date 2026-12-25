@@ -6,9 +6,6 @@ _ROWS = {
     "start": (
         "開始", "Start", "開始", "开始", "시작", "Empezar", "Commencer", "Starten", "Começar", "Inizia", "Начать", "Bắt đầu",
         "เริ่ม", "Mulai", "Başlat"),
-    "started": (
-        "開始了", "Started.", "始めました", "开始了", "시작했습니다", "En marcha.", "C'est parti.", "Gestartet.", "Comecei.", "Avviato.",
-        "Начал.", "Đã bắt đầu.", "เริ่มแล้ว", "Sudah dimulai.", "Başladım."),
     "finished": (
         "每一步都做完了，各步驟的結果如下", "Every step is finished. Here is what each one produced.",
         "すべてのステップが終わりました。それぞれの結果です", "每一步都做完了，各步骤的结果如下",
@@ -107,35 +104,35 @@ _ROWS = {
         "Ergebnis zusammenfassen", "Redigir o resultado", "Scrivere il risultato", "Подвести итог", "Tổng hợp kết quả", "สรุปผล",
         "Merangkum hasil", "Sonucu yazmak"),
     "brief_title": (
-        "晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin",
-        "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng",
-        "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"),
+        "今天的重點", "Today's highlights", "今日のポイント", "今天的重点", "오늘의 핵심", "Lo importante de hoy", "L'essentiel du jour",
+        "Das Wichtigste heute", "Destaques de hoje", "L'essenziale di oggi", "Главное на сегодня", "Điểm chính hôm nay",
+        "สรุปวันนี้", "Yang penting hari ini", "Bugünün öne çıkanları"),
     "patrol_title": (
         "定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход",
         "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"),
     "brief_prompt": (
-        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。寫一則短簡報：發生了什麼、今天有什麼在等我、哪些事有風險。",
-        "Look at what changed since yesterday: mail, calendar, tasks and the team's recent work. Write one short brief: what "
-        "happened, what waits for me today and what is at risk.",
-        "昨日からの変化を確認：メール、カレンダー、タスク、メンバーの最近の作業。短いブリーフィングを1件書く：何があったか、"
-        "今日わたしを待っていること、リスクのあること。",
-        "看看昨天到现在有什么变化：邮件、日历、任务、成员最近做的事。写一则短简报：发生了什么、今天有什么在等我、哪些事有风险。",
-        "어제부터 무엇이 바뀌었는지 살펴봐: 메일, 캘린더, 작업, 멤버들이 최근 한 일. 짧은 브리핑 하나를 써 줘: 무슨 일이 있었는지, "
-        "오늘 나를 기다리는 것, 위험이 있는 것.",
+        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。用一則短訊息告訴我重點：發生了什麼、今天有什麼在等我、哪些事有風險。",
+        "Look at what changed since yesterday: mail, calendar, tasks and the team's recent work. Tell me the highlights in "
+        "one short message: what happened, what waits for me today and what is at risk.",
+        "昨日からの変化を確認：メール、カレンダー、タスク、メンバーの最近の作業。短いメッセージ1件で要点を伝える："
+        "何があったか、今日わたしを待っていること、リスクのあること。",
+        "看看昨天到现在有什么变化：邮件、日历、任务、成员最近做的事。用一则短消息告诉我重点：发生了什么、今天有什么在等我、哪些事有风险。",
+        "어제부터 무엇이 바뀌었는지 살펴봐: 메일, 캘린더, 작업, 멤버들이 최근 한 일. 짧은 메시지 하나로 핵심을 알려 줘: "
+        "무슨 일이 있었는지, 오늘 나를 기다리는 것, 위험이 있는 것.",
         "Mira qué ha cambiado desde ayer: correo, calendario, tareas y el trabajo reciente del equipo. Escribe un resumen breve: "
         "qué ha pasado, qué me espera hoy y qué está en riesgo.",
         "Regarde ce qui a changé depuis hier : e-mails, agenda, tâches et travail récent de l'équipe. Écris un point court : ce "
         "qui s'est passé, ce qui m'attend aujourd'hui et ce qui est à risque.",
-        "Sieh nach, was sich seit gestern geändert hat: E-Mails, Kalender, Aufgaben und die letzte Arbeit des Teams. Schreib ein "
-        "kurzes Briefing: was passiert ist, was heute auf mich wartet und was gefährdet ist.",
+        "Sieh nach, was sich seit gestern geändert hat: E-Mails, Kalender, Aufgaben und die letzte Arbeit des Teams. Sag mir das "
+        "Wichtigste in einer kurzen Nachricht: was passiert ist, was heute auf mich wartet und was gefährdet ist.",
         "Veja o que mudou desde ontem: e-mails, agenda, tarefas e o trabalho recente da equipe. Escreva um resumo curto: o que "
         "aconteceu, o que espera por mim hoje e o que está em risco.",
-        "Guarda cosa è cambiato da ieri: posta, calendario, attività e lavoro recente del team. Scrivi un briefing breve: cosa è "
-        "successo, cosa mi aspetta oggi e cosa è a rischio.",
+        "Guarda cosa è cambiato da ieri: posta, calendario, attività e lavoro recente del team. Dimmi l'essenziale in un "
+        "messaggio breve: cosa è successo, cosa mi aspetta oggi e cosa è a rischio.",
         "Посмотри, что изменилось со вчерашнего дня: почта, календарь, задачи и недавняя работа команды. Напиши короткую сводку: "
         "что произошло, что сегодня ждёт меня и что под угрозой.",
-        "Xem từ hôm qua đến giờ có gì thay đổi: email, lịch, nhiệm vụ và việc gần đây của các thành viên. Viết một bản tin ngắn: "
-        "chuyện gì đã xảy ra, hôm nay có gì đang chờ tôi và việc nào có rủi ro.",
+        "Xem từ hôm qua đến giờ có gì thay đổi: email, lịch, nhiệm vụ và việc gần đây của các thành viên. Cho tôi biết điểm chính "
+        "trong một tin nhắn ngắn: chuyện gì đã xảy ra, hôm nay có gì đang chờ tôi và việc nào có rủi ro.",
         "ดูว่าตั้งแต่เมื่อวานมีอะไรเปลี่ยนไปบ้าง: อีเมล ปฏิทิน งาน และสิ่งที่สมาชิกเพิ่งทำ แล้วเขียนสรุปสั้นๆ หนึ่งข้อความ: เกิดอะไรขึ้น "
         "วันนี้มีอะไรรอฉันอยู่ และเรื่องใดมีความเสี่ยง",
         "Lihat apa yang berubah sejak kemarin: email, kalender, tugas, dan pekerjaan terbaru para anggota. Tulis satu ringkasan "
@@ -171,6 +168,28 @@ _ROWS = {
         "selesai. Bicara hanya jika ada hal baru yang membutuhkan saya; jika tidak, tidak perlu bicara.",
         "Son devriyeden beri yeni bir şey var mı bak: e-posta, takvimin önümüzdeki üç günü ve ekibin bitmemiş işleri. Yalnızca "
         "yeni bir şey bana ihtiyaç duyuyorsa söyle, yoksa bir şey söyleme."),
+}
+
+BEFORE = {
+    "brief_title": (
+        "晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin",
+        "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng",
+        "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"),
+    "brief_prompt": (
+        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。寫一則短簡報：發生了什麼、今天有什麼在等我、哪些事有風險。",
+        "Look at what changed since yesterday: mail, calendar, tasks and the team's recent work. Write one short brief: what "
+        "happened, what waits for me today and what is at risk.",
+        "昨日からの変化を確認：メール、カレンダー、タスク、メンバーの最近の作業。短いブリーフィングを1件書く：何があったか、"
+        "今日わたしを待っていること、リスクのあること。",
+        "看看昨天到现在有什么变化：邮件、日历、任务、成员最近做的事。写一则短简报：发生了什么、今天有什么在等我、哪些事有风险。",
+        "어제부터 무엇이 바뀌었는지 살펴봐: 메일, 캘린더, 작업, 멤버들이 최근 한 일. 짧은 브리핑 하나를 써 줘: 무슨 일이 있었는지, "
+        "오늘 나를 기다리는 것, 위험이 있는 것.",
+        "Sieh nach, was sich seit gestern geändert hat: E-Mails, Kalender, Aufgaben und die letzte Arbeit des Teams. Schreib ein "
+        "kurzes Briefing: was passiert ist, was heute auf mich wartet und was gefährdet ist.",
+        "Guarda cosa è cambiato da ieri: posta, calendario, attività e lavoro recente del team. Scrivi un briefing breve: cosa è "
+        "successo, cosa mi aspetta oggi e cosa è a rischio.",
+        "Xem từ hôm qua đến giờ có gì thay đổi: email, lịch, nhiệm vụ và việc gần đây của các thành viên. Viết một bản tin ngắn: "
+        "chuyện gì đã xảy ra, hôm nay có gì đang chờ tôi và việc nào có rủi ro."),
 }
 
 WORDS = {key: dict(zip(_ORDER, row, strict=True)) for key, row in _ROWS.items()}

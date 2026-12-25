@@ -77,6 +77,30 @@ test("a finished task is listed by its title beside the face, never as one more 
   expect(open).toHaveBeenCalledWith(1, 70);
 });
 
+test("a member at work in a task is listed by the task and opens it, and what waits there is seen once the task is opened, whoever waits", async () => {
+  setLocale("zh-TW");
+  const button = document.createElement("button"), open = vi.fn();
+  document.body.append(button);
+  let roster = people().map(member => ({ ...member, main_conversation_id: member.id * 10 }) as unknown as Member);
+  const light = mountStatusLight(button, { roster: () => roster, face: member => `<span class="av">${member.id}</span>`, open,
+    task: conversation => conversation === 70 ? "整理發票" : undefined, out: id => id === 2 ? 70 : undefined });
+  setSlimeState(1, "working"); setSlimeState(2, "working");
+  await flush();
+  button.click();
+  const rows = [...document.querySelectorAll<HTMLElement>(".menu-choice")];
+  expect(rows.map(row => row.dataset.value)).toEqual(["1", "2:70"]);
+  expect(rows[1]!.textContent).toContain("整理發票");
+  rows[1]!.click();
+  expect(open).toHaveBeenCalledWith(2, 70);
+  roster = roster.map(member => member.id === 2 ? { ...member, waiting_cards: [{ id: "hand-back", conversation_id: 70 }] } as unknown as Member : member);
+  light.draw(); await flush();
+  expect(button.dataset.dot).toBe("needs");
+  light.opened(1, 10); await flush();
+  expect(button.dataset.dot).toBe("needs");
+  light.opened(1, 70); await flush();
+  expect(button.dataset.dot).toBeUndefined();
+});
+
 test("finished work the owner has not opened is listed before 工作中 under 完成, work that went wrong waits with the others, each row with its dot", async () => {
   const { button } = mount(() => [...people([], { 1: "done", 2: "failed" }), ...people([], { 3: "message" }).filter(member => member.id === 3).map(member => ({ ...member, id: 4 }))]);
   setSlimeState(3, "working");

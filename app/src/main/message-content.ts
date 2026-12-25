@@ -112,8 +112,8 @@ function plainHTML(text: string, query: string): string {
   return highlightHTML(text, query).replace(WHOLE_WORD, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`);
 }
 
-const ownerLinkHTML = (address: string, words: string): string =>
-  `<a class="message-link" href="${esc(address)}" data-act="open-url" data-url="${esc(address)}"` +
+const ownerLinkHTML = (address: string, words: string, typed = false): string =>
+  `<a class="message-link${typed ? " typed-address" : ""}" href="${esc(address)}" data-act="open-url" data-url="${esc(address)}"` +
   `${messageUrl(address) ? ` data-link-url="${esc(address)}"` : ""} rel="noreferrer noopener">${words}</a>`;
 
 export function ownerTextHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
@@ -129,7 +129,7 @@ export function ownerTextHTML(text: string, query: string, mentions: readonly Me
     html += words(text.slice(from, start));
     const label = highlightHTML(raw, query);
     html += url
-      ? ownerLinkHTML(raw, label)
+      ? ownerLinkHTML(raw, label, true)
       : `<a class="message-link" href="#skill-${id}" data-act="open-owner-skill" data-skill="${id}">${label}</a>`;
     from = tokens.lastIndex = start + raw.length;
   }

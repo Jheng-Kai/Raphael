@@ -18,6 +18,7 @@ from datetime import tzinfo
 from pathlib import Path
 from typing import Any
 
+from ..agent.attribution import is_task_step, performer
 from ..agent.history import AgentHistory, Turn
 from ..agent.persona import normalize_language, phrase
 from ..agent.speaker import BUILTIN_TOOL_IDS, RAPHAEL_NAMES, Speaker, is_raphael_name
@@ -479,7 +480,8 @@ class MembersService:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
-            if turn is not None and (turn.scope != "private" or self._history.silent(turn_id)):
+            if turn is not None and (turn.scope != "private" or self._history.silent(turn_id) or is_task_step(turn)
+                                     and not self._conn.execute("SELECT 1 FROM proactive_tasks WHERE report_turn_id=?", (turn_id,)).fetchone()):
                 return
             if turn is not None and notice:
                 self._deliver_turn(turn)
@@ -754,7 +756,7 @@ class MembersService:
         self._changed()
         if changed and turn_id and skill["provenance"] == "learned":
             turn = self._history.get(turn_id)
-            if turn is not None and turn.member_id == member_id:
+            if turn is not None and performer(turn) == member_id:
                 self._history.add_message(turn_id, "event", json.dumps({"type": "skill_learned", "name": skill["name"],
                     "action": "updated" if existed else "created"}, ensure_ascii=False))
                 if self._notify:

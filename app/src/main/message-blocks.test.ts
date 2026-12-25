@@ -298,6 +298,10 @@ test("two bubbles join only where their edges face each other, in a member's con
   expect(joined(owner(), owner({ quote: { text: "Sample", author: "Sample" } }))).toBe(0);
   expect(joined(owner(), `<li class="day"></li>`, owner())).toBe(0);
   expect(joined(owner().replace('class="tn', 'class="has-slot-card tn'), owner())).toBe(0);
+  const step = owner({ route: "routine", source: "routine", status: "running", member_id: 0, conversation_id: 40, task_step: { task_id: 5, conversation_id: 40, member_id: 3, member_name: "Sample" } });
+  expect(step).toContain('class="routine-origin"');
+  expect(marks(step)).toEqual([]);
+  expect(joined(step, owner(), step)).toBe(0);
   const said = (id: number, extra: Partial<RoomMessage> = {}): RoomMessage => ({ id, member_id: null, kind: "message", text: "Sample", status: "done", created: id, ...extra } as RoomMessage);
   expect(continuesRoomMessage(said(1), said(2))).toBe(true);
   expect(continuesRoomMessage(said(1), said(2, { attachments: [{ id: "a.png" }] as RoomMessage["attachments"] }))).toBe(false);

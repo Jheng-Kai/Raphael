@@ -97,13 +97,19 @@ function elsewhereCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaitin
 
 export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   const waiting = plan.waiting;
-  if (!waiting) return "";
+  if (!waiting || waiting.kind === "card") return "";
   const busy = !!look.answering?.(`${plan.id}:${waiting.step_id}`) || !!look.answering?.(`task:${plan.id}`);
   if (waiting.kind === "create_member") return createCardHTML(plan, waiting, busy);
   if (waiting.kind === "stuck") return stuckCardHTML(plan, waiting, busy);
   if (waiting.kind === "elsewhere") return elsewhereCardHTML(plan, waiting);
   return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, waiting.member_name)}</div>`;
 }
+
+export const planHTML = (plan: ProactiveTask, look: PlanLook): string => stepsHTML(plan, look) + waitingHTML(plan, look);
+
+export const outHTML = (task: ProactiveTask): string =>
+  `<div class="quota-chip signin-chip rz-out" role="status">${ico("steps")}<span>${esc(t(task.state === "needs" ? "proactive.outWaiting" : "proactive.out", { p0: task.title }))}</span>` +
+  `${btn(esc(t("proactive.openTask")), "sm", ` data-rz="open-task" data-task="${task.id}" data-conversation="${task.conversation_id}"`)}</div>`;
 
 export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }
 

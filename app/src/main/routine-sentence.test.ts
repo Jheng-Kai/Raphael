@@ -45,6 +45,18 @@ test("a routine transcript line names the routine and opens the exact routine", 
   expect(document.body.textContent).not.toContain('POST');
 });
 
+test("a member's step in the task's conversation is headed by its face, its name and the goal, and has nothing to open", () => {
+  const step = (member_id: number, face: string): string => routineLineHTML({ id: 12, conversation_id: 40, member_id: 0, question: "Draft the sample text",
+    task_step: { task_id: 5, conversation_id: 40, member_id, member_name: "Sample" } } as unknown as Parameters<typeof routineLineHTML>[0], undefined, { memberFace: id => face && `<i class="av">${face}${id}</i>` });
+  document.body.innerHTML = step(3, "face");
+  expect([...document.querySelector(".routine-origin")!.children].map(part => part.textContent)).toEqual(["face3", "Sample", "Draft the sample text"]);
+  expect(document.querySelector("button")).toBeNull();
+  for (const plain of [step(0, "face"), step(3, "")]) {
+    document.body.innerHTML = plain;
+    expect(document.querySelector(".routine-origin")!.textContent).toBe("Draft the sample text");
+  }
+});
+
 test("a step of Raphael's own, in the task's conversation, is headed by its goal and has nothing to open", () => {
   const step = (conversation_id: number, of: number | null = 40): string => routineLineHTML({ id: 12, conversation_id, question: "Draft the sample text", task_step: { task_id: 5, conversation_id: of } } as unknown as AgentTurn);
   document.body.innerHTML = step(40);

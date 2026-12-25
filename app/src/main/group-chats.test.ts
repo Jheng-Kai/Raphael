@@ -909,6 +909,12 @@ test("a room table at the end of a reply is a rich card while its work goes on a
  expect(document.querySelectorAll('.au-room-message .ans')).toHaveLength(1);
 });
 
+test("a member that waits for an answer elsewhere still reads as thinking while it speaks in a room",async()=>{
+ api.membersList.mockResolvedValue({groups:[],members:[{id:1,name:"Alice",avatar:"pack:a:r0c0",role:"",group_id:null,pinned:false,position:0,unread:false,waiting:true,activity:"blocked",activity_label:"Waiting for your answer"}]});
+ api.roomMessages.mockResolvedValue({messages:[{id:1,member_id:1,text:'',created:1,status:'running'}]});await pane();
+ expect(document.querySelector('.au-room-thinking')!.textContent).toBe('AliceThinking');
+});
+
 test("each working member has a live action row which disappears when completed",async()=>{
  const replies=[{id:1,member_id:1,text:'',created:1,status:'running'},{id:2,member_id:0,text:'',created:2,status:'running'}];
  api.roomMessages.mockResolvedValue({messages:replies});await pane();

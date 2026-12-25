@@ -149,11 +149,11 @@
 .chat-message:not(:has(> .message-actions)) { column-gap: 0; }
 .chat-message:has(> :is(.routine-origin, .message-quote)) > .message-actions { grid-row: 2; }
 .chat-message > .turn-event { width: fit-content; max-width: 100%; margin-inline: auto; }
-.owner-message { grid-template-columns: auto fit-content(var(--pa-bw)); justify-items: end; margin-inline-start: auto; max-width: min(var(--pa-bw), 88%, 100% - 82px); }
+.owner-message { grid-template-columns: 0 fit-content(var(--pa-bw)); column-gap: 0; justify-items: end; margin-inline-start: auto; max-width: min(var(--pa-bw), 88%, 100% - 82px); }
 .owner-message > * { grid-column: 2; }
-.owner-message > .message-actions { grid-column: 1; }
+.owner-message > .message-actions { grid-column: 1; max-width: none; padding-inline-end: var(--sp-1); }
 .chat-message:has(> .message-quote) { grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); }
-.owner-message:has(> .message-quote) { grid-template-columns: minmax(0, 1fr) auto fit-content(var(--pa-bw)); }
+.owner-message:has(> .message-quote) { grid-template-columns: minmax(0, 1fr) 0 fit-content(var(--pa-bw)); }
 .owner-message:has(> .message-quote) > * { grid-column: 3; }
 .owner-message:has(> .message-quote) > .message-actions { grid-column: 2; }
 .chat-message > .message-quote { grid-column: 1 / -1; }
@@ -550,13 +550,9 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .owner-content > .bubble { max-width: 100%; }
 .owner-content:has(> .me-files > :is(.attachment-file, .attachment-audio):last-child) { gap: var(--sp-3); }
 .owner-content:has(> .me-files + .bubble > .message-reactions) { gap: var(--sp-5); }
-.owner-message:has(.me-files + .bubble) { --beside: calc(var(--h-ctl-sm) + var(--sp-1)); anchor-scope: --owner-bubble; box-sizing: border-box; column-gap: 0; padding-inline-start: var(--beside); }
-.owner-message:has(.me-files + .bubble):has([data-act="edit-message"]:not([hidden])) { --beside: calc(2 * (var(--h-ctl-sm) + var(--sp-1))); }
-.owner-message:has(.me-files + .bubble):has([data-act="react-message"]) { --beside: calc(var(--h-ctl-sm) + var(--h-message-action) + 2 * var(--sp-1)); }
-.owner-message:has(.me-files + .bubble):has([data-act="react-message"] + [data-room-act="thread"]) { --beside: calc(var(--h-ctl-sm) + 2 * var(--h-message-action) + 3 * var(--sp-1)); }
-.owner-message .me-files:has(+ .bubble) { max-width: calc(100% + var(--beside)); }
+.owner-message:has(.me-files + .bubble) { anchor-scope: --owner-bubble; }
 .owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; }
-.owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }
+.owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: anchor(left); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }
 .owner-message:has(.me-files + .bubble > .message-text > .message-code:last-child):not(:has(.message-expand:not([hidden]))) > .message-actions { translate: 0 calc(50% - var(--pa-bpy) - var(--sp-3) - 12px); }
 .owner-message:has(.me-files + .bubble > .message-text > .message-table:last-child):not(:has(.message-expand:not([hidden]))) > .message-actions { translate: 0 calc(50% - var(--pa-bpy) - var(--sp-3) - var(--sp-2) - 12px); }
 .me-files { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); width: 420px; max-width: 100%; min-width: 0; white-space: normal; }
@@ -682,6 +678,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .mb-chat { background: none; }
 
 .owner-message .bubble .message-link { color: inherit; text-decoration: underline; text-underline-offset: auto; }
+.owner-message .message-link.typed-address { word-break: break-all; }
 .owner-skill-notice { text-align: end; margin: 0 0 var(--sp-2); }
 .cmp-pair { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); }
 .composer .cmp-pair .cmp-voice:is(:hover, :active) { transform: none; }
@@ -707,7 +704,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }
 .owner-message .message-reactions { inset-inline: -15px auto; }
 .ans-line:has(> .ans > .message-reactions) > .message-actions { margin-inline-start: calc(15px - var(--sp-1)); }
-.owner-message:has(.bubble > .message-reactions) > .message-actions { margin-inline-end: calc(15px - var(--sp-1)); }
+.owner-message:has(.bubble > .message-reactions) > .message-actions { padding-inline-end: 15px; }
 .chat-message > .message-reactions { grid-column: 1; grid-row: 1; }
 .chat-message:has(> .message-reactions) { anchor-scope: --first-file; }
 .chat-message:has(> .message-reactions) .me-files > :first-child:not(.attachment-grid:not(.is-multiple), .attachment-thumbs), .chat-message:has(> .message-reactions) .me-files > :is(.attachment-grid:not(.is-multiple), .attachment-thumbs):first-child > :first-child { anchor-name: --first-file; }
@@ -753,6 +750,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .room-side-thread .thread { list-style: none; padding: 0; margin: 0; }
 .room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }
 .room-side-thread .chat-message { max-width: 100%; }
+.room-side-thread .owner-message { --beside: calc(var(--h-ctl-sm) + var(--h-message-action) + 2 * var(--sp-1)); max-width: calc(100% - var(--beside)); }
+.room-side-thread .owner-message .me-files:has(+ .bubble) { max-width: calc(100% + var(--beside)); }
 :where(.main.can-split-thread) .au-room-pane.has-side-thread > .ra-stage:not(.room-side-thread) { margin-right: var(--side-thread-width); }
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 @supports (margin-left: round(down, 1px, 1px)) {

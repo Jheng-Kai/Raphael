@@ -91,11 +91,13 @@ export function prepareReleaseAssets({ installer, notices, signature, updater = 
   if (updater === "disabled" && signature) throw new Error("Disabled updater mode must not include --signature.");
   if (existsSync(output)) throw new Error(`Output directory already exists: ${output}`);
   mkdirSync(output, { recursive: true });
-  copyFileSync(installer, join(output, `Raphael-${version}-windows-x64-setup.exe`));
+  const published = join(output, `Raphael-${version}-windows-x64-setup.exe`);
+  copyFileSync(installer, published);
   if (signature) {
-    const signed = versionedSignature(signature, version);
-    const name = `Raphael-${version}-windows-x64-setup.exe`;
-    writeFileSync(join(output, name + ".sig"), signed + "\n");
+    const [whole, files] = [signature, installer + ".files.json.sig"].map(path => versionedSignature(path, version) + "\n");
+    writeFileSync(published + ".sig", whole);
+    writeFileSync(published + ".files.json.sig", files);
+    for (const part of [".files.json", ".pack"]) copyFileSync(installer + part, published + part);
   }
   copyFileSync(notices, join(output, "THIRD_PARTY_NOTICES.txt"));
   writeFileSync(join(output, "BUILD-INFO.txt"), buildInfo({ version, updater, env, tools }), "utf8");

@@ -107,9 +107,8 @@ async def test_every_read_of_a_tasks_conversation_brings_its_plan_and_no_other_c
     assert fresh["delta"] is True and fresh["plan"] == task
     main = await app.call("agent.history.list", {"member_id": 0, "conversation_id": app.agent.conversations.main(0)})
     assert "plan" not in main and not any("plan" in turn for turn in (*whole["turns"], *main["turns"]))
-    worked = task["steps"][0]["member_id"]
-    steps = (await app.call("agent.history.list", {"member_id": worked}))["turns"]
-    assert [turn["task_step"] for turn in steps if "task_step" in turn] == [{"task_id": task["id"], "conversation_id": task["conversation_id"]}]
+    assert [turn["task_step"]["member_id"] for turn in reversed(whole["turns"]) if "task_step" in turn] == [
+        step["member_id"] for step in task["steps"]]
 
 
 async def in_chat(app, title):
@@ -131,17 +130,16 @@ async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_ste
     assert yes["status"] == "approved" and made is not None
     done = await settled(app, agreed)
     assert done["state"] == "review" and [step["member_id"] for step in done["steps"]] == [made.id, made.id]
-    assert [tuple(row) for row in app._conn.execute("SELECT member_id, state FROM worker_tasks ORDER BY id")] == [
-        (made.id, "done"), (0, "done")]
+    assert [tuple(row) for row in app._conn.execute("SELECT member_id, state FROM worker_tasks ORDER BY id")] == [(made.id, "done")]
 
 
-async def test_a_step_waiting_on_a_card_in_its_members_chat_says_so_and_goes_on_once_it_is_answered(app):
+async def test_a_step_waiting_on_its_card_says_so_and_goes_on_once_it_is_answered(app):
     app.background._client = ScriptedModel(
         turn("", [use("ask_owner", {"question": "Which sample list first?", "options": ["The first", "The second"]}, "c1")]),
         report("Three lists collected."), report("The copy is written."), report("Both steps are finished."))
     task = await settled(app, await started(app))
     assert task["state"] == "needs" and [step["state"] for step in task["steps"]] == ["wait", "todo"]
-    assert (task["waiting"]["kind"], task["waiting"]["member_name"]) == ("elsewhere", "Sample Researcher")
+    assert (task["waiting"]["kind"], task["waiting"]["member_name"]) == ("card", "Sample Researcher")
     [asked] = app.background.owner_questions.pending()
     await app.call("owner_questions.answer", {"id": asked["id"], "answer": "The first"})
     done = await settled(app, task, past=("needs", "running"))
@@ -196,10 +194,11 @@ async def test_closing_the_app_in_the_middle_of_a_task_goes_on_with_that_run_alo
         researcher, writer = (step["member_id"] for step in done["steps"])
         assert runs == ([(researcher, "interrupted"), (researcher, "done"), (writer, "done"), (0, "done")] if nth == 1 else
                         [(researcher, "done"), (writer, "done"), (0, "interrupted"), (0, "done")])
-        turns = (await again.call("agent.history.list", {"member_id": researcher}))["turns"]
-        assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
-        told = (await again.call("agent.history.list", {"conversation_id": task["conversation_id"]}))["turns"]
-        assert [(turn["status"], bool(turn["text"])) for turn in told if turn["route"] == "proactive"] == [("done", True)]
+        told = (await again.call("agent.history.list", {"member_id": 0, "conversation_id": task["conversation_id"]}))["turns"]
+        assert [(turn["task_step"]["member_id"] if "task_step" in turn else 0, turn["status"], bool(turn["text"]))
+                for turn in reversed(told) if turn["id"] != task["run_turn_id"]] == [
+                    (researcher, "done", True), (writer, "done", True), (0, "done", True)]
+        assert (await again.call("agent.history.list", {"member_id": researcher}))["turns"] == []
     finally:
         await again.aclose()
 
@@ -227,19 +226,19 @@ async def test_signing_in_again_runs_only_a_stuck_steps_last_attempt_and_the_tas
     assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
 
 
-async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing_proposed(app):
+async def test_a_new_install_starts_with_the_patrol_on_the_brief_off_and_nothing_proposed(app):
     app.proactive.start_routines()
     app.proactive.start_routines()
     await app.proactive._starting
     overview = await app.call("proactive.overview")
-    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True)]
+    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", False), ("patrol", True)]
     routines = (await app.call("routines.list", {"member_id": 0}))["routines"]
     assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"])
-    assert all(item["enabled"] and item["next_run"] for item in routines)
+    assert all(item["enabled"] == bool(item["next_run"]) for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
     app._conn.execute("UPDATE routines SET next_run_ms = ?", (app.members._now_ms(),))
     app.members.tick()
-    assert app._conn.execute("SELECT COUNT(*) FROM routine_slots WHERE reason = 'held'").fetchone()[0] == 2
+    assert app._conn.execute("SELECT COUNT(*) FROM routine_slots WHERE reason = 'held'").fetchone()[0] == 1
     assert app._conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0] == 0
     app.proactive.propose(kind="task", title="Review sample request", steps=STEPS, source="brief")
     patrol = next(item["routine_id"] for item in overview["builtin"] if item["key"] == "patrol")
@@ -252,7 +251,8 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
 async def with_a_patrol(app):
     app.proactive.start_routines()
     await app.proactive._starting
-    app.proactive.say_turn(app.agent.conversations.main(0), "s0", "Hi", question="Hello", source="app")
+    app.proactive._history.add(session_id="s0", question="Hello", route="answer", prefix="", text="Hi", status="done", source="app",
+                               member_id=0, conversation_id=app.agent.conversations.main(0))
     return app.proactive._settings.get("proactive_routines")["patrol"]
 
 
@@ -390,8 +390,9 @@ async def all_quiet(app):
     await until(read)
 
 
-async def test_a_patrol_due_with_the_morning_brief_leaves_the_word_to_it_and_the_next_one_runs(app):
+async def test_a_patrol_due_with_the_brief_leaves_the_word_to_it_and_the_next_one_runs(app):
     patrol = await with_a_patrol(app)
+    await app.call("proactive.builtin_set", {"key": "brief", "enabled": True})
     brief = app.proactive._settings.get("proactive_routines")["brief"]
 
     def due(*routines):

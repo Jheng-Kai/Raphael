@@ -26,7 +26,7 @@ const duration = (seconds: number): string =>
     .join("");
 
 const card = (value: string, label: string, none = false): string =>
-  `<div class="icard"><div class="k">${esc(label)}</div><div class="v${none ? " none" : ""}">${value}</div></div>`;
+  `<div class="icard"><div class="v${none ? " none" : ""}">${value}</div><div class="k">${esc(label)}</div></div>`;
 
 function statsHTML(s: StatsSummary): string {
   const all = s.all;

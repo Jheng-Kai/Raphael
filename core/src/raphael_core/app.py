@@ -52,6 +52,7 @@ from .brain.providers.registry import ProviderRegistry, ProviderRouter
 from .brain.service import Brain
 from .brain.settings import SettingsStore
 from .brain.windows import use_catalog
+from .device.driver_names import compiled_driver_names
 from .device.models import LOCAL_STT_MODELS, REGISTRY, ModelDownloadError, ModelManager, local_model
 from .integrations.service import IntegrationsService
 from .connectors.cards import ConnectorCards
@@ -364,8 +365,9 @@ class SpeechModels:
                 return
             self._loading = True
         try:
-            self._load(VAD_MODEL, self._build_segmenter)
-            self._load_engine()
+            with compiled_driver_names():
+                self._load(VAD_MODEL, self._build_segmenter)
+                self._load_engine()
         finally:
             with self._cond:
                 self._loading = False
@@ -1410,6 +1412,12 @@ class App(Router):
         thinking = self.agent.stop_session(session_id)
         return await self.background.cancel_session(session_id) or thinking
 
+    def notify(self, method: str, params: dict) -> None:
+        if method == "agent.turn" and (row := self._conn.execute(
+                "SELECT member_id FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
+            params = {**params, "member_id": row[0] or 0}
+        super().notify(method, params)
+
     def _agent_notice(self, method: str, params: dict) -> None:
         if method == "agent.turn" and type(params.get("turn_id")) is int and not params.get("activity_only"):
             if hasattr(self, "agent"):
@@ -1437,7 +1445,7 @@ class App(Router):
     def _worker_notice(self, method: str, params: dict) -> None:
         self.notify(method, params)
         if method == "background.question" and params.get("state") == "waiting":
-            if type(params.get("member_id")) is int:
+            if type(params.get("member_id")) is int and not self.background.of_task(self.background.task(params.get("task_id"))):
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
             return

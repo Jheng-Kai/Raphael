@@ -22,6 +22,7 @@ export function mountStatusLight(button: HTMLElement, o: {
   roster(): readonly Member[];
   face(member: Member): string;
   task(conversation: number | null): string | undefined;
+  out?(id: number): number | undefined;
   open(id: number, conversation: number | null): void;
 }): { draw(): void; opened(id: number, conversation?: number): void } {
   const seen = new Set<string>();
@@ -43,7 +44,7 @@ export function mountStatusLight(button: HTMLElement, o: {
       if (!waiting.size && (member.waiting || state === "blocked")) waiting.set(main, [""]);
       for (const [conversation, cards] of waiting) rows.push({ member, conversation, kind: "needs", cards });
       if (WORKING.has(state ?? "")) {
-        if (!waiting.size) rows.push({ member, conversation: main, kind: "busy" });
+        if (!waiting.size) rows.push({ member, conversation: o.out?.(member.id) ?? main, kind: "busy" });
         continue;
       }
       const threads = member.unread_threads ?? (member.unread ? [{ conversation_id: main, kind: member.unread_kind }] : []);
@@ -114,7 +115,7 @@ export function mountStatusLight(button: HTMLElement, o: {
     draw: later,
     opened(id, conversation) {
       for (const row of shown()) {
-        if (row.member.id !== id || row.conversation !== (conversation ?? row.member.main_conversation_id ?? null)) continue;
+        if (conversation === undefined ? row.member.id !== id || row.conversation !== (row.member.main_conversation_id ?? null) : row.conversation !== conversation) continue;
         for (const card of row.cards ?? []) seen.add(cardKey(row, card));
       }
       later();

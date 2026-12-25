@@ -65,7 +65,7 @@ from ..worker.tool_results import ResultClass
 from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_refusal, canonical, schema_of
 from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
-from .attribution import labelled_lines, owner_lines, owner_words, relayed_answer
+from .attribution import labelled_lines, owner_lines, owner_words, performer, relayed_answer
 from . import first_word
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
@@ -767,6 +767,7 @@ class AgentService:
         background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
         background.conversation_free = self._start_drain
+        background.answering = lambda member_id: member_id in self._inflight_members.values()
         background.turn_removed = self._turn_removed
         self._pool = McpPool(idle_s=PLUGIN_IDLE_S)
         self._planner = Planner(client)
@@ -1381,13 +1382,11 @@ class AgentService:
     async def computer_view_problem(self, member, conversation, transport, problem):
         recovery = ("Check whether your Chrome tab still exists and reopen it if needed." if transport == "host" else
                     "Check the virtual machine and recover it if needed, preserving the workspace.")
-        return await self._steer_scope(
-            (member, conversation),
-            f"[Internal note from the app, not from the owner or an approval. "
-            f"The Computer panel could not {problem}. {recovery} "
-            "Continue the current task if possible. If you cannot recover, tell the owner in your own words.]",
-            harness_note=True,
-        )
+        note = ("[Internal note from the app, not from the owner or an approval. "
+                f"The Computer panel could not {problem}. {recovery} "
+                "Continue the current task if possible. If you cannot recover, tell the owner in your own words.]")
+        return (await self._steer_scope((member, conversation), note, harness_note=True)
+                or await self._steer_scope((0, conversation), note, harness_note=True))
 
     async def _queue_ask(self, ask):
         scope = (ask.speaker.id, ask.conversation_id)
@@ -1901,6 +1900,8 @@ class AgentService:
             del self._inflight[session_id]
             self._inflight_members.pop(session_id, None)
             self._inflight_scopes.pop(session_id, None)
+            if (wake := getattr(self._background, "wake", None)) is not None:
+                wake()
         self._start_drain(scope)
 
     @member_turn(lambda self, ask: ask.speaker.id,
@@ -5185,7 +5186,7 @@ class AgentService:
         logger.info("A request between members went to the background: task %d", task_id)
         if ask.routine_id is not None:
             from ..background.service import skipped_actions
-            skipped = skipped_actions(language, [(name, "approval_required", reason) for name, reason in asking])
+            skipped = skipped_actions(language, asking)
             ask.replies.append(skipped)
             return self._finish(ask, "answer", "understood", skipped, ledger)
         who = speaker.name or RAPHAEL_NAMES[language]
@@ -5345,7 +5346,7 @@ class AgentService:
             return ToolResult(name,True,rooms.speech_context(source.room_id,source.thread_id))
         if name == "room_meeting":
             source = self._history.get(source_turn_id) if source_turn_id else None
-            if (not source or source.scope != 'private' or source.member_id != speaker.id
+            if (not source or source.scope != 'private' or performer(source) != speaker.id
                     or not (owner_interactive or current.is_chief)):
                 return ToolResult(name,False,None,'blocked')
             rooms = getattr(team, 'rooms', None)
@@ -5417,7 +5418,7 @@ class AgentService:
                 "use handoff for separate work by another available colleague."))
         source = self._history.get(source_turn_id) if source_turn_id else None
         try:
-            files = files_to_pass(self._attachment_store, arguments, source if source and source.member_id == speaker.id else None)
+            files = files_to_pass(self._attachment_store, arguments, source if source and performer(source) == speaker.id else None)
         except (RpcError, OSError, ValueError):
             return ToolResult(name, False, None, "bad_arguments")
         ok, said, note = await self.answer_for(
@@ -6527,7 +6528,8 @@ class AgentService:
         reacted = next((item for item in self._history.messages([turn.id]).get(turn.id, [])
                         if str(item["seq"]) == key and item["kind"] in ("reply", "media")), None) if turn is not None else None
         sent = _sent_file(reacted["text"]) if reacted is not None and reacted["kind"] == "media" else ""
-        if (turn is None or speaker is None or turn.scope != "private" or turn.status != "done" or turn.source == "reaction"
+        if (turn is None or speaker is None or performer(turn) != speaker.id
+                or turn.scope != "private" or turn.status != "done" or turn.source == "reaction"
                 or not (turn.text or turn.detail or sent) or self._closing):
             return False
         scope = (turn.member_id, turn.conversation_id)

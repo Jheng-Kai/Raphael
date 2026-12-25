@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ..agent.history import performer_sql
 from ..protocol import invalid_params
 from ..worker.context import (DEFAULT_WINDOW, LARGE_WINDOW, SHARE_OF_LARGE_WINDOW, SHARE_OF_WINDOW,
                               threshold_tokens)
@@ -274,7 +275,7 @@ class UsageAnalytics:
                                ("member", str(member) if str(member) in member_labels else "__other__")):
                 cost_rows[key].append((day(at), value or "unknown", cost))
         turns = list(self.conn.execute(
-            "SELECT member_id,model,source,cost_usd,created_at_ms FROM agent_turns"
+            f"SELECT {performer_sql('t')},model,source,cost_usd,created_at_ms FROM agent_turns t"
             " WHERE created_at_ms >= ? AND created_at_ms < ?", bounds))
         members = {}
         for mid, model, source, cost, at in turns:
