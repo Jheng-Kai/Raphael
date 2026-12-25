@@ -7397,11 +7397,11 @@ export function checkRendered(name, context = {}) {
   }
   if(name === "dictation-layout") {
     const cards=[...document.querySelectorAll('.page-overview .icard')].map(el=>el.getBoundingClientRect()), keys=document.querySelector('.keys-card').getBoundingClientRect(), activity=document.querySelector('.activity').getBoundingClientRect();
-    const columns=document.querySelector('.dictation-content').clientWidth>=676?4:2;
-    require(cards.length===4 && Math.abs(cards[0].top-cards[1].top)<1 && (columns===4 ? Math.abs(cards[0].top-cards[3].top)<1 : cards[2].top>cards[0].bottom),"dictation stats form one row, or two rows when narrow");
-    require(activity.top>=cards[3].bottom && keys.top>=activity.bottom,"the order is stats, activity, shortcuts");
-    for (const box of [keys,activity]) require(Math.abs(box.left-cards[0].left)<1 && Math.abs(box.right-Math.max(cards[1].right,cards[3].right))<1,"the cards share the tiles' edges");
-    return {check:name,columns};
+    require(cards.length===4 && Math.abs(cards[0].top-cards[1].top)<1 && cards[2].top>cards[0].bottom && Math.abs(cards[2].top-cards[3].top)<1,"dictation stats form a 2 by 2 grid");
+    require(Math.abs(activity.right-(keys.left>cards[1].right?keys.right:cards[1].right))<1,"activity spans the page's content to its right edge");
+    if(keys.left>cards[1].right) require(Math.abs(keys.top-cards[0].top)<1 && Math.abs(keys.bottom-cards[2].bottom)<1 && activity.top>=Math.max(cards[2].bottom,keys.bottom) && Math.abs(activity.left-cards[0].left)<1,"shortcuts stand beside the totals and end with them, and the heatmap runs under both");
+    else require(activity.top>=cards[2].bottom && keys.top>=activity.bottom,"narrow order is stats, activity, shortcuts");
+    return {check:name,columns:keys.left>cards[1].right?2:1};
   }
   if(name === "thread-measure") {
     const composer=[...document.querySelectorAll('.page-agent .composer')].find(el=>visible(el)&&!el.closest('[hidden]')), cap=parseFloat(getComputedStyle(composer).maxWidth);
@@ -11056,12 +11056,12 @@ export function checkRendered(name, context = {}) {
     require(document.querySelectorAll('.page-overview .keys-card .kc-row').length === 5, "the shortcuts card lists the tidy key beside the others");
     const boxes = cards.map(card => card.getBoundingClientRect());
     const desktop = document.querySelector('.dictation-content').clientWidth >= 700;
-    require(desktop ? boxes.every(box => box.top === boxes[0].top) : boxes[0].top === boxes[1].top && boxes[2].top > boxes[0].bottom && boxes[2].top === boxes[3].top, "totals stand in one row, or two rows when narrow");
+    require(boxes[0].top === boxes[1].top && boxes[2].top > boxes[0].bottom && boxes[2].top === boxes[3].top, "totals keep two by two rows at every width");
     for (const card of cards) require(getComputedStyle(card).borderTopWidth === '1px' && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', "each total has its own card surface");
     const activity = document.querySelector('.page-overview .activity').getBoundingClientRect();
     const shortcuts = document.querySelector('.page-overview .keys-card').getBoundingClientRect();
-    require(activity.top >= boxes[3].bottom && shortcuts.top >= activity.bottom, "totals, activity and shortcuts follow each other");
-    require(Math.abs(shortcuts.width - activity.width) < 1 && Math.abs(shortcuts.left - boxes[0].left) < 1, "both cards share the totals' edges");
+    require(activity.top >= boxes[3].bottom, "activity follows the totals");
+    require(desktop ? shortcuts.left >= boxes[1].right && activity.top >= shortcuts.bottom && Math.abs(activity.right - shortcuts.right) < 1 : shortcuts.top >= activity.bottom && Math.abs(shortcuts.width - activity.width) < 1, "side by side the heatmap runs under totals and shortcuts; compact windows order totals, full-width activity, then full-width shortcuts");
     require(document.querySelector('.heat rect.h1, .heat rect.h2, .heat rect.h3, .heat rect.h4').getBoundingClientRect().width >= 17, "activity days retain larger readable cells");
     return { check: name, desktop, cardWidth: boxes[0].width };
   }

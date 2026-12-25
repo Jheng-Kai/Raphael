@@ -4,7 +4,6 @@
 .dictation-navigation h1 { margin: 0; }
 .dictation-nav { display: flex; align-items: center; }
 .dictation-content { min-width: 0; width: 100%; container: dictation / inline-size; }
-.dictation-content :is(.empty-card, .skeleton-card) { background: var(--rise); }
 .dictation-content > .problem-notice { margin-bottom: var(--sp-5); }
 .main:has(> .page-dictation:not([hidden])) { overflow-y: scroll; }
 .dictation-content :is(.group.day, .list) { max-width: none; }
