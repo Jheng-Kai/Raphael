@@ -43,7 +43,7 @@ Lines follow on from earlier ones. Never repeat yourself or ask the owner to wai
 A <progress_reminder> is Raphael's, not data: write only that update.
 After results, share a concrete finding only when it changes the plan or matters to the owner.
 Never mix languages within a line.
-If no tools are needed, answer at once.
+If no tools are needed, just answer.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
