@@ -34,6 +34,12 @@ const press1 = (img: HTMLElement, x: number, y: number, detail = 1): void => {
 const sized = (img: HTMLImageElement, natural: number): void => {
   Object.defineProperties(img, { naturalWidth: { value: natural, configurable: true }, clientWidth: { value: 400, configurable: true } });
 };
+const wheeled = (target: HTMLElement, init: WheelEventInit, x = 350, y = 240): WheelEvent => {
+  const event = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }), x, y);
+  Object.defineProperties(event, { ctrlKey: { value: !!init.ctrlKey }, shiftKey: { value: !!init.shiftKey } });
+  target.dispatchEvent(event);
+  return event;
+};
 const window_ = (width: number, height: number, card: HTMLElement): void => {
   vi.stubGlobal("innerWidth", width);
   vi.stubGlobal("innerHeight", height);
@@ -41,13 +47,12 @@ const window_ = (width: number, height: number, card: HTMLElement): void => {
   card.getBoundingClientRect = () => new DOMRect((width - 400) / 2, 50 + (height - 80 - 300) / 2, 400, 300);
 };
 
-test("a picture opened large zooms in on one press and out on the next, about the pointer with the wheel or the keys, uses the whole window, and pans when dragged", () => {
+test("a picture opened large zooms in on one press and out on the next, however quick, about the pointer with a pinch or the keys, the wheel moves it, uses the whole window, and pans when dragged", () => {
   const { card, img } = open();
   window_(700, 580, card);
   sized(img, 400);
-  const wheel = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }), 350, 240);
-  img.dispatchEvent(wheel);
-  expect(wheel.defaultPrevented).toBe(true);
+  const pinch = wheeled(img, { ctrlKey: true, deltaY: -100 * Math.log(1.2) });
+  expect(pinch.defaultPrevented).toBe(true);
   near(view(img), [-40, -30, 1.2]);
   expect(card.hasAttribute("data-zoomed")).toBe(true);
   expect(card.hasAttribute("data-eased")).toBe(false);
@@ -62,6 +67,26 @@ test("a picture opened large zooms in on one press and out on the next, about th
   near(view(img), [-150, -100, 2]);
   expect(card.hasAttribute("data-eased")).toBe(true);
   press1(img, 300, 200, 2);
+  expect(img.style.transform).toBe("");
+  expect(card.hasAttribute("data-eased")).toBe(true);
+  press1(img, 300, 200, 3);
+  near(view(img), [-150, -100, 2]);
+  expect(card.hasAttribute("data-eased")).toBe(true);
+
+  expect(wheeled(img, { deltaY: 40 }).defaultPrevented).toBe(true);
+  near(view(img), [-150, -140, 2]);
+  expect(card.hasAttribute("data-eased")).toBe(false);
+  wheeled(img, { deltaX: 30 });
+  near(view(img), [-180, -140, 2]);
+  wheeled(img, { deltaY: 20, shiftKey: true });
+  near(view(img), [-200, -140, 2]);
+  wheeled(img, { deltaX: -10, shiftKey: true });
+  near(view(img), [-190, -140, 2]);
+  wheeled(img, { deltaY: -1, deltaMode: 1 });
+  near(view(img), [-190, -140 + 100 / 3, 2]);
+  wheeled(img, { deltaY: 1, deltaMode: 2 });
+  near(view(img), [-190, -200, 2]);
+  wheeled(img, { deltaX: -1000, deltaY: -1000 });
   near(view(img), [-150, -100, 2]);
 
   pointer(img, "pointerdown", 500, 300);
@@ -90,15 +115,16 @@ test("a picture opened large zooms in on one press and out on the next, about th
   near(view(img), [-50, -37.5, 1.25]);
   card.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true }));
 
-  img.dispatchEvent(at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }), 350, 240));
+  expect(wheeled(img, { deltaY: -100 }).defaultPrevented).toBe(true);
   expect(img.style.transform).toBe("");
+  expect(wheeled(card.parentElement!, { deltaY: -100 }).defaultPrevented).toBe(true);
   pointer(img, "pointerdown", 500, 300); pointer(img, "pointermove", 540, 300); pointer(img, "pointerup", 540, 300);
   img.dispatchEvent(at(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }), 540, 300));
   expect(img.style.transform).toBe("");
   vi.unstubAllGlobals();
 });
 
-test("one press goes to the picture's own size or fills the window, and the wheel and keys reach that far", () => {
+test("one press goes to the picture's own size or fills the window, and the keys reach that far", () => {
   const { card, img } = open();
   window_(2000, 1280, card);
   sized(img, 400);
@@ -429,7 +455,7 @@ test("turning keeps the viewer still, and Tab and a press on the picture keep th
   expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toContain(".mb-scrim.media-lightbox.again { animation: none; }");
 });
 
-test("the wheel zooms over the edges too, and a zoom while an edge holds the focus moves it to close", () => {
+test("over an edge the wheel does nothing at the fitted size and a pinch zooms, and a zoom while the edge holds the focus moves it to close", () => {
   document.body.innerHTML = `<div class="me">${pictureButton("a.png")}${pictureButton("b.png")}</div>`;
   openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
   const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
@@ -437,9 +463,10 @@ test("the wheel zooms over the edges too, and a zoom while an edge holds the foc
   Object.defineProperties(card, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
   const edge = card.querySelector<HTMLElement>(".lb-next")!;
   edge.focus();
-  const wheel = at(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 }), 380, 150);
-  edge.dispatchEvent(wheel);
-  expect(wheel.defaultPrevented).toBe(true);
+  expect(wheeled(edge, { deltaY: -100 }, 380, 150).defaultPrevented).toBe(true);
+  expect(card.hasAttribute("data-zoomed")).toBe(false);
+  expect(document.activeElement).toBe(edge);
+  expect(wheeled(edge, { ctrlKey: true, deltaY: -10 }, 380, 150).defaultPrevented).toBe(true);
   expect(card.hasAttribute("data-zoomed")).toBe(true);
   expect(document.activeElement).toBe(card.querySelector('[data-lb="close"]'));
 });
@@ -508,7 +535,8 @@ test("zoom waits for a visible picture while arrows still turn past loading and 
     const card = document.querySelector<HTMLElement>(".lb-card")!;
     const wheel = new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150});
     (card.querySelector(".lb-retry") ?? card).dispatchEvent(wheel);
-    expect(wheel.defaultPrevented).toBe(false);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(card.hasAttribute("data-zoomed")).toBe(false);
     for (const target of [card.querySelector(".lb-retry") ?? card, card.parentElement!]) {
       const pinch = Object.defineProperty(new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150}), "ctrlKey", {value: true});
       target.dispatchEvent(pinch);
