@@ -542,6 +542,9 @@ checked: words only, one picture, several pictures, a file, pictures without wor
 composer, words, words with a picture, a picture only, a recording; the endings: sent, Escape, Escape twice after a change, another conversation and back, a
 routine's turn from the core. Stop while an edit is open gives the queued words back to the composer and leaves the editor as it is; Escape in the editor
 closes the editor only, never the work, while Escape in the composer stays the work's own.
+Opening the editor, leaving it and dropping a missing file keep the bubble's top on the same pixel (`holdRichPlace` in `message-rich.ts`), also at the end
+of the conversation, where following stops while the editor is taller and comes back after `common.cancel`; only buttons that would lie under the message box
+move the view, as far as they need (`pages/agent-edit.test.ts`).
 
 **The edit stands where its message stood.** With routine turns
 newer than the owner's message, an edit written at the end of the thread would move away from its message, and when the message was the newest the new row

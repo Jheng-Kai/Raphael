@@ -2391,8 +2391,11 @@ describe("an edited message stands where its message stood", () => {
     editingCore([routineTurn(30, "daily"), message31(flow), routineTurn(32, "7am")], "in place");
     const agent = mount(); await flush(); await pick(3);
     const scroller = $(".ra-scroll");
+    Object.defineProperties(scroller, { clientHeight: { value: 400 }, scrollHeight: { value: 2000 } });
     scroller.scrollTop = 17;
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
     await editAndSend(31, "corrected");
+    await new Promise(requestAnimationFrame);
     expect(scroller.scrollTop).toBe(17);
     agent.hide();
   });
