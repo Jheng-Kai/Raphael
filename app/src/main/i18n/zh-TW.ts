@@ -1,4 +1,5 @@
 import { proactiveZh } from "./proactive-catalogs";
+import { updateZh } from "./update-catalogs";
 import { rewindZh } from "./rewind-catalogs";
 import { permissionZh } from "./permission-catalogs";
 import { tourZh } from "./tour-catalogs";
@@ -193,7 +194,6 @@ export const zhTW = {
   "services.why.visionSame": "成員的模型看得懂圖就自己看；看不懂的，由回答模型看，或在這裡另選一個模型。",
   "services.why.visionModel": "成員自己的模型看不懂圖時，才由這個模型看。",
   "update.openReleases": "開啟發布頁",
-  "update.waiting": "成員忙完就會更新",
   "update.cancel": "取消更新",
   "update.unavailable": "這個版本無法使用更新功能",
   "update.versionError": "更新簽章的版本不符，已拒絕安裝舊版或重播的更新",
@@ -2118,7 +2118,7 @@ export const zhTW = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每週額度 · Opus",
   "usage.weeklySonnet": "每週額度 · Sonnet",
-  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...permissionZh,
+  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...updateZh, ...permissionZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

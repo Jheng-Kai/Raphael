@@ -17,6 +17,7 @@ from .base import (
     Deliver,
     Identity,
     Incoming,
+    check_delivery,
     send_through_rate_limits,
 )
 from .telegram_format import plain_text, telegram_messages
@@ -98,6 +99,10 @@ class TelegramApi:
         retry = parameters.get("retry_after") if isinstance(parameters, dict) else None
         if code in (401, 404):
             raise ChannelError("unauthorized")
+        if code == 403:
+            raise ChannelError("forbidden")
+        if code in (400, 413) and files:
+            raise ChannelError("file_refused")
         if code == 409:
             raise ChannelError("conflict")
         if code == 429:
@@ -133,7 +138,14 @@ class TelegramApi:
             field, method = "photo", "sendPhoto"
         elif file.mime in ("audio/mpeg", "audio/mp4"):
             field, method = "audio", "sendAudio"
-        await self._call(method, {"chat_id": str(chat_id)}, files={field: (file.name, file.data, file.mime)})
+        upload = (file.name, file.data, file.mime)
+        try:
+            await self._call(method, {"chat_id": str(chat_id)}, files={field: upload})
+        except ChannelError as error:
+            if field != "photo" or error.kind != "file_refused":
+                raise
+            check_delivery()
+            await self._call("sendDocument", {"chat_id": str(chat_id)}, files={"document": upload})
         return True
 
     async def send_chat_action(self, chat_id: int, action: str = "typing") -> None:

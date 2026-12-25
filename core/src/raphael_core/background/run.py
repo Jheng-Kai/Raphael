@@ -50,8 +50,8 @@ from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
-from ..worker.context import CONTEXT_OVERFLOW, SummaryCut, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
-from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, name_calls, preserve_result, result_text
+from ..worker.context import CONTEXT_OVERFLOW, SummaryCut, is_context_overflow, provider_window, reply_reserve, smaller_output, tool_tokens
+from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, cut_tool_turn, name_calls, remaining_output, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_guardrails import NEVER_RAN, command_failure
@@ -273,7 +273,7 @@ class TaskRun:
         self.context_window = context_window
         self.ledger = ledger
         self.ledger.affordable = self._affordable
-        self._max_tokens = CHAT_MAX_TOKENS
+        self._output_limit: int | None = None
         self.model_calls = 0
         self.tool_calls = 0
         self.call_ids: set[str] = set()
@@ -306,6 +306,7 @@ class TaskRun:
         self._city = city
         self._changed = changed
         self._progress, self._reply = progress, reply
+        self._held_tool_turn = None
         self.updates: ProgressUpdates | None = None
         self.public_progress = ""
         self.public_progress_at_ms = 0
@@ -501,6 +502,10 @@ class TaskRun:
         from ..agent.failure import AgentFailure
         from ..agent.persona import PREFIXES
 
+        if self._held_tool_turn is not None:
+            turn, self._held_tool_turn = self._held_tool_turn, None
+            self._narrate(turn)
+            return
         if self._reply is None or not isinstance(text, str) or not text.strip():
             return
         try:
@@ -523,6 +528,7 @@ class TaskRun:
                     wrap_up: bool = False, max_tokens: int | None = None) -> dict:
         self._check(model=True, paid=True, final=wrap_up)
         previous_tools = list(self.snapshot.definitions)
+        previous_tool_tokens = tool_tokens(previous_tools) if max_tokens is not None and not wrap_up else 0
         self.model_calls += 1
         self.model_failure = None
         began = time.perf_counter()
@@ -534,16 +540,15 @@ class TaskRun:
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.acted and not self.room_speech)
             while True:
                 remaining = self._remaining_s()
-                cap = reply_reserve(self.context_window) if self.context_window else self._max_tokens
-                output = min(self._max_tokens, cap) * room
+                output = (reply_reserve(self.context_window) if self.context_window else CHAT_MAX_TOKENS) * room
                 try:
                     task = self._store.get(self.task_id)
                     self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
                     tools = [] if wrap_up else self.snapshot.definitions
-                    if max_tokens is None:
-                        output = request_output_limit(self.context_window, output, messages, tools)
-                    else:
-                        output = min(output, max_tokens + tool_tokens(previous_tools if not wrap_up else ()) - tool_tokens(tools))
+                    output_room = remaining_output(self.context_window, messages, tools, measured=max_tokens,
+                                                   previous_tools=previous_tool_tokens, limit=self._output_limit)
+                    if output_room is not None:
+                        output = min(output, output_room)
                     if output <= 0:
                         raise stopped("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate_cost(self.model, request_chars), retry_of,
@@ -556,6 +561,7 @@ class TaskRun:
                         tools=tools,
                         timeout_s=min(MODEL_SILENCE_S, remaining),
                         max_tokens=output,
+                        output_room=output_room,
                         reasoning_effort="none",
                         **cache_options(task_cache_session(task), "5m"),
                     ), remaining))
@@ -573,7 +579,7 @@ class TaskRun:
                             self._step(kind="model", outcome="error", ms=_ms(began), reason="invalid_request")
                             raise stopped("failed", "invalid_request") from None
                         output_hints += 1
-                        self._max_tokens, room = smaller, 1
+                        self._output_limit, room = smaller, 1
                         continue
                     if is_context_overflow(error):
                         raise
@@ -620,7 +626,8 @@ class TaskRun:
         except Exception as exc:
             logger.warning("The task's model failed unexpectedly: %s", worker_trace(exc, frames_kept=12, size=1200))
             self._step(kind="model", outcome="error", ms=_ms(began), reason="error")
-            raise stopped("failed", "error") from None
+            detail = classify(exc, record=False).kind if wrap_up else "error"
+            raise stopped("failed", detail) from None
         self.touch()
         cost = turn.cost_usd
         if not turn.usage_known:
@@ -638,6 +645,25 @@ class TaskRun:
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
         name_calls(turn, messages, self.call_ids)
         self.snapshot.prepare_calls(turn)
+        self._held_tool_turn = turn if cut_tool_turn(turn) else None
+        if self._held_tool_turn is None:
+            self._narrate(turn)
+        return {
+            "content": turn.content,
+            **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
+            **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
+            **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
+            **({"reasoning_output": turn.reasoning_output} if getattr(turn, "reasoning_output", None) else {}),
+            **({"finish_reason": turn.finish_reason} if getattr(turn, "finish_reason", "") in (LENGTH, PAUSE, CONTEXT_OVERFLOW) else {}),
+            **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),
+            "calls": [
+                {"id": c.id, "name": c.name, "arguments": c.arguments, "raw": c.raw_arguments,
+                 "writes": self._call_writes(c.name, c.arguments)}
+                for c in turn.calls
+            ],
+        }
+
+    def _narrate(self, turn) -> None:
         if turn.calls and turn.content.strip():
             from ..agent.answers import public_reply
             authored = public_reply(turn.content, self.language, plain=True, explicit=True)
@@ -655,20 +681,6 @@ class TaskRun:
             text = public_line(text, "auto")
             if text and in_language(text, self.owner_language) and not (update and authored is not None):
                 self._progress(text)
-        return {
-            "content": turn.content,
-            **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
-            **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
-            **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
-            **({"reasoning_output": turn.reasoning_output} if getattr(turn, "reasoning_output", None) else {}),
-            **({"finish_reason": turn.finish_reason} if getattr(turn, "finish_reason", "") in (LENGTH, PAUSE, CONTEXT_OVERFLOW) else {}),
-            **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),
-            "calls": [
-                {"id": c.id, "name": c.name, "arguments": c.arguments, "raw": c.raw_arguments,
-                 "writes": self._call_writes(c.name, c.arguments)}
-                for c in turn.calls
-            ],
-        }
 
     async def tool(self, params: dict) -> dict:
         if reason := self.snapshot.extract(params.get("name"), params.get("arguments")):

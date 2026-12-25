@@ -292,22 +292,17 @@ class Generation:
             for _ in range(900):
                 if progress:
                     progress({"status": data.get("status", "pending"), "progress": data.get("progress")})
-                if data.get("status") in ("failed", "expired", "cancelled"):
+                if data.get("status") in ("failed", "expired", "cancelled", "canceled", "error"):
                     raise ServiceError("tool_error")
                 if data.get("status") in ("completed", "done"):
                     if xai:
                         return await self._asset(data["video"]["url"], "video")
-                    async with provider._client().stream("GET", provider.base_url + f"/videos/{job}/content", headers=provider._headers(), timeout=120, follow_redirects=False) as response:
-                        if response.status_code != 200:
-                            raise ServiceError("tool_error")
-                        value = bytearray()
-                        async for chunk in response.aiter_bytes():
-                            value.extend(chunk)
-                            if len(value) > MAX_FILE_BYTES:
-                                raise ServiceError("too_large")
-                    return self._bytes(bytes(value), "video/mp4", "video")
+                    value = await media_backends.job_get(provider._client(), provider.kind, provider.base_url + f"/videos/{job}/content",
+                                                         provider._headers(), self.poll_seconds, content_limit=MAX_FILE_BYTES)
+                    return self._bytes(value, "video/mp4", "video")
                 await asyncio.sleep(self.poll_seconds)
-                data = await self._json(provider, "GET", f"/videos/{job}")
+                data = await media_backends.job_get(provider._client(), provider.kind, provider.base_url + f"/videos/{job}",
+                                                    provider._headers(), self.poll_seconds)
                 charge(data)
             raise ServiceError("timeout")
         except asyncio.CancelledError:
@@ -324,7 +319,7 @@ class Generation:
             if not header.endswith(";base64") or len(encoded) > MAX_FILE_BYTES * 4 // 3 + 4:
                 raise ServiceError("too_large")
             return self._bytes(base64.b64decode(encoded, validate=True), header[5:-7], kind)
-        fetched = await self.fetcher.fetch(value)
+        fetched = await media_backends.retry_read(lambda: self.fetcher.fetch(value), self.poll_seconds)
         return self._bytes(fetched.body, fetched.content_type, kind)
 
     def _bytes(self, data, mime, kind):

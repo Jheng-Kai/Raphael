@@ -10,7 +10,8 @@ export function exchangeView(turn: AgentTurn): HandoffView {
   const replies = (turn.messages ?? []).filter((message) => message.kind === "reply" && message.text.trim()).map((message) => message.text.trim());
   const answer = replies.length ? replies.join("\n\n") : turn.text.trim();
   const running = turn.status === "running" || turn.status === "queued";
-  const state = running ? "running" : turn.status === "confirm" ? "waiting" : answer ? "done" : "failed";
+  const state = running ? "running" : turn.status === "confirm" ? "waiting"
+    : answer ? "done" : turn.status === "cancelled" ? "cancelled" : "failed";
   const last = turn.messages?.length ? turn.messages[turn.messages.length - 1]!.at_ms : turn.created_at_ms;
   return {
     task_id: null, source_turn_id: turn.id, work_turn_id: turn.id, member_id: turn.member_id ?? 0, member_name: "",

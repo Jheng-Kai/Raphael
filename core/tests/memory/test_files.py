@@ -775,3 +775,41 @@ async def test_reflection_checks_one_owner_message_at_a_time(memory, history, sa
     assert (await memory.reflect()).written == ["memory"]
     [entry] = memory.own(0).entries()
     assert is_unconfirmed(entry) is marked
+
+
+def test_recalling_no_entries_preserves_their_expiry(conn, clock):
+    from raphael_core.memory.entry_metadata import EntryMetadata
+
+    metadata = EntryMetadata(conn, "shared", clock.ms)
+    fact = "The studio opens on Friday."
+    metadata.recalled([fact])
+    assert metadata.set_until(fact, clock.now().date().isoformat())
+    metadata.recalled([])
+    clock.advance(days=1)
+    assert metadata.stale([fact], clock.now().date(), 90) == [fact]
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_a_temporary_memory_read_error_keeps_the_file_and_its_expiry(memory, conn, clock, monkeypatch, caplog, shared):
+    file = memory.shared if shared else memory.own(A)
+    fact = "The studio opens on Friday."
+    until = clock.now().date().isoformat()
+    assert file.apply([dict(add(fact), until=until)])["success"]
+    before = file.read()
+    assert fact in str(memory.snapshot(A))
+    rows = "SELECT * FROM memory_entry_metadata WHERE scope=?"
+    scope = ("shared" if shared else f"member:{A}",)
+    saved = conn.execute(rows, scope).fetchall()
+    assert saved and saved[0]["until_date"] == until
+
+    def locked():
+        raise PermissionError("private file details")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(file, "_raw", locked)
+        assert fact not in str(memory.snapshot(A))
+        assert file.stale_entries(clock.now().date()) == []
+        assert file.apply([add("The studio has two entrances.")])["kind"] == "read_failed"
+    assert "PermissionError" in caplog.text and "private file details" not in caplog.text
+    assert conn.execute(rows, scope).fetchall() == saved
+    assert file.read() == before and fact in str(memory.snapshot(A))

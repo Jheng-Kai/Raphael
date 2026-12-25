@@ -1,6 +1,32 @@
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
+    "“{name}” is already taken.": (
+        "“{name}”已经有人用了。",
+        "‘{name}’은 이미 사용 중이에요.",
+        "«{name}» ya está en uso.",
+        "« {name} » est déjà utilisé.",
+        "„{name}“ ist schon vergeben.",
+        "“{name}” já está em uso.",
+        "«{name}» è già in uso.",
+        "Имя «{name}» уже занято.",
+        "Tên “{name}” đã được dùng.",
+        "มีผู้ใช้ชื่อ “{name}” แล้ว",
+        "Nama “{name}” sudah digunakan.",
+        "“{name}” zaten kullanılıyor."),
+    'Telegram could not accept "{name}". Open the attachment in the original conversation in Raphael.': (
+        "Telegram 无法接收“{name}”，请在 Raphael 的原对话中打开附件。",
+        "Telegram에서 ‘{name}’ 파일을 받을 수 없습니다. Raphael의 원래 대화에서 첨부 파일을 여세요.",
+        "Telegram no pudo aceptar «{name}». Abre el archivo adjunto en la conversación original en Raphael.",
+        "Telegram n’a pas pu accepter « {name} ». Ouvrez la pièce jointe dans la conversation d’origine dans Raphael.",
+        "Telegram konnte „{name}“ nicht annehmen. Öffne den Anhang im ursprünglichen Gespräch in Raphael.",
+        "O Telegram não aceitou “{name}”. Abra o anexo na conversa original no Raphael.",
+        "Telegram non ha accettato «{name}». Apri l’allegato nella conversazione originale in Raphael.",
+        "Telegram не принял файл «{name}». Откройте вложение в исходной беседе в Raphael.",
+        "Telegram không nhận được “{name}”. Hãy mở tệp đính kèm trong cuộc trò chuyện ban đầu ở Raphael.",
+        "Telegram รับไฟล์ “{name}” ไม่ได้ โปรดเปิดไฟล์แนบในบทสนทนาเดิมใน Raphael",
+        "Telegram tidak dapat menerima “{name}”. Buka lampiran di percakapan asli di Raphael.",
+        "Telegram “{name}” dosyasını kabul edemedi. Eki Raphael’deki asıl konuşmada açın."),
     "Google's safety filter blocked {name}'s reply. Rewording your request and trying again usually works.": (
         "Google 的安全过滤器拦截了 {name} 的回复。换种方式提出请求后重试，通常就能成功。",
         "Google의 안전 필터가 {name}의 답변을 차단했습니다. 요청의 표현을 바꿔 다시 시도하면 대개 해결됩니다.",

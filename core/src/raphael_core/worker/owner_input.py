@@ -35,13 +35,17 @@ class OwnerInput:
         held = sorted(held, key=lambda item: item[2])
         self.pending, self._tickets, self._places = ([item[part] for item in held] for part in range(3))
 
-    def drain(self, *, finishing=False):
+    def close_if_empty(self):
+        if self.pending:
+            return False
+        self.closed = True
+        return True
+
+    def drain(self):
         held = self._held()
         self._keep([])
         for _, ticket, _ in held:
             self.mark_consumed(ticket)
-        if finishing and not held:
-            self.closed = True
         return [message for message, _, _ in held]
 
     def hand_over(self, *, skip=()):

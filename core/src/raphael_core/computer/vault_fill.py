@@ -10,6 +10,8 @@ FRAME = "The field is inside an embedded frame. Saved values are typed only into
 AMBIGUOUS = "The fields have the same name and cannot be told apart. Ask the owner to take over with request_takeover."
 CHANGED = "The page or field could not be verified. Read the page again or ask the owner to take over with request_takeover."
 PAYMENT = "The owner must finish payment through request_takeover. No further member action is allowed on this computer."
+PAYMENT_PAGE = ("An earlier page still open in Raphael Chrome may show the filled card, so the owner must finish "
+                "or close it there before you can open the browser again.")
 
 
 class PaymentHolds(set):
@@ -29,6 +31,31 @@ class PaymentHolds(set):
             with self.conn:
                 self.conn.execute("DELETE FROM computer_payment_holds WHERE target=?", (key,))
         super().discard(key)
+
+
+def payment_pages_gone(browser, member, filled, listing):
+    if (member in browser.held or member in browser.handback or member in browser.owned_targets.values()
+            or any(tab.member == member for tab in browser.tabs.values())):
+        return False
+    if not isinstance(listing, dict) or not isinstance(listing.get("targetInfos"), list):
+        return False
+    for info in listing["targetInfos"]:
+        if (not isinstance(info, dict) or not isinstance(info.get("type"), str) or not info["type"]
+                or not isinstance(info.get("targetId"), str) or not info["targetId"]):
+            return False
+        if info["type"] not in ("page", "webview", "tab"):
+            continue
+        target = info["targetId"]
+        if filled is not None and target == filled.target:
+            return False
+        if target in browser.owned_targets:
+            continue
+        url = info.get("url")
+        if info.get("openerId") or info.get("openerFrameId") or info["type"] != "page" or not isinstance(url, str):
+            return False
+        if filled is None and (not url or url not in ("about:blank", browser.startup_url)):
+            return False
+    return True
 
 
 class SavedFieldRefused(ValueError):

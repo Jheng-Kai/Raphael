@@ -12,7 +12,8 @@ export type PeerPeople = (id: number, fallback: string) => PeerPerson;
 
 export interface PeerLine { key: string; from: number; at: number; text: string; files: string[]; state?: string }
 
-const STATES = { queued: "handoff.queued", running: "handoff.running", waiting: "handoff.waiting", withheld: "handoff.withheld" } as const;
+const STATES = { queued: "handoff.queued", running: "handoff.running", waiting: "handoff.waiting",
+  cancelled: "handoff.cancelled", withheld: "handoff.withheld" } as const;
 const REASONS = { missing_artifact: "handoff.missingArtifact", artifact_changed: "handoff.changedArtifact", work_without_action: "handoff.noAction",
   artifact_unreadable: "handoff.unreadableArtifact", missing_terminal: "handoff.invalidFinal", child_work_incomplete: "handoff.childWorkOpen",
   cancelled: "handoff.cancelled" } as const;
@@ -40,7 +41,7 @@ export function peerLines(tasks: readonly HandoffView[]): PeerLine[] {
     const answer = task.result.trim();
     if (task.state === "done" && (answer || files.length)) lines.push({ key, from: task.member_id, at, text: answer, files });
     else {
-      const reason = REASONS[task.reason as keyof typeof REASONS];
+      const reason = task.reason === task.state ? undefined : REASONS[task.reason as keyof typeof REASONS];
       lines.push({ key, from: task.member_id, at, text: "", files: [], state: reason && task.state !== "done" ? `${peerStateWords(task)} · ${t(reason)}` : peerStateWords(task) });
     }
   }

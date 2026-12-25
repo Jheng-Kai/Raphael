@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
+import { threadItems } from "./conversation";
 import { exchangeView, receivedLineHTML } from "./exchange-line";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { peerChatHTML } from "./peer-chat";
 import type { TurnLook } from "./timeline";
 import type { AgentTurn } from "./types";
@@ -46,6 +47,51 @@ describe("what a colleague said to a member, in that member's own chat", () => {
 
   test("an unfinished answer shows its state on the line", () => {
     expect(visible(receivedLineHTML({ ...HANDED, status: "running", text: "" }, LOOK))).toContain("執行中");
+  });
+
+  test("a consultation stopped before the answer shows Stopped on the line and in the chat", () => {
+    setLocale("en");
+    const stopped: AgentTurn = { ...HANDED, status: "cancelled", text: " ", messages: [
+      { seq: 1, kind: "progress", text: "Checking", at_ms: 5500 },
+    ] };
+    const line = document.createElement("div");
+    line.innerHTML = receivedLineHTML(stopped, LOOK);
+    expect(line.querySelector(".exchange-event")?.getAttribute("data-state")).toBe("cancelled");
+    expect(line.querySelector(".event-state")?.textContent).toBe("Stopped");
+    const view = exchangeView(stopped);
+    expect(view).toMatchObject({ result: "", finished_at_ms: 5500 });
+    line.innerHTML = peerChatHTML(4, [view], id => ({ name: NAMES[id]!, face: "", accent: "" }));
+    expect(line.querySelector(".peer-state")?.textContent).toBe("Stopped");
+  });
+
+  test("a folded line shows the latest stop and counts only the questions and answers", () => {
+    const stopped = { ...HANDED, id: 6, status: "cancelled", text: "" };
+    const rows = threadItems([HANDED, stopped], 6000).filter(item => item.kind === "turn");
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    const line = document.createElement("div");
+    line.innerHTML = receivedLineHTML(row.turn, { ...LOOK, exchangeTogether: row.together });
+    expect(line.querySelector(".event-count")?.getAttribute("data-peer-keys")).toBe("x5 x6");
+    expect(line.querySelector(".event-count")?.textContent).toBe(t("handoff.count", { p0: 3 }));
+    expect(line.querySelector(".event-state")?.textContent).toBe(t("handoff.cancelled"));
+    expect(line.querySelector(".exchange-event")?.getAttribute("data-state")).toBe("cancelled");
+  });
+
+  test("stopping after a reply keeps the answer and leaves the line complete", () => {
+    const answered = { ...HANDED, status: "cancelled" };
+    expect(exchangeView(answered)).toMatchObject({ state: "done", result: HANDED.text });
+    const streamed: AgentTurn = { ...answered, text: "", messages: [{ seq: 1, kind: "reply", text: "Ready", at_ms: 5100 }] };
+    expect(exchangeView(streamed)).toMatchObject({ state: "done", result: "Ready" });
+    expect(receivedLineHTML(streamed, LOOK)).not.toContain("event-state");
+  });
+
+  test("expiry, interruption and a task limit leave an unanswered consultation incomplete", () => {
+    for (const ending of [{ status: "expired" }, { status: "interrupted" }, { status: "error" },
+      ...["interrupted", "limit"].map(state => ({ status: "error", task: { id: 1, state, started_at_ms: 5000, finished_at_ms: 5100 } }))]) {
+      const turn = { ...HANDED, ...ending, text: "" };
+      expect(exchangeView(turn).state).toBe("failed");
+      expect(visible(receivedLineHTML(turn, LOOK))).toContain(t("handoff.failed"));
+    }
   });
 
   test("the window's language words the line", () => {

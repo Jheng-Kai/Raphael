@@ -9,7 +9,7 @@ from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.harness_tools import HarnessToolError
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.agent.safety import SafetyGuard, SafetyRules
-from raphael_core.agent.service import ALLOWED_NOTE, _Ask
+from raphael_core.agent.service import _Ask
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 
@@ -189,7 +189,7 @@ async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_
     done = await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "digest": card["digest"]})
     assert done["text"] == "Sent." and len(SENT) == 1
     told = [m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool"][-1]
-    assert ALLOWED_NOTE in told
+    assert "so it was made" in told and "Done." in told
     events = [json.loads(m["text"]) for m in (await office.turn())["messages"] if is_action(m["text"])]
     assert len({event["id"] for event in events}) == 1
     assert [event["state"] for event in events] == ["running", "paused", "running", "done"] and events[-1]["outcome"] == "ok"

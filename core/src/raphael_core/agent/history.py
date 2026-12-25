@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 import json
+import logging
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -17,11 +18,15 @@ from .interruption import CLOSED, CONTINUATION, cause as unfinished_cause
 from .quotes import quote_from_wire
 from .conversations import Conversations
 from .public_events import event_text
+from .receipts import clear_detached_receipts, detach_receipts
 from .actions import is_action
+
+logger = logging.getLogger(__name__)
 
 VOICE = "voice"
 UNFINISHED = ("error", "denied", "expired", "cancelled")
 _CONTEXT_UNFINISHED = (*UNFINISHED, "superseded")
+Addition = tuple[int, str, dict[str, str] | None]
 
 
 @dataclass
@@ -58,13 +63,13 @@ class Turn:
     steering: bool = False
     queue_seq: int | None = None
     read_id: int | None = None
-    additions: list[tuple[int, str]] = field(default_factory=list)
+    additions: list[Addition] = field(default_factory=list)
     joined: int | None = None
     skills: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def added(self) -> list[str]:
-        return [words for _, words in self.additions]
+        return [words for _, words, _ in self.additions]
 
 
 def is_unfinished(turn: Turn) -> bool:
@@ -133,6 +138,13 @@ def _failure_json(value, status):
     return json.dumps(failure) if failure else None
 
 
+def _stored_quote(value):
+    try:
+        return quote_from_wire(json.loads(value)) if value else None
+    except (ValueError, TypeError, RpcError):
+        return None
+
+
 def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
     if "steering" in data:
@@ -143,10 +155,7 @@ def _to_turn(row: sqlite3.Row) -> Turn:
         data["failure"] = public_failure(json.loads(data["failure"])) if data.get("failure") and data["status"] == "error" else None
     except (ValueError, TypeError):
         data["failure"] = None
-    try:
-        data["quote"] = quote_from_wire(json.loads(data["quote"])) if data.get("quote") else None
-    except (ValueError, TypeError, RpcError):
-        data["quote"] = None
+    data["quote"] = _stored_quote(data.get("quote"))
     return Turn(**data)
 
 
@@ -164,6 +173,19 @@ _READABLE = readable_sql()
 
 def _anything(step: Step) -> bool:
     return True
+
+
+def card_views(cards, turn_ids):
+    if cards is None:
+        return {}
+    try:
+        return cards.views(turn_ids)
+    except sqlite3.OperationalError as error:
+        code = getattr(error, "sqlite_errorcode", 0) & 255
+        if code not in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_FULL, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise
+        logger.warning("Could not refresh conversation cards: %s", error.sqlite_errorname)
+        return {}
 
 
 def silent_sql(table: str) -> str:
@@ -280,8 +302,12 @@ class AgentHistory:
                     self._conn.execute("UPDATE pages SET version=? WHERE turn_id=? AND version IS NULL", (len(versions), old.id))
                 self._set_pages_aside(old.id)
                 waiting = self._conn.execute(
-                    "SELECT 1 FROM agent_inbox WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
+                    "SELECT json_extract(payload_json,'$.original_read_id') FROM agent_inbox"
+                    " WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
                 ).fetchone()
+                position = waiting[0] if waiting else old.read_id or old.id
+                if admission is not None and position is not None:
+                    admission = json.dumps({**json.loads(admission), "original_read_id": position}, ensure_ascii=False)
                 if waiting:
                     self._conn.execute("UPDATE agent_inbox SET state='terminal', outcome='cancelled', settled_at_ms=?"
                                        " WHERE turn_id=?", (self._now_ms(), old.id))
@@ -289,7 +315,7 @@ class AgentHistory:
                     self._conn.execute("DELETE FROM agent_turns_fts WHERE rowid=?", (old.id,))
                     place = None
                 else:
-                    self._delete(old.id)
+                    self._delete(old.id, keep_receipt=True)
             cursor = self._conn.execute(
                 "INSERT INTO agent_turns (id, created_at_ms, session_id, question, route, prefix,"
                 " text, detail, status, cost_usd, source, model, attachments, member_id, peer_id, quote, conversation_id, scope, room_id, thread_id, source_turn_id, failure)"
@@ -444,31 +470,35 @@ class AgentHistory:
             lines = [m for m in saved.get(turn.id, []) if m["kind"] != "thinking" and not (m["kind"] == "event" and is_action(m["text"]))]
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
             turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
-            for read_id, words in added.get(turn.id, []):
+            for read_id, words, quote in added.get(turn.id, []):
                 after = max((n for n, m in enumerate(lines, 1) if m.get("after_turn_id", turn.id) < read_id), default=0)
-                turn.additions.append((after, words))
+                turn.additions.append((after, words, quote))
             turn.joined = joined.get(turn.id)
         return turns
 
     def added_messages(self, turn_id: int) -> list[str]:
-        added, _ = self._steered_words([turn_id])
-        return [words for _, words in added.get(turn_id, [])]
+        try:
+            added, _ = self._steered_words([turn_id])
+        except sqlite3.Error as exc:
+            logger.warning("Could not read the messages added during the turn: %s", type(exc).__name__)
+            return []
+        return [words for _, words, _ in added.get(turn_id, [])]
 
-    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[tuple[int, str]]], dict[int, int]]:
-        added: dict[int, list[tuple[int, str]]] = {}
+    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[Addition]], dict[int, int]]:
+        added: dict[int, list[Addition]] = {}
         joined: dict[int, int] = {}
         ids = sorted(set(turn_ids))
         for start in range(0, len(ids), 400):
             chunk = ids[start : start + 400]
             marks = ",".join("?" * len(chunk))
             for row in self._conn.execute(
-                "SELECT i.turn_id, i.steered_into, t.question, json_extract(i.payload_json,'$.read_id') AS read_id"
+                "SELECT i.turn_id, i.steered_into, t.question, t.quote, json_extract(i.payload_json,'$.read_id') AS read_id"
                 " FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
                 f" WHERE i.outcome='steered' AND i.steered_into IS NOT NULL AND (i.turn_id IN ({marks}) OR i.steered_into IN ({marks}))"
                 " ORDER BY read_id, i.seq", (*chunk, *chunk),
             ):
                 if row["turn_id"] not in joined and row["question"].strip():
-                    added.setdefault(row["steered_into"], []).append((row["read_id"] or 0, row["question"]))
+                    added.setdefault(row["steered_into"], []).append((row["read_id"] or 0, row["question"], _stored_quote(row["quote"])))
                 joined[row["turn_id"]] = row["steered_into"]
         return added, joined
 
@@ -530,6 +560,7 @@ class AgentHistory:
         model: str | None = None,
         route: str | None = None,
         failure: dict | None = None,
+        steps: Sequence[Step] = (),
     ) -> bool:
         with self._conn:
             cursor = self._conn.execute(
@@ -543,6 +574,7 @@ class AgentHistory:
                     "SELECT question FROM agent_turns WHERE id = ?", (turn_id,)
                 ).fetchone()
                 self._index(turn_id, row[0], text, detail)
+                self._insert_steps(turn_id, steps)
         return cursor.rowcount > 0
 
     def changes(self, after_id: int, turn_ids: list[int], limit: int, *, member_id: int,
@@ -787,6 +819,7 @@ class AgentHistory:
             self._conn.execute("DELETE FROM agent_messages")
             self._conn.execute("DELETE FROM agent_steps")
             self._conn.execute("DELETE FROM agent_turns_fts WHERE rowid > 0")
+            clear_detached_receipts(self._conn)
             cursor = self._conn.execute("DELETE FROM agent_turns")
         return cursor.rowcount
 
@@ -800,7 +833,9 @@ class AgentHistory:
         with self._conn:
             return self._delete(turn_id)
 
-    def _delete(self, turn_id: int) -> bool:
+    def _delete(self, turn_id: int, *, keep_receipt: bool = False) -> bool:
+        if keep_receipt:
+            detach_receipts(self._conn, turn_id)
         self._conn.execute("UPDATE worker_tasks SET turn_id = NULL WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_messages WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_steps WHERE turn_id = ?", (turn_id,))
@@ -897,11 +932,15 @@ class AgentHistory:
                 forget_request(self._conn, turn_id)
             versions = self.versions(turn_id)
             if not versions:
-                return take_back and self._delete(turn_id)
+                return take_back and self._delete(turn_id, keep_receipt=True)
             last = versions.pop()
+            previous = self._conn.execute(
+                "SELECT seq, json_extract(payload_json,'$.original_read_id') AS read_id FROM agent_inbox WHERE turn_id=?",
+                (turn_id,),
+            ).fetchone()
             turn = self.get(turn_id)
             self._set_pages_aside(turn_id)
-            self._delete(turn_id)
+            self._delete(turn_id, keep_receipt=True)
             fields = ("created_at_ms", "session_id", "question", "attachments", "quote", "source", "route",
                       "prefix", "text", "detail", "status", "model", "failure")
             self._conn.execute(
@@ -909,6 +948,16 @@ class AgentHistory:
                 f" VALUES (?, ?, ?, {', '.join('?' for _ in fields)})",
                 (turn_id, turn.member_id, turn.conversation_id, *(last[key] for key in fields)),
             )
+            if previous and previous["read_id"] is not None:
+                outcome = ("failed" if last["status"] in ("error", "expired") else
+                           "cancelled" if last["status"] in ("cancelled", "denied", "superseded") else "completed")
+                self._conn.execute(
+                    "INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,outcome,"
+                    "payload_json,created_at_ms,settled_at_ms) VALUES (?,?,?,?,?,'terminal',?,?,?,?)",
+                    (turn_id, last["session_id"], turn.member_id, turn.conversation_id, previous["seq"], outcome,
+                     json.dumps({"read_id": previous["read_id"], "text": last["question"]}, ensure_ascii=False),
+                     last["created_at_ms"], self._now_ms()),
+                )
             self._insert_versions(turn_id, versions)
             self._bring_pages_back(turn_id, turn_id, current=last["version"])
             self._conn.executemany(
@@ -943,10 +992,7 @@ class AgentHistory:
             lines = json.loads(row["messages"] or "[]")
         except ValueError:
             lines = []
-        try:
-            quote = quote_from_wire(json.loads(row["quote"])) if row["quote"] else None
-        except (ValueError, TypeError, RpcError):
-            quote = None
+        quote = _stored_quote(row["quote"])
         try:
             failure = public_failure(json.loads(row["failure"])) if row["failure"] and row["status"] == "error" else None
         except (ValueError, TypeError):
@@ -970,6 +1016,7 @@ class AgentHistory:
             self._conn.execute(f"DELETE FROM agent_messages WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_steps WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_turns_fts WHERE rowid IN ({ids})", both)
+            clear_detached_receipts(self._conn, member_id)
             cursor = self._conn.execute(f"DELETE FROM agent_turns WHERE {theirs}", both)
         return cursor.rowcount
 

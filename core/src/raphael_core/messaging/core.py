@@ -15,7 +15,7 @@ from ..services.attachments import (
     checked,
 )
 from ..services.attachments import Attachment as File
-from .channels.base import Attachment, Channel, ChannelError, Incoming, send_through_rate_limits
+from .channels.base import Attachment, Channel, ChannelError, Incoming, delivery_allowed, send_through_rate_limits
 from .links import DELIVERY_TURN, deliverable
 from .pairing import Pairing
 from .waiting import WaitingMessages
@@ -284,7 +284,7 @@ class Switchboard:
             chat_hash(message.chat),
         )
         if code is not None:
-            await self._reply(message.chat, words(language, "pair", code=code))
+            await self._channel.send(message.chat, words(language, "pair", code=code))
 
     async def _command(self, chat: str, text: str, language: str) -> None:
         command = text.split(maxsplit=1)[0].split("@", 1)[0].lower()
@@ -424,7 +424,8 @@ class Switchboard:
         return taken
 
     async def _reply(self, chat: str, text: str) -> None:
-        await self._channel.send(chat, text)
+        with delivery_allowed(lambda: self._chat_allowed(chat)):
+            await self._channel.send(chat, text)
 
     async def _send(self, chat: str, text: str) -> None:
         send = getattr(self._channel, "send_piece", None) or self._channel.send
@@ -474,22 +475,32 @@ class Switchboard:
                 for piece in self._pieces(message):
                     step += 1
                     if step > done:
-                        await self._send(chat, piece)
+                        with delivery_allowed(lambda: self._chat_allowed(chat)):
+                            await self._send(chat, piece)
                         self._advance(turn, step)
             for file in files:
-                if not self._chat_allowed(chat):
-                    if kept:
-                        self._receipts.failed(turn, "forbidden")
-                    return False
                 step += 1
-                if step > done and not await self._channel.send_attachment(chat, file):
-                    language = self._language()
-                    note = with_ui_words({"zh-TW": f"「{file.name}」超過 Telegram 的檔案大小限制，請在 Raphael 的原對話中開啟附件。",
-                            "ja": f"「{file.name}」は Telegram のサイズ制限を超えています。Raphael の元の会話で添付ファイルを開いてください。",
-                            "en": f'"{file.name}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.'}, lambda _ui_language: ui_word('"{p0}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.', _ui_language).format(p0=file.name))
-                    await self._reply(chat, note.get(language, note["en"]).replace("Telegram", self._channel.kind.title()))
-                if step > done:
-                    self._advance(turn, step)
+                if step <= done:
+                    continue
+                try:
+                    with delivery_allowed(lambda: self._chat_allowed(chat)):
+                        sent = await self._channel.send_attachment(chat, file)
+                except ChannelError as error:
+                    if error.kind != "file_refused":
+                        raise
+                    note = with_ui_words({
+                        "zh-TW": "Telegram 無法接收「{name}」，請在 Raphael 的原對話中開啟附件。",
+                        "ja": "Telegram で「{name}」を送信できませんでした。Raphael の元の会話で添付ファイルを開いてください。",
+                        "en": 'Telegram could not accept "{name}". Open the attachment in the original conversation in Raphael.'})
+                    await self._reply(chat, note.get(self._language(), note["en"]).format(name=file.name))
+                else:
+                    if not sent:
+                        language = self._language()
+                        note = with_ui_words({"zh-TW": f"「{file.name}」超過 Telegram 的檔案大小限制，請在 Raphael 的原對話中開啟附件。",
+                                "ja": f"「{file.name}」は Telegram のサイズ制限を超えています。Raphael の元の会話で添付ファイルを開いてください。",
+                                "en": f'"{file.name}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.'}, lambda _ui_language: ui_word('"{p0}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.', _ui_language).format(p0=file.name))
+                        await self._reply(chat, note.get(language, note["en"]).replace("Telegram", self._channel.kind.title()))
+                self._advance(turn, step)
         except ChannelError as error:
             logger.warning("%s: could not send a report (%s)", self._channel.kind, error.kind)
             if kept:

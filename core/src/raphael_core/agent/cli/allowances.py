@@ -13,15 +13,22 @@ async def _local_login(brains, name):
     return command, disconnected, signed_in
 
 
+def include_credits(row, quotas):
+    if not isinstance(row.get("credits"), dict):
+        balances = getattr(quotas, "credits", None)
+        if isinstance(balances, dict) and isinstance(credits := balances.get(row["id"]), dict):
+            row["credits"] = dict(credits)
+    return row
+
+
 async def cached_allowances(brains, quotas):
     rows = []
     for name, label in (("codex", "Codex"), ("claude", "Claude"), ("gemini", "Antigravity")):
         command, disconnected, signed_in = await _local_login(brains, name)
         windows = quotas.allowances(name)
         if cli_available(command, signed_in, disconnected) or command and not disconnected and signed_in is None and windows:
-            credits = quotas.credits.get(name) if isinstance(getattr(quotas, "credits", None), dict) else None
-            rows.append({"id": name, "name": label, "windows": windows, "source": "reported" if windows else "unavailable",
-                         **({"credits": credits} if isinstance(credits, dict) else {})})
+            rows.append(include_credits({"id": name, "name": label, "windows": windows,
+                                         "source": "reported" if windows else "unavailable"}, quotas))
     return {"brains": rows, "quotas": quotas.list()}
 
 

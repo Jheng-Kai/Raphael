@@ -1,4 +1,5 @@
 import { proactiveEs } from "./proactive-catalogs";
+import { updateEs } from "./update-catalogs";
 import { rewindEs } from "./rewind-catalogs";
 import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const es = {
   "services.why.visionSame": "El modelo de cada miembro lee sus imágenes; si no puede, las lee el modelo de respuesta, o elige aquí otro.",
   "services.why.visionModel": "Este modelo lee imágenes solo para un miembro cuyo modelo no puede.",
   "update.openReleases": "Abrir página de versiones",
-  "update.waiting": "Se actualizará cuando terminen los miembros",
   "update.cancel": "Cancelar actualización",
   "update.unavailable": "Esta compilación no admite actualizaciones",
   "update.versionError": "La versión firmada no coincide. Se rechazan actualizaciones antiguas o repetidas",
@@ -2311,5 +2311,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...permissionEs,
+  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...updateEs, ...permissionEs,
 } satisfies Messages;

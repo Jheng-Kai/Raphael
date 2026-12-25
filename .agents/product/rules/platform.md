@@ -2,6 +2,12 @@
 
 Speed, start-up, the network and how the repository is worked. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## The login shell on a Mac
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-START-PATH-01 | 2026-12-23 | Startup on a Mac reads the login path between two markers. Reading output and waiting for the shell share the same 15 seconds, even when a background program keeps the output open. | cargo | hard | app/src-tauri/src/macos/shell_path.rs::tests::a_background_program_holding_stdout_does_not_delay_the_path; app/src-tauri/src/macos/shell_path.rs::tests::the_deadline_covers_a_missing_end_marker_even_when_another_process_holds_stdout; app/src-tauri/src/macos/shell_path.rs::tests::an_incomplete_path_is_never_adopted |
+
 ## Test tiers
 
 A change is checked by what it touches, so on its own a change elsewhere could break what costs money, what keeps the owner safe or what ends work without any local check running those tests before CI.
