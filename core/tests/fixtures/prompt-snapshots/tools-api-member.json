@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "ask_member",
-      "description": "Ask a teammate one quick question. For status or thanks set inform_only to true: no wake or answer. Ask before claiming their thread or lesson is inaccessible. Respect depth and cycle guards and privacy. Attribute even summarized quotes to the original speaker, keeping owner: for owner quotes.",
+      "description": "Ask a teammate one quick question. For status or thanks set inform_only to true: no wake or answer. Ask before claiming another member's thread is inaccessible. Respect depth, cycle guards and privacy. When relaying, attribute each quote to its original speaker (owner: for the owner), also in summaries. Never present the owner's own words as another member's words.",
       "parameters": {
         "type": "object",
         "properties": {
