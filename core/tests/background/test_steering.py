@@ -110,3 +110,31 @@ async def test_words_taken_back_from_a_task_are_forgotten_when_it_ends(make_rig,
     release.set()
     await rig.wait_for_reports()
     assert not rig.service._withdrawn
+
+
+async def test_a_background_tool_reminds_once_after_an_unanswered_handover(make_rig, conn):
+    from raphael_core.agent.first_word import HANDOVER, UNANSWERED
+    from .conftest import call, turn
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def first(**kwargs):
+        started.set()
+        await release.wait()
+        return turn("", [call("local_time", {}, "first")])
+
+    rig.client.replies = [first, turn("", [call("local_time", {}, "second")]),
+                          turn("Yes, until nine.", [call("local_time", {}, "third")]), report("Ready.")]
+    history = AgentHistory(conn)
+    base = history.add(session_id="s1", question="Check", route="delegate", prefix="", text="", status="running")
+    ticket = history.add(session_id="s2", question="Should I wait?", route="owner_input", prefix="", text="", status="done")
+    task = rig.submit()
+    rig.service.attach_turn(task, base)
+    await asyncio.wait_for(started.wait(), 2)
+    assert await rig.service.steer(0, history.get(base).conversation_id, "Should I wait?", ticket=ticket)
+    release.set()
+    await rig.wait_for_reports()
+    messages = [request["messages"] for request in rig.client.chat_calls]
+    assert HANDOVER in messages[1][-2]["content"]
+    assert [UNANSWERED in request[-1]["content"] for request in messages[2:]] == [True, False]
+    assert any(row["text"] == "Yes, until nine." for row in history.messages([base])[base] if row["kind"] == "reply")

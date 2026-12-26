@@ -650,6 +650,11 @@ class TaskRun:
         name_calls(turn, messages, self.call_ids)
         self.snapshot.prepare_calls(turn)
         responding = self.handover.received()
+        if responding and turn.calls:
+            self.updates.unanswered = True
+        if self.updates is not None and self.updates.follow_up:
+            self.updates.follow_up = False
+            responding = True
         if not turn.calls and (resume := await self.waits.finish()):
             return {"content": "", "resume_work": resume}
         if turn.calls and turn.content.strip():

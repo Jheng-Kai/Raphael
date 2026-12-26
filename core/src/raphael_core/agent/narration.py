@@ -262,6 +262,8 @@ class NarratedLoop:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
         responding = self.handover.received()
+        if responding and answer.calls:
+            self.updates.unanswered = True
         self.record_answer(request, answer, began, estimate, sent, sent_tools)
         if not answer.calls and getattr(self, "waits", None) and (resume := await self.waits.finish()):
             return Turn("", resume_work=resume)
@@ -361,7 +363,7 @@ class NarratedLoop:
         self.used_tools = True
         outcome = await self.execute(call_id, name, arguments)
         if self.publish_reply is not None and self.updates is not None and (reminder := self.updates.reminder(IN_MESSAGES)):
-            outcome = dataclasses.replace(outcome, note=reminder)
+            outcome = dataclasses.replace(outcome, note="\n\n".join(filter(None, (outcome.note, reminder))))
         return outcome
 
     async def run(self) -> Outcome:

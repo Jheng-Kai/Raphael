@@ -390,3 +390,74 @@ async def test_handover_ends_at_a_final_answer_or_the_next_call_even_without_one
     await running
     assert bodies(rig) == [OPENING, "Monday works."]
     assert sum(first_word.HANDOVER in str(call["messages"]) for call in client.chat_calls) == 1
+
+
+@pytest.mark.parametrize("answered", [False, True])
+async def test_only_the_first_unanswered_tool_result_carries_a_follow_up(make_rig, client, answered):
+    rig = make_rig()
+    release = asyncio.Event()
+
+    async def first(**kwargs):
+        await release.wait()
+        return chat(OPENING, ("local_time", {}))
+
+    client.chats = [first, chat("Yes, after nine." if answered else "", ("local_time", {})),
+                    chat("", ("local_time", {})), chat("Leave at nine.")]
+    running = asyncio.create_task(typed(rig, TASK))
+    await until(lambda: client.chat_calls)
+    await typed(rig, "Do we have to wait?")
+    release.set()
+    await running
+    results = [call["messages"][-1]["content"] for call in client.chat_calls if call["messages"][-1]["role"] == "tool"]
+    assert [first_word.UNANSWERED in result for result in results] == [not answered, False]
+    if not answered:
+        assert results[0].index("</tool_result>") < results[0].index(first_word.UNANSWERED)
+    assert all(first_word.UNANSWERED not in text for text in bodies(rig) + progress(rig))
+
+
+@pytest.mark.parametrize("brain,native", [(name, False) for name in [*BRAINS, "cursor", "copilot"]]
+                         + [("claude", True), ("codex", True)])
+async def test_the_cli_result_repeats_a_missed_handover_once_and_shows_the_answer(make_rig, monkeypatch, brain, native):
+    rig = make_rig()
+    results, sent = [], []
+    ready, resume = asyncio.Event(), asyncio.Event()
+
+    async def steer(driver, text, **kwargs):
+        sent.append(text)
+        if queued := kwargs.get("queued"):
+            queued.set_result(None)
+        return True
+
+    async def run(driver, **kwargs):
+        [loop] = rig.service._cli_loops
+        yield Event("turn", "active")
+        ready.set()
+        await resume.wait()
+        if brain != "codex":
+            await loop._words_meanwhile("earlier")
+        await until(lambda: loop._responding)
+        for index in range(3):
+            if index == 1:
+                for event in said("Yes, until nine.", index):
+                    yield event
+            yield tool(index)[0]
+            if not native:
+                results.append((await loop._tool(str(index), "local_time", {})).content)
+            yield tool(index)[1]
+            if native and index == 0:
+                await until(lambda: len(sent) == 2)
+        for event in final("Time to leave."):
+            yield event
+
+    cli_brain(rig, monkeypatch, brain, run)
+    monkeypatch.setattr(cli.Driver, "steer", steer)
+    running = asyncio.create_task(typed(rig, TASK))
+    await asyncio.wait_for(ready.wait(), 5)
+    await typed(rig, "Do we have to wait?")
+    resume.set()
+    await running
+    if native:
+        assert [first_word.UNANSWERED in message for message in sent] == [False, True]
+    else:
+        assert [first_word.UNANSWERED in result for result in results] == [True, False, False]
+    assert bodies(rig) == ["Yes, until nine.", "Time to leave."]

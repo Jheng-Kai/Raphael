@@ -35,8 +35,10 @@ def opening(ask, history) -> Opening | None:
     return Opening(history, ask.turn_id) if opens(ask) else None
 
 
-HANDOVER = ("Before your next step, say one short line back to the owner about what they just wrote, "
-            "as a colleague would, then go on, or just go on if you have nothing to say.")
+HANDOVER = ("If the latest message asks a question, answer it first. Otherwise reply in one short line as a colleague "
+            "would. Stay silent only if no reply is needed. Then continue the work.")
+UNANSWERED = ("The latest message is still unanswered. Answer any question first, otherwise give a short reply "
+              "as a colleague would unless none is needed, then continue the work.")
 
 
 class OwnerHandover:

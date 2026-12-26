@@ -567,8 +567,8 @@ class CliLoop:
                 self.tool_messages.append(item[0])
                 self.user += "\n\n" + item[0]["content"]
 
-    def _queue_soon(self):
-        if self._searching and self.owner_input.pending and not self.owner_input.closed:
+    def _queue_soon(self, *, after_tool=False):
+        if (after_tool or self._searching) and self.owner_input.pending and not self.owner_input.closed:
             task = asyncio.create_task(self._queue_words())
             self._queueing.add(task)
             task.add_done_callback(self._queueing.discard)
@@ -705,6 +705,11 @@ class CliLoop:
         if said:
             self.last_speech = said
         responding, self._responding = self._responding, False
+        if responding and not last:
+            self.updates.unanswered = True
+        if self.updates is not None and self.updates.follow_up:
+            responding = True
+            self.updates.follow_up = False
         show = card or self._update_due() or (responding and not last and opening_line(said))
         shown = bool(said) and self._fits(said) and show and self._shown_as_update(said)
         if not shown and not last and self._opens_with(said) and self._fits(said):
@@ -1762,6 +1767,10 @@ class CliLoop:
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")
                     self._open_calls.discard(key)
+                    if (self._takes_words or self._queues_words) and self.updates is not None and self.updates.unanswered:
+                        self.owner_input.add(self.updates.reminder(), harness_note=True)
+                        if self._queues_words:
+                            self._queue_soon(after_tool=True)
                     self._searching.discard(key)
                     if name == "codex":
                         self._schedule_native_steers()
