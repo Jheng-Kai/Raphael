@@ -96,7 +96,7 @@ from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
-from . import member_reactions, colleague_notes
+from . import member_reactions, colleague_notes, typed_permission
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
@@ -879,6 +879,7 @@ class AgentService:
             "conversations.list": self._conversations_list,
             "quota.list": self._quota_list,
             "agent.react": self._react,
+            "agent.permission_input": self._permission_input,
             "messages.search": self._messages_search,
             "conversations.clear": self._conversations_clear,
             "brains.cli": self._list_clis,
@@ -5938,6 +5939,9 @@ class AgentService:
         return (action.tool in ADMIN_CARD_TOOLS and self._management_chat(ask)
                 and not ask.quick and ask.source not in _QUICK_SOURCES)
 
+    async def _permission_input(self, params):
+        return await typed_permission.answer(self, params)
+
     async def _confirm(self, params: dict) -> dict:
         reply = await self._resolve(params)
         self._drain_queues()
@@ -5958,24 +5962,7 @@ class AgentService:
 
     async def _resolve(self, params: dict) -> dict:
         confirm_id = _str(params, "id")
-        approved = params.get("approved")
-        if type(approved) is not bool:
-            raise invalid_params("approved must be true or false")
-        always = params.get("always", False)
-        never = params.get("never", False)
-        if type(never) is not bool:
-            raise invalid_params("never must be true or false")
-        if type(always) is not bool:
-            raise invalid_params("always must be true or false")
-        drafts = params.get("drafts")
-        if drafts is not None and (not isinstance(drafts, list) or not all(isinstance(item, dict) for item in drafts)):
-            raise invalid_params("drafts must be a list of objects")
-        groups = params.get("groups")
-        if groups is not None and (not isinstance(groups, list) or not all(isinstance(item, dict) for item in groups)):
-            raise invalid_params("groups must be a list of objects")
-        digest = params.get("digest")
-        if digest is not None and not isinstance(digest, str):
-            raise invalid_params("digest must be text")
+        approved, always, never, drafts, groups, digest = typed_permission.confirmation(self, confirm_id, params)
         waiting_local = self._followups.get(confirm_id)
         if waiting_local is not None and (is_local(waiting_local.call.tool.key) or
                 waiting_local.call.tool.key == "cli_permission" and command_of(waiting_local.call.arguments)):

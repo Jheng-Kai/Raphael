@@ -345,7 +345,7 @@ export const vi = {
   "agent.ok": "Xong",
   "conn.audit.ok": "Xong",
   "cards.allowed": "Đã cho phép một lần",
-  "perm.notSaved": "Đã cho phép một lần. Không thể lưu phê duyệt này.",
+  "perm.useCard": "Hãy xác nhận trên thẻ.", "perm.notSaved": "Đã cho phép một lần. Không thể lưu phê duyệt này.",
   "perm.allowed": "Đã cho phép một lần",
   "cards.always": "Luôn cho phép",
   "cards.denied": "Đã từ chối",

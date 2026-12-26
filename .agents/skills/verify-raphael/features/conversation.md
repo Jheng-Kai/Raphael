@@ -3481,7 +3481,9 @@ the work running now, then the file's turn, which takes the text behind it at it
 (core/tests/agent/test_steering.py::test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step,
 core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep_fifo_order).
 
-R-QUEUE-13: a message typed while the work waits on a permission card is "no, do this instead". After `_hand_words`
+R-QUEUE-YES-01 adds Allow once by text to a single private permission. The card and the answer stay together in history. Only an explicit card press saves a standing approval. A short courtesy may come before or after a complete yes. Questions and conditions never grant permission.
+
+Under R-QUEUE-13 any other text at a permission card is "no, do this instead". After `_hand_words`
 gives the loop the words, `_replace_cards` answers each card that loop waits on no through
 `Confirmations.resolve` (shown `denied`) and continues it with `REPLACED_NOTE` (`_confirm_plugin(replaced=True)`):
 an API loop reads the refusal and then the message; a CLI tool call returns the refusal, and Antigravity finds the
@@ -3588,7 +3590,7 @@ stops running with words unread gives them back (`_give_back`: the end of `_carr
 `AgentService._given_back` puts them at the front of their conversation's inbox
 (`_release_steering`) and starts its drain, so the next turn starts with them. A task that waits for
 the owner's yes keeps them: its CLI loop holds them, and a worker task gets them again as
-`owner_input` in the `task.run` that goes on. A message typed while it waits answers the card no (R-QUEUE-13,
+`owner_input` in the `task.run` that goes on. Other text while it waits answers the card no (R-QUEUE-13,
 `BackgroundService.steer` over `_waiting_in`), so the task goes on at once with all it holds. A message the task
 could not take waits until the task ends (R-QUEUE-14); once the conversation is free, held words never hold it up:
 `AgentInbox.claim(aside=words_held())` passes over them.

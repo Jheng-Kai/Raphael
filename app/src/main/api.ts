@@ -224,9 +224,9 @@ export const agentStop = (sessionId: string, memberId: number, turnId?: number):
 export const agentSendNow = (sessionId: string, memberId: number, turnId: number): Promise<{sent: boolean; stopped?: boolean}> =>
   core("agent.history.send_now", {session_id: sessionId, member_id: memberId, turn_id: turnId});
 export const agentQuestionOpen = (): Promise<AgentQuestion | null> => invoke("agent_question_open");
-export const agentQuestionAnswer = (id: string, approved: boolean, always = false, drafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> =>
+export const agentQuestionAnswer = (id: string, approved: boolean, always = false, drafts?: MemberDraft[], groups?: GroupDraft[], typed?: object): Promise<void> =>
   invoke("agent_question_answer", {
-    id,
+    id, ...(typed ? { typed } : {}),
     approved,
     ...(always ? { always: true } : {}),
     ...(drafts !== undefined ? { drafts } : {}),

@@ -345,7 +345,7 @@ export const ko = {
   "agent.ok": "완료",
   "conn.audit.ok": "완료",
   "cards.allowed": "한 번 허용됨",
-  "perm.notSaved": "한 번 허용했습니다. 이 승인을 저장할 수 없습니다.",
+  "perm.useCard": "카드에서 확인해 주세요.", "perm.notSaved": "한 번 허용했습니다. 이 승인을 저장할 수 없습니다.",
   "perm.allowed": "한 번 허용됨",
   "cards.always": "항상 허용됨",
   "cards.denied": "거부됨",

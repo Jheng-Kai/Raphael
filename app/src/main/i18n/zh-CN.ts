@@ -345,7 +345,7 @@ export const zhCN = {
   "agent.ok": "完成",
   "conn.audit.ok": "完成",
   "cards.allowed": "已允许一次",
-  "perm.notSaved": "已允许这一次，但无法保存此授权。",
+  "perm.useCard": "请在卡片上确认。", "perm.notSaved": "已允许这一次，但无法保存此授权。",
   "perm.allowed": "已允许一次",
   "cards.always": "已一律允许",
   "cards.denied": "已拒绝",

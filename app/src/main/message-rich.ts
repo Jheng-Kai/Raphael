@@ -151,7 +151,7 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   holdAt(root, state, start);
   holdReplyStart(root, start);
 }
-function afterCardAnswer(root: HTMLElement, state: ReadingAnchor, card: HTMLElement): void {
+export function afterCardAnswer(root: HTMLElement, card: HTMLElement, state = readingAnchor(root)): void {
   if (root.contains(card)) {
     if (Number(root.dataset.windowLater)) return;
     for (let row: HTMLElement | null = card; row && row !== root; row = row.parentElement) {
@@ -176,7 +176,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
   const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, frame: 0, controller: new AbortController(), correction: false, follows: true, held: false, generation: 0 };
   anchors.set(root, state);
   const { signal } = state.controller;
-  watchCardAnswers(root, card => afterCardAnswer(root, state, card), signal);
+  watchCardAnswers(root, card => afterCardAnswer(root, card, state), signal);
   connectReadingFollow(root, {
     get follows() { return state.follows && !Number(root.dataset.windowLater); },
     latest: () => toLatest(root, state),

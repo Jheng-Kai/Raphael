@@ -454,6 +454,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "messages.search",
     "quota.list",
     "agent.react",
+    "agent.permission_input",
     "members.create",
     "members.greet",
     "members.update",
@@ -945,19 +946,8 @@ pub fn typed_question_with(text: &str, with_files: bool) -> Result<&str, String>
     Ok(text)
 }
 
-pub fn is_question_id(id: &str) -> bool {
-    (1..=64).contains(&id.len())
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-}
-
-pub fn is_session_id(id: &str) -> bool {
-    (1..=128).contains(&id.len())
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':'))
-}
+mod ids;
+pub use ids::{is_question_id, is_session_id};
 
 pub fn typed_attachments(attachments: Option<Vec<Value>>) -> Result<Vec<Value>, String> {
     let attachments = attachments.unwrap_or_default();
@@ -1131,6 +1121,7 @@ pub fn agent_question_answer(
     always: Option<bool>,
     drafts: Option<Vec<Value>>,
     groups: Option<Vec<Value>>,
+    typed: Option<Value>,
 ) -> Result<(), String> {
     require_main(&webview)?;
     if !is_question_id(&id) {
@@ -1144,6 +1135,7 @@ pub fn agent_question_answer(
         .0
         .send(Confirmation {
             id,
+            typed,
             approved,
             in_app: true,
             always: approved && always == Some(true),

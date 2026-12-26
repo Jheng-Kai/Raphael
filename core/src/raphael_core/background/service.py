@@ -2968,7 +2968,7 @@ class BackgroundService:
             view = self._question_view(q)
             paused = self._paused[q.task_id]
             task = self._store.get(q.task_id)
-            view["room_id"] = task.room_id if task else None
+            view.update(digest=paused.pending.digest, room_id=task.room_id if task else None)
             view['thread_id'] = task.thread_id if task else None
             if view['room_id'] is not None and view['thread_id'] is None:
                 main = self._metrics_conn.execute('SELECT id FROM room_threads WHERE room_id=? ORDER BY id LIMIT 1', (view['room_id'],)).fetchone()

@@ -345,7 +345,7 @@ export const tr = {
   "agent.ok": "Bitti",
   "conn.audit.ok": "Bitti",
   "cards.allowed": "Bir kez izin verildi",
-  "perm.notSaved": "Bir kez izin verildi. Bu onay kaydedilemedi.",
+  "perm.useCard": "Karttan onaylayın.", "perm.notSaved": "Bir kez izin verildi. Bu onay kaydedilemedi.",
   "perm.allowed": "Bir kez izin verildi",
   "cards.always": "Her zaman izin verildi",
   "cards.denied": "Reddedildi",

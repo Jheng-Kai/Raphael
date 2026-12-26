@@ -1,6 +1,73 @@
 use super::*;
 
 impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<C, O, P, S> {
+    #[cfg(test)]
+    pub fn on_answer(&self, id: &str, approved: bool, always: bool, in_app: bool) {
+        self.on_answer_with_drafts(Confirmation {
+            typed: None,
+            id: id.to_owned(),
+            approved,
+            in_app,
+            always,
+            drafts: None,
+            groups: None,
+        });
+    }
+
+    pub fn on_answer_with_drafts(&self, confirmation: Confirmation) {
+        if self.voice.is_none() {
+            let turn = self.typed_contexts().into_iter().find(|turn| {
+                lock(&turn.state)
+                    .ask
+                    .as_ref()
+                    .is_some_and(|ask| ask.prompt.id == confirmation.id)
+            });
+            if let Some(turn) = turn {
+                turn.on_answer_with_drafts(confirmation);
+                return;
+            }
+        }
+        let Confirmation {
+            typed,
+            id,
+            approved,
+            in_app,
+            always,
+            drafts,
+            groups,
+        } = confirmation;
+        let pending = {
+            let mut state = lock(&self.state);
+            let Some(ask) = state.ask.as_ref().filter(|ask| ask.prompt.id == id) else {
+                drop(state);
+                log::debug!("agent: an answer for no open question is dropped");
+                return;
+            };
+            let armed = ask.shown.elapsed() >= Duration::from_millis(agent::T3_ARMS_AFTER_MS);
+            if approved && (ask.prompt.tier == Tier::T3 || typed.is_some()) && !armed {
+                drop(state);
+                log::warn!("agent: a YES to a question that cannot be undone came too early");
+                return;
+            }
+            state.drafts = if approved { drafts } else { None };
+            state.group_drafts = if approved { groups } else { None };
+            state.take_ask()
+        };
+        if let Some(pending) = pending {
+            log::info!(
+                "agent: the question was answered ({})",
+                if in_app { "main window" } else { "overlay" }
+            );
+            let always = approved && always;
+            let _ = pending.answer.send(Answer {
+                typed,
+                approved,
+                in_app,
+                always,
+            });
+        }
+    }
+
     pub(super) fn on_agent_asked(&self, params: &Value) {
         let text = |value: Option<&Value>| {
             value
@@ -68,6 +135,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 return;
             };
             let mut params = json!({ "id": prompt.id, "approved": answer.approved });
+            if let Some(typed) = answer.typed {
+                params["typed"] = typed;
+            }
             if answer.approved && answer.always && prompt.always.is_some() {
                 params["always"] = json!(true);
             }

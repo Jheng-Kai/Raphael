@@ -555,7 +555,7 @@ export const ja = {
   "card.pcPayment": "{p0} で支払いを完了し、完了したら操作を返してください", "card.pcCaptcha": "{p0} で確認を完了し、完了したら操作を返してください",
   "card.pcOther": "{p0} でこの手順を引き継ぎ、完了したら操作を返してください", "card.pcStill": "まだ完了していないようです。もう一度お試しください",
   "perm.title": "許可が必要です", "perm.once": "今回だけ許可", "perm.always": "常に許可", "perm.deny": "拒否",
-  "perm.notSaved": "今回のみ許可しました。許可を保存できませんでした。",
+  "perm.useCard": "カードで確認してください。", "perm.notSaved": "今回のみ許可しました。許可を保存できませんでした。",
   "perm.allowed": "今回だけ許可しました", "perm.alwaysDone": "常に許可しました。この操作は今後確認しません", "perm.denied": "拒否しました。実行していません",
   "perm.expired": "時間切れのため、実行していません", "perm.cancelled": "キャンセルしました。実行していません",
   "mail.title": "メールの下書き", "mail.from": "差出人", "mail.to": "宛先", "mail.cc": "Cc",

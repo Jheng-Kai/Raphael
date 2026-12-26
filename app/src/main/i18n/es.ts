@@ -345,7 +345,7 @@ export const es = {
   "agent.ok": "Hecho",
   "conn.audit.ok": "Hecho",
   "cards.allowed": "Permitido una vez",
-  "perm.notSaved": "Permitido una vez. No se pudo guardar esta autorización.",
+  "perm.useCard": "Confirma en la tarjeta.", "perm.notSaved": "Permitido una vez. No se pudo guardar esta autorización.",
   "perm.allowed": "Permitido una vez",
   "cards.always": "Siempre permitido",
   "cards.denied": "Denegado",

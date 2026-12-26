@@ -880,3 +880,68 @@ async def test_cli_approval_reason_is_not_a_tool_argument_or_recovery_record(own
     assert calls == ["note", "note"] and seen and "ask_first" not in str(seen) and reason not in str(seen)
     assert not client.calls and not client.chat_calls
     assert not conn.execute("SELECT 1 FROM spend WHERE job = 'safety'").fetchone()
+
+
+def test_a_typed_approval_requires_a_whole_unqualified_answer():
+    from raphael_core.agent.permission_words import affirmative, YES
+    for language, forms in YES.items():
+        for word in forms.split('|'):
+            assert affirmative(word + '！', language)
+    for word in (' ＹＥＳ！', '👍🏽', 'oK.', 'Yeah'):
+        assert affirmative(word, 'en')
+    for word in ('yes, but only the first', 'ok?', 'yes\n', '"yes"', 'yes...', 'y', 'sí', 'yes 👍', 'no'):
+        assert not affirmative(word, 'en')
+
+
+async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client, calls, plugins):
+    await plugins.connect(note="T2")
+    script(client)
+    asked = await typed(owner.rig)
+    card, = owner.cards_of(asked['turn_id'])
+    answer = dict(id=card.id, member_id=0, digest=card.digest, language='en', text='OK!', armed=True)
+    assert (await owner.rig.call('agent.permission_input', answer))['route'] == 'hold'
+    owner.rig.clock.now += 0.61
+    for change in [dict(armed=False), dict(files=['file']), dict(quote='yes'), dict(id='older'), dict(digest='changed')]:
+        assert (await owner.rig.call('agent.permission_input', {**answer, **change}))['route'] == 'hold'
+    assert (await owner.rig.call('agent.permission_input', answer))['route'] == 'ask'
+    await owner.confirm(asked, typed=answer)
+    receipt = owner.conn.execute("SELECT * FROM agent_inbox WHERE outcome='card_answer'").fetchone()
+    assert receipt['steered_into'] == card.turn_id
+    assert owner.rig.history.get(receipt['turn_id']).question == 'OK!'
+    assert len(calls) == 1
+    assert 'OK!' not in str(client.chat_calls)
+
+
+@pytest.mark.parametrize("tool,arguments,press", [
+    ("mcp:local/local_exec", {"command": "pwd"}, False),
+    ("mcp:local/local_exec", {"command": "pwd", "keys": ["key"]}, True),
+    ("mcp:owner_files/edit_file", {"path": "summary.txt"}, False),
+    ("mcp:owner_files/edit_file", {"path": ".git/config"}, True),
+    ("mcp:computer/fill_login", {"site": "https://example.test"}, True),
+    ("mcp:computer/fill_card", {}, True),
+    ("computer_act_final", {}, True),
+    ("mcp:media/create", {}, True),
+])
+def test_typing_cannot_confirm_a_secret_payment_or_protected_change(conn, tool, arguments, press):
+    from raphael_core.agent.typed_permission import press_required
+    from raphael_core.agent.policy import Action, Pending
+
+    action = Action(tool, arguments)
+    waiting = Pending("decision", "session", 1, action, Tier.T2, "en", 0, action.digest)
+    assert press_required(ToolGate(conn=conn), waiting) == press
+
+
+def test_one_courtesy_can_surround_a_whole_approval():
+    from raphael_core.agent.permission_words import affirmative, COURTESY, YES
+    for language, forms in YES.items():
+        yes, courtesy = forms.split("|")[0], COURTESY[language].split("|")[0]
+        assert affirmative(f"{courtesy} {yes}", language)
+        assert affirmative(f"{yes}, {courtesy}!", language)
+        assert not affirmative(f"{yes}, {courtesy}?", language)
+    for word in ("好啊", "好喔", "好呀", "可以啊", "可以喔", "可以呀", "行", "對", "准許", "允許一次",
+                 "同意", "請便", "麻煩了", "麻煩你，允許一次", "好喔謝謝", "請允許"):
+        assert affirmative(word, "zh-TW")
+    for word in ("yes please", "ALLOW ONCE", "do it,thanks", "thank you, go for it"):
+        assert affirmative(word, "en")
+    for words in ("yes please thanks", "please yes please", "yes if safe", "yes please?", "可以嗎", "好，但只限一次"):
+        assert not affirmative(words, "en", "zh-TW")

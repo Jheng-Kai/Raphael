@@ -561,7 +561,7 @@ export const zhTW = {
   "card.pcPayment": "請在「{p0}」完成付款，完成後交還控制", "card.pcCaptcha": "請在「{p0}」完成驗證，完成後交還控制",
   "card.pcOther": "請在「{p0}」接手這一步，完成後交還控制", "card.pcStill": "看起來還沒完成，請再試一次",
   "perm.title": "需要你的允許", "perm.once": "允許一次", "perm.always": "一律允許", "perm.deny": "拒絕",
-  "perm.notSaved": "已允許這一次，但無法儲存這項授權。",
+  "perm.useCard": "請在卡片上確認。", "perm.notSaved": "已允許這一次，但無法儲存這項授權。",
   "perm.allowed": "已允許一次", "perm.alwaysDone": "已一律允許，之後這個動作不再詢問", "perm.denied": "已拒絕，沒有執行",
   "perm.expired": "已逾時，沒有執行", "perm.cancelled": "已取消，沒有執行",
   "mail.title": "郵件草稿", "mail.from": "寄件者", "mail.to": "收件者", "mail.cc": "副本",

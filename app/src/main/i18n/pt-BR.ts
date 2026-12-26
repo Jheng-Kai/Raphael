@@ -345,7 +345,7 @@ export const ptBR = {
   "agent.ok": "Concluído",
   "conn.audit.ok": "Concluído",
   "cards.allowed": "Permitido uma vez",
-  "perm.notSaved": "Permitido uma vez. Não foi possível salvar esta autorização.",
+  "perm.useCard": "Confirme no cartão.", "perm.notSaved": "Permitido uma vez. Não foi possível salvar esta autorização.",
   "perm.allowed": "Permitido uma vez",
   "cards.always": "Sempre permitido",
   "cards.denied": "Negado",

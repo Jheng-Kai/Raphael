@@ -345,7 +345,7 @@ export const fr = {
   "agent.ok": "Terminé",
   "conn.audit.ok": "Terminé",
   "cards.allowed": "Autorisé une fois",
-  "perm.notSaved": "Autorisé une fois. Impossible d’enregistrer cette autorisation.",
+  "perm.useCard": "Confirmez sur la carte.", "perm.notSaved": "Autorisé une fois. Impossible d’enregistrer cette autorisation.",
   "perm.allowed": "Autorisé une fois",
   "cards.always": "Toujours autorisé",
   "cards.denied": "Refusé",

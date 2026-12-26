@@ -345,7 +345,7 @@ export const id = {
   "agent.ok": "Selesai",
   "conn.audit.ok": "Selesai",
   "cards.allowed": "Diizinkan sekali",
-  "perm.notSaved": "Diizinkan sekali. Persetujuan ini tidak dapat disimpan.",
+  "perm.useCard": "Konfirmasikan di kartu.", "perm.notSaved": "Diizinkan sekali. Persetujuan ini tidak dapat disimpan.",
   "perm.allowed": "Diizinkan sekali",
   "cards.always": "Selalu diizinkan",
   "cards.denied": "Ditolak",

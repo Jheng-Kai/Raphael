@@ -345,7 +345,7 @@ export const de = {
   "agent.ok": "Erledigt",
   "conn.audit.ok": "Erledigt",
   "cards.allowed": "Einmal erlaubt",
-  "perm.notSaved": "Einmal erlaubt. Die Genehmigung konnte nicht gespeichert werden.",
+  "perm.useCard": "Bitte auf der Karte bestätigen.", "perm.notSaved": "Einmal erlaubt. Die Genehmigung konnte nicht gespeichert werden.",
   "perm.allowed": "Einmal erlaubt",
   "cards.always": "Immer erlaubt",
   "cards.denied": "Abgelehnt",

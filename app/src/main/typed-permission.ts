@@ -1,0 +1,83 @@
+import { agentQuestionAnswer, core } from "./api";
+import { getLocale, t } from "./i18n";
+import { afterCardAnswer } from "./message-rich";
+import type { AgentTurn, AgentQuestion } from "./types";
+
+const selector = '[data-permission-card][data-card-state="pending"], [data-bgq-card], .ask-card-host[data-id]:not([hidden])';
+
+export function typedPermission(root: HTMLElement, scroller: HTMLElement, input: HTMLTextAreaElement, notice: (text: string) => void) {
+  const shown = new Map<string, number>();
+  const present = () => {
+    const cards = new Map<string, HTMLElement>();
+    for (const card of root.querySelectorAll<HTMLElement>(selector)) {
+      const id = card.dataset.permissionCard || card.dataset.bgqCard || card.dataset.id!;
+      if (!id || card.closest("[hidden]")) continue;
+      cards.set(id, card);
+      if (!shown.has(id)) shown.set(id, Date.now());
+    }
+    for (const id of shown.keys()) if (!cards.has(id)) shown.delete(id);
+    return cards;
+  };
+  const observer = new MutationObserver(present);
+  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-id", "data-card-state"] });
+  let draft: { id: string; digest?: string } | null | undefined;
+  let sending = false;
+  input.addEventListener("composer-draft-restored", () => { draft = input.value ? null : undefined; });
+  input.addEventListener("input", () => {
+    if (!input.value) { draft = undefined; return; }
+    if (draft !== undefined) return;
+    const cards = present(), [entry] = cards;
+    draft = entry && cards.size === 1 ? { id: entry[0], digest: entry[1].dataset.digest } : null;
+  });
+  return async (member: number, conversation: number | undefined, turns: AgentTurn[], reveal: (id: number) => Promise<void>, clear: () => void): Promise<boolean> => {
+    if (sending) return true;
+    const text = input.value;
+    if (text.length > 80) return false;
+    const cards = present(), [first] = cards;
+    const pending = turns.find(turn => turn.permissions?.some(card => card.state === "pending"));
+    if (!cards.size && !draft && !pending) return false;
+    const id = draft?.id, card = id ? cards.get(id) : undefined;
+    const rect = card?.getBoundingClientRect(), box = scroller.getBoundingClientRect();
+    const visible = card && rect && (!scroller.contains(card) || rect.bottom > box.top && rect.top < box.bottom);
+    const armed = !!(card && visible && id && Date.now() - shown.get(id)! >= 600 && card.dataset.digest === draft?.digest);
+    const params = { member_id: member, conversation_id: conversation, language: getLocale(), text, ...draft, armed };
+    sending = true;
+    try {
+      const response = await core<{ route: string; digest?: string }>("agent.permission_input", params);
+      if (response.route === "message") return input.value !== text;
+      if (response.route === "hold" || !card || !id) {
+        if (pending && !first) await reveal(pending.id);
+        (first ?? [...present()][0])?.[1].scrollIntoView({ block: "nearest" });
+        notice(t("perm.useCard"));
+        return true;
+      }
+      if (response.route === "ask") {
+        if (input.value !== text || !card.isConnected) return true;
+        await agentQuestionAnswer(id, true, false, undefined, undefined, { ...params, digest: response.digest });
+      }
+      afterCardAnswer(scroller, card);
+      if (input.value === text) clear();
+      return true;
+    } catch {
+      notice(t("perm.useCard"));
+      return true;
+    } finally {
+      sending = false;
+    }
+  };
+}
+
+
+export function openQuestion(q: AgentQuestion): AgentQuestion {
+  const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;
+  return { ...q, always, tier: always ? "T2" : q.tier };
+}
+
+export function askLabels(q: AgentQuestion | null): { yes: string; no: string; always: string | null } {
+  const always = q?.always ? q.always : null;
+  return {
+    yes: (always !== null && q?.yes) || t("local.allow"),
+    no: (always !== null && q?.no) || t("perm.deny"),
+    always,
+  };
+}

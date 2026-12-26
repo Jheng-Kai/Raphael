@@ -1,3 +1,5 @@
+import { typedPermission, openQuestion, askLabels } from "../typed-permission";
+export { openQuestion, askLabels };
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
@@ -138,20 +140,6 @@ const STOP_RECHECK_MS = 15_000;
 const T3_ARMS_AFTER_MS = 600;
 export const TYPED_MAX_CHARS = 100_000;
 const HEARING_MAX_MS = 120_000;
-
-export function openQuestion(q: AgentQuestion): AgentQuestion {
-  const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;
-  return { ...q, always, tier: always ? "T2" : q.tier };
-}
-
-export function askLabels(q: AgentQuestion | null): { yes: string; no: string; always: string | null } {
-  const always = q?.always ? q.always : null;
-  return {
-    yes: (always !== null && q?.yes) || t("local.allow"),
-    no: (always !== null && q?.no) || t("perm.deny"),
-    always,
-  };
-}
 
 export function typedQuestion(words: string, withFiles = false): string | null {
   const text = words.trim();
@@ -1621,6 +1609,7 @@ export function createAgent(app: AppContext, places?: {
     }, wait);
   }
 
+  const permissionInput = typedPermission(memberChat, scroller, input, message => toaster.info(message));
   async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
     if (nextStep === undefined && sendable() && fileSend.defer(filesReady(files), () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
@@ -1639,6 +1628,11 @@ export function createAgent(app: AppContext, places?: {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
       return;
     }
+    if (!nextStep && !command && !files.length && !composerQuote && !correctionLearning.snapshot()
+        && await permissionInput(memberId(), conversationId(), turns, revealTurn, () => {
+          clearTimeout(draftTimer); discardComposerDraft(composerKey);
+          input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); fit();
+        })) return;
     prediction.clear();
     reportSlot.replaceChildren();
     proactive.leavePane();
