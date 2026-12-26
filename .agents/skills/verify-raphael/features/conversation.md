@@ -2991,6 +2991,12 @@ text outside the controls stay selectable. All seventeen data, shopping and trav
 check the reply width and how words break with `reply-measure`. Their photos use the
 available width and rows scroll inside the card when they need more space.
 
+Offer searches (R-FORM-22) use the existing cards. Check `search_products` with a delivery country and a price limit.
+Check `search_flights` with a return across the date line. Both routes share one fare and one quote.
+Check `search_hotels` by place and by name. Compare the nightly and total price, seller and original score.
+Verify the source credit, loading space and Choose on a single private result. Choosing sends a quote and never pays.
+Check that room requests follow the web search handoff path and that turning a search off also blocks a repeat.
+
 Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the shared reply frame,
 point-to-quote and source menu in private and group conversations. A member finds `show_items`
 and supplies a kind, items, optional title and source. It formats the facts from a search,
@@ -3027,7 +3033,7 @@ Their HTTPS image addresses resolve to the scene's own SVG fixtures. A failed im
 keeps its space. Only the item rows scroll sideways. Inspect the rating, price and
 button wrapping at the narrow width, and the two independent Show all buttons.
 
-Travel and event cards (R-FORM-18 through R-FORM-21) use the same reply and quote paths in private conversations and the same drawing in rooms. A member finds `show_trip` with `find_tools`, passes the results it found and copies the returned card unchanged. It accepts 1–24 items, optional title and source, ISO dates, times with offsets, numeric amounts with a currency and scores with a scale. A card never buys, pays or reserves. Follow a web link in the browser or tap the rental desk's number to open the phone handler through the same checked link path as a place's Call pill.
+Travel and event cards (R-FORM-18 through R-FORM-21) use the same reply and quote paths in private conversations and the same drawing in rooms. A member finds `show_trip` with `find_tools`, passes the results it found and copies the returned card unchanged. It accepts 1–24 items, optional title and source, ISO dates, times with offsets unless the flight gives its duration in minutes, numeric amounts with a currency and scores with a scale. A card never buys, pays or reserves. Follow a web link in the browser or tap the rental desk's number to open the phone handler through the same checked link path as a place's Call pill.
 
 - `form-flights` shows both legs and opens baggage, ticket rules and fees above the first fare. Each leg reveals results past eight separately.
 - `form-hotels` advances a wide gallery to the second picture. Two or three stays compare rates and totals side by side. Four or more scroll within the reply.
