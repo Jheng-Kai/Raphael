@@ -296,3 +296,97 @@ async def test_stop_after_an_opening_and_a_reply_keeps_both(make_rig, client):
     assert bodies(rig) == [OPENING, "Leave at nine."] and ended["status"] == "cancelled"
     assert rig.history.answered(ended["id"])
     assert not any("opening" in line for line in ended["messages"])
+
+
+@pytest.mark.parametrize("note", ["Monday works for the visit.", json.dumps({"progress": "Monday works for the visit."})])
+async def test_one_line_after_a_burst_of_owner_input_is_a_reply_and_counts_as_given(make_rig, client, note):
+    rig = make_rig()
+    release, finish = asyncio.Event(), asyncio.Event()
+
+    async def first(**kwargs):
+        await release.wait()
+        return chat(OPENING, ("local_time", {}))
+
+    async def last(**kwargs):
+        await finish.wait()
+        return chat("Monday works for the visit.\n<<<next message>>>\nLeave at nine.")
+
+    client.chats = [first, chat(note, ("local_time", {})), chat("Checking again.", ("local_time", {})), last]
+    running = asyncio.create_task(typed(rig, TASK))
+    await until(lambda: client.chat_calls)
+    await typed(rig, "Use Monday")
+    await typed(rig, "For the visit")
+    release.set()
+    await until(lambda: len(client.chat_calls) == 4)
+    try:
+        calls = [str(call["messages"]) for call in client.chat_calls]
+        assert [text.count(first_word.HANDOVER) for text in calls] == [0, 1, 0, 0]
+        assert bodies(rig) == [OPENING, "Monday works for the visit."]
+        assert not any("Monday works" in line for line in progress(rig))
+        work = next(turn for turn in await rig.turns() if turn["question"] == TASK)
+        assert rig.history.answered(work["id"])
+        assert [line.get("opening", False) for line in work["messages"] if line["kind"] == "reply"] == [True, False]
+    finally:
+        finish.set()
+        await running
+    assert bodies(rig) == [OPENING, "Monday works for the visit.", "Leave at nine."]
+
+
+@pytest.mark.parametrize("brain", BRAINS)
+async def test_a_cli_handover_publishes_only_the_next_plain_line(make_rig, monkeypatch, brain):
+    rig = make_rig()
+    ready, resume = asyncio.Event(), asyncio.Event()
+    sent = []
+
+    async def steer(driver, text, **kwargs):
+        sent.append(text)
+        if queued := kwargs.get("queued"):
+            queued.set_result(None)
+        return True
+
+    async def run(driver, **kwargs):
+        yield Event("turn", "active")
+        for event in tool(0):
+            yield event
+        ready.set()
+        await resume.wait()
+        loop = next(iter(rig.service._owner_loops.values()))
+        if brain != "codex":
+            words = await loop._words_meanwhile("a")
+            if words:
+                sent.append(words)
+            await until(lambda: loop._responding)
+        for event in [*said("Monday works.", 1), *tool(1), *said("Looking again.", 2), *tool(2),
+                      *final("Monday works.\n<<<next message>>>\nLeave at nine.")]:
+            yield event
+
+    cli_brain(rig, monkeypatch, brain, run)
+    monkeypatch.setattr(cli.Driver, "steer", steer)
+    running = asyncio.create_task(typed(rig, TASK))
+    await asyncio.wait_for(ready.wait(), 5)
+    await typed(rig, "Use Monday")
+    resume.set()
+    await running
+    assert len(sent) == 1 and first_word.HANDOVER in sent[0] and "Use Monday" in sent[0]
+    assert bodies(rig) == ["Monday works.", "Leave at nine."]
+    assert not any("Monday works" in line for line in progress(rig))
+
+
+@pytest.mark.parametrize("content", [None, "", "- Monday", "Monday " * 34])
+async def test_handover_ends_at_a_final_answer_or_the_next_call_even_without_one_short_line(make_rig, client, content):
+    rig = make_rig()
+    release = asyncio.Event()
+
+    async def first(**kwargs):
+        await release.wait()
+        return chat(OPENING, ("local_time", {}))
+
+    middle = [chat(content, ("local_time", {})), chat("Looking again.", ("local_time", {}))] if content is not None else []
+    client.chats = [first, *middle, chat("Monday works.")]
+    running = asyncio.create_task(typed(rig, TASK))
+    await until(lambda: client.chat_calls)
+    await typed(rig, "Use Monday")
+    release.set()
+    await running
+    assert bodies(rig) == [OPENING, "Monday works."]
+    assert sum(first_word.HANDOVER in str(call["messages"]) for call in client.chat_calls) == 1

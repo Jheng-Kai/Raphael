@@ -21,7 +21,7 @@ from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import result_file_id, wrap_untrusted
 from ...services.video import is_video, sample_all
 from ...worker.tool_guardrails import ToolGuardrails
-from ..first_word import opening_line, unframed
+from ..first_word import HANDOVER, opening_line, unframed
 from ..answers import MESSAGE_RULES, skill_attachment, message_parts, parse_reply, public_reply, pending_replies
 from ..conversations import Conversations
 from ..failure import AgentFailure
@@ -341,6 +341,7 @@ class CliLoop:
         self._searches_itself = False
         self.owner_language = owner_language
         self.updates = updates
+        self._responding = False
         self.alive = alive
         self._made = acted if acted is not None else (lambda: False)
         self.stall_s, self.tool_s = stall_s, tool_s
@@ -495,6 +496,14 @@ class CliLoop:
     def owner_code(self):
         return hashlib.blake2s(str(self.member_id).encode(), key=OWNER_KEY, digest_size=5).hexdigest()
 
+    def _owner_line(self, ticket, note):
+        return self.updates is not None and self._publish_reply is not None and type(ticket) is int and not note
+
+    def _input_words(self, text, ticket, note):
+        if self._owner_line(ticket, note):
+            return f"{APP_NOW}\n{HANDOVER}\n\n{OWNER_NOW}\n{text}"
+        return text
+
     def _said_meanwhile(self, said):
         marked = []
         for note, tag, label in ((True, "app_note", APP_NOW), (False, "owner_message", OWNER_NOW)):
@@ -510,6 +519,9 @@ class CliLoop:
             return ""
         said = self.owner_input.drain()
         self.tool_messages.extend(said)
+        if any(self._owner_line(item.get("owner_ticket"), item.get("harness_note")) for item in said):
+            self._responding = True
+            said = [harness_message(HANDOVER), *said]
         return self._said_meanwhile(said)
 
     async def _queue_words(self):
@@ -532,7 +544,7 @@ class CliLoop:
         try:
             if not self.owner_input.withdrawn(ticket) and not self.owner_input.closed:
                 words = APP_NOW + "\n" + message["content"] if message.get("harness_note") else message["content"]
-                read = await driver.steer(words, queued=queued, identifier=identifier) is True
+                read = await driver.steer(self._input_words(words, ticket, message.get("harness_note")), queued=queued, identifier=identifier) is True
         except Exception as error:
             logger.warning("Handing the owner's words over failed: %s", type(error).__name__)
         finally:
@@ -540,6 +552,7 @@ class CliLoop:
                 queued.set_result(None)
             self.owner_input.settle(item, read)
             if read:
+                self._responding |= self._owner_line(ticket, message.get("harness_note"))
                 self.tool_messages.append(message)
 
     def _settle_prompted(self, read):
@@ -547,6 +560,7 @@ class CliLoop:
         for item in prompted:
             self.owner_input.settle(item, read)
             if read:
+                self._responding |= self._attempts > 1 and self._owner_line(item[1], item[0].get("harness_note"))
                 self.tool_messages.append(item[0])
                 self.user += "\n\n" + item[0]["content"]
 
@@ -637,6 +651,7 @@ class CliLoop:
         return split_notes(words, self.language)[0]
 
     def _show(self, reply, lines):
+        self._responding = False
         self._publish_reply(replace(reply, messages=lines, text="\n\n".join(lines)))
         self._published.extend(lines)
         if self.updates is not None:
@@ -657,7 +672,10 @@ class CliLoop:
                 self._show(reply, lines)
                 continue
             for line in lines:
-                if not self._worked and not self._opened:
+                if self._responding and opening_line(line):
+                    self._show(reply, [line])
+                    self._said_last = (self._attempts, line)
+                elif not self._worked and not self._opened:
                     self._opened = True
                     with self._marking():
                         self._show(reply, [line])
@@ -683,7 +701,9 @@ class CliLoop:
         said = self._unthought(self._buffer).strip()
         if said:
             self.last_speech = said
-        shown = bool(said) and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)
+        responding, self._responding = self._responding, False
+        show = card or self._update_due() or (responding and not last and opening_line(said))
+        shown = bool(said) and self._fits(said) and show and self._shown_as_update(said)
         if not shown and not last and self._opens_with(said) and self._fits(said):
             with self._marking():
                 shown = self._opened = self._shown_as_update(unframed(said, self.plain))
@@ -924,7 +944,7 @@ class CliLoop:
                 self.owner_input.on_read(ticket)
             accepted = False
             try:
-                accepted = await send(text)
+                accepted = await send(self._input_words(text, ticket, harness_note))
             except Exception as error:
                 logger.warning("Native steer failed: %s", type(error).__name__)
             finally:
@@ -932,6 +952,7 @@ class CliLoop:
                     self.steer_refused(ticket)
             if not accepted:
                 return False
+            self._responding |= self._owner_line(ticket, harness_note)
             self.owner_input.mark_consumed(ticket, settled=True)
             message = harness_message(text) if harness_note else {"role": "user", "content": text}
             if ticket is not None:
@@ -1089,7 +1110,10 @@ class CliLoop:
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
     def _prompted_words(self):
-        return [message["content"] for message, _, _ in self._prompted]
+        words = [message["content"] for message, _, _ in self._prompted]
+        if self._attempts > 1 and any(self._owner_line(ticket, message.get("harness_note")) for message, ticket, _ in self._prompted):
+            return [f"{APP_NOW}\n{HANDOVER}\n\n{OWNER_NOW}", *words]
+        return words
 
     async def _used_skills(self):
         return await self.restore_skills() if self.restore_skills is not None else ()

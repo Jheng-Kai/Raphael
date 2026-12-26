@@ -182,7 +182,8 @@ async def test_a_message_typed_while_a_card_waits_says_no_to_it_and_the_work_goe
     assert rig.service._confirmation_cards.get(asked["confirm"]["id"]).state == "denied"
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
     assert rig.service.turn(asked["turn_id"]).text == "Nothing saved; I will use the other notebook"
-    *_, denial, words = client.chat_calls[-1]["messages"]
+    *_, denial, note, words = client.chat_calls[-1]["messages"]
+    assert cli.HANDOVER in note["content"]
     assert denial["role"] == "tool" and "new message" in denial["content"]
     assert words == {"role": "user", "content": "Use the other notebook instead"}
 
@@ -232,7 +233,8 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
     [result] = results
     assert not result.ok and "new message" in result.content
     if brain in ("claude", "codex"):
-        assert sent == ["Use the other notebook instead"] and cli.OWNER_NOW not in result.content
+        assert sent == [f"{cli.APP_NOW}\n{cli.HANDOVER}\n\n{cli.OWNER_NOW}\nUse the other notebook instead"]
+        assert cli.OWNER_NOW not in result.content
     else:
         assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead\n</owner_message>")
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
@@ -282,7 +284,7 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
         read = await asyncio.wait_for(typed(rig, "Request R"), .5)
         state.read.set()
         await asyncio.wait_for(state.was_read.wait(), 2)
-        assert state.sent == ["Request R"]
+        assert state.sent == [f"{cli.APP_NOW}\n{cli.HANDOVER}\n\n{cli.OWNER_NOW}\nRequest R"]
         assert "steering" not in await listed(rig, read["turn_id"])
         assert (rig.service._inbox.get(read["turn_id"])["state"], rig.service._inbox.get(read["turn_id"])["outcome"]) == ("terminal", "steered")
         unread = await asyncio.wait_for(typed(rig, "Request U"), .5)

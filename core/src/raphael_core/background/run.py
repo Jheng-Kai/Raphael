@@ -21,6 +21,7 @@ from ..agent.gate import BUILTIN_SERVER, ToolGate, WEB_ACTIONS
 from ..agent.ledger import Ledger
 from ..agent.permissions import refusal_key
 from ..agent.plugins import SAID_WHOLE, PluginResult
+from ..agent.first_word import OwnerHandover, opening_line
 from ..agent.progress_updates import ProgressUpdates
 from ..worker.guards import argument_refusal, neutralize, schema_of
 from ..brain.prompt_cache import cache_options
@@ -307,6 +308,7 @@ class TaskRun:
         self._changed = changed
         self._progress, self._reply = progress, reply
         self.updates: ProgressUpdates | None = None
+        self.handover = OwnerHandover()
         self.public_progress = ""
         self.public_progress_at_ms = 0
         self.action = lambda name, arguments: nullcontext()
@@ -638,11 +640,18 @@ class TaskRun:
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
         name_calls(turn, messages, self.call_ids)
         self.snapshot.prepare_calls(turn)
+        responding = self.handover.received()
         if turn.calls and turn.content.strip():
             from ..agent.answers import public_reply
             authored = public_reply(turn.content, self.language, plain=True, explicit=True)
             update = authored is None and self._reply is not None and self.updates is not None and self.updates.due()
-            if update:
+            if responding and authored is None:
+                from ..agent.narration import _content
+                objects, prose = _content(turn.content)
+                line = objects[0].get("progress") if objects else prose
+                if isinstance(line, str) and opening_line(line.strip()):
+                    authored = public_reply(line, self.language, plain=True)
+            if update and authored is None:
                 authored = public_reply(turn.content, self.language, plain=True)
             if authored is not None:
                 lines = [line for line in (authored.messages or [authored.text]) if in_language(line, self.owner_language)]
@@ -653,7 +662,7 @@ class TaskRun:
                     self.updates.shown()
             text = " ".join(turn.content.split())[:200]
             text = public_line(text, "auto")
-            if text and in_language(text, self.owner_language) and not (update and authored is not None):
+            if text and in_language(text, self.owner_language) and not ((update or responding) and authored is not None):
                 self._progress(text)
         return {
             "content": turn.content,

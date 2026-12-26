@@ -21,7 +21,7 @@ from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
-from .first_word import opening_line, unframed
+from .first_word import OwnerHandover, opening_line, unframed
 from .harness_tools import NEXT_STEP
 from .ledger import Ledger
 from .persona import phrase
@@ -128,6 +128,7 @@ class NarratedLoop:
         self.client, self.model, self.ledger = client, model, ledger
         self.owner_language = owner_language
         self.updates = updates
+        self.handover = OwnerHandover()
         self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
@@ -200,7 +201,7 @@ class NarratedLoop:
                     if output <= 0:
                         raise Stop("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate, retry_of=retry_of, window=self.context_window)
-                    sent = provider_messages(messages)
+                    sent = provider_messages(self.handover.prepare(messages) if self.updates is not None else messages)
                     sent_tools = list(tools)
                     options = dict(reasoning_effort=self.reasoning_effort, **cache_options(self.cache_session, self.cache_ttl))
                     if output_room is not None and self.reasoning_effort != "none":
@@ -260,6 +261,7 @@ class NarratedLoop:
         except Exception as error:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
+        responding = self.handover.received()
         self.record_answer(request, answer, began, estimate, sent, sent_tools)
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             self.thinking(thought[-240:])
@@ -270,7 +272,7 @@ class NarratedLoop:
             if authored is not None:
                 lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
-            opened = None if card or authored is not None else self._opening(answer, objects, prose)
+            opened = None if card or authored is not None else self._opening(answer, objects, prose, responding)
             if opened is not None:
                 authored = parse_reply(unframed(opened, self.plain), self.language, plain=self.plain, long=True, literal=True)
             for public in objects:
@@ -281,7 +283,7 @@ class NarratedLoop:
                     if text and self._fits(text):
                         emit(text)
             if authored is not None and self.publish_reply is not None:
-                with self.opening.marking() if opened is not None else contextlib.nullcontext():
+                with self.opening.marking() if opened is not None and not responding else contextlib.nullcontext():
                     self.publish_reply(authored)
                 if self.updates is not None:
                     self.updates.shown()
@@ -303,8 +305,8 @@ class NarratedLoop:
             self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
         return turn
 
-    def _opening(self, answer, objects, prose) -> str | None:
-        if self.opening is None or self.publish_reply is None or not answer.calls or self.used_tools:
+    def _opening(self, answer, objects, prose, responding) -> str | None:
+        if self.publish_reply is None or not answer.calls or (not responding and (self.opening is None or self.used_tools)):
             return None
         said = [public.get("progress") for public in objects] if objects else [prose]
         return next((text.strip() for text in said if isinstance(text, str) and opening_line(text.strip())

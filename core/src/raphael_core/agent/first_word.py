@@ -33,3 +33,34 @@ def opens(ask) -> bool:
 
 def opening(ask, history) -> Opening | None:
     return Opening(history, ask.turn_id) if opens(ask) else None
+
+
+HANDOVER = ("Before your next step, say one short line back to the owner about what they just wrote, "
+            "as a colleague would, then go on, or just go on if you have nothing to say.")
+
+
+class OwnerHandover:
+    def __init__(self):
+        self.started = False
+        self.pending = False
+        self.tickets = set()
+        self.sent = set()
+
+    def prepare(self, messages):
+        index = len(messages)
+        while index and ("owner_ticket" in messages[index - 1] or messages[index - 1].get("harness_note")):
+            index -= 1
+        tickets = {message["owner_ticket"] for message in messages[index:]
+                   if type(message.get("owner_ticket")) is int and not message.get("harness_note")}
+        self.sent = tickets
+        self.pending = self.started and bool(tickets - self.tickets)
+        self.started = True
+        if not self.pending:
+            self.tickets.update(tickets)
+            return messages
+        return [*messages[:index], {"role": "user", "content": "App note: " + HANDOVER}, *messages[index:]]
+
+    def received(self):
+        self.tickets.update(self.sent)
+        pending, self.pending = self.pending, False
+        return pending

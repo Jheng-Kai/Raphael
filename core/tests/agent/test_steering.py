@@ -173,7 +173,7 @@ async def test_history_places_steered_words_after_the_progress_they_answered_and
     release.set()
     result = await first
     kinds = [m["kind"] for m in rig.history.messages([result["turn_id"]])[result["turn_id"]] if m["kind"] != "event"]
-    assert kinds == ["thinking", "reply", "progress", "reply"]
+    assert kinds == ["thinking", "reply", "reply", "reply"]
     await typed(rig, "What comes next?")
     [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
                 if m["role"] == "user" and "Review the project" in str(m["content"])]
@@ -269,7 +269,10 @@ async def test_a_running_tool_finishes_once_before_owner_input_reaches_the_model
     release.set()
     await first
     assert completed == ["search"]
-    assert [message["role"] for message in client.chat_calls[-1]["messages"]][-3:] == ["assistant", "tool", "user"]
+    from raphael_core.agent.first_word import HANDOVER
+    *_, request, result, note, words = client.chat_calls[-1]["messages"]
+    assert [request["role"], result["role"]] == ["assistant", "tool"]
+    assert HANDOVER in note["content"] and words == {"role": "user", "content": "Include 2026"}
 
 
 async def test_input_after_admission_closes_becomes_a_new_turn_even_before_the_old_rpc_returns(make_rig, client, monkeypatch):
