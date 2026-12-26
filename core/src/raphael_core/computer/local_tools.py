@@ -54,7 +54,7 @@ NO_CARD = ("Nothing was run: a local command needs the owner's yes on a card, an
 _SECRET_WINDOWS = r"\.env(?:[.\\/\s'\"]|$)|\.codex[\\/]auth\.json|\.claude[\\/]channels|\b(?:cmdkey|vaultcmd|mimikatz|Get-StoredCredential|CredEnumerate|CredRead)\b"
 _SECRET_MAC = (r"|\bsecurity\s+(?:find-(?:generic|internet)-password|find-certificate|find-identity|dump-keychain|"
                r"export|unlock-keychain|show-keychain-info)\b|library[\\/]keychains\b|\bkeychain-db\b")
-_OPAQUE_WINDOWS = r"-(?:enc(?:odedcommand)?|file)\b|\b(?:iex|invoke-expression|Start-Process|Invoke-Command)\b|\b(?:claude|codex|python|node|ruby|perl|powershell|pwsh)(?:\.exe)?\b|\.(?:ps1|cmd|bat|exe)\b"
+_OPAQUE_WINDOWS = r"-(?:enc(?:odedcommand)?|file)\b|\b(?:iex|invoke-expression|Start-Process|Invoke-Command)\b|\b(?:claude|codex|python|node|ruby|perl|powershell|pwsh|bash|wsl)(?:\.exe)?\b|\.(?:ps1|cmd|bat|exe)\b"
 _OPAQUE_MAC = r"|\b(?:osascript|bash|zsh|sh|swift)\b|\.(?:sh|command|scpt|zsh)\b"
 
 
