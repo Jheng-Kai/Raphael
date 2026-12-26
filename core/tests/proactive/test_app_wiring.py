@@ -9,6 +9,7 @@ import pytest
 from raphael_core.app import CONNECTING, App
 from raphael_core.background.service import SIGNIN_REASONS
 from raphael_core.background.tasks import FINAL_STATES
+from raphael_core.brain.clis import CLI_IDS
 from raphael_core.proactive.planning import FIRST_LOOK, NOTHING_NEW, PATROL_PROMPT, opening
 
 from background.conftest import call, report, turn, use
@@ -73,12 +74,13 @@ async def test_the_background_engine_runs_each_step_as_its_member_and_raphael_wr
     overview = await app.call("proactive.overview")
     assert overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0} and overview["ended"] == []
     news = lambda: [thread for _member, thread, _first in app.members.store.unread_threads()]
-    assert set(news()) >= {main, task["conversation_id"]}
+    assert news() == [task["conversation_id"]]
+    assert overview["active"][0]["status"] == opening(told[0])
     assert (await app.call("proactive.task_finish", {"task_id": task["id"]}))["task"]["state"] == "done"
-    assert main in news() and task["conversation_id"] not in news()
+    assert not news()
     assert ("proactive.changed", {"task_id": task["id"], "conversation_id": task["conversation_id"]}) in notes
-    feed = app._conn.execute("SELECT text FROM agent_turns WHERE conversation_id = ? ORDER BY id DESC LIMIT 1", (main,)).fetchone()
-    assert feed[0] and feed[0] == opening(told[0])
+    [feed] = app._conn.execute("SELECT text, question FROM agent_turns WHERE conversation_id = ?", (main,))
+    assert tuple(feed) == ("", "")
 
 
 async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a_task(app):
@@ -140,10 +142,40 @@ async def test_a_step_waiting_on_its_card_says_so_and_goes_on_once_it_is_answere
     task = await settled(app, await started(app))
     assert task["state"] == "needs" and [step["state"] for step in task["steps"]] == ["wait", "todo"]
     assert (task["waiting"]["kind"], task["waiting"]["member_name"]) == ("card", "Sample Researcher")
+    assert "ask_owner" in {item["function"]["name"] for item in app.background._client.chat_calls[0]["tools"]}
     [asked] = app.background.owner_questions.pending()
     await app.call("owner_questions.answer", {"id": asked["id"], "answer": "The first"})
     done = await settled(app, task, past=("needs", "running"))
     assert done["state"] == "review" and [step["state"] for step in done["steps"]] == ["done", "done"]
+    assert done["steps"][0]["id"] == task["steps"][0]["id"] and done["steps"][0]["attempts"] == 1
+
+
+@pytest.mark.parametrize("brain", CLI_IDS)
+async def test_each_cli_step_offers_ask_owner_and_resumes_the_same_step_after_an_answer(app, monkeypatch, tmp_path, brain):
+    from raphael_core.agent.cli.drivers import Event
+    from background.test_room_cli import Brains
+
+    offered = []
+
+    async def run(driver, **kwargs):
+        [loop] = app.background._cli_loops.values()
+        offered.append({item["function"]["name"] for item in loop._mcp_tools()})
+        if len(offered) == 1:
+            await loop._tool("choice", "ask_owner", {"question": "Which sample list first?"})
+        else:
+            yield Event("final", "Three lists collected.")
+
+    monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
+    app.background.use_cli(Brains(tmp_path))
+    app.members.store.update_member(app.members.find("Sample Researcher").id, model=f"cli:{brain}")
+    task = await settled(app, await started(app, steps=STEPS[:1]))
+    assert "ask_owner" in offered[0] and task["state"] == "needs"
+    [asked] = app.background.owner_questions.pending()
+    await app.call("owner_questions.answer", {"id": asked["id"], "answer": "The first"})
+    done = await settled(app, task, past=("needs", "running"))
+    assert done["state"] == "review" and len(offered) == 2
+    [step] = done["steps"]
+    assert step["id"] == task["steps"][0]["id"] and step["attempts"] == 1 and step["result"] == "Three lists collected."
 
 
 async def test_deleting_a_started_task_stops_its_work_and_removes_it(app):

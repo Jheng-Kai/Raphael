@@ -61,7 +61,8 @@ async def test_any_slime_does_for_the_owner_what_the_ideas_and_tasks_lists_can(d
     feed = len(desk.turns(desk.conversations.main(0)))
     task = (await ask(desk, slime, "idea_start", id=wanted.id))["task"]
     assert task["state"] == "running" and [item["member_id"] for item in desk.work()] == [researcher]
-    assert not [line for line in desk.turns(desk.conversations.main(0))[feed:] if line["question"] == "Start"]
+    [card] = [line for line in desk.turns(desk.conversations.main(0))[feed:] if line["source"] == "proactive"]
+    assert not card["question"] and not card["text"] and desk.events(card["id"])[0]["task_id"] == task["id"]
     for _ in range(3):
         desk.end(desk.worker(task, 1), "failed")
     stuck = (await ask(desk, slime, "task_read", task_id=task["id"]))["task"]

@@ -819,7 +819,7 @@ export function createAgent(app: AppContext, places?: {
     const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
     const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
-      answerable: (cardId: string) => question?.id === cardId && !answering, taskState: proactive.taskState, proposalOf: proactive.proposalOf };
+      answerable: (cardId: string) => question?.id === cardId && !answering, taskById: proactive.taskById, proposalOf: proactive.proposalOf };
     const member = members.member();
     return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: doer => faceHTML(person(doer), 28, { moving: true }), activityLabel: liveWords(member) };
   };

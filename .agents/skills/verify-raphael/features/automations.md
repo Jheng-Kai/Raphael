@@ -10,25 +10,30 @@ below the window's buttons that macOS draws at the top left; the account menu ha
 waits, a failure, a finished task, something new). Each idea ends with Start (Add for a routine) and ⋯, always visible in the
 same columns as Done and Delete in Tasks. One face has no count. Grey words name a routine, the need for a new slime or the
 number of slimes when two or more take part. Skip and Not interested slide the idea out of the list and the feed at once.
-Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too, with its own Start,
-and is its task's card once started. Start on a row keeps Ideas open. The row slides away at once (no animation under
-reduced motion), so several ideas can start independently with one call each. A failed start restores the row in place and
-shows its error. Start in the preview or on a card in Raphael's space shows the feed, where it quotes the idea and carries
-the task's card, with no words of Raphael's. In a slime's conversation the owner stays where they are. The idea leaves the proposals tab at once.
-When the task waits, the existing card under Start changes to Needs you. Tasks and the task conversation say what is needed.
-The feed gets no new message or unread mark. Each wait sends one needs_input notice when enabled. Raphael posts the outcome
-once when the result is ready, and the card moves there. The card looks like an attached file with a mark, title and state.
-A task has a conversation of its own, with Raphael: the header keeps Raphael's face and name, and beneath them stands the task's title
-with its state in words. Its plan is a checklist: while the task works or waits it stands last in the
-conversation, which opens with it alone, and once every step is done it folds into this line, which opens it, centred beneath it, at any time;
-it ticks as the steps run in the background, one member each. Each member comes into the task's conversation to do its step: the step's
-line has its face, name and goal, its words, files, pages, cards and moving face stand there, words typed there reach it and Stop there
+A proposal made in conversation has a card there. Background proposals wait in Ideas. Starting from the row, preview or
+card keeps the current view and reading position. The preview closes. A row slides away immediately (no motion under
+reduced motion), independently of other starts. A failed start restores it in place and shows the error.
+A task has one card in the feed, on the visible proposal or starting reply when present, otherwise in a quiet turn by
+itself. A card in a slime's own chat stays there too. The whole task card opens the conversation. It keeps the idea frame,
+44 px tile, title and space for the reason. The state and goal change in place to the waiting reason or the outcome.
+Three moving dots turn still and orange when the task needs the owner. A result gets a tick which pops once if it arrives
+on screen. Reduced motion keeps both still. The header, card and Tasks row count steps only for several steps in progress.
+The result stays in the task's conversation. Only that conversation gets the unread mark and the result's one finished
+notice. Each wait gives one needs_input notice when enabled. Neither adds a feed message. The sidebar remembers results
+seen in Raphael's space across restarts. A new result while reading Ideas or another task lights Tasks until Feed or Tasks
+is shown, with the orange waiting dot taking priority.
+Raphael's header keeps its face and name above the task's title and state. Press that line to open the checklist at any time.
+While a task with several steps works or waits, the checklist also stands last in the thread and folds into the header when
+finished. A single step has no checklist in the thread. A slime's step shows its 20 px face and name alone. Raphael's own
+step has no heading. The step's words, files, pages, cards and working face stand there, words typed there reach it and Stop there
 ends the step, and the Computer tab shows that member's own screen. The same member can work in any number of task conversations
 at once while its own chat stays open, with greetings, replies and Stop independent of each task. The status list opens a
 running task beside the member's face. The brief lists every other task with a running or waiting step as untrusted
-data and directs the member to use a separate git worktree for a shared repository and report its location (R-PROACTIVE-13).
-What a task waits for is one card right beneath the
-checklist: a new slime to create, a stuck step to hand on or a member's own permission question; a question, an app to connect or a secret
+data and directs the member to use a separate git worktree for a shared repository and report its location if created (R-PROACTIVE-13).
+The member completes and checks the work, reports ordinary choices and respects read-only instructions. It shows the
+finished work before an outward or irreversible act and asks once on the act's own card or with ask_owner. Start and an
+answer leave all permission checks in force. The brief and patrol read without acting and propose complete work.
+A waiting card stands at the end of the thread above the working face, below the checklist when present. It may show a new slime to create, a stuck step to hand on or a member's own permission question; a question, an app to connect or a secret
 has its card on the step's own line. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
 look: only their Done finishes it. In the tasks tab a row is its slimes in one picture, its title and where the task is in words (who does
 which step, what it waits for, or what came of it); a result to look at has that Done in its row, and every row has its Delete, which stops
@@ -52,15 +57,15 @@ Delete; the line at the end of the tasks tab opens the done ones; the face in th
 opens its instructions.
 
 ```powershell
-npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-row-start proactive-idea-preview proactive-feed-idea proactive-idea-new-member proactive-idea-new-start proactive-idea-start proactive-idea-like proactive-idea-skip proactive-idea-dismiss proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-review proactive-result proactive-finish proactive-delete proactive-tasks proactive-tasks-look proactive-tasks-ended proactive-page proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
+npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-row-start proactive-idea-preview proactive-feed-idea proactive-idea-new-member proactive-idea-new-start proactive-single proactive-idea-start proactive-idea-like proactive-idea-skip proactive-idea-dismiss proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-review proactive-result proactive-finish proactive-delete proactive-tasks proactive-tasks-look proactive-tasks-ended proactive-page proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
 ```
 
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
 model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the checklist
 above it, and fails on any difference of half a pixel or more.
-`proactive-feed` checks the wait on the original Start card. `test_dispatched.py` checks the notices and unread marks across three questions and a stuck step.
+`proactive-feed` checks the waiting card in place. `proactive-single` opens the one step from the header. `test_dispatched.py` checks the notices and unread marks across three questions and a stuck step.
 `proactive-row-start` starts three ideas from their rows and checks that Ideas stays open, Tasks counts them and two steps share a member in separate conversations.
-`proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's line opens;
+`proactive-idea-start` checks the original idea card after Start. `proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's line opens;
 `proactive-finish` presses Done and `proactive-delete` Delete in a task's row. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a member working in a task keeps its own composer open and its header has no tabs. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
 routines made once, the patrol switched on and the brief off, their words and their silence without a model) is in

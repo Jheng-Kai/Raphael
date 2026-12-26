@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 from raphael_core.app import App
 from raphael_core.memory.tool_events import record, skill_loads
-from raphael_core.proactive.words import say
 
 from background.conftest import report, turn, use
 from harness_kit import ScriptedModel
@@ -205,7 +204,9 @@ async def test_a_task_of_one_step_has_its_members_report_as_the_result_and_says_
     assert done["state"] == "review" and [item["text"] for item in said] == ["Three lists collected."]
     assert app._conn.execute("SELECT count(*) FROM worker_tasks").fetchone()[0] == 1
     assert app._conn.execute("SELECT report_turn_id FROM proactive_tasks").fetchone()[0] == said[0]["id"]
-    assert (0, task["conversation_id"], said[0]["id"]) in list(app.members.store.unread_threads())
+    assert list(app.members.store.unread_threads()) == [(0, task["conversation_id"], said[0]["id"])]
+    assert done["report_turn_id"] == said[0]["id"]
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["finished"]
     assert [params["member_id"] for method, params in notes if method == "member.notice"] == [0]
 
 
@@ -214,8 +215,23 @@ async def test_a_step_among_others_gives_no_notice_and_no_light_of_its_own(app):
     task = await settled(app, await started(app))
     lights = [first for member, thread, first in app.members.store.unread_threads() if thread == task["conversation_id"]]
     [result] = [row[0] for row in app._conn.execute("SELECT report_turn_id FROM proactive_tasks")]
-    assert lights == [result]
+    assert lights == [result] and task["report_turn_id"] == result
+    assert list(app.members.store.unread_threads()) == [(0, task["conversation_id"], result)]
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["finished"]
     assert [params["member_id"] for method, params in notes if method == "member.notice"] == [0]
+
+
+async def test_the_result_assembled_from_steps_alone_lights_its_task_and_gives_one_notice(app, monkeypatch):
+    notes = await heard(app)
+    original = app.proactive.model_of
+    monkeypatch.setattr(app.proactive, "model_of", lambda speaker: original(speaker) if speaker.id else "")
+    done = await settled(app, await started(app))
+    result = done["report_turn_id"]
+    assert all(step["result"] in app.agent.turn(result).text for step in done["steps"])
+    assert list(app.members.store.unread_threads()) == [(0, done["conversation_id"], result)]
+    assert [data["kind"] for method, data in notes if method == "member.notice"] == ["finished"]
+    [card] = turns_of(app, app.agent.conversations.main(0))
+    assert not card["question"] and not card["text"]
 
 
 async def test_a_step_that_asks_stands_on_its_card_in_the_tasks_chat_and_only_the_task_lights(app):
@@ -242,7 +258,7 @@ async def check_waiting_feed(app, task, notes, waits):
     main = app.agent.conversations.main(0)
     assert main not in [thread for _, thread, _ in app.members.store.unread_threads()]
     [start] = (await app.call("agent.history.list", {"member_id": 0, "conversation_id": main}))["turns"]
-    assert (start["question"], start["text"]) == (say(app.agent.language, "start"), "")
+    assert (start["question"], start["text"]) == ("", "")
     [card] = [json.loads(line["text"]) for line in start["messages"] if line["kind"] == "event"]
     assert (card["type"], card["task_id"], card["state"]) == ("task_card", task["id"], "needs")
     overview = await app.call("proactive.overview")
@@ -254,19 +270,18 @@ async def check_waiting_feed(app, task, notes, waits):
 async def check_outcome_feed(app, task, notes, waits):
     assert (await settled(app, task, past=("needs", "running")))["state"] == "review"
     feed = turns_of(app, app.agent.conversations.main(0))
-    assert [(line["question"], line["text"]) for line in feed] == [
-        (say(app.agent.language, "start"), ""), ("", "Three lists collected.")]
+    assert [(line["question"], line["text"]) for line in feed] == [("", "")]
+    assert (await app.call("proactive.overview"))["active"][0]["status"] == "Three lists collected."
     assert [data["kind"] for method, data in notes if method == "member.notice"] == ["needs_input"] * waits + ["finished"]
 
 
-async def test_three_questions_update_the_start_card_and_each_gives_one_notice_without_a_feed_message(app):
+async def test_three_questions_update_one_task_card_and_each_gives_one_notice_without_a_feed_message(app):
     notes = await heard(app)
     questions = ["Which sample list first?", "Which sample list next?", "Which sample list last?"]
     app.background._client = ScriptedModel(
         *(turn("", [use("ask_owner", {"question": text}, f"c{i}")]) for i, text in enumerate(questions)),
         report("Three lists collected."))
     task = await started(app, steps=STEPS[:1])
-    await app.call("members.read", {"id": 0, "conversation_id": app.agent.conversations.main(0)})
 
     async def pending():
         return app.background.owner_questions.pending()
@@ -280,10 +295,9 @@ async def test_three_questions_update_the_start_card_and_each_gives_one_notice_w
     await check_outcome_feed(app, task, notes, 3)
 
 
-async def test_a_stuck_step_updates_the_start_card_without_a_feed_message_then_reports_once(app):
+async def test_a_stuck_step_updates_one_task_card_and_reports_in_its_task_once(app):
     notes = await heard(app)
     _, task = await at_work(app, report("Three lists collected."))
-    await app.call("members.read", {"id": 0, "conversation_id": app.agent.conversations.main(0)})
     await app.background.stop_conversation(0, task["conversation_id"])
     stuck = await settled(app, task)
     assert stuck["waiting"]["kind"] == "stuck"

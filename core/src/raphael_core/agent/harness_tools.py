@@ -205,10 +205,11 @@ _PLAN_STEPS = {
 }
 PROACTIVE_TOOLS = frozenset(("proposal_create", "task_plan"))
 DEFINITIONS["proposal_create"] = definition(
-    "Leave the owner a proposal instead of acting: work worth doing that they did not ask for (kind task, with steps), or a "
-    "routine worth adding to a member (kind routine). It shows as a card under this reply and in their proposals; nothing "
-    "runs or is scheduled until they start it. Give a short title, the task's name, and as reason one sentence in your own voice on what you would do and why now (\"Two price lists changed, so I can compare them for you\"). Propose "
-    "only what the facts you read support, never a repeat of an earlier proposal, at most three a run.",
+    "Offer the owner work they did not ask for (kind task, with steps), or a routine worth adding to a member (kind routine). "
+    "Nothing runs or is scheduled until they start it. As in task_plan, steps do the work to its end, your choices in the "
+    "notes. Name the work in a short title. In one sentence say what you will do and why now "
+    "(\"Two price lists changed, so I can update your comparison with them\"). Propose only what the facts you read support, "
+    "never a repeat of an earlier proposal, at most three a run.",
     {"kind": {"type": "string", "enum": ["task", "routine"]}, "title": {"type": "string", "maxLength": 80},
      "reason": {"type": "string", "maxLength": 240}, "steps": _PLAN_STEPS,
      "routine": {"type": "object", "properties": {
@@ -220,7 +221,8 @@ DEFINITIONS["task_plan"] = definition(
     "Plan multi-step work as a checklist, each step run in the background by one member: work the owner asked for, or, "
     "offered in one sentence after your answer, work their words show coming (a trip, a deadline, a meeting); one a reply, "
     "never on small talk. It waits as a card the owner starts; the same title replaces it. start: true, once they agreed, "
-    "starts it now.",
+    "starts it now. Steps do the work to its end (the change made and checked, the reply written), your choices in the "
+    "notes, never advice for the owner to carry out.",
     {"title": {"type": "string"}, "goal": {"type": "string", "description": "In your voice, one sentence: what you would do, why now."},
      "steps": _PLAN_STEPS, "start": {"type": "boolean"}}, [])
 

@@ -96,6 +96,14 @@ describe("the tasks", () => {
     expect(html).toContain("<b>任務 5</b><span>目標 5</span>");
   });
 
+  test("one step needs no count in the header or task row and keeps its waiting word", () => {
+    const single = task(1, "running", { done: 0, total: 1 });
+    expect(taskPillHTML(single)).toContain(`<small>${t("proactive.busy")}</small>`);
+    const html = paneHTML("tasks", data({ overview: overview({ active: [single, task(2, "needs", { done: 0, total: 1 })] }) }));
+    expect(html).toContain('<span class="rz-row-by"></span>');
+    expect(html).toContain(`<span class="rz-row-by" data-tone="wait">${t("proactive.needs")}</span>`);
+  });
+
   test("a result to look at has its Done in the row, where the others say how far they are, and every row has its own Delete after it", () => {
     const html = paneHTML("tasks", data({ overview: overview({ active: [task(1, "running"), task(2, "needs"), task(3, "review")], ended: [task(4, "done")] }), endedOpen: true }));
     expect([...html.matchAll(/data-rz="task-finish" data-task="(\d)"[^>]*>([^<]+)</g)].map(match => match.slice(1))).toEqual([["3", t("proactive.finish")]]);

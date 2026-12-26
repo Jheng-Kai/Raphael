@@ -63,7 +63,9 @@ describe("a task's checklist", () => {
     expect(made).not.toContain("rz-new");
   });
 
-  test("a running task counts its steps, every other state says its word, and away from its group a running one says so too", () => {
+  test("only a running task with several steps has a count", () => {
+    expect(taskCountText({ state: "running", done: 0, total: 1 })).toBe("");
+    expect(taskStandsText({ state: "running", done: 0, total: 1 })).toBe(t("proactive.busy"));
     expect(taskCountText({ state: "running", done: 1, total: 3 })).toBe("1/3");
     expect(taskCountText({ state: "needs", done: 1, total: 3 })).toBe(t("proactive.needs"));
     expect(taskCountText({ state: "done", done: 3, total: 3 })).toBe(t("proactive.done"));
@@ -176,11 +178,34 @@ describe("a card in Raphael's feed", () => {
     expect(feedCardsHTML(turn).match(/data-rz="open-task"/g)).toHaveLength(1);
   });
 
+  test("every task keeps the idea frame with a state tile, its words and the right summary", () => {
+    const event = { type: "task_card", task_id: 5, conversation_id: 40, title: "Sample", reason: "Original reason" };
+    for (const state of ["running", "needs", "review", "done"] as const) {
+      const item = task({ state, goal: "Compare the lists", status: "Latest summary" });
+      const html = feedCardHTML(event, () => item);
+      expect(html).toContain('class="rz-offer"');
+      expect(html).toContain('data-rz="open-task"');
+      expect(html).not.toContain("start-idea");
+      expect(html).toContain(`data-rz-state="${state}"`);
+      expect(html).toContain(`<small class="rz-link-kind">${taskStandsText(item)}</small>`);
+      expect(html).toContain(`<small>${state === "running" ? item.goal : item.status}</small>`);
+      if (state === "running" || state === "needs") expect(html).toContain('<span class="think"><i></i><i></i><i></i></span>');
+      else expect(html).toContain('class="rz-tick"');
+    }
+    expect(feedCardHTML(event)).toContain("Original reason");
+    expect(feedCardHTML({ ...event, state: "review" })).toContain("Original reason");
+    expect(feedCardHTML(event, () => task({ state: "review", status: "" }))).not.toContain("Original reason");
+    expect(feedCardHTML(event, () => task({ total: 1, done: 0 }))).not.toContain("0/1");
+    const css = readFileSync(join(__dirname, "proactive.css"), "utf8");
+    expect(css).toMatch(/\.rz-link\[data-rz-state="needs"\] \.think i \{[^}]*animation: none;[^}]*var\(--wait\)/);
+    expect(css).toContain(".rz-link .rz-tick.is-pop");
+  });
+
   test("says where its task is now, and what it was told only while the task is not known", () => {
     const card = { type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "review" };
     expect(feedCardHTML(card)).toContain(`data-rz-state="review"><`.slice(0, -1));
-    expect(feedCardHTML({ ...card, state: "running" }, () => "needs")).toContain(`<small class="rz-link-kind">${t("proactive.needs")}</small>`);
-    expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small class="rz-link-kind">${t("proactive.done")}</small>`);
+    expect(feedCardHTML({ ...card, state: "running" }, () => task({ state: "needs" }))).toContain(`<small class="rz-link-kind">${t("proactive.needs")}</small>`);
+    expect(feedCardHTML(card, id => id === 5 ? task({ state: "done" }) : undefined)).toContain(`<small class="rz-link-kind">${t("proactive.done")}</small>`);
     expect(feedCardHTML(card, () => undefined)).toContain(`<small class="rz-link-kind">${t("proactive.review")}</small>`);
     expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.busy")}</small>`);
   });
@@ -194,11 +219,11 @@ describe("a card in Raphael's feed", () => {
     expect([kind({ start: "開始" }), kind({ start: "開始", makes: "會新建史萊姆：<小記>" })]).toEqual([t("proactive.idea"), `${t("proactive.idea")} · 會新建史萊姆：&lt;小記&gt;`]);
     expect([drawn({}), drawn({ start: "開始", away: "asked" }), drawn({ away: "gone" })]).toEqual([["open-ideas 5"], ["open-ideas 5"], []]);
     expect(drawn({ task: task({ id: 8, conversation_id: 80 }) })).toEqual(["open-task 8"]);
-    const started = feedCardHTML(card, id => id === 8 ? "review" : undefined, () => ({ task: task({ id: 8, conversation_id: 80 }) }));
-    expect(started).toBe(feedCardHTML({ type: "task_card", task_id: 8, conversation_id: 80, title: "整理訪談重點", state: "review" }));
+    const started = feedCardHTML(card, id => id === 8 ? task({ id, conversation_id: 80, state: "review" }) : undefined, () => ({ task: task({ id: 8, conversation_id: 80 }) }));
+    expect(started).toBe(feedCardHTML({ type: "task_card", task_id: 8, conversation_id: 80, title: "整理訪談重點", state: "review" }, () => task({ id: 8, conversation_id: 80, state: "review" })));
   });
 
-  test("a task has one card in the feed, under the latest message about it, and an idea's card stays where it is until the idea is started", () => {
+  test("a task with several messages shows one card and leaves other tasks and ideas alone", () => {
     const told = (id: number, task: number): AgentTurn => ({ id, messages: [{ kind: "event", text: JSON.stringify({ type: "task_card", task_id: task, conversation_id: 40 + task, title: `任務 ${task}` }) }] }) as unknown as AgentTurn;
     const idea = { id: 4, messages: [{ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: 9, title: "提議" }) }] } as unknown as AgentTurn;
     const turns = [told(1, 5), told(2, 6), told(3, 5), idea];
@@ -208,6 +233,7 @@ describe("a card in Raphael's feed", () => {
     const started: ProposalOf = id => id === 9 ? { task: task({ id: 7, conversation_id: 47 }) } : {};
     const told7 = [idea, told(6, 7)];
     const cards = (shown: AgentTurn[]): number[] => shown.map(turn => feedCardsHTML(turn, undefined, started, cardTurns(shown, started)).split('data-task="7"').length - 1);
+    expect(cards([{ ...idea, messages: [...idea.messages!, ...idea.messages!] }])).toEqual([1]);
     expect([cards([idea]), cards(told7)]).toEqual([[1], [0, 1]]);
   });
 

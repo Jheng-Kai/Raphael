@@ -26,10 +26,10 @@ const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(ke
 export const taskStateText = (state: ProactiveTaskState): string => plain(STATE_WORDS[state] ?? "proactive.busy");
 
 export const taskCountText = (task: Pick<ProactiveTask, "state" | "done" | "total">): string =>
-  task.state === "running" ? t("proactive.count", { p0: task.done, p1: task.total }) : taskStateText(task.state);
+  task.state !== "running" ? taskStateText(task.state) : task.total > 1 ? t("proactive.count", { p0: task.done, p1: task.total }) : "";
 
 export const taskStandsText = (task: Pick<ProactiveTask, "state" | "done" | "total">): string =>
-  task.state === "running" ? `${taskStateText(task.state)} ${taskCountText(task)}` : taskStateText(task.state);
+  task.state === "running" && task.total > 1 ? `${taskStateText(task.state)} ${taskCountText(task)}` : taskStateText(task.state);
 
 function whoHTML(step: Pick<ProactiveStep, "kind" | "member_id" | "member_name">, look: PlanLook): string {
   const mark = step.member_id === null ? `<span class="rz-new">${ico("plus")}</span>` : look.face(step.member_id, 20);
@@ -105,7 +105,7 @@ export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, waiting.member_name)}</div>`;
 }
 
-export const planHTML = (plan: ProactiveTask, look: PlanLook): string => stepsHTML(plan, look) + waitingHTML(plan, look);
+export const planHTML = (plan: ProactiveTask, look: PlanLook): string => (plan.total > 1 ? stepsHTML(plan, look) : "") + waitingHTML(plan, look);
 
 export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }
 
@@ -118,31 +118,37 @@ export function feedEvent(text: string): FeedEvent | null {
   return null;
 }
 
-export type TaskStateOf = (taskId: number) => ProactiveTaskState | undefined;
+export type TaskById = (taskId: number) => ProactiveTask | undefined;
 
 export type ProposalAway = "asked" | "leaving" | "gone";
 export interface ProposalStands { away?: ProposalAway; start?: string; makes?: string; task?: ProactiveTask }
 export type ProposalOf = (proposalId: number) => ProposalStands;
 
-const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = ""): string =>
-  `<button type="button" class="btn attachment-file rz-link"${attrs}>${pageIcon(icon)}` +
+const feedLinkHTML = (attrs: string, tile: string, title: string, kind: string, reason = ""): string =>
+  `<button type="button" class="btn attachment-file rz-link"${attrs}>${tile}` +
   `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(plainLine(reason))}</small>` : ""}</span></button>`;
 
 const proposalStands = (event: FeedEvent, proposalOf?: ProposalOf): ProposalStands | undefined =>
   event.proposal_id === undefined ? undefined : proposalOf?.(event.proposal_id);
 const taskIdOf = (event: FeedEvent, proposalOf?: ProposalOf): number | undefined => event.task_id ?? proposalStands(event, proposalOf)?.task?.id;
 
-export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, proposalOf?: ProposalOf): string {
-  const stands = proposalStands(event, proposalOf), task = stands?.task;
-  if (event.type === "task_card" || task) {
-    const id = task?.id ?? event.task_id!, told = event.state ?? "";
-    const state = stateOf?.(id) ?? task?.state ?? (told in STATE_WORDS ? told as ProactiveTaskState : "running");
-    return feedLinkHTML(` data-rz="open-task" data-task="${id}" data-conversation="${task?.conversation_id ?? event.conversation_id}" data-rz-state="${state}"`, "steps", event.title!, taskStateText(state));
+export function feedCardHTML(event: FeedEvent, taskById?: TaskById, proposalOf?: ProposalOf): string {
+  const stands = proposalStands(event, proposalOf), taskId = event.task_id ?? stands?.task?.id;
+  if (taskId !== undefined) {
+    const task = taskById?.(taskId) ?? stands?.task;
+    const told = event.state ?? "";
+    const state = task?.state ?? (Object.prototype.hasOwnProperty.call(STATE_WORDS, told) ? told as ProactiveTaskState : "running");
+    const mark = state === "running" || state === "needs" ? '<span class="think"><i></i><i></i><i></i></span>' : '<span class="rz-tick"></span>';
+    const reason = task ? (state === "running" ? task.goal : task.status) : event.reason;
+    return '<div class="rz-offer">' + feedLinkHTML(
+      ` data-rz="open-task" data-task="${taskId}" data-conversation="${task?.conversation_id ?? event.conversation_id}" data-rz-state="${state}"`,
+      `<span class="attachment-icon" aria-hidden="true">${mark}</span>`, task?.title ?? event.title!,
+      task ? taskStandsText(task) : taskStateText(state), reason) + '</div>';
   }
   if (stands?.away === "gone") return "";
   const id = ` data-proposal="${event.proposal_id}"`;
   return `<div class="rz-offer${stands?.away === "leaving" ? " is-away" : ""}">` +
-    feedLinkHTML(` data-rz="open-ideas"${id}`, "sparkle", event.title!, [t("proactive.idea"), stands?.makes].filter(Boolean).join(" · "), event.reason) +
+    feedLinkHTML(` data-rz="open-ideas"${id}`, pageIcon("sparkle"), event.title!, [t("proactive.idea"), stands?.makes].filter(Boolean).join(" · "), event.reason) +
     (stands?.start && !stands.away ? btn(esc(stands.start), "pri", ` data-rz="start-idea"${id}`) : "") + `</div>`;
 }
 
@@ -158,10 +164,13 @@ export const cardTurns = (turns: readonly AgentTurn[], proposalOf?: ProposalOf):
   return latest;
 };
 
-const cardStands = (event: FeedEvent, turn: AgentTurn, proposalOf?: ProposalOf, cardTurn?: ReadonlyMap<number, number>): boolean => {
-  const task = taskIdOf(event, proposalOf);
-  return task === undefined || (cardTurn?.get(task) ?? turn.id) === turn.id;
-};
-
-export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf, proposalOf?: ProposalOf, cardTurn?: ReadonlyMap<number, number>): string =>
-  feedEvents(turn).filter(event => cardStands(event, turn, proposalOf, cardTurn)).map(event => feedCardHTML(event, stateOf, proposalOf)).join("");
+export function feedCardsHTML(turn: AgentTurn, taskById?: TaskById, proposalOf?: ProposalOf, cardTurn?: ReadonlyMap<number, number>): string {
+  const shown = new Set<number>();
+  return feedEvents(turn).filter(event => {
+    const id = taskIdOf(event, proposalOf);
+    if (id === undefined) return true;
+    if (shown.has(id) || (cardTurn?.get(id) ?? turn.id) !== turn.id) return false;
+    shown.add(id);
+    return true;
+  }).map(event => feedCardHTML(event, taskById, proposalOf)).join("");
+}

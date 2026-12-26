@@ -128,9 +128,19 @@ class ProactiveStore:
             f"SELECT id FROM proactive_proposals WHERE id IN ({marks}) AND (state IN ('skipped', 'dismissed') OR state = 'accepted'"
             " AND COALESCE(task_id, 0) NOT IN (SELECT id FROM proactive_tasks))", (*proposal_ids,))}
 
-    def job_states(self, job_ids: set[int]) -> dict[int, str]:
-        marks = ",".join("?" * len(job_ids))
-        return dict(self._conn.execute(f"SELECT id, state FROM proactive_tasks WHERE id IN ({marks})", (*job_ids,)).fetchall())
+    def has_card(self, conversation_id: int, proposal_id: int) -> bool:
+        return self._conn.execute(
+            "SELECT 1 FROM agent_turns t JOIN agent_messages m ON m.turn_id=t.id"
+            " WHERE t.conversation_id=? AND t.scope='private' AND t.status<>'withdrawn' AND t.source NOT IN ('routine','proactive')"
+            " AND m.kind='event' AND m.text GLOB '{\"type\": \"proposal_card\"*'"
+            " AND json_extract(CASE WHEN json_valid(m.text) THEN m.text END, '$.proposal_id')=? LIMIT 1",
+            (conversation_id, proposal_id)).fetchone() is not None
+
+    def card_jobs(self, job_ids: set[int], proposal_ids: set[int]) -> dict[int, Job]:
+        rows = self._conn.execute(
+            f"SELECT * FROM proactive_tasks WHERE id IN ({','.join('?' * len(job_ids))})"
+            f" OR proposal_id IN ({','.join('?' * len(proposal_ids))})", (*job_ids, *proposal_ids))
+        return {row["id"]: _job(row) for row in rows}
 
     def proposals_since(self, source: str, since_ms: int) -> int:
         return self._conn.execute(

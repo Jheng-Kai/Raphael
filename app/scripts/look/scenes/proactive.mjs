@@ -15,7 +15,7 @@ const row = id => `.rz-pane[data-view="tasks"] .rz-row[data-task="${id}"]`;
 const fold = '.rz-pane[data-view="tasks"] [data-rz="fold"]';
 
 export default [
-  scene("proactive-feed", "Raphael's space opens on the feed: its header is a slime's with the three tabs right beneath it, the thread and the composer are the ones it always had, the Start card shows when its task needs the owner and a new proposal has its own card, and the sidebar's top has Raphael's own entry",
+  scene("proactive-feed", "Raphael's space opens on the feed: its header is a slime's with the three tabs right beneath it, the thread and the composer are the ones it always had, a task card shows when it needs the owner and a new proposal has its own card, and the sidebar's top has Raphael's own entry",
     [...space, wait(".thread .rz-link"), check("proactive-feed"), check("proactive-entry")], at("member")),
   scene("proactive-entry-away", "From a slime's conversation the entry at the sidebar's top carries an orange dot while a task waits for the owner, and opens Raphael's space",
     [...chiefOpen, wait('.rz-entry .mb-dot.is-wait'), check("proactive-entry-away"), click(".rz-entry"), wait('.conversation-head[data-rz-mode="nav"]'), check("proactive-entry")], at("member")),
@@ -31,11 +31,15 @@ export default [
   scene("proactive-idea-new-member", "A proposal that needs somebody new says in its preview which slime it will create; opening it creates nobody",
     [...preview(3), check("proactive-preview-new")], at("ideas")),
   scene("proactive-idea-new-start", "Start on that preview is the owner's yes: the slime is created at once with no second card, and the task goes on with it",
-    [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), click(begun), wait(".rz-task-pill"), ...step("running", 52), check("proactive-new-started")], at("ideas")),
+    [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), waitGone(idea(3)), click('.rz-tab[data-view="feed"]'), wait(begun), click(begun), wait(".rz-task-pill"), ...step("running", 52), check("proactive-new-started")], at("ideas")),
   scene("proactive-feed-idea", "A proposal's card in the feed opens the same preview",
     [...space, click('.thread .rz-link[data-rz="open-ideas"][data-proposal="1"]'), wait(".rz-preview"), check("proactive-preview")], at("ideas")),
-  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and carries the task's card; the idea leaves Ideas, and the card opens the task's own conversation, which opens with the checklist alone, its first step running",
-    [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait(begun), check("proactive-started-feed"), click(begun),
+  scene("proactive-single", "A single step has no checklist in the thread or count in the header and opens under the title",
+    [...space, ...tab("ideas"), click(`${idea(4)} [data-rz="idea-start"]`), waitGone(idea(4)), click('.rz-tab[data-view="feed"]'),
+      wait(begun), click(begun), wait(".rz-task-pill"), ...step("running"), check("proactive-single")], at("ideas")),
+  scene("proactive-idea-start", "Start closes the preview in Ideas. Opening the feed shows the task on the original idea card, which opens the running checklist",
+    [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), waitGone(idea(1)),
+      wait('.rz-tab[data-view="ideas"][aria-selected="true"]'), click('.rz-tab[data-view="feed"]'), wait(begun), check("proactive-started-feed"), click(begun),
       wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'), ...step("running"), check("proactive-started")], at("ideas")),
   scene("proactive-idea-like", "The preview's ⋯ menu says the owner likes this kind of proposal: the menu closes, the preview stays open and nothing starts",
     [...preview(1), ...more("like"), waitCall("proactive.proposal_like"), waitGone(".menu"), check("proactive-idea-liked")], at("ideas")),

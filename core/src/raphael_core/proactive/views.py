@@ -63,6 +63,7 @@ class Views:
         people = list(dict.fromkeys(step.member_id for step in steps if step.kind == "work" and step.member_id is not None))
         view = {"id": job.id, "title": job.title, "goal": job.goal, "state": job.state, "conversation_id": job.conversation_id,
                 "proposal_id": job.proposal_id, "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id,
+                "report_turn_id": job.report_turn_id,
                 "created_at_ms": job.created_at_ms, "started_at_ms": job.started_at_ms, "finished_at_ms": job.finished_at_ms,
                 "done": sum(step.state == "done" for step in steps), "total": len(steps),
                 "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people],
@@ -102,14 +103,20 @@ class Views:
         return {turn_id: {"task_id": job_id, "conversation_id": conversations.get(job_id), "member_id": by[turn_id],
                           "member_name": self._name(by[turn_id])} for turn_id, job_id in jobs.items()}
 
+    def _task_card(self, job: Job) -> dict:
+        return {"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
+                "state": job.state, "text": job.title, "reason": job.goal}
+
     def current_cards(self, messages: dict[int, list[dict]], turns: list[Turn]) -> dict[int, list[dict]]:
         unasked = {turn.id for turn in turns if turn.source in ("routine", PROACTIVE)}
         cards = {(turn_id, message["seq"]): json.loads(message["text"]) for turn_id, lines in messages.items() for message in lines
                  if message["kind"] == "event" and message["text"].startswith(('{"type": "proposal_card"', '{"type": "task_card"'))}
         if not cards:
             return messages
-        gone = self.store.put_away({card["proposal_id"] for card in cards.values() if card["type"] == "proposal_card"})
-        states = self.store.job_states({card["task_id"] for card in cards.values() if card["type"] == "task_card"})
+        proposals = {card["proposal_id"] for card in cards.values() if card["type"] == "proposal_card"}
+        gone = self.store.put_away(proposals)
+        jobs = self.store.card_jobs({card["task_id"] for card in cards.values() if card["type"] == "task_card"}, proposals)
+        started = {job.proposal_id: job for job in jobs.values() if job.proposal_id is not None}
         shown: dict[int, list[dict]] = {}
         for turn_id, lines in messages.items():
             shown[turn_id] = []
@@ -117,10 +124,14 @@ class Views:
                 card = cards.get((turn_id, message["seq"]), {})
                 if card.get("proposal_id") in gone or (turn_id in unasked and card.get("type") == "proposal_card"):
                     continue
-                if card.get("type") == "task_card" and card.get("task_id") not in states:
+                if card.get("type") == "task_card" and card["task_id"] not in jobs:
                     continue
-                if card.get("task_id") in states:
-                    message = {**message, "text": json.dumps({**card, "state": states[card["task_id"]]}, ensure_ascii=False)}
+                if card:
+                    if card["type"] == "task_card":
+                        card = {**card, "state": jobs[card["task_id"]].state}
+                    elif card["proposal_id"] in started:
+                        card = {**card, **self._task_card(started[card["proposal_id"]])}
+                    message = {**message, "text": json.dumps(card, ensure_ascii=False)}
                 shown[turn_id].append(message)
         return shown
 

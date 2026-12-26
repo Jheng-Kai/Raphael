@@ -413,6 +413,33 @@ it("checks that an idea keeps Start and More visible beside its text", () => {
   }
 });
 
+it("checks the original idea card in the feed after Start", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz-mode="nav"></header>
+    <div class="thread"><div class="tn" data-id="4"><div class="rz-offer"><button class="rz-link" data-rz="open-task" data-task="7">
+    <span class="attachment-icon"><span class="think"><i></i><i></i><i></i></span></span>
+    <span class="attachment-name"><small class="rz-link-kind">進行中 0/4</small><small>Sample goal</small></span></button></div></div></div></div>`;
+  for (const node of document.querySelectorAll("*")) {
+    node.checkVisibility = () => true;
+    node.getBoundingClientRect = () => ({ width: 44, height: 44 });
+  }
+  const task = { id: 7, title: "整理訪談重點，準備週三的原型檢查", goal: "Sample goal" };
+  const look = { data: { turns: [{ id: 4, messages: [{ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: 1 }) }] }] },
+    calls: [{ command: "core_call", method: "proactive.proposal_start" }], proactiveTasks: () => [task],
+    proactiveProposals: () => [{ id: 1, state: "accepted" }] };
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __look: look });
+  try {
+    expect(checkRendered("proactive-started-feed")).toEqual({ check: "proactive-started-feed" });
+    document.querySelector(".tn").dataset.id = "9";
+    expect(() => checkRendered("proactive-started-feed")).toThrow("the original idea");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("measures a task's waiting card against the checklist above it and rejects any other left edge or width", () => {
   const browser = new Window();
   const { document } = browser;

@@ -82,11 +82,12 @@ export function paneHTML(id: ProactivePane, data: PaneData): string {
     (data.endedOpen ? groupHTML("ended") : "") : "");
 }
 
-export function tabsHTML(view: ProactiveView, overview: ProactiveOverview | null, feedUnread: boolean): string {
+export function tabsHTML(view: ProactiveView, overview: ProactiveOverview | null, feedUnread: boolean, unseenResult = false): string {
   const counts = overview?.counts;
   return VIEWS.map(id => {
     const count = id === "ideas" ? counts?.proposals ?? 0 : id === "tasks" ? counts?.active ?? 0 : 0;
-    const dot = id === "tasks" && counts?.waiting ? "wait" : id === "feed" && view !== "feed" && feedUnread ? "new" : "";
+    const dot = id === "tasks" ? counts?.waiting ? "wait" : unseenResult ? "new" : ""
+      : id === "feed" && view !== "feed" && feedUnread ? "new" : "";
     return `<button type="button" class="rz-tab" role="tab" aria-selected="${id === view}" data-rz="view" data-view="${id}"${dot ? ` data-dot="${dot}"` : ""}>${esc(t(VIEW_WORDS[id]))}<small>${count || ""}</small></button>`;
   }).join("");
 }
@@ -97,8 +98,9 @@ export function taskPillHTML(task: ProactiveTask): string {
 
 export const newestIdea = (overview: ProactiveOverview | null): number => Math.max(0, ...(overview?.proposals ?? []).map(item => item.created_at_ms));
 
-export const entryLight = (overview: ProactiveOverview | null, raphael: Member | undefined, open: boolean, feedUnread: boolean, seenAt = 0): Light | null =>
+export const entryLight = (overview: ProactiveOverview | null, raphael: Member | undefined, open: boolean, feedUnread: boolean, seenAt = 0, unseenResult = false): Light | null =>
   lightOf({
     waiting: raphael?.waiting || !!overview?.counts.waiting, activity: raphael?.activity,
-    unread: feedUnread || newestIdea(overview) > seenAt, unread_kind: feedUnread ? raphael?.unread_kind : "message",
+    unread: feedUnread || unseenResult || newestIdea(overview) > seenAt,
+    unread_kind: feedUnread && raphael?.unread_kind === "failed" ? "failed" : unseenResult ? "done" : feedUnread ? raphael?.unread_kind : "message",
   }, open);

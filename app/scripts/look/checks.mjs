@@ -4679,7 +4679,8 @@ export function checkRendered(name, context = {}) {
       if (pill.getAttribute('aria-expanded') !== "true") pill.click();
       const pop = shown('.rz-plan-pop')[0].getBoundingClientRect(), under = pill.getBoundingClientRect(), off = round((pop.left + pop.right - under.left - under.right) / 2);
       require(Math.abs(off) <= 1 && pop.top >= under.bottom, `its pill opens the checklist right beneath it and centred on it (${off} px)`);
-      const live = ["running", "needs"].includes(look.proactiveTasks().find(task => task.title === title)?.state), here = shown('.thread .rz-steps');
+      const task = look.proactiveTasks().find(item => item.title === title);
+      const live = task.total > 1 && ["running", "needs"].includes(task.state), here = shown('.thread .rz-steps');
       require(here.length === Number(live), live ? "the checklist stands in the conversation while the task works or waits" : "and leaves it once every step is done");
       if (live) require([...document.querySelectorAll('.thread > li')].filter(line => visible(line) && !line.matches('.tn-presence')).at(-1) === here[0].closest('li'), "as the last thing in it");
     };
@@ -4701,15 +4702,19 @@ export function checkRendered(name, context = {}) {
       require(document.querySelector('.tn[data-id="1"]'), "the earlier conversation is still there");
       const links = shown('.thread .rz-link');
       const waiting = links.find(link => link.dataset.rz === "open-task" && link.dataset.rzState === "needs");
-      require(waiting?.closest(".tn")?.querySelector(".owner-message .message-quote") && links.some(link => link.dataset.rz === "open-ideas"), "the Start card shows the wait beside the new proposal, without a waiting message");
+      require(waiting && !waiting.closest(".tn").querySelector(".owner-message") && links.some(link => link.dataset.rz === "open-ideas"),
+        "the task card shows the wait beside the new proposal without another message");
+      require(waiting.closest(".rz-offer") && waiting.querySelectorAll(".think i").length === 3 && words(waiting.querySelector(".attachment-name small:last-child")) === focus().status,
+        "the waiting card keeps the idea frame, three dots and the reason for the wait");
       const tasks = links.filter(link => link.dataset.rz === "open-task").map(link => link.dataset.task);
       require(new Set(tasks).size === tasks.length, `a task has one card in the feed (${tasks.join()})`);
       for (const link of links) {
         const card = link.getBoundingClientRect(), line = link.querySelector('.attachment-name small:last-child'), box = line.getBoundingClientRect();
         require(box.right <= card.right + 0.5 && box.bottom <= card.bottom + 0.5 && line.scrollWidth <= line.clientWidth + 1 && getComputedStyle(line).webkitLineClamp === "2", `each card's reason wraps inside the card, two lines at most (${words(line)})`);
       }
-      const offer = shown('.thread .rz-offer').at(-1)?.getBoundingClientRect(), start = shown('.thread .rz-offer > [data-rz="start-idea"]').at(-1)?.getBoundingClientRect();
-      require(start && start.right < offer.right && start.left >= shown('.thread .rz-offer > .rz-link').at(-1).getBoundingClientRect().right - 0.5 && Math.abs(start.top + start.bottom - offer.top - offer.bottom) <= 2, "the open proposal's card has its own Start at its end, in the middle");
+      const button = shown('.thread .rz-offer > [data-rz="start-idea"]').at(-1);
+      const offer = button?.parentElement.getBoundingClientRect(), start = button?.getBoundingClientRect();
+      require(start && start.right < offer.right && start.left >= button.previousElementSibling.getBoundingClientRect().right - 0.5 && Math.abs(start.top + start.bottom - offer.top - offer.bottom) <= 2, "the open proposal's card has its own Start at its end, in the middle");
       require(shown('.page-agent .mb-head [data-act="status"]').length === 1, "the work-status button stands in Raphael's own space");
       return { check: name, tabs: tabs.map(words), cards: links.length };
     }
@@ -4837,10 +4842,14 @@ export function checkRendered(name, context = {}) {
       return { check: name };
     }
     if (name === "proactive-started-feed") {
-      require(head.dataset.rzMode === "nav" && shown('.rz-tabs .rz-tab[aria-selected="true"]').map(tab => tab.dataset.view).join() === "feed" && !shown('.rz-preview').length, "Start returns to the feed");
-      const quote = shown('.thread .owner-message .message-quote').at(-1), card = shown('.thread .rz-link[data-rz="open-task"]').at(-1);
-      require(quote?.tagName === "SPAN" && words(quote.querySelector('.quote-author')) === TITLE && words(quote.closest('.owner-message')).includes("開始"), "the owner's Start quotes the idea, which has nothing to jump to");
-      require(card && Number(card.dataset.task) === focus()?.id && card.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom, "and the task's card stands below it");
+      const original = data.turns.find(turn => turn.messages?.some(message => message.kind === "event" &&
+        message.text.includes('"proposal_card"') && JSON.parse(message.text).proposal_id === 1));
+      const card = shown('.thread .rz-offer .rz-link[data-rz="open-task"]').find(link => Number(link.dataset.task) === focus()?.id);
+      require(card && Number(card.closest(".tn").dataset.id) === original?.id, "the task stays on the original idea");
+      require(!card.nextElementSibling && card.querySelectorAll(".think i").length === 3 &&
+        words(card.querySelector(".rz-link-kind")) === "進行中 0/4" && words(card.querySelector(".attachment-name small:last-child")) === focus().goal,
+        "the running card keeps its goal and shows its count without Start");
+      require(Math.abs(card.querySelector(".attachment-icon").getBoundingClientRect().width - 44) < 0.5, "the tile keeps its size");
       require(look.proactiveProposals().find(item => item.id === 1).state === "accepted" && calls("proactive.proposal_start").length === 1, "the proposal is settled by one call");
       return { check: name };
     }
@@ -4853,6 +4862,11 @@ export function checkRendered(name, context = {}) {
       require(opening.length === 1 && !document.querySelector('.thread .chat-message:not(.rz-steps-host)'), "its conversation opens with the checklist alone");
       require(focus()?.proposal_id === 1 && look.proactiveProposals().find(item => item.id === 1).state === "accepted", "the task is the proposal's, which is settled");
       require(count() === "進行中 0/4", `the header counts (${count()})`);
+      return { check: name };
+    }
+    if (name === "proactive-single") {
+      inTask(look.proactiveTasks().find(task => task.proposal_id === 4).title);
+      require(states() === "running" && count() === "進行中", "one step is in the header alone with no count");
       return { check: name };
     }
     if (name === "proactive-running") {
@@ -4968,7 +4982,10 @@ export function checkRendered(name, context = {}) {
       const result = data.turns.filter(turn => turn.conversation_id === task.conversation_id).at(-1), message = document.querySelector(`.thread .tn[data-id="${result.id}"]`);
       require(result.id !== task.run_turn_id && visible(message) && message.textContent.includes(result.text), "Raphael's result is an ordinary message in the thread");
       none('.thread .pg-link'); none('.thread .rz-ask'); none('.thread .next-step');
-      require(data.turns.some(turn => turn.conversation_id === 1 && turn.messages.some(item => item.kind === "event" && item.text.includes('"task_card"') && item.text.includes('"state":"review"'))), "and the feed has its card");
+      const cards = data.turns.filter(turn => turn.conversation_id === 1 && turn.messages.some(item => item.kind === "event" &&
+        item.text.includes('"task_card"') && JSON.parse(item.text).task_id === task.id));
+      require(cards.length === 1 && !cards[0].question && !cards[0].text && result.id === task.report_turn_id,
+        "the result belongs to the task and the feed keeps one quiet card");
       return { check: name };
     }
     if (name === "proactive-tasks" || name === "proactive-tasks-ended") {

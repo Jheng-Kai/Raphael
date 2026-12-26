@@ -17,7 +17,7 @@ def desk(rig, conn):
     return Desk(rig, conn)
 
 
-async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversation_while_the_feed_quotes_the_start_and_leaves_ideas_when_its_task_ends(desk):
+async def test_starting_an_idea_from_a_patrol_adds_one_quiet_card_to_the_feed(desk):
     researcher, writer = desk.team()
     main = desk.conversations.main(0)
     patrol = desk.history.add(session_id="patrol", question="Patrol", route="routine", prefix="", text="", status="running",
@@ -50,10 +50,12 @@ async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversat
     assert [item["member_id"] for item in desk.work()] == [researcher]
     said = desk.turns(main)[-1]
     assert [turn["id"] for turn in desk.turns(main)] == [patrol, said["id"]] and (said["question"], said["text"], said["source"]) == (
-        "Start", "", "proactive")
-    assert desk.history.get(said["id"]).quote == {"author": "Compare sample prices", "text": "Two lists changed"}
+        "", "", "proactive")
+    assert desk.history.get(said["id"]).quote is None
     assert desk.events(said["id"]) == [{"type": "task_card", "task_id": task["id"], "conversation_id": task["conversation_id"],
-                                        "title": "Compare sample prices", "state": "running", "text": "Compare sample prices"}]
+                                        "title": task["title"], "state": "running", "text": task["title"], "reason": task["goal"]}]
+    [card] = desk.history.recent(1, conversation_id=main)
+    assert turn_text(card, detail=False).strip() == f"Raphael: Task: {task['title']}"
     overview = await desk.rig.call("proactive.overview")
     assert overview["proposals"] == [] and overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0}
     again = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
@@ -65,6 +67,67 @@ async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversat
     assert desk.turns(task["conversation_id"]) == []
     shown = desk.service.current_cards(desk.history.messages([said["id"]]), [desk.history.get(said["id"])])[said["id"]]
     assert [line for line in shown if line["kind"] == "event" and '"task_card"' in line["text"]] == []
+
+
+async def test_three_starts_leave_three_quiet_cards_and_no_other_turns(desk):
+    desk.team()
+    main = desk.conversations.main(0)
+    tasks = [await desk.task(title=f"Sample lists {index}") for index in range(3)]
+    feed = desk.turns(main)
+    assert [desk.events(line["id"])[0]["task_id"] for line in feed] == [task["id"] for task in tasks]
+    assert all(not line["question"] and not line["text"] and not desk.history.get(line["id"]).quote for line in feed)
+    assert not list(desk.rig.service.store.unread_threads())
+
+
+@pytest.mark.parametrize("in_main", [True, False])
+@pytest.mark.parametrize("direct", [True, False])
+async def test_a_visible_card_stays_in_its_conversation_and_only_a_missing_feed_card_is_added(desk, in_main, direct):
+    researcher, _ = desk.team()
+    main = desk.conversations.main(0)
+    member = 0 if in_main else researcher
+    here = desk.conversations.main(member)
+    turn = desk.history.add(session_id="chat", question="Compare the lists", route="answer", prefix="", text="Ready.",
+                            status="done", source="app", member_id=member, conversation_id=here)
+    made = desk.service.model_tool("task_plan", {"title": "Sample prices", "steps": STEPS, "start": direct},
+                                   conversation_id=here, turn_id=turn)
+    if not direct:
+        await desk.rig.call("proactive.proposal_start", {"id": made["proposal"]["id"]})
+    [line] = desk.turns(main)
+    assert (line["id"] == turn) is in_main
+    assert len(desk.events(turn)) == 1
+    assert desk.events(turn)[0]["type"] == ("task_card" if direct else "proposal_card")
+    messages = desk.service.current_cards(desk.history.messages([turn]), [desk.history.get(turn)])
+    [card] = [json.loads(line["text"]) for line in messages[turn] if line["kind"] == "event"]
+    assert (card["type"], card["state"], card["title"]) == ("task_card", "running", "Sample prices")
+    if not in_main:
+        assert (line["question"], line["text"], desk.events(line["id"])[0]["type"]) == ("", "", "task_card")
+    assert not list(desk.rig.service.store.unread_threads())
+
+
+async def test_start_with_updated_steps_keeps_the_visible_ideas_reason_and_position(desk):
+    desk.team()
+    main = desk.conversations.main(0)
+    origin = desk.history.add(session_id="idea", question="Compare the lists", route="answer", prefix="", text="Ready.",
+                              status="done", source="app", conversation_id=main)
+    desk.service.propose(kind="task", title="Compare the lists", reason="Two lists changed", steps=STEPS, turn_id=origin)
+    reply = desk.history.add(session_id="go", question="Go ahead", route="answer", prefix="", text="Started.",
+                             status="done", source="app", conversation_id=main)
+    made = desk.service.model_tool("task_plan", {"title": "Compare the lists", "start": True, "steps": STEPS[:1]},
+                                   turn_id=reply, conversation_id=main)
+    task = await desk.view(made["task"])
+    assert task["goal"] == "Two lists changed" and task["total"] == 1
+    assert len(desk.turns(main)) == 2 and not desk.events(reply)
+    [item] = desk.service.current_cards(desk.history.messages([origin]), [desk.history.get(origin)])[origin]
+    assert json.loads(item["text"])["task_id"] == task["id"]
+
+
+async def test_a_step_brief_calls_for_finished_work_and_a_last_decision(desk):
+    desk.team()
+    await desk.task()
+    brief = desk.work()[0]["text"]
+    for part in ("make the change", "check it", "ordinary choices", "ask once with ask_owner", "card of its own",
+                 "finished and unsent", "notes say to change nothing", "End with a short report"):
+        assert part in brief
 
 
 async def test_the_brief_names_every_other_running_or_waiting_task_as_untrusted_data(desk):
@@ -128,11 +191,10 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     assert [turn["text"] for turn in desk.turns(task["conversation_id"])] == [
         "", "Three lists collected: 10, 12 and 15 a month.", "## Copy\n\nWritten in the *shared* folder.",
         "The second list is the cheapest at 10 a month."]
-    feed = desk.turns(main)[-1]
-    assert feed["text"] == "The second list is the cheapest at 10 a month."
-    assert desk.events(feed["id"])[0] | {"text": ""} == {
-        "type": "task_card", "task_id": task["id"], "conversation_id": task["conversation_id"],
-        "title": "Compare sample prices", "state": "review", "text": ""}
+    [feed] = desk.turns(main)
+    assert not feed["text"] and not feed["question"]
+    assert desk.events(feed["id"])[0]["task_id"] == task["id"]
+    assert task["report_turn_id"] == writing["id"]
     overview = await desk.rig.call("proactive.overview")
     assert [item["id"] for item in overview["active"]] == [task["id"]] and overview["ended"] == [] and "pages" not in overview
     assert overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0} and desk.service.waiting_cards() == []
@@ -209,7 +271,8 @@ async def test_the_result_is_written_from_the_steps_when_raphael_cannot_write_it
         "Every step is finished. Here is what each one produced.\n\n"
         "**Collect the three sample price lists**\n\nThree lists collected.\n\n"
         "**Write the comparison copy**\n\nThe copy is written.")
-    assert [turn["text"] for turn in desk.turns(desk.conversations.main(0))].count("The copy is written.") == 1
+    assert [turn["text"] for turn in desk.turns(desk.conversations.main(0))] == [""]
+    assert (await desk.rig.call("proactive.overview"))["active"][0]["status"] == "The copy is written."
 
 
 @pytest.mark.parametrize("report, said", [
@@ -224,7 +287,7 @@ async def test_the_result_is_written_from_the_steps_when_raphael_cannot_write_it
     ("# Result", ""),
     ("", ""),
 ])
-def test_the_feed_says_the_opening_words_of_a_result_and_never_a_heading_a_table_or_a_half_sentence(report, said):
+def test_the_card_shows_the_opening_of_a_result_without_a_heading_table_or_half_sentence(report, said):
     assert opening(report) == said
 
 
@@ -241,7 +304,7 @@ async def test_without_slimes_raphael_does_the_steps_in_the_tasks_own_conversati
     desk.end(desk.worker(both, 1))
     desk.end(desk.worker(both, 2))
     assert [item["member_id"] for item in desk.work()] == [0] * 4 and desk.work()[-1]["text"].startswith(REPORT_PROMPT)
-    assert [turn["source"] for turn in desk.turns(main)] == ["proactive"] * 3
+    assert [turn["source"] for turn in desk.turns(main)] == ["proactive"] * 2
 
 
 async def test_a_tasks_plan_comes_with_every_read_of_its_conversation_so_the_checklist_ticks_live(desk):
@@ -335,7 +398,7 @@ async def test_when_nobody_is_left_the_task_waits_for_the_owner_who_picks_who_tr
     assert task["state"] == "needs" and task["steps"][0]["state"] == "fail"
     assert task["waiting"]["kind"] == "stuck" and "it hit a usage limit" in task["waiting"]["text"]
     assert [(item["id"], item["tried"]) for item in task["waiting"]["candidates"]] == [(researcher, True), (writer, False)]
-    assert [(line["question"], line["text"]) for line in desk.turns(main)] == [("Start", "")]
+    assert [(line["question"], line["text"]) for line in desk.turns(main)] == [("", "")]
     assert desk.service.waiting_cards() == [(0, f"proactive:{task['id']}", task["conversation_id"])]
     assert (await desk.rig.call("proactive.overview"))["counts"]["waiting"] == 1
     answer = await desk.rig.call("proactive.step_assign", {"task_id": task["id"], "step_id": task["steps"][0]["id"],
@@ -369,7 +432,8 @@ async def test_a_plan_started_in_the_chat_first_asks_to_create_the_member(desk):
     assert [(step["kind"], step["goal"], step["member_name"]) for step in task["steps"]] == [
         ("create_member", "Create Sample Counsel", "Sample Counsel"), ("work", "Check the sample contract", "Sample Counsel")]
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait" and desk.work() == []
-    assert desk.turns(desk.conversations.main(0)) == []
+    [card] = desk.turns(desk.conversations.main(0))
+    assert not card["question"] and not card["text"] and desk.events(card["id"])[0]["task_id"] == task["id"]
     assert task["waiting"] == {
         "kind": "create_member", "step_id": task["steps"][0]["id"], "text": "This needs a new slime, “Sample Counsel”. Create it?",
         "fields": {"name": "Sample Counsel", "role": "contract review", "instructions": "", "group": "Legal",
@@ -641,7 +705,7 @@ async def test_a_step_waiting_for_approval_shows_in_the_task_and_resumes(desk):
     task = await desk.view(task)
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait"
     assert task["waiting"]["kind"] == "question" and task["waiting"]["question"]["id"] == "q1"
-    assert [(line["question"], line["text"]) for line in desk.turns(desk.conversations.main(0))] == [("Start", "")]
+    assert [(line["question"], line["text"]) for line in desk.turns(desk.conversations.main(0))] == [("", "")]
     assert (await desk.rig.call("proactive.overview"))["active"][0]["status"] == "Sample Researcher is waiting for you."
     assert task["waiting"]["member_name"] == "Sample Researcher"
     assert desk.service.plan_of(task["conversation_id"])["waiting"]["kind"] == "question"

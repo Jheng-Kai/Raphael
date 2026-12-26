@@ -12,7 +12,7 @@ import { ideaActions, newcomers, openPreview, startLabel, type PreviewHooks } fr
 import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
 import { lightHTML, lightName } from "./sidebar-light";
-import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
+import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
 import { backButton as backHTML, closeMenu, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
@@ -55,7 +55,7 @@ export interface Proactive {
   overview(): ProactiveOverview | null;
   taskOf(conversation: number | undefined): ProactiveTask | undefined;
   outIn(member: number): ProactiveTask | undefined;
-  taskState(taskId: number): ProactiveTaskState | undefined;
+  taskById(taskId: number): ProactiveTask | undefined;
   proposalOf(proposalId: number): ProposalStands;
   click(event: MouseEvent): boolean;
   answering(key: string): boolean;
@@ -111,13 +111,32 @@ export function createProactive(host: ProactiveHost): Proactive {
   const taskById = (id: number): ProactiveTask | undefined => allTasks().find(task => task.id === id);
   const shownTask = (): ProactiveTask | undefined => host.inRaphael() ? taskOf(host.conversation()) : undefined;
 
-  function note(next: ProactiveOverview): void {
+  function unseenResults(key: string, seen: boolean, current?: number | null): boolean {
+    if (!overview) return false;
+    const reports = overview.active.flatMap(task => task.state === "review" && task.report_turn_id ? [task.report_turn_id] : []);
+    try {
+      const previous = new Set<number>(JSON.parse(localStorage.getItem(key) ?? "[]"));
+      const read = seen ? reports : reports.filter(id => previous.has(id) || id === current);
+      if (read.length !== previous.size || read.some(id => !previous.has(id))) localStorage.setItem(key, JSON.stringify(read));
+      return read.length < reports.length;
+    } catch { }
+    return false;
+  }
+
+  function note(next: ProactiveOverview): number[] {
+    const arriving: number[] = [];
     for (const task of [...next.active, ...next.ended]) {
       const before = states.get(task.id);
       if (task.state === "done" && before !== undefined && before !== "done" && !reducedMotion()) cheer(task.id);
+      if ((before === "running" || before === "needs") && !livePlan(task) && host.shown() && !reducedMotion()) {
+        const card = host.column.querySelector(`.rz-link[data-task="${task.id}"] .think`)?.getBoundingClientRect();
+        const area = host.scroller.getBoundingClientRect();
+        if (card && card.height && card.bottom > area.top && card.top < area.bottom) arriving.push(task.id);
+      }
       states.set(task.id, task.state);
       extra.delete(task.id);
     }
+    return arriving;
   }
 
   function cheer(id: number): void {
@@ -172,6 +191,7 @@ export function createProactive(host: ProactiveHost): Proactive {
 
   async function load(): Promise<void> {
     const mine = ++loads;
+    let arriving: number[] = [];
     try {
       const next = await api.core<ProactiveOverview>("proactive.overview");
       if (mine !== loads || !next || !Array.isArray(next.active)) return;
@@ -180,12 +200,18 @@ export function createProactive(host: ProactiveHost): Proactive {
         const state = away.get(item.id);
         if (state && state !== "gone" && !proposals.some(other => other.id === item.id)) proposals.splice(index, 0, item);
       });
-      note(next); overview = { ...next, proposals };
+      arriving = note(next); overview = { ...next, proposals };
     } catch {
       if (mine !== loads) return;
     }
     draw();
     host.redraw();
+    for (const id of arriving) {
+      const tick = host.column.querySelector(`.rz-link[data-task="${id}"] .rz-tick`);
+      if (!tick) continue;
+      tick.classList.add("is-pop");
+      tick.addEventListener("animationend", () => tick.classList.remove("is-pop"), { once: true });
+    }
   }
 
   function drawEntry(): void {
@@ -193,7 +219,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     if (open && newestIdea(overview) > ideasSeen()) {
       try { localStorage.setItem(SEEN_KEY, String(newestIdea(overview))); } catch { }
     }
-    const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
+    const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen(), unseenResults("raphael.proactive.resultsSeen", open));
     patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light, true)}`);
     const words = raphael && rowWords(raphael, raphael.preview);
     entry.dataset.line = words?.text ?? "";
@@ -214,10 +240,12 @@ export function createProactive(host: ProactiveHost): Proactive {
     tabs.hidden = mode !== "nav"; pill.hidden = mode !== "task"; backButton.hidden = mode !== "task";
     const pane = mode === "nav" && view !== "feed" ? view : null;
     if (pane) host.el.dataset.rzView = pane; else delete host.el.dataset.rzView;
-    if (mode === "nav") {
+    if (raphael) {
       tabs.setAttribute("aria-label", raphaelName());
       const focused = tabs.contains(document.activeElement);
-      patchHTML(tabs, tabsHTML(view, overview, host.feedUnread()));
+      const unseen = unseenResults("raphael.proactive.tasksSeen", host.shown() && !task && view !== "ideas",
+        host.shown() ? task?.report_turn_id : null);
+      patchHTML(tabs, tabsHTML(view, overview, host.feedUnread(), unseen));
       for (const tab of tabs.querySelectorAll<HTMLElement>('[role="tab"]')) tab.tabIndex = tab.dataset.view === view ? 0 : -1;
       if (focused) tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
@@ -283,10 +311,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     const motion = row && !reducedMotion() ? new Promise(resolve => setTimeout(resolve, AWAY_MS)) : null;
     try {
       const { task } = await api.core<{ task?: ProactiveTask }>("proactive.proposal_start", { id });
-      if (task) {
-        if (!taskById(task.id)) extra.set(task.id, task);
-        if (!row && host.inRaphael()) go("feed");
-      }
+      if (task && !taskById(task.id)) extra.set(task.id, task);
       if (row) {
         await motion;
         if (overview) overview.proposals = overview.proposals.filter(other => other.id !== id);
@@ -423,14 +448,14 @@ export function createProactive(host: ProactiveHost): Proactive {
   onLocaleChange(draw);
 
   return {
-    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member && task.state === "running"), taskState: id => taskById(id)?.state, proposalOf, click,
+    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member && task.state === "running"), taskById, proposalOf, click,
     answering: key => busy.has(key),
-    stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
+    stamp: (turn, cardTurn) => feedCardsHTML(turn, taskById, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {
       if (conversation === undefined || !plan) return;
       const before = plans.get(conversation);
       plans.set(conversation, plan);
-      if (before && livePlan(before) && !livePlan(plan) && shownTask()?.id === plan.id) { foldPlan(plan); pill.classList.add("is-took"); }
+      if (before && before.total > 1 && livePlan(before) && !livePlan(plan) && shownTask()?.id === plan.id) { foldPlan(plan); pill.classList.add("is-took"); }
       drawPlan();
     },
     planOf: conversation => conversation === undefined ? undefined : plans.get(conversation),

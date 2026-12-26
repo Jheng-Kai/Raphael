@@ -278,7 +278,8 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card
     with pytest.raises(RpcError):
         desk.service.model_tool("task_plan", {"start": True}, conversation_id=main)
     started = desk.service.model_tool("task_plan", {"title": "sample LAUNCH", "start": True}, conversation_id=main, turn_id=asked)
-    assert [desk.events(asked)[-1][field] for field in ("type", "task_id", "state")] == ["task_card", started["task"]["id"], "running"]
+    assert len(desk.events(asked)) == 2 and len(desk.turns(main)) == 1
+    assert all(event["type"] == "proposal_card" for event in desk.events(asked))
     assert started["task"]["state"] == "running" and len(desk.work()) == 1
     assert desk.service.store.proposal(proposal["id"]).state == "accepted"
     assert len(desk.service.store.steps(started["task"]["id"])) == 1
@@ -286,6 +287,22 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card
     assert direct["task"]["state"] == "running" and len(desk.work()) == 2
     proposed = desk.service.model_tool("proposal_create", {"kind": "task", "title": "Sample idea", "steps": STEPS}, turn_id=asked)
     assert proposed["created"] and len(desk.work()) == 2 and desk.events(asked)[-1]["title"] == "Sample idea"
+
+
+def test_both_planning_tools_offer_finished_work_with_choices_in_the_notes():
+    proposal = DEFINITIONS["proposal_create"]["description"]
+    plan = DEFINITIONS["task_plan"]["description"]
+    assert "Offer the owner work" in proposal and "update your comparison" in proposal and "task_plan" in proposal
+    assert "work to its end" in plan and "choices in the notes" in plan and "never advice" in plan
+
+
+async def test_both_routines_read_the_item_and_propose_the_whole_work_without_acting(desk):
+    await desk.service.builtin_ready()
+    for identifier in desk.settings.get("proactive_routines").values():
+        prompt = desk.service.routine_text(desk.rig.service.store.routine(identifier))
+        for part in ("Change nothing in this run", "read the item itself", "whole work", "choices you already made",
+                     "make and test the fix", "shows the finished thing and asks first"):
+            assert part in prompt
 
 
 async def test_the_brief_and_the_patrol_share_one_rule_and_judge_each_item_once(desk):

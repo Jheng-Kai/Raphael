@@ -1307,7 +1307,7 @@ export function installMock(fixture, config = {}, target = window) {
       const people = [...new Set(task.steps.filter(item => item.kind === "work" && item.member_id !== null).map(item => item.member_id))];
       const found = full ? waitingOf(task) : undefined;
       return { id: task.id, title: task.title, goal: task.goal, state: task.state, conversation_id: task.conversation_id, proposal_id: task.proposal_id, plan_turn_id: task.plan_turn_id,
-        run_turn_id: task.run_turn_id, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
+        run_turn_id: task.run_turn_id, report_turn_id: task.report_turn_id ?? null, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
         out: task.steps.find(item => item.member_id && item.kind === "work" && ["running", "wait"].includes(item.state))?.member_id ?? null,
         done: task.steps.filter(item => item.state === "done").length, total: task.steps.length, members: people.map(id => ({ id, name: nameOf(id) })),
         ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : { status: standsOf(task) }), ...(found ? { waiting: found } : {}) };
@@ -1322,9 +1322,9 @@ export function installMock(fixture, config = {}, target = window) {
       data.turns.push(made);
       return made;
     };
-    const feed = (task, kind, at) => card(kind === "running" ? "" : standsOf(task), at,
-      { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind },
-      kind === "running" ? { question: "開始", messages: [], quote: { author: task.title, text: task.goal } } : {});
+    const feed = task => card("", task.started_at_ms,
+      { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running", reason: task.goal },
+      { messages: [] });
     const create = (task, held) => {
       const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
       data.members.push(made);
@@ -1357,8 +1357,8 @@ export function installMock(fixture, config = {}, target = window) {
     };
     const report = (task, at, text, page = null) => {
       for (const item of task.steps) if (item.state !== "done") Object.assign(item, { state: "done", result: item.result || "已完成", attempts: Math.max(1, item.attempts) });
-      Object.assign(task, { state: "review", page });
-      data.turns.push(turn(nextId(data.turns), task.conversation_id, text, at, page ? { pages: [{ id: page, title: task.title, kind: "report", height: 320, rev: 1 }] } : {}));
+      Object.assign(task, { state: "review", page, report_turn_id: nextId(data.turns) });
+      data.turns.push(turn(task.report_turn_id, task.conversation_id, text, at, page ? { pages: [{ id: page, title: task.title, kind: "report", height: 320, rev: 1 }] } : {}));
     };
     const finish = (task, at) => { Object.assign(task, { state: "done", finished_at_ms: at }); };
     const RESULT = "三份訪談有四個共同痛點，其中兩個還沒寫進需求清單，週三先確認這兩個就好";
@@ -1395,11 +1395,12 @@ export function installMock(fixture, config = {}, target = window) {
       report(past, data.now - 2 * day + 30 * minute, "上週的研究整理成一頁了，點開就能讀", "page-document");
       finish(past, data.now - 2 * day + 45 * minute);
       const idea = kept.proposals.find(item => item.source !== "chat");
+      kept.feedIdea = idea.id;
       card("可以先準備這件事", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason },
         { question: "接下來可以先做什麼？", route: "answer", source: "typed" });
       if (stage !== "ideas") {
         const focus = launch(1, "整理訪談重點，準備週三的原型檢查", "這週有三份訪談摘要還沒併進需求清單", focusSteps(stage === "member"), at + minute);
-        feed(focus, "running", focus.started_at_ms);
+        feed(focus);
         const [first, second] = focus.steps;
         Object.assign(first, { state: "done", result: "找到四個共同痛點" });
         if (stage === "running") Object.assign(second, { state: "running", attempts: 1 });
@@ -1413,7 +1414,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (stage === "elsewhere") { Object.assign(second, { state: "wait", attempts: 1 }); focus.state = "needs"; }
         if (stage === "stuck") { Object.assign(second, { state: "fail", attempts: 2, result: "用量達到上限", tried: [2] }); focus.state = "needs"; }
         if (stage === "review") report(focus, data.now - 5 * minute, RESULT);
-        if (focus.state === "review") feed(focus, "review", data.now - 4 * minute);
       }
     }
     const need = (found, message) => { if (!found) throw new Error(`[-32602] Invalid params: ${message}`); return found; };
@@ -1447,8 +1447,8 @@ export function installMock(fixture, config = {}, target = window) {
         if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
         proposal.state = "accepted";
         const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
-        const said = feed(task, "running", task.started_at_ms);
-        notify("ConversationsChanged", { member_id: 0 }); changed(task); notify("AgentTurn", { turn_id: said.id, member_id: 0 });
+        if (proposal.id !== kept.feedIdea) notify("AgentTurn", { turn_id: feed(task).id, member_id: 0, activity_only: true });
+        notify("ConversationsChanged", { member_id: 0 }); changed(task);
         return { task: view(task) };
       }
       const task = need(kept.tasks.find(item => item.id === p.task_id) ?? kept.tasks.find(item => item.conversation_id === p.conversation_id), "there is no such task");
@@ -1489,7 +1489,6 @@ export function installMock(fixture, config = {}, target = window) {
       report(task, at, RESULT);
       kept.question = null;
       notify("AgentTurn", { turn_id: data.turns.at(-1).id, member_id: 0 });
-      notify("AgentTurn", { turn_id: feed(task, "review", at).id, member_id: 0 });
       changed(task);
     };
     state.proactiveTasks = () => kept.tasks.map(task => ({ ...view(task), status: standsOf(task) }));

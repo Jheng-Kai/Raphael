@@ -76,7 +76,8 @@
 .rz-row > :is(.rz-tag, .rz-new) { width: 32px; height: 32px; border: 0; border-radius: var(--r-md); background: var(--float-ctl); }
 .rz-row-who { max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rz-empty { margin: 0; padding: 16px 14px; font-size: var(--fs-xs); line-height: 20px; color: var(--text-3); }
-.rz-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); background: var(--ok); vertical-align: middle; animation: rz-pop 420ms ease both; }
+.rz-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); background: var(--ok); vertical-align: middle; }
+.rz-row .rz-tick, .rz-link .rz-tick.is-pop { animation: rz-pop 420ms ease both; }
 .rz-tick::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 2px 2px 0; rotate: 45deg; }
 .rz-row.is-leaving { interpolate-size: allow-keywords; animation: rz-leave 520ms 620ms cubic-bezier(.4, 0, .2, 1) forwards; overflow: hidden; }
 @keyframes rz-leave { to { min-height: 0; height: 0; padding-block: 0; opacity: 0; } }
@@ -115,7 +116,7 @@
 @keyframes rz-drop { 0% { transform: rotate(var(--a)) translateY(-7px) scale(.3); opacity: 0; } 18% { opacity: 1; } 60% { transform: rotate(var(--a)) translateY(calc(var(--d) * -.86)) scale(1); opacity: 1; } 100% { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(.3); opacity: 0; } }
 @keyframes rz-ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(2.7); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .rz-tick { animation: none; }
+  .rz-row .rz-tick, .rz-link .rz-tick.is-pop { animation: none; }
   .rz-burst, .rz-plan-ghost { display: none; }
   .rz-task-pill.is-took { animation: none; }
   .rz-row.is-leaving { animation-duration: 1ms; }
@@ -137,6 +138,7 @@
 .rz-offer .attachment-icon > .i { width: 20px; height: 20px; }
 .rz-offer > .btn.pri { flex: none; min-height: var(--h-field); margin-inline-end: var(--sp-4); font-size: var(--fs-sm); }
 .rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.rz-link[data-rz-state="needs"] .think i { animation: none; background: var(--wait); }
 .rz-link[data-rz-state="needs"] .rz-link-kind { color: var(--wait); }
 .rz-link[data-rz-state="review"] .rz-link-kind { color: var(--text); }
 .rz-preview .mb-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
