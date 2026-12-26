@@ -128,6 +128,14 @@ _ROWS = {
         "Vorschläge und Aufgaben bearbeitet", "Propostas e tarefas cuidadas", "Proposte e attività gestite",
         "Предложения и задачи обработаны", "Đã xử lý đề xuất và nhiệm vụ", "จัดการข้อเสนอและงานแล้ว",
         "Usulan dan tugas ditangani", "Öneriler ve görevlerle ilgilenildi"),
+    "Splitting up the work": (
+        "正在分派工作", "작업을 나누는 중", "Repartiendo el trabajo", "Répartition du travail", "Arbeit wird aufgeteilt",
+        "Dividindo o trabalho", "Suddivisione del lavoro", "Распределение работы", "Đang chia việc", "กำลังแบ่งงาน",
+        "Membagi pekerjaan", "İş bölünüyor"),
+    "Split up the work": (
+        "分派了工作", "작업을 나눔", "Trabajo repartido", "Travail réparti", "Arbeit aufgeteilt",
+        "Trabalho dividido", "Lavoro suddiviso", "Работа распределена", "Đã chia việc", "แบ่งงานแล้ว",
+        "Pekerjaan dibagi", "İş bölündü"),
     "Delete this program key from the shared vault": (
         "删除共用的程序密钥", "공유 보관함에서 이 프로그램 키 삭제", "Eliminar esta clave de programa de la bóveda compartida",
         "Supprimer cette clé de programme du coffre partagé", "Diesen Programmschlüssel aus dem gemeinsamen Tresor löschen",
