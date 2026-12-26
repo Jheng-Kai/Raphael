@@ -1555,3 +1555,32 @@ test.each(["recording", "transcribing", "back", "here"])("member dictation joins
   expect(api.agentAskText).not.toHaveBeenCalled();
   expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
 });
+
+test("a parked question leaves the microphone and Stop targets only the work beside it", async () => {
+  const card = at(32, { status: "done", task: task(12, { state: "waiting", waiting_owner: 1 }), owner_questions: [{
+    id: "pick", kind: "ask_owner", state: "asked", question: "Which day?", options: [], free_text: true,
+    task_id: 12, turn_id: 32, member_id: 0, card_id: "", result: null,
+  }] });
+  turns = [card];
+  mount(); await flush();
+  expect(isMic($(".cmp-voice"))).toBe(true);
+  expect(document.querySelector('.thread .tn-under .live-presence [data-state="idle"]')).not.toBeNull();
+  expect(document.querySelector(".thread .live-action")).toBeNull();
+  api.agentHistoryList.mockClear();
+  for (let press = 0; press < 2; press++) $(".cmp-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await vi.advanceTimersByTimeAsync(20_000); await flush();
+  expect(api.agentHistoryList).not.toHaveBeenCalled();
+  expect(api.agentStop).not.toHaveBeenCalled();
+  const field = $<HTMLTextAreaElement>("[data-owner-answer-input]");
+  field.value = "Monday";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  turns = [at(31), card];
+  await refresh({ type: "AgentTurn", turn_id: 31, member_id: 0 });
+  expectStop();
+  press(); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("slime-31", 0, 31);
+  expect(api.workerCancel).not.toHaveBeenCalled();
+  expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+  expect($("[data-owner-answer-input]")).toBe(field);
+  expect(field.value).toBe("Monday");
+});

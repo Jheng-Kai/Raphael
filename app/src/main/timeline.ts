@@ -1053,6 +1053,17 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
   }));
 }
 
+export function parkedQuestion(turn: AgentTurn, pending: AgentTurn["owner_questions"]): boolean {
+  const task = turn.task;
+  if (task?.state !== "waiting") return false;
+  const question = turn.owner_questions?.find(item => item.task_id === task.id && standsLast(item));
+  return !!question || !!pending?.some(item => item.task_id === task.id && standsLast(item) && !turn.owner_questions?.some(local => local.id === item.id));
+}
+
+export function stoppableWork(turn: AgentTurn, pending: AgentTurn["owner_questions"]): boolean {
+  return !parkedQuestion(turn, pending) && (turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+}
+
 export type PresenceWant = "words" | "bare" | null;
 export function presenceWant(turn: AgentTurn, look: Pick<TurnLook, "revealing" | "waitingForOwner"> = {}): PresenceWant {
   const waitingForOwner = look.waitingForOwner?.(turn.id) ?? false;

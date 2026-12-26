@@ -99,7 +99,7 @@ import {
   pendingTurnHTML,
   latestProgress,
   presenceWant,
-  standingPresence,
+  parkedQuestion, standingPresence, stoppableWork,
   knownFiles,
   fileLinks,
   livePresenceHTML,
@@ -1069,7 +1069,7 @@ export function createAgent(app: AppContext, places?: {
   function lines(): { key: string; html: string; turnId?: number }[] {
     const shape = look();
     const shown = startedTurns(turns);
-    const active = newestMatch(shown, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+    const active = newestMatch(shown, turn => stoppableWork(turn, pendingHere()));
     const placed = new Map(outgoing.filter(sent => belongs(sent) && sent.replaces).map(sent => [sent.replaces!.id, sent]));
     const sentHere = outgoing.filter(sent => belongs(sent) && !placed.has(sent.replaces?.id ?? -1));
     const held = [...placed.values()].map(sent => sent.replaces!).filter(old => !turns.some(turn => turn.id === old.id));
@@ -1086,7 +1086,7 @@ export function createAgent(app: AppContext, places?: {
     const mounted = turnWindow.select(chronological, turn => String(turn.id), drawingFollows && !searching);
     const items = threadItems(mounted, state.nowMs);
     const last = newestMatch(items, item => item.kind === "turn" && !waitingTurn(item.turn));
-    const standing = standingPresence(chronological, shape);
+    const standing = standingPresence(chronological.filter(turn => !parkedQuestion(turn, pendingHere())), shape);
     const standingWants = standing ? presenceWant(standing, shape) : null;
     const kept = searching || mounted[mounted.length - 1] !== chronological[chronological.length - 1] ? undefined : proactive.planOf(conversationId());
     const waitingCard = kept ? waitingHTML(kept, { face: members.faceOf, answering: proactive.answering }) : "";
@@ -1115,7 +1115,7 @@ export function createAgent(app: AppContext, places?: {
           const nextStep = shown === turn && turn.id === nextStepTurnId;
           const editing = state.bubbleEditing?.turnId === turn.id ? `${state.bubbleEditing.missing.length}:${state.bubbleEditing.sendable}:${state.bubbleEditing.text}` : "";
           const expanded = [...state.expandedMessages].filter(key => key.startsWith(`${turn.id}:`)).join("\0");
-          const live = turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || pacing.waiting(turn.id);
+          const live = stoppableWork(turn, pendingHere()) || pacing.waiting(turn.id);
           return renderedTurns.line(item.key, shown === turn ? historyRevisions.get(turn) ?? turn : shown, [presentationVersion, getLocale(), shape.mentions, turnLook.query ?? "", details.has(turn.id),
             state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), state.sendingNow.has(turn.id), task !== undefined && state.rerunning.has(task),
             state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
@@ -2461,7 +2461,7 @@ export function createAgent(app: AppContext, places?: {
   function composerTask() {
     const member = memberId();
     if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
-    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+    const turn = newestMatch(own(), turn => stoppableWork(turn, pendingHere()));
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       try { return turn?.session_id ? await api.agentStop(turn.session_id, member, turn.id) : undefined; }

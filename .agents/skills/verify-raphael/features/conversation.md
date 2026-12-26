@@ -1563,7 +1563,7 @@ accessible label. The same target chooses the glyph and cancellation: an outgoin
 then the newest active turn/task, then pre-turn voice. A repeated Stop is disabled until its call
 settles; it never sends a voice key. Request/worker cancellation preserves history.
 
-Stop is only ever as true as the last read (R-PUMP-03: Stop once stayed after the work ended). The page reads
+A private task parked at an unanswered question leaves the microphone visible. Stop and double Escape target only other work, keeping the question and any draft intact. Permission and sign-in waits keep their controls (R-UI-08). Stop is only ever as true as the last read (R-PUMP-03: Stop once stayed after the work ended). The page reads
 its live turns again on `CoreReady` (a restarted core expires the turns and interrupts the tasks and sends no other word)
 and, while the composer offers Stop for work (not a recording), every `STOP_RECHECK_MS` (15 s) whatever events came; an idle
 composer reads nothing by itself. `pages/agent-stop.test.ts` replays a restart and a dropped event; the core side is
