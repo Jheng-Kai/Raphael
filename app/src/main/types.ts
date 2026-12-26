@@ -980,6 +980,7 @@ export interface DelegateView {
 }
 
 export interface HandoffView {
+  inform_only?: boolean;
   after_room_message_id?: number;
   started_at_ms?: number | null;
   finished_at_ms?: number | null;

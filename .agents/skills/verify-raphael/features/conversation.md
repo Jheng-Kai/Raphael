@@ -3192,6 +3192,8 @@ For member-to-member exchanges, `receivedLineHTML` appears in the respondent's o
 
 ### Where an exchange stands in work that goes on
 
+R-EXCHANGE-NOTE-01 uses the R-EXCHANGE-01 line for status and thanks. Open it to see the sender's note alone. The colleague reads it privately on the next turn. The sender is first in the heading on either side.
+
 A colleague's exchange that comes while the respondent works stands at its own moment inside that work (R-EXCHANGE-01,
 conversation.ts `joinedWork` and `threadItems`), with the same stretches (`TurnPart`) an owner message that joined the work
 has (see Owner input): the work's line breaks at the exchange's time, what it said before stays above the exchange line,

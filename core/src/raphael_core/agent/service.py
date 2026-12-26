@@ -96,7 +96,7 @@ from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
-from . import member_reactions
+from . import member_reactions, colleague_notes
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
@@ -405,6 +405,7 @@ class _Ask:
     management_pending: list[PlannedCall] = field(default_factory=list)
     management_screenings: list[Screening] = field(default_factory=list)
     memory_untrusted: bool = False
+    pending_notes: tuple[int, ...] = ()
     skill_notices: list[dict] = field(default_factory=list)
     made: list[tuple[str, str]] = field(default_factory=list)
     waiting_apps: list[str] = field(default_factory=list)
@@ -2707,6 +2708,8 @@ class AgentService:
             )
             user = build_user_message(**message_args)
             native_base = user
+            ask.pending_notes, notes = colleague_notes.pending(self, ask)
+            user += notes
             native_turn = build_user_message(**{**message_args, "context": [], "summary": "", "skills": ()}) if brain_ref(settings.model) else None
             native_sections = {}
             if ask.exchange_speakers is not None:
@@ -3294,6 +3297,8 @@ class AgentService:
                     self._release_steering(scope)
             if isinstance(loop, CliLoop) and loop.task and loop.task.done():
                 self._cli_loops.discard(loop)
+        if outcome.kind != ESCALATION and not getattr(loop, "failure", None):
+            colleague_notes.delivered(self._conn, ask.pending_notes)
         if loop.response is not None:
             return loop.response
         if ask.owner_question:
@@ -5411,6 +5416,8 @@ class AgentService:
                 " Answer with what you have and say what is missing; "
                 "use handoff for separate work by another available colleague."))
         source = self._history.get(source_turn_id) if source_turn_id else None
+        if arguments.get("inform_only") is True:
+            return colleague_notes.leave(self, speaker, target, arguments, source, session_id)
         try:
             files = files_to_pass(self._attachment_store, arguments, source if source and performer(source) == speaker.id else None)
         except (RpcError, OSError, ValueError):
@@ -6926,7 +6933,7 @@ class AgentService:
             task, task_steps = tasks.get(turn.id or 0, (None, []))
             turn_steps = task_steps if turn.route == "routine" and task else (
                 [_step_view(step) for step in steps.get(turn.id or 0, [])] + task_steps)
-            handoffs = self._colleague_events(turn, asked.get(turn.id or 0, []), handoffs_by_turn.get(turn.id, []))
+            handoffs = colleague_notes.events(self, turn, asked.get(turn.id or 0, []), handoffs_by_turn.get(turn.id, []))
             shown = cards.get(turn.id or 0)
             successful_resume = turn.source == RESUMED and not turn.session_id.startswith("failure-")
             waited = [card for card in cards.get(turn.source_turn_id or 0, [])
@@ -7009,25 +7016,6 @@ class AgentService:
         return {"brief_at_ms":turn.created_at_ms,"work_turn_id":work.id if work else None,
                 "work_created_at_ms":work.created_at_ms if work else None,
                 "report_at_ms":max((m["at_ms"] for m in messages if m["kind"] == "reply"), default=None)}
-
-    def _colleague_events(self, turn: Turn, asked: list[Turn], handoffs=None) -> list[dict]:
-        views = self._background.handoff_views(source_turn_id=turn.id) if handoffs is None else list(handoffs)
-        tasked = {view[key] for view in views for key in ("work_turn_id", "exchange_turn_id") if view.get(key)}
-        for exchange in asked:
-            if exchange.id in tasked:
-                continue
-            state = {"done": "done", "running": "running", "confirm": "waiting"}.get(exchange.status, "failed")
-            speaker = self._speaker(exchange.member_id)
-            views.append({
-                "task_id": None, "source_turn_id": turn.id, "work_turn_id": exchange.id,
-                "member_id": exchange.member_id, "member_name": speaker.name if speaker else "",
-                "from_member_id": exchange.peer_id, "stage_id": "", "mode": "consult", "state": state,
-                "reason": None, "created_at_ms": exchange.created_at_ms, "ready_at_ms": exchange.created_at_ms,
-                "dispatch_policy": "immediate", "request": exchange.question,
-                "result": (exchange.detail or exchange.text) if state == "done" else "",
-                "evidence": [], "completion_state": state,
-            })
-        return sorted(views, key=lambda view: (view["work_turn_id"] or 0, view["task_id"] or 0))
 
     async def stop_member(self, member_id: int) -> None:
         from ..management import ORIGIN_TURN

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
-import { exchangeView, receivedLineHTML } from "./exchange-line";
+import { exchangeView, openExchange, peerMessages, receivedLineHTML } from "./exchange-line";
 import { setLocale } from "./i18n";
-import { peerChatHTML } from "./peer-chat";
+import { peerChatHTML, peerLines } from "./peer-chat";
 import type { TurnLook } from "./timeline";
 import type { AgentTurn } from "./types";
 
@@ -53,4 +53,21 @@ describe("what a colleague said to a member, in that member's own chat", () => {
     expect(visible(receivedLineHTML(HANDED, LOOK))).toContain("PM");
     expect(visible(receivedLineHTML(HANDED, LOOK))).not.toContain("與");
   });
+});
+
+test("a note opens as one message from its sender on both sides", () => {
+  const turn = { id: 9, created_at_ms: 2000, scope: "exchange", route: "note", member_id: 7, peer_id: 3, status: "done", text: "", question: "Checked" } as AgentTurn;
+  const view = exchangeView(turn);
+  expect(view.state).toBe("done");
+  for (const side of [turn, { handoffs: [view] } as AgentTurn]) {
+    expect(peerLines(peerMessages(side))).toMatchObject([{ from: 3, text: "Checked" }]);
+    const trigger = document.createElement("button");
+    trigger.dataset.peerKeys = "x9";
+    const chat = openExchange(document.createElement("div"), trigger, () => peerMessages(side),
+      id => ({ name: String(id), face: "", accent: "" }))!;
+    chat.update();
+    expect(chat.el.querySelector(".peer-person b")?.textContent).toBe("3");
+    expect(chat.el.getAttribute("aria-label")).toBe("3 ⇄ 7");
+    chat.close();
+  }
 });

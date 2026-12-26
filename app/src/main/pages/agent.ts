@@ -76,8 +76,8 @@ import { endThread, standingQuestions } from "../standing-question";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
-import { openPeerChat, type PeerChatView } from "../peer-chat";
-import { exchangeView } from "../exchange-line";
+import type { PeerChatView } from "../peer-chat";
+import { openExchange, peerMessages } from "../exchange-line";
 import { dayLabel, describeError } from "../format";
 import { CHATGPT_USAGE_URL, CLAUDE_USAGE_URL } from "../cli-brains";
 import { CLIS } from "../cli-list";
@@ -2740,7 +2740,7 @@ export function createAgent(app: AppContext, places?: {
         break;
       case "peer-chat":
         peer?.close();
-        peer = openPeerChat(memberChat, act, () => turns.flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) ? [exchangeView(turn)] : [])]),
+        peer = openExchange(memberChat, act, () => turns.flatMap(peerMessages),
           (id, fallback) => ({ name: members.nameOf(id) || fallback, face: members.faceOf(id, 28), accent: members.accentOf(id) }), () => { peer = null; });
         break;
       case "copy-message":

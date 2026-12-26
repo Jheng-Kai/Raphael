@@ -451,7 +451,7 @@ class AgentHistory:
             turn.reactions = private_reactions(self._conn, turn.id)
             lines = [m for m in saved.get(turn.id, []) if m["kind"] != "thinking" and not (m["kind"] == "event" and is_action(m["text"]))]
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
-            turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
+            turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done" and exchange.route == "exchange"]
             for read_id, words in added.get(turn.id, []):
                 after = max((n for n, m in enumerate(lines, 1) if m.get("after_turn_id", turn.id) < read_id), default=0)
                 turn.additions.append((after, words))
@@ -651,7 +651,7 @@ class AgentHistory:
         said = _READABLE if unfinished else f"(status = 'done' AND route <> '{COMPACT_ROUTE}')"
         said = f"({said} OR id IN ({CARD_TURNS_SQL}))"
         rows = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND {said} AND member_id = ?"
+            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND route NOT IN ('note', 'note_read') AND {said} AND member_id = ?"
             + condition + " AND id IS NOT ? AND NOT EXISTS (SELECT 1 FROM agent_inbox i WHERE i.turn_id = agent_turns.id"
             " AND (i.state = 'steering' OR i.steered_into IS NOT NULL AND i.steered_into IS NOT ?))"
             f" ORDER BY {_READ_ORDER} DESC LIMIT ?",

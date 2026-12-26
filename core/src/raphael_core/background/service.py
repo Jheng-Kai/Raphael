@@ -3275,7 +3275,7 @@ class BackgroundService:
             origin = self._history.get(task.turn_id)
             rows = self._metrics_conn.execute(
                 "SELECT id FROM agent_turns WHERE scope='exchange' AND member_id=? AND conversation_id=? "
-                "AND peer_id IS ? AND id<>? AND status='done' ORDER BY id DESC LIMIT ?",
+                "AND peer_id IS ? AND id<>? AND status='done' AND route NOT IN ('note','note_read') ORDER BY id DESC LIMIT ?",
                 (task.member_id, origin.conversation_id, origin.peer_id, task.turn_id, CONTEXT_TURNS)).fetchall()
             return [self._history.get(row[0]) for row in reversed(rows)]
         try:
