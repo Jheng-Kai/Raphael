@@ -130,6 +130,10 @@ describe("what a task waits for", () => {
     expect(html.match(/<button /g)).toHaveLength(1);
   });
 
+  test("a step that waits on its own card in the task's conversation adds no second card", () => {
+    expect(waitingHTML(task({ state: "needs", waiting: { kind: "card", step_id: 12, member_id: 4, member_name: "小森" } }), LOOK)).toBe("");
+  });
+
   test("a member's question is answered in the task, under that member's name", () => {
     const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "要寄出這封信嗎", tier: null, created_at_ms: 0, expires_at_ms: 0 };
     const face = vi.fn(LOOK.face);

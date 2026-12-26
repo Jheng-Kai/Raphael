@@ -173,11 +173,15 @@ through the existing open_external_url plumbing. Configured-key behavior is unch
 manifest versions. With both owner signing keys, the release workflow retains version-bound
 signing for the Windows installer and the Apple silicon .app.tar.gz. The Mac builder verifies the archive's
 Minisign signature, signed version and bundled app version before upload. After downloading both sets of
-assets the publish job assembles latest.json with windows-x86_64 and darwin-aarch64. If either key is absent, it warns once and layers
+assets the publish job assembles latest.json with windows-x86_64 and darwin-aarch64. Each entry also names the
+app's files (R-APP-UPDATE-02): make-update-pack.mjs cuts the files of the freshly installed app, or of the unpacked Mac
+archive, into pieces by their content and writes the list of files (.files.json, signed like the installer) and the pack.
+update_files.rs fetches the pieces this copy lacks with range requests, checks them against the list and swaps the files;
+updates.rs falls back to the whole package. A feed read by an older version is the same to it as before. If either key is absent, it warns once and layers
 tauri.release-no-updater.conf.json over the release config to disable updater artifacts; the
 installer, notices, BUILD-INFO and SHA256SUMS still build and verify without .sig or
 latest.json. The release page publishes only the Windows installer and the macOS disk image, plus (signed)
-their .sig, the .app.tar.gz and latest.json; the checksums, BUILD-INFO and notices are checked in the workflow and the
+their .sig, the .app.tar.gz, both lists and packs and latest.json; the checksums, BUILD-INFO and notices are checked in the workflow and the
 notices ship inside the installed app (licenses/). prepare-release-assets defaults to signed mode and requires a signature; explicit
 --updater disabled omits the feed and records the missing-key reason in BUILD-INFO. Publication
 uses the checked version job output rather than reading latest.json, and still requires the

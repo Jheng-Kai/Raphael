@@ -80,7 +80,7 @@ describe("focus rings follow the keyboard only", () => {
 
   test("the browser's own ring is turned off, and the app's ring comes back under the keyboard alone", () => {
     const styles = rules.filter((rule) => rule.file === "main/styles.css");
-    const base = styles.find((rule) => rule.selectors.length === 1 && rule.selectors[0] === ":focus-visible");
+    const base = styles.find((rule) => rule.selectors.length === 1 && rule.selectors[0] === ":focus");
     expect(base?.body).toMatch(/outline:\s*none/);
     const keyed = styles.find((rule) => rule.selectors.includes(":where(:root[data-keys]) :focus-visible"));
     expect(keyed?.body).toMatch(/outline:\s*2px solid var\(--focus\)/);

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from ..agent.attribution import is_task_step
+from ..agent.attribution import is_task_step, performer
 from ..agent.history import Turn
 from ..agent.speaker import RAPHAEL_NAMES
 from .planning import BUILTIN, MEMBER_FIELDS, PROACTIVE
@@ -39,12 +39,14 @@ class Views:
                 return {"kind": "create_member", "step_id": step.id, "text": say(language, "create_ask", name=draft["name"]),
                         "fields": {field: draft.get(field) or ([] if field == "tools" else "") for field in MEMBER_FIELDS}}
             if step.state == "wait" and step.worker_task_id is not None:
-                for question in self._background.waiting_questions(step.member_id):
+                who = {"step_id": step.id, "member_id": step.member_id, "member_name": self._name(step.member_id)}
+                for question in self._background.waiting_questions():
                     if question.get("task_id") == step.worker_task_id:
-                        return {"kind": "question", "step_id": step.id, "member_id": step.member_id,
-                                "member_name": self._name(step.member_id), "question": question}
-                return {"kind": "elsewhere", "step_id": step.id, "member_id": step.member_id,
-                        "member_name": self._name(step.member_id)}
+                        return {"kind": "question", **who, "question": question}
+                task = self._background.task(step.worker_task_id)
+                turn = self._history.get(task.turn_id) if task is not None and task.turn_id else None
+                here = turn is not None and turn.conversation_id == job.conversation_id
+                return {"kind": "card" if here else "elsewhere", **who}
             if step.state == "fail":
                 tried = set(step.tried)
                 candidates = [] if step.kind != "work" else [
@@ -63,7 +65,9 @@ class Views:
                 "proposal_id": job.proposal_id, "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id,
                 "created_at_ms": job.created_at_ms, "started_at_ms": job.started_at_ms, "finished_at_ms": job.finished_at_ms,
                 "done": sum(step.state == "done" for step in steps), "total": len(steps),
-                "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people]}
+                "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people],
+                "out": next((step.member_id for step in steps if step.member_id and step.kind == "work"
+                             and step.state in ("running", "wait")), None)}
         if full:
             view["steps"] = [self.step_view(step) for step in steps]
             if (found := self.waiting_view(job, steps)) is not None:
@@ -94,7 +98,9 @@ class Views:
     def step_origins(self, turns: list[Turn]) -> dict[int, dict]:
         jobs = {turn.id: int(job) for turn in turns if is_task_step(turn) and (job := turn.session_id.split(":")[1]).isdecimal()}
         conversations = self.store.conversations_of(set(jobs.values())) if jobs else {}
-        return {turn_id: {"task_id": job_id, "conversation_id": conversations.get(job_id)} for turn_id, job_id in jobs.items()}
+        by = {turn.id: performer(turn) for turn in turns}
+        return {turn_id: {"task_id": job_id, "conversation_id": conversations.get(job_id), "member_id": by[turn_id],
+                          "member_name": self._name(by[turn_id])} for turn_id, job_id in jobs.items()}
 
     def current_cards(self, messages: dict[int, list[dict]], turns: list[Turn]) -> dict[int, list[dict]]:
         unasked = {turn.id for turn in turns if turn.source in ("routine", PROACTIVE)}

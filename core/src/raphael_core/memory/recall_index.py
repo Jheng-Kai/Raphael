@@ -2,7 +2,7 @@ import json
 import re
 from datetime import datetime
 
-from ..agent.history import readable_sql
+from ..agent.history import performer_sql, readable_sql
 from .terms import fts_quote, query_words
 from .tool_events import read as tool_events
 
@@ -22,7 +22,8 @@ def read_source(conn, member_id, identifier, *, private=True, conversation_id=No
     if kind in ('turn', 'room') and (not numeric or int(value) > 9223372036854775807):
         return None
     if kind == "turn" and numeric and private:
-        row = conn.execute("SELECT question,text,detail,status FROM agent_turns WHERE id=? AND member_id=? AND scope='private' "
+        row = conn.execute("SELECT question,text,detail,status FROM agent_turns t WHERE id=? "
+                           f"AND ? IN (member_id,{performer_sql('t')}) AND scope='private' "
                            f"AND {readable_sql()} AND (? IS NULL OR conversation_id=?)", (int(value), member_id, conversation_id, conversation_id)).fetchone()
         if row:
             events = tool_events(conn, int(value))
@@ -50,7 +51,7 @@ def search(conn, member_id, query, limit, kind=None, *, private=True, conversati
         return []
     exclude = tuple(identifier for identifier in exclude if type(identifier) is int)
     omitted = " AND t.id NOT IN (SELECT value FROM json_each(?))" if exclude else ""
-    scope = (f"((? AND ? AND t.member_id=? AND t.scope='private' AND {readable_sql('t.')} "
+    scope = (f"((? AND ? AND ? IN (t.member_id,{performer_sql('t')}) AND t.scope='private' AND {readable_sql('t.')} "
              "AND (? IS NULL OR t.conversation_id=?)" + omitted + ") OR "
              "(? AND ? AND d.kind='log' AND d.member_id=?) OR "
              "(? AND ? AND d.kind='room' AND EXISTS(SELECT 1 FROM room_members r WHERE r.room_id=d.room_id AND r.member_id=?)))")

@@ -92,7 +92,7 @@ test("a reaction keeps its own room: it covers no quote, file or bubble above it
   expect(css).toMatch(/\.message-reactions \.btn\.reaction \{[^}]*width: 30px; height: 30px;/);
   expect(css).toContain(`.owner-message .message-reactions { inset-inline: -${out}px auto; }`);
   expect(css).toContain(`.ans-line:has(> .ans > .message-reactions) > .message-actions { margin-inline-start: calc(${out}px - var(--sp-1)); }`);
-  expect(css).toContain(`.owner-message:has(.bubble > .message-reactions) > .message-actions { margin-inline-end: calc(${out}px - var(--sp-1)); }`);
+  expect(css).toContain(`.owner-message:has(.bubble > .message-reactions) > .message-actions { padding-inline-end: ${out}px; }`);
   const room = "calc(var(--sp-5) - var(--sp-1))";
   expect(space("5")).toBeGreaterThanOrEqual(over! + 3);
   expect(css).toContain(":is(.chat-message > .message-quote:has(+ :not(.owner-content) .message-reactions), .chat-message:has(> .message-reactions) > .message-quote) { margin-block-end: var(--sp-5); }");

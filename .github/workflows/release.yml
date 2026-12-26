@@ -179,7 +179,13 @@ jobs:
           node scripts/tauri.mjs build @config --bundles nsis --ci -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Sign updater artifact with its version
+      - name: Verify installed application
+        run: |
+          $installers = @(Get-ChildItem app/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' -File)
+          if ($installers.Count -ne 1) { throw 'Expected one Windows installer.' }
+          ./app/scripts/verify-windows-install.ps1 -Installer $installers[0].FullName -Python "$pwd/core/.venv/Scripts/python.exe"
+
+      - name: Sign updater artifacts with their version
         if: steps.build.outputs.updater == 'signed'
         working-directory: app
         env:
@@ -188,14 +194,10 @@ jobs:
         run: |
           $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' -File)
           if ($installers.Count -ne 1) { throw 'Expected one Windows installer.' }
-          node scripts/tauri.mjs signer sign --app-version $env:RELEASE_VERSION $installers[0].FullName
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Verify installed application
-        run: |
-          $installers = @(Get-ChildItem app/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' -File)
-          if ($installers.Count -ne 1) { throw 'Expected one Windows installer.' }
-          ./app/scripts/verify-windows-install.ps1 -Installer $installers[0].FullName -Python "$pwd/core/.venv/Scripts/python.exe"
+          foreach ($file in $installers[0].FullName, "$($installers[0].FullName).files.json") {
+            node scripts/tauri.mjs signer sign --app-version $env:RELEASE_VERSION $file
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Prepare release assets and checksums
         env:
@@ -384,6 +386,15 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$RELEASE_VERSION"
           executable=$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")
           lipo "$app/Contents/MacOS/$executable" -verify_arch arm64
+          node "$GITHUB_WORKSPACE/app/scripts/make-update-pack.mjs" "$app" "$archive"
+
+      - name: Sign the list of the macOS app's files
+        if: steps.build.outputs.updater == 'signed'
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/tauri.mjs signer sign --app-version "$RELEASE_VERSION" src-tauri/target/release/bundle/macos/Raphael.app.tar.gz.files.json
 
       - name: Prepare release assets and checksums
         env:
@@ -394,8 +405,7 @@ jobs:
           if [[ "$UPDATER_MODE" == signed ]]; then
             archive=app/src-tauri/target/release/bundle/macos/Raphael.app.tar.gz
             name="release-assets/Raphael-$RELEASE_VERSION-macos-arm64.app.tar.gz"
-            cp "$archive" "$name"
-            cp "$archive.sig" "$name.sig"
+            for part in "" .sig .files.json .files.json.sig .pack; do cp "$archive$part" "$name$part"; done
           fi
           cp app/src-tauri/release-notices/THIRD_PARTY_NOTICES.txt release-assets/THIRD_PARTY_NOTICES-macos.txt
           cd release-assets
@@ -468,7 +478,7 @@ jobs:
               exit 1
             fi
           fi
-          rm -f BUILD-INFO.txt SHA256SUMS*.txt THIRD_PARTY_NOTICES*.txt
+          rm -f BUILD-INFO.txt SHA256SUMS*.txt THIRD_PARTY_NOTICES*.txt ./*.files.json.sig
           gh release create "v$version" ./* --target "$RELEASE_COMMIT" --title "Raphael $version" --generate-notes
 
   # Provenance only for what is published from main or a tag, and only where GitHub offers artifact

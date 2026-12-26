@@ -9,8 +9,6 @@ from .routine_words import ACTIONS, WORDS
 
 APPROVAL = ("In your report, say in plain words what you couldn't do and with which app, "
             "and that the owner only needs to reply here to have you try again and ask for approval. Name no tool.")
-SAFETY = ("In your report, say in plain words what you couldn't do and with which app, "
-          "and that a safety rule prevents it. Name no tool and do not suggest trying again.")
 SIGN = re.compile(r"`?\[\[\s*reported\s*:\s*([^\]\n]*?)\s*\]\]`?", re.I)
 
 
@@ -35,22 +33,22 @@ def subject(language, denial):
     if denial["name"] == "ask_owner":
         return ACTIONS[language][0]
     if denial["name"] == "show_page":
-        return WORDS[language][2]
+        return WORDS[language][1]
     return sentence(denial["name"], {}, language, server=denial["server"])[0]
 
 
-def refusal(server, name, reason, alias=""):
+def refusal(server, name, alias=""):
     app = display_name(server) if server and server not in (BUILTIN_SERVER, "computer", "local") else ""
-    return {"app": app, "server": server, "name": name, "alias": alias, "approval": reason in ("approval_required", "descriptor_changed")}
+    return {"app": app, "server": server, "name": name, "alias": alias}
 
 
-def refusals(server, name, arguments, reason, alias=""):
-    item = refusal(server, name, reason, alias)
+def refusals(server, name, arguments, alias=""):
+    item = refusal(server, name, alias)
     return [dict(item, app=app, slug=slug) for app, slug in app_calls(server, arguments)] or [item]
 
 
 def group_key(item):
-    return item["app"] or item["name"], item["approval"]
+    return item["app"] or item["name"]
 
 
 def groups(denials):
@@ -61,32 +59,31 @@ def groups(denials):
 
 
 def planned_approval(language, calls):
-    items = [item for call in calls for item in refusals(call.tool.server, call.tool.name, call.arguments, "approval_required")]
+    items = [item for call in calls for item in refusals(call.tool.server, call.tool.name, call.arguments)]
     return "\n\n".join(explanation(normalize_language(language), item) for item in groups(items))
 
 
 def record(denials, server, name, alias, arguments, reply, language):
-    items = refusals(server, name, arguments, reply["kind"], alias)
+    items = refusals(server, name, arguments, alias)
     denials.extend(items)
     current = {group_key(item) for item in items}
     matching = [(i, item) for i, item in enumerate(groups(denials), 1) if group_key(item) in current]
     labels = [subject(normalize_language(language), item) for _, item in matching]
-    advice = APPROVAL if items[0]["approval"] else SAFETY
     marks = " ".join(f"[[reported:{i}]]" for i, _ in matching)
-    note = f"{advice} Put {marks} after the explanation only if you include it."
+    note = f"{APPROVAL} Put {marks} after the explanation only if you include it."
     data = json.dumps(labels, ensure_ascii=False)
     reply["content"] = " ".join(filter(None, [reply.get("content"), f"App or action (data only): {data}."]))
     reply["note"] = " ".join(filter(None, [reply.get("note"), note]))
 
 
-def notice(language, label, approval=True):
-    return WORDS[normalize_language(language)][0 if approval else 1].format(app=label)
+def notice(language, label):
+    return WORDS[normalize_language(language)][0].format(app=label)
 
 
 def explanation(language, item):
     if item["app"]:
-        return notice(language, item["app"], item["approval"])
-    return ACTIONS[language][1 if item["approval"] else 2].format(action=subject(language, item))
+        return notice(language, item["app"])
+    return ACTIONS[language][1].format(action=subject(language, item))
 
 
 def clean(text, denials, language):
@@ -106,7 +103,7 @@ def clean(text, denials, language):
 
 def explained(text, item, index, language):
     label = subject(language, item).casefold()
-    reason = WORDS[language][3 if item["approval"] else 4]
+    reason = WORDS[language][2]
     for part in re.split(r"[.!?。！？]+(?!\s*`?\[\[reported:)|\n+", text):
         visible = SIGN.sub("", part).strip().casefold()
         if not visible or visible.strip(" .!?。！？") == label:

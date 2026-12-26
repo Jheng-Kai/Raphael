@@ -73,11 +73,11 @@ describe("the dictation overview", () => {
 
   test("the first number names what the core counts: a CJK character or a Latin word is one", () => {
     const first = (): string => usageHTML(stats).match(/<div class="icard">.*?<\/div><\/div>/)![0];
-    expect(first()).toBe('<div class="icard"><div class="k">聽寫字數</div><div class="v">1,200<small>字</small></div></div>');
+    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>字</small></div><div class="k">聽寫字數</div></div>');
     setLocale("en");
-    expect(first()).toBe('<div class="icard"><div class="k">Words dictated</div><div class="v">1,200<small>words</small></div></div>');
+    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>words</small></div><div class="k">Words dictated</div></div>');
     setLocale("ja");
-    expect(first()).toBe('<div class="icard"><div class="k">音声入力した語数</div><div class="v">1,200<small>語</small></div></div>');
+    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>語</small></div><div class="k">音声入力した語数</div></div>');
   });
 
   test("the numbers are four cards and the activity has its grid and its paging", () => {
@@ -99,6 +99,14 @@ describe("the dictation overview", () => {
     expect(html).not.toContain("home-stage");
     expect(html).not.toContain("turns-card");
   });
+});
+
+it("the four figures stand two by two with the shortcuts beside them, and the activity runs under both", () => {
+  const css = readFileSync("src/main/dictation-overview.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css.match(/\.icards \{[^}]*grid-template-columns: [^;]+;/g)).toEqual([expect.stringContaining("grid-template-columns: repeat(2, minmax(0, 1fr));")]);
+  const wide = /@container dictation \(min-width: 700px\) \{\n([\s\S]*?)\n\}/.exec(css)![1];
+  expect(wide).toContain(".page-overview .home-side { display: flex; grid-column: 2; grid-row: 1; align-self: stretch; }");
+  expect(wide).toContain(".page-overview .activity { grid-column: 1 / -1; grid-row: 2; }");
 });
 
 it("pads every card of the overview alike", () => {

@@ -6,12 +6,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from ..agent.history import performer_sql
 from ..paths import local_storage_root
 from ..services.attachment_store import ID
 
 LINK = re.compile(r'!?\[([^\]\n]{0,320})\]\((?:<([^>\n]+)>|([^\s)]+))(?:\s+"[^"\n]*")?\)')
 SCAN_LIMIT = 1000
-TO_OWNER = "t.scope='private' AND (t.peer_id IS NULL OR t.peer_id=t.member_id)"
+TO_OWNER = f"{performer_sql('t')}=? AND t.scope='private' AND (t.route='routine' OR t.peer_id IS NULL OR t.peer_id=t.member_id)"
 
 
 _SUFFIX_KINDS = {
@@ -104,7 +105,7 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
 
     for row in conn.execute(
         "SELECT m.kind,m.text,m.at_ms,t.id AS turn_id,t.conversation_id FROM agent_messages m "
-        "JOIN agent_turns t ON t.id=m.turn_id WHERE t.member_id=? AND " + TO_OWNER + " "
+        "JOIN agent_turns t ON t.id=m.turn_id WHERE " + TO_OWNER + " "
         "AND m.kind IN ('media','reply') ORDER BY m.at_ms DESC,m.seq DESC LIMIT ?", (member, SCAN_LIMIT)):
         if row['kind'] == 'media':
             try:
@@ -119,15 +120,16 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
 
     for row in conn.execute(
         "SELECT t.id AS turn_id,t.conversation_id,t.text,t.created_at_ms AS at_ms FROM agent_turns t "
-        "WHERE t.member_id=? AND " + TO_OWNER + " AND t.status='done' "
+        "WHERE " + TO_OWNER + " AND t.status='done' "
         "AND NOT EXISTS(SELECT 1 FROM agent_messages m WHERE m.turn_id=t.id AND m.kind='reply') "
         "ORDER BY t.id DESC LIMIT ?", (member, SCAN_LIMIT)):
         for title, link in _links(row['text']):
             _reply_link(link, title, roots, local_file, attachment, row, row['at_ms'], work_mount)
 
     for row in conn.execute(
-        "SELECT p.id,p.title,p.turn_id,p.conversation_id,p.created_at_ms FROM pages p JOIN agent_turns t ON t.id=p.turn_id "
-        "WHERE p.member_id=? AND t.member_id=? AND " + TO_OWNER + " "
+        "SELECT p.id,p.title,p.created_at_ms,CASE WHEN t.member_id=p.member_id THEN t.id END AS turn_id,"
+        "CASE WHEN t.member_id=p.member_id THEN p.conversation_id END AS conversation_id FROM pages p JOIN agent_turns t ON t.id=p.turn_id "
+        "WHERE p.member_id=? AND " + TO_OWNER + " "
         "ORDER BY p.created_at_ms DESC LIMIT ?", (member, member, SCAN_LIMIT)):
         keep('page:' + row['id'], identifier=row['id'], name=row['title'], mime='text/html', kind='page', row=row,
              at_ms=row['created_at_ms'], open={'method': 'pages.open', 'params': {'id': row['id']}})
@@ -137,7 +139,7 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
         for row in conn.execute(
             "SELECT e.id,e.task_id,e.workspace,e.uri,e.verified_at_ms,w.turn_id,t.conversation_id FROM task_evidence e "
             "JOIN worker_tasks w ON w.id=e.task_id JOIN agent_turns t ON t.id=w.turn_id "
-            "WHERE w.member_id=? AND t.member_id=? AND w.scope='private' AND " + TO_OWNER + " "
+            "WHERE w.member_id=? AND w.scope='private' AND " + TO_OWNER + " "
             "AND e.kind='artifact' AND e.verdict='verified' AND w.state='done' AND w.announced=1 "
             "ORDER BY e.verified_at_ms DESC LIMIT ?", (member, member, SCAN_LIMIT)):
             try:

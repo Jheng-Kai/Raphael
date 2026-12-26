@@ -830,10 +830,10 @@ class TaskRun:
                 detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
-        if self.from_routine and reply.get("kind") in ("blocked", "forbidden", "approval_required", "protected_data", "descriptor_changed"):
+        if self.from_routine and reply.get("kind") in ("approval_required", "descriptor_changed"):
             record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language)
-        elif reply.get("reason") and reply.get("kind") in ("blocked", "forbidden", "approval_required", "protected_data"):
-            self.denials.append((ref.name, reply["kind"], reply.pop("reason")))
+        elif reply.get("reason"):
+            self.denials.append((ref.name, reply.pop("reason")))
         self._note_result(ref, reply)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)

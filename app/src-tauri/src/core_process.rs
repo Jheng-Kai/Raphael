@@ -157,8 +157,7 @@ fn venv_python(venv: &Path) -> PathBuf {
     }
 }
 
-#[cfg(any(not(debug_assertions), test))]
-const PACKAGED_CORE: &str = if cfg!(windows) {
+pub(crate) const PACKAGED_CORE: &str = if cfg!(windows) {
     "raphael-core.exe"
 } else {
     "raphael-core"

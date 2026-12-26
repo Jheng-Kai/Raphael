@@ -111,6 +111,7 @@ describe("a member's panel", () => {
     const files = [
       { id: 'page:abc', title: 'Tokyo list', name: 'Tokyo list', kind: 'page', at_ms: Date.now(), day: '2026-11-14', turn_id: 41, conversation_id: 12 },
       { id: 'page:def', title: 'No conversation', name: 'No conversation', kind: 'page', at_ms: Date.now() - 1000, day: '2026-11-14', turn_id: 42 },
+      { id: 'page:ghi', title: 'Made in a task', name: 'Made in a task', kind: 'page', at_ms: Date.now() - 2000, day: '2026-11-14', turn_id: null, conversation_id: null },
     ];
     api.core.mockImplementation(async method => method === 'members.library' ? { files, has_more: false } : {});
     const panel = mount(); await flush();
@@ -119,7 +120,9 @@ describe("a member's panel", () => {
     panel.select('library'); await flush();
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:abc"]')!.click();
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:def"]')!.click();
-    expect(openPage.mock.calls).toEqual([[{ id: 'abc', title: 'Tokyo list', conversation: 12, turn: 41 }], [{ id: 'def', title: 'No conversation', conversation: undefined, turn: 42 }]]);
+    panel.el.querySelector<HTMLElement>('[data-panel-file="page:ghi"]')!.click();
+    expect(openPage.mock.calls).toEqual([[{ id: 'abc', title: 'Tokyo list', conversation: 12, turn: 41 }], [{ id: 'def', title: 'No conversation', conversation: undefined, turn: 42 }],
+      [{ id: 'ghi', title: 'Made in a task', conversation: undefined, turn: undefined }]]);
     expect(openTurn).not.toHaveBeenCalled();
     host.openPage = undefined;
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:abc"]')!.click();
@@ -552,9 +555,9 @@ describe("the panel's sections share one card pattern", () => {
 });
 
 describe("Raphael's panel", () => {
-  test("keeps its Library tab, and lists its built-in routines switched on, once and apart from its other routines, which no slime's panel has", async () => {
+  test("keeps its Library tab, and lists its built-in routines with their switches, once and apart from its other routines, which no slime's panel has", async () => {
     let builtin: object[] = [
-      { key: "brief", title: "晨間簡報", schedule: { kind: "daily", time: "08:30" }, enabled: true, routine_id: 900 },
+      { key: "brief", title: "今天的重點", schedule: { kind: "daily", time: "08:30" }, enabled: false, routine_id: 900 },
       { key: "patrol", title: "巡查", schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" }, enabled: true, routine_id: ROUTINE.id },
     ];
     api.core.mockImplementation(async (method: string) => {
@@ -567,7 +570,7 @@ describe("Raphael's panel", () => {
     expect(tabs()).toContain("details");
     expect(tabs()).toContain("library");
     const section = (): HTMLElement => panel.el.querySelector<HTMLElement>(".mb-panel-routines + .mb-panel-proactive")!;
-    expect([...section().querySelectorAll("[data-rz-builtin]")].map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["true", "true"]);
+    expect([...section().querySelectorAll("[data-rz-builtin]")].map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     expect(panel.el.querySelector(".mb-panel-limits, .rz-limit, input[type=\"number\"]")).toBeNull();
     expect([...panel.el.querySelectorAll(".mb-panel-proactive")].map(part => [...part.children].map(child => child.classList[0]))).toEqual([["mb-dh", "mb-rts"]]);
     expect(panel.el.querySelector(".mb-panel-routines")?.textContent).not.toContain(ROUTINE.title);

@@ -72,7 +72,7 @@ describe("what the box showed as characters stays those characters", () => {
     const address = "https://www.github.com/sample-team/sample-project/blob/main/a_b_c.md";
     const el = dom(`${address}這個幫我看一下`);
     expect(el.textContent).toBe(`${address}這個幫我看一下`);
-    expect(links(el)).toEqual([[address, address, "open-url", "message-link"]]);
+    expect(links(el)).toEqual([[address, address, "open-url", "message-link typed-address"]]);
     expect(el.querySelector(".link-mark, .link-name, .link-chip, [data-link-title], em")).toBeNull();
   });
   test("a link's words and a mail address are plain links with their words", () => {
@@ -81,7 +81,7 @@ describe("what the box showed as characters stays those characters", () => {
     expect(links(el)).toEqual([
       ["the page", "https://example.com/p", "open-url", "message-link"],
       ["write", "mailto:sample@example.com", "open-url", "message-link"],
-      ["https://example.com", "https://example.com", "open-url", "message-link"],
+      ["https://example.com", "https://example.com", "open-url", "message-link typed-address"],
     ]);
     expect(el.querySelector(".link-mark")).toBeNull();
   });

@@ -75,11 +75,9 @@ test("the actions of a message with pictures stand against its bubble, never aga
   const root = parse(pendingTurnHTML("Caption", "app", { face: () => "" }, pictures(2)));
   const message = root.querySelector(".owner-message")!;
   expect([...message.querySelectorAll(".me-files + .bubble")]).toHaveLength(1);
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) { --beside: calc(var(--h-ctl-sm) + var(--sp-1)); anchor-scope: --owner-bubble; box-sizing: border-box; column-gap: 0; padding-inline-start: var(--beside); }");
-  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="edit-message"]:not([hidden])) { --beside: calc(2 * (var(--h-ctl-sm) + var(--sp-1))); }');
-  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="react-message"]) { --beside: calc(var(--h-ctl-sm) + var(--h-message-action) + 2 * var(--sp-1)); }');
-  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="react-message"] + [data-room-act="thread"]) { --beside: calc(var(--h-ctl-sm) + 2 * var(--h-message-action) + 3 * var(--sp-1)); }');
-  expect(css).toContain(".owner-message .me-files:has(+ .bubble) { max-width: calc(100% + var(--beside)); }");
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) { anchor-scope: --owner-bubble; }");
+  expect(css).toContain(".room-side-thread .owner-message { --beside: calc(var(--h-ctl-sm) + var(--h-message-action) + 2 * var(--sp-1)); max-width: calc(100% - var(--beside)); }");
+  expect(css).toContain(".room-side-thread .owner-message .me-files:has(+ .bubble) { max-width: calc(100% + var(--beside)); }");
   expect(css).toContain(".owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; }");
   expect(css).toContain(".chat-message { --h-message-action: 28px;");
   expect(css).toContain(".message-actions .btn.icon { width: 28px;");
@@ -87,10 +85,18 @@ test("the actions of a message with pictures stand against its bubble, never aga
   expect(beside(false)).toEqual(["copy-message"]);
   expect(beside(true)).toEqual(["copy-message", "edit-message"]);
   expect(readFileSync("src/main/styles.css", "utf8")).toContain(".btn.icon.row { width: var(--h-ctl-sm);");
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }");
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: anchor(left); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }");
   expect(css).not.toContain("display: contents");
   expect(css).not.toContain("grid-template-columns: subgrid");
   expect(parse(pendingTurnHTML("", "app", { face: () => "" }, pictures(2))).querySelector(".owner-content > .bubble")).toBeNull();
+});
+
+test("the buttons beside a sent message take no width from its bubble, so one that comes or goes never wraps its words again (R-UI-159)", () => {
+  const css = readFileSync("src/main/agent.css", "utf8");
+  expect(css).toContain(".owner-message { grid-template-columns: 0 fit-content(var(--pa-bw)); column-gap: 0;");
+  expect(css).toContain(".owner-message:has(> .message-quote) { grid-template-columns: minmax(0, 1fr) 0 fit-content(var(--pa-bw)); }");
+  expect(css).toContain(".owner-message > .message-actions { grid-column: 1; max-width: none; padding-inline-end: var(--sp-1); }");
+  expect(css).not.toMatch(/\.owner-message[^{}]*\{[^}]*grid-template-columns:[^;]*\bauto\b/);
 });
 
 test("pictures and video have no visible filename, size, or separate information card", () => {

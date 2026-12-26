@@ -45,7 +45,7 @@ export interface DetailsHost {
   close(): void;
   openSettings?(): void;
   openTurn?(member: number, conversation: number | undefined, turn: number): void;
-  openPage?(page: { id: string; title: string; conversation?: number; turn: number }): void;
+  openPage?(page: { id: string; title: string; conversation?: number; turn?: number }): void;
   context?(): ContextRequest | null | undefined;
 }
 
@@ -277,10 +277,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       if (file.kind === 'image' && file.attachment_id) {
         fileButton.dataset.title = file.title || file.name || "";
         openMediaLightbox(fileButton, fileButton.querySelector("img")?.getAttribute("src") ?? "", libraryMedia.picture);
-      } else if (file.kind === 'page' && file.turn_id) {
-        const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id };
+      } else if (file.kind === 'page') {
+        const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id ?? undefined };
         if (host.openPage) host.openPage(page);
-        else host.openTurn?.(host.member().id, page.conversation, page.turn);
+        else if (page.turn !== undefined) host.openTurn?.(host.member().id, page.conversation, page.turn);
       }
       else if (file.kind === 'link' && file.url) void api.openExternalUrl(file.url).catch(unavailable);
       else if (file.attachment_id) void api.openAttachment(file.attachment_id).catch(unavailable);

@@ -207,6 +207,8 @@ try {
     Install-Raphael -Description 'Installer'
     Assert-InstalledFiles -Description 'fresh install'
     Assert-TemplateAssociation -Description 'fresh install'
+    node (Join-Path $PSScriptRoot 'make-update-pack.mjs') $installDirectory $Installer uninstall.exe
+    if ($LASTEXITCODE -ne 0) { throw 'The pack of the installed files could not be made.' }
     & $Python (Join-Path $PSScriptRoot '../../core/packaging/smoke.py') --core $coreExecutable
     if ($LASTEXITCODE -ne 0) { throw 'The installed core failed its isolated RPC smoke test.' }
 
@@ -237,6 +239,9 @@ try {
     $uninstaller = Join-Path $installDirectory 'uninstall.exe'
     if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw 'The installer did not write uninstall.exe.' }
     if (-not (Test-Path -LiteralPath $uninstallKey)) { throw 'The installer did not register itself for Apps & features.' }
+    foreach ($left in 'core/_internal/added-by-an-update.pyd', '.old/app.exe', '.next/app.exe', '.swapping') {
+        New-Item -ItemType File -Force -Path (Join-Path $installDirectory $left) | Out-Null
+    }
     Invoke-Setup -Executable $uninstaller -Arguments '/S' -Description 'Silent uninstall'
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
     while (((Test-Path -LiteralPath $installDirectory) -or (Test-Path -LiteralPath $uninstallKey)) -and [DateTime]::UtcNow -lt $deadline) {

@@ -64,6 +64,7 @@ test("reply words, dates and inline code stay whole when they fit, with strict p
   expect(rich).toMatch(/\.rich-block\.message-code pre \{[^}]*white-space: pre; overflow-wrap: normal;/);
   expect(agent).toMatch(/\.owner-message \.message-text [^{]*\{[^}]*overflow-wrap: anywhere;/);
   expect(agent).toMatch(/\.msg-editor-input \{[^}]*overflow-wrap: anywhere;/);
+  expect(agent).toContain(".owner-message .message-link.typed-address { word-break: break-all; }");
   expect(read(join(MAIN, "composer-rich.css"))).toMatch(/\.cmp-input \{[^}]*overflow-wrap: anywhere;/);
 });
 

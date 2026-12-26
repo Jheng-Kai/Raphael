@@ -5,6 +5,7 @@ import uuid
 from contextlib import nullcontext
 from typing import NamedTuple
 
+from ..agent.history import performer_sql
 from ..clock import wall_clock_ms
 from ..failures import scrub
 from ..bots.homes import redact_secrets
@@ -89,7 +90,7 @@ def skill_loads(conn, member_id, *, turn_id=None, room=None):
         "SELECT e.turn_id, CASE WHEN json_valid(e.redacted_args) AND json_extract(e.redacted_args, '$.reference') IS NULL"
         " THEN json_extract(e.redacted_args, '$.name') END, CASE WHEN e.call_id='slash' THEN t.question END"
         " FROM agent_turns t JOIN turn_tool_events e ON e.turn_id=t.id"
-        " WHERE t.member_id=? AND e.tool='skill_read' AND e.outcome='ok'" + scope + " ORDER BY e.id", params)
+        f" WHERE {performer_sql('t')}=? AND e.tool='skill_read' AND e.outcome='ok'" + scope + " ORDER BY e.id", params)
         if isinstance(name, str) and name]
 
 

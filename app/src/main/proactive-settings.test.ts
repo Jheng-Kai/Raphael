@@ -9,7 +9,7 @@ import { setLocale, t } from "./i18n";
 import { createProactiveSettings } from "./proactive-settings";
 
 const builtin = (): ProactiveBuiltin[] => [
-  { key: "brief", title: "晨間簡報", schedule: { kind: "daily", time: "08:30" }, prompt: "寫一則短簡報。", enabled: true, routine_id: 41 },
+  { key: "brief", title: "今天的重點", schedule: { kind: "daily", time: "08:30" }, prompt: "告訴我今天的重點。", enabled: false, routine_id: 41 },
   { key: "patrol", title: "定時巡查", schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" }, prompt: "有新的事才說。", enabled: true, routine_id: 42 },
 ];
 const flush = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -30,12 +30,12 @@ beforeEach(() => {
 });
 
 describe("Raphael's own routines", () => {
-  test("nothing is drawn before the first read, then both routines are listed switched on, with no number to tune", async () => {
+  test("nothing is drawn before the first read, then both routines are listed, each with its own switch and no number to tune", async () => {
     const early = createProactiveSettings({ redraw: vi.fn(), changed: vi.fn() });
     expect(early.html()).toBe("");
     const { settings, host } = await mount();
     expect(host.redraw).toHaveBeenCalledTimes(1);
-    expect(switches()).toEqual([["brief", "true"], ["patrol", "true"]]);
+    expect(switches()).toEqual([["brief", "false"], ["patrol", "true"]]);
     expect(document.querySelector("input, .rz-limit")).toBeNull();
     expect([...document.querySelectorAll(".mb-dh")].map(head => head.textContent)).toEqual([t("proactive.builtin")]);
     expect(document.querySelector(".rz-builtin > p")).toBeNull();
@@ -55,17 +55,17 @@ describe("Raphael's own routines", () => {
     expect(api.core.mock.calls.map(call => call[0])).toEqual(["proactive.overview"]);
   });
 
-  test("switching one off asks the core for that one alone, once however often it is pressed meanwhile", async () => {
+  test("switching one asks the core for that one alone, once however often it is pressed meanwhile", async () => {
     const { settings, host } = await mount();
-    api.core.mockImplementation(async () => ({ builtin: [{ ...builtin()[0]!, enabled: false }, ...builtin().slice(1)] }));
+    api.core.mockImplementation(async () => ({ builtin: [{ ...builtin()[0]!, enabled: true }, ...builtin().slice(1)] }));
     const toggle = document.querySelector<HTMLElement>('[data-rz-builtin="brief"]')!;
     expect(settings.click(toggle)).toBe(true);
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(settings.click(toggle)).toBe(true);
     await flush();
-    expect(api.core.mock.calls.filter(call => call[0] === "proactive.builtin_set")).toEqual([["proactive.builtin_set", { key: "brief", enabled: false }]]);
+    expect(api.core.mock.calls.filter(call => call[0] === "proactive.builtin_set")).toEqual([["proactive.builtin_set", { key: "brief", enabled: true }]]);
     expect(host.changed).toHaveBeenCalledTimes(1);
-    expect(switches()).toEqual([["brief", "false"], ["patrol", "true"]]);
+    expect(switches()).toEqual([["brief", "true"], ["patrol", "true"]]);
     expect(settings.routineIds()).toEqual([41, 42]);
     expect(settings.click(document.body)).toBe(false);
   });
@@ -75,17 +75,17 @@ describe("Raphael's own routines", () => {
     api.core.mockRejectedValue(new Error("offline"));
     settings.click(document.querySelector('[data-rz-builtin="patrol"]')!);
     await flush();
-    expect(switches()).toEqual([["brief", "true"], ["patrol", "true"]]);
+    expect(switches()).toEqual([["brief", "false"], ["patrol", "true"]]);
     expect(host.changed).not.toHaveBeenCalled();
   });
 });
 
 test("the built-in routines are read again when the language changes, so their names follow it", async () => {
   await mount();
-  api.core.mockImplementation(async () => ({ builtin: builtin().map(row => ({ ...row, title: row.key === "brief" ? "Morning brief" : "Patrol" })) }));
+  api.core.mockImplementation(async () => ({ builtin: builtin().map(row => ({ ...row, title: row.key === "brief" ? "Today's highlights" : "Patrol" })) }));
   setLocale("en");
   await flush();
-  expect([...document.querySelectorAll(".rz-builtin b")].map(name => name.textContent)).toEqual(["Morning brief", "Patrol"]);
+  expect([...document.querySelectorAll(".rz-builtin b")].map(name => name.textContent)).toEqual(["Today's highlights", "Patrol"]);
   setLocale("zh-TW");
   await flush();
 });

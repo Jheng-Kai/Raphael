@@ -20,7 +20,7 @@ from .planning import (BUILTIN, FIRST_LOOK, HOURLY_PROPOSALS, LEDGER_DAYS, LEDGE
 from .runner import Running
 from .store import ACTIVE_STATES, ENDED_STATES, PROPOSAL_KINDS, REASON_MAX, TITLE_MAX, Job, ProactiveStore, Proposal
 from .views import Views
-from .words import WORDS, say
+from .words import BEFORE, WORDS, say
 
 logger = logging.getLogger(__name__)
 _LAST_TURN = ("SELECT MAX(created_at_ms) FROM agent_turns WHERE conversation_id = ? AND status != 'withdrawn'"
@@ -64,7 +64,7 @@ class ProactiveService(Planning, Views, Running):
         if not missing or self._call is None:
             return
         for key in missing:
-            saved[key] = (await self._make_builtin(key))["routine"]["id"]
+            saved[key] = (await self._make_builtin(key, key == "patrol"))["routine"]["id"]
             self._settings.set("proactive_routines", saved)
         if "patrol" in missing:
             self.look_soon(True)
@@ -77,14 +77,14 @@ class ProactiveService(Planning, Views, Running):
             if routine is None:
                 continue
             words = {field: say(self._lang(), spec[field]) for field in ("title", "prompt")
-                     if getattr(routine, field) in (*WORDS[spec[field]].values(), spec["rules"])}
+                     if getattr(routine, field) in (*WORDS[spec[field]].values(), *BEFORE.get(spec[field], ()), spec["rules"])}
             if any(getattr(routine, field) != text for field, text in words.items()):
                 await self._call("routines.update", {"id": routine.id, **words})
 
-    async def _make_builtin(self, key: str) -> dict:
+    async def _make_builtin(self, key: str, enabled: bool) -> dict:
         return await self._call("routines.create", {
             "member_id": 0, "title": say(self._lang(), BUILTIN[key]["title"]), "prompt": say(self._lang(), BUILTIN[key]["prompt"]),
-            "schedule": dict(BUILTIN[key]["schedule"]), "enabled": True})
+            "schedule": dict(BUILTIN[key]["schedule"]), "enabled": enabled})
 
     def ledger(self) -> str:
         rows = self.store.recent(self._now_ms() - LEDGER_DAYS * _DAY_MS, LEDGER_MAX)
@@ -137,12 +137,11 @@ class ProactiveService(Planning, Views, Running):
             if job.run_turn_id:
                 self._notify("agent.turn", {"turn_id": job.run_turn_id, "member_id": 0, "activity_only": True})
 
-    def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "", source: str = PROACTIVE,
+    def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "",
                  events: tuple[dict, ...] = (), quote: dict[str, str] | None = None) -> int:
         turn_id = self._history.add(
-            session_id=session, question=question, route=PROACTIVE if source == PROACTIVE else "answer", prefix="", text=text,
-            status="done", source=source, member_id=0, conversation_id=conversation_id, quote=quote,
-            in_transaction=self._conn.in_transaction)
+            session_id=session, question=question, route=PROACTIVE, prefix="", text=text, status="done", source=PROACTIVE,
+            member_id=0, conversation_id=conversation_id, quote=quote, in_transaction=self._conn.in_transaction)
         if text:
             self._history.add_message(turn_id, "reply", text)
         for event in events:
@@ -161,7 +160,7 @@ class ProactiveService(Planning, Views, Running):
     def feed(self, job: Job, kind: str, text: str, *, notice: bool = True, quote: dict[str, str] | None = None) -> None:
         turn_id = self.say_turn(
             self._conversations.main(0), f"proactive:{job.id}:feed:{kind}:{self._now_ms()}", text,
-            events=(self._task_card(job, kind, text),),
+            events=(self._task_card(job, kind, text or job.title),),
             **({"question": say(self._lang(), "start"), "quote": quote} if quote else {}))
         self.announce(turn_id, notice=notice)
 
@@ -212,12 +211,10 @@ class ProactiveService(Planning, Views, Running):
         if agreed:
             steps = [{**step, "draft": {**step["draft"], "agreed": True}} if step.get("kind") == "create_member" else step
                      for step in steps]
-        language = self._lang()
         with self._conn:
             conversation = self._conversations.create_task(title)
             job = self.store.add_job(title=title, goal=goal, conversation_id=conversation, proposal_id=proposal_id, steps=steps)
-            turn_id = self.say_turn(conversation, f"proactive:{job.id}:run", say(language, "started"),
-                                    question=say(language, "start"), source="app")
+            turn_id = self.say_turn(conversation, f"proactive:{job.id}:run", "", question=say(self._lang(), "start"))
             self.store.set_job(job.id, run_turn_id=turn_id, started_at_ms=self._now_ms())
             if proposal_id is not None:
                 self.store.settle_proposal(proposal_id, "accepted", job.id)
@@ -339,7 +336,7 @@ class ProactiveService(Planning, Views, Running):
         job = self.launch(title=proposal.title, goal=proposal.reason, steps=proposal.plan["steps"], proposal_id=proposal.id,
                           cleaned=True, agreed=pressed)
         if pressed:
-            self.feed(job, "running", say(self._lang(), "started"), notice=False, quote={
+            self.feed(job, "running", "", notice=False, quote={
                 "author": proposal.title, "text": proposal.reason or " · ".join(step["goal"] for step in proposal.plan["steps"])})
         return {"task": self.job_view(job)}
 
@@ -451,7 +448,7 @@ class ProactiveService(Planning, Views, Running):
         if routine is None and enabled:
             if self._call is None:
                 raise refused("unavailable", "Routines are unavailable")
-            saved[key] = (await self._make_builtin(key))["routine"]["id"]
+            saved[key] = (await self._make_builtin(key, True))["routine"]["id"]
             self._settings.set("proactive_routines", saved)
         elif routine is not None and routine.enabled != enabled:
             if self._call is None:

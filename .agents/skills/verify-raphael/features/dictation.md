@@ -6,6 +6,14 @@ R-DICT-HEAT-01. Hover an older day, leave it and Tab into the heatmap. Check the
 
 Settings › Dictation & shortcuts starts with the Dictation switch (on by default). Off hides the account-menu destination, the tray's history and add-word items and the dictation shortcuts and releases their keys. The Raphael voice shortcut stays as it is, so the microphone and the speech models stay in use while it is set; with no voice shortcut either, the microphone check and the automatic speech-model downloads stop. Turning it on restores the saved shortcuts (R-DICT-SWITCH-01). Check by hand: turn it off, press the dictation key in another app (it types normally), press the voice key (Raphael listens), turn it on again (dictation works with the same keys).
 
+## The voice is ready soon after the start
+
+R-DICT-START-01. The core loads the speech detector and the on-device speech model by itself after the start (app.py
+`SpeechModels.load_pending`) inside `compiled_driver_names()` (device/driver_names.py), which picks a display language in
+which Windows has its driver names ready. The log's lines for the two loads carry their seconds; a detector that takes more
+than a second or two is the sign that this no longer works. The offline tests stand in for Windows; a native check needs a
+Windows whose display language is not the system's.
+
 ## A muted microphone is said a second in
 
 R-DICT-MUTE-01. The core says `dictation.sound` (`heard` false) when a recording's first second stays at digital silence,
@@ -563,7 +571,7 @@ is called with automatic language detection (no hint): a forced zh would bend En
 
 ## How to get to it (user POV)
 
-Choose Dictation, then use the compact horizontal Overview/History/Dictionary tabs beside the title: the app's shared plain tabs (ui.ts `tabs`, the same as Connect apps), never a look of their own. Every return to Dictation opens on Overview, whichever tab was last chosen; nothing is kept between visits. Left/Right/Home/End change the selected tab while retaining keyboard focus; legacy history/dictionary deep links remain available. The overview's small words (card labels, the activity sum, the heatmap axis and legend) are regular weight in the secondary ink; shortcut names are regular in the words' ink. Four separate stat cards (a small grey label over its figure, as tall as their words) stand in one row, two rows of two when the page is narrower than 700 px; the activity card and then the shortcuts card follow below on the same edges. The cards wear the Settings cards' fill and edge in both themes. A heatmap day under the pointer says its words in the app's own tip above it (below it near the window's top, always inside the window) and is outlined; the pointer leaving the day or a scroll puts the words away (R-DICT-HEAT-01). Tab reaches the chart once when it has readings. Check the same tip and spoken reading on the latest recorded date. Use Up and Down for one day, Left and Right for one week, Home for the first reading and End for the last. Check a zero day, an edge and a refresh while focused. Escape clears the reading without moving focus. Tab leaves the grid. Nothing on the `nav.dictation` pages answers only a press: a day is no button (the pointer stays an arrow), pressing it adds nothing and no history opens from the grid; history rows, dictionary words and icon buttons already light under the pointer, and icon buttons say their name in their tooltip. A month that begins in the heatmap's last two weeks ends its name at the grid's right edge instead of running past it, and nothing of a `nav.dictation` page goes past the line under its tabs. Settings > Dictation configures recognition; the shortcuts change in the `keys.editTitle` dialog that the card and Settings both open. Actual dictation
+Choose Dictation, then use the compact horizontal Overview/History/Dictionary tabs beside the title: the app's shared plain tabs (ui.ts `tabs`, the same as Connect apps), never a look of their own. Every return to Dictation opens on Overview, whichever tab was last chosen; nothing is kept between visits. Left/Right/Home/End change the selected tab while retaining keyboard focus; legacy history/dictionary deep links remain available. The overview's small words (card labels, the activity sum, the heatmap axis and legend) are regular weight in the secondary ink; shortcut names are regular in the words' ink. Four separate stat cards form a 2 by 2 left grid; shortcuts stand beside them in the right column, end with them and share the header tabs' right edge, and the activity heatmap runs under both. When the page is narrower than 700 px the order is totals, activity, shortcuts. A heatmap day under the pointer says its words in the app's own tip above it (below it near the window's top, always inside the window) and is outlined; the pointer leaving the day or a scroll puts the words away (R-DICT-HEAT-01). Tab reaches the chart once when it has readings. Check the same tip and spoken reading on the latest recorded date. Use Up and Down for one day, Left and Right for one week, Home for the first reading and End for the last. Check a zero day, an edge and a refresh while focused. Escape clears the reading without moving focus. Tab leaves the grid. Nothing on the `nav.dictation` pages answers only a press: a day is no button (the pointer stays an arrow), pressing it adds nothing and no history opens from the grid; history rows, dictionary words and icon buttons already light under the pointer, and icon buttons say their name in their tooltip. A month that begins in the heatmap's last two weeks ends its name at the grid's right edge instead of running past it, and nothing of a `nav.dictation` page goes past the line under its tabs. Settings > Dictation configures recognition; the shortcuts change in the `keys.editTitle` dialog that the card and Settings both open. Actual dictation
 begins with the configured global key while a target field has focus.
 
 The Dictionary toolbar has the word filters and search, with the matching terms in the grid below
@@ -687,8 +695,10 @@ differences are intentional; the shared button height, palette and type remain.
 
 ## Overview layout and microphone locale
 
-Overview totals stand four in one row from a 676px dictation container (a tile of about 160px), and two by two below
-it. The order is totals, activity, shortcuts, all on the page's left and right edges. Locale sweep excludes known OS microphone device
+Overview totals always use a 2 by 2 grid. At the 700px dictation-container threshold,
+shortcuts occupy the right column beside the totals and end with them; activity runs under both.
+Narrow order is totals, activity, shortcuts. History
+and dictionary CSS keep their rules. Locale sweep excludes known OS microphone device
 names (full or the displayed prefix before a parenthesized driver) only within
 [data-k=mic], [data-ob=mic] or .mic-ctl controls. Automatic and surrounding app copy
 remain checked. Names outside those controls remain checked.

@@ -29,6 +29,7 @@ mod rpc;
 mod schedule_awake;
 mod template_file;
 mod tray;
+mod update_files;
 mod updates;
 mod webview_power;
 
@@ -249,6 +250,10 @@ pub fn run() {
         .setup(move |app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            #[cfg(not(target_os = "macos"))]
+            if let Ok(exe) = std::env::current_exe() {
+                update_files::settle(&exe);
+            }
             if let Err(error) = schedule_awake::get() {
                 log::warn!("could not restore scheduler awake setting: {error}");
             }
