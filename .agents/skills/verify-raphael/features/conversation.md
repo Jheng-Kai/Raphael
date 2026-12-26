@@ -2999,6 +2999,18 @@ a store or a map without a lookup, payment or booking. The three closed fences u
 The store, website, tracking and directions pills use the shared link opener. Check the Call
 pill with a configured phone handler on a test machine, without placing a call.
 
+Also check a normal reply with two linked items and one price, then four with a range and a price per set.
+While the list is open it stays a list. At its end the products card takes its place (R-FORM-07).
+Keep the lead-in in place. Copy the list, search a name and read it aloud. Check the fixed photo space
+with web reading on and off. The list uses `links.preview` as it nears the view. The built-in `web_read`
+extracts product fields from the HTML it already has. Check the first search reminder and the
+`find_tools` examples against every form in `test_every_answer_form_has_a_route_from_the_shared_offer`.
+
+In a private conversation tab to Choose on a comparison, including related products and places.
+Send while work runs, with a draft in the composer. The item and URL go into a quote and only the
+fixed choice goes into the message. A second press during the send does nothing. Check that a sold-out
+item, a single offer, a shipment and a room have no button. Check blocked sending with a closed composer.
+
 - `form-products` shows four bags in a scrolling row, a deal and a sold-out item.
   `form-products-wide` shows one with a whole photo on the left, independent size and colour
   choices, a description and two related rows. `form-products-compare` has three and a verdict.
@@ -3022,6 +3034,8 @@ Travel and event cards (R-FORM-18 through R-FORM-21) use the same reply and quot
 - `form-cars` shows two pickup desks, hours and payment terms. Four or more rentals scroll sideways, with a button for results past four.
 - `form-events` reveals more than eight screenings for one day. Other dates keep their own limits. Times use the venue's local date.
 
+Check Choose and the row quote on each travel kind, including an item without a link.
+A sold-out hotel keeps its row without the button. A choice never reserves or pays (R-FORM-18).
 The fixture serves the card pictures locally. Check lazy loading, no referrer, the fixed placeholder on failure and the external phone handler separately on a test build.
 
 ```powershell

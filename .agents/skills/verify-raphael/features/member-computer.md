@@ -1548,7 +1548,9 @@ Google for a member failed with "This browser or app may not be secure".
 - An owner's own click and keys reach the seat it holds: the acceptance sends them through the app's relay path, and
   the `shared-computer` native journey takes a seat from the conversation's card after a member asks for a sign-in.
 - A page a member opened with browser_open is read by that call: no second read is asked before its answer, and a
-  turn that is started again shows no line twice (R-COMP-PERF-09).
+  turn that is started again shows no line twice (R-COMP-PERF-09). Opening an address with
+  `browser_navigate` alone finishes in one run. A click before it still needs a check. Replay
+  the same answer after the check, both with and without an earlier confirmed message.
 
 Stated limits: no test signs in to Google (the owner's own sign-in is the proof); a seat's screen does not add a
 Shift that was not sent (a script's "@", capitals from a Caps Lock that was on before the view opened); Chrome's own
