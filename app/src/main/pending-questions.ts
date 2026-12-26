@@ -8,7 +8,7 @@ import type { OwnerQuestion } from "./types";
 import { btn, esc, ico, openMenu } from "./ui";
 
 interface PendingQuestion { id: string; title: string; card?: HTMLElement }
-export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement, changed: () => Promise<void>, questions: () => readonly OwnerQuestion[] = () => [], reveal?: (turn: number) => Promise<void>): { sync(): void } {
+export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement, changed: () => Promise<void>, questions: () => readonly OwnerQuestion[] = () => [], reveal?: (turn: number) => Promise<void>, privateThread = false): { sync(): void } {
   const row = document.createElement("div");
   row.className = "pending-questions";
   row.hidden = true;
@@ -19,6 +19,17 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
     releaseRichScroll(scroller);
     card.scrollIntoView({ block: "end", behavior: "instant" });
     card.focus({ preventScroll: true });
+  };
+  const readable = (card: HTMLElement, view: ReturnType<typeof readingArea>): boolean => {
+    if (!view.height) return false;
+    if (!privateThread) {
+      const bounds = card.getBoundingClientRect();
+      return bounds.bottom > view.top && bounds.top < view.bottom;
+    }
+    return [...card.querySelectorAll<HTMLElement>(".card-title, [data-owner-option], [data-owner-skip], [data-owner-answer-input]")].some(node => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return bottom > top && top >= view.top && bottom <= view.bottom;
+    });
   };
   const sync = (): void => {
     if (brought) {
@@ -31,11 +42,13 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
     const mounted = [...thread.querySelectorAll<HTMLElement>('[data-owner-kind="ask_owner"]')];
     const asked = mounted.filter(card => card.dataset.cardState === "asked");
     const viewport = asked.length ? readingArea(scroller) : undefined;
-    cards = asked.filter(card => {
-      const bounds = card.getBoundingClientRect();
-      return !viewport!.height || bounds.bottom <= viewport!.top || bounds.top >= viewport!.bottom;
-    }).map(card => ({ id: card.dataset.ownerQuestion!, title: card.querySelector(".card-title")?.textContent ?? "", card }));
+    cards = asked.filter(card => !readable(card, viewport!)).map(card => ({ id: card.dataset.ownerQuestion!, title: card.querySelector(".card-title")?.textContent ?? "", card }));
     for (const question of questions()) if (question.state === "asked" && question.kind === "ask_owner" && !mounted.some(card => card.dataset.ownerQuestion === question.id)) cards.push({ id: question.id, title: question.question });
+    if (privateThread && !row.hidden && !cards.length && asked.length) {
+      row.hidden = true;
+      const expanded = readingArea(scroller);
+      for (const card of asked) if (!readable(card, expanded)) cards.push({ id: card.dataset.ownerQuestion!, title: card.querySelector(".card-title")?.textContent ?? "", card });
+    }
     row.hidden = !cards.length || !!scroller.closest("[hidden]");
     const title = cards[0]?.title ?? "";
     const label = t("ownerQuestion.waiting", { p0: cards.length });
@@ -52,9 +65,11 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
   async function bring(question: PendingQuestion): Promise<void> {
     const current = (): boolean => !!(question.card && thread.contains(question.card)) || questions().some(item => item.id === question.id);
     if (busy || !current()) return;
-    if (question.card?.closest(".tn-asked")) {
+    if ((privateThread && Number(scroller.dataset.windowLater)) || question.card?.closest(".tn-asked")) {
       if (Number(scroller.dataset.windowLater)) scroller.dispatchEvent(new CustomEvent("conversation-latest"));
-      show(question.card);
+      const card = [...thread.querySelectorAll<HTMLElement>(".tn-asked [data-owner-question]")].find(item => item.dataset.ownerQuestion === question.id);
+      if (card) show(card);
+      schedule();
       return;
     }
     busy = true; failure = ""; sync();

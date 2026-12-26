@@ -792,7 +792,7 @@ export function createAgent(app: AppContext, places?: {
   const pagesHost = mountPages(thread, { place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
     shell: { fold() { fileSend.sync(); members.foldForPage(); }, unfold() { fileSend.sync(); members.unfoldAfterPage(); }, face: size => members.faceOf(memberId(), size) } });
   mountOwnerQuestions(thread, () => { void load(false); }, () => { const member = memberId(), conversation = conversationId(); return { origin: composer, giveBack: text => giveBack({ text, files: [], missing: [] }, member, conversation, false) }; });
-  const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, pendingHere, revealTurn);
+  const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, () => standingQuestions(turns, pendingHere()), revealTurn, true);
   let newestDrawn = 0;
   let drewOnce = false;
 
@@ -1094,7 +1094,7 @@ export function createAgent(app: AppContext, places?: {
     const tailPresence = additions || !!standing && (!!waitingCard || !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
       standingWants === "words" && mounted.some(turn => turn.id === standing.id));
     const tail = tailPresence || sentHere.length > 0 || hearingHere;
-    const cardTurn = cardTurns(turns, proactive.proposalOf), cards = standingQuestions(turns, pendingHere()), under = cards.length > 0 && !tail && standingWants !== "words";
+    const cardTurn = cardTurns(turns, proactive.proposalOf), cards = turnWindow.after ? [] : standingQuestions(turns, pendingHere()), under = cards.length > 0 && !tail && standingWants !== "words";
     const turnLook = { ...shape, cardTurn, cardsStand: true, deferPresence: tailPresence, presenceTurnId: tail ? null : under ? -1 : standing?.id ?? null };
     const compacting = sentHere.some(sent => appCommandOf(sent.text) === "compact");
     const tailWords = { progress: compacting ? t("work.compacting") : standing ? latestProgress(standing) : undefined, words: compacting || !standing || standingWants === "words" };

@@ -449,14 +449,14 @@ test("scrolling reuses the observer's code list and only measures nearby blocks"
   expect(blocks.reduce((count, block) => count + vi.mocked(block.getBoundingClientRect).mock.calls.length, 0)).toBeLessThan(40);
 });
 
-function stickThread(view = { height: 2000, client: 600, top: 1400 }) {
+function stickThread(view = { height: 2000, client: 600, top: 1400 }, parent = document.body as HTMLElement) {
   let resized: () => void = () => {};
   const watched: Element[] = [];
   vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { resized = callback; } observe(node: Element) { watched.push(node); } disconnect() {} });
   vi.stubGlobal("IntersectionObserver", class {});
   const root = document.createElement("div");
   root.innerHTML = '<div class="ra-col"><ol class="thread"></ol></div><span class="conversation-end"></span>';
-  document.body.append(root);
+  parent.append(root);
   Object.defineProperties(root, {
     scrollHeight: { configurable: true, get: () => view.height },
     clientHeight: { configurable: true, get: () => view.client },
@@ -842,4 +842,129 @@ test("a new group report replaces a short reply as the followed start", () => {
   }, true);
   expect(view.top).toBe(2200);
   expect(richScrollFollows(root)).toBe(false);
+});
+
+test("a long reply above a focused standing question follows the bottom through the ordinary scroll path", () => {
+  const { root, view, change } = stickThread();
+  const list = root.querySelector<HTMLElement>(".thread")!;
+  list.innerHTML = '<li class="tn tn-asked"><textarea data-owner-answer-input></textarea></li>';
+  const field = root.querySelector("textarea")!;
+  field.value = "Monday";
+  field.focus();
+  field.setSelectionRange(1, 4);
+  field.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("afterbegin", '<li class="tn" data-id="9"><div data-reply="true">New result</div></li>');
+    list.querySelector("[data-reply]")!.getBoundingClientRect = () => new DOMRect(0, 1600 - view.top, 500, 900);
+    view.height += 900;
+  }, true);
+  expect(view.top).toBe(2300);
+  change({ height: 3000 });
+  expect(view.top).toBe(2400);
+  expect(document.activeElement).toBe(field);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([1, 4]);
+});
+
+const permission = '<section class="conversation-card permission-card"><footer class="card-actions"><button data-act="perm-once">Allow</button></footer></section>';
+const choice = '<section class="conversation-card" data-owner-question="q"><button data-owner-option="A">A</button></section>';
+
+test.each([0, 20, 60])("an answer %i px from the end follows the fold and a second short reply in the same turn", gap => {
+  const { root, view, change } = stickThread({ height: 1756, client: 756, top: 1000 });
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = TURN;
+  const turn = list.querySelector(".tn")!;
+  turn.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, 1190 - view.top, 500, 50);
+  preserveRichScroll(root, () => {
+    turn.insertAdjacentHTML("beforeend", REPLY(1) + (gap === 20 ? choice : permission));
+    turn.querySelector("[data-reply]")!.getBoundingClientRect = () => new DOMRect(0, 1240 - view.top, 500, 460);
+    view.height = 1900;
+  }, true);
+  if (gap) {
+    root.dispatchEvent(new WheelEvent("wheel", { deltaY: -gap }));
+    view.top -= gap;
+  }
+  turn.querySelector("button")!.click();
+  expect(view.top).toBe(1144);
+  change({ height: 1770 });
+  expect(view.top).toBe(1014);
+  change({ height: 1810 });
+  expect(view.top).toBe(1054);
+  preserveRichScroll(root, () => {
+    turn.insertAdjacentHTML("beforeend", REPLY(2));
+    turn.querySelector('[data-seq="2"] [data-reply]')!.getBoundingClientRect = () => new DOMRect(0, 1770 - view.top, 500, 460);
+    view.height = 2230;
+  }, true);
+  expect(view.top).toBe(1474);
+  expect(richScrollFollows(root)).toBe(true);
+});
+
+test("a card above another message leaves the line being read in place", () => {
+  const { root, view } = stickThread();
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn" data-id="9">' + choice + REPLY(5) + '</li>';
+  root.dispatchEvent(new WheelEvent("wheel", { deltaY: -60 }));
+  view.top -= 60;
+  list.querySelector("button")!.click();
+  preserveRichScroll(root, () => { view.height += 100; }, true);
+  expect(view.top).toBe(1340);
+});
+
+test.each(["private", "room", "side"])("a tall reply after a card starts on its own first line in a %s thread", scope => {
+  const { root, view } = stickThread();
+  const list = root.querySelector(".thread")!;
+  if (scope === "side") root.className = "room-side-scroll";
+  list.innerHTML = TURN + '<li class="tn">' + choice + '</li><li class="tn is-pending"><div class="me"></div></li>';
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, 1810 - view.top, 500, 50);
+  list.querySelector("button")!.click();
+  preserveRichScroll(root, () => {
+    const row = scope === "room" ? '<li class="tn au-room-message" data-room-message="8"><div class="ra"></div></li>'
+      : scope === "side" ? '<li class="tn" data-side-message="8"><div class="ra" data-reply="true"></div></li>'
+      : '<li class="tn" data-id="8">' + REPLY(4) + '</li>';
+    list.insertAdjacentHTML("beforeend", row);
+    for (const row of list.querySelectorAll(".tn")) row.getBoundingClientRect = () => new DOMRect(0, 1810 - view.top, 500, 100);
+    list.querySelector("[data-reply], .ra")!.getBoundingClientRect = () => new DOMRect(0, 1950 - view.top, 500, 1100);
+    view.height = 3050;
+  }, true);
+  expect(view.top).toBe(1950);
+  expect(richScrollFollows(root)).toBe(false);
+});
+
+test("a docked permission reads to the bottom and a disclosure leaves the view alone", () => {
+  const stage = document.body.appendChild(document.createElement("div"));
+  stage.className = "ra-stage";
+  const { root, view } = stickThread(undefined, stage);
+  root.parentElement!.insertAdjacentHTML("beforeend", '<div class="ra-dock">' + permission + '</div>');
+  const dock = document.querySelector(".ra-dock")!;
+  root.dispatchEvent(new WheelEvent("wheel", { deltaY: -60 }));
+  view.top -= 60;
+  dock.querySelector("section")!.insertAdjacentHTML("afterbegin", '<button data-card-disclosure>Details</button>');
+  dock.querySelector<HTMLButtonElement>("[data-card-disclosure]")!.click();
+  expect(view.top).toBe(1340);
+  dock.querySelector<HTMLButtonElement>("[data-act]")!.click();
+  expect(view.top).toBe(1400);
+});
+
+
+test("a room reply after a permission follows its own part even when the earlier part was short", () => {
+  const { root, view } = stickThread();
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn au-room-message" data-room-message="7"><div class="ra"><div class="chat-message" data-room-part="0">First</div>' + permission + '</div></li>';
+  list.querySelector("button")!.click();
+  preserveRichScroll(root, () => {
+    const part = list.querySelector(".ra")!.appendChild(document.createElement("div"));
+    part.dataset.roomPart = "1";
+    part.getBoundingClientRect = () => new DOMRect(0, 1920 - view.top, 500, 1100);
+    view.height = 3020;
+  }, true);
+  expect(view.top).toBe(1920);
+});
+
+test.each(["card-save", "card-takeover"])("a %s press inside a card body reads to the end", action => {
+  const { root, view } = stickThread();
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = `<li class="tn"><section class="conversation-card"><button data-act="${action}" data-card="1"></button></section></li>`;
+  root.dispatchEvent(new WheelEvent("wheel", { deltaY: -60 }));
+  view.top -= 60;
+  list.querySelector("button")!.click();
+  expect(view.top).toBe(1400);
 });

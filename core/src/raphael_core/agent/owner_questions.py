@@ -186,8 +186,19 @@ class OwnerQuestions:
         with self.conn:
             row = self.conn.execute("UPDATE owner_questions SET result=? WHERE id=? AND result IS NULL RETURNING task_id",
                                     (json.dumps(result, ensure_ascii=False), identifier)).fetchone()
+            older = []
+            if row and question["kind"] == ASK_OWNER and answerer.kind == "owner" and result.get("state") == "answered":
+                older = self.conn.execute(
+                    "UPDATE owner_questions SET result=? WHERE result IS NULL AND kind='ask_owner' AND rowid IN ("
+                    "SELECT q.rowid FROM owner_questions q JOIN agent_turns t ON q.turn_id=t.id "
+                    "JOIN owner_questions newer ON newer.id=? JOIN agent_turns a ON newer.turn_id=a.id "
+                    "WHERE t.scope='private' AND a.scope='private' AND t.conversation_id=a.conversation_id "
+                    "AND q.member_id=newer.member_id AND (q.created_at_ms,q.rowid)<(newer.created_at_ms,newer.rowid)) "
+                    "RETURNING task_id", (json.dumps({"state": "cancelled"}), identifier)).fetchall()
         if row:
             self.changed(row[0])
+            for task in older:
+                self.changed(task[0])
         return self.get(identifier)
 
     def may_answer(self, question, answerer):

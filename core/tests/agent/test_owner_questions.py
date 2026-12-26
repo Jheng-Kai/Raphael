@@ -655,3 +655,19 @@ async def test_words_sent_while_the_member_works_are_answered_after_it_asks_the_
     assert (turn.status, turn.route, turn.text) == ("done", "answer", "Answer 2")
     [question] = background.service.owner_questions.for_turn(asked["turn_id"])
     assert question["state"] == "asked"
+
+
+async def test_answering_a_newer_private_question_closes_only_older_questions_in_that_conversation(wired):
+    agent, background = wired
+    questions = background.service.owner_questions
+    background.client.replies = [report("Done.")] * 3
+    cards = []
+    for number in range(3):
+        task_id = background.submit(session=f"choose-{number}")
+        origin = agent.history.add(session_id=f"card-{number}", question="", route="answer", prefix="", text="",
+                                   status="done", conversation_id=agent.service.conversations.main(0))
+        background.service.attach_turn(task_id, origin)
+        cards.append(questions.open(background.task(task_id), "ask_owner", {"question": "Which day?", "options": ["Monday"]}))
+    await background.rpc.call("owner_questions.answer", {"id": cards[1]["id"], "answer": "Monday"})
+    assert [questions.get(card["id"])["state"] for card in cards] == ["cancelled", "answered", "asked"]
+    await until(lambda: all(background.task(card["task_id"]).state == "done" for card in cards))

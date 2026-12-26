@@ -134,6 +134,19 @@ const cardsIn = (root: Element): Map<string | undefined, HTMLElement> =>
 const controlOf = (button: HTMLElement): Failure["control"] =>
   CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
 
+export function watchCardAnswers(scroll: HTMLElement, answer: (card: HTMLElement) => void, signal: AbortSignal): void {
+  const stage = scroll.parentElement?.matches(".ra-stage, .room-side-thread") ? scroll.parentElement : scroll;
+  stage.addEventListener("click", event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button");
+    const card = button?.closest<HTMLElement>(".conversation-card, [data-owner-question]");
+    if (!card || !button || button.disabled || card.closest("[hidden]")) return;
+    if (!scroll.contains(card) && !card.closest(".ra-dock, .room-thread-dock")) return;
+    if (button.matches('[role="checkbox"], [data-card-disclosure], [data-act="card-settings"], [data-act="card-setup"], [data-act="template-view"]')) return;
+    if (button.matches(".card-close") && card.matches(".is-floating, :has(> .card-failure)")) return;
+    if (button.matches(".card-actions button, .card-close, [data-owner-option], [data-owner-skip], [data-owner-answer], [data-act][data-card], [data-card-desktop], [data-card-retry], [data-rz=assign], [data-mcp-operation]")) answer(card);
+  }, { capture: true, signal });
+}
+
 export function holdCard(host: Element, button: HTMLElement): () => void {
   const root = cardRoot(host, button);
   const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");

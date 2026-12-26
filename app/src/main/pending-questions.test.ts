@@ -146,3 +146,31 @@ test("the strip stands right under the header as a 28px control, and the message
   expect(css).toContain(".mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .pending-questions { margin-top: 0; }");
   expect(css).toContain(".mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .ra-scroll { --row-lead: var(--sp-3); --find-room: 0px; --ra-lead-fade: var(--sp-3); }");
 });
+
+test("a private question needs readable words and returns from an older page without moving the question", async () => {
+  document.body.innerHTML = '<section><div><ol></ol></div></section>';
+  const scroll = document.querySelector("div")!, thread = document.querySelector("ol")!;
+  vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 400 } as DOMRect);
+  scroll.dataset.windowLater = "5";
+  const show = vi.fn();
+  let top = 394;
+  scroll.addEventListener("conversation-latest", () => {
+    scroll.dataset.windowLater = "0";
+    thread.innerHTML = '<li class="tn-asked">' + ownerQuestionHTML(question) + "</li>";
+    const card = thread.querySelector<HTMLElement>("[data-owner-question]")!;
+    card.scrollIntoView = show;
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue({ top: 380, bottom: 600 } as DOMRect);
+    vi.spyOn(card.querySelector(".card-title")!, "getBoundingClientRect").mockImplementation(() => ({ top, bottom: top + 20 } as DOMRect));
+  });
+  const pending = mountPendingQuestions(thread, scroll, vi.fn(), () => [question], undefined, true);
+  const row = document.querySelector<HTMLElement>(".pending-questions")!;
+  await vi.waitFor(() => expect(row.hidden).toBe(false));
+  row.querySelector("button")!.click();
+  await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
+  expect(ownerQuestionBring).not.toHaveBeenCalled();
+  await new Promise(requestAnimationFrame);
+  expect(row.hidden).toBe(false);
+  top = 365;
+  pending.sync();
+  await vi.waitFor(() => expect(row.hidden).toBe(true));
+});

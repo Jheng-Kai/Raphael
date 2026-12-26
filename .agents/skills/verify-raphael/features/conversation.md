@@ -95,7 +95,7 @@ paced bubbles: `patchThread` makes a new `<img>`, which stands as its name or em
 small one would leave the thread a few px above its bottom until the next draw pulled it down; one past 80 px would also make it stop following, so a
 conversation that opens with large pictures would end with its last reply under the composer.
 
-One place keeps a following thread at its bottom (`readingAnchor` in `message-rich.ts`): a ResizeObserver on the scroller, its column and
+Answer the last permission or question from the bottom and again from 20 or 60 px above it. The end stays visible through folding and another short reply in the same turn. A tall next reply starts on its own first line. Repeat in a room and its side thread. Answer a card above a later message and check that the line being read stays still. One place keeps a following thread at its bottom (`readingAnchor` in `message-rich.ts`): a ResizeObserver on the scroller, its column and
 its end marker writes a clamped bottom (`scrollTop = 1e9`, no geometry read) in the frame of any change of their sizes, while the thread
 follows; it is told after layout and before paint, so no frame is seen above the bottom. It also covers the case where the composer, a question card or a notice growing or shrinking under the thread is a change of the scroller's
 size. A picture drawn again takes the copy already loaded in the same task (`sync`), and a new one is decoded before it is shown (`decoded`),
@@ -873,7 +873,7 @@ without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloa
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
 restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint. Check the fade at the head while scrolling, and words passing under the composer unfaded as it grows. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
-A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
+In private chat, scroll until only the edge of the last question shows. Its reminder returns to the card, loading Latest first on an older page. Type in the field while a long reply arrives above. The thread stays at the bottom with focus, selection and composition intact. A later answer closes older questions in this conversation (R-CARD-08, R-CARD-12). A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
 is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
 (member, room, room row) fail when a question shows both.
 
