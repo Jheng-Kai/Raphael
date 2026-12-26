@@ -586,7 +586,7 @@ export const id = {
   "ownerQuestion.left": "Belum dijawab",
   "ownerQuestion.waiting": "Menunggu Anda · {p0}",
   "auto.onEvent": "Saat item baru tiba",
-  "auto.triggerStatus": "Terakhir diperiksa: {p0}\nTerakhir terpicu: {p1}",
+  "auto.nothingNew": "Diperiksa {p0} · Tidak ada yang baru", "auto.triggerStatus": "Terakhir diperiksa: {p0}\nTerakhir terpicu: {p1}",
   "auto.notYet": "Belum",
   "card.openConnections": "Buka Hubungkan aplikasi",
   "desktop.open": "Desktop langsung",

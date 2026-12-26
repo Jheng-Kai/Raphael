@@ -586,7 +586,7 @@ export const ptBR = {
   "ownerQuestion.left": "Sem resposta",
   "ownerQuestion.waiting": "Aguardando você · {p0}",
   "auto.onEvent": "Quando um novo item chega",
-  "auto.triggerStatus": "Última verificação: {p0}\nÚltimo disparo: {p1}",
+  "auto.nothingNew": "Verificação em {p0} · Nada de novo", "auto.triggerStatus": "Última verificação: {p0}\nÚltimo disparo: {p1}",
   "auto.notYet": "Ainda não",
   "card.openConnections": "Abrir “Conectar aplicativos”",
   "desktop.open": "Área de trabalho ao vivo",

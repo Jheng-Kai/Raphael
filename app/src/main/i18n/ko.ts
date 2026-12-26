@@ -586,7 +586,7 @@ export const ko = {
   "ownerQuestion.left": "답변 안 함",
   "ownerQuestion.waiting": "응답 대기 중 · {p0}",
   "auto.onEvent": "새 항목이 도착하면",
-  "auto.triggerStatus": "최근 확인: {p0}\n최근 실행: {p1}",
+  "auto.nothingNew": "{p0} 확인 · 새 소식 없음", "auto.triggerStatus": "최근 확인: {p0}\n최근 실행: {p1}",
   "auto.notYet": "아직 없음",
   "card.openConnections": "앱 연결 열기",
   "desktop.open": "실시간 데스크톱",

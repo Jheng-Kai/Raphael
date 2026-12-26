@@ -17,6 +17,7 @@ from typing import Any
 from ..agent.interruption import RESUME_NOTE
 from ..agent.answers import Reply, owner_script, pending_replies
 from .final import report_from
+from .routine_outcome import ROUTINE_REPORT, ROUTINE_SILENT, AUTOMATIC, MANUAL, manual, quiet_result, incomplete
 from ..agent.attribution import STEP_SESSION, is_task_step, performer
 from ..agent.conversations import Conversations
 from ..agent import delegate as delegation
@@ -153,18 +154,6 @@ HANDED_WORK_BACK = (
     "come back with its result. Speak to the owner only when nothing is left, or when something stops the work that "
     "only the owner can settle. Then tell the owner briefly what finished and where to read each colleague's work in their private conversation. "
     "Keep the chief's conversation brief; do not copy colleagues' full work here. Include checks, artifact handles and anything unfinished."
-)
-ROUTINE_REPORT = (
-    "\nThis run is a routine, and the owner reads only your last message. Do the whole of what the routine asks, then end with "
-    "two or three lines that name what you made (its title and what it contains: the source, how many items, which parts) and "
-    "anything the owner must know. Never a one-line receipt such as \"delivered\"."
-)
-ROUTINE_SILENT = (
-    "\nThis run is a routine that started by itself, and the owner is shown nothing of it unless it ends with something to tell "
-    "them. Do the whole of what the routine asks. When it finds nothing new for the owner and you proposed nothing, reply with "
-    "exactly (pass) and nothing else, in place of any closing line the routine asks for: the owner then sees nothing at all. "
-    "An app that is not connected is nothing new; a source you could read before and cannot read now is, once. Otherwise end "
-    "with what the routine asks you to write, or else with two or three lines that say what is new."
 )
 HANDLES_REQUEST = (
     "\nWhen you report, give handles anyone can check: the URL, the id or the absolute path of what you made or changed. "
@@ -679,6 +668,8 @@ class BackgroundService:
         finally:
             if not accepted and ticket is not None and self._handed.get(ticket, (None,))[0] is run:
                 del self._handed[ticket]
+        if accepted and not harness_note:
+            run.owner_joined = True
         return accepted
 
     def words_held(self) -> set[int]:
@@ -2390,7 +2381,10 @@ class BackgroundService:
             user += delegation.child_user(task.text, task.done_when, speaker.name or RAPHAEL_NAMES[language])
         if task.routine_id is not None:
             user += self._last_run(task)
-            user += ROUTINE_SILENT if self._may_pass(task) else ROUTINE_REPORT
+            personal = manual(self._metrics_conn, task)
+            user += ROUTINE_SILENT if self._may_pass(task) else AUTOMATIC if personal == 0 else ROUTINE_REPORT
+            if personal:
+                user += MANUAL
         if (current := getattr(self, "messaging_context", None)) and not delegated:
             user += current(speaker.id)
         from ..brain.owner import owner_context
@@ -3317,7 +3311,7 @@ class BackgroundService:
             return
         text = authored_chinese(text, chinese_variant(self._settings.get("languages")))
         if run := self._runs.get(task.id):
-            if run.routine_denials:
+            if run.routine_denials or task.routine_id and not run.owner_joined:
                 return
             run.public_progress, run.public_progress_at_ms = text[:400], self._now_ms()
             self._changed(task.id, RUNNING)
@@ -3331,7 +3325,7 @@ class BackgroundService:
             return
         current = self._store.get(task.id)
         run = self._runs.get(task.id)
-        if run is not None and run.routine_denials:
+        if run is not None and (run.routine_denials or task.routine_id and not final and not run.owner_joined):
             return
         if (current is None or current.state not in ("queued", "running", "waiting")
                 or current.generation != task.generation or self._history.get(task.turn_id) is None):
@@ -3404,7 +3398,7 @@ class BackgroundService:
         if ((run.cancelled and not run.timed_out) or current.generation != run.generation) and not answered_in_time:
             status = 'cancelled'
         if status == "done":
-            from .final import ends_silent, validate_terminal
+            from .final import validate_terminal
             names,wrapup=None,task.room_id is None
             if task.room_id is not None and self._team is not None:
                 names=[speaker.name for speaker in self._team.roster() if speaker.id!=task.member_id and self._handoff_member_allowed(task.room_id,speaker.id)]
@@ -3434,7 +3428,9 @@ class BackgroundService:
             if task.mode == 'work' and any(child['state']!='completed' for child in self._child_results(task.id)):
                 self._conclude(task,run,'failed','',phrase(language,'work_children_open') + '\n\n' + report.text,report.detail,'child_work_incomplete')
                 return
-            passed = ends_silent(report.detail or report.text) and self._may_pass(task)
+            passed, rejected = quiet_result(self._metrics_conn, task, run, report, self._may_pass(task))
+            if rejected:
+                return self._conclude(task, run, "failed", "", incomplete(language, run), None, rejected)
             if task.routine_id is not None and (why := routine_failure(run.succeeded, run.last_refused, run.tool_calls)):
                 said = '' if passed else report.text
                 failure_text = said if run.routine_denials and why == 'routine_refused' else phrase(language, why) + ('\n\n' + said if said else '')

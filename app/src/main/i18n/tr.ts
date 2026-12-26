@@ -586,7 +586,7 @@ export const tr = {
   "ownerQuestion.left": "Yanıtsız",
   "ownerQuestion.waiting": "Sizi bekliyor · {p0}",
   "auto.onEvent": "Yeni öğe geldiğinde",
-  "auto.triggerStatus": "Son kontrol: {p0}\nSon tetikleme: {p1}",
+  "auto.nothingNew": "{p0} tarihinde kontrol edildi · Yeni bir şey yok", "auto.triggerStatus": "Son kontrol: {p0}\nSon tetikleme: {p1}",
   "auto.notYet": "Henüz değil",
   "card.openConnections": "“Uygulama bağla” sayfasını aç",
   "desktop.open": "Canlı masaüstü",

@@ -90,6 +90,8 @@ it, and the core contracts they cite stay.
 
 ## Routine runs that tell the truth
 
+R-ROUTINE-QUIET-01 keeps the working face for a personal routine. A successful quiet check leaves its date and outcome on the routine page and no message or unread dot. A corrected step clears its own failure, and a successful change can finish quietly.
+
 Check a routine that needs approval for two actions in the same app. Read one explanation in the conversation, with the app name and a way to ask for another try. A call that no approval could open adds no line of the app's own (R-PERM-MODES-02). A report already explaining the obstacle gets no extra line (R-ROUTINE-05).
 
 A run is done only when it did its work (R-ROUTINE-05): a refused step or a missing page makes it failed, with its reason on

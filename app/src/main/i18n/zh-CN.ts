@@ -586,7 +586,7 @@ export const zhCN = {
   "ownerQuestion.left": "未回答",
   "ownerQuestion.waiting": "等待你回答 · {p0} 项",
   "auto.onEvent": "收到新项目时",
-  "auto.triggerStatus": "上次检查：{p0}\n上次触发：{p1}",
+  "auto.nothingNew": "{p0} 已检查，没有新消息", "auto.triggerStatus": "上次检查：{p0}\n上次触发：{p1}",
   "auto.notYet": "尚未",
   "card.openConnections": "打开「链接应用程序」",
   "desktop.open": "实时桌面",

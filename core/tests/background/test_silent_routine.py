@@ -138,3 +138,59 @@ async def test_a_run_after_silent_ones_is_told_what_the_last_one_that_spoke_said
     after_news, after_silence = await told("(pass)"), await told("(pass)")
     assert "Two lists changed." in after_news["last_run"]["report"] and "last_report" not in after_news
     assert after_silence["last_run"]["report"] == "(pass)" and "Two lists changed." in after_silence["last_report"]["report"]
+
+
+@pytest.mark.parametrize('manual,refused,quiet', [(False, False, True), (True, False, False), (False, True, False)])
+async def test_personal_runs_can_withhold_only_complete_automatic_checks(patrol, manual, refused, quiet):
+    from .conftest import call
+    steps = [turn('', [use('nothing_like_it', {}, 'c0')])] if refused else []
+    task, shown = patrol.starts(*steps, turn('', [call('local_time', {}, 'c1')]), report('(pass)'), silent=False)
+    with patrol.conn:
+        patrol.conn.execute('UPDATE routine_runs SET trigger_json=? WHERE turn_id=?', (json.dumps(dict(manual=manual)), shown))
+    work = await ended(patrol.rig, task)
+    said = patrol.history.get(shown)
+    assert (said.status == 'withdrawn') == quiet
+    assert (work.state == 'done') == quiet
+    assert bool(said.text) != quiet and '(pass)' not in said.text
+    assert bool(patrol.shown()) != quiet
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+async def test_a_check_needs_only_the_last_result_of_each_step(patrol, corrected, monkeypatch):
+    from .conftest import call
+    from raphael_core.background.run import TaskRun
+    monkeypatch.setattr(TaskRun, "_writes", lambda *args: True)
+    steps = [turn("", [call("local_time", {"wrong": "x" * 150000}, "bad")])]
+    if corrected:
+        steps.append(turn("", [call("local_time", {}, "fixed")]))
+    task, shown = patrol.starts(*steps, report("(pass)"), report("(pass)"), silent=False)
+    with patrol.conn:
+        patrol.conn.execute("UPDATE routine_runs SET trigger_json=? WHERE turn_id=?", (json.dumps(dict(manual=False)), shown))
+    work = await ended(patrol.rig, task)
+    said = patrol.history.get(shown)
+    assert (said.status == "withdrawn") == corrected
+    assert (work.state == "done") == corrected
+    if not corrected:
+        from raphael_core.background.routine_words import INCOMPLETE
+        assert INCOMPLETE["en"][0] in said.text and "local_time" not in said.text
+
+
+@pytest.mark.parametrize("recovered", [True, False])
+async def test_a_failed_check_can_recover_only_on_the_same_tool(patrol, recovered):
+    from unittest.mock import AsyncMock
+    from raphael_core.agent.tools import ToolResult
+    from raphael_core.brain.settings import SettingsStore
+    from .conftest import call
+    SettingsStore(patrol.conn).set("action_mode", "direct")
+    failed = ToolResult("web_search", False, None, "network")
+    succeeded = ToolResult("web_search", True, {"text": "Checked"})
+    lookup = patrol.rig.tools.web_search = AsyncMock(side_effect=[failed, succeeded])
+    first = turn("", [call("web_search", {"query": "updates"}, "first")])
+    last = turn("", [call("web_search", {"query": "updates today"}, "last") if recovered else call("local_time", {}, "clock")])
+    task, shown = patrol.starts(first, last, report("(pass)"), report("(pass)"), silent=False)
+    with patrol.conn:
+        patrol.conn.execute("UPDATE routine_runs SET trigger_json=? WHERE turn_id=?", (json.dumps(dict(manual=False)), shown))
+    result = await ended(patrol.rig, task)
+    assert lookup.await_count == (2 if recovered else 1)
+    assert (result.state == "done") == recovered
+    assert (patrol.history.get(shown).status == "withdrawn") == recovered

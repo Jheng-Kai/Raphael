@@ -586,7 +586,7 @@ export const vi = {
   "ownerQuestion.left": "Chưa trả lời",
   "ownerQuestion.waiting": "Đang chờ bạn · {p0}",
   "auto.onEvent": "Khi có mục mới",
-  "auto.triggerStatus": "Kiểm tra gần nhất: {p0}\nKích hoạt gần nhất: {p1}",
+  "auto.nothingNew": "Đã kiểm tra {p0} · Không có gì mới", "auto.triggerStatus": "Kiểm tra gần nhất: {p0}\nKích hoạt gần nhất: {p1}",
   "auto.notYet": "Chưa",
   "card.openConnections": "Mở Kết nối ứng dụng",
   "desktop.open": "Màn hình trực tiếp",

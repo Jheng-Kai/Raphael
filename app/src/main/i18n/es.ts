@@ -586,7 +586,7 @@ export const es = {
   "ownerQuestion.left": "Sin respuesta",
   "ownerQuestion.waiting": "Esperándote · {p0}",
   "auto.onEvent": "Cuando llega un elemento nuevo",
-  "auto.triggerStatus": "Última comprobación: {p0}\nÚltima activación: {p1}",
+  "auto.nothingNew": "Revisado el {p0} · Sin novedades", "auto.triggerStatus": "Última comprobación: {p0}\nÚltima activación: {p1}",
   "auto.notYet": "Aún no",
   "card.openConnections": "Abrir «Conectar aplicaciones»",
   "desktop.open": "Escritorio en directo",

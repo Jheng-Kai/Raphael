@@ -465,7 +465,7 @@ export const ja = {
   "ownerQuestion.cancelled": "キャンセル済み",
   "ownerQuestion.waiting": "回答待ち · {p0} 件",
   "auto.onEvent": "新しい項目が届いたとき",
-  "auto.triggerStatus": "前回の確認：{p0}\n前回の実行：{p1}",
+  "auto.nothingNew": "{p0} に確認 · 新しい情報はありません", "auto.triggerStatus": "前回の確認：{p0}\n前回の実行：{p1}",
   "auto.notYet": "未実行",
   "desktop.open": "ライブデスクトップ",
   "desktop.health.connection": "ホスト接続",

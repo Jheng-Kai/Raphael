@@ -463,7 +463,7 @@ export const zhTW = {
   "ownerQuestion.cancelled": "已取消",
   "ownerQuestion.waiting": "等待你回答 · {p0} 項",
   "auto.onEvent": "收到新項目時",
-  "auto.triggerStatus": "上次檢查：{p0}\n上次觸發：{p1}",
+  "auto.nothingNew": "{p0} 已檢查，沒有新消息", "auto.triggerStatus": "上次檢查：{p0}\n上次觸發：{p1}",
   "auto.notYet": "尚未",
   "desktop.open": "即時桌面",
   "desktop.health.connection": "主機連線",

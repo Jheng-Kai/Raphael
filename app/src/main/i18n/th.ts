@@ -586,7 +586,7 @@ export const th = {
   "ownerQuestion.left": "ยังไม่ได้ตอบ",
   "ownerQuestion.waiting": "กำลังรอคุณ · {p0}",
   "auto.onEvent": "เมื่อมีรายการใหม่",
-  "auto.triggerStatus": "ตรวจสอบล่าสุด: {p0}\nทำงานล่าสุด: {p1}",
+  "auto.nothingNew": "ตรวจสอบแล้วเมื่อ {p0} · ไม่มีอะไรใหม่", "auto.triggerStatus": "ตรวจสอบล่าสุด: {p0}\nทำงานล่าสุด: {p1}",
   "auto.notYet": "ยังไม่มี",
   "card.openConnections": "เปิดเชื่อมต่อแอป",
   "desktop.open": "เดสก์ท็อปสด",

@@ -66,3 +66,21 @@ ROOM_SKIPPED = {
     "tr": ("Atlandı", "onay gerekli"),
     "vi": ("Đã bỏ qua", "cần phê duyệt"),
 }
+
+INCOMPLETE = {
+    "en": ("I couldn't finish the check.", "I finished checking but didn't provide a report."),
+    "zh-TW": ("這次沒能查完。", "我查完了，但沒有附上報告。"),
+    "zh-CN": ("这次没能查完。", "我查完了，但没有附上报告。"),
+    "ja": ("確認を完了できませんでした。", "確認は終わりましたが、報告がありません。"),
+    "ko": ("확인을 마치지 못했어요.", "확인을 마쳤지만 보고하지 않았어요."),
+    "fr": ("Je n’ai pas pu terminer la vérification.", "J’ai terminé la vérification sans fournir de rapport."),
+    "de": ("Ich konnte die Prüfung nicht abschließen.", "Ich habe die Prüfung ohne Bericht abgeschlossen."),
+    "es": ("No pude terminar la revisión.", "Terminé la revisión sin entregar un informe."),
+    "it": ("Non ho potuto finire il controllo.", "Ho finito il controllo senza inviare un resoconto."),
+    "pt-BR": ("Não consegui terminar a verificação.", "Terminei a verificação sem enviar um relatório."),
+    "ru": ("Мне не удалось завершить проверку.", "Проверка завершена без отчёта."),
+    "tr": ("Kontrolü tamamlayamadım.", "Kontrolü bitirdim ama rapor sunmadım."),
+    "th": ("ฉันตรวจสอบไม่เสร็จ", "ฉันตรวจสอบเสร็จแล้วแต่ไม่ได้ส่งรายงาน"),
+    "vi": ("Tôi chưa thể kiểm tra xong.", "Tôi đã kiểm tra xong nhưng chưa gửi báo cáo."),
+    "id": ("Saya tidak dapat menyelesaikan pemeriksaan.", "Saya selesai memeriksa tanpa memberikan laporan."),
+}

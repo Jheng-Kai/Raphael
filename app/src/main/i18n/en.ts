@@ -465,7 +465,7 @@ export const en = {
   "ownerQuestion.cancelled": "Cancelled",
   "ownerQuestion.waiting": "Waiting for you · {p0}",
   "auto.onEvent": "When a new item arrives",
-  "auto.triggerStatus": "Last checked: {p0}\nLast fired: {p1}",
+  "auto.nothingNew": "Checked {p0} · Nothing new", "auto.triggerStatus": "Last checked: {p0}\nLast fired: {p1}",
   "auto.notYet": "Not yet",
   "desktop.open": "Live desktop",
   "desktop.health.connection": "Host connection",

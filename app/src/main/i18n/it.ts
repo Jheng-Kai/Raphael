@@ -586,7 +586,7 @@ export const it = {
   "ownerQuestion.left": "Senza risposta",
   "ownerQuestion.waiting": "In attesa di te · {p0}",
   "auto.onEvent": "Quando arriva un nuovo elemento",
-  "auto.triggerStatus": "Ultimo controllo: {p0}\nUltima attivazione: {p1}",
+  "auto.nothingNew": "Controllo del {p0} · Nessuna novità", "auto.triggerStatus": "Ultimo controllo: {p0}\nUltima attivazione: {p1}",
   "auto.notYet": "Non ancora",
   "card.openConnections": "Apri “Connetti app”",
   "desktop.open": "Desktop dal vivo",

@@ -586,7 +586,7 @@ export const de = {
   "ownerQuestion.left": "Unbeantwortet",
   "ownerQuestion.waiting": "Wartet auf Sie · {p0}",
   "auto.onEvent": "Wenn ein neuer Eintrag ankommt",
-  "auto.triggerStatus": "Zuletzt geprüft: {p0}\nZuletzt ausgelöst: {p1}",
+  "auto.nothingNew": "Geprüft am {p0} · Nichts Neues", "auto.triggerStatus": "Zuletzt geprüft: {p0}\nZuletzt ausgelöst: {p1}",
   "auto.notYet": "Noch nicht",
   "card.openConnections": "„Apps verbinden“ öffnen",
   "desktop.open": "Live-Desktop",

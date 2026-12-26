@@ -1025,6 +1025,7 @@ export interface Routine {
   last_failed?: boolean;
   enabled: boolean;
   last_run: number | null;
+  last_found_nothing?: boolean;
   next_run: number | null;
 }
 

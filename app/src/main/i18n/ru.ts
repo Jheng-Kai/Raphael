@@ -586,7 +586,7 @@ export const ru = {
   "ownerQuestion.left": "Без ответа",
   "ownerQuestion.waiting": "Ожидает вас · {p0}",
   "auto.onEvent": "При поступлении нового элемента",
-  "auto.triggerStatus": "Последняя проверка: {p0}\nПоследний запуск: {p1}",
+  "auto.nothingNew": "Проверено {p0} · Ничего нового", "auto.triggerStatus": "Последняя проверка: {p0}\nПоследний запуск: {p1}",
   "auto.notYet": "Пока нет",
   "card.openConnections": "Открыть «Подключить приложения»",
   "desktop.open": "Рабочий стол в реальном времени",
