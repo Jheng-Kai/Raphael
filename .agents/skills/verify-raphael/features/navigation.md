@@ -21,7 +21,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
-- **Desktop shortcuts (R-TRAY-01, native).** Check the blue slime, white mask and red mark in the macOS Dock and menu bar
+- **Desktop shortcuts (R-TRAY-01, native).** Check the plain blue slime and its two white eyes in the macOS Dock and menu bar
   and on the Windows taskbar and notification area on light and dark backgrounds. Click the menu bar icon or right-click the
   notification icon. Check the current conversation, search (`chat.searchAll`), new teammate (`members.newMember`), settings
   and quit in order. A running background task adds a stop action above settings. Change the interface language and check the menu again.

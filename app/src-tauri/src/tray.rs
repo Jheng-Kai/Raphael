@@ -211,6 +211,20 @@ mod tests {
     }
 
     #[test]
+    fn the_desktop_and_tray_use_the_blue_and_white_palette() {
+        for icon in [tauri::include_image!("icons/128x128.png"), tray_icon()] {
+            let pixels = icon.rgba().chunks_exact(4);
+            assert!(pixels.clone().any(|p| p == [61, 181, 255, 255]));
+            assert!(pixels.clone().any(|p| p == [255, 255, 255, 255]));
+            assert!(
+                pixels
+                    .filter(|p| p[3] >= 128)
+                    .all(|p| p[0] <= p[1] && p[2] == 255)
+            );
+        }
+    }
+
+    #[test]
     fn the_menu_in_traditional_chinese() {
         assert_eq!(
             outline("zh-TW", false),
