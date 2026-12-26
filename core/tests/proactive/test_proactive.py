@@ -80,7 +80,7 @@ async def test_the_brief_names_every_other_running_or_waiting_task_as_untrusted_
     assert (await desk.view(task))["state"] == "needs"
     await desk.chat_task(title="Sample copy", steps=STEPS[1:])
     brief = desk.work()[-1]["text"]
-    assert "git worktree" in brief and "In your report, say where your copy is" in brief and "same files" in brief
+    assert "git worktree" in brief and "Only if you made a copy, say in your report where it is" in brief and "same files" in brief
     data = brief.split('<tool_result untrusted="true" tool="other_tasks"')[1].split("</tool_result>")[0]
     assert data.count("Sample lists") == 6 and "Sample copy" not in data and first["title"] not in data
     for index in range(6):
