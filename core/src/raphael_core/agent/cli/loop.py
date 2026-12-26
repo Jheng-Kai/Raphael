@@ -358,6 +358,7 @@ class CliLoop:
         self._skill_steer = None
         self._fresh_skills = ()
         self._abandoned = set()
+        self._workspace = None
         self.rate_limit_waits = rate_limit_waits
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
@@ -737,6 +738,7 @@ class CliLoop:
         self._acknowledge_owner_input()
         if self.no_tools and name not in self._only:
             return ToolOutcome(False, "tools_disabled")
+        args = records.without_workspace(args, self._workspace)
         async with self._serial:
             if self._escalated or identifier in self._abandoned:
                 return ToolOutcome(False, "stopped")
@@ -1246,6 +1248,7 @@ class CliLoop:
                 workspace = BRAINS[name].workspace(records.member_root(self.brains, self.member_id), self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
+                self._workspace = workspace
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
                     server.abandoned = self._abandoned

@@ -143,7 +143,7 @@ def _definition(name: str) -> dict[str, Any]:
     if name == ASK_MEMBER:
         return {
             "description": (
-                "Ask a teammate one quick question. For status or thanks set inform_only to true: no wake or answer. "
+                "Ask a teammate one quick question. When no reply is wanted (news, status, thanks), set inform_only to true: it does not wake them. "
                 "Ask before claiming another member's thread is inaccessible. Respect depth, cycle guards and privacy. "
                 "When relaying, attribute each quote to its original speaker (owner: for the owner), also in summaries. "
                 "Never present the owner's own words as another member's words."
@@ -152,7 +152,7 @@ def _definition(name: str) -> dict[str, Any]:
                 "type": "object",
                 "properties": {
                     "member": {"type": "string", "description": "The member's name."},
-                    "inform_only": {"type": "boolean"},
+                    "inform_only": {"type": "boolean", "description": "True when no reply is needed."},
                     "files": FILES_PROPERTY,
                     "request": {
                         "type": "string",
