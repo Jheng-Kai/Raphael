@@ -28,7 +28,7 @@ function flight(f: Flight, index: number, point: Point): string {
     f.refund && fact(t("forms.refund"), f.refund), ...f.fees?.map(fee => fact(fee.name, formatAmount(fee.amount, f.currency))) ?? [],
   ].filter(Boolean).join("");
   const name = `${f.airline} · ${f.from} → ${f.to}`;
-  return `<article class="trip-row trip-flight" tabindex="0"${point(name, flightLine(f))}${index >= 8 ? " hidden" : ""}>` +
+  return `<article class="trip-row trip-flight" tabindex="0"${point(name, flightLine(f) + (f.url ? "\n   " + f.url : ""))}${index >= 8 ? " hidden" : ""}>` +
     `<span class="trip-carrier">${f.logo ? picture(f.logo) : ""}<strong>${esc(f.airline)}</strong></span>` +
     `<span class="trip-route">${airport(f.from, f.depart)}<span class="trip-path">${esc(length)}${detail(stops)}</span>${airport(f.to, f.arrive)}</span>` +
     `<span class="trip-terms">${(f.tags ?? []).map(tag => `<span class="trip-tag">${esc(tag)}</span>`).join("")}` +
@@ -41,7 +41,7 @@ function hotel(h: Hotel, single: boolean, point: Point): string {
   const pictures = single ? h.photos : h.photos?.slice(0, 1);
   const cost = h.sold_out ? `<strong>${esc(t("forms.hotelSoldOut"))}</strong>` :
     `<strong>${esc(t("forms.nightly", { p0: formatAmount(h.nightly, h.currency) }))}</strong>${detail(t("forms.total", { p0: formatAmount(h.total, h.currency) }))}`;
-  return `<article class="trip-row trip-hotel" tabindex="0"${point(h.name, hotelLine(h))}>` +
+  return `<article class="trip-row trip-hotel" tabindex="0"${h.sold_out ? " data-sold-out" : ""}${point(h.name, hotelLine(h) + (h.url ? "\n   " + h.url : ""))}>` +
     `<span class="trip-gallery">${pictures?.map(picture).join("") ?? ""}</span><strong>${esc(h.name)}</strong>` +
     `<span class="trip-score">${h.stars ? `<span class="trip-stars">${"★".repeat(h.stars)}</span>` : ""}${stars(h.rating)}</span>` +
     detail([h.area, h.distance].filter(Boolean).join(" · ")) + `<span class="trip-meta">${day(h.check_in)} – ${day(h.check_out)}</span>` +
@@ -51,7 +51,7 @@ function hotel(h: Hotel, single: boolean, point: Point): string {
 function rental(c: Rental, index: number, point: Point): string {
   const hours = c.opens && c.closes ? detail(`${c.opens.slice(11, 16)} – ${c.closes.slice(11, 16)}`) : "";
   const phone = c.phone ? link("tel:" + c.phone.replace(/[^+0-9]/g, ""), c.phone) : "";
-  return `<article class="trip-row" tabindex="0"${point(c.model, rentalLine(c))}${index >= 4 ? " hidden" : ""}>` +
+  return `<article class="trip-row" tabindex="0"${point(c.model, rentalLine(c) + (c.url ? "\n   " + c.url : ""))}${index >= 4 ? " hidden" : ""}>` +
     (c.photo ? picture(c.photo) : "") + `<strong>${esc(c.model)}</strong>${detail([c.size, c.company].join(" · "))}` +
     detail(`${t("forms.seats")} ${c.seats} · ${t("forms.bags")} ${c.bags} · ${c.transmission}`) +
     `<span class="trip-cost"><strong>${esc(t("forms.dailyPrice", { p0: formatAmount(c.daily, c.currency) }))}</strong>` +
@@ -73,7 +73,7 @@ function showtimes(times: string[]): string {
 }
 
 function event(e: TripEvent, point: Point): string {
-  return `<article class="trip-row" tabindex="0"${point(e.title, eventLine(e))}>` +
+  return `<article class="trip-row" tabindex="0"${point(e.title, eventLine(e) + (e.url ? "\n   " + e.url : ""))}>` +
     (e.photo ? picture(e.photo) : "") + `<strong>${esc(e.title)}</strong>` +
     `<span>${day(e.start.slice(0, 10))} ${clock(e.start)} · ${esc(e.venue)}</span>` +
     (e.runtime || e.rating ? `<span class="trip-score">${e.runtime ? esc(unit(e.runtime, "minute")) : ""}${stars(e.rating)}</span>` : "") +

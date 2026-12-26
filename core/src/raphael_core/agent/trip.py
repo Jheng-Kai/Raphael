@@ -2,7 +2,8 @@ import json
 
 from ..answer_forms import _read
 from ..cards_travel import TRAVEL_DEFS, TRAVEL_ITEMS, WORDS
-from .tools import ToolResult
+from .card_tools import CARD_USE
+from .tools import BESIDE_CARD, ToolResult
 
 SHOW_TRIP = {
     "description": (
@@ -36,7 +37,7 @@ def show_trip(arguments: dict) -> ToolResult:
         try:
             source = json.dumps(form, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             if _read(kind, source) is not None:
-                data = {"card": f"```{kind}\n{source}\n```", "card_use": "Put card in the reply unchanged. Never write a card yourself."}
+                data = {"card": f"```{kind}\n{source}\n```", "card_use": CARD_USE + BESIDE_CARD}
                 return ToolResult("show_trip", True, data, untrusted=True, detail="external_content")
         except (ValueError, TypeError, RecursionError, OverflowError):
             pass

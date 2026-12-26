@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { formsPlainText, parseAnswerForm } from "../shared/answer-forms";
 import { getLocale, setLocale } from "./i18n";
 import { messagePlainText, replyContentHTML } from "./message-content";
+import { mountOffers } from "./offer-choices";
 import { mountRichContent, RICH_POINT } from "./message-rich";
 
 const locale = getLocale();
@@ -250,4 +251,24 @@ test("only distant gallery and event pictures take the plain travel picture heig
     row.removeAttribute("data-far");
     expect(heights()).toEqual(before);
   } finally { sheet.remove(); document.body.replaceChildren(); }
+});
+
+test("each available travel offer can send the same quote as the row including its address", async () => {
+  for (const [kind, example] of Object.entries(examples)) {
+    const root = mount(kind, [example, { ...example, url: undefined }, ...(kind === "hotels" ? [{ ...hotel, sold_out: true }] : [])]);
+    expect(root.querySelector("[data-choose]")).toBeNull();
+    root.className = "chat-message";
+    root.dataset.reply = "true";
+    const taken: unknown[] = [], sent: unknown[] = [];
+    mountOffers(root, point => taken.push(point), async item => { sent.push(item.quote); }, () => "")();
+    expect(root.querySelectorAll("[data-choose]"), kind).toHaveLength(2);
+    expect(root.querySelector("[data-sold-out] button")).toBeNull();
+    const first = root.querySelector<HTMLElement>("article")!;
+    first.click();
+    expect(first.dataset.pointText).toContain(url);
+    first.querySelector<HTMLButtonElement>("[data-choose]")!.click();
+    await Promise.resolve();
+    expect(taken).toHaveLength(1);
+    expect(sent).toEqual(taken);
+  }
 });

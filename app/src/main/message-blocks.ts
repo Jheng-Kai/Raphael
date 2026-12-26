@@ -12,7 +12,7 @@ export function imageAt(text: string, at: number): { label: string; target: stri
 export type MessageBlock =
   | { type: "text"; source: string }
   | { type: "quote"; source: string; blocks: MessageBlock[] }
-  | { type: "list"; source: string; start: number | null; items: ListItem[] }
+  | { type: "list"; source: string; fragment?: true; start: number | null; items: ListItem[] }
   | { type: "math"; source: string; latex: string }
   | { type: "html"; source: string; element: HtmlElement }
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
@@ -127,7 +127,7 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
       const words = item.blocks.map(block => block.type === "code" ? fenced(block) : block.source).join("\n\n");
       return (item.apart ? "\n" : "") + marker + task + words.replace(/\n/g, "\n" + " ".repeat(marker.length));
     }).join("\n");
-    blocks.push({ type: "list", source, start: ordered ? from : null, items });
+    blocks.push({ type: "list", source, ...(original === undefined ? { fragment: true as const } : {}), start: ordered ? from : null, items });
     items = [];
   };
   for (let match: RegExpExecArray | null = first; match; match = LIST_ITEM.exec(lines[i] ?? "")) {

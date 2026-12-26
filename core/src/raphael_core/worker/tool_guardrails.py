@@ -9,6 +9,9 @@ from ..failures import TRANSIENT
 from .guards import canonical
 from .tool_results import CHECK_EXISTING_EFFECT
 
+CARD_GUIDE = ("<harness_note>For places, flights, hotels, cars, events or deliveries, use find_tools by topic to show a card "
+              "instead of a picture nobody can click.</harness_note>")
+CARD_SOURCES = {"map", "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
 COMMANDS = frozenset({"vm_exec", "local_exec"})
 NEVER_RAN = frozenset({"exit 126", "exit 127"})
 FAILURE_TOLERANT = COMMANDS | {"web_read"}
@@ -180,6 +183,7 @@ class _Track:
 
 class ToolGuardrails:
     def __init__(self, *, hard_stop: bool = False, escalates: bool = False) -> None:
+        self._cards_known = False
         self._hard = hard_stop
         self._escalates = escalates
         self._exact: dict[tuple[str, str], int] = {}
@@ -198,6 +202,11 @@ class ToolGuardrails:
             return Verdict()
         call = (name, _digest(canonical(arguments)))
         notes: list[str] = []
+        if name in CARD_SOURCES:
+            self._cards_known = True
+        elif name == "web_search" and outcome.ok and not self._cards_known:
+            self._cards_known = True
+            notes.append(CARD_GUIDE)
         pace, halt = _pace(name, arguments, outcome), False
         if pace != POLL:
             bad = failed(name, outcome, arguments)

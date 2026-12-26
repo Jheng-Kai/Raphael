@@ -584,3 +584,48 @@ test("waiting commands have three quiet lines and stop only the chosen job", asy
   expect(agent.el.querySelector(".tn-command")).toBeNull();
   agent.hide();
 });
+
+test.each(["running", "done"] as const)("a product choice sends one quoted message without taking the draft while %s", async status => {
+  setLocale("en");
+  const text = "- [North](https://example.org/n), $20, soft\n- [South](https://example.org/s), $10, firm";
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1), turn(2, { text }), turn(3, { status })] });
+  let finish!: () => void;
+  api.agentAskText.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const agent = mount();
+  await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  input.value = "Unfinished";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  const button = agent.el.querySelector<HTMLButtonElement>("[data-choose]")!;
+  expect(button?.textContent).toBe("Choose");
+  const row = button.closest<HTMLElement>("article")!;
+  row.click();
+  expect(agent.el.querySelector(".cmp-quote")?.textContent).toContain("North");
+  button.click();
+  agent.el.querySelector<HTMLButtonElement>("[data-choose]")!.click();
+  await flush();
+  expect(api.agentAskText).toHaveBeenCalledTimes(1);
+  expect(api.agentAskText).toHaveBeenCalledWith("I'll take this one", [], 0, expect.objectContaining({
+    quote: expect.objectContaining({ text: row.dataset.pointText, author: expect.stringContaining("North") }),
+  }));
+  expect(row.dataset.pointText).toContain("https://example.org/n");
+  expect(input.value).toBe("Unfinished");
+  expect(api.permissionAnswer).not.toHaveBeenCalled();
+  finish();
+  await flush();
+  expect(agent.el.querySelector(".cmp-quote")?.textContent).toContain("North");
+  agent.hide();
+});
+
+test("a closed composer explains why a choice cannot be sent", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { text: "- [A](https://example.org/a), $9\n- [B](https://example.org/b), $8" })] });
+  const agent = mount();
+  await flush();
+  const composer = agent.el.querySelector<HTMLElement>(".composer")!;
+  composer.inert = true;
+  agent.el.querySelector<HTMLButtonElement>("[data-choose]")!.click();
+  await flush();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(document.querySelector(".toast")?.textContent).toContain(t("chat.sendUnavailable"));
+  agent.hide();
+});

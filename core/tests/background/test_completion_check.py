@@ -32,6 +32,7 @@ async def test_a_background_cli_task_finishes_with_the_members_answer_after_two_
         yield Event("session", "native-1")
         if len(runs) == 1:
             await loop._tool("nav", "computer__browser_navigate", {"url": "file:///home/team/sheet.html"})
+            await loop._tool("click", "computer__browser_click", {"index": 1})
             yield Event("final", "The cut is ready.")
         elif len(runs) == 2:
             await loop._tool("check", "computer__vm_exec", {"command": "ls /home/team"})

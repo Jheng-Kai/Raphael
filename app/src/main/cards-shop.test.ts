@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { formsPlainText, parseAnswerForm } from "../shared/answer-forms";
 import { messagePlainText, replyContentHTML } from "./message-content";
+import { mountOffers } from "./offer-choices";
 import { mountRichContent, RICH_POINT } from "./message-rich";
 
 const photo = "https://example.org/photo.jpg";
@@ -235,4 +236,32 @@ test("products stand level: name, price, rating and shop share their rows, and a
   const css = readFileSync("src/main/cards-shop.css", "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".message-products :is(.shop-compare, .shop-rail) > .shop-item { display: grid; grid-template-rows: subgrid;");
   expect(css).toContain(".message-products :is(.shop-compare, .shop-rail) > .shop-item > .shop-info { display: grid; grid-template-rows: subgrid;");
+});
+
+test("offers choose only available products and places in a private reply including related rows", () => {
+  for (const [kind, data, count] of [
+    ["products", { items: [bag], similar: [{ ...bag, sold_out: true }, bag], pairs: [bag] }, 3],
+    ["products", { items: [bag] }, 0],
+    ["places", { items: [cafe, { ...cafe, name: "Hill" }] }, 2],
+    ["shipment", { items: [order] }, 0],
+  ] as const) {
+    const root = draw(kind, data);
+    expect(root.querySelector(".rich-form")).not.toBeNull();
+    const sync = mountOffers(root, vi.fn(), vi.fn(), () => "");
+    sync();
+    expect(root.querySelector("[data-choose]")).toBeNull();
+    root.className = "chat-message";
+    root.dataset.reply = "true";
+    sync();
+    sync();
+    const buttons = root.querySelectorAll<HTMLButtonElement>("[data-choose]");
+    expect(buttons).toHaveLength(count);
+    expect(root.querySelector("[data-sold-out] button[data-choose]")).toBeNull();
+    for (const button of buttons) {
+      const item = button.closest<HTMLElement>("article")!;
+      expect(button.tabIndex).toBe(0);
+      expect(button.getAttribute("aria-label")).toContain(item.dataset.point);
+      expect(item.dataset.pointText).toContain(kind === "places" ? cafe.website : bag.url);
+    }
+  }
 });

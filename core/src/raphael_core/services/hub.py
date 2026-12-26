@@ -101,7 +101,7 @@ class ServiceHub:
         self.media_fetcher = PageFetcher(resolver=resolver, transport=transport, media=True)
         self.links = LinkPreviews(self.media_fetcher, PageFetcher(
             resolver=resolver, transport=transport, media=True, max_bytes=THUMBNAIL_BYTES,
-        ))
+        ), enabled=lambda: self.enabled("read"))
         self.vision = Vision(client, self.vision_model)
 
     def register(self, router: Router) -> None:

@@ -1,3 +1,6 @@
+===== the first search before using a card =====
+<harness_note>For places, flights, hotels, cars, events or deliveries, use find_tools by topic to show a card instead of a picture nobody can click.</harness_note>
+
 ===== the same call with the same result, again and again =====
 <harness_note>3 identical calls in a row to web_search, with the same arguments and the same result. Do not repeat it: change the arguments, use another tool, or go on with what you have.</harness_note>
 

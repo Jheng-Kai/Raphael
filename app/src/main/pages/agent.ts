@@ -43,7 +43,8 @@ import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messageSelection } from "../message-selection";
 import { disclosureQuoteTexts, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
-import { mountRichContent, preserveRichScroll, holdRichPlace, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
+import { mountRichContent, preserveRichScroll, holdRichPlace, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
+import { mountOffers } from "../offer-choices";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
@@ -531,7 +532,7 @@ export function createAgent(app: AppContext, places?: {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
     if (visible) { showDrop(); members.show(); desktop.show(); proactive.draw(); }
-  }, () => { if (visible) attachmentMedia.sync(); });
+  }, () => { if (visible) { attachmentMedia.sync(); previews.sync(); } });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
     if (!el.isConnected) return;
@@ -605,15 +606,12 @@ export function createAgent(app: AppContext, places?: {
   });
   const hideTooltip = messageTooltip(el);
   const quoteCard = composer.querySelector<HTMLElement>(".cmp-quote")!;
-  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible,
+  const onQuote = (quote: MessageQuote) => { composerQuote = quote; drawQuote(); focusComposer(); };
+  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible, onQuote,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
-    onQuote: quote => { composerQuote = quote; drawQuote(); focusComposer(); },
   });
-  thread.addEventListener(RICH_POINT, event => {
-    const { label, text } = (event as CustomEvent<RichPoint>).detail;
-    composerQuote = { text, author: t("chat.aboutPoint", { p0: label }) };
-    drawQuote(); focusComposer();
-  });
+  const drawOffers = mountOffers(thread, onQuote, send, () => composer.inert ? outHost.textContent || t("chat.sendUnavailable")
+    : !visible || roomPane.active || composer.hidden || answers.pending ? t("chat.sendUnavailable") : "");
 
   const askCard = document.createElement("div");
   askCard.className = "ask-card-host";
@@ -655,7 +653,7 @@ export function createAgent(app: AppContext, places?: {
   const details = new Set<number>();
   const state: TimelineState = emptyTimelineState();
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
-  const previews = createLinkPreviews(scroller, url => api.core<LinkPreview | null>("links.preview", { url }));
+  const previews = createLinkPreviews(scroller, url => api.core<LinkPreview | null>("links.preview", { url }), el);
   const regenerating = new Set<number>();
   let unfinishedError: { id: number; text: string } | null = null;
   const signin = createCliSignin({
@@ -1168,8 +1166,8 @@ export function createAgent(app: AppContext, places?: {
     drewOnce = true;
     showLastEdit();
     if (!changed) return;
-    if (visible) attachmentMedia.sync();
-    if (visible) previews.sync();
+    drawOffers();
+    if (visible) { attachmentMedia.sync(); previews.sync(); }
     else previews.pause();
     desktop.sync();
     pagesHost.sync();
@@ -1514,8 +1512,10 @@ export function createAgent(app: AppContext, places?: {
     const read = ++predictionSettingsRead;
     predictionEnabled = false;
     prediction.clear();
-    void api.core<{ settings: { next_message_prediction?: boolean } }>("settings.get").then(result => {
-      if (read === predictionSettingsRead) predictionEnabled = !!result?.settings && result.settings.next_message_prediction !== false;
+    void api.core<{ settings: { next_message_prediction?: boolean; web_read_enabled?: boolean } }>("settings.get").then(result => {
+      if (read !== predictionSettingsRead) return;
+      previews.photos(!!result?.settings && result.settings.web_read_enabled !== false);
+      predictionEnabled = !!result?.settings && result.settings.next_message_prediction !== false;
     }, () => {});
   }
 
@@ -1611,7 +1611,7 @@ export function createAgent(app: AppContext, places?: {
     }, wait);
   }
 
-  async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
+  async function send(nextStep?: { turnId?: number; text: string; quote?: MessageQuote }): Promise<void> {
     if (nextStep === undefined && sendable() && fileSend.defer(filesReady(files), () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
@@ -1650,7 +1650,7 @@ export function createAgent(app: AppContext, places?: {
     void learnComposerCorrections(corrections);
     const draft: ComposerDraft = nextStep === undefined
       ? { text: input.value, files: sending, missing: [], quote: composerQuote, dictation: corrections.length ? undefined : dictation, pageId: pageDraft.pageId }
-      : { text, files: sending, missing: [] };
+      : { text, files: sending, missing: [], quote: nextStep.quote };
     rememberDraft(requestId, draft);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), files: outgoingFiles(sending), quote: draft.quote };
     const ordinary = () => api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.quote ? { quote: draft.quote } : {}) });

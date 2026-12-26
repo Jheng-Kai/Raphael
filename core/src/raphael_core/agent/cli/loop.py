@@ -1798,6 +1798,8 @@ class CliLoop:
                             self.catalog_changed = True
                             return "tools_changed"
                         if check := self._computer_check.finishing():
+                            if self._published and not pending_replies(self._published, message_parts(final)):
+                                check += " Your answer is already visible. If nothing changes, return it verbatim so it appears only once. Otherwise give the correction."
                             self.reload_note = check
                             self.catalog_changed = True
                             return "tools_changed"

@@ -1,4 +1,7 @@
 export const rewindZh = {
+  "chat.chooseItem": "選這個",
+  "chat.takeItem": "我選這個",
+  "chat.sendUnavailable": "目前無法傳送訊息，請稍後再試。",
   "chat.waitingCommand": "背景等待中：{p0}",
   "chat.stopCommand": "停止這個指令",
   "chat.rewind": "回到這裡",
@@ -14,6 +17,9 @@ export const rewindZh = {
 type Words = Record<keyof typeof rewindZh, string>;
 
 export const rewindEn: Words = {
+  "chat.chooseItem": "Choose",
+  "chat.takeItem": "I'll take this one",
+  "chat.sendUnavailable": "The message box is unavailable. Try again in a moment.",
   "chat.waitingCommand": "Waiting in the background: {p0}",
   "chat.stopCommand": "Stop command",
   "chat.rewind": "Go back to here",
@@ -27,6 +33,9 @@ export const rewindEn: Words = {
 };
 
 export const rewindZhCN: Words = {
+  "chat.chooseItem": "选这个",
+  "chat.takeItem": "我选这个",
+  "chat.sendUnavailable": "暂时无法发送消息，请稍后再试。",
   "chat.waitingCommand": "正在后台等待：{p0}",
   "chat.stopCommand": "停止命令",
   "chat.rewind": "回到这里",
@@ -40,6 +49,9 @@ export const rewindZhCN: Words = {
 };
 
 export const rewindJa: Words = {
+  "chat.chooseItem": "選ぶ",
+  "chat.takeItem": "これにします",
+  "chat.sendUnavailable": "現在メッセージを送信できません。少し待ってからお試しください。",
   "chat.waitingCommand": "バックグラウンドで待機中：{p0}",
   "chat.stopCommand": "コマンドを停止",
   "chat.rewind": "ここまで戻る",
@@ -53,6 +65,9 @@ export const rewindJa: Words = {
 };
 
 export const rewindKo: Words = {
+  "chat.chooseItem": "선택",
+  "chat.takeItem": "이걸로 할게요",
+  "chat.sendUnavailable": "지금은 메시지를 보낼 수 없어요. 잠시 후 다시 시도해 주세요.",
   "chat.waitingCommand": "백그라운드에서 대기 중: {p0}",
   "chat.stopCommand": "명령 중지",
   "chat.rewind": "여기로 돌아가기",
@@ -66,6 +81,9 @@ export const rewindKo: Words = {
 };
 
 export const rewindEs: Words = {
+  "chat.chooseItem": "Elegir",
+  "chat.takeItem": "Me quedo con esta opción",
+  "chat.sendUnavailable": "No puedes enviar mensajes ahora. Vuelve a intentarlo en un momento.",
   "chat.waitingCommand": "En espera en segundo plano: {p0}",
   "chat.stopCommand": "Detener comando",
   "chat.rewind": "Volver aquí",
@@ -79,6 +97,9 @@ export const rewindEs: Words = {
 };
 
 export const rewindFr: Words = {
+  "chat.chooseItem": "Choisir",
+  "chat.takeItem": "Je prends cette option",
+  "chat.sendUnavailable": "Envoi indisponible pour le moment. Réessayez dans un instant.",
   "chat.waitingCommand": "En attente en arrière-plan : {p0}",
   "chat.stopCommand": "Arrêter la commande",
   "chat.rewind": "Revenir ici",
@@ -92,6 +113,9 @@ export const rewindFr: Words = {
 };
 
 export const rewindDe: Words = {
+  "chat.chooseItem": "Auswählen",
+  "chat.takeItem": "Ich nehme diese Option",
+  "chat.sendUnavailable": "Derzeit kannst du keine Nachrichten senden. Versuche es gleich noch einmal.",
   "chat.waitingCommand": "Warten im Hintergrund: {p0}",
   "chat.stopCommand": "Befehl stoppen",
   "chat.rewind": "Bis hierhin zurückgehen",
@@ -105,6 +129,9 @@ export const rewindDe: Words = {
 };
 
 export const rewindPtBR: Words = {
+  "chat.chooseItem": "Escolher",
+  "chat.takeItem": "Vou ficar com esta opção",
+  "chat.sendUnavailable": "Não é possível enviar mensagens agora. Tente de novo em instantes.",
   "chat.waitingCommand": "Aguardando em segundo plano: {p0}",
   "chat.stopCommand": "Parar comando",
   "chat.rewind": "Voltar até aqui",
@@ -118,6 +145,9 @@ export const rewindPtBR: Words = {
 };
 
 export const rewindIt: Words = {
+  "chat.chooseItem": "Scegli",
+  "chat.takeItem": "Scelgo questa opzione",
+  "chat.sendUnavailable": "Al momento non puoi inviare messaggi. Riprova tra poco.",
   "chat.waitingCommand": "In attesa in background: {p0}",
   "chat.stopCommand": "Interrompi comando",
   "chat.rewind": "Torna qui",
@@ -131,6 +161,9 @@ export const rewindIt: Words = {
 };
 
 export const rewindRu: Words = {
+  "chat.chooseItem": "Выбрать",
+  "chat.takeItem": "Выбираю этот вариант",
+  "chat.sendUnavailable": "Сейчас отправить сообщение нельзя. Попробуйте чуть позже.",
   "chat.waitingCommand": "Ожидание в фоновом режиме: {p0}",
   "chat.stopCommand": "Остановить команду",
   "chat.rewind": "Вернуться сюда",
@@ -144,6 +177,9 @@ export const rewindRu: Words = {
 };
 
 export const rewindVi: Words = {
+  "chat.chooseItem": "Chọn",
+  "chat.takeItem": "Tôi chọn mục này",
+  "chat.sendUnavailable": "Hiện chưa thể gửi tin nhắn. Vui lòng thử lại sau.",
   "chat.waitingCommand": "Đang chờ trong nền: {p0}",
   "chat.stopCommand": "Dừng lệnh",
   "chat.rewind": "Quay lại đây",
@@ -157,6 +193,9 @@ export const rewindVi: Words = {
 };
 
 export const rewindTh: Words = {
+  "chat.chooseItem": "เลือก",
+  "chat.takeItem": "เลือกอันนี้",
+  "chat.sendUnavailable": "ยังส่งข้อความไม่ได้ โปรดลองอีกครั้งในอีกสักครู่",
   "chat.waitingCommand": "กำลังรอในเบื้องหลัง: {p0}",
   "chat.stopCommand": "หยุดคำสั่ง",
   "chat.rewind": "ย้อนกลับมาที่นี่",
@@ -170,6 +209,9 @@ export const rewindTh: Words = {
 };
 
 export const rewindId: Words = {
+  "chat.chooseItem": "Pilih",
+  "chat.takeItem": "Saya pilih yang ini",
+  "chat.sendUnavailable": "Pesan belum bisa dikirim. Coba lagi sebentar.",
   "chat.waitingCommand": "Menunggu di latar belakang: {p0}",
   "chat.stopCommand": "Hentikan perintah",
   "chat.rewind": "Kembali ke sini",
@@ -183,6 +225,9 @@ export const rewindId: Words = {
 };
 
 export const rewindTr: Words = {
+  "chat.chooseItem": "Seç",
+  "chat.takeItem": "Bunu seçiyorum",
+  "chat.sendUnavailable": "Şu anda mesaj gönderemezsiniz. Biraz sonra tekrar deneyin.",
   "chat.waitingCommand": "Arka planda bekleniyor: {p0}",
   "chat.stopCommand": "Komutu durdur",
   "chat.rewind": "Buraya geri dön",

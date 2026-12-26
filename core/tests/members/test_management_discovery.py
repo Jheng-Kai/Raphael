@@ -371,3 +371,28 @@ async def test_generic_turn_can_find_and_execute_management_in_the_same_turn(set
         monkeypatch.setattr(CliLoop, "_work", work)
     assert (await typed(rig, "Do the change we discussed", 0, language="en"))["status"] == "done"
     assert team.members.store.group_by_name("Discovered")
+
+
+def test_every_answer_form_has_a_route_from_the_shared_offer():
+    from raphael_core.agent.self_check import DOCTRINE
+    from raphael_core.answer_forms import FORM_KIND
+    offered = snapshot()
+    description = next(item["function"]["description"] for item in offered.definitions if item["function"]["name"] == "find_tools")
+    routes = {
+        "places on a map": ("map", ["map"]),
+        "flights": ("show_trip", ["flights"]), "cars": ("show_trip", ["cars"]),
+        "hotels": ("show_trip", ["hotels"]), "events": ("show_trip", ["events"]),
+        "a delivery": ("show_items", ["shipment", "products", "places"]),
+        "stock prices": ("stock_quote", ["stock"]), "scores": ("sports_scores", ["scores"]),
+        "spending": ("finance_card", ["holdings", "balances", "transactions", "spending"]),
+    }
+    kinds = FORM_KIND.pattern.split(")")[0][1:].split("|")
+    reached = {kind for kind in kinds if "```" + kind in DOCTRINE}
+    for query, (name, forms) in routes.items():
+        assert query in description and found_names(offered, query)[0] == name
+        schema = json.dumps(offered.find(query)[0][0])
+        for form in forms:
+            assert form in schema
+            reached.add(form)
+    assert reached == set(kinds)
+    assert found_names(offered, "deliveries")[0] == "show_items"

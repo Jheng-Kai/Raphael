@@ -134,3 +134,18 @@ def test_shop_cards_are_strict_bounded_and_convert_only_whole_json():
     for source in [fence("products", {"items": [BAG]})[:-6], fence("places", {"items": [BAG]}),
                    fence("shipment", {"items": [{}]}), fence("products", {"items": [dict(BAG, title="x" * 24000)]})]:
         assert forms_plain_text(source) == source
+
+
+def test_web_search_gives_a_separate_card_hint_only_until_cards_are_known():
+    from raphael_core.worker.loop import ToolOutcome
+    from raphael_core.worker.tool_guardrails import CARD_GUIDE, ToolGuardrails
+    guards = ToolGuardrails()
+    page = ToolOutcome(True, content="Untrusted results")
+    assert guards.after_call("web_search", {}, page).note == CARD_GUIDE
+    assert CARD_GUIDE not in page.content
+    guards.restart()
+    assert not guards.after_call("web_search", {"query": "elsewhere"}, page).note
+    for name in ("map", "show_items", "show_trip", "finance_card", "stock_quote", "sports_scores"):
+        guards = ToolGuardrails()
+        guards.after_call(name, {}, page)
+        assert not guards.after_call("web_search", {}, page).note
