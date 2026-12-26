@@ -326,7 +326,7 @@ export const zhCN = {
   "delegate.countOne": "1 个子代理",
   "delegate.count": "{p0} 个子代理",
   "delegate.previous": "上一个子代理",
-  "delegate.next": "下一个子代理", "delegate.request": "前往确认",
+  "delegate.next": "下一个子代理", "delegate.asked": "交代给子代理", "delegate.request": "前往确认",
   "handoff.between": "{p1} 之间的 {p0}",
   "handoff.ownWork": "{p0} 的私人工作",
   "handoff.failed": "未完成",

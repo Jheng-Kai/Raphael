@@ -67,6 +67,7 @@
 .peer-line .ra-body { gap: 2px; }
 .peer-who, .peer-state { padding-inline-start: var(--sp-3); }
 .peer-who { font-size: var(--fs-xs); font-weight: var(--weight-semibold); line-height: 1.5; color: var(--peer-accent, var(--text-2)); }
+.peer-note { font-weight: var(--weight-regular); color: var(--text-3); }
 .peer-state { margin: 0; color: var(--text-3); font-size: var(--pa-fs-d); line-height: 1.6; }
 .peer-line .handoff-files { margin-top: var(--sp-1); }
 .peer-foot { display: flex; justify-content: center; padding: var(--sp-3) 0 calc(var(--sp-4) + 4px); }

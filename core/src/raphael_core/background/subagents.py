@@ -81,6 +81,9 @@ def linked_files(store, task_id, texts):
     return files
 
 
+_NATIVE = {"commandExecution": "local_exec", "webSearch": "web_search", "fileChange": "edit_file"}
+
+
 def native(service, turn, key):
     if not isinstance(key, str) or not key:
         raise invalid_params("Expected a subagent key")
@@ -102,7 +105,8 @@ def native(service, turn, key):
         elif head and item["type"] == "subagent_item":
             if item["kind"] == "tool":
                 index = tools.setdefault(item["item"], len(rows))
-                step = Step("tool", item["tool"], None, item["outcome"], 0, at_ms=at)
+                tool = _NATIVE.get(item["tool"], item["tool"].rsplit("__", 1)[-1])
+                step = Step("tool", tool, "Raphael" if tool == "find_tools" else None, item["outcome"], 0, at_ms=at)
                 if index == len(rows):
                     rows.append(step)
                 else:

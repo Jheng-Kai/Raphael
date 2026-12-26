@@ -326,7 +326,7 @@ export const tr = {
   "delegate.countOne": "1 alt ajan",
   "delegate.count": "{p0} alt ajan",
   "delegate.previous": "Önceki alt ajan",
-  "delegate.next": "Sonraki alt ajan", "delegate.request": "İsteğe git",
+  "delegate.next": "Sonraki alt ajan", "delegate.asked": "Bir alt ajana verilen görev", "delegate.request": "İsteğe git",
   "handoff.between": "{p1} arasında {p0}",
   "handoff.ownWork": "Özel iş: {p0}",
   "handoff.failed": "Tamamlanmadı",

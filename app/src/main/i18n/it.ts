@@ -326,7 +326,7 @@ export const it = {
   "delegate.countOne": "1 sottoagente",
   "delegate.count": "{p0} sottoagenti",
   "delegate.previous": "Sottoagente precedente",
-  "delegate.next": "Sottoagente successivo", "delegate.request": "Vedi richiesta",
+  "delegate.next": "Sottoagente successivo", "delegate.asked": "Al sottoagente", "delegate.request": "Vedi richiesta",
   "handoff.between": "{p0} tra {p1}",
   "handoff.ownWork": "Lavoro privato di {p0}",
   "handoff.failed": "Incompleto",

@@ -139,3 +139,18 @@ async def test_native_detail_is_private_ordered_and_survives_interruption(make_r
     write(type="subagent", name="part", state="done", member_id=member.id + 1)
     with pytest.raises(RpcError):
         await detail()
+
+
+async def test_native_steps_carry_the_names_steps_have_elsewhere(make_rig):
+    rig = make_rig()
+    _, source = member_turn(rig)
+    history = AgentHistory(rig.conn, rig.wall)
+    named = {"commandExecution": "local_exec", "webSearch": "web_search", "fileChange": "edit_file",
+             "owner_files__read_file": "read_file", "find_tools": "find_tools"}
+    history.add_message(source.id, "event", json.dumps({"type": "subagent", "key": "child", "name": "part", "state": "running"}))
+    for item, tool in enumerate(named):
+        history.add_message(source.id, "event", json.dumps(
+            {"type": "subagent_item", "key": "child", "kind": "tool", "item": item, "tool": tool, "outcome": "ok"}))
+    view = await rig.rpc.call("agent.history.subagent", {"turn_id": source.id, "conversation_id": source.conversation_id, "key": "child"})
+    assert [step["tool"] for step in view["steps"]] == list(named.values())
+    assert [step["server"] for step in view["steps"]] == [None, None, None, None, "Raphael"]

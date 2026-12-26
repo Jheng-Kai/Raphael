@@ -67,7 +67,7 @@ and Escape. There is no composer. With several subagents, the round buttons and 
 Check that both end buttons keep their places when disabled, that text fields keep their keys and that each
 thread keeps its reading place through updates and a trip to another subagent.
 
-In `subagent-running` check number 2 of 4, the member’s full request, the shared timeline, folded actions, public words
+In `subagent-running` check number 2 of 4, the member’s full request first, on the left and marked as meant for the subagent, the shared timeline, folded actions, public words
 and the moving face. Check that the pill is the one of the main conversation and that the model and level have a bubble under it, violet for persistent effort. Check the table, link and model in `subagent-finished`, the reason in `subagent-failed`, the
 jump to the member’s card in `subagent-waiting` and the absence of arrows and position in `subagent-one`.
 Check the light theme, the narrow window and 1920 by 1080 at 140% zoom. The new public words survive a restart.

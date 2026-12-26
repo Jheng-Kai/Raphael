@@ -326,7 +326,7 @@ export const vi = {
   "delegate.countOne": "1 tác nhân phụ",
   "delegate.count": "{p0} tác nhân phụ",
   "delegate.previous": "Tác nhân phụ trước",
-  "delegate.next": "Tác nhân phụ tiếp theo", "delegate.request": "Xem yêu cầu",
+  "delegate.next": "Tác nhân phụ tiếp theo", "delegate.asked": "Giao cho tác nhân phụ", "delegate.request": "Xem yêu cầu",
   "handoff.between": "{p0} giữa {p1}",
   "handoff.ownWork": "Công việc riêng của {p0}",
   "handoff.failed": "Chưa hoàn tất",

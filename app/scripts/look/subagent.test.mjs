@@ -43,11 +43,12 @@ it.each(scenes)("draws and checks $name through the conversation reads", async s
   const view = openMemberConversation(host, host.querySelector(press.selector), () => turns,
     () => ({ name: "June", face: "<i class=av></i>", accent: "var(--accent)" }), null, () => undefined, () => {});
   try {
-    await vi.waitFor(() => expect(host.querySelector(".me .owner-message")).toBeTruthy());
+    await vi.waitFor(() => expect(host.querySelector("[data-subagent-steps]")).toBeTruthy());
     expect(subagentConversation).toHaveBeenCalledTimes(1);
     const { number } = checkRendered(scene.name);
-    expect(view.el.textContent).toContain(data.delegateSample.goals[number - 1]);
-    expect(view.el.textContent).toContain(data.delegateSample.context);
+    const asked = view.el.querySelector("[data-subagent-asked]").textContent;
+    expect(asked).toContain(data.delegateSample.goals[number - 1]);
+    expect(asked).toContain(data.delegateSample.context);
     if (scene.name === "subagent-waiting") {
       const { questions } = await call("background.questions.list", { member_id: 0 });
       expect(questions[0].task_id).toBe(turns[0].delegates[number - 1].task_id);

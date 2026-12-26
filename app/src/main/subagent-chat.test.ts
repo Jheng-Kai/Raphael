@@ -44,7 +44,7 @@ function mount(source: AgentTurn, waiting: Pick<BackgroundQuestions, "element" |
   return { view, trigger, closed, get };
 }
 
-test("the first running subagent shows the whole request and its work in order", async () => {
+test("the first running subagent opens with what the member asked, then shows its words and work in order", async () => {
   const { view, get } = mount(turn([task(10), task(11, "running"), task(12, "queued"), task(13, "running")]));
   await Promise.resolve();
   expect(read).toHaveBeenCalledExactlyOnceWith(7, 5, 11);
@@ -52,10 +52,11 @@ test("the first running subagent shows the whole request and its work in order",
   expect(get(".subagent-index").textContent).toBe("2 / 4");
   expect(get(".subagent-pill .sample-face")).toBeTruthy();
   expect(get(".subagent-pill b").textContent).toBe("June");
-  expect(get(".peer-thread").textContent).toMatch(/Review the plan.*Last detail.*I found a gap.*Read a file.*Wrote a file/s);
+  expect(get(".peer-thread").textContent).toMatch(/June To the subagent.*Review the plan.*Last detail.*I found a gap.*Read a file.*Wrote a file/s);
   expect(view.el.innerHTML).not.toMatch(/read_file|write_file|raw argument/);
-  expect(get(".me .owner-message").textContent).toContain("Review the plan");
-  expect(get(".message-actions, .subagent-badge, .peer-who")).toBeNull();
+  expect(get(".me")).toBeNull();
+  expect(view.el.querySelectorAll(".peer-line")).toHaveLength(1);
+  expect(get(".message-actions, .subagent-badge")).toBeNull();
   expect(get(".work-body").hidden).toBe(true);
   get("[data-subagent-steps]").click();
   expect(get(".work-body").hidden).toBe(false);
@@ -182,7 +183,7 @@ test("a late answer for another subagent never replaces the one being read", asy
   finish(detail(first));
   await Promise.resolve();
   expect(read).toHaveBeenCalledTimes(2);
-  expect(get(".ra").textContent).toContain("Report 12");
+  expect(view.el.textContent).toContain("Report 12");
   arrow("ArrowLeft");
   await Promise.resolve();
   expect(read).toHaveBeenCalledTimes(3);
@@ -201,7 +202,7 @@ test("native words refresh in the same timeline with the level below the member 
   await Promise.resolve();
   expect(read).toHaveBeenCalledWith(7, 5, "piece");
   expect(get(".subagent-pill ~ .subagent-facts > .subagent-model [data-persistent]")).toBeTruthy();
-  expect(get(".me")).toBeNull();
+  expect(get(".me, .peer-line")).toBeNull();
   expect(get("[data-reply]").textContent).toContain("I found a gap.");
   read.mockResolvedValueOnce({ ...native, steps: [{ kind: "progress", text: "Verified" }] });
   view.changed!(-5);

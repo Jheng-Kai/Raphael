@@ -8,9 +8,9 @@ import { exchangeView } from "./exchange-line";
 import { dayLabel } from "./format";
 import { t } from "./i18n";
 import { loadingHTML } from "./loading";
-import type { KnownFiles } from "./message-content";
+import { messageHTML, type KnownFiles } from "./message-content";
 import { effortText, modelDisplayName } from "./model-picker";
-import { openPeerChat, type PeerPeople, type PeerPerson } from "./peer-chat";
+import { openPeerChat, peerLineHTML, type PeerPeople, type PeerPerson } from "./peer-chat";
 import { bookkeeping, dayHTML, emptyTimelineState, livePresenceHTML, reasonText, turnHTML } from "./timeline";
 import type { AgentTurn, SubagentConversation } from "./types";
 import { esc, iconButton, toaster } from "./ui";
@@ -55,6 +55,13 @@ function header(who: PeerPerson, task: Subagent, number: number, total: number) 
   return { title, head: (total > 1 ? prev + pill + next : pill) + facts };
 }
 
+function askedHTML(who: PeerPerson, files: KnownFiles, detail?: SubagentConversation): string {
+  const asked = [detail?.goal, detail?.context].filter(Boolean).join("\n\n");
+  if (!asked) return "";
+  const body = `<div class="chat-message" data-path-member="${detail!.member_id}"><div class="ans"><div class="message-text">${messageHTML(asked, "", true, [], files)}</div></div></div>`;
+  return peerLineHTML(who, body, " data-subagent-asked", t("delegate.asked"));
+}
+
 function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: SubagentConversation, known?: KnownFiles): string {
   const files = new Map(known);
   for (const file of detail?.files ?? []) files.set(file.id, file);
@@ -62,7 +69,6 @@ function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: Sub
   state.readOnly = true;
   state.files = files;
   const id = -(detail?.task_id ?? detail?.source_turn_id ?? 1);
-  state.expandedMessages.add(`${id}:question`);
   state.thinkingOpen.set(id, open);
   const running = task.state === "running";
   const words: string[] = [];
@@ -84,11 +90,11 @@ function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: Sub
     tail = `<p class="peer-state" role="status">${esc(endWords(task))}</p>`;
   }
   const turn: AgentTurn = {
-    id, member_id: detail?.member_id, question: [detail?.goal, detail?.context].filter(Boolean).join("\n\n"),
+    id, member_id: detail?.member_id, question: "",
     created_at_ms: task.created_at_ms, status: running ? "running" : "done", route: "answer", prefix: "", text: "", detail: null, steps,
     messages: words.map((text, i) => ({ seq: i + 1, kind: "reply", text, at_ms: task.created_at_ms })),
   };
-  return dayHTML(dayLabel(task.created_at_ms, Date.now())) +
+  return dayHTML(dayLabel(task.created_at_ms, Date.now())) + askedHTML(who, files, detail) +
     turnHTML(turn, state, false, { face: () => who.face, deferPresence: true, readOnlyTail: tail });
 }
 

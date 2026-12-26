@@ -7974,7 +7974,7 @@ export function checkRendered(name, context = {}) {
     require(head.scrollWidth <= head.clientWidth + 1 && get(".peer-scroll").scrollWidth <= get(".peer-scroll").clientWidth + 1, "the heading and messages fit");
     if (name === "subagent-one") require(!arrows.length && !get(".subagent-index"), "no paging for one subagent");
     else require(arrows.length === 2 && arrows[0].disabled === (number === 1) && arrows[1].disabled === (number === 4) && get(".subagent-index")?.textContent === `${number} / 4`, "paging stops at the ends");
-    require(visible(get(".me .owner-message")) && visible(get("[data-subagent-steps]")), "the member asks and the subagent works");
+    require(!get(".me") && visible(get("[data-subagent-asked] .peer-note")) && visible(get("[data-subagent-steps]")), "the member's task comes first, never as the owner's words, and the work can be opened");
     if (name === "subagent-running") require(visible(get(".live-presence .av")), "the member is working");
     else if (name === "subagent-waiting") require(visible(get("[data-subagent-request]")) && !get(".permission-card"), "one way back to the card");
     else if (name === "subagent-failed") require(visible(get(".ra [role=status]")) && !get(".live-presence"), "the last line explains the failure");

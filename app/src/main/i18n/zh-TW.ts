@@ -299,7 +299,7 @@ export const zhTW = {
   "delegate.countOne": "1 個子代理",
   "delegate.count": "{p0} 個子代理",
   "delegate.previous": "上一個子代理",
-  "delegate.next": "下一個子代理", "delegate.request": "前往確認",
+  "delegate.next": "下一個子代理", "delegate.asked": "交代給子代理", "delegate.request": "前往確認",
   "handoff.between": "{p1} 之間的 {p0}",
   "handoff.ownWork": "{p0} 的私人工作",
   "cards.waiting": "需要你允許",

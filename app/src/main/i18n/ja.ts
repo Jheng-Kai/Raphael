@@ -301,7 +301,7 @@ export const ja = {
   "delegate.countOne": "サブエージェント 1 件",
   "delegate.count": "サブエージェント {p0} 件",
   "delegate.previous": "前のサブエージェント",
-  "delegate.next": "次のサブエージェント", "delegate.request": "確認に進む",
+  "delegate.next": "次のサブエージェント", "delegate.asked": "サブエージェントへの依頼", "delegate.request": "確認に進む",
   "handoff.between": "{p1}の間の{p0}",
   "handoff.ownWork": "{p0}の個別の作業",
   "cards.waiting": "承認が必要",

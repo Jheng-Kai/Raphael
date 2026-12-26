@@ -326,7 +326,7 @@ export const id = {
   "delegate.countOne": "1 subagen",
   "delegate.count": "{p0} subagen",
   "delegate.previous": "Subagen sebelumnya",
-  "delegate.next": "Subagen berikutnya", "delegate.request": "Lihat permintaan",
+  "delegate.next": "Subagen berikutnya", "delegate.asked": "Untuk subagen", "delegate.request": "Lihat permintaan",
   "handoff.between": "{p0} antara {p1}",
   "handoff.ownWork": "Pekerjaan pribadi {p0}",
   "handoff.failed": "Belum selesai",
