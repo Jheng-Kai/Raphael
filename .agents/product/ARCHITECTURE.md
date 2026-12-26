@@ -1039,7 +1039,10 @@ member's, the member's own `owner_context` for its folder, and the member's gate
 `ask_member` is: it touches its task's run while it waits (a task's stall time must not end it), it ends at 25 minutes (the worker
 loop's own bound on one tool call), and a cancelled turn or task cancels its children through `_cancel` and the task tree. No
 restart starts a sub-worker again; `handoff_views` and `_child_results` leave them out, `delegate_views_for_turns` is what the
-conversation reads. No new loop, runner, RPC, table, provider or permission path is introduced.
+conversation reads for its compact list. The read-only `agent.history.subagent` method checks the private
+conversation, source turn, performer, session and task before returning a single subagent’s work. Public progress
+and replies share the order of actions in `worker_steps`, with the words in `detail`. The full report stays in
+`worker_tasks`. Native subagents with names and states use public activity events on the member’s turn.
 
 ## Routine test and saved timezone boundary
 

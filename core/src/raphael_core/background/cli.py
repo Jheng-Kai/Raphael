@@ -179,6 +179,7 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         return listed()
     if task.scope == 'room':
         loop.speech_only = True
+    loop.subagent = getattr(run, "subagent", None)
     loop.spec = spec
     loop.snapshot = run.snapshot
     loop.refresh_tools = refresh_tools

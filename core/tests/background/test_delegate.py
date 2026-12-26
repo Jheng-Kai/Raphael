@@ -388,6 +388,8 @@ async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_a
     assert calls == [] and not running.done()
     child = rig.task(asked["task_id"])
     assert child.mode == "delegate" and child.state == "waiting"
+    page = await rig.rpc.call("agent.history.subagent", {"conversation_id": source.conversation_id, "turn_id": source.id, "task_id": child.id})
+    assert page["waiting_owner"] == 1 and page["state"] == "waiting" and not page["report"]
     assert rig.service.answer(asked["task_id"], asked["question_id"], True, answerer=OWNER) == "approved"
     result = await running
     assert calls == ["note"] and result.data["results"][0]["status"] == "completed"
@@ -615,6 +617,7 @@ async def test_a_child_that_works_past_its_time_is_stopped_and_reported_as_a_tim
     slow, quick = result.data["results"]
     assert (slow["status"], quick["status"]) == ("timeout", "completed")
     assert [row["state"] for row in children(rig)] == ["cancelled", "done"]
+    assert children(rig)[0]["reason"] == "limit_time"
     gate.release.set()
 
 

@@ -41,6 +41,20 @@
 .mb-chat > .peer-chat { position: absolute; z-index: 4; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding-block: 0; padding-inline: inherit; background: var(--content); animation: peer-in 160ms ease backwards; }
 .peer-head { display: flex; align-items: center; justify-content: center; min-width: 0; height: var(--pa-top); padding: 0 var(--sp-3); }
 .peer-pill { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: min(480px, 100%); height: 40px; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--r-pill); background: var(--rise); box-shadow: inset 0 0 0 1px var(--edge-rim), var(--composer-shadow); font-size: var(--pa-pill-fs); font-weight: var(--weight-semibold); line-height: 1.5; }
+.peer-head:has(.subagent-pill) { gap: var(--sp-2); }
+.peer-pill.subagent-pill { display: grid; justify-items: center; padding-inline: var(--sp-4); white-space: nowrap; }
+.subagent-pill > .subagent-words, .subagent-pill::after { grid-area: 1 / 1; min-width: 0; max-width: 100%; }
+.subagent-words { display: flex; align-items: baseline; gap: var(--sp-2); }
+.subagent-pill::after { content: attr(data-widest); overflow: hidden; visibility: hidden; white-space: pre; }
+.subagent-words > b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; }
+.subagent-state, .subagent-index { font-size: var(--fs-xs); font-weight: var(--weight-regular); color: var(--text-3); }
+.subagent-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.subagent-index { flex: none; }
+.subagent-badge { display: grid; place-items: center; width: 100%; height: 100%; border-radius: var(--r-pill); color: var(--member-accent); background: color-mix(in srgb, var(--member-accent) 12%, var(--content)); font-size: var(--fs-xs); font-weight: var(--weight-semibold); }
+.subagent-wait { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.peer-line .live-presence { margin-top: var(--sp-1); padding-inline-start: var(--sp-3); }
+.peer-line .work-meta { font-size: var(--pa-sys); }
+.peer-line .ra:has(> .ra-body > .work-meta:last-child) > .ra-face { margin-block-end: calc(var(--pa-br) - var(--pa-ra-face) / 2 + var(--pa-sys) * 1.6 + 2px); }
 .peer-person { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .peer-person > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
 .peer-person .av { --av: var(--pa-pill-av) !important; flex-shrink: 0; }

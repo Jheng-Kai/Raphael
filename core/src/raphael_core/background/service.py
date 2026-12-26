@@ -19,6 +19,7 @@ from ..agent.answers import Reply, incomplete_reply, owner_script, parse_reply, 
 from ..agent.attribution import STEP_SESSION, is_task_step, performer
 from ..agent.conversations import Conversations
 from ..agent import delegate as delegation
+from . import subagents
 from ..brain.textnorm import authored_chinese
 from ..languages import chinese_variant
 from ..conversation_language import chat_language, detect_language
@@ -1125,6 +1126,7 @@ class BackgroundService:
 
     def register(self, router: Router) -> None:
         for method, handler in {
+            "agent.history.subagent": lambda params: subagents.conversation(self, params),
             "worker.cancel": self._cancel,
             "owner_questions.answer": self._answer_owner,
             "owner_questions.bring": self._bring_owner,
@@ -1507,25 +1509,7 @@ class BackgroundService:
         future.set_result(None)
 
     def delegate_views_for_turns(self, turn_ids) -> dict[int, list[dict]]:
-        from ..brain.model_ref import cli_name, short_name
-        ids = sorted(set(turn_ids))
-        found: dict[int, list[dict]] = {}
-        for start in range(0, len(ids), 500):
-            chunk = ids[start:start + 500]
-            rows = self._metrics_conn.execute(
-                f"SELECT id FROM worker_tasks WHERE mode='delegate' AND source_turn_id IN ({','.join('?' for _ in chunk)}) ORDER BY id", chunk)
-            for row in rows:
-                task = self._store.get(row[0])
-                model = task.model_ref or ""
-                found.setdefault(task.source_turn_id, []).append({
-                    "task_id": task.id, "source_turn_id": task.source_turn_id, "member_id": task.member_id,
-                    "title": title(task.text), "goal": task.text[:300], "state": task.state, "reason": task.reason,
-                    "model": model, "model_name": cli_name(model) or short_name(model) if model else "",
-                    "model_calls": task.model_calls, "tool_calls": task.tool_calls, "cost_usd": task.cost_usd,
-                    "created_at_ms": task.created_at_ms, "started_at_ms": task.started_at_ms, "finished_at_ms": task.finished_at_ms,
-                    "waiting_owner": int(task.id in self._paused and self._paused[task.id].answer is None),
-                    "result": task.full_report[:600] if task.state == "done" else ""})
-        return found
+        return subagents.views(self, turn_ids)
 
     async def stop_own_work(self, speaker, arguments, *, source_turn_id=None) -> ToolResult:
         name = "stop_work"
@@ -2313,6 +2297,8 @@ class BackgroundService:
             return await attach_skills(self._team, task.member_id, loads)
 
         run.restore_skills = restore_skills if room_cli and not delegated else None
+        if task.scope == "private" and task.turn_id:
+            run.subagent = lambda item: self._task_event(task, item)
         run.room_speech = task.scope == "room"
         run.owner_language = self._owner_words(task, speaker)
         run.updates = (ProgressUpdates(self._clock)
@@ -2366,7 +2352,7 @@ class BackgroundService:
         if notices:
             request += "\n\n" + skill_instruction(notices)
             for notice in notices:
-                self._skill_notice(task, notice)
+                self._task_event(task, notice)
         run._memory_untrusted = run._memory_untrusted or skill_loaded or bool(notices)
         from ..agent.cli.discovery import brain_ref
         has_owner_words = any(detect_language(turn.question) for turn in (origin, *context)
@@ -3322,6 +3308,8 @@ class BackgroundService:
         return current is not None and current.turn_id == task.turn_id
 
     def _progress(self, task: Task, text: str) -> None:
+        if task.mode == "delegate":
+            return subagents.record(self, task, "progress", authored_chinese(text, chinese_variant(self._settings.get("languages"))))
         if task.id in self._discarded or not self._has_linked_turn(task):
             return
         text = authored_chinese(text, chinese_variant(self._settings.get("languages")))
@@ -3333,6 +3321,11 @@ class BackgroundService:
         self._notify('worker.progress', {'task_id':task.id,'turn_id':task.turn_id,'room_id':task.room_id,'text':text,'kind':'progress'})
 
     def _reply(self, task: Task, reply: Reply, *, final: bool = False) -> None:
+        if task.mode == "delegate":
+            if not final:
+                reply = owner_script(reply, chinese_variant(self._settings.get("languages")))
+                subagents.record(self, task, "reply", "\n\n".join(reply.messages) or reply.text)
+            return
         if task.id in self._discarded or not self._has_linked_turn(task):
             return
         current = self._store.get(task.id)
@@ -3382,7 +3375,7 @@ class BackgroundService:
         self._history.add_message(task.turn_id, 'reply', text)
         self._changed(task.id, RUNNING)
 
-    def _skill_notice(self, task: Task, notice: dict) -> None:
+    def _task_event(self, task: Task, notice: dict) -> None:
         if task.id in self._discarded or not self._has_linked_turn(task):
             return
         text = json.dumps(notice, ensure_ascii=False)
@@ -3704,6 +3697,8 @@ class BackgroundService:
                     if task.scope == 'room' and state == 'done':
                         self._metrics_conn.execute('UPDATE room_messages SET text=? WHERE turn_id=? AND room_id=? AND member_id=?',
                             (turn_detail or turn_text, task.turn_id, task.room_id, task.member_id))
+            if state == "cancelled" and task.id in self._budget_stopped:
+                reason = "limit_time"
             self._store.finish(task.id, state, prefix=prefix, text=text, detail=detail, reason=reason,publish=publish,
                                handback=handback)
             if run is not None:

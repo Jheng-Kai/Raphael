@@ -1,0 +1,98 @@
+import re
+from types import SimpleNamespace
+
+from ..agent.actions import sentence
+from ..agent.attribution import performer
+from ..agent.public_events import COMPACTED_EVENT
+from ..agent.steps import step_view
+from ..brain.model_ref import cli_name, short_name
+from ..protocol import RpcError, invalid_params
+from ..services.attachment_store import ID, task_scope
+
+_FILE = re.compile(r"(?:attachment:|attachments/)(" + ID.pattern + ")")
+
+
+def summary(task, paused):
+    model = task.model_ref or ""
+    return {
+        "task_id": task.id, "source_turn_id": task.source_turn_id, "member_id": task.member_id,
+        "created_at_ms": task.created_at_ms, "state": task.state, "reason": task.reason,
+        "model": model, "model_name": cli_name(model) or short_name(model) if model else "",
+        "waiting_owner": int(task.id in paused and paused[task.id].answer is None),
+    }
+
+
+def views(service, turn_ids):
+    ids = sorted(set(turn_ids))
+    found = {}
+    for start in range(0, len(ids), 500):
+        chunk = ids[start:start + 500]
+        rows = service._metrics_conn.execute(
+            "SELECT id, source_turn_id, member_id, created_at_ms, state, reason, model_ref FROM worker_tasks "
+            f"WHERE mode='delegate' AND source_turn_id IN ({','.join('?' for _ in chunk)}) ORDER BY id", chunk)
+        for row in rows:
+            task = SimpleNamespace(**dict(row))
+            found.setdefault(task.source_turn_id, []).append(summary(task, service._paused))
+    return found
+
+
+def record(service, task, kind, text):
+    if task.id in service._discarded or not text.strip() or text == COMPACTED_EVENT:
+        return
+    current = service._store.get(task.id)
+    run = service._runs.get(task.id)
+    if (not current or not current.source_turn_id or current.state != "running" or current.generation != task.generation
+            or not run or run.generation != task.generation or run.cancelled or run.routine_denials):
+        return
+    service._store.add_step(task.id, kind=kind, outcome="ok", detail=text)
+    service._changed(task.id, current.state)
+
+
+def transcript(steps, report, language):
+    rows = []
+    for step in steps:
+        if step.kind in ("reply", "progress"):
+            if rows and rows[-1].get("text") == step.detail:
+                continue
+            rows.append({"kind": step.kind, "text": step.detail})
+        elif step.kind != "model" and step.outcome != "cancelled":
+            view = step_view(step)
+            del view["detail"]
+            if step.outcome == "in_progress":
+                view["present"] = sentence(step.tool, {}, language, server=step.server)[0]
+            rows.append(view)
+    if rows and rows[-1].get("text") == report:
+        rows.pop()
+    return rows
+
+
+def linked_files(store, task_id, texts):
+    if not store or store.conn is None:
+        return []
+    files = []
+    for key in dict.fromkeys(key for text in texts for key in _FILE.findall(text)):
+        try:
+            store.owned_path(key, task_scope(task_id))
+            file, = store.select([key])
+        except (RpcError, OSError, ValueError):
+            continue
+        files.append({"id": key, "name": file["name"]})
+    return files
+
+
+async def conversation(service, params):
+    keys = ("conversation_id", "turn_id", "task_id")
+    if any(type(params.get(key)) is not int or not 0 < params[key] < 2**63 for key in keys):
+        raise invalid_params("Expected a conversation, turn and subagent")
+    task = service._store.get(params["task_id"])
+    turn = service._history.get(params["turn_id"])
+    if (not task or task.mode != "delegate" or task.scope != "private" or task.source_turn_id != params["turn_id"]
+            or not turn or turn.scope != "private" or turn.status == "withdrawn"
+            or turn.conversation_id != params["conversation_id"] or performer(turn) != task.member_id
+            or task.session_id != turn.session_id):
+        raise invalid_params("No such subagent in this conversation")
+    report = task.full_report if task.state == "done" else ""
+    steps = transcript(service._store.steps(task.id), report, task.language)
+    texts = [task.text, task.done_when, report, *(row["text"] for row in steps if "text" in row)]
+    return {**summary(task, service._paused), "goal": task.text, "context": task.done_when,
+            "steps": steps, "report": report, "files": linked_files(service._attachment_store, task.id, texts)}

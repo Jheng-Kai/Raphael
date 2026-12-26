@@ -619,14 +619,8 @@ export function installMock(fixture, config = {}, target = window) {
     turn.handoffs = [exchange(61, 1, "小晴", turn.created_at_ms + 5_000, sample.request, sample.result)];
   }
   if (variant.delegateGroup) {
-    const sample = data.delegateSample, done = variant.delegateGroup === "done", turn = data.turns.find(turn => turn.id === 1);
-    const states = done ? ["done", "done", "done"] : ["done", "running", "queued", "running"];
-    const delegates = states.map((state, i) => ({
-      task_id: 700 + i, source_turn_id: turn.id, member_id: turn.member_id ?? 0, title: sample.goals[i % 3], goal: sample.goals[i % 3],
-      state, reason: null, model: sample.models[i % 3][0], model_name: sample.models[i % 3][1], model_calls: state === "queued" ? 0 : 3 + i,
-      tool_calls: state === "queued" ? 0 : i === 1 ? 1 : 4 + i, cost_usd: 0.002 * i, created_at_ms: turn.created_at_ms + 1_000 + i,
-      started_at_ms: state === "queued" ? null : turn.created_at_ms + 2_000, finished_at_ms: state === "done" ? turn.created_at_ms + 9_000 : null,
-      waiting_owner: !done && i === 3 ? 1 : 0, result: state === "done" ? sample.results[i % 3] : "" }));
+    const sample = data.delegateSample, turn = data.turns.find(turn => turn.id === 1);
+    const delegates = variant.delegateGroup.map((item, i) => ({ ...item, source_turn_id: turn.id, member_id: turn.member_id, created_at_ms: turn.created_at_ms + i }));
     data.turns = [{ ...turn, question: sample.request, text: sample.answer, messages: [], steps: [], handoffs: [], delegates }];
   }
   if (variant.identifiers) {
@@ -784,7 +778,7 @@ export function installMock(fixture, config = {}, target = window) {
     data.turns.push(made.turn);
     permission = { ...made, card: made.turn.permissions[0] };
   }
-  let localQuestion = null;
+  let localQuestion = variant.delegateGroup?.some(d => d.waiting_owner) ? { id: "review", task_id: 703, member_id: 0, prefix: "", text: "Send the proposed date to the team?", tier: "T2", created_at_ms: data.now, expires_at_ms: data.now + 1800000 } : null;
   if (variant.localCommand) {
     const made = structuredClone(data.permissionTurns.local), card = made.turn.permissions[0];
     card.service = data.members.find(member => member.id === 1).name;
@@ -1964,6 +1958,12 @@ export function installMock(fixture, config = {}, target = window) {
       case "groups.delete": data.groups = data.groups.filter(item => item.id !== p.id); notify("MembersChanged", { member_id: 0 }); return { deleted: true };
       case "conversations.list": mainConversation(p.member_id ?? 0); return { conversations: byMember(data.conversations, p).filter(c => p.tasks === true || !c.task).map(c=>({...c,turn_count:data.turns.filter(t=>t.conversation_id===c.id).length})) };
       case "conversations.clear": { const member = data.conversations.find(item => item.id === p.id).member_id; data.turns = data.turns.filter(item => item.conversation_id !== p.id); notify("ConversationsChanged", { member_id: member }); notify("AgentTurn", { turn_id: 0, member_id: member }); return { cleared: 1 }; }
+      case "agent.history.subagent": {
+        const child = data.turns.find(t => t.id === p.turn_id && t.conversation_id === p.conversation_id)?.delegates?.find(d => d.task_id === p.task_id);
+        if (!child) throw new Error("Unknown subagent");
+        const sample = data.delegateSample, i = child.task_id - 700;
+        return { ...child, goal: sample.goals[i], context: sample.context, steps: child.state === "queued" ? [] : variant.delegateSteps, report: child.state === "done" ? sample.results[i] : "", files: [] };
+      }
       case "agent.history.list": {
         const turns = byMember(data.turns, p).filter(turn => p.conversation_id === undefined || turn.conversation_id === p.conversation_id);
           if (p.after_id !== undefined) {
@@ -2071,7 +2071,7 @@ export function installMock(fixture, config = {}, target = window) {
       case "background.questions.list": {
         if (variant.roomQuestion && p.room_id === 1) return { questions: [{ id: "room-q", task_id: 950, member_id: 1, prefix: "問", text: "本機指令", tier: "T2", created_at_ms: data.now, expires_at_ms: data.now + 1800000, room_id: 1,
           permission: { id: "room-q", source: "background", kind: "local_command", service: "小晴", tool: "local_exec", summary: "Get-ChildItem -LiteralPath app -Force", reason: "D:\\專案", digest: "room-digest", always: false, state: "pending", expires_at_ms: data.now + 1800000 } }] };
-        return { questions: localQuestion && p.member_id === 1 ? [localQuestion] : [] };
+        return { questions: localQuestion && p.member_id === localQuestion.member_id ? [localQuestion] : [] };
       }
       case "owner_questions.bring": {
         const turn = data.turns.find(turn => turn.owner_questions?.some(question => question.id === p.id));

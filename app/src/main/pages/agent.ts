@@ -76,8 +76,8 @@ import { endThread, standingQuestions } from "../standing-question";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
-import { openPeerChat, type PeerChatView } from "../peer-chat";
-import { exchangeView } from "../exchange-line";
+import type { PeerChatView } from "../peer-chat";
+import { openMemberConversation } from "../subagent-chat";
 import { dayLabel, describeError } from "../format";
 import { CHATGPT_USAGE_URL, CLAUDE_USAGE_URL } from "../cli-brains";
 import { CLIS } from "../cli-list";
@@ -2738,10 +2738,9 @@ export function createAgent(app: AppContext, places?: {
       case "detail":
         toggleDetail(act);
         break;
-      case "peer-chat":
-        peer?.close();
-        peer = openPeerChat(memberChat, act, () => turns.flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) ? [exchangeView(turn)] : [])]),
-          (id, fallback) => ({ name: members.nameOf(id) || fallback, face: members.faceOf(id, 28), accent: members.accentOf(id) }), () => { peer = null; });
+      case "peer-chat": case "subagent-chat":
+        peer = openMemberConversation(memberChat, act, () => turns, (id, fallback) => ({ name: members.nameOf(id) || fallback,
+          face: members.faceOf(id, 28), accent: members.accentOf(id) }), waiting, () => state.files, () => { peer = null; });
         break;
       case "copy-message":
         void copyMessage(act);
@@ -3092,7 +3091,8 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "MembersChanged") slashMenu.invalidate();
     if (wantsRefresh(event)) {
       if (event.type === "WorkerChanged") {
-        for (const turn of turns) if (turn.task?.id === event.task_id || turn.handoffs?.some(handoff => handoff.task_id === event.task_id)) dirtyTurnIds.add(turn.id);
+        peer?.changed?.(event.task_id);
+        for (const turn of turns) if (hasWorkerTask([turn], event.task_id)) dirtyTurnIds.add(turn.id);
         const loaded=hasWorkerTask(turns,event.task_id);
         if (!loaded && visible && !roomPane.active && renderedPage!==pageStamp()) render();
         scheduleRefresh(loaded ? 0 : 1000+REFRESH_DELAY_MS);
