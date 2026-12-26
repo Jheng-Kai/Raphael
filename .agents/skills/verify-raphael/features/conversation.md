@@ -1238,7 +1238,7 @@ A reply keeps unimportant thinking text out of the way and still says the key po
 CLI member says waits for the CLI's next event (`agent/cli/loop.py` `_release_held`). When a step follows,
 only one opening said before the first step becomes a bubble (「可以，我先…」), a plain sentence included in the
 owner's private conversation (`_progress`; an API model's first note in `agent/narration.py`), and the rest is
-`progress` in the folded work. At a private handover, one short line about the new message before the next tool call is a reply beneath it, counts as given and stays out of the final answer. A silent model gets no second request and tool calls without words publish
+`progress` in the folded work. At a private handover, a question calls for an answer first. A tool call without a line carries one follow-up in its result. As before, one short line about the new message before the next tool call is a reply beneath it, counts as given and stays out of the final answer. A silent model gets no second request and tool calls without words publish
 no progress line (`agent/first_word.py`, R-TEXT-16, `tests/agent/test_first_word.py`). A message the CLI marks as its answer, and the terminal result, show at once,
 so an answer split with `<<<next message>>>` appears whole. `MESSAGE_RULES` (`agent/answers.py`) ask for no opening
 when the answer is ready, one short line back that fits the message when it takes work, words between steps only for a
@@ -3499,9 +3499,11 @@ the work running now, then the file's turn, which takes the text behind it at it
 (core/tests/agent/test_steering.py::test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step,
 core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep_fifo_order).
 
-R-QUEUE-YES-01 adds Allow once by text to a single private permission. The card and the answer stay together in history. Only an explicit card press saves a standing approval. A short courtesy may come before or after a complete yes. Questions and conditions never grant permission.
+R-WORK-25 shows up to three quiet local command waits and a count above any standing question, with a stop button on each visible wait. See standing-question.ts.
 
-Under R-QUEUE-13 any other text at a permission card is "no, do this instead". After `_hand_words`
+R-QUEUE-YES-01 uses a separate safety judgment on a single desktop permission. The bubble appears immediately. Only a clear, unchanged approval can allow once. Additional text goes to the member once. Uncertain or interrupted messages return to the draft. A press wins and is the only way to save standing approval. See agent/permission_decision.py, agent/typed_permission.py and typed-permission.ts.
+
+Under R-QUEUE-13 a message judged other at a permission card is "no, do this instead". After `_hand_words`
 gives the loop the words, `_replace_cards` answers each card that loop waits on no through
 `Confirmations.resolve` (shown `denied`) and continues it with `REPLACED_NOTE` (`_confirm_plugin(replaced=True)`):
 an API loop reads the refusal and then the message; a CLI tool call returns the refusal, and Antigravity finds the

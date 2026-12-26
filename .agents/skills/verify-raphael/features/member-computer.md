@@ -1929,6 +1929,8 @@ member's, rooms, exchanges, Telegram/Slack/Discord, background tasks, routines a
 every permission mode. The fast router (Jev) is asked about a quick question alone. What such a turn shows on a screen
 (a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so.
 
+In private chats a local background job wakes its member on completion (R-WORK-25). The member can finish the turn and later read or stop that job in the same conversation. A leading long sleep is refused in a foreground command.
+
 The local commands (`mcp:local/local_exec`, `mcp:local/local_job`, its background jobs, and a CLI brain's own command)
 run hidden on the owner's PC from every turn and task, through the approval machinery: the
 first-consent card and the chat approvals without a timer in a private conversation at this computer, the 30-minute

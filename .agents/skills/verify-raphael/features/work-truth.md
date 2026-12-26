@@ -112,6 +112,7 @@ tool snapshots and the single CLI driver.
   (`_resume_after_restart`): the new task has `rerun_of`, its earlier steps reach the model in
   `_earlier_attempt` with the restart note, and the cut task ends `interrupted` with reason
   `restart_resumed` and no report. A resume cut again ends interrupted with the usual report.
+- R-WORK-25 uses independent command keys in the same alarm queue. Local completion wakes the private chat after its current turn ends. The result is outside data. A restart reports an unknown end for a command cut off at shutdown. See background/alarms.py and tests/background/test_command_wakes.py.
 - `set_alarm` writes one queued `worker_tasks` row per member and conversation (`dispatch_policy='alarm'`,
   `ready_at_ms` the due time, `idempotency_key` the destination). The queue pump skips it until due and
   wakes on a timer; when it rings it gets a turn with source `alarm` and runs as outside data, so its note
