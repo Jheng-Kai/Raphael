@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
+  "agentHistoryList", "subagentConversation", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet", "ownerQuestionAnswer",
@@ -758,6 +758,38 @@ test("a steered bubble waits below the live line then divides the work at the re
  expect(document.querySelectorAll('.thread .owner-message')).toHaveLength(2);
  expect(thread().split(reply)).toHaveLength(2);
  expect(bubble()).toBe(original);
+});
+
+test("the count opens a live subagent conversation and only its own worker changes refresh its work", async () => {
+  const task = { task_id: 47, source_turn_id: 11, member_id: 0, model: "sample", model_name: "Sample", state: "running" as const,
+    reason: null, waiting_owner: 0, created_at_ms: Date.now() };
+  const page = { ...task, goal: "Check the schedule", context: "Read all dates", steps: [], report: "", files: [] };
+  turns = [live({ delegates: [task] })];
+  api.subagentConversation.mockResolvedValue(page);
+  mount(); await flush();
+  expect(api.subagentConversation).not.toHaveBeenCalled();
+  $(".thread [data-subagent-turn]").click();
+  await flush();
+  expect(api.subagentConversation).toHaveBeenCalledExactlyOnceWith(1, 11, 47);
+  const view = $(".peer-chat");
+  expect(view.textContent).toContain(page.goal);
+  const change = { type: "WorkerChanged" as const, task_id: 47, state: "running", running: true };
+  await refresh({ ...change, task_id: 48 });
+  expect(api.subagentConversation).toHaveBeenCalledOnce();
+  api.subagentConversation.mockResolvedValue({ ...page, steps: [{ kind: "progress", text: "Checking Friday." }] });
+  await refresh(change);
+  expect($(".peer-chat")).toBe(view);
+  expect(view.textContent).toContain("Checking Friday.");
+  expect(api.subagentConversation).toHaveBeenCalledTimes(2);
+  turns = [live({ delegates: [{ ...task, state: "done" }] })];
+  api.subagentConversation.mockResolvedValue({ ...page, state: "done", report: "The plan is ready." });
+  await refresh({ ...change, state: "done", running: false });
+  expect($(".peer-chat [data-reply]").textContent).toContain("The plan is ready.");
+  expect(view.querySelector(".live-presence")).toBeNull();
+  $(".peer-close").click();
+  expect(view.isConnected).toBe(false);
+  await refresh(change);
+  expect(api.subagentConversation).toHaveBeenCalledTimes(3);
 });
 
 test("a colleague's exchange that came while the member worked stands above its live line, and above its reply once done", async () => {

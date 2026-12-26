@@ -1056,6 +1056,10 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<nav id="nav"><div class="mb-top"><button class="btn icon mb-tool" data-col="other" style="background:#fff;border:1px solid #888"></button></div></nav>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-16', 'R-UI-18']);
   });
+  it("keeps the round subagent buttons in the conversation header", () => {
+    const { audit } = productAudit('<div class="peer-head"><button class="btn icon subagent-nav" style="border:0;background:gray"></button></div><button class="btn icon subagent-nav" style="border:0;background:gray"></button>');
+    expect(audit().productRules.filter(item => item.rule === "R-UI-16")).toHaveLength(1);
+  });
   it("allows the specified round sidebar action surface while rejecting unrelated icon surfaces", () => {
     const { audit } = productAudit('<nav class="side"><button class="btn icon sidebar-tool" style="border:0;background:gray"></button></nav><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);

@@ -37,7 +37,7 @@ Offline checks from `app/`: `npx vitest run src/main/pages/agent-cards.test.ts s
 src/main/pages/agent-page.test.ts src/main/background-questions.test.ts`. On a test build: press yes on a T3 question at once
 and again a moment later; stop a turn that waits at a question and see the shell's question close.
 
-## Sub-workers a member started (R-DELEGATE-01..04)
+## Subagents a member started (R-DELEGATE-01..04)
 
 A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
 
@@ -55,10 +55,24 @@ cost stays US$0.02 and the spend counts the child once
 one batch can still take its parent past the cap before the parent's next call; the count lives in the run and is not
 rebuilt for a task recovered after a restart.
 
-What the owner sees (delegate-line.ts, R-DELEGATE-04) is one centred, folded line under the member's answer, `delegate.started` with `delegate.count` ("Started N sub-workers"), with one quiet state, and under it a row for each: its goal, its model, its steps and its state, and what it said once done. It is drawn from `turn.delegates`, which the core reads from the member's own tasks (`delegate_views_for_turns`); they are not colleagues, so there is no face and no member-to-member conversation. delegate-running opens the line over one done, one running, one queued and one waiting for the owner's yes; delegate-done is three finished sub-workers, which keep the line folded and add no state words. The checks read that the line is one centred `details` line inside the conversation column, its count and its one state, the row of each sub-worker with its model, step count and state words, and that a row stays inside its panel. Core behavior (the tool, the tools a sub-worker is kept from, the places, the stop and the restart) is covered by `core/tests/background/test_delegate.py`; a real CLI or provider run of a sub-worker is not exercised offline.
+The centred line in the member’s thread (R-DELEGATE-04, `delegate-line.ts`) links the subagent count. Check
+`delegate-running` for four subagents in progress and `delegate-done` for the same line with no state. Press the
+count to open the first waiting subagent, otherwise the first running one or number 1. The member’s conversation
+and the subagent view share the frame in `conversation-view.ts`, including the latest button, Close conversation
+and Escape. There is no composer. With several subagents, the round buttons and arrow keys move in start order.
+Check that both end buttons keep their places when disabled, that text fields keep their keys and that each
+thread keeps its reading place through updates and a trip to another subagent.
+
+In `subagent-running` check number 2 of 4, the member’s full request, the numbered badge, actions, public words
+and working dots. Check the table, link and model in `subagent-finished`, the reason in `subagent-failed`, the
+jump to the member’s card in `subagent-waiting` and the absence of arrows and position in `subagent-one`.
+Check the light theme, the narrow window and 1920 by 1080 at 140% zoom. The new public words survive a restart.
+Older tasks can show only the steps and report previously saved. Native activity appears only when a program
+supplies a name and state. The offline tests in `core/tests/background/test_delegate.py` and
+`core/tests/background/test_subagents.py` cover execution and scoped reads. Live providers require separate checks.
 
 ```powershell
-npm run look -- delegate-running delegate-done handoff-group handoff-group-done --theme both --width 1120,720,1920x1080
+npm run look -- delegate-running delegate-done subagent-running subagent-finished subagent-failed subagent-waiting subagent-one handoff-group handoff-group-done --theme both --width 1120,720,1920x1080
 ```
 
 ## Command-line runs share their cached prefix (R-TOOL-17)

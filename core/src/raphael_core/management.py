@@ -411,7 +411,7 @@ OWNER_ONLY_SETTINGS = {
 }
 
 READ_ONLY_RPCS = frozenset("""
-agent.history.list agent.history.search agent.history.sent
+agent.history.list agent.history.search agent.history.sent agent.history.subagent
 attachments.get audio.devices background.questions.list background.waiting.list
 brains.cli chatgpt.models chatgpt.status computer.viewer_status computer.wallpaper
 connectors.catalog connectors.categories connectors.status connectors.toolkit connectors.tools

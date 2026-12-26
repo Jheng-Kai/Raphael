@@ -14,6 +14,7 @@ import type { AvatarCrop } from "./avatar";
 import type { CliAllowances, ConversationContext, UsageAnalytics, UsageRange } from "./usage-analytics-types";
 import type {
   AgentQuestion,
+  SubagentConversation,
   AgentTurn,
   OwnerQuestion,
   ProactiveTask,
@@ -193,6 +194,8 @@ export interface AgentHistoryQuery {
 }
 
 export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; plan?: ProactiveTask; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number; trimmed?: boolean }> => core("agent.history.list", q);
+export const subagentConversation = (conversation: number, turn: number, task: number): Promise<SubagentConversation> =>
+  core("agent.history.subagent", { conversation_id: conversation, turn_id: turn, task_id: task });
 export const agentSent = async (scope: { member_id: number } | { room_id: number }, limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { ...scope, limit })).texts;
 export const agentHistoryClear = (): Promise<{ deleted: number }> => core("agent.history.clear", { member_id: 0 });
 export const workerCancel = (taskId: number): Promise<{ cancelled: boolean }> => core("worker.cancel", { task_id: taskId });

@@ -3185,7 +3185,7 @@ class AgentService:
                 self._cli_loops.add(loop)
                 loop.on_done = self._cli_loops.discard
                 loop.connected = connected
-
+                loop.subagent = lambda item: self._message(ask, "event", json.dumps(item, ensure_ascii=False))
                 async def search_allowed():
                     return (snapshot.ref("web_search") is not None and self._tools.searches_itself(settings.model)
                             and await self._gate.search_permission(ask_context(ask), language=ask.language, ledger=ledger,

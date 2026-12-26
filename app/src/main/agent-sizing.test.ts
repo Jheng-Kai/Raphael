@@ -210,6 +210,22 @@ test("a closed work section takes no room, so a message with nothing answered ye
   expect(agent).toContain(".tn > .ra:not(:has(> .ra-face, > .ra-body > :not(.work-section:not(.is-open), [data-desktop-slot]:empty))) { display: none; }");
 });
 
+test("the subagent controls fit a narrow window and a full desktop at 140 percent zoom", () => {
+  const sheet = read("styles.css"), peer = read("conversations.css");
+  expect(peer).toMatch(/\.peer-head \{[^}]*min-width: 0;[^}]*padding: 0 var\(--sp-3\)/);
+  expect(peer).toContain(".peer-head:has(.subagent-pill) { gap: var(--sp-2); }");
+  expect(peer).toContain(".subagent-pill::after { content: attr(data-widest);");
+  expect(peer).toContain(".subagent-index { flex: none; }");
+  expect(sheet).toContain("--layout-card-max: calc(12 * var(--sp-6));");
+  const space = (n: number) => Number(new RegExp(`--sp-${n}: (\\d+)px`).exec(sheet)![1]);
+  const diameter = Number(/\.peer-head,[^{}]*\.btn\.icon,[^{]*\{ flex: none; width: (\d+)px;/.exec(sheet)![1]);
+  const width = 12 * space(6) + 2 * (space(2) + space(3) + diameter + parseInt(value("pa-chat-pad")));
+  const narrowBar = Number(/max-width: 767px\) \{ :root \{ --sidebar-width: (\d+)px/.exec(read("sidebar.css"))![1]);
+  const wideBar = Number(/--sidebar-width: (\d+)px/.exec(sheet)![1]);
+  expect(width + narrowBar).toBeLessThanOrEqual(720);
+  expect(width + wideBar + parseInt(value("pa-det"))).toBeLessThanOrEqual(1920 / 1.4);
+});
+
 test("in a conversation between members a small face stands level with the last line of its bubble, and the way to the newest message clears the close button", () => {
   const peer = strip(read("conversations.css"));
   expect(peer).toMatch(/\.page-agent \.tn\.peer-line > \.ra \{ --pa-ra-face: 24px;[^}]*align-items: end;/);
@@ -218,7 +234,7 @@ test("in a conversation between members a small face stands level with the last 
   expect(peer).toContain(`.peer-chat > .btn.peer-latest { bottom: calc(var(--sp-4) + 4px + ${close} + 6px); }`);
   expect(peer).toContain(".peer-foot { display: flex; justify-content: center; padding: var(--sp-3) 0 calc(var(--sp-4) + 4px); }");
   expect(peer.match(/\.peer-latest[^{]*\{/g)).toHaveLength(1);
-  expect(strip(read("peer-chat.ts"))).toContain('"conversation-latest peer-latest"');
+  expect(strip(read("conversation-view.ts"))).toContain('"conversation-latest peer-latest"');
   expect(strip(read("agent.css"))).toContain(".page-agent .btn.conversation-latest { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; width: 32px; height: 32px;");
 });
 

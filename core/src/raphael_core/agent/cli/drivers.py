@@ -767,6 +767,10 @@ class Driver:
                 if method == "turn/started" and (params.get("turn") or {}).get("rootTurnId") == self.turn:
                     self._subagent_turns[thread] = params["turn"].get("id")
                 elif method == "turn/completed":
+                    ended = params.get("turn") or {}
+                    if (thread in subagent_models and ended.get("id") and self._subagent_turns.get(thread) == ended["id"]
+                            and ended.get("status") in ("completed", "failed", "interrupted")):
+                        yield Event("subagent_end", data={"id": thread, "kind": ended["status"]})
                     self._subagent_turns.pop(thread, None)
                 elif (method == "item/completed" and thread in subagent_models
                       and self._subagent_turns.get(thread) == params.get("turnId") and (item := params.get("item") or {}).get("type") == "webSearch"

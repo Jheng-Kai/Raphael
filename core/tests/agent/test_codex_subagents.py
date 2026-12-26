@@ -131,6 +131,11 @@ async def test_only_the_members_thread_answers_and_each_subagent_request_is_coun
     tracker = Activity(lambda method, data: states.append(data["state"]))
     loop = member("cli:codex:large?effort=ultra")
     loop.ledger = ledger_for(conn)
+    children = []
+    loop.subagent = children.append
+    loop._subagent({"id": "unnamed", "kind": "started"})
+    loop._subagent({"id": "unnamed", "kind": "completed"})
+    assert children == []
     with tracker.turn(5) as turn:
         loop.activity_turn = turn
         events = await play(loop, monkeypatch, *packets)
@@ -141,6 +146,10 @@ async def test_only_the_members_thread_answers_and_each_subagent_request_is_coun
     assert [event.data for event in events if event.kind == "subagent"] == [
         {"id": "child", "kind": "started", "path": "/root/child", "model": "small", "effort": "xhigh"},
         {"id": "child", "kind": "completed", "path": "/root/child", "model": "small", "effort": None}]
+    assert children[0]["state"] == "running" and children[-1]["state"] == ("done" if status == "completed" else "failed")
+    assert len({child["key"] for child in children}) == 1
+    assert all(child["name"] == "child" and child["model"] == "small" for child in children)
+    assert "Partial answer" not in str(children) and "Private thought" not in str(children)
     assert states == ["thinking", "working", "thinking", "done", "idle"]
     assert (loop._usage["context_tokens"], loop._usage["context_window"]) == (307, 128000)
     assert loop.ledger.model == "cli:codex:large?effort=ultra"
@@ -158,6 +167,7 @@ async def test_a_subagents_success_does_not_hide_the_members_failure():
     driver.child = connection(*activity("started"), started("child"), *message("child", "Partial answer."),
                               completed("child"), completed(status="failed"))
     events = [event async for event in driver._rpc("Count", "", "", "", None, None)]
+    assert [event.data for event in events if event.kind == "subagent_end"] == [{"id": "child", "kind": "completed"}]
     assert events[-1].kind == "error"
     assert not any(event.kind in ("final", "message", "text_delta") for event in events)
 

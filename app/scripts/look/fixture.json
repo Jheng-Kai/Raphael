@@ -53,11 +53,11 @@
   "identifiersSample": {"owner": "請用 connections_list 查詢，回報 your_connections，再用 COMPOSIO_SEARCH_TOOLS 找 GMAIL_GET_PROFILE 和 spreadsheet_id", "reply": "好，我會先呼叫 connections_list，回報 your_connections 的結果；**COMPOSIO_MULTI_EXECUTE_TOOL** 與 spreadsheet_id 之後再用。", "request": "請用 COMPOSIO_SEARCH_TOOLS 找 GOOGLESHEETS_GET_SPREADSHEET_INFO，再把 spreadsheet_id 回報給我：connections_list、your_connections。", "result": "已查完，connections_list 與 your_connections 都正常，spreadsheet_id 是範例。"},
   "peerChatSample": {"yesterdayRequest": "昨天的天氣整理寄出了嗎？", "yesterdayResult": "昨天的天氣整理已經寄出。", "earlierQuestion": "請先整理範例專案的進度。", "earlierAnswer": "範例專案的進度已整理好。", "earlierRequest": "範例專案的進度表在哪裡？", "earlierResult": "進度表在共用資料夾的範例專案底下，最新一版是上週五更新的。", "otherRequest": "範例報告的格式確定了嗎？", "otherResult": "格式已確定，沿用上一期的範本。", "request": "今天的範例檢查做完了嗎？", "result": "做完了，三個項目都通過，只有一個標題需要再確認。"},
   "delegateSample": {
-    "request": "Check the sample project in three parts.",
-    "answer": "The three parts of the sample project are checked.",
-    "goals": ["Read the sample plan and list its open questions", "Run the sample checks and report what fails", "Summarise the sample changelog and name its largest change"],
-    "results": ["Four open questions are listed.", "Two checks fail: sample-a and sample-b.", "The changelog is summarised."],
-    "models": [["cli:codex", "Codex CLI"], ["vendor/sample-model", "sample-model"], ["cli:claude", "Claude Code"]]
+    "request": "Check the milestones in our launch plan.",
+    "answer": "I started checking the plan.",
+    "goals": ["Check the dates for the first milestone.", "Check whether the second milestone is on schedule.", "List any changes to the review dates.", "Check the final delivery date with the team."],
+    "context": "Use the revised project plan and compare it with the published schedule. Flag any difference of more than a day.",
+    "results": ["The first milestone is on track.\n\n| Milestone | Planned | Current |\n| --- | --- | --- |\n| Draft | May 2 | May 2 |\n| Review | May 6 | May 7 |\n\n[Open the schedule](https://example.org/schedule)", "The second milestone is on schedule.", "Review moved by one day.", "Delivery is confirmed."]
   },
   "handoffGroupSample": {
     "people": ["Ada", "Ben", "Cleo", "Dara", "Eli", "Fran"],

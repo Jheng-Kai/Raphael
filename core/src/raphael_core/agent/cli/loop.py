@@ -423,6 +423,8 @@ class CliLoop:
         self.images = [attachment for attachment in attachments if attachment.is_image]
         self._frames = None
         self.progress, self.thinking, self.event, self.execute = progress, thinking, event, execute
+        self.subagent = None
+        self._subagents = {}
         self.seen, self.batch_calls = [], []
         self.tool_messages = []
         self.response = None
@@ -1560,6 +1562,27 @@ class CliLoop:
             self.acknowledge_owner_resume()
             self.acknowledge_owner_resume = None
 
+    def _subagent(self, data):
+        if not self.subagent:
+            return
+        key, kind = data["id"], data["kind"]
+        if kind == "started":
+            path = data.get("path")
+            name = path.rstrip("/").rsplit("/", 1)[-1].strip() if isinstance(path, str) else ""
+            if not name:
+                return
+            self._subagents[key] = {"type": "subagent", "key": uuid.uuid4().hex, "name": name,
+                                     "model": data.get("model") or "", "state": "running"}
+        elif key not in self._subagents or kind not in ("completed", "failed", "interrupted"):
+            return
+        else:
+            child = self._subagents[key]
+            state = "done" if kind == "completed" else kind
+            if child["state"] in (state, "failed", "interrupted"):
+                return
+            child["state"] = state
+        self.subagent(dict(self._subagents[key]))
+
     async def _stream_attempt(self, name, command, model, server, session, workspace, steps, *, user, heard=None):
         heard = heard if heard is not None else {"events": Counter(), "text_chars": 0, "message_chars": []}
         self._buffer = self._thought = ""
@@ -1694,7 +1717,10 @@ class CliLoop:
                     if (line := public_line(self._thought, "auto")) and self._fits(line):
                         self.thinking(line[:240])
                     self._thought = ""
-                elif event.kind == "subagent":
+                elif event.kind in ("subagent", "subagent_end"):
+                    self._subagent(event.data)
+                    if event.kind == "subagent_end":
+                        continue
                     if event.data["kind"] == "started":
                         steps.start(event.data)
                     elif event.data["kind"] in ("completed", "interrupted"):

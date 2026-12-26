@@ -967,14 +967,19 @@ export interface RoomMessage {
 
 export interface DelegateView {
   task_id: number; source_turn_id: number; member_id: number;
-  title: string; goal: string;
   state: "queued" | "running" | "waiting" | "done" | "failed" | "limit" | "cancelled" | "interrupted";
   reason: string | null;
   model: string; model_name: string;
-  model_calls: number; tool_calls: number; cost_usd: number;
-  created_at_ms: number; started_at_ms: number | null; finished_at_ms: number | null;
+  created_at_ms: number;
   waiting_owner: number;
-  result: string;
+}
+
+export interface SubagentConversation extends DelegateView {
+  goal: string;
+  context: string;
+  steps: ((AgentStep & { present?: string }) | { kind: "progress" | "reply"; text: string })[];
+  report: string;
+  files: { id: string; name: string }[];
 }
 
 export interface HandoffView {
