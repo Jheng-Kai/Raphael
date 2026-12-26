@@ -418,8 +418,8 @@ it("checks the original idea card in the feed after Start", () => {
   const { document } = browser;
   document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz-mode="nav"></header>
     <div class="thread"><div class="tn" data-id="4"><div class="rz-offer"><button class="rz-link" data-rz="open-task" data-task="7">
-    <span class="attachment-icon"><span class="think"><i></i><i></i><i></i></span></span>
-    <span class="attachment-name"><small class="rz-link-kind">進行中 0/4</small><small>Sample goal</small></span></button></div></div></div></div>`;
+    <span class="attachment-name"><small class="rz-link-kind">進行中 0/4</small><small>Sample goal</small></span>
+    <span class="rz-mark"><span class="think"><i></i><i></i><i></i></span></span></button></div></div></div></div>`;
   for (const node of document.querySelectorAll("*")) {
     node.checkVisibility = () => true;
     node.getBoundingClientRect = () => ({ width: 44, height: 44 });

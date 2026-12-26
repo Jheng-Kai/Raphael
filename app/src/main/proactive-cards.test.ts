@@ -178,7 +178,7 @@ describe("a card in Raphael's feed", () => {
     expect(feedCardsHTML(turn).match(/data-rz="open-task"/g)).toHaveLength(1);
   });
 
-  test("every task keeps the idea frame with a state tile, its words and the right summary", () => {
+  test("every task keeps the idea frame with its words and a bare state mark at the end", () => {
     const event = { type: "task_card", task_id: 5, conversation_id: 40, title: "Sample", reason: "Original reason" };
     for (const state of ["running", "needs", "review", "done"] as const) {
       const item = task({ state, goal: "Compare the lists", status: "Latest summary" });
@@ -191,6 +191,8 @@ describe("a card in Raphael's feed", () => {
       expect(html).toContain(`<small>${state === "running" ? item.goal : item.status}</small>`);
       if (state === "running" || state === "needs") expect(html).toContain('<span class="think"><i></i><i></i><i></i></span>');
       else expect(html).toContain('class="rz-tick"');
+      expect(html).toMatch(/<\/span><span class="rz-mark" aria-hidden="true">.*<\/span><\/button><\/div>$/);
+      expect(html).not.toContain("attachment-icon");
     }
     expect(feedCardHTML(event)).toContain("Original reason");
     expect(feedCardHTML({ ...event, state: "review" })).toContain("Original reason");
@@ -200,6 +202,8 @@ describe("a card in Raphael's feed", () => {
     expect(css).toMatch(/\.rz-link\[data-rz-state="needs"\] \.think i \{[^}]*animation: none;[^}]*var\(--wait\)/);
     expect(css).toContain(".rz-link .rz-tick.is-pop");
     expect(css).toMatch(/\.rz-offer \.attachment-name small:not\(\.rz-link-kind\) \{ min-height: 2lh; \}/);
+    expect(css).toContain(".rz-offer .rz-mark { display: flex; flex: none; }");
+    expect(css).not.toContain(".rz-offer .attachment-icon");
   });
 
   test("says where its task is now, and what it was told only while the task is not known", () => {

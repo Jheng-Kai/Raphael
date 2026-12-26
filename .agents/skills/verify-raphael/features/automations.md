@@ -15,8 +15,8 @@ card keeps the current view and reading position. The preview closes. A row slid
 reduced motion), independently of other starts. A failed start restores it in place and shows the error.
 A task has one card in the feed, on the visible proposal or starting reply when present, otherwise in a quiet turn by
 itself. A card in a slime's own chat stays there too. The whole task card opens the conversation. It keeps the idea frame,
-44 px tile, title and space for the reason. The state and goal change in place to the waiting reason or the outcome.
-Three moving dots turn still and orange when the task needs the owner. A result gets a tick which pops once if it arrives
+title and space for the reason. The state and goal change in place to the waiting reason or the outcome.
+The state mark stands at the end, where Start stood, with no tile around it. Three moving dots turn still and orange when the task needs the owner. A result gets a tick which pops once if it arrives
 on screen. Reduced motion keeps both still. The header, card and Tasks row count steps only for several steps in progress.
 The result stays in the task's conversation. Only that conversation gets the unread mark and the result's one finished
 notice. Each wait gives one needs_input notice when enabled. Neither adds a feed message. The sidebar remembers results

@@ -4849,7 +4849,7 @@ export function checkRendered(name, context = {}) {
       require(!card.nextElementSibling && card.querySelectorAll(".think i").length === 3 &&
         words(card.querySelector(".rz-link-kind")) === "進行中 0/4" && words(card.querySelector(".attachment-name small:last-child")) === focus().goal,
         "the running card keeps its goal and shows its count without Start");
-      require(Math.abs(card.querySelector(".attachment-icon").getBoundingClientRect().width - 44) < 0.5, "the tile keeps its size");
+      require(card.lastElementChild.matches(".rz-mark") && !card.querySelector(".attachment-icon"), "the state stands at the end without a tile");
       require(look.proactiveProposals().find(item => item.id === 1).state === "accepted" && calls("proactive.proposal_start").length === 1, "the proposal is settled by one call");
       return { check: name };
     }

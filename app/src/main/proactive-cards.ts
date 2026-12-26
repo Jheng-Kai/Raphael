@@ -1,4 +1,3 @@
-import { pageIcon } from "./attachments";
 import { backgroundQuestionHTML } from "./background-questions";
 import { cardHTML, waitingCloseHTML } from "./card";
 import { t } from "./i18n";
@@ -124,9 +123,9 @@ export type ProposalAway = "asked" | "leaving" | "gone";
 export interface ProposalStands { away?: ProposalAway; start?: string; makes?: string; task?: ProactiveTask }
 export type ProposalOf = (proposalId: number) => ProposalStands;
 
-const feedLinkHTML = (attrs: string, tile: string, title: string, kind: string, reason = ""): string =>
-  `<button type="button" class="btn attachment-file rz-link"${attrs}>${tile}` +
-  `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(plainLine(reason))}</small>` : ""}</span></button>`;
+const feedLinkHTML = (attrs: string, title: string, kind: string, reason = "", mark = ""): string =>
+  `<button type="button" class="btn attachment-file rz-link"${attrs}>` +
+  `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(plainLine(reason))}</small>` : ""}</span>${mark}</button>`;
 
 const proposalStands = (event: FeedEvent, proposalOf?: ProposalOf): ProposalStands | undefined =>
   event.proposal_id === undefined ? undefined : proposalOf?.(event.proposal_id);
@@ -142,13 +141,13 @@ export function feedCardHTML(event: FeedEvent, taskById?: TaskById, proposalOf?:
     const reason = task ? (state === "running" ? task.goal : task.status) : event.reason;
     return '<div class="rz-offer">' + feedLinkHTML(
       ` data-rz="open-task" data-task="${taskId}" data-conversation="${task?.conversation_id ?? event.conversation_id}" data-rz-state="${state}"`,
-      `<span class="attachment-icon" aria-hidden="true">${mark}</span>`, task?.title ?? event.title!,
-      task ? taskStandsText(task) : taskStateText(state), reason) + '</div>';
+      task?.title ?? event.title!, task ? taskStandsText(task) : taskStateText(state), reason,
+      `<span class="rz-mark" aria-hidden="true">${mark}</span>`) + '</div>';
   }
   if (stands?.away === "gone") return "";
   const id = ` data-proposal="${event.proposal_id}"`;
   return `<div class="rz-offer${stands?.away === "leaving" ? " is-away" : ""}">` +
-    feedLinkHTML(` data-rz="open-ideas"${id}`, pageIcon("sparkle"), event.title!, [t("proactive.idea"), stands?.makes].filter(Boolean).join(" · "), event.reason) +
+    feedLinkHTML(` data-rz="open-ideas"${id}`, event.title!, [t("proactive.idea"), stands?.makes].filter(Boolean).join(" · "), event.reason) +
     (stands?.start && !stands.away ? btn(esc(stands.start), "pri", ` data-rz="start-idea"${id}`) : "") + `</div>`;
 }
 
