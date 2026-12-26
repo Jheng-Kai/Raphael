@@ -879,22 +879,19 @@ class TaskRun:
         if reply.get("billing"):
             fields["cost_usd"] = reply["billing"]["cost_usd"] or 0
         self._end_step(sent, **fields)
-        if reply.get("ok") and (ref is not None and (ref.server == "media" or ref.server == "computer" and ref.name in ("attach_file", "dataset"))):
-            from ..services.artifacts import artifact_payload
-            payload = artifact_payload(reply.get("content", ""), self._attachment_store)
-            if payload:
-                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
+        if ref.server in ("media", "computer"):
+            from ..services.artifacts import deliveries, artifact_payload
+            from ..services.generated_media import GENERATORS
+            content = reply.get("content", "")
+            if reply.get("ok") and ref.server == "media" and ref.name in GENERATORS:
+                if payload := artifact_payload(content, self._attachment_store):
+                    for key in arguments.get("replaces", ()):
+                        self.attachment_outputs.pop(key, None)
+                    self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
+            for payload in deliveries(ref, reply.get("ok"), reply.get("kind"), content, self._attachment_store):
+                if "attachment" in payload:
+                    self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
                 self._artifact(payload)
-        elif reply.get("ok") and ref is not None and ref.server == "computer":
-            from ..services.artifacts import delivered_payloads
-            for payload in delivered_payloads(reply.get("content", ""), self._attachment_store):
-                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
-                self._artifact(payload)
-        if not reply.get("ok") and ref.server == "media":
-            from ..failures import missing_for
-            missing = missing_for(reply.get("kind"), ref.name)
-            if missing:
-                self._artifact({"missing": missing.wire()})
         if reply.get("kind") == "approval_required":
             return {**reply, "kind": "not_made"}
         return reply

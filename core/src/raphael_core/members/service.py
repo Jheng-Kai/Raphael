@@ -484,7 +484,7 @@ class MembersService:
                 return
             if turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id):
                 return
-            if turn.status == "running" and not self._history.answered(turn_id):
+            if turn.status == "running" and not self._history.answered(turn_id, include_held=False):
                 return
             if self.store.mark_unread(turn.member_id, turn_id, turn.conversation_id or 0):
                 self._changed()

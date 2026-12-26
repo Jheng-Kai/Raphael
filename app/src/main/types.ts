@@ -273,6 +273,7 @@ export interface AgentTurn {
   version?: number;
   versions?: number;
   messages?: TurnMessage[];
+  held_media?: boolean;
   id: number;
   created_at_ms: number;
   question: string;

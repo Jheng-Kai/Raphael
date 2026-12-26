@@ -1720,7 +1720,7 @@ class BackgroundService:
         if not turn_id:
             return
         try:
-            if self._history.silent(turn_id):
+            if self._history.silent(turn_id) and not self._history.has_generated(turn_id):
                 prefix, text, status = "", "", "withdrawn"
             self._history.resolve(turn_id, prefix=prefix or "", text=text or "", status=status)
         except sqlite3.Error as exc:
@@ -3590,7 +3590,7 @@ class BackgroundService:
                 replies = [*replies, line]
         self._withdrawn = {ticket: owner for ticket, owner in self._withdrawn.items() if owner != task.id}
         silent = passed or state == "cancelled" and reason == "cancelled"
-        unseen = passed or state == "cancelled" and self._history.silent(task.turn_id)
+        unseen = (passed or state == "cancelled" and self._history.silent(task.turn_id)) and not self._history.has_generated(task.turn_id)
         if silent:
             prefix, text, detail, replies = "", "", None, ()
         if task.member_id != 0:

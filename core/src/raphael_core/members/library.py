@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlsplit
 from ..agent.history import performer_sql
 from ..paths import local_storage_root
 from ..services.attachment_store import ID
+from ..services.generated_media import SENT
 
 LINK = re.compile(r'!?\[([^\]\n]{0,320})\]\((?:<([^>\n]+)>|([^\s)]+))(?:\s+"[^"\n]*")?\)')
 SCAN_LIMIT = 1000
@@ -106,7 +107,7 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
     for row in conn.execute(
         "SELECT m.kind,m.text,m.at_ms,t.id AS turn_id,t.conversation_id FROM agent_messages m "
         "JOIN agent_turns t ON t.id=m.turn_id WHERE " + TO_OWNER + " "
-        "AND m.kind IN ('media','reply') ORDER BY m.at_ms DESC,m.seq DESC LIMIT ?", (member, SCAN_LIMIT)):
+        f"AND m.kind IN ('media','reply') AND {SENT} ORDER BY m.at_ms DESC,m.seq DESC LIMIT ?", (member, SCAN_LIMIT)):
         if row['kind'] == 'media':
             try:
                 payload = json.loads(row['text'])

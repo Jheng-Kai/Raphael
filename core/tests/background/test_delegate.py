@@ -115,7 +115,8 @@ async def test_one_piece_of_work_is_given_as_goal_alone(make_rig):
     assert result.ok and [item["summary"] for item in result.data["results"]] == ["Gamma is checked."]
 
 
-async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_cannot_read_it(make_rig, tmp_path, monkeypatch):
+@pytest.mark.parametrize("redo", [False, True])
+async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_cannot_read_it(make_rig, tmp_path, monkeypatch, redo):
     rig = make_rig()
     member, source = member_turn(rig)
     store = AttachmentStore(tmp_path, rig.conn)
@@ -141,7 +142,7 @@ async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_ca
         shown = kwargs["messages"][-1]["content"]
         assert 'status="ok"' in shown, shown
         created.append(json.loads(shown.splitlines()[1])["attachment"]["id"])
-        return image("edit", prompt="Edit the image", images=created.copy())
+        return image("edit", prompt="Edit the image", images=created.copy(), **({"replaces": created.copy()} if redo else {}))
 
     def report_edit(**kwargs):
         shown = kwargs["messages"][-1]["content"]
@@ -156,8 +157,10 @@ async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_ca
             rig.client.chat_calls[-1]["messages"][-1]["content"])
         assert PNG in requests[1].content
         [child] = result.data["results"]
-        assert {file["id"] for file in child["attachments"]} == set(created)
-        for key in created:
+        expected = created[-1:] if redo else created
+        assert len(created) == 2
+        assert {file["id"] for file in child["attachments"]} == set(expected)
+        for key in expected:
             assert store.owned_path(key, turn_scope(source), turn_id=source.id).read_bytes() == PNG
             with pytest.raises(RpcError, match="unavailable"):
                 store.owned_path(key, turn_scope(source))

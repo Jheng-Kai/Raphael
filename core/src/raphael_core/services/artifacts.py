@@ -37,6 +37,19 @@ def delivered_payloads(content, store, *, scope=None, turn_id=None):
             yield payload
 
 
+def deliveries(ref, ok, error, content, store, *, scope=None, turn_id=None):
+    if ref.server == "media" and not ok:
+        from ..failures import missing_for
+        if missing := missing_for(error, ref.name):
+            yield {"missing": missing.wire()}
+    elif ok and (ref.server == "media" and ref.name == "text_to_speech"
+                 or ref.server == "computer" and ref.name in ("attach_file", "dataset")):
+        if payload := artifact_payload(content, store, scope=scope, turn_id=turn_id):
+            yield payload
+    elif ok and ref.server == "computer":
+        yield from delivered_payloads(content, store, scope=scope, turn_id=turn_id)
+
+
 def turn_files(history, turn_id, store):
     scope = turn_scope(history.get(turn_id)) if turn_id else None
     seen = set()

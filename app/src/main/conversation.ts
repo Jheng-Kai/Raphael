@@ -32,8 +32,30 @@ export function newestMatch<T>(ordered: readonly T[], matches: (item: T) => bool
   return undefined;
 }
 
-export function turnMessageOrder(turn: Pick<AgentTurn, "messages">): NonNullable<AgentTurn["messages"]> {
-  return [...(turn.messages ?? [])].sort((a, b) => a.seq - b.seq);
+type MessageSource = Pick<AgentTurn, "messages"> & Partial<Pick<AgentTurn, "status">>;
+
+export function sentMessages(turn: MessageSource): NonNullable<AgentTurn["messages"]> {
+  const messages = turn.messages ?? [];
+  if (!messages.some(m => m.kind === "media")) return messages;
+  const running = ["running", "queued", "confirm"].includes(turn.status ?? "");
+  const replaced = new Set<string>();
+  const drafts = new Map<number, string>();
+  let reply = -1;
+  for (const message of messages) {
+    if (message.kind === "reply" && message.text.trim()) reply = Math.max(reply, message.seq);
+    if (message.kind !== "media") continue;
+    try {
+      const data = JSON.parse(message.text);
+      if (data?.draft !== true || typeof data.attachment?.id !== "string") continue;
+      drafts.set(message.seq, data.attachment.id);
+      if (Array.isArray(data.replaces)) for (const id of data.replaces) replaced.add(id);
+    } catch { }
+  }
+  return messages.filter(m => !drafts.has(m.seq) || (!replaced.has(drafts.get(m.seq)!) && (!running || m.seq < reply)));
+}
+
+export function turnMessageOrder(turn: MessageSource): NonNullable<AgentTurn["messages"]> {
+  return [...sentMessages(turn)].sort((a, b) => a.seq - b.seq);
 }
 
 export function turnQuestionOrder(questions: readonly OwnerQuestion[], replies: readonly { seq: number; at_ms: number }[]) {
@@ -87,7 +109,7 @@ export function visibleTurn(turn: AgentTurn): boolean {
   if (exchangeTurn(turn)) return !!(turn.question.trim() ||
     (turn.status !== "running" && turn.status !== "confirm" && (turn.detail || turn.text).trim()));
   return !!(turn.question.trim() || turn.text.trim() || turn.detail?.trim() ||
-    turn.messages?.some(message => message.text.trim()) || turn.attachments?.length || turn.handoffs?.length ||
+    sentMessages(turn).some(message => message.text.trim()) || turn.attachments?.length || turn.handoffs?.length ||
     turn.connectors?.length || turn.secrets?.length || turn.computers?.length || turn.permissions?.length || turn.drafts?.length || turn.pages?.length ||
     turn.pairings?.length || turn.templates?.length ||
     turn.status === "running" || turn.status === "confirm" || (turn.task && !stoppedQuietly(turn)) || turn.steps?.length);
@@ -97,7 +119,7 @@ const stoppedQuietly = (turn: AgentTurn): boolean => turn.task?.state === "cance
 
 const shownSince = (work: AgentTurn, from: number): boolean => {
   const over = work.status !== "running" && work.status !== "confirm";
-  return (work.messages ?? []).some(message => turnLineArrival(work, message) >= from && (over || message.kind === "reply" || message.kind === "media"));
+  return sentMessages(work).some(message => turnLineArrival(work, message) >= from && (over || message.kind === "reply" || message.kind === "media"));
 };
 
 const working = (turn: AgentTurn): boolean => turn.status === "running" || turn.status === "confirm" ||
@@ -141,7 +163,7 @@ function stretchShows(turn: AgentTurn, part: TurnPart): boolean {
   };
   if (part.from === undefined && (turn.question.trim() || turn.attachments?.length || turn.handoffs?.length || turn.drafts?.length ||
     turn.permissions?.length || turn.resumed_apps?.length || turn.resumed_secrets?.length || turn.resumed_computers?.length)) return true;
-  return (turn.messages ?? []).some(message => inside(message) && message.text.trim() !== "" &&
+  return sentMessages(turn).some(message => inside(message) && message.text.trim() !== "" &&
       (message.kind === "reply" || message.kind === "media" || (message.kind === "event" && inlineEvent(message.text)))) ||
     (turn.owner_questions ?? []).some(question => question.state !== "asked" && inside(question));
 }
@@ -204,7 +226,7 @@ const fold = (text: string): string => text.normalize("NFKC").toLocaleLowerCase(
 export function turnMatches(turn: AgentTurn, query: string): boolean {
   const q = fold(query.trim());
   if (q === "") return true;
-  return [turn.question, turn.text, turn.detail ?? "", ...(turn.messages ?? []).map(publicEventText)].some((text) => fold(text).includes(q));
+  return [turn.question, turn.text, turn.detail ?? "", ...sentMessages(turn).map(publicEventText)].some((text) => fold(text).includes(q));
 }
 
 export function highlightHTML(text: string, query: string): string {

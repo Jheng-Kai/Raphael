@@ -3,6 +3,7 @@ from collections import Counter
 
 from ..failures import is_retry_notice
 from ..messaging.words import compose, plain_replies
+from ..services.generated_media import SENT
 from ..worker.guards import wrap_untrusted
 from ..worker.owner_input import harness_message
 from .quotes import quote_context
@@ -76,8 +77,9 @@ def transcript(conn, turns):
             return sum(after >= steer["read_id"] if after is not None and steer["read_id"] is not None
                        else at_ms > steer["settled_at_ms"] for steer in steers), at_ms
 
-        for row in conn.execute("SELECT at_ms,text,kind,after_turn_id FROM agent_messages WHERE turn_id=? "
-                                "AND kind IN ('reply','progress','media') ORDER BY seq", (turn.id,)):
+        for row in conn.execute("SELECT m.at_ms,m.text,m.kind,m.after_turn_id FROM agent_messages m "
+                                "JOIN agent_turns t ON t.id=m.turn_id WHERE m.turn_id=? "
+                                f"AND m.kind IN ('reply','progress','media') AND {SENT} ORDER BY m.seq", (turn.id,)):
             if row["kind"] == "progress" and is_retry_notice(plain_replies([row["text"]])[0]):
                 continue
             if row["kind"] == "media":

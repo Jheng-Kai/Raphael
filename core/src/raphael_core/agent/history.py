@@ -174,6 +174,15 @@ def _anything(step: Step) -> bool:
     return True
 
 
+def insert_message(conn, turn_id, kind, text, at_ms):
+    return conn.execute(
+        "INSERT INTO agent_messages (turn_id, seq, kind, text, at_ms)"
+        " SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM agent_messages"
+        " WHERE turn_id = ? HAVING EXISTS (SELECT 1 FROM agent_turns WHERE id = ?)",
+        (turn_id, kind, text, at_ms, turn_id, turn_id),
+    )
+
+
 def silent_sql(table: str) -> str:
     return (
         f"({table}.status IN ('running', 'withdrawn') AND EXISTS (SELECT 1 FROM worker_tasks quiet"
@@ -341,8 +350,10 @@ class AgentHistory:
         return turn_id
 
     def _index(self, turn_id: int, question: str, text: str, detail: str | None) -> None:
+        from ..services.generated_media import SENT
         saved = self._conn.execute(
-            "SELECT kind, text FROM agent_messages WHERE turn_id = ? ORDER BY seq", (turn_id,)
+            "SELECT m.kind,m.text FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
+            f" WHERE m.turn_id=? AND {SENT} ORDER BY m.seq", (turn_id,)
         ).fetchall()
         tools = self._conn.execute("SELECT tool,redacted_args,substr(redacted_result,1,8192) FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,)) if self._conn.execute("SELECT 1 FROM sqlite_master WHERE name='turn_tool_events'").fetchone() else ()
         tool_text = "\n".join(" ".join(row) for row in tools)
@@ -425,12 +436,7 @@ class AgentHistory:
                     " AND json_extract(CASE WHEN json_valid(text) THEN text END, '$.type') = ?",
                     (turn_id, replace_event),
                 )
-            cursor = self._conn.execute(
-                "INSERT INTO agent_messages (turn_id, seq, kind, text, at_ms)"
-                " SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM agent_messages"
-                " WHERE turn_id = ? HAVING EXISTS (SELECT 1 FROM agent_turns WHERE id = ?)",
-                (turn_id, kind, text, self._now_ms(), turn_id, turn_id),
-            )
+            cursor = insert_message(self._conn, turn_id, kind, text, self._now_ms())
             if cursor.rowcount and not action:
                 turn = self.get(turn_id)
                 if turn:
@@ -495,20 +501,30 @@ class AgentHistory:
                 found[row["turn_id"]] = row["text"]
         return found
 
-    def messages(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
+    def messages(self, turn_ids: Iterable[int], *, held=None, acknowledgements=None) -> dict[int, list[dict]]:
+        from ..services.generated_media import MEDIA_STATE
+        from .member_reactions import PREFIX
         found: dict[int, list[dict]] = {}
         ids = sorted(set(turn_ids))
         for start in range(0, len(ids), 500):
             chunk = ids[start : start + 500]
             rows = self._conn.execute(
-                "SELECT turn_id, seq, kind, text, at_ms, after_turn_id FROM agent_messages"
-                f" WHERE turn_id IN ({','.join('?' * len(chunk))}) ORDER BY turn_id, seq",
+                f"SELECT m.turn_id,m.seq,m.kind,m.text,m.at_ms,m.after_turn_id,{MEDIA_STATE} AS delivery"
+                " FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
+                f" WHERE m.turn_id IN ({','.join('?' * len(chunk))}) ORDER BY m.turn_id,m.seq",
                 chunk,
             )
             for row in rows:
-                if row["kind"] == "event" and row["text"].startswith('{"type": "member_reaction",'):
+                if row["kind"] == "event" and row["text"].startswith(PREFIX):
+                    if acknowledgements is not None:
+                        acknowledgements[row["turn_id"]] = [json.loads(row["text"])]
+                    continue
+                if row["delivery"] != "sent":
+                    if held is not None and row["delivery"] == "held":
+                        held.add(row["turn_id"])
                     continue
                 data = dict(row)
+                del data["delivery"]
                 if data["after_turn_id"] is None:
                     del data["after_turn_id"]
                 found.setdefault(data.pop("turn_id"), []).append(data)
@@ -726,6 +742,12 @@ class AgentHistory:
         return self._conn.execute(
             f"SELECT 1 FROM agent_turns WHERE id = ? AND {silent_sql('agent_turns')}", (turn_id,)).fetchone() is not None
 
+    def has_generated(self, turn_id):
+        return self._conn.execute(
+            "SELECT 1 FROM agent_messages WHERE turn_id=? AND kind='media'"
+            " AND json_extract(CASE WHEN json_valid(text) THEN text END,'$.draft')=1 LIMIT 1", (turn_id,)
+        ).fetchone() is not None
+
     def unfinished(self) -> list[Turn]:
         rows = self._conn.execute(
             f"SELECT {_COLUMNS} FROM agent_turns WHERE scope = 'private' AND status IN ('expired', 'interrupted', 'error')"
@@ -875,13 +897,15 @@ class AgentHistory:
         return self._conn.execute("SELECT 1 FROM agent_messages WHERE turn_id=? AND kind IN ('reply','media','progress','thinking','event')"
                                   " AND trim(text)<>'' AND (? IS NULL OR rowid<=?) LIMIT 1", (turn_id, line, line)).fetchone() is not None
 
-    def answered(self, turn_id: int) -> bool:
-        return bool(self.answer_through(turn_id))
+    def answered(self, turn_id: int, *, include_held=True) -> bool:
+        return bool(self.answer_through(turn_id, include_held=include_held))
 
-    def answer_through(self, turn_id: int, *, placeholder: str | None = None) -> int:
+    def answer_through(self, turn_id: int, *, placeholder: str | None = None, include_held=True) -> int:
+        from ..services.generated_media import MEDIA_STATE
         messages = self._conn.execute(
-            "SELECT kind, text, after_turn_id, seq FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')",
-            (turn_id,),
+            "SELECT m.kind, m.text, m.after_turn_id, m.seq FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id "
+            f"WHERE m.turn_id=? AND m.kind IN ('reply', 'media') AND ({MEDIA_STATE}) IN ('sent',?)",
+            (turn_id, "held" if include_held else "sent"),
         )
         openings = self.opening_lines(turn_id)
         through = 0

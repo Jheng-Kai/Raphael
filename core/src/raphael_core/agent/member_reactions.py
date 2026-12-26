@@ -53,12 +53,6 @@ def reacted(conn, turn):
                         (turn, PREFIX + '%')).fetchone() is not None
 
 
-def private(conn, ids):
-    from ..brain.db import rows_for_turns
-    return {row["turn_id"]: [json.loads(row["text"])] for row in rows_for_turns(conn, "agent_messages", ids, order="seq")
-            if row["kind"] == "event" and row["text"].startswith(PREFIX)}
-
-
 def room_target(conn, turn):
     return conn.execute("SELECT i.recipient_name FROM room_reply_intents i JOIN room_messages m ON m.id=i.source_message_id"
                         " WHERE i.turn_id=? AND m.id=i.origin_message_id AND m.member_id IS NULL", (turn,)).fetchone()

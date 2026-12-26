@@ -3086,20 +3086,11 @@ class AgentService:
                                       result_text(name, result) if result.result_class else result.content,
                                       ok=result.ok, kind=result.result_class or result.kind,
                                       external=external or ask.memory_untrusted)
-                if result.ok and (ref is not None and (ref.server == "media" or ref.server == "computer" and ref.name in ("attach_file", "dataset"))):
-                    from ..services.artifacts import artifact_payload
-                    payload = artifact_payload(result.content, self._attachment_store, scope=turn_scope(ask), turn_id=ask.turn_id)
-                    if payload:
+                if ref is not None and ref.server in ("media", "computer"):
+                    from ..services.artifacts import deliveries
+                    for payload in deliveries(ref, result.ok, result.kind, result.content, self._attachment_store,
+                                              scope=turn_scope(ask), turn_id=ask.turn_id):
                         self._message(ask, "media", json.dumps(payload, ensure_ascii=False))
-                elif result.ok and ref is not None and ref.server == "computer":
-                    from ..services.artifacts import delivered_payloads
-                    for payload in delivered_payloads(result.content, self._attachment_store, scope=turn_scope(ask), turn_id=ask.turn_id):
-                        self._message(ask, "media", json.dumps(payload, ensure_ascii=False))
-                elif ref is not None and ref.server == "media":
-                    from ..failures import missing_for
-                    missing = missing_for(result.kind, ref.name)
-                    if missing:
-                        self._message(ask, "media", json.dumps({"missing": missing.wire()}, ensure_ascii=False))
                 if ref is not None and ref.server == "computer" and loop.refresh_computer():
                     result.tools = list(loop.tools)
                     result.replace_tools = True
@@ -6884,7 +6875,8 @@ class AgentService:
         from ..members.store import run_triggers
         triggers = run_triggers(self._conn, ids)
         steps = self._history.steps(ids)
-        messages = self._history.messages(ids)
+        held, acknowledgements = set(), {}
+        messages = self._history.messages(ids, held=held, acknowledgements=acknowledgements)
         tasks = self._background.tasks_for_turns(ids)
         asked = self._history.asked_from(ids)
         resumed = [turn.source_turn_id for turn in turns if turn.source == RESUMED and turn.source_turn_id]
@@ -6900,7 +6892,6 @@ class AgentService:
         pairings = messaging.cards.views(ids) if messaging and messaging.cards else {}
         pages = self.pages.store.shown_in(ids)
         reactions = private_reactions_for_turns(self._conn, ids)
-        acknowledgements = member_reactions.private(self._conn, ids)
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
@@ -6980,6 +6971,7 @@ class AgentService:
                     **({"pairings": pairings[turn.id]} if pairings.get(turn.id) else {}),
                     **({"owner_questions": questions[turn.id]} if questions.get(turn.id) else {}),
                     **({"task_step": steps_of_tasks[turn.id]} if turn.id in steps_of_tasks else {}),
+                    **({"held_media": True} if turn.id in held else {}),
                     "messages": messages.get(turn.id or 0, []),
                 }
             )
