@@ -126,7 +126,7 @@ async def test_a_step_brief_calls_for_finished_work_and_a_last_decision(desk):
     await desk.task()
     brief = desk.work()[0]["text"]
     for part in ("make the change", "check it", "ordinary choices", "ask once with ask_owner", "card of its own",
-                 "finished and unsent", "notes say to change nothing", "End with a short report"):
+                 "finished and unsent", "notes say to change nothing", "End with a short report", "stands alone on the task's card"):
         assert part in brief
 
 

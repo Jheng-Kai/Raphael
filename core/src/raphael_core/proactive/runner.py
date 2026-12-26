@@ -113,7 +113,7 @@ class Running:
             "unless that act has a card of its own that asks them, show the finished thing and ask once with ask_owner whether "
             "to go ahead with it as it is; on a yes do it and report it as done, on a no leave it finished and unsent. "
             "When the step or its notes say to change nothing, change nothing. End with a short report to the owner, whom it calls by name or \"you\" and by no title. It opens "
-            "with one plain sentence saying the outcome itself, then gives the concrete result (figures, links, file paths). If you "
+            "with one plain sentence saying the outcome itself, which also stands alone on the task's card, then gives the concrete result (figures, links, file paths). If you "
             "cannot finish the step, say plainly why.",
         ])
 
