@@ -6238,8 +6238,8 @@ export function checkRendered(name, context = {}) {
     const latest = scroll.parentElement.querySelector('.conversation-latest');
     require(visible(latest) === (name === "conversation-up"), "latest is visible only away from the bottom");
     if (visible(latest)) {
-      const box = latest.getBoundingClientRect(), style = getComputedStyle(latest);
-      require(Math.abs(box.width - box.height) <= 1 && Math.abs(box.width - 32) <= 1 && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= box.width / 2 - 1), "latest is a round button of 32 px (R-UI-98's one round icon button)");
+      const box = latest.getBoundingClientRect(), style = getComputedStyle(latest), count = latest.dataset.news, pill = /^(?:[1-9][0-9]?|99[+])$/.test(count) && latest.textContent.includes(count);
+      require(Math.abs(box.height - 32) <= 1 && (pill ? box.width > 32 && box.width <= scroll.getBoundingClientRect().width + 1 : count === undefined && Math.abs(box.width - 32) <= 1) && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= 15), "latest is a round button of 32 px or a counted pill of the same height");
       require(latest.querySelector('svg path[d="M12 5v14"]'), "latest shows a down arrow, not a chevron");
       require(style.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(style.borderWidth) >= 1, "latest has its own opaque surface above message content");
       const composer = [...scroll.parentElement.parentElement.querySelectorAll('.composer')].find(visible)?.getBoundingClientRect();
@@ -7958,31 +7958,28 @@ export function checkRendered(name, context = {}) {
     return { check: name, lines };
   }
   if (name.startsWith("delegate-")) {
-    const group = [...document.querySelectorAll('[data-delegate-group]')].filter(visible);
-    require(group.length === 1 && group[0].matches('details.handoff-event'), "the sub-workers are one line of the turn");
-    const line = group[0].querySelector('summary .event-line'), box = line.getBoundingClientRect(), column = line.closest('.ra-col').getBoundingClientRect();
-    require(Math.abs(box.left + box.width / 2 - column.left - column.width / 2) < 2, "the line is centred");
-    require(box.left >= column.left - 1 && box.right <= column.right + 1, "the line stays inside the conversation column");
-    const count = name === "delegate-done" ? 3 : 4;
-    require(line.textContent.includes(`${count} 個子工作者`), `the line counts the sub-workers (${line.textContent})`);
-    const state = line.querySelector('.event-state')?.textContent ?? "";
-    require(name === "delegate-done" ? state === "" : state === "等待你回答", `the one quiet state (${state})`);
-    const rows = [...group[0].querySelectorAll('.delegate-child')];
-    require(rows.length === count, `a row for each sub-worker (${rows.length})`);
-    if (name === "delegate-running") {
-      require(group[0].open && rows.every(visible), "pressing the line opens its rows");
-      for (const row of rows) {
-        const frame = row.getBoundingClientRect(), pane = group[0].querySelector('.handoff-detail').getBoundingClientRect();
-        require(frame.left >= pane.left - 1 && frame.right <= pane.right + 1, "a row stays inside its panel");
-      }
-      require(rows[0].textContent.includes("Codex CLI") && rows[0].textContent.includes("已完成") && rows[0].querySelector('.delegate-result'), "a finished one names its model, its state and what it says");
-      require(rows[1].textContent.includes("sample-model") && rows[1].textContent.includes("1 個步驟") && rows[1].textContent.includes("執行中"), "a running one names its model, its step and that it runs");
-      require(rows[2].textContent.includes("已排隊") && !rows[2].querySelector('.delegate-result'), "one that waits for a place says so");
-      require(rows[3].textContent.includes("等待你回答"), "one that waits for the owner's yes says so");
-    } else {
-      require(!group[0].open, "finished sub-workers stay folded");
-    }
-    return { check: name, words: line.textContent, rows: rows.length };
+    const lines = [...document.querySelectorAll('[data-delegate-group] .event-line')].filter(visible);
+    require(lines.length === 1 && !lines[0].closest("details"), "the subagents share one line");
+    const line = lines[0], box = line.getBoundingClientRect(), column = line.closest('.ra-col').getBoundingClientRect();
+    require(Math.abs(box.left + box.width / 2 - column.left - column.width / 2) < 2 && box.width <= column.width + 1, "the line is centred inside the column");
+    require(line.querySelector('button[data-subagent-turn]')?.textContent === "4 個子代理", "the count opens the conversation");
+    require((line.querySelector('.event-state')?.textContent ?? "") === (name === "delegate-done" ? "" : "進行中"), "only active work has a state");
+    return { check: name, words: line.textContent };
+  }
+  if (name.startsWith("subagent-")) {
+    const view = document.querySelector(".peer-chat"), number = name === "subagent-running" ? 2 : name === "subagent-waiting" ? 4 : 1;
+    require(visible(view) && visible(view.querySelector(".peer-close")) && !view.querySelector(".composer, textarea"), "a read-only conversation");
+    const get = selector => view.querySelector(selector), arrows = view.querySelectorAll(".subagent-nav"), head = get(".peer-head");
+    require(visible(get(".subagent-pill .av")) && get(".subagent-pill b")?.textContent && !get(".message-actions"), "the member heads a read-only timeline");
+    require(head.scrollWidth <= head.clientWidth + 1 && get(".peer-scroll").scrollWidth <= get(".peer-scroll").clientWidth + 1, "the heading and messages fit");
+    if (name === "subagent-one") require(!arrows.length && !get(".subagent-index"), "no paging for one subagent");
+    else require(arrows.length === 2 && arrows[0].disabled === (number === 1) && arrows[1].disabled === (number === 4) && get(".subagent-index")?.textContent === `${number} / 4`, "paging stops at the ends");
+    require(!get(".me") && visible(get("[data-subagent-asked] .peer-note")) && visible(get("[data-subagent-steps]")), "the member's task comes first, never as the owner's words, and the work can be opened");
+    if (name === "subagent-running") require(visible(get(".live-presence .av")), "the member is working");
+    else if (name === "subagent-waiting") require(visible(get("[data-subagent-request]")) && !get(".permission-card"), "one way back to the card");
+    else if (name === "subagent-failed") require(visible(get(".ra [role=status]")) && !get(".live-presence"), "the last line explains the failure");
+    else require(visible(get("[data-reply] table")) && get("[data-reply] .message-link") && visible(get(".subagent-model")), "the report holds a table and link with the model in the heading");
+    return { check: name, number };
   }
   if (name.startsWith("handoff-group")) {
     const groups = [...document.querySelectorAll('[data-handoff-group]')].filter(visible);

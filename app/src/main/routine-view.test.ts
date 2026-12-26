@@ -65,3 +65,9 @@ test("a failed run keeps its times in one quiet paragraph and makes the reason a
   expect(parts({ when, last_checked: 1792807200000 }).map(part => part.slice(0, 3))).toEqual([["P", "", 2]]);
   expect(readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n")).toContain("\n.rv-dialog .row.rv-status.is-failed { flex-direction: column; align-items: flex-start; gap: var(--sp-1); }\n");
 });
+
+test("a quiet check leaves a dated status on the routine", () => {
+  const row = view({ last_found_nothing: true }).querySelector(".rv-status");
+  expect(row?.textContent).toMatch(/\d.*Nothing new/);
+  expect(view({}).querySelector(".rv-status")).toBeNull();
+});

@@ -125,3 +125,15 @@ async def test_an_unreadable_page_of_a_sleeping_computer_tells_the_member_the_sa
     async def asleep(url): return PluginResult(False, 'computer_asleep')
     result = await Tools(object(), services=Unreadable(), rendered_read=asleep).web_read('https://news.example/item')
     assert not result.ok and result.error == 'bad_response' and result.instruction == READ_NEEDS_BROWSER
+
+
+async def test_a_declared_product_is_untrusted_and_needs_no_second_reader():
+    class Page(_Services):
+        async def read(self, url):
+            return "builtin", {"title": "Item", "text": "Small", "product": {"title": "Blue", "price": 12}}
+
+    async def unexpected(url):
+        raise AssertionError(url)
+
+    result = await Tools(object(), services=Page(), rendered_read=unexpected).web_read("https://example.org/item", searched=True)
+    assert result.ok and result.untrusted and result.data["product"] == {"title": "Blue", "price": 12}

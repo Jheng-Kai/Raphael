@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 
 import pytest
@@ -46,6 +47,28 @@ async def test_a_loop_hands_the_chosen_project_to_the_cli_and_keeps_its_private_
     rig.loop.brains.work_folder = CliBrains(home=tmp_path, environ={}, settings=settings).work_folder
     await rig.loop.run()
     assert "project" not in rig.calls[0]
+
+
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini", "cursor", "copilot"])
+async def test_a_command_never_starts_in_the_folder_the_cli_program_itself_runs_in(monkeypatch, tmp_path, brain):
+    from raphael_core.agent.cli.drivers import Event
+    chosen_folder = str(tmp_path / "Repo")
+
+    async def play(loop, attempt):
+        own = rig.calls[0]["cwd"]
+        await loop._tool("1", "local__local_exec", {"command": "ls", "cwd": own})
+        await loop._tool("2", "local__local_exec", {"command": "pwd", "cwd": os.path.join(own, "home", "workspace")})
+        await loop._tool("3", "use_tool", {"name": "local__local_exec", "arguments": {"command": "date", "cwd": own}})
+        await loop._tool("4", "local__local_exec", {"command": "ls", "cwd": chosen_folder})
+        await loop._tool("5", "local__local_exec", {"command": f"ls {own}", "cwd": own + "-other"})
+        yield Event("final", "Done.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain)
+    await rig.loop.run()
+    own = rig.calls[0]["cwd"]
+    assert [arguments for _, arguments in rig.effects] == [
+        {"command": "ls"}, {"command": "pwd"}, {"name": "local__local_exec", "arguments": {"command": "date"}},
+        {"command": "ls", "cwd": chosen_folder}, {"command": f"ls {own}", "cwd": own + "-other"}]
 
 
 CLAUDE = '''import json, os, sys

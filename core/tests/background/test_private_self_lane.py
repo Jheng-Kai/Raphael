@@ -9,6 +9,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.agent.capabilities import COORDINATION_TOOLS, SHARED_CAPABILITIES
 from raphael_core.brain.settings import SettingsStore
+from raphael_core.brain.clis import CLIS
 from raphael_core.worker.loop import Outcome
 from .conftest import report, until
 from .test_handoff import args, setup, team_of, unused
@@ -129,7 +130,9 @@ async def test_stopping_the_foreground_turn_cancels_its_self_lane(make_rig, monk
 
 
 @pytest.mark.parametrize("who", [0, 1])
-async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_rig, monkeypatch, who):
+async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_rig, monkeypatch, who, tmp_path):
+    from raphael_core.services.attachment_store import AttachmentStore
+    from raphael_core.services.attachments import Attachment
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
     from agent.conftest import FakeActions
@@ -142,9 +145,15 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
     target, _ = setup(rig, room=False)
     SettingsStore(rig.conn).set("agent_model", "fake/model")
     SettingsStore(rig.conn).set("video_model", "@chosen:movie")
+    store = AttachmentStore(tmp_path, rig.conn)
+    rig.service.use_attachment_store(store)
+    def movie(kind, arguments, *, draft, **kwargs):
+        video = store.save(Attachment("office.mp4", "video/mp4", b"film"), draft=draft)
+        assert not any(row["kind"] == "media" for row in agent.history.messages([draft.turn]).get(draft.turn, []))
+        return {"model": "@chosen:movie", "cost_usd": 0, "attachment": video.metadata()}
     generation = SimpleNamespace(providers=SimpleNamespace(media_choices=lambda kind:
         [{"reference": "@chosen:movie", "media": ["video"]}] if kind == "video" else []),
-        make=AsyncMock(return_value={"model": "@chosen:movie", "cost_usd": 0, "id": "synthetic-video"}))
+        make=AsyncMock(side_effect=movie))
     monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: rig.plugins.hub.offered(), raising=False)
     tools = GenerationTools(rig.plugins.hub, generation, rig.conn)
     rig.service._gate = offline_gate(rig.conn, tools, now_ms=rig.wall)
@@ -175,6 +184,7 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
             rig.task(task.parent_task_id).reason, generation.make.await_count,
             [message for captured in rig.client.chat_calls for message in captured["messages"] if message["role"] == "tool"])
         assert generation.make.await_count == 1
+        assert len([row for row in agent.history.messages([task.turn_id])[task.turn_id] if row["kind"] == "media"]) == 1
         assert task.member_id == who and task.scope == "private"
         assert agent.history.get(task.turn_id).conversation_id == agent.history.get(foreground["turn_id"]).conversation_id
         assert "background_required" not in str(rig.client.chat_calls)
@@ -192,3 +202,56 @@ async def test_raphael_keeps_the_full_report_and_derives_the_overlay_caption(mak
     assert task.report_text == written and task.report_detail is None
     caption = rig.reports()[0]["text"]
     assert caption != written and written.startswith(caption.rstrip("…"))
+
+
+@pytest.mark.parametrize("brain", ["api", *("cli:" + cli.id for cli in CLIS)])
+async def test_private_loops_hold_the_picture_until_the_member_speaks(make_rig, tmp_path, monkeypatch, brain):
+    from types import SimpleNamespace
+    from agent.conftest import FakeActions
+    from agent.test_permission_cards import typed
+    from agent.test_service import Rig as AgentRig
+    from raphael_core.services.attachment_store import AttachmentStore
+    from raphael_core.services.attachments import Attachment
+    from raphael_core.services.generation_tools import GenerationTools
+    from services.test_generation import PNG
+    from .conftest import call, turn
+
+    rig = make_rig()
+    store = AttachmentStore(tmp_path, rig.conn)
+    settings = SettingsStore(rig.conn)
+    settings.set("agent_model", brain if brain != "api" else "fake/model")
+    settings.set("image_model", "@chosen:picture")
+    made = []
+    async def draw(kind, arguments, *, draft, **options):
+        file = store.save(Attachment("bird.png", "image/png", PNG), draft=draft)
+        made.append(file.stored_id)
+        return {"attachment": file.metadata(), "cost_usd": 0, "model": "@chosen:picture"}
+    generation = SimpleNamespace(media_choices=lambda kind, selected: [{"reference": selected}] if selected else [], make=draw)
+    monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: rig.plugins.hub.offered(), raising=False)
+    tools = GenerationTools(rig.plugins.hub, generation, rig.conn)
+    agent = AgentRig(rig.conn, rig.client, FakeActions(), plugins=tools, attachment_store=store)
+    name = "media__image_generate"
+    first = {"prompt": "One bird"}
+    def redo():
+        history = agent.history
+        assert history.answered(history.last_id())
+        assert not any(m["kind"] == "media" for m in history.messages([history.last_id()]).get(history.last_id(), []))
+        return {"prompt": "One bird in flight", "replaces": [made[0]]}
+    if brain != "api":
+        async def work(loop):
+            assert (await loop._tool("first", name, first)).ok
+            assert (await loop._tool("second", name, redo())).ok
+            loop._queue.put_nowait(Outcome("done", final="Here is the bird."))
+        monkeypatch.setattr(CliLoop, "_work", work)
+    else:
+        rig.client.replies.extend([turn("", [call(name, first, "first")]),
+                                   lambda **kwargs: turn("", [call(name, redo(), "second")]),
+                                   report("Here is the bird.")])
+    try:
+        answer = await typed(agent, "Draw a bird")
+        assert answer["status"] == "done" and len(made) == 2
+        identifier = answer["turn_id"]
+        messages = agent.history.messages([identifier])[identifier]
+        assert [json.loads(m["text"])["attachment"]["id"] for m in messages if m["kind"] == "media"] == made[1:]
+    finally:
+        await agent.aclose()

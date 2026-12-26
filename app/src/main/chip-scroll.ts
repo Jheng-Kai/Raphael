@@ -62,6 +62,7 @@ export function watchChipRows(root: ParentNode & Node = document.body): () => vo
     watched.add(scroller);
     scroller.addEventListener("wheel", wheel, { passive: false });
     scroller.addEventListener("scroll", moved, { passive: true });
+    scroller.addEventListener("load", moved, true);
     sizes.observe(scroller);
   };
   for (const scroller of scrollersIn(root as Node)) watch(scroller);
@@ -71,11 +72,13 @@ export function watchChipRows(root: ParentNode & Node = document.body): () => vo
     for (const record of records) {
       for (const node of record.removedNodes) for (const scroller of scrollersIn(node)) if (!scroller.isConnected) sizes.unobserve(scroller);
       for (const node of record.addedNodes) for (const scroller of scrollersIn(node)) watch(scroller);
-      if (record.target instanceof HTMLElement && record.target.matches(SCROLLER)) changed.add(record.target);
+      const target = record.target instanceof HTMLElement ? record.target : null;
+      const line = record.type === "attributes" ? target?.closest<HTMLElement>(SCROLLER) : target?.matches(SCROLLER) ? target : null;
+      if (line) changed.add(line);
     }
     for (const scroller of changed) if (scroller.isConnected) chipEdges(scroller);
   });
-  lines.observe(root, { childList: true, subtree: true });
+  lines.observe(root, { childList: true, subtree: true, attributeFilter: ["aria-busy"] });
   const focused = (event: FocusEvent): void => {
     const chip = (event.target as Element | null)?.closest?.(`${SCROLLER} > *`);
     if (chip && document.documentElement.hasAttribute(KEYS_ATTRIBUTE)) revealChip(chip);

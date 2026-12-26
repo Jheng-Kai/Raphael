@@ -76,6 +76,10 @@ def attachment_access(scope, turn_id=None, indexes=(), *, store=None):
         _ACCESS.reset(token)
 
 
+def active_turn():
+    return _ACCESS.get()[1]
+
+
 def active_scope():
     return _ACCESS.get()[0]
 
@@ -161,13 +165,13 @@ class AttachmentStore:
         except (OSError, ValueError):
             raise invalid_params("attachment is unavailable") from None
 
-    def save(self, attachment: Attachment, *, ownership=None, result_call=None) -> Attachment:
+    def save(self, attachment: Attachment, *, ownership=None, result_call=None, draft=None) -> Attachment:
         scope = ownership or active_scope() or "owner"
         if attachment.stored_id:
             self._keep_reference(attachment, scope)
             return attachment
         saved = self._write(attachment)
-        self._record_saved(saved, scope, result_call=result_call)
+        self._record_saved(saved, scope, result_call=result_call, draft=draft)
         return saved
 
     def save_tool_result(self, call_id, text):
@@ -278,10 +282,12 @@ class AttachmentStore:
                 raise
         return replace(attachment, stored_id=key, source_path=target)
 
-    def _record_saved(self, attachment, scope, *, result_call=None):
+    def _record_saved(self, attachment, scope, *, result_call=None, draft=None):
         try:
             with self.conn if self.conn is not None else nullcontext():
                 self._register_owner(attachment.stored_id, scope, result_call=result_call)
+                if draft and self.conn is not None:
+                    draft.store(self.conn, attachment.metadata())
         except BaseException:
             path = attachment.source_path
             path.unlink(missing_ok=True)

@@ -36,14 +36,14 @@ function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
   let last: ChildNode | undefined;
   while (walker.nextNode()) {
     const node = walker.currentNode as Text, parent = node.parentElement;
-    if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head, .rich-note, .diagram-view, .rich-form, .katex-mathml")) continue;
+    if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head, .rich-note, .diagram-view, .rich-form:not([data-product-list]), .katex-mathml")) continue;
     let hidden = parent.closest("[hidden]");
     if (hidden?.matches(".message-diagram > pre")) hidden = hidden.parentElement?.closest("[hidden]") ?? null;
     while (hidden?.matches(".rich-scroll, tr, tbody, thead") && hidden.closest(".message-table")) {
       hidden = hidden.parentElement?.closest("[hidden]") ?? null;
     }
     const event = parent.closest(".event-line");
-    if (!event && (!parent.closest(".message-text, .message-code code, .message-table td, .message-table th") || parent.closest("button, .work-section"))) continue;
+    if (!event && (!parent.closest(".message-text, [data-product-list], .message-code code, .message-table td, .message-table th") || parent.closest("button, .work-section"))) continue;
     if (hidden && root.contains(hidden) && !(event && hidden.classList.contains("work-body"))) continue;
     const code = parent.closest(".message-code pre code") ?? parent.closest(".event-state") ?? event;
     if (code) {

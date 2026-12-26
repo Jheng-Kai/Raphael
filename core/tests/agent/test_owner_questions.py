@@ -7,7 +7,7 @@ from .conftest import unseen_run
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed
 from background.conftest import Rig as BackgroundRig, plugins, report, until  # noqa: F401
-from background.conftest import call, turn
+from background.conftest import call, turn, use
 
 
 @pytest.fixture
@@ -168,7 +168,7 @@ else:
             await until(lambda: background.task(task_id).state not in ("running", "queued"), timeout=CLI_RUN_S)
             assert not background.service.owner_questions.for_turn(origin)
             assert "Continued without a date." in background.task(task_id).full_report
-            assert "ask_owner" in background.task(task_id).full_report
+            assert "ask_owner" not in background.task(task_id).full_report and "approval" in background.task(task_id).full_report
             await connector.cards.aclose()
             return
         await until(lambda: background.task(task_id).state == "waiting", timeout=CLI_RUN_S)
@@ -239,7 +239,7 @@ async def asked_and_answered(agent, background, tmp_path, path, calls, answers=(
             await until(lambda: background.task(task_id).state not in ("running", "queued"), timeout=CLI_RUN_S)
             assert not background.service.owner_questions.for_turn(origin)
             assert "Continued without a date." in background.task(task_id).full_report
-            assert "ask_owner" in background.task(task_id).full_report
+            assert "ask_owner" not in background.task(task_id).full_report and "approval" in background.task(task_id).full_report
             await connector.cards.aclose()
             return
         await until(lambda: background.task(task_id).state == "waiting", timeout=CLI_RUN_S)
@@ -315,10 +315,10 @@ async def test_a_continued_cli_task_states_its_rules_and_system_prompt_once(wire
     assert "Wednesday after lunch" in done
 
 
-@pytest.mark.parametrize("how", ["bring", "answer"])
+@pytest.mark.parametrize("how", ["bring", "answer", "skip", "close"])
 async def test_a_question_answered_after_the_owner_said_more_continues_at_the_end(wired, client, how):
     agent, background = wired
-    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]})),
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"], "skip": True})),
                     chat("Lunch is at noon.")]
     await typed(agent, "Arrange a visit")
     [asked] = await agent.turns()
@@ -333,7 +333,8 @@ async def test_a_question_answered_after_the_owner_said_more_continues_at_the_en
         assert moved != asked["id"]
         assert (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"] == moved
     background.client.replies = [report("Scheduled for Tuesday.")]
-    await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Tuesday"})
+    reply = {"skip": {"skip": True}, "close": {"answer": None}}.get(how, {"answer": "Tuesday"})
+    await background.rpc.call("owner_questions.answer", {"id": question["id"], **reply})
     await until(lambda: background.task(question["task_id"]).state in ("done", "failed", "limit"))
     turns = sorted(await agent.turns(), key=lambda item: item["id"])
     assert [item["id"] for item in turns][:2] == [asked["id"], turns[1]["id"]] and len(turns) == 3
@@ -342,6 +343,54 @@ async def test_a_question_answered_after_the_owner_said_more_continues_at_the_en
     assert not turns[0].get("owner_questions")
     assert background.task(question["task_id"]).turn_id == last["id"]
     assert "Scheduled for Tuesday" in background.task(question["task_id"]).report_text
+
+
+async def test_a_question_answered_after_an_exchange_with_a_colleague_folds_below_it(wired, client):
+    agent, background = wired
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
+    await typed(agent, "Arrange a visit")
+    [asked] = await agent.turns()
+    [question] = asked["owner_questions"]
+    exchange = agent.history.add(session_id="handoff:1", question="Which room?", route="exchange", prefix="", text="The small one",
+        status="done", source="member", conversation_id=agent.service.conversations.main(0), scope="exchange")
+    with agent.conn:
+        agent.conn.execute("UPDATE agent_turns SET peer_id=1 WHERE id=?", (exchange,))
+    moved = (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"]
+    assert moved > exchange > asked["id"]
+
+
+@pytest.mark.parametrize("reply,moves", [({"skip": True}, False), ({"answer": None}, False), ({"answer": "Monday"}, True)],
+                         ids=["skip", "close", "answer"])
+async def test_a_rooms_question_moves_only_when_answered_not_when_skipped_or_closed(wired, reply, moves):
+    agent, background = wired
+    with agent.conn:
+        room_id = agent.conn.execute("INSERT INTO rooms(name,created) VALUES ('Scheduling',0)").lastrowid
+    origin = agent.history.add(session_id="room-question", question="Arrange a visit", route="room", prefix="", text="",
+        status="done", scope="room", room_id=room_id, thread_id=room_id)
+    background.client.replies = [report("No date chosen.")]
+    task_id = background.submit()
+    background.service.attach_turn(task_id, origin)
+    question = background.service.owner_questions.open(background.task(task_id), "ask_owner",
+        {"question": "Which day?", "options": ["Monday"], "free_text": True, "skip": True})
+    await background.rpc.call("owner_questions.answer", {"id": question["id"], **reply})
+    assert (background.service.owner_questions.get(question["id"])["turn_id"] != origin) is moves
+    await until(lambda: background.task(task_id).state in ("done", "failed", "limit"))
+
+
+@pytest.mark.parametrize("params", [{}, {"skip": True}, {"answer": " "}, {"id": "missing", "answer": None}],
+                         ids=["nothing", "a skip it does not offer", "blank words", "an unknown id"])
+async def test_a_refused_reply_to_a_question_moves_nothing(wired, client, params):
+    agent, background = wired
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
+    await typed(agent, "Arrange a visit")
+    [asked] = await agent.turns()
+    [question] = asked["owner_questions"]
+    later_turn(agent)
+    before = [item["id"] for item in await agent.turns()]
+    with pytest.raises(Exception):
+        await background.rpc.call("owner_questions.answer", {"id": question["id"], **params})
+    assert [item["id"] for item in await agent.turns()] == before
+    assert background.service.owner_questions.get(question["id"])["turn_id"] == asked["id"]
 
 
 @pytest.mark.parametrize("stored_member", [0, None])
@@ -606,3 +655,49 @@ async def test_words_sent_while_the_member_works_are_answered_after_it_asks_the_
     assert (turn.status, turn.route, turn.text) == ("done", "answer", "Answer 2")
     [question] = background.service.owner_questions.for_turn(asked["turn_id"])
     assert question["state"] == "asked"
+
+
+async def test_answering_a_newer_private_question_closes_only_older_questions_in_that_conversation(wired):
+    agent, background = wired
+    questions = background.service.owner_questions
+    background.client.replies = [report("Done.")] * 3
+    cards = []
+    for number in range(3):
+        task_id = background.submit(session=f"choose-{number}")
+        origin = agent.history.add(session_id=f"card-{number}", question="", route="answer", prefix="", text="",
+                                   status="done", conversation_id=agent.service.conversations.main(0))
+        background.service.attach_turn(task_id, origin)
+        cards.append(questions.open(background.task(task_id), "ask_owner", {"question": "Which day?", "options": ["Monday"]}))
+    await background.rpc.call("owner_questions.answer", {"id": cards[1]["id"], "answer": "Monday"})
+    assert [questions.get(card["id"])["state"] for card in cards] == ["cancelled", "answered", "asked"]
+    await until(lambda: all(background.task(card["task_id"]).state == "done" for card in cards))
+
+
+async def test_try_again_after_a_changed_action_requires_the_attended_permission_card(wired, plugins, client):
+    from integrations import fake_server
+    from .test_permission_cards import script
+    from raphael_core.agent.permissions import PermissionCards
+
+    agent, background = wired
+    agent.service._permissions = PermissionCards(agent.conn)
+    agent.settings.set("action_mode", "direct")
+    await plugins.connect(look="T1")
+    plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
+    question = "Find a note about tea"
+    origin = agent.history.add(session_id="routine:17", question="Daily check", route="routine", prefix="", text="",
+                               status="running", source="routine", conversation_id=agent.service.conversations.main(0))
+    background.client.replies = [turn("", [use("Notes__look", {"topic": "tea"}, "find")]), report("I checked the rest.")]
+    task = background.service.submit(session_id="routine:17", language="en", text=question, model="fake/model", routine_id=17)
+    background.service.attach_turn(task, origin)
+    await until(lambda: background.task(task).state in ("failed", "done"))
+    assert "try again" in agent.history.get(origin).text
+    await until(lambda: not background.service.busy(0, agent.service.conversations.main(0)))
+    script(client, tool="Notes__look", arguments={"topic": "tea"})
+    asked = await typed(agent, "Try again")
+    assert client.chat_calls and question in str(client.chat_calls[0]["messages"]), asked
+    assert asked["status"] == "confirm" and asked["confirm"]["digest"]
+    await agent.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "digest": asked["confirm"]["digest"]})
+    background.client.replies = [turn("", [use("Notes__look", {"topic": "tea"}, "find")]), report("Found it.")]
+    retry = background.service.submit(session_id="routine:18", language="en", text=question, model="fake/model", routine_id=17)
+    await until(lambda: background.task(retry).state in ("failed", "done"))
+    assert background.task(retry).state == "done"

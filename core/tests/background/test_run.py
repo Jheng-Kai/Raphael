@@ -668,3 +668,17 @@ async def test_a_tool_call_that_runs_out_of_the_tasks_time_stops_the_task_whatev
     assert (reply["ok"], reply["stop_after"]) == (False, "limit_time")
     assert await stop_of(rig.chat()) == ("limit_time", None)
     await rig.meteo.http.aclose()
+
+
+async def test_tasks_share_the_external_offer_search_and_its_read_gate(rig):
+    from services.test_offers import SHOP, product, rig as make_tools
+    requests = []
+    rig.tools.services = make_tools(rig.conn, {"structuredContent": {"products": [product()]}}, requests).services
+    assert rig.gate.remember("search_products", SHOP, "en", None, rig.gate.scopes("search_products", SHOP))
+    found = await rig.tool("find_tools", {"query": "products"})
+    assert found["ok"] and "search_products" in found["content"]
+    reply = await rig.tool("use_tool", {"name": "search_products", "arguments": SHOP})
+    assert reply["ok"] and "Loom" in reply["content"] and len(requests) == 1
+    assert rig.run._memory_untrusted
+    assert rig.audit() == [("Raphael", "search_products", "T0", "auto", "ok", rig.task_id)]
+    assert rig.gate.read_outside(rig.steps())

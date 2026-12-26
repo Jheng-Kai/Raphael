@@ -9,13 +9,14 @@ export function ownerMessageTurn(turn: AgentTurn): boolean {
 }
 
 export function answeredTurn(turn: AgentTurn): boolean {
+  if (turn.held_media) return true;
   const lines = (turn.messages ?? []).filter(line => !line.opening);
   if (lines.some(line => (line.kind === "reply" || line.kind === "media") && line.text.trim() !== "")) return true;
   return !lines.some(line => line.kind === "reply") && turn.status !== "confirm" && turn.route !== "draft" && turn.text.trim() !== "";
 }
 
 export function gaveTurn(turn: AgentTurn): boolean {
-  return answeredTurn(turn) || !!(turn.drafts?.length || turn.pages?.length || turn.templates?.length) ||
+  return answeredTurn(turn) || !!turn.member_reactions?.length || !!(turn.drafts?.length || turn.pages?.length || turn.templates?.length) ||
     !!turn.owner_questions?.some(question => question.kind === "ask_owner" && question.state === "answered" && question.result?.by_member == null);
 }
 

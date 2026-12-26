@@ -93,9 +93,10 @@ function fileNameHTML(name: string): string {
 }
 export function draftFileHTML(file: { name: string; mime: string; size?: number }, removeAttrs: string): string {
   const name = `<span class="cmp-chip-t">${esc(file.name)}</span>`, remove = `<button type="button" class="chip-x" ${removeAttrs}>${ico("x")}</button>`;
-  if (fileKind(file.mime) === "image") return `<button type="button" class="btn cmp-pic" data-act="attachment-image" aria-label="${esc(file.name)}">` +
-    `<img class="cmp-thumb" alt="" width="16" height="16">${name}</button>${remove}`;
-  return `<span class="cmp-tile" title="${esc(`${file.name} · ${fileSize(file.size)}`)}">${fileIcon(file)}</span>${name}${remove}`;
+  const title = esc(`${file.name} · ${fileSize(file.size)}`);
+  if (fileKind(file.mime) === "image") return `<button type="button" class="btn cmp-pic" data-act="attachment-image" aria-label="${esc(file.name)}" title="${title}">` +
+    `<img class="cmp-thumb" alt=""></button>${remove}`;
+  return `<span class="cmp-tile" title="${title}">${fileIcon(file)}</span>${name}${remove}`;
 }
 export function sentFileHTML(file: TurnAttachment, options: { open?: boolean } = {}): string {
   const kind = fileKind(file.mime);

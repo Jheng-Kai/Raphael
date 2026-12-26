@@ -2,6 +2,7 @@ import pytest
 
 from raphael_core.agent.commands import COMMANDS
 from raphael_core.agent.gate import BUILTIN_SERVER, WEB_TOOLS, ToolGate
+from raphael_core.services import OFFER_SEARCHES
 from raphael_core.agent.plugins import PluginResult
 from raphael_core.agent.policy import (
     Action,
@@ -225,7 +226,11 @@ def test_every_command_for_this_computer_is_for_the_foreground_only():
         with pytest.raises(NotApproved):
             gate.check(Action(name, {}), None, worker=True)
     for name in WEB_TOOLS:
-        gate.check(Action(name, {}), None, worker=True)
+        if name in OFFER_SEARCHES:
+            with pytest.raises(NotApproved):
+                gate.check(Action(name, {}), None, worker=True)
+        else:
+            gate.check(Action(name, {}), None, worker=True)
 
 
 def test_allow_all_does_not_open_the_owners_pc_to_the_worker(conn):

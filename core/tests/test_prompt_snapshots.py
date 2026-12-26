@@ -207,10 +207,11 @@ def failed(kind="failed"):
     return ToolOutcome(False, kind, "The service did not answer.")
 
 
-def first_note(calls):
+def first_note(calls, *, after=None):
     guard = ToolGuardrails()
     for name, arguments, outcome in calls:
-        if note := guard.after_call(name, arguments, outcome).note:
+        note = guard.after_call(name, arguments, outcome).note
+        if note and note != after:
             return note
     raise AssertionError("the guard never spoke")
 
@@ -244,6 +245,7 @@ def reminder(suffix=""):
 def loop_notes():
     rates = {"query": "rates"}
     found, page = ok("Rates are unchanged."), ok("The rates page.")
+    hint = first_note([("web_search", rates, found)])
     offered = {"web_search", "use_tool"}
     not_listed = _refusal(Call("call_1", "Notes__send", {}, "{}"), offered, cut=False)
     shots = with_screenshots([], [("call_1", "computer__look", [
@@ -254,9 +256,10 @@ def loop_notes():
     for path in ("src/rates.py", "src/table.py", "src/format.py", "tests/test_rates.py"):
         code.after("write_file", {"path": path}, True)
     return [
-        ("the same call with the same result, again and again", first_note([("web_search", rates, found)] * 10)),
+        ("the first search before using a card", hint),
+        ("the same call with the same result, again and again", first_note([("web_search", rates, found)] * 10, after=hint)),
         ("the same calls in a cycle", first_note([("web_search", rates, found),
-                                                  ("web_read", {"url": "https://example.org/rates"}, page)] * 10)),
+                                                  ("web_read", {"url": "https://example.org/rates"}, page)] * 10, after=hint)),
         ("reading a job that still runs", first_note([("local_job", {"job_id": "a1"},
                                                       ok(json.dumps({"job_id": "a1", "state": "running"})))] * 10)),
         ("the same failing call again", first_note([("web_read", {"url": "https://example.org/rates"}, failed())] * 10)),

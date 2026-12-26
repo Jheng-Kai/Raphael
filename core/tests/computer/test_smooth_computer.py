@@ -483,3 +483,14 @@ async def test_batch_fetches_the_live_observation_schema_before_any_action(deskt
     assert not result.ok and result.kind == 'bad_arguments' and not sent
     assert hub.vm.target().key in hub.listed
     await hub.aclose()
+
+
+@pytest.mark.parametrize("change", ["browser_click", "browser_type"])
+def test_navigation_neither_creates_nor_clears_a_check(change):
+    from raphael_core.worker.computer_verification import ComputerVerification
+    check = ComputerVerification()
+    check.after("computer__browser_navigate", {}, True)
+    assert check.finishing() is None
+    check.after("computer__" + change, {}, True)
+    check.after("computer__browser_navigate", {}, True)
+    assert check.finishing() == NOTE

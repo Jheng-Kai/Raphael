@@ -1,3 +1,5 @@
+import { typedPermission, openQuestion, askLabels, answerRow, hasOffer, refreshOffers } from "../typed-permission";
+export { openQuestion, askLabels };
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
@@ -41,7 +43,8 @@ import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messageSelection } from "../message-selection";
 import { disclosureQuoteTexts, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
-import { mountRichContent, preserveRichScroll, holdRichPlace, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
+import { mountRichContent, preserveRichScroll, holdRichPlace, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
+import { mountOffers } from "../offer-choices";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
@@ -72,11 +75,12 @@ import { MORE_EMOJI, openEmojiPicker } from "../emoji-picker";
 import { mountMailActions } from "../mail-actions";
 import { keepPageAnswer, pageAnswers } from "../page-answers";
 import { mountOwnerQuestions, questionWaits } from "../owner-questions";
+import { endThread, standingQuestions } from "../standing-question"; import { openWaitingCommands } from "../waiting-commands";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
-import { openPeerChat, type PeerChatView } from "../peer-chat";
-import { exchangeView } from "../exchange-line";
+import type { PeerChatView } from "../peer-chat";
+import { openMemberConversation } from "../subagent-chat";
 import { dayLabel, describeError } from "../format";
 import { CHATGPT_USAGE_URL, CLAUDE_USAGE_URL } from "../cli-brains";
 import { CLIS } from "../cli-list";
@@ -98,7 +102,7 @@ import {
   pendingTurnHTML,
   latestProgress,
   presenceWant,
-  standingPresence,
+  parkedQuestion, standingPresence, stoppableWork,
   knownFiles,
   fileLinks,
   livePresenceHTML,
@@ -137,20 +141,6 @@ const STOP_RECHECK_MS = 15_000;
 const T3_ARMS_AFTER_MS = 600;
 export const TYPED_MAX_CHARS = 100_000;
 const HEARING_MAX_MS = 120_000;
-
-export function openQuestion(q: AgentQuestion): AgentQuestion {
-  const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;
-  return { ...q, always, tier: always ? "T2" : q.tier };
-}
-
-export function askLabels(q: AgentQuestion | null): { yes: string; no: string; always: string | null } {
-  const always = q?.always ? q.always : null;
-  return {
-    yes: (always !== null && q?.yes) || t("local.allow"),
-    no: (always !== null && q?.no) || t("perm.deny"),
-    always,
-  };
-}
 
 export function typedQuestion(words: string, withFiles = false): string | null {
   const text = words.trim();
@@ -542,7 +532,7 @@ export function createAgent(app: AppContext, places?: {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
     if (visible) { showDrop(); members.show(); desktop.show(); proactive.draw(); }
-  }, () => { if (visible) attachmentMedia.sync(); });
+  }, () => { if (visible) { attachmentMedia.sync(); previews.sync(); } });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
     if (!el.isConnected) return;
@@ -616,15 +606,12 @@ export function createAgent(app: AppContext, places?: {
   });
   const hideTooltip = messageTooltip(el);
   const quoteCard = composer.querySelector<HTMLElement>(".cmp-quote")!;
-  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible,
+  const onQuote = (quote: MessageQuote) => { composerQuote = quote; drawQuote(); focusComposer(); };
+  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible, onQuote,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
-    onQuote: quote => { composerQuote = quote; drawQuote(); focusComposer(); },
   });
-  thread.addEventListener(RICH_POINT, event => {
-    const { label, text } = (event as CustomEvent<RichPoint>).detail;
-    composerQuote = { text, author: t("chat.aboutPoint", { p0: label }) };
-    drawQuote(); focusComposer();
-  });
+  const drawOffers = mountOffers(thread, onQuote, send,
+    () => composer.inert || !visible || roomPane.active || !!composer.hidden || answers.pending);
 
   const askCard = document.createElement("div");
   askCard.className = "ask-card-host";
@@ -648,9 +635,9 @@ export function createAgent(app: AppContext, places?: {
   });
 
   let turns: AgentTurn[] = [];
-  let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[] } | undefined;
-  let canLoadEarlier = false;
-  let loadingEarlier = false;
+  let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[]; commands?: { id: number; description: string }[] } | undefined;
+  const pendingHere = (): OwnerQuestion[] => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [];
+  let canLoadEarlier = false, loadingEarlier = false;
   let failure: (() => string) | null = null;
   let pending = false;
   let loads = 0;
@@ -666,7 +653,7 @@ export function createAgent(app: AppContext, places?: {
   const details = new Set<number>();
   const state: TimelineState = emptyTimelineState();
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
-  const previews = createLinkPreviews(scroller, url => api.core<LinkPreview | null>("links.preview", { url }));
+  const previews = createLinkPreviews(scroller, url => api.core<LinkPreview | null>("links.preview", { url }), el);
   const regenerating = new Set<number>();
   let unfinishedError: { id: number; text: string } | null = null;
   const signin = createCliSignin({
@@ -744,9 +731,11 @@ export function createAgent(app: AppContext, places?: {
     const words = restored.has(key) ? undefined : readDraftWords<MessageQuote>(`member:${key}`);
     return words ? { files: [], missing: [], ...words } : restored.get(key);
   }
+  const permissionInput = typedPermission(memberChat, scroller, input, () => toaster.info(t("perm.useCard")));
   function loadComposerDraft(): void {
     composerKey = draftKey();
     input.dispatchEvent(new Event("composer-draft-restored"));
+    permissionInput.recover(composerKey);
     const saved = savedDraft(composerKey);
     answers.restore(saved?.answer);
     if (saved) {
@@ -795,12 +784,12 @@ export function createAgent(app: AppContext, places?: {
   const pagesHost = mountPages(thread, { place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
     shell: { fold() { fileSend.sync(); members.foldForPage(); }, unfold() { fileSend.sync(); members.unfoldAfterPage(); }, face: size => members.faceOf(memberId(), size) } });
   mountOwnerQuestions(thread, () => { void load(false); }, () => { const member = memberId(), conversation = conversationId(); return { origin: composer, giveBack: text => giveBack({ text, files: [], missing: [] }, member, conversation, false) }; });
-  const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, () => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [], revealTurn);
+  const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, () => standingQuestions(turns, pendingHere()), revealTurn, true);
   let newestDrawn = 0;
   let drewOnce = false;
 
   const own = (): AgentTurn[] => startedTurns(turns).filter((turn) => !exchangeTurn(turn));
-  mountConversationScroll(scroller);
+  const latestMessages = mountConversationScroll<AgentTurn>(scroller);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-chat > .mb-head")!, scroller.parentElement!);
   const turnWindow = new TranscriptWindow();
   const windowMount = mountTranscriptWindow(scroller, thread, turnWindow, { draw: () => render(), older: () => load(true), canOlder: () => canLoadEarlier && !loadingEarlier && !searching });
@@ -864,7 +853,7 @@ export function createAgent(app: AppContext, places?: {
   function drawComposer(): void {
     const setup = waitingSetup();
     const brand: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
-    const asked = questionWaits(turns, pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : []);
+    const asked = questionWaits(turns, pendingHere());
     const words = setup ? t("chat.askAboutSetup", { p0: brand[setup] ?? setup }) : asked ? t("ownerQuestion.type") : inRaphael() && proactive.taskOf(conversationId()) ? t("proactive.replyTask") : named ? memberPlaceholder(members.member().name) : "";
     if (input.placeholder !== words) input.placeholder = words;
     if (!words) input.removeAttribute("aria-label");
@@ -1072,7 +1061,7 @@ export function createAgent(app: AppContext, places?: {
   function lines(): { key: string; html: string; turnId?: number }[] {
     const shape = look();
     const shown = startedTurns(turns);
-    const active = newestMatch(shown, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
+    const active = newestMatch(shown, turn => stoppableWork(turn, pendingHere()));
     const placed = new Map(outgoing.filter(sent => belongs(sent) && sent.replaces).map(sent => [sent.replaces!.id, sent]));
     const sentHere = outgoing.filter(sent => belongs(sent) && !placed.has(sent.replaces?.id ?? -1));
     const held = [...placed.values()].map(sent => sent.replaces!).filter(old => !turns.some(turn => turn.id === old.id));
@@ -1089,7 +1078,7 @@ export function createAgent(app: AppContext, places?: {
     const mounted = turnWindow.select(chronological, turn => String(turn.id), drawingFollows && !searching);
     const items = threadItems(mounted, state.nowMs);
     const last = newestMatch(items, item => item.kind === "turn" && !waitingTurn(item.turn));
-    const standing = standingPresence(chronological, shape);
+    const standing = standingPresence(chronological.filter(turn => !parkedQuestion(turn, pendingHere())), shape);
     const standingWants = standing ? presenceWant(standing, shape) : null;
     const kept = searching || mounted[mounted.length - 1] !== chronological[chronological.length - 1] ? undefined : proactive.planOf(conversationId());
     const plan = kept && livePlan(kept) ? planHTML(kept, { face: members.faceOf, answering: proactive.answering }) : "";
@@ -1097,8 +1086,8 @@ export function createAgent(app: AppContext, places?: {
     const tailPresence = additions || !!standing && (!!plan || !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
       standingWants === "words" && mounted.some(turn => turn.id === standing.id));
     const tail = tailPresence || sentHere.length > 0 || hearingHere;
-    const cardTurn = cardTurns(turns, proactive.proposalOf);
-    const turnLook = { ...shape, cardTurn, deferPresence: tailPresence, presenceTurnId: tail ? null : standing?.id ?? null };
+    const cardTurn = cardTurns(turns, proactive.proposalOf), cards = turnWindow.after ? [] : standingQuestions(turns, pendingHere()), under = cards.length > 0 && !tail && standingWants !== "words";
+    const turnLook = { ...shape, cardTurn, cardsStand: true, deferPresence: tailPresence, presenceTurnId: tail ? null : under ? -1 : standing?.id ?? null };
     const compacting = sentHere.some(sent => appCommandOf(sent.text) === "compact");
     const tailWords = { progress: compacting ? t("work.compacting") : standing ? latestProgress(standing) : undefined, words: compacting || !standing || standingWants === "words", doer: standing?.task_step?.member_id };
     const latestFailedTurnId = newestMatch(chronological, turn => turn.status === "error" || !!turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
@@ -1118,7 +1107,7 @@ export function createAgent(app: AppContext, places?: {
           const nextStep = shown === turn && turn.id === nextStepTurnId;
           const editing = state.bubbleEditing?.turnId === turn.id ? `${state.bubbleEditing.missing.length}:${state.bubbleEditing.sendable}:${state.bubbleEditing.text}` : "";
           const expanded = [...state.expandedMessages].filter(key => key.startsWith(`${turn.id}:`)).join("\0");
-          const live = turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || pacing.waiting(turn.id);
+          const live = stoppableWork(turn, pendingHere()) || pacing.waiting(turn.id);
           return renderedTurns.line(item.key, shown === turn ? historyRevisions.get(turn) ?? turn : shown, [presentationVersion, getLocale(), shape.mentions, turnLook.query ?? "", details.has(turn.id),
             state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), state.sendingNow.has(turn.id), task !== undefined && state.rerunning.has(task),
             state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
@@ -1141,11 +1130,9 @@ export function createAgent(app: AppContext, places?: {
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    if (plan) out.push({ key: `plan:${kept!.id}`, html: `<li class="tn tn-plan"><div class="ra"><div class="ra-body">${plan}</div></div></li>` });
-    if (tailPresence) {
-      const at = !plan && last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
-      out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words, tailWords.doer)}</div></div></li>` });
-    }
+    endThread(out, { commands: !turnWindow.after && pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.commands : undefined, cards, items, sent: sentHere, plan: plan ? { key: `plan:${kept!.id}`, body: plan } : undefined,
+      presence: { key: `presence:${memberId()}:${conversationId()}`, live: tailPresence ? livePresenceHTML(shape, tailWords.progress, tailWords.words, tailWords.doer) : undefined,
+        after: !plan && mounted.some(waitingTurn) ? last?.key : undefined, under: under ? livePresenceHTML(shape, undefined, false, tailWords.doer) : undefined } });
     return out;
   }
 
@@ -1179,8 +1166,8 @@ export function createAgent(app: AppContext, places?: {
     drewOnce = true;
     showLastEdit();
     if (!changed) return;
-    if (visible) attachmentMedia.sync();
-    if (visible) previews.sync();
+    drawOffers();
+    if (visible) { attachmentMedia.sync(); previews.sync(); }
     else previews.pause();
     desktop.sync();
     pagesHost.sync();
@@ -1210,7 +1197,7 @@ export function createAgent(app: AppContext, places?: {
     }).join(",");
   }
   let renderedPage = "";
-  const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyStamp(turns), proactive.planOf(conversationId()), outgoing, hearing, question, failure !== null, canLoadEarlier, loadingEarlier,
+  const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyStamp(turns), pendingHere(), pendingQuestions?.commands, proactive.planOf(conversationId()), outgoing, hearing, question, failure !== null, canLoadEarlier, loadingEarlier,
     [...state.stopping], [...state.sendingNow], [...state.rerunning], answering, searching]);
   function render(follow = false): void {
     renderedPage = pageStamp();
@@ -1258,6 +1245,7 @@ export function createAgent(app: AppContext, places?: {
       preserveRichScroll(scroller, () => drawThread(wanted)); renderedThread = wanted;
     } else showLastEdit();
     drawDock();
+    latestMessages.track(shown.map(turn => pacing.view(turn)), turn => turnHTML(turn, { ...state, cardsShown: new Set() }, false, { ...look(), cardsStand: true }));
     markSeen(shown, state);
     none.hidden = true;
     finder.refresh();
@@ -1348,6 +1336,7 @@ export function createAgent(app: AppContext, places?: {
     else { releaseRichScroll(scroller); scroller.scrollTop = place.top; }
   }
   function beginOpening(): void {
+    latestMessages.reset();
     const known = members.loaded();
     unreadFrom = known ? unreadFromIn(members.member(), conversationId()) : null;
     unreadCaptured = known;
@@ -1387,7 +1376,7 @@ export function createAgent(app: AppContext, places?: {
     let got: AgentTurn[];
     const staleVersion = staleHistory.get(memberId());
     const deltaRead = fromEvent && loadedThread && turns.length > 0 && targetTurn === undefined && staleVersion === undefined;
-    const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
+    const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || hasOffer(turn) || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
     requestedIds.forEach(id => dirtyTurnIds.delete(id));
     let delta = false, more = false, trimmed = false, removed: number[] = [];
     try {
@@ -1416,7 +1405,7 @@ export function createAgent(app: AppContext, places?: {
       if (mine === loads) {
         newestReadId = delta && history.next_after_id !== undefined ? history.next_after_id : Math.max(newestReadId, ...history.turns.map(turn => turn.id));
         if (!earlier && !delta && staleVersion !== undefined && staleHistory.get(member) === staleVersion) staleHistory.delete(member);
-        pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [] };
+        pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [], commands: history.commands };
         proactive.keepPlan(chosen, history.plan);
         floatingQuestions.sync();
         drawComposer();
@@ -1463,7 +1452,6 @@ export function createAgent(app: AppContext, places?: {
     if (routinesChanged) members.refreshRoutines(memberId());
     if (routineRead && newRoutineEvent) refreshRoutineLinks();
     const fromBottom = earlier ? scroller.scrollHeight - scroller.scrollTop : 0;
-    const working = new Set(turns.filter(turn => turn.status === "running" || turn.status === "queued" || isLive(turn.task)).map(turn => turn.id));
     if (earlier) {
       loadingEarlier = false;
       turns = mergeTurns(turns, got);
@@ -1479,7 +1467,7 @@ export function createAgent(app: AppContext, places?: {
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
-    if (!earlier && turns.some(turn => working.has(turn.id) && turn.status !== "running" && turn.status !== "queued" && !isLive(turn.task))) scroller.dispatchEvent(new CustomEvent("conversation-news"));
+    refreshOffers(turns, scheduleRefresh);
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     for (const id of state.sendingNow) if (!turns.some(turn => turn.id === id && (turn.status === "queued" || turn.steering))) state.sendingNow.delete(id);
     forgetReruns(state, turns);
@@ -1524,8 +1512,10 @@ export function createAgent(app: AppContext, places?: {
     const read = ++predictionSettingsRead;
     predictionEnabled = false;
     prediction.clear();
-    void api.core<{ settings: { next_message_prediction?: boolean } }>("settings.get").then(result => {
-      if (read === predictionSettingsRead) predictionEnabled = !!result?.settings && result.settings.next_message_prediction !== false;
+    void api.core<{ settings: { next_message_prediction?: boolean; web_read_enabled?: boolean } }>("settings.get").then(result => {
+      if (read !== predictionSettingsRead) return;
+      previews.photos(!!result?.settings && result.settings.web_read_enabled !== false);
+      predictionEnabled = !!result?.settings && result.settings.next_message_prediction !== false;
     }, () => {});
   }
 
@@ -1621,7 +1611,7 @@ export function createAgent(app: AppContext, places?: {
     }, wait);
   }
 
-  async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
+  async function send(nextStep?: { turnId?: number; text: string; quote?: MessageQuote }): Promise<void> {
     if (nextStep === undefined && sendable() && fileSend.defer(filesReady(files), () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
@@ -1660,9 +1650,12 @@ export function createAgent(app: AppContext, places?: {
     void learnComposerCorrections(corrections);
     const draft: ComposerDraft = nextStep === undefined
       ? { text: input.value, files: sending, missing: [], quote: composerQuote, dictation: corrections.length ? undefined : dictation, pageId: pageDraft.pageId }
-      : { text, files: sending, missing: [] };
+      : { text, files: sending, missing: [], quote: nextStep.quote };
     rememberDraft(requestId, draft);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), files: outgoingFiles(sending), quote: draft.quote };
+    const ordinary = () => api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.quote ? { quote: draft.quote } : {}) });
+    const typed = nextStep || command || files.length || composerQuote || dictation ? null
+      : permissionInput(member, sentConversation, turns, revealTurn, ordinary, () => { giveBack(draft, member, sentConversation); saveComposerDraft(); }, requestId);
     outgoing.push(mine);
     if (nextStep === undefined) {
       clearTimeout(draftTimer); keepDraft(composerKey, undefined);
@@ -1679,7 +1672,7 @@ export function createAgent(app: AppContext, places?: {
     askingMember = member;
     try {
       if (pageTold) await pageTold;
-      await api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.quote ? { quote: draft.quote } : {}) });
+      await (typed ?? ordinary());
     } catch (err) {
       if (retracted.has(requestId)) return;
       if (askingMember === member) askingMember = null;
@@ -1989,7 +1982,7 @@ export function createAgent(app: AppContext, places?: {
     predictionNotices.clear();
     predictionTurn = 0;
     stopReplySpeech(el);
-    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
+    latestMessages.reset(); turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
     unreadCaptured = true;
     openingThread = true;
@@ -2126,7 +2119,7 @@ export function createAgent(app: AppContext, places?: {
     const key = control.closest<HTMLElement>("[data-message]")?.dataset.message;
     if (!turn || !key) return null;
     if (key === "question") return { turn, key, text: turn.question, markdown: false };
-    const message = turn.messages?.find(item => String(item.seq) === key);
+    const message = turnMessageOrder(turn).find(item => String(item.seq) === key);
     if (key !== "reply" && !message) return null;
     if (message?.kind === "event") return { turn, key, text: publicEventText(message), markdown: false };
     if (message?.kind === "media") {
@@ -2466,7 +2459,7 @@ export function createAgent(app: AppContext, places?: {
   function composerTask() {
     const member = memberId();
     if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
-    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || turn.task?.state === "running" || (isLive(turn.task) || turn.task?.state === "waiting") && !proactive.outIn(member));
+    const turn = newestMatch(own(), turn => stoppableWork(turn, pendingHere()) && (turn.status === "running" || turn.status === "confirm" || turn.task?.state === "running" || !proactive.outIn(member)));
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       try { return turn?.session_id ? await api.agentStop(turn.session_id, member, turn.id) : undefined; }
@@ -2625,21 +2618,20 @@ export function createAgent(app: AppContext, places?: {
 
   async function permissionAnswer(act: HTMLElement): Promise<void> {
     if (act.dataset.source === "background") return;
-    const id = act.dataset.card ?? "";
     const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
-    if (act.dataset.source === "run") {
+    if (act.dataset.source === "run" || act.dataset.source === "routine") {
       const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act), answered = holdCard(thread, act);
       const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       for (const button of buttons) button.disabled = true;
       try {
-        await api.permissionAnswer(choice, id, card?.dataset.digest ?? "");
+        await answerRow(act, choice, () => load(false, true));
       } catch (err) {
         failed(cardFailureReason(err));
         for (const button of buttons) button.disabled = false;
       } finally { answered(); }
       return;
     }
-    if (question?.id !== id) return;
+    if (!question || question.id !== act.dataset.card) return;
     if (act.dataset.act === "perm-never") {
       try { await api.settingsSet("local_commands_mode", "never"); }
       catch (err) { toaster.info(describeError(err)); return; }
@@ -2703,6 +2695,7 @@ export function createAgent(app: AppContext, places?: {
     const act = (e.target as Element).closest<HTMLElement>("[data-act]");
     if (!act || (act as HTMLButtonElement).disabled) return;
     switch (act.dataset.act) {
+      case "waiting-commands": openWaitingCommands(act, pendingQuestions?.commands ?? [], id => api.workerCancel(id).then(() => { void load(false); return true; }, error => { toaster.info(describeError(error)); return false; })); break;
       case "next-step": {
         const card = act.closest(".next-step");
         const buttons = card?.querySelectorAll("button");
@@ -2738,10 +2731,10 @@ export function createAgent(app: AppContext, places?: {
       case "detail":
         toggleDetail(act);
         break;
-      case "peer-chat":
+      case "peer-chat": case "subagent-chat":
         peer?.close();
-        peer = openPeerChat(memberChat, act, () => turns.flatMap(turn => [...(turn.handoffs ?? []), ...(exchangeTurn(turn) ? [exchangeView(turn)] : [])]),
-          (id, fallback) => ({ name: members.nameOf(id) || fallback, face: members.faceOf(id, 28), accent: members.accentOf(id) }), () => { peer = null; });
+        peer = openMemberConversation(memberChat, act, () => turns, (id, fallback) => ({ name: members.nameOf(id) || fallback,
+          face: members.faceOf(id, 28), moving: faceHTML(person(id), 28, { moving: true }), accent: members.accentOf(id) }), waiting, () => state.files, () => { peer = null; });
         break;
       case "copy-message":
         void copyMessage(act);
@@ -2953,26 +2946,26 @@ export function createAgent(app: AppContext, places?: {
 
   let voicePointer: { id: number; member: number; conversation?: number } | null = null;
   let suppressVoiceClick = false;
+  const holdsToTalk = (): boolean => app.device().dictation_mode === "hold" && (composer.dataset.taskState ?? "idle") === "idle";
   voiceButton.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || voicePointer) return;
+    suppressVoiceClick = false;
+    if (!holdsToTalk()) return;
     voiceButton.setPointerCapture(e.pointerId);
     suppressVoiceClick = true;
-    const press = { id: e.pointerId, member: memberId(), conversation: conversationId() };
-    voicePointer = press;
-    voiceDown(press.member, press.conversation);
+    voicePointer = { id: e.pointerId, member: memberId(), conversation: conversationId() };
+    voiceDown(voicePointer.member, voicePointer.conversation);
   });
   const releasePointer = (): void => {
-    const press = voicePointer;
-    if (!press) return;
+    if (!voicePointer) return;
     voicePointer = null;
-    suppressVoiceClick = true;
     voiceUp();
   };
-  voiceButton.addEventListener("pointerup", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
-  voiceButton.addEventListener("pointercancel", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
-  voiceButton.addEventListener("lostpointercapture", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"] as const)
+    voiceButton.addEventListener(end, e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
   voiceButton.addEventListener("click", e => {
-    if (e.detail > 0 && suppressVoiceClick) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (e.detail > 0 && suppressVoiceClick) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (!voicePointer && heldKey === null) { voiceDown(); voiceUp(); }
   }, { capture: true });
   let heldKey: string | null = null;
   const releaseKey = (): void => {
@@ -3050,7 +3043,7 @@ export function createAgent(app: AppContext, places?: {
     const source = (items: AgentTurn[]) => quoteMatch(items.filter(turn => turn.id < quotedAt), turn =>
       [turn.question, ...disclosureQuoteTexts(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
         .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true), ...disclosureQuoteTexts(text, composioAction(turn))]),
-        ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
+        ...turnMessageOrder(turn).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
     let target = source(turns), pagesPastMatch = 1;
     while (canLoadEarlier && (!target || target.rank < 3 && pagesPastMatch-- > 0)) {
       const before = oldestId(turns), page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
@@ -3080,7 +3073,7 @@ export function createAgent(app: AppContext, places?: {
       if (visible && !memberChat.hidden && member === memberId()) {
         if (!event.turn_id) predictionNotices.clear();
         if (!event.turn_id || predictionTurn && event.turn_id > predictionTurn) { prediction.clear(); predictionTurn = 0; }
-        if (event.turn_id) predictionNotices.set(event.turn_id, { revision: prediction.revision });
+        if (event.turn_id) { peer?.changed?.(-event.turn_id); predictionNotices.set(event.turn_id, { revision: prediction.revision }); }
       }
       conversationsDirty.add(member);
       conversationChange(member);
@@ -3092,7 +3085,8 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "MembersChanged") slashMenu.invalidate();
     if (wantsRefresh(event)) {
       if (event.type === "WorkerChanged") {
-        for (const turn of turns) if (turn.task?.id === event.task_id || turn.handoffs?.some(handoff => handoff.task_id === event.task_id)) dirtyTurnIds.add(turn.id);
+        peer?.changed?.(event.task_id);
+        for (const turn of turns) if (hasWorkerTask([turn], event.task_id)) dirtyTurnIds.add(turn.id);
         const loaded=hasWorkerTask(turns,event.task_id);
         if (!loaded && visible && !roomPane.active && renderedPage!==pageStamp()) render();
         scheduleRefresh(loaded ? 0 : 1000+REFRESH_DELAY_MS);
@@ -3213,8 +3207,7 @@ export function createAgent(app: AppContext, places?: {
 
   function keepNavigationPlace(): boolean {
     if (roomPane.active) return roomPane.keepNavigationPlace();
-    if (question || questionWaits(turns, pendingQuestions?.member === memberId()
-      && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [])) return true;
+    if (question || questionWaits(turns, pendingHere())) return true;
     if (!heldDraft() && !state.bubbleEditing) return false;
     (state.bubbleEditing ? thread.querySelector("textarea") : input)?.focus({ preventScroll: true });
     return true;
@@ -3285,7 +3278,7 @@ export function createAgent(app: AppContext, places?: {
       drawBackgroundQuestions();
     },
     hide() {
-      reading.cancel();
+      latestMessages.reset(); reading.cancel();
       roomPane.cancelReading();
       prediction.clear();
       predictionNotices.clear();

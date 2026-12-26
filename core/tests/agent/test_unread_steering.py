@@ -182,7 +182,8 @@ async def test_a_message_typed_while_a_card_waits_says_no_to_it_and_the_work_goe
     assert rig.service._confirmation_cards.get(asked["confirm"]["id"]).state == "denied"
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
     assert rig.service.turn(asked["turn_id"]).text == "Nothing saved; I will use the other notebook"
-    *_, denial, words = client.chat_calls[-1]["messages"]
+    *_, denial, note, words = client.chat_calls[-1]["messages"]
+    assert cli.HANDOVER in note["content"]
     assert denial["role"] == "tool" and "new message" in denial["content"]
     assert words == {"role": "user", "content": "Use the other notebook instead"}
 
@@ -232,7 +233,8 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
     [result] = results
     assert not result.ok and "new message" in result.content
     if brain in ("claude", "codex"):
-        assert sent == ["Use the other notebook instead"] and cli.OWNER_NOW not in result.content
+        assert sent == [f"{cli.APP_NOW}\n{cli.HANDOVER}\n\n{cli.OWNER_NOW}\nUse the other notebook instead"]
+        assert cli.OWNER_NOW not in result.content
     else:
         assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead\n</owner_message>")
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
@@ -282,7 +284,7 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
         read = await asyncio.wait_for(typed(rig, "Request R"), .5)
         state.read.set()
         await asyncio.wait_for(state.was_read.wait(), 2)
-        assert state.sent == ["Request R"]
+        assert state.sent == [f"{cli.APP_NOW}\n{cli.HANDOVER}\n\n{cli.OWNER_NOW}\nRequest R"]
         assert "steering" not in await listed(rig, read["turn_id"])
         assert (rig.service._inbox.get(read["turn_id"])["state"], rig.service._inbox.get(read["turn_id"])["outcome"]) == ("terminal", "steered")
         unread = await asyncio.wait_for(typed(rig, "Request U"), .5)
@@ -356,3 +358,35 @@ async def test_a_new_message_behind_one_left_with_ended_work_joins_it_when_it_st
     assert rig.service.turn(left).text == "Answer to both messages"
     assert rig.service._inbox.get(queued["turn_id"])["steered_into"] == left
     assert "The next message" in str(client.chat_calls[0]["messages"])
+
+
+@pytest.mark.parametrize("native", [False, True])
+async def test_a_wait_started_after_input_only_yields_until_it_is_read(make_rig, client, monkeypatch, tmp_path, native):
+    if native:
+        rig, state = working_cli(make_rig, monkeypatch, tmp_path)
+    else:
+        rig = make_rig()
+        state = SimpleNamespace(started=asyncio.Event(), release=asyncio.Event())
+
+        async def choosing(**kwargs):
+            state.started.set()
+            await state.release.wait()
+            return answer("Finished")
+
+        client.chats = [choosing, answer("Finished")]
+    first = asyncio.create_task(typed(rig, "Request A"))
+    work = asyncio.get_running_loop().create_future()
+    try:
+        await asyncio.wait_for(state.started.wait(), 2)
+        assert (await typed(rig, "Request B"))["steered"]
+        loop = next(iter(rig.service._owner_loops.values()))
+        assert await asyncio.wait_for(loop.waits.wait(work), .5)
+        assert loop.owner_input.drain()
+        later = asyncio.create_task(loop.waits.wait(work))
+        await asyncio.sleep(0)
+        assert not later.done()
+        work.set_result(True)
+        assert not await later
+    finally:
+        state.release.set()
+        await first

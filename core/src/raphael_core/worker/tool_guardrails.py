@@ -8,12 +8,17 @@ from dataclasses import dataclass
 from ..failures import TRANSIENT
 from .guards import canonical
 from .tool_results import CHECK_EXISTING_EFFECT
+from .web_names import OFFER_SEARCHES, WEB_ACTIONS
 
+CARD_GUIDE = ("<harness_note>Things to choose from go in a card, not in a list or a picture. For flights, hotels and products try "
+              "search_flights, search_hotels and search_products first. Restaurants, shops, sights and deliveries: show_items. "
+              "Cars and events: show_trip. find_tools returns their inputs.</harness_note>")
+CARD_SOURCES = {*OFFER_SEARCHES, "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
 COMMANDS = frozenset({"vm_exec", "local_exec"})
 NEVER_RAN = frozenset({"exit 126", "exit 127"})
 FAILURE_TOLERANT = COMMANDS | {"web_read"}
 READ_ONLY = frozenset({
-    "web_search", "web_read", "read_attachment", "weather", "map", "stock_quote", "finance_card", "sports_scores", "show_items", "show_trip", "local_time", "memory_read", "history_search",
+    *WEB_ACTIONS, "read_attachment", "weather", "map", "stock_quote", "finance_card", "sports_scores", "show_items", "show_trip", "local_time", "memory_read", "history_search",
     "session_search", "session_read", "skill_read", "self_check", "raphael_help", "find_tools",
     "get_guide", "get_desktop_state", "get_window_state", "get_cursor_position", "list_apps", "list_windows",
     "clipboard_read", "verify_state", "get_browser_state", "read_file", "glob", "grep",
@@ -180,6 +185,7 @@ class _Track:
 
 class ToolGuardrails:
     def __init__(self, *, hard_stop: bool = False, escalates: bool = False) -> None:
+        self._cards_known = False
         self._hard = hard_stop
         self._escalates = escalates
         self._exact: dict[tuple[str, str], int] = {}
@@ -198,6 +204,11 @@ class ToolGuardrails:
             return Verdict()
         call = (name, _digest(canonical(arguments)))
         notes: list[str] = []
+        if name in CARD_SOURCES:
+            self._cards_known = True
+        elif name in ("web_search", "web_read") and outcome.ok and not self._cards_known:
+            self._cards_known = True
+            notes.append(CARD_GUIDE)
         pace, halt = _pace(name, arguments, outcome), False
         if pace != POLL:
             bad = failed(name, outcome, arguments)

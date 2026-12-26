@@ -16,6 +16,7 @@ export interface BackgroundQuestion {
   tier: string | null;
   created_at_ms: number;
   expires_at_ms: number;
+  digest?: string;
   permission?: PermissionCard;
 }
 
@@ -28,7 +29,7 @@ export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, name
   return cardHTML({ title: name ? t("cards.permission", { p0: name }) : t("perm.title"), status: "waiting", body: q.text,
     actions: `<button type="button" class="btn sm pri bgq-yes" data-bgq="yes"${ids}${off}>${esc(t("perm.once"))}</button>` +
       `<button type="button" class="btn sm" data-bgq="no"${ids}${off}>${esc(t("perm.deny"))}</button>`,
-    cls: "bgq-card", attrs: ` data-bgq-card="${esc(q.id)}"`,
+    cls: "bgq-card", attrs: ` data-digest="${esc(q.digest ?? "")}" data-bgq-card="${esc(q.id)}"`,
   });
 }
 

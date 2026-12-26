@@ -83,11 +83,11 @@ class Generation:
             self._http = httpx.AsyncClient(transport=self._transport, trust_env=False)
         return self._http
 
-    async def make(self, kind, arguments, *, selected_model, progress=None, ledger=None):
+    async def make(self, kind, arguments, *, selected_model, progress=None, ledger=None, draft=None):
         if kind == "image" and self.is_subscription_image(selected_model):
             if arguments.get("model", selected_model) != selected_model or not isinstance(arguments.get("prompt"), str) or not 1 <= len(arguments["prompt"].strip()) <= 12000 or arguments.get("images"):
                 raise ServiceError("bad_arguments")
-            return await self._subscription(arguments, selected_model, ledger)
+            return await self._subscription(arguments, selected_model, ledger, draft)
         choices = self.media_choices(kind, selected_model)
         selected, _ = split_api_ref(selected_model)
         choice = next((row for row in choices if row["reference"] == selected), None)
@@ -100,7 +100,7 @@ class Generation:
             if arguments.get("images"):
                 raise ServiceError("bad_arguments", service=route[0])
             return await self._backend(kind, route, selected, arguments["prompt"], progress, ledger,
-                                       square=arguments.get("square", False))
+                                       square=arguments.get("square", False), draft=draft)
         ids = arguments.get("images", [])
         if not isinstance(ids, list) or len(ids) > 4 or ids and not choice.get("image_input"):
             raise ServiceError("bad_arguments")
@@ -137,8 +137,7 @@ class Generation:
                     attachment = await self._image(provider, model, arguments["prompt"], images,
                                                    image_only=choice.get("generation_only", False), charge=charge,
                                                    square=arguments.get("square", False))
-                await asyncio.sleep(0)
-                saved = self.store.save(attachment)
+                saved = self.store.save(attachment, draft=draft)
                 return {"attachment": saved.metadata(), "model": choice["reference"], **billing}
         except OpenRouterError as error:
             raise ServiceError(error.kind) from None
@@ -156,7 +155,7 @@ class Generation:
                            prompt_tokens=billing["prompt_tokens"], completion_tokens=billing["completion_tokens"],
                            outcome="ok" if billing["cost_usd"] is not None else "cost_unknown")
 
-    async def _subscription(self, arguments, reference, ledger):
+    async def _subscription(self, arguments, reference, ledger, draft):
         contacted, incoming, outgoing = False, 0, 0
         def charge(usage):
             nonlocal contacted, incoming, outgoing
@@ -165,8 +164,7 @@ class Generation:
             outgoing = token_count(usage.get("output_tokens")) or 0
         try:
             attachment = await self.subscriptions.generate(arguments["prompt"], square=arguments.get("square", False), charge=charge)
-            await asyncio.sleep(0)
-            saved = self.store.save(attachment)
+            saved = self.store.save(attachment, draft=draft)
             return {"attachment": saved.metadata(), "model": reference, "cost_usd": None,
                     "billing_source": "subscription", "prompt_tokens": incoming, "completion_tokens": outgoing}
         finally:
@@ -174,7 +172,7 @@ class Generation:
                 ledger.add(model=reference, cost_usd=0, prompt_tokens=incoming, completion_tokens=outgoing,
                            outcome="subscription", billing_source="subscription")
 
-    async def _backend(self, kind, route, reference, prompt, progress, ledger, *, square=False):
+    async def _backend(self, kind, route, reference, prompt, progress, ledger, *, square=False, draft=None):
         service, model = route
         billing = {"cost_usd": None, "prompt_tokens": 0, "completion_tokens": 0}
         contacted = False
@@ -189,8 +187,7 @@ class Generation:
                 attachment = await media_backends.generate(kind, service, model, prompt,
                     http=self._client(), key=self._keys.get(credential_service(service)), asset=self._asset, raw_asset=self._bytes,
                     charge=charge, progress=progress, poll_seconds=self.poll_seconds, square=square)
-                await asyncio.sleep(0)
-                saved = self.store.save(attachment)
+                saved = self.store.save(attachment, draft=draft)
                 return {"attachment": saved.metadata(), "model": reference, **billing}
         except ServiceError as error:
             error.service = service

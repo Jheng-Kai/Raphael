@@ -13,6 +13,7 @@ from ..computer.tools import GATE_TIERS as COMPUTER_TIERS
 from ..computer.write_floor import has_stream
 from ..integrations.audit import MODEL_APPROVAL, AuditLog
 from ..integrations.descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR
+from ..services import OFFER_SEARCHES, WEB_ACTIONS
 from ..protocol import RpcError
 from .commands import COMMANDS
 from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-WEB_TOOLS = ("weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
+WEB_TOOLS = (*OFFER_SEARCHES, "weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
 ATTACHMENT_TOOLS = ("read_attachment",)
 BUILTIN_SERVER = "Raphael"
 MEMORY_READ_TOOLS = ("history_search",)
@@ -42,7 +43,6 @@ _PROTECTED = frozenset("""
 .npmrc .yarnrc .yarnrc.yml .pnpmfile.cjs bunfig.toml .bazelrc .pre-commit-config.yaml lefthook.yml
 gradle-wrapper.properties maven-wrapper.properties .devcontainer.json .mcp.json .claude.json
 """.split())
-WEB_ACTIONS = ("web_search", "web_read")
 
 
 def protected_edit(path):
@@ -260,6 +260,8 @@ class ToolGate:
         if (access == "read" or name.endswith("/fill_card") or screening.verdict == ASK
                 or refreshes_skill_package(name, arguments)):
             return card
+        if name in OFFER_SEARCHES:
+            return "runs" if self.waived(Action(name, arguments)) else card
         if self.full_permission:
             return "runs"
         tier = self.tier_now(name, arguments)
@@ -356,7 +358,7 @@ class ToolGate:
             if result.verdict == ASK:
                 return result
             if conversation not in self._edits or not self.chat_edit(name, arguments):
-                return replace(result, verdict=ASK, rule=None, switch=self.ask_first or result.outside)
+                return replace(result, verdict=ASK, rule=None, switch=name in OFFER_SEARCHES or self.ask_first or result.outside)
         digest = action_digest(name, arguments) if self.needs_confirmation(name, arguments) else ""
         return replace(result, automatic=True, approved_digest=digest, approved_mode=mode)
 
@@ -422,6 +424,9 @@ class ToolGate:
         from ..folders import work_folder
         if name not in WEB_ACTIONS and name != "mcp:local/local_exec":
             return []
+        if name in OFFER_SEARCHES:
+            from ..services.offer_client import SERVICES
+            return [(name + ":service", SERVICES[name][2])]
         folder = getattr(self._plugins, "permission_folder", None)
         if self._settings is None:
             return []
@@ -450,7 +455,7 @@ class ToolGate:
             except ValueError:
                 return []
         else:
-            labels = ["web_search"]
+            labels = [name]
         return [(name + ":" + action_digest(name, {"folder": project, "prefix": label}),
                  f"{label} · {root.name} · {root}") for label in labels]
 
@@ -601,7 +606,7 @@ class ToolGate:
         return read and not read_only and connection is not None and not own_server(connection)
 
     def read_outside(self, steps: Iterable[Step]) -> bool:
-        return any(step.kind == "computer" or step.tool in ("web_search", "web_read", "read_attachment", "computer", ASK_MEMBER)
+        return any(step.kind == "computer" or step.tool in (*WEB_ACTIONS, "read_attachment", "computer", ASK_MEMBER)
                    or step.detail == EXTERNAL_CONTENT
                    or (step.kind == "tool" and step.server not in (None, "", BUILTIN_SERVER, "local") and not self.step_changes(step))
                    for step in steps)

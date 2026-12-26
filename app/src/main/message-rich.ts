@@ -2,6 +2,7 @@ import { findToggled, setCodeColors } from "./conversation-find-text";
 import { onConnectedLogos } from "./app-logos";
 import { paintLinkMarks } from "./link-mark";
 import { copyMessageSelection } from "./message-selection";
+import { watchCardAnswers } from "./card";
 import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
@@ -62,7 +63,8 @@ interface ReadingAnchor {
   height: number;
   position?: number; key?: string; seq?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
   generation: number;
-  reply?: { turn: string; old: Set<string> };
+  answered?: boolean;
+  reply?: { turn: string; old: Set<string>; afterCard?: boolean };
 }
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
@@ -106,14 +108,15 @@ function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | 
   }
 }
 const REPLY = '[data-reply="true"], .au-room-message > .ra, [data-room-message] > [data-room-report]';
+const AFTER_CARD = '[data-reply="true"], .au-room-message > .ra:not(:has([data-room-part])), .au-room-message [data-room-part], [data-room-message] > [data-room-report]';
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
   const id = turn?.dataset.sideMessage ? `side:${turn.dataset.sideMessage}`
     : turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : turn?.dataset.id;
-  return id && `${id}:${node.closest<HTMLElement>("[data-seq]")?.dataset.seq ?? ""}`;
+  return id && `${id}:${node.closest<HTMLElement>("[data-seq]")?.dataset.seq ?? node.dataset.roomPart ?? ""}`;
 }
-function replyKeys(root: HTMLElement): string[] {
-  return [...root.querySelectorAll<HTMLElement>(REPLY)].map(replyKey).filter((key): key is string => !!key);
+function replyKeys(root: HTMLElement, afterCard = false): string[] {
+  return [...root.querySelectorAll<HTMLElement>(afterCard ? AFTER_CARD : REPLY)].map(replyKey).filter((key): key is string => !!key);
 }
 function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): void {
   state.reply = undefined; state.follows = false; state.held = true;
@@ -134,19 +137,36 @@ function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined 
 }
 function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   const reply = state.reply;
-  const node = reply && [...root.querySelectorAll<HTMLElement>(REPLY)].find(item => {
+  const node = reply && [...root.querySelectorAll<HTMLElement>(reply.afterCard ? AFTER_CARD : REPLY)].find(item => {
     const key = replyKey(item);
     return !!key && key.startsWith(reply.turn) && !reply.old.has(key);
   });
   if (!node) { state.reply = undefined; root.scrollTop = 1e9; return; }
   const view = readingArea(root);
-  const start = askedAbove(node, root.clientHeight / 2) ?? node;
+  if (reply.afterCard && node.getBoundingClientRect().height <= view.height) { root.scrollTop = 1e9; return; }
+  const start = reply.afterCard ? node : askedAbove(node, root.clientHeight / 2) ?? node;
   const line = root.scrollTop + start.getBoundingClientRect().top - view.top;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
   holdAt(root, state, start);
   holdReplyStart(root, start);
 }
+export function afterCardAnswer(root: HTMLElement, card: HTMLElement, state = readingAnchor(root)): void {
+  if (root.contains(card)) {
+    if (Number(root.dataset.windowLater)) return;
+    for (let row: HTMLElement | null = card; row && row !== root; row = row.parentElement) {
+      for (let next = row.nextElementSibling; next; next = next.nextElementSibling) {
+        if (next.matches("[hidden], .is-pending") || next.querySelector(".queued-actions")) continue;
+        const message = ".chat-message, .conversation-card, [data-room-report], .page-card";
+        if (next.matches(message) || next.querySelector(message)) return;
+      }
+    }
+  } else if (Number(root.dataset.windowLater)) root.dispatchEvent(new CustomEvent("conversation-latest"));
+  followRichScroll(root);
+  state.answered = true;
+  toLatest(root, state);
+}
+
 const ASIDE = "[hidden], [data-rz-view]";
 const AT_BOTTOM_PX = 2;
 const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
@@ -156,6 +176,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
   const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, frame: 0, controller: new AbortController(), correction: false, follows: true, held: false, generation: 0 };
   anchors.set(root, state);
   const { signal } = state.controller;
+  watchCardAnswers(root, card => afterCardAnswer(root, card, state), signal);
   connectReadingFollow(root, {
     get follows() { return state.follows && !Number(root.dataset.windowLater); },
     latest: () => toLatest(root, state),
@@ -182,7 +203,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     if (!state.follows) return;
     const top = root.scrollTop;
     if (top <= 0) return;
-    state.follows = false; state.held = true; state.scrollTop = top; state.height = root.scrollHeight;
+    state.answered = false; state.follows = false; state.held = true; state.scrollTop = top; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined; state.reply = undefined;
   };
   root.addEventListener("wheel", event => { if (event.deltaY < 0 && !event.ctrlKey) letGo(); }, { passive: true, signal });
@@ -196,7 +217,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     const y = event.touches[0]?.clientY;
     if (y !== undefined && touchY !== undefined && y > touchY + 2) letGo();
   }, { passive: true, signal });
-  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; }, { signal });
+  root.addEventListener("conversation-latest", () => { state.answered = false; state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; }, { signal });
   root.addEventListener("conversation-hold", () => {
     state.follows = false; state.held = true; state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined; state.reply = undefined;
@@ -250,12 +271,12 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
 export function followRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);
-  state.follows = true; state.held = false; state.node = undefined; state.position = undefined; state.reply = undefined;
+  state.answered = false; state.follows = true; state.held = false; state.node = undefined; state.position = undefined; state.reply = undefined;
   queueRichCorrection(root, state);
 }
 export function releaseRichScroll(root: HTMLElement): void {
   const state = readingAnchor(root);
-  state.generation++; state.correction = false; state.follows = false; state.held = false;
+  state.answered = false; state.generation++; state.correction = false; state.follows = false; state.held = false;
   state.node = undefined; state.position = undefined; state.reply = undefined;
 }
 interface ScrollProbe { phase: string; richScroll: unknown[] }
@@ -269,7 +290,11 @@ export function preserveRichScroll(root: HTMLElement, change: () => void, now = 
   const trace = probe && { at: performance.now(), phase: probe.phase, elements: [] as string[], coalesced: state.correction, follows: state.follows };
   if (trace) probe!.richScroll.push(trace);
   if (now && !state.follows && !state.correction) selectAnchor(root, state);
-  const before = state.follows && root.querySelector(".tn") ? replyKeys(root) : null;
+  const active = root.ownerDocument.activeElement;
+  const typing = active && root.contains(active) && active.matches(".tn-asked [data-owner-answer-input]");
+  if (typing) state.reply = undefined;
+  const afterCard = state.answered || state.reply?.afterCard;
+  const before = state.follows && !typing && (afterCard || root.querySelector(".tn")) ? replyKeys(root, afterCard) : null;
   const draw = state.drawing = { immediate: now };
   const top = state.follows ? undefined : root.scrollTop;
   try { change(); } finally { state.drawing = undefined; }
@@ -278,11 +303,14 @@ export function preserveRichScroll(root: HTMLElement, change: () => void, now = 
     state.scrollTop += root.scrollTop - top;
   }
   if (before) {
-    const old = new Set(before), after = replyKeys(root);
+    const old = new Set(before), after = replyKeys(root, afterCard);
     const last = after.reduce((found, key, at) => old.has(key) ? at : found, -1);
     const key = after.slice(last + 1).find(key => !old.has(key));
     const turn = key?.slice(0, key.lastIndexOf(":") + 1);
-    if (turn !== undefined && turn !== state.reply?.turn) state.reply = { turn, old };
+    if (turn !== undefined && (turn !== state.reply?.turn || afterCard)) {
+      state.reply = { turn, old, afterCard: state.answered || turn === state.reply?.turn && afterCard };
+      state.answered = false;
+    }
   }
   if (draw.immediate) keepPlace(root, state, trace, true);
   else queueRichCorrection(root, state, trace);

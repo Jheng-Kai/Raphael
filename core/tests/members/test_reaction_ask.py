@@ -567,3 +567,28 @@ async def test_a_failed_room_analysis_leaves_no_status_line_and_is_made_when_giv
     await react_room(rig, room, alice, '👍')
     await settled_room(rig, exchange)
     assert len(rig.background.submitted) == sent + 1
+
+
+async def test_a_members_reaction_completes_the_turn_without_a_reply_or_an_unread_mark(setup, client):
+    rig, team_ = setup
+    who = member(team_).id
+    client.chats.append(live_said('(react 👍)'))
+    result = await say(rig, 'Thanks', who, 'ack')
+    [turn] = (await rig.call('agent.history.list', {'member_id': who}))['turns']
+    assert result['text'] == turn['text'] == ''
+    assert turn['member_reactions'][0]['emoji'] == '👍'
+    assert turn['member_reactions'][0]['member_id'] == who
+    assert not turn['messages'] and not turn['reactions']
+    assert not rig.conn.execute('SELECT 1 FROM member_unread WHERE member_id=?', (who,)).fetchone()
+
+
+def test_social_guidance_is_only_for_short_messages_without_files():
+    from types import SimpleNamespace
+    from raphael_core.agent.member_reactions import eligible
+    ask = SimpleNamespace(text="a" * 80, attachments=[], source="app", nested=False, quick=False, setup=False,
+                          exchange_speakers=[], resumption=False, resume_turn_id=None, intent=None)
+    assert eligible(ask)
+    ask.text += "b"
+    assert not eligible(ask)
+    ask.text, ask.attachments = "Thanks", ["image"]
+    assert not eligible(ask)

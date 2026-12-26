@@ -1,6 +1,8 @@
 import time
 from collections.abc import Callable
 
+from .first_word import UNANSWERED
+
 FIRST_UPDATE_S = 120.0
 NEXT_UPDATE_S = 300.0
 
@@ -18,15 +20,22 @@ class ProgressUpdates:
 
     def restart(self) -> None:
         self._since, self._told, self._reminded = self._clock(), False, None
+        self.unanswered = self.follow_up = False
 
     def shown(self) -> None:
         self._since, self._told, self._reminded = self._clock(), True, None
+        self.unanswered = self.follow_up = False
 
     def due(self) -> bool:
         return self._clock() - self._since >= (NEXT_UPDATE_S if self._told else FIRST_UPDATE_S)
 
     def reminder(self, suffix: str = "") -> str:
         now = self._clock()
+        if self.unanswered:
+            self.unanswered = False
+            self.follow_up = not suffix
+            self._reminded = now
+            return f"<{REMINDER_TAG}>\n{UNANSWERED}{suffix}\n</{REMINDER_TAG}>"
         if not self.due() or self._reminded is not None and now - self._reminded < NEXT_UPDATE_S:
             return ""
         self._reminded = now

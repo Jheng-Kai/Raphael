@@ -14,6 +14,7 @@ from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import Speaker
 from raphael_core.agent.team import TEAM_TOOLS
 from raphael_core.background.snapshot import BUILTIN, FIND_MAX, take_snapshot
+from raphael_core.brain.clis import CLIS
 from raphael_core.management import DEFINITIONS, MANAGEMENT_TOOLS
 from raphael_core.worker.loop import Outcome
 from .test_answering import client, setup, typed, live_said  # noqa: F401
@@ -371,3 +372,67 @@ async def test_generic_turn_can_find_and_execute_management_in_the_same_turn(set
         monkeypatch.setattr(CliLoop, "_work", work)
     assert (await typed(rig, "Do the change we discussed", 0, language="en"))["status"] == "done"
     assert team.members.store.group_by_name("Discovered")
+
+
+def test_every_answer_form_has_a_route_from_the_shared_offer():
+    from raphael_core.agent.self_check import DOCTRINE
+    from raphael_core.answer_forms import FORM_KIND
+    offered = snapshot()
+    description = next(item["function"]["description"] for item in offered.definitions if item["function"]["name"] == "find_tools")
+    routes = {
+        "places on a map": ("map", ["map"]),
+        "flights": ("search_flights", ["flights"]), "cars": ("show_trip", ["cars"]),
+        "hotels": ("search_hotels", ["hotels"]), "events": ("show_trip", ["events"]),
+        "a delivery": ("show_items", ["shipment", "products", "places"]),
+        "stock prices": ("stock_quote", ["stock"]), "scores": ("sports_scores", ["scores"]),
+        "spending": ("finance_card", ["holdings", "balances", "transactions", "spending"]),
+    }
+    kinds = FORM_KIND.pattern.split(")")[0][1:].split("|")
+    reached = {kind for kind in kinds if "```" + kind in DOCTRINE}
+    for query, (name, forms) in routes.items():
+        assert query in description and found_names(offered, query)[0] == name
+        schema = json.dumps(offered.find(query)[0][0])
+        for form in forms:
+            assert form in schema
+            reached.add(form)
+    from raphael_core.agent.answers import MESSAGE_RULES
+    from raphael_core.worker.tool_guardrails import CARD_GUIDE
+    for kind in ("products", "flights", "hotels"):
+        tool = found_names(offered, kind)[0]
+        assert tool == "search_" + kind and tool in CARD_GUIDE
+    assert "shopping" in MESSAGE_RULES
+    assert reached == set(kinds)
+    assert found_names(offered, "deliveries")[0] == "show_items"
+
+
+@pytest.mark.parametrize("brain", ["api", *(cli.id for cli in CLIS)])
+async def test_every_brain_can_find_and_run_offer_searches_without_expanding_the_default_list(setup, client, conn, monkeypatch, brain):
+    from services.test_offers import SHOP, product, rig as make_tools
+    rig, team = setup
+    requests = []
+    tools = make_tools(conn, {"structuredContent": {"products": [product()]}}, requests)
+    monkeypatch.setattr(rig.service, "_tools", tools)
+    member = team.members.store.create_member(name="Writer", role="Writer", model="")
+    kinds = ("flights", "hotels", "products")
+    use = {"name": "search_products", "arguments": SHOP}
+    replies = []
+    if brain == "api":
+        client.chats = [chat("", ("find_tools", {"query": kind})) for kind in kinds] + [chat("", ("use_tool", use)), live_said("Ready.")]
+    else:
+        rig.settings.set("agent_model", f"cli:{brain}:test")
+        async def work(loop):
+            for kind in kinds:
+                assert "search_" + kind not in {item["function"]["name"] for item in loop.tools}
+                replies.append((await loop._tool(kind, "find_tools", {"query": kind})).content)
+            replies.append((await loop._tool("query", "use_tool", use)).content)
+            loop._queue.put_nowait(Outcome("done", final="Ready."))
+        monkeypatch.setattr(CliLoop, "_work", work)
+    asked = await typed(rig, "Find a hat.", member.id, language="en")
+    assert asked["status"] == "confirm" and not requests
+    assert (await rig.confirm(asked["confirm"]["id"], True))["status"] == "done"
+    if brain == "api":
+        assert not {item["function"]["name"] for item in client.chat_calls[0]["tools"]} & {"search_" + kind for kind in kinds}
+        replies = [call["messages"][-1]["content"] for call in client.chat_calls[1:]]
+    for i, kind in enumerate(kinds):
+        assert "search_" + kind in replies[i]
+    assert len(requests) == 1 and "Loom" in replies[-1] and "card_use" in replies[-1]

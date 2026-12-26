@@ -310,7 +310,7 @@ RISK = {
     Tier.T0: {
         "ask_owner", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time", "map",
-        "finance_card", "sports_scores", "stock_quote",
+        "finance_card", "sports_scores", "stock_quote", "search_flights", "search_hotels", "search_products",
         "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
         "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "proposal_create", "raphael_help", "read_attachment", "request_secret",
         "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show",

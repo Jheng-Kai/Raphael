@@ -353,6 +353,8 @@ class WorkerHost:
             for message in messages:
                 if type(ticket := message.get("owner_ticket")) is int:
                     run.owner_read(ticket)
+            if getattr(run, "updates", None) is not None:
+                messages = run.handover.prepare(messages)
             params = {**params, "messages": provider_messages(messages)}
         return await run.chat(params)
 
