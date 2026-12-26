@@ -9,13 +9,19 @@ from ..memory.scan import find_secret
 from ..worker.tool_results import ResultClass
 from ..agent.policy import Action, Confirmations, Pending, Tier, action_digest
 from ..agent.gate import protected_edit
-from ..agent.permissions import message_content
+from ..agent.permissions import message_content, plain_words
 from ..agent.safety import DENY, call_scopes
 from ..computer.local_tools import command_scope, member_context, run_context, owner_file_tool, unsafe_command, secret_command, launches_on_screen
 from ..protocol import invalid_params
+from ..ui_languages import normalize_language
+from .routine_words import LOCAL_ACTIONS
 from .snapshot import BUILTIN, MCP
 
 LIFETIME = 86_400_000
+
+
+def local_words(language):
+    return LOCAL_ACTIONS[normalize_language(language)]
 
 
 def revision(conn, task):
@@ -150,7 +156,9 @@ def scoped_binding(gate, task, item, display):
         if tier == Tier.T3 and (not external or gate.permission(key, args) != "card"):
             return None
         app, fingerprint = "", ""
-        label = sentence(key, args, task.language, server=item["server"])[0]
+        label = local_words(task.language)[0 if owner_file_tool(key) else 1]
+        if not owner_file_tool(key):
+            label = plain_words(args.get("description")) or label
     elif item["kind"] == MCP and (linked := connection(gate, key, args, item, display)):
         identity, app, label, fingerprint, cold, destructive = linked
         if cold:
@@ -235,9 +243,7 @@ def views(service, tasks):
                     before = "- " + args["old_string"].replace("\n", "\n- ")
                     after = "+ " + args["new_string"].replace("\n", "\n+ ")
                     if args.get("replace_all"):
-                        from .routine_words import LOCAL_ACTIONS
-                        from ..ui_languages import normalize_language
-                        path += "\n" + LOCAL_ACTIONS[normalize_language(task.language)][3]
+                        path += "\n" + local_words(task.language)[3]
                     detail = "\n".join((path, before, after))
             elif item["kind"] == MCP:
                 from ..connectors.service import META_EXECUTE

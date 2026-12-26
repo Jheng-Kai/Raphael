@@ -350,7 +350,7 @@ test("an option of a command stays one piece on a line, and the text to read and
 test("a step a routine could not take stands under its report on the card of a live run and leaves one quiet line when it ran out", () => {
   const step = (o: Partial<PermissionCard>) => card({ source: "routine", tool: "", task_id: 3, always: false, ...o });
   const rows = [step({ id: "one", service: "Notion", summary: "Update the page", reason: "title: Tea" }),
-    step({ id: "two", service: "", summary: "Write today.txt", reason: "path: /tmp/today.txt" }),
+    step({ id: "two", service: "", summary: "Access to files on this computer", reason: "/tmp/today.txt\nCounted" }),
     step({ id: "three", summary: "Read", reason: "Coffee", state: "expired" }),
     step({ id: "four", summary: "Sent", state: "allowed" }), step({ id: "five", summary: "Refused", state: "denied" }),
     step({ id: "six", summary: "Posted", state: "allowed", explain: "Could not be verified" })];
@@ -360,8 +360,8 @@ test("a step a routine could not take stands under its report on the card of a l
   holder.body.innerHTML = turnHTML(report, emptyTimelineState(), false, LOOK);
   const cards = [...holder.querySelectorAll("[data-permission-card]")] as unknown as HTMLElement[];
   expect(cards.map(item => [item.dataset.permissionCard, item.dataset.offer, item.dataset.source])).toEqual([["one", "3", "routine"], ["two", "3", "routine"]]);
-  expect(cards.map(item => item.querySelector(".card-title")?.textContent)).toEqual([expect.stringContaining("Update the page"), expect.stringContaining("Write today.txt")]);
-  expect(cards[1]!.querySelector(".local-command")?.textContent).toBe("path: /tmp/today.txt");
+  expect(cards.map(item => item.querySelector(".card-title")?.textContent)).toEqual([expect.stringContaining("Notion"), expect.stringContaining("Access to files on this computer")]);
+  expect(cards[1]!.querySelector(".local-command")?.textContent).toBe("/tmp/today.txt\nCounted");
   expect(actions(cards[0]!.outerHTML).filter(action => action.startsWith("perm-"))).toEqual(["perm-once", "perm-deny"]);
   expect([...holder.querySelectorAll("p.event-line")].map(line => line.textContent)).toEqual([`Read · ${permissionStateText(rows[2]!)}`, "Posted · Could not be verified"]);
   const text = holder.body.textContent!;
@@ -376,7 +376,7 @@ test("a long change on a routine card can be read in full before allowing it", (
     task: { id: 3, state: "done", started_at_ms: 1, finished_at_ms: 2, routine_permissions: [row] } });
   const holder = new Window().document;
   holder.body.innerHTML = turnHTML(report, emptyTimelineState(), false, LOOK);
-  expect(holder.querySelector("[data-card-disclosure]")?.getAttribute("aria-expanded")).toBe("false");
-  expect(holder.querySelector(".card-detail")?.textContent).toContain(reason);
+  expect(holder.querySelector("[data-card-disclosure]")).toBeNull();
+  expect(holder.querySelector(".permission-card > .card-well")?.textContent).toContain(reason);
   expect(holder.querySelector('[data-act="perm-always"]')).toBeNull();
 });

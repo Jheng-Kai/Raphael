@@ -102,7 +102,7 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
     statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
     lead: waiting && reason ? `<p class="card-body cc-state">${esc(reason)}</p>` : "",
     body,
-    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
+    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || card.source === "routine" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
     attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"${card.source === "routine" ? ` data-offer="${card.task_id}"` : ""}`,
   });
@@ -110,8 +110,8 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
 
 function blockedStepHTML(card: PermissionCard, member?: string): string {
   if (waitsForYes(card)) {
-    const shown = { ...card, explain: card.message ? undefined : card.summary, summary: card.reason || card.summary, reason: null };
-    return permissionCardHTML(card.service ? shown : { ...shown, kind: "local_command" }, true, member);
+    const content = card.service ? [card.summary, card.reason].filter(Boolean).join("\n") : card.reason || card.summary;
+    return permissionCardHTML({ ...card, summary: content, reason: null, ...(card.service ? {} : { kind: "local_command" as const, explain: card.summary }) }, true, member);
   }
   const outcome = card.explain || (card.state === "expired" || card.save_failed ? permissionStateText(card) : "");
   return outcome ? `<p class="sys event-line">${esc(`${card.summary} · ${outcome}`)}</p>` : "";
