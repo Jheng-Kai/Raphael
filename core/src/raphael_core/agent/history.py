@@ -23,7 +23,7 @@ VOICE = "voice"
 UNFINISHED = ("error", "denied", "expired", "cancelled")
 _CONTEXT_UNFINISHED = (*UNFINISHED, "superseded")
 
-_OPENINGS: dict[tuple[int, int], tuple[int, frozenset[int]]] = {}
+_OPENINGS: dict[tuple[sqlite3.Connection, int], tuple[int, frozenset[int]]] = {}
 
 
 @dataclass
@@ -539,7 +539,7 @@ class AgentHistory:
 
     def _drop_openings(self, turn_id: int, status: str) -> None:
         if status not in ("running", "confirm"):
-            _OPENINGS.pop((id(self._conn), turn_id), None)
+            _OPENINGS.pop((self._conn, turn_id), None)
 
     def publish_terminal(self, turn_id, *, prefix, text, detail, status, cost_usd, replies, model, failure=None):
         cursor = self._conn.execute("UPDATE agent_turns SET prefix=?,text=?,detail=?,status=?,cost_usd=cost_usd+?,"
@@ -870,17 +870,17 @@ class AgentHistory:
             "SELECT seq FROM agent_messages WHERE turn_id=? AND kind='reply' AND seq>?", (turn_id, before)))
         turn = self._conn.execute("SELECT created_at_ms FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
         if added and turn:
-            _OPENINGS[id(self._conn), turn_id] = (turn[0], added)
+            _OPENINGS[self._conn, turn_id] = (turn[0], added)
 
     def opening_lines(self, turn_id: int) -> frozenset[int]:
-        created, lines = _OPENINGS.get((id(self._conn), turn_id), (None, frozenset()))
+        created, lines = _OPENINGS.get((self._conn, turn_id), (None, frozenset()))
         if not lines:
             return lines
         turn = self._conn.execute("SELECT created_at_ms, status FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
         return lines if turn and turn[0] == created and turn[1] in ("running", "confirm") else frozenset()
 
     def _delete(self, turn_id: int) -> bool:
-        _OPENINGS.pop((id(self._conn), turn_id), None)
+        _OPENINGS.pop((self._conn, turn_id), None)
         self._conn.execute("UPDATE worker_tasks SET turn_id = NULL WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_messages WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_steps WHERE turn_id = ?", (turn_id,))

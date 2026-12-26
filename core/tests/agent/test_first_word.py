@@ -229,7 +229,7 @@ def test_the_opening_of_a_turn_is_dropped_from_memory_when_the_turn_ends(conn, s
         history.add_message(turn, "reply", "Looking.")
     assert history.opening_lines(turn)
     history.resolve(turn, prefix="", text="", status=status)
-    assert (id(conn), turn) not in _OPENINGS
+    assert (conn, turn) not in _OPENINGS
 
 
 async def stop_at_work(rig, running):
@@ -461,3 +461,12 @@ async def test_the_cli_result_repeats_a_missed_handover_once_and_shows_the_answe
     else:
         assert [first_word.UNANSWERED in result for result in results] == [True, False, False]
     assert bodies(rig) == ["Yes, until nine.", "Time to leave."]
+
+
+def test_the_openings_of_one_database_are_never_read_for_another(conn):
+    history = AgentHistory(conn)
+    turn = history.add(session_id="s", question="Plan my day.", route="answer", prefix="", text="", status="running")
+    with history.marking_opening(turn):
+        history.add_message(turn, "reply", "Looking.")
+    held = [key[0] for key in _OPENINGS if key[1] == turn]
+    assert any(saved is conn for saved in held)
