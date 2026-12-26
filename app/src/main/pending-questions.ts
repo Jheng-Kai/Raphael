@@ -15,14 +15,17 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
   scroller.before(row);
   let cards: PendingQuestion[] = [], busy = false, queued = false, stamp = "", failure = "";
   let brought: { id: string; turn: number } | undefined;
+  const show = (card: HTMLElement): void => {
+    releaseRichScroll(scroller);
+    card.scrollIntoView({ block: "end", behavior: "instant" });
+    card.focus({ preventScroll: true });
+  };
   const sync = (): void => {
     if (brought) {
       const moved = [...thread.querySelectorAll<HTMLElement>("[data-owner-question]")].find(card => card.dataset.ownerQuestion === brought!.id && Number(card.dataset.ownerTurn) === brought!.turn);
       if (moved) {
         brought = undefined;
-        releaseRichScroll(scroller);
-        moved.scrollIntoView({ block: "end", behavior: "instant" });
-        moved.focus({ preventScroll: true });
+        show(moved);
       }
     }
     const mounted = [...thread.querySelectorAll<HTMLElement>('[data-owner-kind="ask_owner"]')];
@@ -49,6 +52,11 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
   async function bring(question: PendingQuestion): Promise<void> {
     const current = (): boolean => !!(question.card && thread.contains(question.card)) || questions().some(item => item.id === question.id);
     if (busy || !current()) return;
+    if (question.card?.closest(".tn-asked")) {
+      if (Number(scroller.dataset.windowLater)) scroller.dispatchEvent(new CustomEvent("conversation-latest"));
+      show(question.card);
+      return;
+    }
     busy = true; failure = ""; sync();
     const id = question.id;
     try {

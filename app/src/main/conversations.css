@@ -97,6 +97,8 @@
 .work-sentences { margin: 0; padding: 0; list-style: none; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.8; }
 .work-meta .step-detail { display: inline; }
 .live-presence > :is(.av, .avatar) { flex: none; }
+.thread > .tn:has(> .ra > .ra-body > :is(.chat-message, [data-seq], .conversation-card, .media-card, .attachment-file)):not(:has(> .ra > .ra-body > .live-presence)) + .tn.tn-asked { margin-top: calc(var(--sp-1) + var(--sp-2) - var(--pa-gap)); }
+.thread > .tn.tn-asked + .tn.tn-under { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .work-section:not(.is-open) { display: none; }
 .message-work { color: var(--text-3); font-size: var(--fs-2xs); }
 .event-group .timeline-event { margin-block: var(--sp-2); }

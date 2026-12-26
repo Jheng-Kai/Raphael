@@ -181,8 +181,10 @@ export const showsOwnerQuestion = (turn: AgentTurn, question: OwnerQuestion): bo
   question.kind === "ask_owner" || question.kind === "show_page" ? !settledByMessage(question)
     : question.state === "asked" && !drawsCard(turn, question.card_id);
 
-export const ownerQuestionsHTML = (turn: AgentTurn, settled?: boolean): string => (turn.owner_questions ?? [])
-  .filter(question => (settled === undefined || (question.state !== "asked") === settled) && showsOwnerQuestion(turn, question)).map(question =>
+export const standsLast = (question: OwnerQuestion): boolean => question.state === "asked" && question.kind === "ask_owner";
+
+export const ownerQuestionsHTML = (turn: AgentTurn, settled?: boolean, apart = false): string => (turn.owner_questions ?? [])
+  .filter(question => !(apart && standsLast(question)) && (settled === undefined || (question.state !== "asked") === settled) && showsOwnerQuestion(turn, question)).map(question =>
   question.kind === "ask_owner" || question.kind === "show_page" ? ownerQuestionHTML(question, stoppedTurn(turn)) :
     `<div class="cc-actions" data-owner-question="${esc(question.id)}">` +
       btn(esc(t("common.cancel")), "sm", ' data-owner-answer="cancel"') + `<div role="alert" hidden></div></div>`).join("");

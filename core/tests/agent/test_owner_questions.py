@@ -315,10 +315,10 @@ async def test_a_continued_cli_task_states_its_rules_and_system_prompt_once(wire
     assert "Wednesday after lunch" in done
 
 
-@pytest.mark.parametrize("how", ["bring", "answer"])
+@pytest.mark.parametrize("how", ["bring", "answer", "skip", "close"])
 async def test_a_question_answered_after_the_owner_said_more_continues_at_the_end(wired, client, how):
     agent, background = wired
-    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]})),
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"], "skip": True})),
                     chat("Lunch is at noon.")]
     await typed(agent, "Arrange a visit")
     [asked] = await agent.turns()
@@ -333,7 +333,8 @@ async def test_a_question_answered_after_the_owner_said_more_continues_at_the_en
         assert moved != asked["id"]
         assert (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"] == moved
     background.client.replies = [report("Scheduled for Tuesday.")]
-    await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "Tuesday"})
+    reply = {"skip": {"skip": True}, "close": {"answer": None}}.get(how, {"answer": "Tuesday"})
+    await background.rpc.call("owner_questions.answer", {"id": question["id"], **reply})
     await until(lambda: background.task(question["task_id"]).state in ("done", "failed", "limit"))
     turns = sorted(await agent.turns(), key=lambda item: item["id"])
     assert [item["id"] for item in turns][:2] == [asked["id"], turns[1]["id"]] and len(turns) == 3
@@ -342,6 +343,54 @@ async def test_a_question_answered_after_the_owner_said_more_continues_at_the_en
     assert not turns[0].get("owner_questions")
     assert background.task(question["task_id"]).turn_id == last["id"]
     assert "Scheduled for Tuesday" in background.task(question["task_id"]).report_text
+
+
+async def test_a_question_answered_after_an_exchange_with_a_colleague_folds_below_it(wired, client):
+    agent, background = wired
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
+    await typed(agent, "Arrange a visit")
+    [asked] = await agent.turns()
+    [question] = asked["owner_questions"]
+    exchange = agent.history.add(session_id="handoff:1", question="Which room?", route="exchange", prefix="", text="The small one",
+        status="done", source="member", conversation_id=agent.service.conversations.main(0), scope="exchange")
+    with agent.conn:
+        agent.conn.execute("UPDATE agent_turns SET peer_id=1 WHERE id=?", (exchange,))
+    moved = (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"]
+    assert moved > exchange > asked["id"]
+
+
+@pytest.mark.parametrize("reply,moves", [({"skip": True}, False), ({"answer": None}, False), ({"answer": "Monday"}, True)],
+                         ids=["skip", "close", "answer"])
+async def test_a_rooms_question_moves_only_when_answered_not_when_skipped_or_closed(wired, reply, moves):
+    agent, background = wired
+    with agent.conn:
+        room_id = agent.conn.execute("INSERT INTO rooms(name,created) VALUES ('Scheduling',0)").lastrowid
+    origin = agent.history.add(session_id="room-question", question="Arrange a visit", route="room", prefix="", text="",
+        status="done", scope="room", room_id=room_id, thread_id=room_id)
+    background.client.replies = [report("No date chosen.")]
+    task_id = background.submit()
+    background.service.attach_turn(task_id, origin)
+    question = background.service.owner_questions.open(background.task(task_id), "ask_owner",
+        {"question": "Which day?", "options": ["Monday"], "free_text": True, "skip": True})
+    await background.rpc.call("owner_questions.answer", {"id": question["id"], **reply})
+    assert (background.service.owner_questions.get(question["id"])["turn_id"] != origin) is moves
+    await until(lambda: background.task(task_id).state in ("done", "failed", "limit"))
+
+
+@pytest.mark.parametrize("params", [{}, {"skip": True}, {"answer": " "}, {"id": "missing", "answer": None}],
+                         ids=["nothing", "a skip it does not offer", "blank words", "an unknown id"])
+async def test_a_refused_reply_to_a_question_moves_nothing(wired, client, params):
+    agent, background = wired
+    client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
+    await typed(agent, "Arrange a visit")
+    [asked] = await agent.turns()
+    [question] = asked["owner_questions"]
+    later_turn(agent)
+    before = [item["id"] for item in await agent.turns()]
+    with pytest.raises(Exception):
+        await background.rpc.call("owner_questions.answer", {"id": question["id"], **params})
+    assert [item["id"] for item in await agent.turns()] == before
+    assert background.service.owner_questions.get(question["id"])["turn_id"] == asked["id"]
 
 
 @pytest.mark.parametrize("stored_member", [0, None])

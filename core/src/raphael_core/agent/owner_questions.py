@@ -253,6 +253,8 @@ class OwnerQuestions:
         if skipped:
             if answer is not None or question["kind"] != ASK_OWNER or not question.get("skip"):
                 raise invalid_params("this question cannot be skipped")
+            if before is not None:
+                before(question)
             return store({"state": "answered", "skipped": True})
         options = question.get("options", [])
         if isinstance(answer, list):
@@ -271,6 +273,6 @@ class OwnerQuestions:
             raise invalid_params("choose one of the offered options")
         if answer is None and question["state"] == "asked" and self.on_cancel:
             await self.on_cancel(question)
-        if answer is not None and before is not None:
+        if before is not None:
             before(question)
         return store({"state": "cancelled"} if answer is None else {"state": "answered", "answer": answer.strip(), **by})

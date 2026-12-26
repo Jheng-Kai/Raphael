@@ -1138,7 +1138,8 @@ pending count and downward chevron. It observes scroll,
 resize and changed card nodes without polling. Only off-screen pending ask_owner
 questions float. A page-independent pending_questions projection on the existing
 history/messages reads keeps earlier-page questions reachable without changing
-pagination. One press calls owner_questions.bring; the existing question and task
+pagination. In a private conversation one press only scrolls to the card, which already
+stands last. In a room one press calls owner_questions.bring; the existing question and task
 move together. The controller waits for the returned turn to render before it
 scrolls/focuses, and avoids pulling another conversation after navigation.
 Chief history writes member_id=0 and resolves a concrete conversation_id. The
@@ -2621,7 +2622,7 @@ card and compare its spacing and controls with the existing permission card.
 npm run look -- owner-question-order-asked owner-question-order-answered owner-question-asked owner-question-answered owner-question-cancelled owner-question-background owner-question-text owner-question-room owner-card-room-connect owner-card-room-secret owner-card-room-mail owner-card-room-page local-permission-card page-product chat-connect-gmail chat-secret-masked email-draft-edit member-text room-text --theme both --width 1120,720,1920x1080
 ```
 
-Where a question card stands: a question card is the last part of its turn only while it waits for the owner. Answered, cancelled or expired it is part of the conversation and stands among the replies (permission-card.ts `settledQuestions`, used by timeline.ts `turnMessagesHTML`), by the time it was asked when the turn's data carries one (`OwnerQuestion.created_at_ms`) and before the replies it led to when it does not: the core keeps `owner_questions.created_at_ms` but `agent/owner_questions.py` `view` does not send it yet. `owner-question-order-asked` and `owner-question-order-answered` hold the order against two replies and the computer's card.
+Where a question card stands: while an `ask_owner` card waits in a private conversation it is the last thing in the thread (`standing-question.ts` `endThread`), under later turns and live lines and also when its turn is outside the loaded page, with the face under it only when no live line stands above; in a room it is the last part of its turn. Answered, cancelled or expired it is part of the conversation and stands among the replies (permission-card.ts `settledQuestions`, used by timeline.ts `turnMessagesHTML`), by the time it was asked when the turn's data carries one (`OwnerQuestion.created_at_ms`) and before the replies it led to when it does not: the core keeps `owner_questions.created_at_ms` but `agent/owner_questions.py` `view` does not send it yet. `owner-question-order-asked` and `owner-question-order-answered` hold the order against two replies and the computer's card.
 
 Core contracts: core/tests/background/test_owner_cards.py and
 core/tests/agent/test_owner_questions.py. The shell allowlist and its existing

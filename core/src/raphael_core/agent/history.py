@@ -589,6 +589,10 @@ class AgentHistory:
         )
         return [_to_turn(row) for row in rows]
 
+    def latest_shown(self, member_id: int, conversation_id: int) -> int | None:
+        where, params = _thread(member_id, conversation_id, True)
+        return self._conn.execute(f"SELECT max(id) FROM agent_turns WHERE {where}", params).fetchone()[0]
+
     def latest_request(self, member_id: int, conversation_id: int) -> Turn | None:
         where, params = _thread(member_id, conversation_id, True)
         row = self._conn.execute(

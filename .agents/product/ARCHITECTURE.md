@@ -373,8 +373,9 @@ agent.history.list and rooms.messages return this as pending_questions alongside
 their unchanged page. Chief turns currently store member_id=0; the lookup uses
 IS and also matches NULL chief rows within that same conversation. No new RPC or
 migration is introduced. The shared frontend
-controller combines that projection with mounted cards and waits for the turn ID
-returned by owner_questions.bring before scrolling/focusing. Room bring reuses
+controller combines that projection with mounted cards. A private thread draws each
+waiting card last, so it scrolls to it; a room waits for the turn ID returned by
+owner_questions.bring before scrolling/focusing. Room bring reuses
 BackgroundService's move and room-wait receipt path, preserving scope, room,
 thread and task identity; a per-move request ID keeps receipts retry-idempotent.
 

@@ -12,7 +12,7 @@ import { handoffGroupHTML } from "./handoff-line";
 import { reactionRowHTML, withReactions } from "./message-metadata";
 import { showsMailCard, mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
-import { showsOwnerQuestion, waitsForYes, ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
+import { showsOwnerQuestion, waitsForYes, ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions, standsLast } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
 import { feedCardsHTML, type ProposalOf, type TaskStateOf } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
@@ -564,6 +564,7 @@ export interface TurnLook {
   cardTurn?: ReadonlyMap<number, number>;
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
+  cardsStand?: boolean;
 }
 
 export function routineLineHTML(turn: AgentTurn, hasRoutine?: TimelineState["hasRoutine"]): string {
@@ -1125,8 +1126,8 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const carded: AgentTurn = held ? { ...turn, connectors: turn.connectors?.filter(card => !card.suggested), connection_proposals: [], pairings: [], templates: [], drafts: [], pages: [] } : turn;
   if (handed) {
     const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
-    const cards = ownerQuestionsHTML(turn, true) + connectorCardsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + computerCardsHTML(turn) +
-      permissionCardsHTML(turn, look.answerable, name) + ownerQuestionsHTML(turn, false);
+    const cards = ownerQuestionsHTML(turn, true, look.cardsStand) + connectorCardsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + computerCardsHTML(turn) +
+      permissionCardsHTML(turn, look.answerable, name) + ownerQuestionsHTML(turn, false, look.cardsStand);
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
@@ -1174,16 +1175,17 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const answered = turn.route === "owner_input" || turn.status === "queued" ? null : [
     stepLine + (hasMsgs
       ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held)
-      : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
+      : ownerQuestionsHTML(turn, true, look.cardsStand) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
     (turn.id === look.nextStepTurnId && turn.status === "done" && !revealing ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(carded) + mcpProposalsHTML(carded) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(carded) + computerCardsHTML(turn),
     permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) +
-    ownerQuestionsHTML(turn, false) + unfinished +
+    ownerQuestionsHTML(turn, false, look.cardsStand) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : ""),
   ] as const;
   const silent = !answered || !answered.join("");
+  if (silent && !head && !below && look.cardsStand && !waitingForOwner && turn.owner_questions?.some(standsLast)) return "";
   return line(`${turn.id === look.latestFailedTurnId ? " is-latest-failure" : ""}${silent || live && !hasMsgs ? " is-owner-only" : ""}`,
     head +
     (answered ? `<div class="ra${isBotRename(turn) ? " is-system-result" : ""}">` +

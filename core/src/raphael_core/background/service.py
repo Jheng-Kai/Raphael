@@ -849,13 +849,13 @@ class BackgroundService:
         self._changed(task.id, "done", ending=True)
         self._notify("agent.turn", {"turn_id": task.turn_id, "member_id": task.member_id})
 
-    def bring_owner_question(self, identifier) -> int | None:
+    def bring_owner_question(self, identifier, scopes=("private", "room")) -> int | None:
         from ..agent.owner_questions import ASK_OWNER
         question = self.owner_questions.get(identifier) if isinstance(identifier, str) else None
         if question is None or question["state"] != "asked" or question["kind"] != ASK_OWNER:
             return None
         origin = self._history.get(question["turn_id"])
-        if origin is None or origin.scope not in ("private", "room"):
+        if origin is None or origin.scope not in scopes:
             return None
         if origin.scope == "room":
             if origin.room_id is None or origin.thread_id is None:
@@ -867,10 +867,7 @@ class BackgroundService:
         else:
             if origin.conversation_id is None:
                 return None
-            latest = self._metrics_conn.execute(
-                "SELECT max(id) FROM agent_turns WHERE conversation_id=? AND scope='private' AND status<>'withdrawn'"
-                f" AND NOT {silent_sql('agent_turns')}", (origin.conversation_id,)).fetchone()[0]
-            if latest == origin.id:
+            if self._history.latest_shown(origin.member_id, origin.conversation_id) == origin.id:
                 return origin.id
         moved = self._history.add(session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
                                   prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
@@ -893,9 +890,9 @@ class BackgroundService:
         return {"turn_id": moved}
 
     async def _answer_owner(self, params):
-        if params.get("answer") is not None:
-            self.bring_owner_question(params.get("id"))
-        return await self.owner_questions.answer(params, answerer=OWNER)
+        scopes = ("private",) if params.get("answer") is None else ("private", "room")
+        return await self.owner_questions.answer(params, answerer=OWNER,
+                                                 before=lambda question: self.bring_owner_question(question["id"], scopes))
 
     async def answer_as_member(self, member_id, params):
         answerer = Answerer.member(member_id)
