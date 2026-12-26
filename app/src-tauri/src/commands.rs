@@ -1114,7 +1114,6 @@ pub async fn agent_retract(
 
 #[tauri::command]
 pub fn agent_question_answer(
-    app: AppHandle,
     webview: Webview,
     id: String,
     approved: bool,
@@ -1130,7 +1129,7 @@ pub fn agent_question_answer(
     if !webview.window().is_focused().unwrap_or(false) {
         return Err("請先回到拉斐爾的視窗再回答".to_owned());
     }
-    let answers = app.try_state::<ConfirmSender>().ok_or(AGENT_OFF)?;
+    let answers = webview.try_state::<ConfirmSender>().ok_or(AGENT_OFF)?;
     answers
         .0
         .send(Confirmation {
