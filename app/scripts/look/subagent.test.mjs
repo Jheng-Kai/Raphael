@@ -52,7 +52,7 @@ it.each(scenes)("draws and checks $name through the conversation reads", async s
       const { questions } = await call("background.questions.list", { member_id: 0 });
       expect(questions[0].task_id).toBe(turns[0].delegates[number - 1].task_id);
     }
-    view.el.querySelector(".subagent-words b").remove();
+    view.el.querySelector(".subagent-pill b").remove();
     expect(() => checkRendered(scene.name)).toThrow(/member heads/);
   } finally {
     view.close();

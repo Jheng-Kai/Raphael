@@ -68,7 +68,7 @@ Check that both end buttons keep their places when disabled, that text fields ke
 thread keeps its reading place through updates and a trip to another subagent.
 
 In `subagent-running` check number 2 of 4, the member’s full request, the shared timeline, folded actions, public words
-and the moving face. Check the 40 px pill with the name above the model and level, violet for persistent effort. Check the table, link and model in `subagent-finished`, the reason in `subagent-failed`, the
+and the moving face. Check that the pill is the one of the main conversation and that the model and level have a bubble under it, violet for persistent effort. Check the table, link and model in `subagent-finished`, the reason in `subagent-failed`, the
 jump to the member’s card in `subagent-waiting` and the absence of arrows and position in `subagent-one`.
 Check the light theme, the narrow window and 1920 by 1080 at 140% zoom. The new public words survive a restart.
 Older tasks can show only the steps and report previously saved. For native activity check the selected agent’s words update live, with no invented goal. Older activity may show only its state. The offline tests in `core/tests/background/test_delegate.py` and

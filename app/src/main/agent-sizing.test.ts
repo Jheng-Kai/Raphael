@@ -213,10 +213,10 @@ test("a closed work section takes no room, so a message with nothing answered ye
 test("the subagent controls fit a narrow window and a full desktop at 140 percent zoom", () => {
   const sheet = read("styles.css"), peer = read("conversations.css");
   expect(peer).toMatch(/\.peer-head \{[^}]*min-width: 0;[^}]*padding: 0 var\(--sp-3\)/);
-  expect(peer).toContain(".peer-head:has(.subagent-pill) { gap: var(--sp-2); }");
-  expect(peer).toContain(".subagent-words { display: grid;");
-  expect(peer).toContain(".subagent-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
-  expect(peer).toContain(".subagent-index) { flex: none; }");
+  expect(peer).toContain(".peer-head:has(.subagent-pill) { position: relative; gap: var(--sp-2); }");
+  expect(peer).toMatch(/\.subagent-facts \{[^}]*max-width: calc\(100% - 2 \* var\(--sp-4\)\);[^}]*height: 28px;/);
+  expect(peer).toContain(".subagent-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; }");
+  expect(peer).toContain(".subagent-index { flex: none; color: var(--text-3); }");
   expect(sheet).toContain("--layout-card-max: calc(12 * var(--sp-6));");
   const space = (n: number) => Number(new RegExp(`--sp-${n}: (\\d+)px`).exec(sheet)![1]);
   const diameter = Number(/\.peer-head,[^{}]*\.btn\.icon,[^{]*\{ flex: none; width: (\d+)px;/.exec(sheet)![1]);

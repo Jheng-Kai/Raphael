@@ -7970,7 +7970,7 @@ export function checkRendered(name, context = {}) {
     const view = document.querySelector(".peer-chat"), number = name === "subagent-running" ? 2 : name === "subagent-waiting" ? 4 : 1;
     require(visible(view) && visible(view.querySelector(".peer-close")) && !view.querySelector(".composer, textarea"), "a read-only conversation");
     const get = selector => view.querySelector(selector), arrows = view.querySelectorAll(".subagent-nav"), head = get(".peer-head");
-    require(visible(get(".subagent-pill .av")) && get(".subagent-words > b")?.textContent && !get(".message-actions"), "the member heads a read-only timeline");
+    require(visible(get(".subagent-pill .av")) && get(".subagent-pill b")?.textContent && !get(".message-actions"), "the member heads a read-only timeline");
     require(head.scrollWidth <= head.clientWidth + 1 && get(".peer-scroll").scrollWidth <= get(".peer-scroll").clientWidth + 1, "the heading and messages fit");
     if (name === "subagent-one") require(!arrows.length && !get(".subagent-index"), "no paging for one subagent");
     else require(arrows.length === 2 && arrows[0].disabled === (number === 1) && arrows[1].disabled === (number === 4) && get(".subagent-index")?.textContent === `${number} / 4`, "paging stops at the ends");

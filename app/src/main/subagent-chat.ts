@@ -46,13 +46,13 @@ function header(who: PeerPerson, task: Subagent, number: number, total: number) 
   const model = ref ? modelDisplayName(knownCatalog(), ref) : "";
   const level = model && effort ? effortText(effort) : "";
   const title = [who.name, `${number} / ${total}`, model, level, stateWords(task)].filter(Boolean).join(" · ");
-  const line = model ? `<span class="subagent-model">${esc(model)}${level ? ` <span${effort === "persistent" ? " data-persistent" : ""}>${esc(level)}</span>` : ""}</span>` : "";
   const prev = iconButton("left", t("delegate.previous"), ' data-peer="previous"' + (number === 1 ? " disabled" : ""), "subagent-nav");
   const next = iconButton("right", t("delegate.next"), ' data-peer="next"' + (number === total ? " disabled" : ""), "subagent-nav");
+  const pill = `<span class="peer-pill subagent-pill" role="heading" aria-level="2" aria-label="${esc(title)}"><span class="peer-person">${who.face}<b>${esc(who.name)}</b></span></span>`;
+  const line = model ? `<span class="subagent-model">${esc(model)}${level ? ` <span${effort === "persistent" ? " data-persistent" : ""}>${esc(level)}</span>` : ""}</span>` : "";
   const count = total > 1 ? `<span class="subagent-index num">${number} / ${total}</span>` : "";
-  const pill = `<span class="peer-pill subagent-pill" role="heading" aria-level="2" aria-label="${esc(title)}">${who.face}` +
-    `<span class="subagent-words"><b>${esc(who.name)}</b>${line}</span>${count}</span>`;
-  return { title, head: total > 1 ? prev + pill + next : pill };
+  const facts = line || count ? `<span class="subagent-facts" aria-hidden="true">${line}${count}</span>` : "";
+  return { title, head: (total > 1 ? prev + pill + next : pill) + facts };
 }
 
 function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: SubagentConversation, known?: KnownFiles): string {

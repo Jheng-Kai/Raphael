@@ -51,7 +51,7 @@ test("the first running subagent shows the whole request and its work in order",
   expect(view.el.getAttribute("aria-label")).toMatch(/June.*2 \/ 4.*orchid.*In progress/i);
   expect(get(".subagent-index").textContent).toBe("2 / 4");
   expect(get(".subagent-pill .sample-face")).toBeTruthy();
-  expect(get(".subagent-words b").textContent).toBe("June");
+  expect(get(".subagent-pill b").textContent).toBe("June");
   expect(get(".peer-thread").textContent).toMatch(/Review the plan.*Last detail.*I found a gap.*Read a file.*Wrote a file/s);
   expect(view.el.innerHTML).not.toMatch(/read_file|write_file|raw argument/);
   expect(get(".me .owner-message").textContent).toContain("Review the plan");
@@ -162,7 +162,7 @@ test("named native activity shares the line and never asks for a worker task", a
   source.messages = [event("running", 1)];
   const { view, get, trigger } = mount(source);
   expect(trigger.textContent).toBe("2 subagents");
-  expect(get(".subagent-words b").textContent).toBe("June");
+  expect(get(".subagent-pill b").textContent).toBe("June");
   expect(get(".subagent-index").textContent).toBe("2 / 2");
   source.messages.push(event("done", 2));
   view.update();
@@ -200,7 +200,7 @@ test("native words refresh in the same timeline with the level below the member 
   const { view, get } = mount(source);
   await Promise.resolve();
   expect(read).toHaveBeenCalledWith(7, 5, "piece");
-  expect(get(".subagent-words > b + .subagent-model [data-persistent]")).toBeTruthy();
+  expect(get(".subagent-pill ~ .subagent-facts > .subagent-model [data-persistent]")).toBeTruthy();
   expect(get(".me")).toBeNull();
   expect(get("[data-reply]").textContent).toContain("I found a gap.");
   read.mockResolvedValueOnce({ ...native, steps: [{ kind: "progress", text: "Verified" }] });
