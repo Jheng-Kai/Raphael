@@ -3,13 +3,17 @@
     "type": "function",
     "function": {
       "name": "ask_member",
-      "description": "Ask a named teammate or Raphael one quick question within their role. Pass attachments in files. For another member's thread or lesson, ask that member before claiming it is inaccessible; use the answer within the depth and cycle guards. Their conversation and notes stay private. When relaying an answer, attribute each quote to its original speaker. Never present the owner's own words as another member's words. Preserve owner: for owner quotations and the speaker's name for others, even in summaries.",
+      "description": "Ask a teammate one quick question. When no reply is wanted (news, status, thanks), set inform_only to true: it does not wake them. Ask before claiming another member's thread is inaccessible. Respect depth, cycle guards and privacy. When relaying, attribute each quote to its original speaker (owner: for the owner), even in summaries. Never present the owner's own words as another member's words.",
       "parameters": {
         "type": "object",
         "properties": {
           "member": {
             "type": "string",
             "description": "The member's name."
+          },
+          "inform_only": {
+            "type": "boolean",
+            "description": "True when no reply is needed."
           },
           "files": {
             "type": "array",
@@ -235,7 +239,7 @@
     "type": "function",
     "function": {
       "name": "find_tools",
-      "description": "Find an unlisted tool by task or name (search pages, start sub-workers, set_alarm to check slow work later, set the volume), including template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns names, descriptions and input schemas for use_tool. In the owner's private chat every member can manage members, routines, folders, groups, conversations, connections, models and settings with owner approvals. Use management tools; never change Raphael's database or core files yourself.",
+      "description": "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, sub-workers, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns names, descriptions and schemas for use_tool. With approval in private chat, all members can manage members, routines, folders, groups, conversations, connections, models and settings. Use management tools, never edit Raphael's database or core files.",
       "parameters": {
         "type": "object",
         "properties": {

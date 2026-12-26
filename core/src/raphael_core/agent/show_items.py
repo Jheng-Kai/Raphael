@@ -2,12 +2,13 @@ import json
 
 from ..answer_forms import forms_plain_text
 from ..cards_shop import ITEM_SCHEMA, SHOP_KINDS
-from .tools import ToolResult
+from .card_tools import CARD_USE
+from .tools import BESIDE_CARD, ToolResult
 
 DEFINITION = {
     "description": (
-        "Show a product or compare shopping products, show order tracking and delivery for a shipment, "
-        "or list nearby places in a card using only facts you found. "
+        "Show a product or compare shopping products, track deliveries (order tracking and delivery for a shipment), "
+        "or offer places to choose from, such as restaurants, shops and sights, in a card using only facts you found. "
         "Use HTTPS links and photos, numeric prices with currency codes and an earlier price only if higher. "
         "Use a verdict only for 2–4 products. Give one shipment with an optional YYYY-MM-DD arrival. "
         "Use the map's pin labels for place names, its pin numbers for pin, and only distances from an owner-supplied point. "
@@ -25,7 +26,7 @@ def show_items(arguments: dict) -> ToolResult:
             source = json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             card = f"```{kind}\n{source}\n```"
             if forms_plain_text(card) != card:
-                data = {"card": card, "card_use": "Put card in the reply unchanged. Never write a card yourself."}
+                data = {"card": card, "card_use": CARD_USE + BESIDE_CARD}
                 return ToolResult("show_items", True, data, untrusted=True, detail="external_content")
         except (ValueError, TypeError, RecursionError, OverflowError):
             pass

@@ -138,3 +138,10 @@ test("a reaction on a reply wrapped by its message number keeps the same clear d
     expect(clear.some(selector => after.matches(selector)), before).toBe(true);
   }
 });
+
+test("member reactions have names and never take over the personal toggle", () => {
+  document.body.innerHTML = withReactions("Thanks", ["❤️"], [1,2].map(member_id => ({ member_id, name: String(member_id), emoji: "👍" })));
+  expect(document.querySelectorAll("[data-reaction]")).toHaveLength(1);
+  expect(document.querySelector("[role=img]")?.textContent).toBe("👍 2");
+  expect(document.querySelector("[role=img]")?.getAttribute("aria-label")).toContain("1, 2");
+});

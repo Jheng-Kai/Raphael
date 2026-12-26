@@ -25,32 +25,36 @@ _TIME_FIELD = {"type": "string", "pattern": (
 )}
 _CURRENCY = {"type": "string", "pattern": "^[A-Z]{3}$"}
 _RATING = {"type": "number", "minimum": 0, "maximum": 100}
-TRAVEL_DEFS = {"https": _HTTPS_FIELD, "time": _TIME_FIELD}
+_FLIGHT_TIME = {"type": "string", "pattern": _TIME_FIELD["pattern"][:-1] + "?$"}
+TRAVEL_DEFS = {"words": WORDS, "https": _HTTPS_FIELD, "time": _TIME_FIELD, "flightTime": _FLIGHT_TIME}
+_WORD = {"$ref": "#/$defs/words"}
 _URL = {"$ref": "#/$defs/https"}
 _TIME = {"$ref": "#/$defs/time"}
+_SEGMENT = {"airline": _WORD, "from": _WORD, "to": _WORD, "depart": {"$ref": "#/$defs/flightTime"},
+            "arrive": {"$ref": "#/$defs/flightTime"}, "stops": rows(_WORD, 8, 0), "minutes": _integer(1, 10080)}
 _FLIGHT = record(
-    "airline from to depart arrive stops fare currency", airline=WORDS, logo=_URL, **{"from": WORDS}, to=WORDS,
-    depart=_TIME, arrive=_TIME, stops=rows(WORDS, 8, 0), fare=PRICE, currency=_CURRENCY,
-    leg={"enum": ["outbound", "return"]}, bags=WORDS, changes=WORDS, refund=WORDS,
-    fees=rows(record("name amount", name=WORDS, amount=PRICE), 8), tags=rows(WORDS, 8), url=_URL,
+    "airline from to depart arrive stops fare currency", **_SEGMENT, logo=_URL, fare=PRICE, currency=_CURRENCY,
+    inbound=record("airline from to depart arrive stops", **_SEGMENT),
+    leg={"enum": ["outbound", "return"]}, bags=_WORD, changes=_WORD, refund=_WORD,
+    fees=rows(record("name amount", name=_WORD, amount=PRICE), 8), tags=rows(_WORD, 8), url=_URL,
 )
 _HOTEL = record(
-    "name check_in check_out", name=WORDS, check_in=_DATE, check_out=_DATE, photos=rows(_URL, 12),
-    stars=_integer(1, 5), rating=record("value scale count", value=_RATING, scale={"const": 5}, count=COUNT),
-    area=WORDS, distance=WORDS, nightly=PRICE, total=PRICE, currency=_CURRENCY, sold_out={"type": "boolean"}, url=_URL,
+    "name check_in check_out", name=_WORD, check_in=_DATE, check_out=_DATE, photos=rows(_URL, 12),
+    stars=_integer(1, 5), rating=record("value scale count", value=_RATING, scale={"enum": [5, 10]}, count=COUNT),
+    area=_WORD, distance=_WORD, seller=_WORD, nightly=PRICE, total=PRICE, currency=_CURRENCY, sold_out={"type": "boolean"}, url=_URL,
 )
 _CAR = record(
     "company size model seats bags transmission daily total currency pay pickup",
-    company=WORDS, size=WORDS, model=WORDS, seats=_integer(1, 50), bags=_integer(0, 50), transmission=WORDS,
-    daily=PRICE, total=PRICE, currency=_CURRENCY, pay={"enum": ["counter", "now"]}, pickup=WORDS,
+    company=_WORD, size=_WORD, model=_WORD, seats=_integer(1, 50), bags=_integer(0, 50), transmission=_WORD,
+    daily=PRICE, total=PRICE, currency=_CURRENCY, pay={"enum": ["counter", "now"]}, pickup=_WORD,
     opens=_TIME, closes=_TIME, phone={"type": "string", "pattern": r"^\+?[0-9][() 0-9-]{4,30}[0-9]$"},
     photo=_URL, url=_URL,
 )
-_MOVIE = dict(synopsis={**WORDS, "maxLength": 1200}, cast=rows(WORDS, 20), director=WORDS, runtime=_integer(1, 1440),
+_MOVIE = dict(synopsis={**WORDS, "maxLength": 1200}, cast=rows(_WORD, 20), director=_WORD, runtime=_integer(1, 1440),
               rating=record("value scale", value=_RATING, scale=_integer(1, 100), count=COUNT),
               showtimes=rows(_TIME, 96))
 _EVENT = record(
-    "type title start venue", type={"enum": ["movie", "concert", "game"]}, title=WORDS, start=_TIME, venue=WORDS,
+    "type title start venue", type={"enum": ["movie", "concert", "game"]}, title=_WORD, start=_TIME, venue=_WORD,
     photo=_URL, url=_URL, **_MOVIE,
 )
 TRAVEL_ITEMS = {"flights": _FLIGHT, "hotels": _HOTEL, "cars": _CAR, "events": _EVENT}
@@ -71,6 +75,13 @@ def _valid_values(value):
     return not isinstance(value, float) or math.isfinite(value)
 
 
+def _valid_leg(item):
+    start, end = _time(item["depart"]), _time(item["arrive"])
+    if "minutes" in item:
+        return True
+    return start.tzinfo is not None and end.tzinfo is not None and end > start
+
+
 def _valid_item(kind, item):
     for key in ("logo", "photo", "url"):
         if key in item and not _valid_url(item[key]):
@@ -78,7 +89,7 @@ def _valid_item(kind, item):
     if "rating" in item and item["rating"]["value"] > item["rating"]["scale"]:
         return False
     if kind == "flights":
-        return _time(item["arrive"]) > _time(item["depart"])
+        return _valid_leg(item) and ("inbound" not in item or "leg" not in item and _valid_leg(item["inbound"]))
     if kind == "hotels":
         prices = {"nightly", "total", "currency"}
         return (date.fromisoformat(item["check_in"]) < date.fromisoformat(item["check_out"])
@@ -101,12 +112,20 @@ def _valid_url(value):
     return bool(urlsplit(value).hostname) and urlsplit(value).port != 0
 
 
-def _flight(item, price):
-    elapsed = _time(item["arrive"]) - _time(item["depart"])
-    minutes = max(1, int(elapsed.total_seconds() / 60 + 0.5))
+def _segment(item):
+    minutes = item.get("minutes")
+    if not minutes:
+        elapsed = _time(item["arrive"]) - _time(item["depart"])
+        minutes = max(1, int(elapsed.total_seconds() / 60 + 0.5))
     via = ", ".join(item["stops"]) or "Nonstop"
-    lines = [item["airline"], f'{item["from"]} {item["depart"]} → {item["to"]} {item["arrive"]}',
+    return [item["airline"], f'{item["from"]} {item["depart"]} → {item["to"]} {item["arrive"]}',
              f"{minutes // 60} h {minutes % 60} min", via, *item.get("tags", [])]
+
+
+def _flight(item, price):
+    lines = _segment(item)
+    if "inbound" in item:
+        lines.extend(_segment(item["inbound"]))
     lines += [f'{key.title()}: {item[key]}' for key in ("bags", "changes", "refund") if key in item]
     lines += [f'{fee["name"]}: {price(fee["amount"])}' for fee in item.get("fees", [])]
     return [*lines, price(item["fare"])]
@@ -123,6 +142,7 @@ def _line(kind, item):
         if "stars" in item:
             parts.append(f'{item["stars"]} stars')
         parts += ["Sold out"] if item.get("sold_out") else [f'{price(item["nightly"])} per night', f'{price(item["total"])} total']
+        parts.append(item.get("seller"))
     elif kind == "cars":
         parts = [item["company"], item["size"], item["model"], f'{item["seats"]} seats', f'{item["bags"]} bags',
                  item["transmission"], f'{price(item["daily"])} per day', f'{price(item["total"])} total',

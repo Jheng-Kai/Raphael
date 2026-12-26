@@ -23,6 +23,33 @@ import { memberColor, ownerBubble } from "./owner-bubble";
 import { roomOrder } from "./room-order";
 import { setReplySpeechEnabled } from "./reply-speech";
 
+test("room latest takes the newest unseen writer's colour and leaves owner words out", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  try {
+    const message = (id: number, member_id: number | null) => ({ id, member_id, text: "Reply " + id, created: id, status: "done" });
+    const messages = [message(4, 2)];
+    api.roomMessages.mockResolvedValue({ messages });
+    const view = await pane(), scroll = view.el.querySelector<HTMLElement>(".ra-scroll")!;
+    const button = view.el.querySelector<HTMLButtonElement>(".conversation-latest")!;
+    Object.defineProperties(scroll, { scrollHeight: { value: 1200 }, clientHeight: { value: 300 } });
+    scroll.scrollTop = 300;
+    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    scroll.scrollTop = 200;
+    scroll.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+    for (const writer of [1, 2]) {
+      messages.push(message(messages.length + 4, writer), message(messages.length + 5, null));
+      await view.refresh();
+      expect(button.dataset.news).toBe(String(writer));
+      expect(button.style.getPropertyValue("--member-bubble")).toBe(ownerBubble(memberColor({ id: writer })).fill);
+    }
+    view.close();
+    await view.open(1);
+    expect(button.dataset.news).toBeUndefined();
+    view.close();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test("room order keeps existing messages in place through a refresh and an older page", () => {
  const first = { id: 2, created: 100 };
  const incoming = { id: 3, created: 50 };

@@ -491,3 +491,26 @@ async def test_the_built_in_reader_takes_a_check_for_a_human_as_a_refusal_not_a_
     assert is_search_challenge("https://html.duckduckgo.com/html/?q=tea", words)
     assert not is_search_challenge("https://news.example/duckduckgo", words)
     assert not is_search_challenge("https://html.duckduckgo.com/html/?q=tea", "Tea results")
+
+
+@pytest.mark.parametrize("html,expected", [
+    ("""<script type="application/ld+json">{"@graph":[{"@type":"Product","name":"Blue",
+    "offers":[{"price":"12.50","priceCurrency":"usd","availability":"https://schema.org/OutOfStock"}],
+    "image":[{"url":"/photo.jpg"}],"url":"/item","aggregateRating":{"ratingValue":"4.3"}}]}</script>""",
+     {"title": "Blue", "price": 12.5, "currency": "USD", "sold_out": True, "rating": 4.3,
+      "url": "https://example.com/item", "photo": "https://example.com/photo.jpg"}),
+    ("""<meta property="og:title" content="Small"><meta property="product:price:amount" content="0">
+    <meta property="product:price:currency" content="EUR"><meta property="product:availability" content="in stock">
+    <meta property="og:image" content="http://127.0.0.1/a">""",
+     {"title": "Small", "price": 0, "currency": "EUR", "sold_out": False}),
+    ("""<script type="application/ld+json">[{"@type":"Product","name":"Green","image":"https://[",
+    "offers":{"price":"NaN","priceCurrency":23},"aggregateRating":{"ratingValue":6}}]</script>""", {"title": "Green"}),
+    ('<script type="application/ld+json">{</script><meta property="og:title" content="Story">', None),
+])
+async def test_product_facts_come_only_from_the_page_read(html, expected):
+    fetcher = page_fetcher({"/": httpx.Response(200, html=html + "<p>Details</p>")})
+    result = await web.read("builtin", "https://example.com/", http=Api({}).http, fetcher=fetcher, read_pdf=pdf.read_pdf)
+    assert result.get("product") == expected
+    if expected:
+        assert not web.needs_rendered_read(result)
+        assert web.window(result)["product"] == expected

@@ -1352,7 +1352,7 @@ async def test_a_long_page_is_kept_whole_when_the_window_holds_it_and_says_how_t
     shown = small.conversations[-1][-1]["content"]
     assert "START" in shown and "END" in shown and "cut_short=true" in shown and page not in shown
     assert "call the tool again" in shown
-    assert len(shown) <= result_limit("web_read", 32_000) + 200
+    assert len(shown.split("<harness_note>")[0]) <= result_limit("web_read", 32_000) + 200
 
 
 def test_a_result_its_source_cut_short_says_so():

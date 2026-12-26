@@ -23,7 +23,7 @@ VOICE = "voice"
 UNFINISHED = ("error", "denied", "expired", "cancelled")
 _CONTEXT_UNFINISHED = (*UNFINISHED, "superseded")
 
-_OPENINGS: dict[tuple[int, int], tuple[int, frozenset[int]]] = {}
+_OPENINGS: dict[tuple[sqlite3.Connection, int], tuple[int, frozenset[int]]] = {}
 
 
 @dataclass
@@ -172,6 +172,15 @@ _READABLE = readable_sql()
 
 def _anything(step: Step) -> bool:
     return True
+
+
+def insert_message(conn, turn_id, kind, text, at_ms):
+    return conn.execute(
+        "INSERT INTO agent_messages (turn_id, seq, kind, text, at_ms)"
+        " SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM agent_messages"
+        " WHERE turn_id = ? HAVING EXISTS (SELECT 1 FROM agent_turns WHERE id = ?)",
+        (turn_id, kind, text, at_ms, turn_id, turn_id),
+    )
 
 
 def silent_sql(table: str) -> str:
@@ -341,8 +350,10 @@ class AgentHistory:
         return turn_id
 
     def _index(self, turn_id: int, question: str, text: str, detail: str | None) -> None:
+        from ..services.generated_media import SENT
         saved = self._conn.execute(
-            "SELECT kind, text FROM agent_messages WHERE turn_id = ? ORDER BY seq", (turn_id,)
+            "SELECT m.kind,m.text FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
+            f" WHERE m.turn_id=? AND {SENT} ORDER BY m.seq", (turn_id,)
         ).fetchall()
         tools = self._conn.execute("SELECT tool,redacted_args,substr(redacted_result,1,8192) FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,)) if self._conn.execute("SELECT 1 FROM sqlite_master WHERE name='turn_tool_events'").fetchone() else ()
         tool_text = "\n".join(" ".join(row) for row in tools)
@@ -425,12 +436,7 @@ class AgentHistory:
                     " AND json_extract(CASE WHEN json_valid(text) THEN text END, '$.type') = ?",
                     (turn_id, replace_event),
                 )
-            cursor = self._conn.execute(
-                "INSERT INTO agent_messages (turn_id, seq, kind, text, at_ms)"
-                " SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM agent_messages"
-                " WHERE turn_id = ? HAVING EXISTS (SELECT 1 FROM agent_turns WHERE id = ?)",
-                (turn_id, kind, text, self._now_ms(), turn_id, turn_id),
-            )
+            cursor = insert_message(self._conn, turn_id, kind, text, self._now_ms())
             if cursor.rowcount and not action:
                 turn = self.get(turn_id)
                 if turn:
@@ -451,7 +457,7 @@ class AgentHistory:
             turn.reactions = private_reactions(self._conn, turn.id)
             lines = [m for m in saved.get(turn.id, []) if m["kind"] != "thinking" and not (m["kind"] == "event" and is_action(m["text"]))]
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
-            turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
+            turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done" and exchange.route == "exchange"]
             for read_id, words in added.get(turn.id, []):
                 after = max((n for n, m in enumerate(lines, 1) if m.get("after_turn_id", turn.id) < read_id), default=0)
                 turn.additions.append((after, words))
@@ -495,18 +501,32 @@ class AgentHistory:
                 found[row["turn_id"]] = row["text"]
         return found
 
-    def messages(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
+    def messages(self, turn_ids: Iterable[int], *, held=None, acknowledgements=None) -> dict[int, list[dict]]:
+        from ..services.generated_media import MEDIA_STATE
+        from .member_reactions import PREFIX
         found: dict[int, list[dict]] = {}
         ids = sorted(set(turn_ids))
         for start in range(0, len(ids), 500):
             chunk = ids[start : start + 500]
             rows = self._conn.execute(
-                "SELECT turn_id, seq, kind, text, at_ms, after_turn_id FROM agent_messages"
-                f" WHERE turn_id IN ({','.join('?' * len(chunk))}) ORDER BY turn_id, seq",
+                f"SELECT m.turn_id,m.seq,m.kind,m.text,m.at_ms,m.after_turn_id,{MEDIA_STATE} AS delivery"
+                " FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
+                f" WHERE m.turn_id IN ({','.join('?' * len(chunk))}) ORDER BY m.turn_id,m.seq",
                 chunk,
             )
             for row in rows:
+                if row["kind"] == "event" and row["text"].startswith('{"type": "subagent_item",'):
+                    continue
+                if row["kind"] == "event" and row["text"].startswith(PREFIX):
+                    if acknowledgements is not None:
+                        acknowledgements[row["turn_id"]] = [json.loads(row["text"])]
+                    continue
+                if row["delivery"] != "sent":
+                    if held is not None and row["delivery"] == "held":
+                        held.add(row["turn_id"])
+                    continue
                 data = dict(row)
+                del data["delivery"]
                 if data["after_turn_id"] is None:
                     del data["after_turn_id"]
                 found.setdefault(data.pop("turn_id"), []).append(data)
@@ -519,7 +539,7 @@ class AgentHistory:
 
     def _drop_openings(self, turn_id: int, status: str) -> None:
         if status not in ("running", "confirm"):
-            _OPENINGS.pop((id(self._conn), turn_id), None)
+            _OPENINGS.pop((self._conn, turn_id), None)
 
     def publish_terminal(self, turn_id, *, prefix, text, detail, status, cost_usd, replies, model, failure=None):
         cursor = self._conn.execute("UPDATE agent_turns SET prefix=?,text=?,detail=?,status=?,cost_usd=cost_usd+?,"
@@ -595,6 +615,21 @@ class AgentHistory:
         )
         return [_to_turn(row) for row in rows]
 
+    def member_of_turn(self, turn_id: object) -> int | None:
+        if type(turn_id) is not int:
+            return None
+        if turn_id <= 0:
+            return 0
+        try:
+            turn = self.get(turn_id)
+        except sqlite3.Error:
+            return None
+        return None if turn is None else (turn.member_id or 0)
+
+    def latest_shown(self, member_id: int, conversation_id: int) -> int | None:
+        where, params = _thread(member_id, conversation_id, True)
+        return self._conn.execute(f"SELECT max(id) FROM agent_turns WHERE {where}", params).fetchone()[0]
+
     def latest_request(self, member_id: int, conversation_id: int) -> Turn | None:
         where, params = _thread(member_id, conversation_id, True)
         row = self._conn.execute(
@@ -645,7 +680,7 @@ class AgentHistory:
         said = _READABLE if unfinished else f"(status = 'done' AND route <> '{COMPACT_ROUTE}')"
         said = f"({said} OR id IN ({CARD_TURNS_SQL}))"
         rows = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND {said} AND member_id = ?"
+            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND route NOT IN ('note', 'note_read') AND {said} AND member_id = ?"
             + condition + " AND id IS NOT ? AND NOT EXISTS (SELECT 1 FROM agent_inbox i WHERE i.turn_id = agent_turns.id"
             " AND (i.state = 'steering' OR i.steered_into IS NOT NULL AND i.steered_into IS NOT ?))"
             f" ORDER BY {_READ_ORDER} DESC LIMIT ?",
@@ -708,6 +743,12 @@ class AgentHistory:
     def silent(self, turn_id: int | None) -> bool:
         return self._conn.execute(
             f"SELECT 1 FROM agent_turns WHERE id = ? AND {silent_sql('agent_turns')}", (turn_id,)).fetchone() is not None
+
+    def has_generated(self, turn_id):
+        return self._conn.execute(
+            "SELECT 1 FROM agent_messages WHERE turn_id=? AND kind='media'"
+            " AND json_extract(CASE WHEN json_valid(text) THEN text END,'$.draft')=1 LIMIT 1", (turn_id,)
+        ).fetchone() is not None
 
     def unfinished(self) -> list[Turn]:
         rows = self._conn.execute(
@@ -829,17 +870,17 @@ class AgentHistory:
             "SELECT seq FROM agent_messages WHERE turn_id=? AND kind='reply' AND seq>?", (turn_id, before)))
         turn = self._conn.execute("SELECT created_at_ms FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
         if added and turn:
-            _OPENINGS[id(self._conn), turn_id] = (turn[0], added)
+            _OPENINGS[self._conn, turn_id] = (turn[0], added)
 
     def opening_lines(self, turn_id: int) -> frozenset[int]:
-        created, lines = _OPENINGS.get((id(self._conn), turn_id), (None, frozenset()))
+        created, lines = _OPENINGS.get((self._conn, turn_id), (None, frozenset()))
         if not lines:
             return lines
         turn = self._conn.execute("SELECT created_at_ms, status FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
         return lines if turn and turn[0] == created and turn[1] in ("running", "confirm") else frozenset()
 
     def _delete(self, turn_id: int) -> bool:
-        _OPENINGS.pop((id(self._conn), turn_id), None)
+        _OPENINGS.pop((self._conn, turn_id), None)
         self._conn.execute("UPDATE worker_tasks SET turn_id = NULL WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_messages WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_steps WHERE turn_id = ?", (turn_id,))
@@ -858,13 +899,15 @@ class AgentHistory:
         return self._conn.execute("SELECT 1 FROM agent_messages WHERE turn_id=? AND kind IN ('reply','media','progress','thinking','event')"
                                   " AND trim(text)<>'' AND (? IS NULL OR rowid<=?) LIMIT 1", (turn_id, line, line)).fetchone() is not None
 
-    def answered(self, turn_id: int) -> bool:
-        return bool(self.answer_through(turn_id))
+    def answered(self, turn_id: int, *, include_held=True) -> bool:
+        return bool(self.answer_through(turn_id, include_held=include_held))
 
-    def answer_through(self, turn_id: int, *, placeholder: str | None = None) -> int:
+    def answer_through(self, turn_id: int, *, placeholder: str | None = None, include_held=True) -> int:
+        from ..services.generated_media import MEDIA_STATE
         messages = self._conn.execute(
-            "SELECT kind, text, after_turn_id, seq FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')",
-            (turn_id,),
+            "SELECT m.kind, m.text, m.after_turn_id, m.seq FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id "
+            f"WHERE m.turn_id=? AND m.kind IN ('reply', 'media') AND ({MEDIA_STATE}) IN ('sent',?)",
+            (turn_id, "held" if include_held else "sent"),
         )
         openings = self.opening_lines(turn_id)
         through = 0

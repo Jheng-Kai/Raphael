@@ -21,7 +21,7 @@ from ...members.activity import StreamSteps, current, tool_step
 from ...worker.guards import result_file_id, wrap_untrusted
 from ...services.video import is_video, sample_all
 from ...worker.tool_guardrails import ToolGuardrails
-from ..first_word import opening_line, unframed
+from ..first_word import HANDOVER, opening_line, unframed
 from ..answers import MESSAGE_RULES, skill_attachment, message_parts, parse_reply, public_reply, pending_replies
 from ..conversations import Conversations
 from ..failure import AgentFailure
@@ -341,6 +341,7 @@ class CliLoop:
         self._searches_itself = False
         self.owner_language = owner_language
         self.updates = updates
+        self._responding = False
         self.alive = alive
         self._made = acted if acted is not None else (lambda: False)
         self.stall_s, self.tool_s = stall_s, tool_s
@@ -357,6 +358,7 @@ class CliLoop:
         self._skill_steer = None
         self._fresh_skills = ()
         self._abandoned = set()
+        self._workspace = None
         self.rate_limit_waits = rate_limit_waits
         self.ledger, self.language, self.plain = ledger, language, plain
         mcp_names = "Raphael and computer" if any(item["function"]["name"].startswith("computer__") for item in tools) else "Raphael"
@@ -422,6 +424,8 @@ class CliLoop:
         self.images = [attachment for attachment in attachments if attachment.is_image]
         self._frames = None
         self.progress, self.thinking, self.event, self.execute = progress, thinking, event, execute
+        self.subagent = None
+        self._subagents = {}
         self.seen, self.batch_calls = [], []
         self.tool_messages = []
         self.response = None
@@ -441,6 +445,7 @@ class CliLoop:
         self._acted = False
         self._again = False
         self._thought = ""
+        self._said_last = None
         self._final_nudged = False
         self._calls = 0
         self._heard_at = 0.0
@@ -494,6 +499,14 @@ class CliLoop:
     def owner_code(self):
         return hashlib.blake2s(str(self.member_id).encode(), key=OWNER_KEY, digest_size=5).hexdigest()
 
+    def _owner_line(self, ticket, note):
+        return self.updates is not None and self._publish_reply is not None and type(ticket) is int and not note
+
+    def _input_words(self, text, ticket, note):
+        if self._owner_line(ticket, note):
+            return f"{APP_NOW}\n{HANDOVER}\n\n{OWNER_NOW}\n{text}"
+        return text
+
     def _said_meanwhile(self, said):
         marked = []
         for note, tag, label in ((True, "app_note", APP_NOW), (False, "owner_message", OWNER_NOW)):
@@ -509,6 +522,9 @@ class CliLoop:
             return ""
         said = self.owner_input.drain()
         self.tool_messages.extend(said)
+        if any(self._owner_line(item.get("owner_ticket"), item.get("harness_note")) for item in said):
+            self._responding = True
+            said = [harness_message(HANDOVER), *said]
         return self._said_meanwhile(said)
 
     async def _queue_words(self):
@@ -531,7 +547,7 @@ class CliLoop:
         try:
             if not self.owner_input.withdrawn(ticket) and not self.owner_input.closed:
                 words = APP_NOW + "\n" + message["content"] if message.get("harness_note") else message["content"]
-                read = await driver.steer(words, queued=queued, identifier=identifier) is True
+                read = await driver.steer(self._input_words(words, ticket, message.get("harness_note")), queued=queued, identifier=identifier) is True
         except Exception as error:
             logger.warning("Handing the owner's words over failed: %s", type(error).__name__)
         finally:
@@ -539,6 +555,7 @@ class CliLoop:
                 queued.set_result(None)
             self.owner_input.settle(item, read)
             if read:
+                self._responding |= self._owner_line(ticket, message.get("harness_note"))
                 self.tool_messages.append(message)
 
     def _settle_prompted(self, read):
@@ -546,11 +563,12 @@ class CliLoop:
         for item in prompted:
             self.owner_input.settle(item, read)
             if read:
+                self._responding |= self._attempts > 1 and self._owner_line(item[1], item[0].get("harness_note"))
                 self.tool_messages.append(item[0])
                 self.user += "\n\n" + item[0]["content"]
 
-    def _queue_soon(self):
-        if self._searching and self.owner_input.pending and not self.owner_input.closed:
+    def _queue_soon(self, *, after_tool=False):
+        if (after_tool or self._searching) and self.owner_input.pending and not self.owner_input.closed:
             task = asyncio.create_task(self._queue_words())
             self._queueing.add(task)
             task.add_done_callback(self._queueing.discard)
@@ -594,7 +612,7 @@ class CliLoop:
         return f"cli:{brain_ref(self.model)[0]}:{self.actual_model}" + (f"?effort={effort}" if effort else "")
 
     def _publish(self, text, *, final=False, previous=(), settled=False, confirmed=False):
-        if self._publish_reply is None:
+        if self._publish_reply is None or getattr(self, "waits", None) and self.waits.pending() and not self._responding:
             return
         text = split_notes(text, self.language)[0]
         try:
@@ -636,8 +654,7 @@ class CliLoop:
         return split_notes(words, self.language)[0]
 
     def _show(self, reply, lines):
-        if self.opening is not None:
-            self.opening.spoke()
+        self._responding = False
         self._publish_reply(replace(reply, messages=lines, text="\n\n".join(lines)))
         self._published.extend(lines)
         if self.updates is not None:
@@ -658,37 +675,51 @@ class CliLoop:
                 self._show(reply, lines)
                 continue
             for line in lines:
-                if not self._worked and not self._had_opening():
+                if self._responding and opening_line(line):
+                    self._show(reply, [line])
+                    self._said_last = (self._attempts, line)
+                elif not self._worked and not self._opened:
                     self._opened = True
                     with self._marking():
                         self._show(reply, [line])
                 elif text := public_line(line, "auto"):
-                    self.progress(text[:400])
+                    self._say_progress(text[:400])
+
+    def _say_progress(self, line):
+        if (self._attempts, line) != self._said_last:
+            self._said_last = (self._attempts, line)
+            self.progress(line)
 
     def _fits(self, text) -> bool:
         return in_language(text, self.owner_language)
-
-    def _had_opening(self):
-        return self._opened or self.opening is not None and self.opening.said
 
     def _marking(self):
         return self.opening.marking() if self.opening is not None else nullcontext()
 
     def _opens_with(self, said):
-        return (self.opening is not None and not self._acted and not self._published and not self._had_opening()
+        return (self.opening is not None and not self._acted and not self._published and not self._opened
                 and opening_line(said))
 
     def _progress(self, card=False, *, last=False):
         said = self._unthought(self._buffer).strip()
         if said:
             self.last_speech = said
-        shown = bool(said) and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)
+        responding, self._responding = self._responding, False
+        if responding and not last:
+            self.updates.unanswered = True
+        if self.updates is not None and self.updates.follow_up:
+            responding = True
+            self.updates.follow_up = False
+        show = card or self._update_due() or (responding and not last and opening_line(said))
+        shown = bool(said) and self._fits(said) and show and self._shown_as_update(said)
         if not shown and not last and self._opens_with(said) and self._fits(said):
             with self._marking():
                 shown = self._opened = self._shown_as_update(unframed(said, self.plain))
-        if not shown:
-            if (line := public_line(said, "auto")) and self._fits(line):
-                self.progress(line[:400])
+        line = (public_line(said, "auto") or "")[:400]
+        if shown:
+            self._said_last = (self._attempts, line)
+        elif line and self._fits(line):
+            self._say_progress(line)
         self._buffer = ""
         self._completed_buffer, self._separated = False, []
 
@@ -712,6 +743,7 @@ class CliLoop:
         self._acknowledge_owner_input()
         if self.no_tools and name not in self._only:
             return ToolOutcome(False, "tools_disabled")
+        args = records.without_workspace(args, self._workspace)
         async with self._serial:
             if self._escalated or identifier in self._abandoned:
                 return ToolOutcome(False, "stopped")
@@ -921,7 +953,7 @@ class CliLoop:
                 self.owner_input.on_read(ticket)
             accepted = False
             try:
-                accepted = await send(text)
+                accepted = await send(self._input_words(text, ticket, harness_note))
             except Exception as error:
                 logger.warning("Native steer failed: %s", type(error).__name__)
             finally:
@@ -929,6 +961,7 @@ class CliLoop:
                     self.steer_refused(ticket)
             if not accepted:
                 return False
+            self._responding |= self._owner_line(ticket, harness_note)
             self.owner_input.mark_consumed(ticket, settled=True)
             message = harness_message(text) if harness_note else {"role": "user", "content": text}
             if ticket is not None:
@@ -1086,7 +1119,10 @@ class CliLoop:
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
 
     def _prompted_words(self):
-        return [message["content"] for message, _, _ in self._prompted]
+        words = [message["content"] for message, _, _ in self._prompted]
+        if self._attempts > 1 and any(self._owner_line(ticket, message.get("harness_note")) for message, ticket, _ in self._prompted):
+            return [f"{APP_NOW}\n{HANDOVER}\n\n{OWNER_NOW}", *words]
+        return words
 
     async def _used_skills(self):
         return await self.restore_skills() if self.restore_skills is not None else ()
@@ -1217,6 +1253,7 @@ class CliLoop:
                 workspace = BRAINS[name].workspace(records.member_root(self.brains, self.member_id), self.conversation_id)
                 workspace.mkdir(parents=True, exist_ok=True)
                 await secure_directory(workspace)
+                self._workspace = workspace
                 self._project = getattr(self.brains, "work_folder", lambda member: None)(self.member_id)
                 async with RaphaelMcp(self._mcp_tools, self._tool) as server:
                     server.abandoned = self._abandoned
@@ -1533,6 +1570,32 @@ class CliLoop:
             self.acknowledge_owner_resume()
             self.acknowledge_owner_resume = None
 
+    def _subagent(self, data):
+        if not self.subagent:
+            return
+        key, kind = data["id"], data["kind"]
+        if kind == "started":
+            path = data.get("path")
+            name = path.rstrip("/").rsplit("/", 1)[-1].strip() if isinstance(path, str) else ""
+            if not name:
+                return
+            from ...brain.model_ref import EFFORTS, CODEX_ONLY_EFFORTS
+            model, effort = data.get("model"), data.get("effort")
+            ref = "cli:codex:" + model if model else ""
+            if ref and effort in (*EFFORTS, *CODEX_ONLY_EFFORTS):
+                ref += "?effort=" + effort
+            self._subagents[key] = {"type": "subagent", "key": uuid.uuid4().hex, "name": name,
+                                     "member_id": self.member_id, "language": self.language, "model": ref, "state": "running"}
+        elif key not in self._subagents or kind not in ("completed", "failed", "interrupted"):
+            return
+        else:
+            child = self._subagents[key]
+            state = "done" if kind == "completed" else kind
+            if child["state"] in (state, "failed", "interrupted"):
+                return
+            child["state"] = state
+        self.subagent(dict(self._subagents[key]))
+
     async def _stream_attempt(self, name, command, model, server, session, workspace, steps, *, user, heard=None):
         heard = heard if heard is not None else {"events": Counter(), "text_chars": 0, "message_chars": []}
         self._buffer = self._thought = ""
@@ -1621,8 +1684,6 @@ class CliLoop:
                     self._turn_open = True
                     self._schedule_native_steers()
                 elif event.kind == "text_delta":
-                    if self.opening is not None:
-                        self.opening.spoke()
                     if self._completed_buffer:
                         self._buffer = ""
                         self._completed_buffer = False
@@ -1633,8 +1694,6 @@ class CliLoop:
                             self._separated.extend(self._publish(self._unthought(complete)) or [])
                         self._buffer = parts[-1]
                 elif event.kind == "message" and (self._publish_reply is not None or self._only):
-                    if self.opening is not None:
-                        self.opening.spoke()
                     key = (self._attempts, event.data.get("id"))
                     words = self._unthought(event.text)
                     public = bool(event.data.get("final") or public_reply(words, self.language, plain=self.plain, explicit=True))
@@ -1671,7 +1730,14 @@ class CliLoop:
                     if (line := public_line(self._thought, "auto")) and self._fits(line):
                         self.thinking(line[:240])
                     self._thought = ""
-                elif event.kind == "subagent":
+                elif event.kind == "subagent_item":
+                    if self.subagent and (child := self._subagents.get(event.data["id"])):
+                        self.subagent({"type": "subagent_item", "key": child["key"],
+                                       **{k: v for k, v in event.data.items() if k != "id"}})
+                elif event.kind in ("subagent", "subagent_end"):
+                    self._subagent(event.data)
+                    if event.kind == "subagent_end":
+                        continue
                     if event.data["kind"] == "started":
                         steps.start(event.data)
                     elif event.data["kind"] in ("completed", "interrupted"):
@@ -1710,6 +1776,10 @@ class CliLoop:
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")
                     self._open_calls.discard(key)
+                    if (self._takes_words or self._queues_words) and self.updates is not None and self.updates.unanswered:
+                        self.owner_input.add(self.updates.reminder(), harness_note=True)
+                        if self._queues_words:
+                            self._queue_soon(after_tool=True)
                     self._searching.discard(key)
                     if name == "codex":
                         self._schedule_native_steers()
@@ -1732,7 +1802,13 @@ class CliLoop:
                     if final and self.structured is None and not self._worded(final):
                         final = ""
                     if final:
+                        if getattr(self, "waits", None) and (resume := await self.waits.finish()):
+                            self.reload_note = resume
+                            self.catalog_changed = True
+                            return "tools_changed"
                         if check := self._computer_check.finishing():
+                            if self._published and not pending_replies(self._published, message_parts(final)):
+                                check += " Your answer is already visible. If nothing changes, return it verbatim so it appears only once. Otherwise give the correction."
                             self.reload_note = check
                             self.catalog_changed = True
                             return "tools_changed"

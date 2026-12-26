@@ -101,7 +101,7 @@ class RunAnalytics:
                 finished = metric["finished_at_ms"] if metric else item.get("finished_at_ms")
                 duration = max(0, finished - started) if started is not None and finished is not None else None
                 steps_table, field = ("agent_steps", "turn_id") if kind == "turn" else ("worker_steps", "task_id")
-                tools, errors, models = self.conn.execute(f"SELECT COUNT(CASE WHEN kind!='model' THEN 1 END),COUNT(CASE WHEN outcome NOT IN ('ok','running') THEN 1 END),COUNT(CASE WHEN kind='model' THEN 1 END) FROM {steps_table} WHERE {field}=?", (item["id"],)).fetchone()
+                tools, errors, models = self.conn.execute(f"SELECT COUNT(CASE WHEN kind NOT IN ('model','progress','reply') THEN 1 END),COUNT(CASE WHEN outcome NOT IN ('ok','running') THEN 1 END),COUNT(CASE WHEN kind='model' THEN 1 END) FROM {steps_table} WHERE {field}=?", (item["id"],)).fetchone()
                 routine_id = item.get("routine_id")
                 routine = self.conn.execute("SELECT title FROM routines WHERE id=?", (routine_id,)).fetchone() if routine_id else None
                 if routine_id and not routine:

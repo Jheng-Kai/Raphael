@@ -10,9 +10,11 @@ export interface LinkPreview {
   thumbnail: string | null;
 }
 
+const isThumbnail = (thumbnail: unknown): thumbnail is string => typeof thumbnail === "string" && /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(thumbnail);
+
 export function previewHTML(url: string, preview: LinkPreview | null = null): string {
   const thumbnail = preview?.thumbnail;
-  const image = typeof thumbnail === "string" && /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(thumbnail)
+  const image = isThumbnail(thumbnail)
     ? `<img class="preview-image" src="${esc(thumbnail)}" alt="" width="64" height="64">` : "";
   return image + `<span class="preview-meta">` + (preview?.title ? `<span class="preview-site">${esc(preview.site || new URL(url).host)}</span>` : "") +
     `<span class="preview-title">${esc(preview?.title || urlLabel(url))}</span>` +
@@ -33,7 +35,7 @@ const pageOf = (url: string): string => url.split("#")[0]!;
 
 const HOVER_MS = 350;
 
-export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Promise<LinkPreview | null>) {
+export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Promise<LinkPreview | null>, conversation = root) {
   const cache = new Map<string, { until: number; result?: LinkPreview | null; promise: Promise<LinkPreview | null> }>();
   let active = false;
   const read = (url: string): { result?: LinkPreview | null; promise: Promise<LinkPreview | null> } => {
@@ -48,6 +50,45 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
       if (cache.size > 128) cache.delete(cache.keys().next().value!);
     }
     return entry;
+  };
+  const waiting = new Set<HTMLElement>();
+  const loadingTargets = new WeakSet<HTMLElement>();
+  let enabled = false, loading = 0;
+  const drawPhotos = (): void => {
+    while (enabled && active && loading < 3 && waiting.size) {
+      const target = waiting.values().next().value!;
+      waiting.delete(target);
+      const url = messageUrl(target.dataset.productPage);
+      if (!url || isLocalAddress(url) || !conversation.contains(target) || loadingTargets.has(target)) continue;
+      observer?.unobserve(target);
+      loadingTargets.add(target);
+      loading++;
+      void read(url).promise.then(result => {
+        const src = usable(url, result)?.thumbnail;
+        if (!active || !enabled || !conversation.contains(target) || !isThumbnail(src) || target.querySelector("img")) return;
+        const image = document.createElement("img");
+        image.alt = "";
+        image.draggable = false;
+        image.src = src;
+        target.append(image);
+      }).finally(() => { loadingTargets.delete(target); loading--; drawPhotos(); });
+    }
+  };
+  const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const target = entry.target as HTMLElement;
+      if (entry.isIntersecting) waiting.add(target);
+      else waiting.delete(target);
+    }
+    drawPhotos();
+  }, { root: conversation, rootMargin: "240px", scrollMargin: "240px" } as IntersectionObserverInit) : null;
+  const observe = (): void => {
+    waiting.clear();
+    observer?.disconnect();
+    if (!active || !enabled || !observer) return;
+    for (const target of conversation.querySelectorAll<HTMLElement>(".shop-photo[data-product-page]")) {
+      if (!target.querySelector("img")) observer.observe(target);
+    }
   };
   let hover: HTMLElement | null = null, timer = 0, over: HTMLElement | null = null;
   const hide = (): void => {
@@ -107,10 +148,12 @@ export function createLinkPreviews(root: HTMLElement, fetch: (url: string) => Pr
   document.addEventListener("keydown", escape);
 
   return {
+    photos(allowed: boolean): void { enabled = allowed; observe(); },
     sync(): void {
       active = true;
+      observe();
       if (over && !over.isConnected) hide();
     },
-    pause(): void { active = false; hide(); },
+    pause(): void { active = false; observe(); hide(); },
   };
 }

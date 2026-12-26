@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
+  "agentHistoryList", "subagentConversation", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet", "ownerQuestionAnswer",
@@ -150,6 +150,18 @@ function mount(mode: "hold" | "toggle" = "hold") {
   } as unknown as AppContext);
   document.body.append(agent.el); agent.show();
 }
+
+test.each(["hold", "toggle"] as const)("with the mouse Stop works when the button is let go, not when it is pressed (%s)", async mode => {
+  turns = [live()];
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [] });
+  mount(mode); await flush();
+  const button = $(".cmp-voice");
+  pointer(button, "pointerdown"); await flush();
+  expect(api.agentStop).not.toHaveBeenCalled();
+  pointer(button, "pointerup"); pointerClick(button); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
+  expect(api.agentVoice).not.toHaveBeenCalled();
+});
 
 test("while work runs the field sends message after message and stops nothing", async () => {
   turns = [live()];
@@ -443,17 +455,25 @@ test("a message the core has just taken in keeps its look when its turn starts: 
  expect($(".composer").dataset.taskState).not.toBe("idle");
 });
 
-test("a turn that ends tells the thread there is news, and a turn still working says nothing", async () => {
- turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",messages:[]})];
+test("a reply while work continues counts on latest before the turn ends", async () => {
+ vi.stubGlobal("IntersectionObserver",undefined);
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ turns=[live()];
  mount();await flush();
- const news=vi.fn();
- $(".ra-scroll").addEventListener("conversation-news",news);
- turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",text:"Working on it",messages:[]})];
- await refresh({type:"AgentTurn",turn_id:12,member_id:0});
- expect(news).not.toHaveBeenCalled();
- turns=[{...live({id:12,session_id:"fresh-12",question:"Hello there",messages:[]}),status:"done",text:"Done."}];
- await refresh({type:"AgentTurn",turn_id:12,member_id:0});
- expect(news).toHaveBeenCalledTimes(1);
+ const scroll=$(".ra-scroll");
+ Object.defineProperties(scroll,{scrollHeight:{value:1200},clientHeight:{value:300}});
+ scroll.scrollTop=300;
+ scroll.dispatchEvent(new WheelEvent("wheel",{deltaY:-100}));
+ scroll.scrollTop=200;
+ scroll.dispatchEvent(new Event("scroll"));
+ await vi.advanceTimersByTimeAsync(50);
+ const words:TurnMessage={seq:1,kind:"reply",text:"I found the report.",at_ms:Date.now()};
+ turns=[live({messages:[words]})];
+ await refresh({type:"AgentTurn",turn_id:11,member_id:0});
+ expect($(".conversation-latest").dataset.news).toBe("1");
+ turns=[live({status:"done",text:words.text,messages:[words]})];
+ await refresh({type:"AgentTurn",turn_id:11,member_id:0});
+ expect($(".conversation-latest").dataset.news).toBe("1");
 });
 
 test("a queued message shows its own actions and sends immediately by turn", async () => {
@@ -750,6 +770,38 @@ test("a steered bubble waits below the live line then divides the work at the re
  expect(document.querySelectorAll('.thread .owner-message')).toHaveLength(2);
  expect(thread().split(reply)).toHaveLength(2);
  expect(bubble()).toBe(original);
+});
+
+test("the count opens a live subagent conversation and only its own worker changes refresh its work", async () => {
+  const task = { task_id: 47, source_turn_id: 11, member_id: 0, model: "sample", model_name: "Sample", state: "running" as const,
+    reason: null, waiting_owner: 0, created_at_ms: Date.now() };
+  const page = { ...task, goal: "Check the schedule", context: "Read all dates", steps: [], report: "", files: [] };
+  turns = [live({ delegates: [task] })];
+  api.subagentConversation.mockResolvedValue(page);
+  mount(); await flush();
+  expect(api.subagentConversation).not.toHaveBeenCalled();
+  $(".thread [data-subagent-turn]").click();
+  await flush();
+  expect(api.subagentConversation).toHaveBeenCalledExactlyOnceWith(1, 11, 47);
+  const view = $(".peer-chat");
+  expect(view.textContent).toContain(page.goal);
+  const change = { type: "WorkerChanged" as const, task_id: 47, state: "running", running: true };
+  await refresh({ ...change, task_id: 48 });
+  expect(api.subagentConversation).toHaveBeenCalledOnce();
+  api.subagentConversation.mockResolvedValue({ ...page, steps: [{ kind: "progress", text: "Checking Friday." }] });
+  await refresh(change);
+  expect($(".peer-chat")).toBe(view);
+  expect(view.textContent).toContain("Checking Friday.");
+  expect(api.subagentConversation).toHaveBeenCalledTimes(2);
+  turns = [live({ delegates: [{ ...task, state: "done" }] })];
+  api.subagentConversation.mockResolvedValue({ ...page, state: "done", report: "The plan is ready." });
+  await refresh({ ...change, state: "done", running: false });
+  expect($(".peer-chat [data-reply]").textContent).toContain("The plan is ready.");
+  expect(view.querySelector(".live-presence")).toBeNull();
+  $(".peer-close").click();
+  expect(view.isConnected).toBe(false);
+  await refresh(change);
+  expect(api.subagentConversation).toHaveBeenCalledTimes(3);
 });
 
 test("a colleague's exchange that came while the member worked stands above its live line, and above its reply once done", async () => {
@@ -1609,4 +1661,33 @@ test.each(["recording", "transcribing", "back", "here"])("member dictation joins
   expect(document.querySelector('[data-key="hearing"]')).toBeNull();
   expect(api.agentAskText).not.toHaveBeenCalled();
   expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+});
+
+test("a parked question leaves the microphone and Stop targets only the work beside it", async () => {
+  const card = at(32, { status: "done", task: task(12, { state: "waiting", waiting_owner: 1 }), owner_questions: [{
+    id: "pick", kind: "ask_owner", state: "asked", question: "Which day?", options: [], free_text: true,
+    task_id: 12, turn_id: 32, member_id: 0, card_id: "", result: null,
+  }] });
+  turns = [card];
+  mount(); await flush();
+  expect(isMic($(".cmp-voice"))).toBe(true);
+  expect(document.querySelector('.thread .tn-under .live-presence [data-state="idle"]')).not.toBeNull();
+  expect(document.querySelector(".thread .live-action")).toBeNull();
+  api.agentHistoryList.mockClear();
+  for (let press = 0; press < 2; press++) $(".cmp-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await vi.advanceTimersByTimeAsync(20_000); await flush();
+  expect(api.agentHistoryList).not.toHaveBeenCalled();
+  expect(api.agentStop).not.toHaveBeenCalled();
+  const field = $<HTMLTextAreaElement>("[data-owner-answer-input]");
+  field.value = "Monday";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  turns = [at(31), card];
+  await refresh({ type: "AgentTurn", turn_id: 31, member_id: 0 });
+  expectStop();
+  press(); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("slime-31", 0, 31);
+  expect(api.workerCancel).not.toHaveBeenCalled();
+  expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+  expect($("[data-owner-answer-input]")).toBe(field);
+  expect(field.value).toBe("Monday");
 });

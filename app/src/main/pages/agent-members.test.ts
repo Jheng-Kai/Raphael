@@ -1773,11 +1773,15 @@ describe("a member's thread", () => {
     const agent=mount("toggle");await flush();if(id)await pick(id);
     const button=$(".cmp-voice");
     button.setPointerCapture=vi.fn();
-    const click=()=>{button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));};
+    const click=()=>{button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));button.dispatchEvent(new MouseEvent("click",{detail:1,bubbles:true}));};
     click();
     send({type:"Dictation",phase:"listening",agent:true,member_id:id});
     expect($(".composer").dataset.taskState).toBe("recording");
     api.agentVoice.mockClear();
+    button.dispatchEvent(new MouseEvent("pointerdown",{button:0,bubbles:true}));
+    button.dispatchEvent(new MouseEvent("pointerup",{button:0,bubbles:true}));
+    await flush();
+    expect(api.agentVoice).not.toHaveBeenCalled();
     click();
     await flush();
     expect(api.agentVoice.mock.calls.map(call=>call[0])).toEqual(["down","up"]);

@@ -85,7 +85,8 @@ async def test_a_message_said_mid_turn_reaches_the_model_with_its_next_tool_resu
     await until(lambda: not rig.service._drains)
     [result] = state.results
     if brain == "claude":
-        assert state.sent == ["Request B, I also want to sign in"] and cli.OWNER_NOW not in result.content
+        assert len(state.sent) == 1 and state.sent[0].endswith(f"{cli.OWNER_NOW}\nRequest B, I also want to sign in")
+        assert cli.OWNER_NOW not in result.content
     else:
         assert cli.OWNER_NOW in result.content and "Request B, I also want to sign in" in result.content
         assert result.content.index("12:00") < result.content.index(cli.OWNER_NOW)

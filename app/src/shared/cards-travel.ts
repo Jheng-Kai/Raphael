@@ -2,14 +2,17 @@ import { amount as price, currency, date, fields, integer, rows, type Check } fr
 
 type Rating = { value: number; scale: number; count?: number };
 type Price = { currency: string; total: number };
-export type Flight = {
-  airline: string; logo?: string; from: string; to: string; depart: string; arrive: string; stops: string[];
+export type FlightSegment = {
+  airline: string; from: string; to: string; depart: string; arrive: string; stops: string[]; minutes?: number;
+};
+export type Flight = FlightSegment & {
+  logo?: string; inbound?: FlightSegment;
   fare: number; currency: string; leg?: "outbound" | "return"; bags?: string; changes?: string; refund?: string;
   fees?: { name: string; amount: number }[]; tags?: string[]; url?: string;
 };
 export type Hotel = {
   name: string; photos?: string[]; stars?: number; rating?: Rating; area?: string; distance?: string;
-  check_in: string; check_out: string; url?: string;
+  check_in: string; check_out: string; seller?: string; url?: string;
 } & ((Price & { nightly: number; sold_out?: boolean }) | { sold_out: true });
 export type Rental = Price & {
   company: string; size: string; model: string; seats: number; bags: number; transmission: string; photo?: string;
@@ -33,17 +36,21 @@ const source: Check = v => words(v) && (!/^\s*(?:[a-zA-Z][a-zA-Z0-9+.-]*:\S|\/\/
 const time: Check = v => typeof v === "string" && date(v.slice(0, 10)) &&
   /^.{10}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(v) && Number.isFinite(Date.parse(v));
 const count = integer(0, 1e9);
-const rating = (hotel: boolean): Check => v => fields(v, { value: price, scale: hotel ? n => n === 5 : integer(1, 100), ...(hotel ? { count } : {}) }, { count }) &&
+const rating = (hotel: boolean): Check => v => fields(v, { value: price, scale: hotel ? n => n === 5 || n === 10 : integer(1, 100), ...(hotel ? { count } : {}) }, { count }) &&
   Number(v.value) <= Number(v.scale);
 const phone: Check = v => typeof v === "string" && /^\+?\d[() \d-]{4,30}\d$/.test(v) && /^\d{6,15}$/.test(v.replace(/\D/g, ""));
-const flight: Check = v => fields(v, {
-  airline: words, from: words, to: words, depart: time, arrive: time, stops: rows(words, 8, 0), fare: price, currency,
-}, {
+const flightTime: Check = v => time(v) || typeof v === "string" && time(v + "Z");
+const leg = { airline: words, from: words, to: words, depart: flightTime, arrive: flightTime, stops: rows(words, 8, 0) };
+const minutes = integer(1, 10080);
+const timed = (v: Fields): boolean => "minutes" in v ||
+  time(v.depart) && time(v.arrive) && Date.parse(String(v.arrive)) > Date.parse(String(v.depart));
+const flight: Check = v => fields(v, { ...leg, fare: price, currency }, {
+  minutes, inbound: l => fields(l, leg, { minutes }) && timed(l),
   logo: url, leg: l => l === "outbound" || l === "return", bags: words, changes: words, refund: words,
   fees: rows(f => fields(f, { name: words, amount: price }), 8), tags: rows(words, 8), url,
-}) && Date.parse(String(v.arrive)) > Date.parse(String(v.depart));
+}) && timed(v) && !("inbound" in v && "leg" in v);
 const hotel: Check = v => fields(v, { name: words, check_in: date, check_out: date }, {
-  photos: rows(url, 12), stars: integer(1, 5), rating: rating(true), area: words, distance: words,
+  photos: rows(url, 12), stars: integer(1, 5), rating: rating(true), seller: words, area: words, distance: words,
   sold_out: s => typeof s === "boolean", nightly: price, total: price, currency, url,
 }) && String(v.check_in) < String(v.check_out) &&
   (["nightly", "total", "currency"].every(k => k in v) || (v.sold_out === true && !["nightly", "total", "currency"].some(k => k in v)));
@@ -67,15 +74,18 @@ export function parseTravel(kind: string, v: Fields): TravelForm | null {
 
 const line = (...parts: (string | undefined)[]): string => parts.filter(Boolean).join(" · ");
 const ratingLine = (r?: Rating): string | undefined => r && `${r.value}/${r.scale}${r.count === undefined ? "" : ` (${r.count})`}`;
-export const duration = (item: Flight): number => Math.max(1, Math.round((Date.parse(item.arrive) - Date.parse(item.depart)) / 60000));
-export function flightLine(f: Flight): string {
+export const duration = (item: FlightSegment): number => item.minutes ?? Math.max(1, Math.round((Date.parse(item.arrive) - Date.parse(item.depart)) / 60000));
+function segmentLine(f: FlightSegment): string {
   const min = duration(f);
   return line(f.airline, `${f.from} ${f.depart} → ${f.to} ${f.arrive}`, `${Math.floor(min / 60)} h ${min % 60} min`,
-    f.stops.join(", ") || "Nonstop", ...f.tags ?? [], f.bags && "Bags: " + f.bags, f.changes && "Changes: " + f.changes,
+    f.stops.join(", ") || "Nonstop");
+}
+export function flightLine(f: Flight): string {
+  return line(segmentLine(f), ...f.tags ?? [], f.inbound && segmentLine(f.inbound), f.bags && "Bags: " + f.bags, f.changes && "Changes: " + f.changes,
     f.refund && "Refund: " + f.refund, ...f.fees?.map(fee => `${fee.name}: ${f.currency} ${fee.amount}`) ?? [], `${f.currency} ${f.fare}`);
 }
 export const hotelLine = (h: Hotel): string => line(h.name, `${h.check_in} – ${h.check_out}`, h.area, h.distance, h.stars ? h.stars + " stars" : undefined,
-  h.sold_out ? "Sold out" : `${h.currency} ${h.nightly} per night · ${h.currency} ${h.total} total`, ratingLine(h.rating));
+  h.sold_out ? "Sold out" : `${h.currency} ${h.nightly} per night · ${h.currency} ${h.total} total`, h.seller, ratingLine(h.rating));
 export const rentalLine = (c: Rental): string => line(c.company, c.size, c.model, `${c.seats} seats`, `${c.bags} bags`, c.transmission,
   `${c.currency} ${c.daily} per day`, `${c.currency} ${c.total} total`, c.pay === "now" ? "Pay now" : "Pay at the counter",
   c.pickup, c.opens && `${c.opens} – ${c.closes}`, c.phone);

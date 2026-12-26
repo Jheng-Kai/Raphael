@@ -14,12 +14,13 @@ THUMBNAIL_BYTES = 256 * 1024
 
 
 class LinkPreviews:
-    def __init__(self, fetcher: PageFetcher, thumbnails: PageFetcher):
+    def __init__(self, fetcher: PageFetcher, thumbnails: PageFetcher, *, enabled):
+        self.enabled = enabled
         self.fetcher = fetcher
         self.thumbnails = thumbnails
         self._cache: OrderedDict[str, tuple[float, dict | None]] = OrderedDict()
         self._pending: dict[str, asyncio.Task] = {}
-        self._slots = asyncio.Semaphore(4)
+        self._slots = asyncio.Semaphore(3)
 
     async def handle(self, params: dict) -> dict | None:
         raw = params.get("url")
@@ -29,6 +30,8 @@ class LinkPreviews:
             url = str(checked_url(raw).copy_with(fragment=None))
         except ServiceError:
             raise invalid_params("url must be an http(s) address without credentials") from None
+        if not self.enabled():
+            return None
         cached = self._cache.get(url)
         if cached and cached[0] > monotonic():
             self._cache.move_to_end(url)

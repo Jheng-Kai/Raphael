@@ -128,6 +128,7 @@ class Turn:
     tools: list[dict] | None = None
     anthropic_output: list[dict] = field(default_factory=list, repr=False)
     reasoning_output: dict = field(default_factory=dict, repr=False)
+    resume_work: str = ""
 
 
 @dataclass
@@ -380,6 +381,9 @@ async def _run_task(
                     raise Stop("failed", "repetition")
                 messages.append({"role": "assistant", "content": REPETITION_LOOP_INTERRUPTED})
                 messages.append(harness_message(LOOPED))
+                continue
+            if turn.resume_work:
+                messages.append(harness_message(turn.resume_work))
                 continue
             name_calls(turn, messages, call_ids)
             messages.append(assistant_message(turn))

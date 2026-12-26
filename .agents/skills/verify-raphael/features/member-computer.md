@@ -1548,7 +1548,9 @@ Google for a member failed with "This browser or app may not be secure".
 - An owner's own click and keys reach the seat it holds: the acceptance sends them through the app's relay path, and
   the `shared-computer` native journey takes a seat from the conversation's card after a member asks for a sign-in.
 - A page a member opened with browser_open is read by that call: no second read is asked before its answer, and a
-  turn that is started again shows no line twice (R-COMP-PERF-09).
+  turn that is started again shows no line twice (R-COMP-PERF-09). Opening an address with
+  `browser_navigate` alone finishes in one run. A click before it still needs a check. Replay
+  the same answer after the check, both with and without an earlier confirmed message.
 
 Stated limits: no test signs in to Google (the owner's own sign-in is the proof); a seat's screen does not add a
 Shift that was not sent (a script's "@", capitals from a Caps Lock that was on before the view opened); Chrome's own
@@ -1928,6 +1930,8 @@ fixed commands (open, volume, media, lock_screen, copy_text). That is every type
 member's, rooms, exchanges, Telegram/Slack/Discord, background tasks, routines and event runs, on API and CLI brains, in
 every permission mode. The fast router (Jev) is asked about a quick question alone. What such a turn shows on a screen
 (a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so.
+
+In private chats a local background job wakes its member on completion (R-WORK-25). The member can finish the turn and later read or stop that job in the same conversation. A leading long sleep is refused in a foreground command.
 
 The local commands (`mcp:local/local_exec`, `mcp:local/local_job`, its background jobs, and a CLI brain's own command)
 run hidden on the owner's PC from every turn and task, through the approval machinery: the

@@ -783,3 +783,27 @@ async def test_panel_card_contracts_use_production_intents_and_snapshot_readback
         assert turns and driver.recorder.receipts == []
     finally:
         await driver.aclose()
+
+
+@pytest.mark.parametrize("name", ["search_products", "search_flights", "search_hotels"])
+async def test_the_offer_scenario_checks_the_search_and_the_card_without_a_purchase(tmp_path, conn, name):
+    from raphael_core.agent.offer_search import search_offers
+    from services.test_offers import TRIP, STAY, SHOP, lodging, product, rig, trip
+    args, answer = {
+        "search_products": (SHOP, {"structuredContent": {"products": [product()]}}),
+        "search_flights": ({**TRIP, "return_date": "2028-04-13"}, {"structuredContent": {"itineraries": [trip(330, 510)], "currency": "EUR"}}),
+        "search_hotels": ({**{key: v for key, v in STAY.items() if key != "place"}, "hotel": "Bay"}, lodging()),
+    }[name]
+    tools = rig(conn, answer, [])
+    result = await search_offers(tools, name, args, "zh-TW")
+    use = {"name": name, "arguments": args}
+    client = FakeClient([("", [("find_tools", {"query": name})]), ("", [("use_tool", use)]), (result.data["card"], [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    driver.app.agent._tools.services = rig(conn, answer, []).services
+    gate = driver.app.agent._gate
+    assert gate.remember(name, args, "en", None, gate.scopes(name, args))
+    try:
+        reasons, _ = await driver.execute(selected("S21.web-open." + name))
+        assert not reasons and not driver.recorder.receipts
+    finally:
+        await driver.aclose()

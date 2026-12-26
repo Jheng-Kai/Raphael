@@ -409,6 +409,18 @@
       "scenario_ids": ["S21.members-groups.set-my-job"],
       "expected_assertions": ["production_state"]
     },
+    "raphael/core/search_flights": {
+      "scenario_ids": ["S21.web-open.search_flights"],
+      "expected_assertions": ["production_state"]
+    },
+    "raphael/core/search_hotels": {
+      "scenario_ids": ["S21.web-open.search_hotels"],
+      "expected_assertions": ["production_state"]
+    },
+    "raphael/core/search_products": {
+      "scenario_ids": ["S21.web-open.search_products"],
+      "expected_assertions": ["production_state"]
+    },
     "raphael/core/show_items": {
       "scenario_ids": [
         "S21.web-open.show-items"

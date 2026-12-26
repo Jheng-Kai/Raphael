@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+from ..services import OFFER_SEARCHES
 from ..agent.cli.discovery import brain_ref
 from ..agent.device import NullActions
 from ..agent.policy import CONFIRM_TIMEOUT_S
@@ -441,10 +442,13 @@ class RpcDriver:
                 valid = target is not None and target["schedule"]["time"] == ("09:00" if operation == "edit" else "08:00")
             if not valid:
                 reasons.append("routine_readback_failed")
-        elif cell.driver in ("finance_card", "stock_quote", "sports_scores"):
+        elif cell.driver in (*OFFER_SEARCHES, "finance_card", "stock_quote", "sports_scores"):
             tool = cell.driver
             kind, request = {
                 "finance_card": ("balances", "Show a balances card for one cash account named Wallet with 25 USD."),
+                "search_flights": ("flights", "Find flights from London to Madrid one month from today for one adult in EUR. Show the flight card."),
+                "search_hotels": ("hotels", "Show a hotel card near London Bridge for one night a month from today. One adult, UK resident, GBP."),
+                "search_products": ("products", "Find blue cotton scarves delivered to the US in USD. Show a product card."),
                 "stock_quote": ("stock", "Show a stock quote card for Apple with its price chart."),
                 "sports_scores": ("scores", "Show an NBA scores card for January 15, 2025."),
             }[tool]

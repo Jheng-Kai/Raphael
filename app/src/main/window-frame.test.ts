@@ -113,7 +113,7 @@ describe("a conversation's header is the window's top row", () => {
   });
 
   test("the row's empty parts move the window, and the strip's own drag cell steps aside over it so that the pill and the buttons press", () => {
-    for (const [file, marker] of [["pages/agent.ts", 'class="page-head mb-head" data-window-drag'], ["group-chats.ts", 'class="page-head mb-head" data-window-drag'], ["member-details.ts", 'class="mb-det-head" data-window-drag'], ["peer-chat.ts", 'class="peer-head" data-window-drag'], ["room-thread.ts", "<header data-window-drag>"]] as const)
+    for (const [file, marker] of [["pages/agent.ts", 'class="page-head mb-head" data-window-drag'], ["group-chats.ts", 'class="page-head mb-head" data-window-drag'], ["member-details.ts", 'class="mb-det-head" data-window-drag'], ["conversation-view.ts", 'class="peer-head" data-window-drag'], ["room-thread.ts", "<header data-window-drag>"]] as const)
       expect(source(file), file).toContain(marker);
     expect(styles).toContain(':where(:root[data-window-layout="main"]:not([data-window-modal="true"], [data-desktop-expanded], [data-sidebar-open])) .window-chrome:where([data-conversation-drag]) { pointer-events: none; }');
     expect(styles).toContain(':where(:root[data-window-layout="main"]:not([data-window-modal="true"], [data-desktop-expanded], [data-sidebar-open])) .window-chrome:where([data-conversation-drag]) > :not(.window-drag) { pointer-events: auto; }');

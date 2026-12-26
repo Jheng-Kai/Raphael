@@ -215,6 +215,7 @@ export function routineStatusHTML(routine: Parameters<typeof routineStatus>[0]):
 }
 
 export function routineStatus(routine: Pick<Routine, "when" | "last_error"> & Partial<Routine>): string {
+  if (routine.last_found_nothing && routine.last_run && !routine.last_error) return t("auto.nothingNew", { p0: dateTime(routine.last_run) });
   if (!routine.when || routine.when.webhook) return routine.last_error ?? "";
   const date = (value: number | null | undefined): string => value ? dateTime(value) : t("auto.notYet");
   return t("auto.triggerStatus", { p0: date(routine.last_checked), p1: date(routine.last_run) }) + (routine.last_error ? `\n${routine.last_error}` : "");

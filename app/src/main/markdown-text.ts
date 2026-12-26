@@ -1,3 +1,8 @@
+export function isLocalAddress(url: string): boolean {
+  const host = new URL(url).hostname.replace(/\.$/, "");
+  return !host.includes(".") || /\.(?:local|localhost|internal|lan)$/.test(host) || /^(?:0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
+}
+
 export function messageUrl(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 8192 || /[\u0000-\u0020\u007f]/.test(raw)) return null;
   try {

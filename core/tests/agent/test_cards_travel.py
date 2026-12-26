@@ -111,3 +111,29 @@ def test_trip_discovery_leaves_every_default_offer_alone():
         assert "show_trip" not in offer.refs
         assert offer.reveal("show_trip").name == "show_trip"
         assert "show_trip" not in offer.listed()
+
+
+def test_a_local_return_flight_requires_durations_and_has_a_single_fare():
+    from raphael_core.agent.trip import show_trip
+    inbound = {"airline": "Moon", "from": "TPE", "to": "SFO", "depart": "2027-02-09T15:00",
+               "arrive": "2027-02-10T19:00", "stops": [], "minutes": 600}
+    flight = {**FLIGHT, "depart": "2027-02-07T22:00", "arrive": "2027-02-07T15:20", "minutes": 560, "inbound": inbound}
+    result = show_trip({"kind": "flights", "items": [flight]})
+    plain = forms_plain_text(result.data["card"])
+    assert "9 h 20 min" in plain and "10 h 0 min" in plain and "Moon" in plain and plain.count("USD 440") == 1
+    for bad in [{"minutes": 0}, {"minutes": 10081}, {"minutes": 1.1}, {"leg": "return"}, {"arrive": "2027-02-30T12:00"},
+                {"inbound": {**inbound, "fare": 10}}, {"inbound": {k: v for k, v in inbound.items() if k != "minutes"}}]:
+        assert not show_trip({"kind": "flights", "items": [{**flight, **bad}]}).ok
+    del flight["minutes"]
+    assert not show_trip({"kind": "flights", "items": [flight]}).ok
+
+
+def test_hotel_seller_and_score_keep_the_source_scale():
+    from raphael_core.agent.trip import show_trip
+    rating = {"value": 8.6, "count": 40, "scale": 10}
+    hotel = {**HOTEL, "seller": "Inn desk", "rating": rating}
+    result = show_trip({"kind": "hotels", "items": [hotel]})
+    plain = forms_plain_text(result.data["card"])
+    assert "Inn desk" in plain and "8.6/10 (40)" in plain
+    for bad in [{"seller": ""}, {"rating": {**rating, "scale": 9}}, {"rating": {**rating, "value": 11}}]:
+        assert not show_trip({"kind": "hotels", "items": [{**hotel, **bad}]}).ok

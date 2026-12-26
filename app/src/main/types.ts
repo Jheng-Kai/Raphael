@@ -263,6 +263,7 @@ export interface AgentTurn {
   queue_seq?: number;
   read_id?: number;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
+  member_reactions?: MemberReaction[];
   reactions?: Record<string, string[]>;
   routine?: Pick<Routine, "id" | "schedule" | "when" | "app_name">;
   handoffs?: HandoffView[];
@@ -272,6 +273,7 @@ export interface AgentTurn {
   version?: number;
   versions?: number;
   messages?: TurnMessage[];
+  held_media?: boolean;
   id: number;
   created_at_ms: number;
   question: string;
@@ -415,7 +417,7 @@ export interface PageOpened {
 
 export interface PermissionCard {
   id: string;
-  source: "ask" | "run" | "background";
+  source: "ask" | "run" | "background" | "routine";
   kind: "tool" | "tool_descriptor" | "app" | "step" | "local_access" | "local_command";
   service: string;
   tool: string;
@@ -428,6 +430,7 @@ export interface PermissionCard {
   save_failed?: boolean;
   state: "pending" | "allowed" | "always" | "denied" | "expired" | "cancelled";
   expires_at_ms: number;
+  task_id?: number;
 }
 
 export interface MailSender {
@@ -584,6 +587,7 @@ export interface AgentStep {
 }
 
 export interface AgentTask {
+  routine_permissions?: PermissionCard[];
   progress?: string;
   progress_at_ms?: number;
   waiting_owner?: number;
@@ -951,6 +955,7 @@ export interface Room {
 }
 export interface RoomMessage {
   arrival_id?: number;
+  member_reactions?: MemberReaction[];
   reactions?: string[];
   reply_thread_id?: number;
   reply_count?: number;
@@ -967,17 +972,25 @@ export interface RoomMessage {
 
 export interface DelegateView {
   task_id: number; source_turn_id: number; member_id: number;
-  title: string; goal: string;
   state: "queued" | "running" | "waiting" | "done" | "failed" | "limit" | "cancelled" | "interrupted";
   reason: string | null;
   model: string; model_name: string;
-  model_calls: number; tool_calls: number; cost_usd: number;
-  created_at_ms: number; started_at_ms: number | null; finished_at_ms: number | null;
+  created_at_ms: number;
   waiting_owner: number;
-  result: string;
+}
+
+export interface SubagentConversation extends Omit<DelegateView, "task_id"> {
+  task_id?: number;
+  key?: string;
+  goal: string;
+  context: string;
+  steps: ((AgentStep & { present?: string }) | { kind: "progress" | "reply"; text: string })[];
+  report: string;
+  files: { id: string; name: string }[];
 }
 
 export interface HandoffView {
+  inform_only?: boolean;
   after_room_message_id?: number;
   started_at_ms?: number | null;
   finished_at_ms?: number | null;
@@ -1023,6 +1036,7 @@ export interface Routine {
   last_failed?: boolean;
   enabled: boolean;
   last_run: number | null;
+  last_found_nothing?: boolean;
   next_run: number | null;
 }
 
@@ -1170,3 +1184,5 @@ export interface FolderInfo {
   branch: string;
   branches: string[];
 }
+
+export type MemberReaction = { member_id: number; name: string; emoji: string };

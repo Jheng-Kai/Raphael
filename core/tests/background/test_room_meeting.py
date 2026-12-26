@@ -412,3 +412,45 @@ def test_what_a_parent_is_told_of_delegated_work_names_it_and_hides_the_numbers(
     for number in ('conversation_id','work_turn_id','exchange_turn_id','task_id'):
         assert number not in message
     assert 'never said to the owner' in HANDOFF_RESULTS_NOTE and 'title' in HANDOFF_RESULTS_NOTE
+
+
+@pytest.mark.parametrize("cli", [False, True])
+async def test_a_room_member_can_finish_with_a_reaction_on_the_original_message(meeting, monkeypatch, cli):
+    from raphael_core.agent.cli.loop import CliLoop
+    from raphael_core.worker.loop import Outcome
+    rig, members, rooms, room, member = meeting
+    if cli:
+        async def work(loop):
+            loop._queue.put_nowait(Outcome("done", final="(react 👍)"))
+
+        rig.service.use_cli(object())
+        members.store.update_member(member.id, model="cli:codex:test")
+        monkeypatch.setattr(CliLoop, "_work", work)
+    else:
+        rig.client.replies.append(turn("(react 👍)"))
+    sent = await rooms._send({"room_id": room["id"], "text": "@" + member.name + " thanks!",
+                              "request_id": "react", "ui_language": "en"})
+    await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
+    messages = (await rooms._messages({"room_id": room["id"]}))["messages"]
+    original = next(item for item in messages if item["id"] == sent["message_id"])
+    assert not [item for item in messages if item["member_id"] == member.id]
+    assert [(r["member_id"], r["emoji"]) for r in original["member_reactions"]] == [(member.id, "👍")]
+
+
+async def test_a_room_offer_search_uses_the_same_private_work_path_as_web_search(meeting):
+    from services.test_offers import SHOP, product, rig as make_tools
+    rig, members, rooms, room, member = meeting
+    requests = []
+    rig.tools.services = make_tools(rig.conn, {"structuredContent": {"products": [product()]}}, requests).services
+    assert rig.gate.remember("search_products", SHOP, "en", None, rig.gate.scopes("search_products", SHOP))
+    request = {"member_id": 0, "stage_id": "compare", "request": "Find a hat.", "done_when": "Give the offer."}
+    rig.client.replies.extend([turn(calls=[call("handoff", request)]),
+                               turn(calls=[call("find_tools", {"query": "products"})]),
+                               turn(calls=[call("use_tool", {"name": "search_products", "arguments": SHOP})]),
+                               report("Loom has a linen hat.")])
+    await rooms._send({"room_id": room["id"], "text": "@Raphael find a hat", "request_id": "offer", "ui_language": "en"})
+    await until(lambda: rig.conn.execute("SELECT 1 FROM room_messages WHERE kind='report'").fetchone())
+    assert len(requests) == 1
+    assert "search_products" in str(rig.client.chat_calls[2]["messages"])
+    assert "card_use" in str(rig.client.chat_calls[3]["messages"]) and "Loom" in str(rig.client.chat_calls[3]["messages"])
+    await rooms.wait_idle()

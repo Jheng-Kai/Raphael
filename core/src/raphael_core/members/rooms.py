@@ -602,6 +602,9 @@ class RoomsService:
         turn = self._history.get(message["turn_id"]) if message["turn_id"] else None
         message["status"] = "done" if message["member_id"] is None else (turn.status if turn else "error")
         message["scope"] = "room"
+        if message['member_id'] is None:
+            from ..agent.member_reactions import room
+            message['member_reactions'] = room(self._conn, row['id'])
         message['reactions'] = [r[0] for r in self._conn.execute('SELECT emoji FROM room_reactions WHERE message_id=?', (row['id'],))]
         side = self._conn.execute('SELECT id FROM room_threads WHERE room_id=? AND parent_message_id=?', (row['room_id'], row['id'])).fetchone()
         if side:
@@ -919,6 +922,11 @@ class RoomsService:
         elif kind != "wrapup":
             prompt += ("Speak only when you have something new to add: your own part, a correction, a disagreement or a "
                        "question. Otherwise reply with exactly (pass). ")
+        if target.get("required") or target.get("lead"):
+            from ..agent.member_reactions import GUIDANCE, brief
+            origin = self._conn.execute("SELECT text, attachments FROM room_messages WHERE id=?", (exchange.origin_message_id,)).fetchone()
+            if source_id == exchange.origin_message_id and brief(origin["text"], attachments or json.loads(origin["attachments"] or "[]")):
+                prompt += GUIDANCE + " "
         if speaker.is_chief:
             prompt += ("You are the chief of staff, which gives you no floor the others lack: you do not open, frame, moderate or "
                        "sum up the discussion. You speak when you have something to add or when something would otherwise fall "

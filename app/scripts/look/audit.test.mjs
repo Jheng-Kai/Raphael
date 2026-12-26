@@ -393,6 +393,21 @@ describe("rendered look checks", () => {
     vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
     try {
       expect(() => checkRendered("conversation-up")).not.toThrow();
+      const round = latest.getBoundingClientRect;
+      scroll.getBoundingClientRect = () => ({ ...round(), width: 200 });
+      latest.getBoundingClientRect = () => ({ ...round(), width: 140, left: 30 });
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      latest.dataset.news = "3";
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      const words = browser.document.createElement("span");
+      words.textContent = "New messages: 3";
+      latest.prepend(words);
+      expect(() => checkRendered("conversation-up")).not.toThrow();
+      latest.dataset.news = "0";
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      delete latest.dataset.news;
+      words.remove();
+      latest.getBoundingClientRect = round;
       latest.style.borderRadius = "8px";
       expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
       latest.style.borderRadius = "50%"; size = 40; left = 80;
@@ -1041,6 +1056,10 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<nav id="nav"><div class="mb-top"><button class="btn icon mb-tool" data-col="other" style="background:#fff;border:1px solid #888"></button></div></nav>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-16', 'R-UI-18']);
   });
+  it("keeps the round subagent buttons in the conversation header", () => {
+    const { audit } = productAudit('<div class="peer-head"><button class="btn icon subagent-nav" style="border:0;background:gray"></button></div><button class="btn icon subagent-nav" style="border:0;background:gray"></button>');
+    expect(audit().productRules.filter(item => item.rule === "R-UI-16")).toHaveLength(1);
+  });
   it("allows the specified round sidebar action surface while rejecting unrelated icon surfaces", () => {
     const { audit } = productAudit('<nav class="side"><button class="btn icon sidebar-tool" style="border:0;background:gray"></button></nav><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);
@@ -1225,9 +1244,17 @@ describe("rendered look checks", () => {
     expect(failedChecks({ ...result, runtimeErrors: [] })).toBe(true);
   });
   it("permits the scoped floating latest action without relaxing ordinary icon rules", () => {
-    const { audit } = productAudit('<div class="page-agent"><div class="ra-stage"><button class="btn icon conversation-latest" style="border:1px solid gray;background:white"></button></div></div>' +
+    const { window, audit } = productAudit('<div class="page-agent"><div class="ra-stage"><button class="btn icon conversation-latest" style="border:1px solid gray;background:white"></button></div></div>' +
       '<div class="peer-chat"><button class="btn icon conversation-latest peer-latest" style="border:1px solid gray;background:white"></button></div><button class="btn icon conversation-latest" style="border:1px solid gray;background:white"></button>');
+    const button = window.document.querySelector("button");
+    const rect = button.getBoundingClientRect();
+    button.getBoundingClientRect = () => ({ ...rect, width: 32, height: 32 });
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-16', 'R-UI-18']);
+    button.getBoundingClientRect = () => ({ ...rect, width: 92, height: 32 });
+    expect(audit().productRules.map(item => item.rule)).toContain("R-UI-105");
+    button.dataset.news = "99+";
+    button.textContent = "New messages: 99+";
+    expect(audit().productRules.map(item => item.rule)).not.toContain("R-UI-105");
   });
   it("permits the hairline of the round header buttons and of no other icon", () => {
     const button = '<button class="btn icon" style="border:0.5px solid gray"></button>';

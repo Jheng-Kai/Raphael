@@ -51,6 +51,17 @@ def member_root(brains, member_id):
     return members_root(brains) / str(member_id) / "cli"
 
 
+def without_workspace(arguments, workspace):
+    if isinstance(inner := arguments.get("arguments"), dict):
+        return {**arguments, "arguments": without_workspace(inner, workspace)}
+    folder = arguments.get("cwd")
+    if workspace is None or not isinstance(folder, str) or not os.path.isabs(folder):
+        return arguments
+    if not Path(os.path.realpath(folder)).is_relative_to(os.path.realpath(workspace)):
+        return arguments
+    return {name: value for name, value in arguments.items() if name != "cwd"}
+
+
 def project_name(path):
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
 

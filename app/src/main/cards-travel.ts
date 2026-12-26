@@ -1,4 +1,4 @@
-import { duration, eventLine, flightLegs, flightLine, hotelLine, rentalLine, type Flight, type Hotel, type Rental, type TravelForm, type TripEvent } from "../shared/cards-travel";
+import { duration, eventLine, flightLegs, flightLine, hotelLine, rentalLine, type Flight, type FlightSegment, type Hotel, type Rental, type TravelForm, type TripEvent } from "../shared/cards-travel";
 import { formatAmount, formatDay, formatNumber, listText } from "./format";
 import { getLocale, t } from "./i18n";
 import { esc, ico, iconButton } from "./ui";
@@ -17,20 +17,24 @@ const picture = (src: string, index = 0): string =>
   `<span class="trip-picture" aria-hidden="true"${index ? " hidden" : ""}>${ico("image")}<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(src)}"></span>`;
 const more = (label: string): string => `<button class="btn sm trip-more" type="button" data-rich-act="trip-more">${esc(label)}</button>`;
 
-function flight(f: Flight, index: number, point: Point): string {
+function segment(f: FlightSegment, logo?: string): string {
   const minutes = duration(f);
   const length = [minutes >= 60 && unit(Math.floor(minutes / 60), "hour"), minutes % 60 && unit(minutes % 60, "minute")].filter(Boolean).join(" ");
   const stops = f.stops.length ? t("forms.stops", { p0: f.stops.length, p1: listText(f.stops) }) : t("forms.nonstop");
   const airport = (code: string, iso: string) =>
     `<span class="trip-airport"><b>${clock(iso)}</b> ${esc(code)}<span class="trip-meta">${day(iso.slice(0, 10))}</span></span>`;
+  return `<span class="trip-carrier">${logo ? picture(logo) : ""}<strong>${esc(f.airline)}</strong></span>` +
+    `<span class="trip-route">${airport(f.from, f.depart)}<span class="trip-path">${esc(length)}${detail(stops)}</span>${airport(f.to, f.arrive)}</span>`;
+}
+
+function flight(f: Flight, index: number, point: Point): string {
   const rules = [
     f.bags && fact(t("forms.bags"), f.bags), f.changes && fact(t("forms.changes"), f.changes),
     f.refund && fact(t("forms.refund"), f.refund), ...f.fees?.map(fee => fact(fee.name, formatAmount(fee.amount, f.currency))) ?? [],
   ].filter(Boolean).join("");
   const name = `${f.airline} · ${f.from} → ${f.to}`;
-  return `<article class="trip-row trip-flight" tabindex="0"${point(name, flightLine(f))}${index >= 8 ? " hidden" : ""}>` +
-    `<span class="trip-carrier">${f.logo ? picture(f.logo) : ""}<strong>${esc(f.airline)}</strong></span>` +
-    `<span class="trip-route">${airport(f.from, f.depart)}<span class="trip-path">${esc(length)}${detail(stops)}</span>${airport(f.to, f.arrive)}</span>` +
+  return `<article class="trip-row trip-flight" tabindex="0"${point(name, flightLine(f) + (f.url ? "\n   " + f.url : ""))}${index >= 8 ? " hidden" : ""}>` +
+    segment(f, f.logo) + (f.inbound ? segment(f.inbound) : "") +
     `<span class="trip-terms">${(f.tags ?? []).map(tag => `<span class="trip-tag">${esc(tag)}</span>`).join("")}` +
     (rules ? `<button type="button" class="btn sm" data-rich-act="trip-rules" aria-expanded="false">${esc(t("cards.show"))}</button>` : "") + `</span>` +
     (rules ? `<span class="trip-rules" hidden>${rules}</span>` : "") +
@@ -41,17 +45,17 @@ function hotel(h: Hotel, single: boolean, point: Point): string {
   const pictures = single ? h.photos : h.photos?.slice(0, 1);
   const cost = h.sold_out ? `<strong>${esc(t("forms.hotelSoldOut"))}</strong>` :
     `<strong>${esc(t("forms.nightly", { p0: formatAmount(h.nightly, h.currency) }))}</strong>${detail(t("forms.total", { p0: formatAmount(h.total, h.currency) }))}`;
-  return `<article class="trip-row trip-hotel" tabindex="0"${point(h.name, hotelLine(h))}>` +
+  return `<article class="trip-row trip-hotel" tabindex="0"${h.sold_out ? " data-sold-out" : ""}${point(h.name, hotelLine(h) + (h.url ? "\n   " + h.url : ""))}>` +
     `<span class="trip-gallery">${pictures?.map(picture).join("") ?? ""}</span><strong>${esc(h.name)}</strong>` +
     `<span class="trip-score">${h.stars ? `<span class="trip-stars">${"★".repeat(h.stars)}</span>` : ""}${stars(h.rating)}</span>` +
     detail([h.area, h.distance].filter(Boolean).join(" · ")) + `<span class="trip-meta">${day(h.check_in)} – ${day(h.check_out)}</span>` +
-    `<span class="trip-cost">${cost}${link(h.url)}</span></article>`;
+    `<span class="trip-cost">${cost}${link(h.url, h.seller)}</span></article>`;
 }
 
 function rental(c: Rental, index: number, point: Point): string {
   const hours = c.opens && c.closes ? detail(`${c.opens.slice(11, 16)} – ${c.closes.slice(11, 16)}`) : "";
   const phone = c.phone ? link("tel:" + c.phone.replace(/[^+0-9]/g, ""), c.phone) : "";
-  return `<article class="trip-row" tabindex="0"${point(c.model, rentalLine(c))}${index >= 4 ? " hidden" : ""}>` +
+  return `<article class="trip-row" tabindex="0"${point(c.model, rentalLine(c) + (c.url ? "\n   " + c.url : ""))}${index >= 4 ? " hidden" : ""}>` +
     (c.photo ? picture(c.photo) : "") + `<strong>${esc(c.model)}</strong>${detail([c.size, c.company].join(" · "))}` +
     detail(`${t("forms.seats")} ${c.seats} · ${t("forms.bags")} ${c.bags} · ${c.transmission}`) +
     `<span class="trip-cost"><strong>${esc(t("forms.dailyPrice", { p0: formatAmount(c.daily, c.currency) }))}</strong>` +
@@ -73,7 +77,7 @@ function showtimes(times: string[]): string {
 }
 
 function event(e: TripEvent, point: Point): string {
-  return `<article class="trip-row" tabindex="0"${point(e.title, eventLine(e))}>` +
+  return `<article class="trip-row" tabindex="0"${point(e.title, eventLine(e) + (e.url ? "\n   " + e.url : ""))}>` +
     (e.photo ? picture(e.photo) : "") + `<strong>${esc(e.title)}</strong>` +
     `<span>${day(e.start.slice(0, 10))} ${clock(e.start)} · ${esc(e.venue)}</span>` +
     (e.runtime || e.rating ? `<span class="trip-score">${e.runtime ? esc(unit(e.runtime, "minute")) : ""}${stars(e.rating)}</span>` : "") +

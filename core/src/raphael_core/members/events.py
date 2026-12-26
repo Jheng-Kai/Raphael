@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from ..agent.policy import Tier
 from ..agent.speaker import call_reaches
+from ..background.routine_report import approval_for, notice, refusals
 from ..integrations.descriptor import held_words
 from ..worker.guards import wrap_untrusted
 from ..ui_languages import normalize_language
@@ -199,7 +200,7 @@ class EventPoller:
                                   (0 if stop else 1, None if stop else now + min(POLL_MS * 2 ** min(failures, 5), 3_600_000), message, failures, routine.id))
         service._changed("routines.changed", routine.member_id)
         if stop or held and self._first_told(routine, held):
-            self._tell(routine, message)
+            self._tell(routine, notice(language, name) if held else message)
 
     def _first_told(self, routine, message):
         if (routine.id, message) in self._told:
@@ -223,9 +224,11 @@ class EventPoller:
         return held_words(self.service._language(), tool.server, tool.name, managed=repinned)
 
     def report_held(self, routine):
-        message = self._held_words(self._as_event(routine, routine.precheck), routine.precheck["arguments"])
-        if message is not None and self._first_told(routine, message):
-            self._tell(routine, message)
+        event = self._as_event(routine, routine.precheck)
+        arguments = routine.precheck["arguments"]
+        tool = self._tool(event, arguments)
+        if tool is not None and self._first_told(routine, tool.key):
+            self._tell(routine, approval_for(self.service._language(), refusals(tool.server, tool.name, arguments)))
 
     def _tool(self, routine, arguments=None):
         service, when = self.service, routine.when

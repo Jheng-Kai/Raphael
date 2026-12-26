@@ -352,7 +352,8 @@ class RoomExchanges:
                 failure = 'revoked'
             if projected and projected['status'] == 'incomplete':
                 failure = projected['reason']
-            if (not failure and is_pass(projected['text']) and self.owner_addressed(row['turn_id'])
+            from ..agent.member_reactions import reacted
+            if (not failure and not reacted(self.conn, row['turn_id']) and is_pass(projected['text']) and self.owner_addressed(row['turn_id'])
                     and not self.conn.execute('SELECT 1 FROM worker_tasks WHERE source_turn_id=?', (row['turn_id'],)).fetchone()):
                 failure = 'no_reply'
             if failure and failure not in _NOT_FAILURES:

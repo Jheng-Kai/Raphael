@@ -327,3 +327,94 @@ async def test_success_status_safety_refusals_are_not_protocol_errors(kind, payl
             await Generation(None, None)._image(provider, 'picture', 'Avatar', [], square=True)
     finally:
         await http.aclose()
+
+
+def drawing_turn(history, scope="private", thread_id=None):
+    return history.add(session_id="draw", question="Draw", route="chat", prefix="", text="", status="running",
+                       source="app", scope=scope, room_id=1 if scope == "room" else None, thread_id=thread_id)
+
+
+@pytest.mark.parametrize("scope,thread_id", [("private", None), ("room", None), ("room", 1)])
+async def test_only_the_successful_redo_reaches_the_conversation_and_channel(conn, tmp_path, scope, thread_id):
+    from raphael_core.agent.history import AgentHistory
+    from raphael_core.brain.settings import SettingsStore
+    from raphael_core.members.library import snapshot
+    from raphael_core.services.artifacts import turn_files
+    from raphael_core.services.attachment_store import attachment_access, turn_scope
+    from raphael_core.services.generation import Generation
+    from raphael_core.services.generation_tools import GenerationTools
+
+    calls = []
+    def respond(request):
+        calls.append(request)
+        if len(calls) == 3:
+            return httpx.Response(400, json={"error": "invalid"})
+        return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
+    providers, http = registry([{"reference": "@chosen:picture", "media": ["image"], "image_input": True}], respond)
+    SettingsStore(conn).set("image_model", "@chosen:picture")
+    store = AttachmentStore(tmp_path, conn)
+    tools = GenerationTools(SimpleNamespace(offered_for=lambda member: []), Generation(providers, store), conn)
+    history = AgentHistory(conn)
+    if scope == "room":
+        conn.execute("INSERT INTO rooms(id,name,created) VALUES (1,'Studio',1)")
+        if thread_id:
+            thread_id = conn.execute("INSERT INTO room_threads(room_id,title,created) VALUES (1,'Side',1)").lastrowid
+        else:
+            thread_id = conn.execute("SELECT id FROM room_threads WHERE room_id=1").fetchone()[0]
+    turn = drawing_turn(history, scope, thread_id)
+    async def draw(turn_id, **options):
+        with attachment_access(turn_scope(history.get(turn_id)), turn_id, store=store):
+            return await tools.call("mcp:media/image_generate", dict(prompt="A bird", **options), approver="user")
+    async with http:
+        original = await draw(turn)
+        assert original.ok, original
+        first = json.loads(original.text)["attachment"]["id"]
+        history.add_message(turn, "progress", "Checking")
+        held = set()
+        assert [row["kind"] for row in history.messages([turn], held=held)[turn]] == ["progress"]
+        assert held == {turn} and history.answered(turn) and not history.answered(turn, include_held=False)
+        assert not list(turn_files(history, turn, store))
+        foreign = await draw(drawing_turn(history), replaces=[first])
+        assert foreign.kind == "bad_arguments" and len(calls) == 1
+        redo = await draw(turn, images=[first], replaces=[first])
+        assert redo.ok, redo
+        second = json.loads(redo.text)["attachment"]["id"]
+        assert second != first and PNG in calls[1].content
+        assert not (await draw(turn, replaces=[second])).ok
+        assert not list(turn_files(history, turn, store))
+        history.add_message(turn, "reply", "Here it is")
+        assert [file.stored_id for file in turn_files(history, turn, store)] == [second]
+        assert store.owned_path(first, turn_scope(history.get(turn)), turn_id=turn).read_bytes() == PNG
+        if scope == "private":
+            assert [file["attachment_id"] for file in snapshot(conn, 0)["files"]] == [second]
+
+
+@pytest.mark.parametrize("end", ["reply", "cancelled", "error", "expired", "done"])
+def test_media_survive_an_interrupted_turn_and_release_together(conn, tmp_path, end):
+    from raphael_core.agent.history import AgentHistory
+    from raphael_core.services.attachment_store import attachment_access, turn_scope
+    from raphael_core.services.generated_media import Draft
+
+    history = AgentHistory(conn)
+    turn = drawing_turn(history)
+    store = AttachmentStore(tmp_path, conn)
+    with attachment_access(turn_scope(history.get(turn)), turn, store=store):
+        for name, mime in (("bird.png", "image/png"), ("fish.mp4", "video/mp4")):
+            store.save(Attachment(name, mime, PNG), draft=Draft(turn, None, ()))
+    assert not history.messages([turn])
+    if end == "expired":
+        assert AgentHistory(conn).expire_pending() == 1
+    elif end == "reply":
+        history.add_message(turn, "reply", "Both")
+    else:
+        history.resolve(turn, prefix="", text="", status=end)
+    rows = AgentHistory(conn).messages([turn])[turn]
+    assert [json.loads(row["text"])["attachment"]["name"] for row in rows if row["kind"] == "media"] == ["bird.png", "fish.mp4"]
+
+
+def test_media_work_has_distinct_present_and_past_actions():
+    from raphael_core.agent.actions import sentence
+    from raphael_core.ui_languages import LANGUAGES
+    for language in LANGUAGES:
+        actions = [sentence(key, {}, language, server="media") for key in ("image_generate", "video_generate", "text_to_speech")]
+        assert len(set(actions)) == 3 and all(now and past and now != past for now, past in actions)

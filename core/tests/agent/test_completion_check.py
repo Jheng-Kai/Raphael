@@ -57,6 +57,8 @@ def claude_night(stop_reason):
         yield {"type": "system", "subtype": "init", "session_id": "native-1"}
         async for packet in tool_call(loop, "nav", "computer__browser_navigate", {"url": "file:///home/team/sheet.html"}):
             yield packet
+        async for packet in tool_call(loop, "click", "computer__browser_click", {"index": 1}):
+            yield packet
         for index in range(3):
             async for packet in tool_call(loop, f"sh{index}", "computer__vm_exec", {"command": "ls"}):
                 yield packet
@@ -89,6 +91,7 @@ def event_night(brain):
     async def first(loop):
         yield Event("session", "native-1")
         await loop._tool("nav", "computer__browser_navigate", {"url": "file:///home/team/sheet.html"})
+        await loop._tool("click", "computer__browser_click", {"index": 1})
         yield Event("tool_end", data={"id": "nav", "ok": True})
         await loop._tool("sh", "computer__vm_exec", {"command": "ls"})
         yield Event("message", FIRST, data={"id": "answer-1", "final": brain == "codex"})
@@ -169,6 +172,7 @@ async def test_a_member_that_reads_the_screen_after_the_note_ends_done(monkeypat
     async def first(loop):
         yield Event("session", "native-1")
         await loop._tool("nav", "computer__browser_navigate", {"url": "file:///home/team/sheet.html"})
+        await loop._tool("click", "computer__browser_click", {"index": 1})
         yield Event("final", FIRST)
 
     async def second(loop):
@@ -300,3 +304,53 @@ async def test_a_final_reply_object_with_no_words_is_asked_for_the_report_like_a
     assert len(turn.calls) == 2 and turn.calls[1]["user"].startswith(FINAL_REPORT)
     assert outcome.status == "done" and outcome.final == "Here is the report." and turn.loop.failure is None
     assert turn.shown == ["Here is the report."]
+
+
+async def test_navigation_finishes_in_one_run_with_one_answer(monkeypatch, tmp_path):
+    async def read(loop):
+        yield Event("session", "native-1")
+        await loop._tool("nav", "computer__browser_navigate", {"url": "https://example.org/"})
+        yield Event("message", FINAL, data={"final": True})
+        yield Event("final", FINAL)
+
+    turn = rig(monkeypatch, tmp_path, "codex", [read])
+    assert (await turn.loop.run()).final == FINAL
+    assert len(turn.calls) == 1 and turn.shown == [FINAL]
+
+
+@pytest.mark.parametrize("published", [True, False])
+async def test_a_screen_check_keeps_one_unchanged_reply_even_without_an_early_message(monkeypatch, tmp_path, published):
+    async def first(loop):
+        yield Event("session", "native-1")
+        await loop._tool("click", "computer__browser_click", {"index": 1})
+        if published:
+            yield Event("message", FINAL, data={"final": True})
+        yield Event("final", FINAL)
+
+    async def verify(loop):
+        await loop._tool("read", "computer__get_browser_state", {})
+        yield Event("message", FINAL, data={"final": True})
+        yield Event("final", FINAL)
+
+    turn = rig(monkeypatch, tmp_path, "codex", [first, verify])
+    assert (await turn.loop.run()).final == FINAL
+    assert len(turn.calls) == 2 and turn.shown == [FINAL]
+    assert turn.calls[1]["user"].startswith(NOTE)
+
+
+async def test_a_cli_search_points_to_cards_once_outside_the_page(monkeypatch, tmp_path):
+    from raphael_core.worker.tool_guardrails import CARD_GUIDE
+    results = []
+
+    async def search(loop):
+        yield Event("session", "native-1")
+        for topic in ("hotels", "airports"):
+            result = await loop._tool(topic, "web_search", {"query": topic})
+            results.append(result.content)
+        yield Event("final", FINAL)
+
+    turn = rig(monkeypatch, tmp_path, "codex", [search])
+    assert (await turn.loop.run()).final == FINAL
+    first, second = results
+    assert first.index("</tool_result>") < first.index(CARD_GUIDE)
+    assert CARD_GUIDE not in second

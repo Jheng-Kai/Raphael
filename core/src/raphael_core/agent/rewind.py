@@ -71,6 +71,10 @@ def rewind_blocker(service, turn, rows):
             " UNION ALL SELECT 1 FROM tool_effects WHERE turn_id IN here AND state IN ('approved','started')",
             (conversation,) * 7 + (service._now_ms(),)).fetchone()):
         return "card"
+    if conn.execute("SELECT 1 FROM worker_tasks WHERE dispatch_policy='alarm' AND state='queued' "
+                    "AND idempotency_key LIKE 'command:%' AND json_extract(schedule_provenance,'$.conversation_id')=?",
+                    (conversation,)).fetchone():
+        return "background"
     if service._background_busy(scope) or conn.execute(
             "SELECT 1 FROM worker_tasks w JOIN agent_turns t ON t.id IN (w.turn_id,w.source_turn_id)"
             f" WHERE t.conversation_id=? AND w.state NOT IN ({','.join('?' * len(FINAL_STATES))}) AND NOT {silent_sql('t')}",

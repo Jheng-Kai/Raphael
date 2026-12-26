@@ -13,6 +13,7 @@ from .attachments import PDF_TYPE, checked
 from .backend_http import response_failure
 from .common import ServiceError, fit
 from .fetch import PageFetcher, checked_url, decoded
+from .media import Metadata
 from ..worker.html import html_to_text
 
 SNIPPET_CHARS = 400
@@ -273,6 +274,8 @@ _GATE_PAGE_CHARS = 2500
 
 
 def needs_rendered_read(page):
+    if page.get("product"):
+        return False
     text = page.get("text", "")
     lower = text.lower()
     short = len(text.strip())
@@ -342,12 +345,18 @@ async def read(
             found = await read_pdf(document)
             return {"title": "", "text": found["text"], "truncated": found["truncated"]}
         text = decoded(fetched)
+        product = {}
         if fetched.content_type == "text/html":
+            info = Metadata()
+            info.feed(text)
+            product = info.product_facts(fetched.url)
             title, text = html_to_text(text)
         else:
             title = ""
         if is_search_challenge(fetched.url, text):
             raise ServiceError("rate_limit")
+        if product:
+            return {**_page(title, text.strip() or product.get("title") or title or fetched.url), "product": product}
         return _page(title, text)
     if service == "jina":
         headers = {"Accept": "application/json"}

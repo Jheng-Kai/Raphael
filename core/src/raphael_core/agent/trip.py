@@ -2,13 +2,14 @@ import json
 
 from ..answer_forms import _read
 from ..cards_travel import TRAVEL_DEFS, TRAVEL_ITEMS, WORDS
-from .tools import ToolResult
+from .card_tools import CARD_USE
+from .tools import BESIDE_CARD, ToolResult
 
 SHOW_TRIP = {
     "description": (
         "Show travel and event results for flights, hotels, rental cars, movies, concerts or games. "
-        "Use only details, HTTPS pictures and links you found. No purchases or reservations. "
-        "Choose one kind. The item schemas match the sequence of kinds. Times include the local UTC offset. "
+        "Only use found facts and HTTPS images and links. No buying or booking. "
+        "Choose one kind. Schemas follow the listed kinds. Give local times with offsets unless a flight gives minutes. Use inbound for a return on one fare. "
         "For each flight, give the airline and stop airports, [] for nonstop. Fees use the fare currency. "
         "Give hotel nightly and total prices with currency unless sold out. Include both car desk times or neither. "
         "Events can link to concert or game tickets. Only a movie has film details, runtime in minutes and showtimes. "
@@ -36,7 +37,7 @@ def show_trip(arguments: dict) -> ToolResult:
         try:
             source = json.dumps(form, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
             if _read(kind, source) is not None:
-                data = {"card": f"```{kind}\n{source}\n```", "card_use": "Put card in the reply unchanged. Never write a card yourself."}
+                data = {"card": f"```{kind}\n{source}\n```", "card_use": CARD_USE + BESIDE_CARD}
                 return ToolResult("show_trip", True, data, untrusted=True, detail="external_content")
         except (ValueError, TypeError, RecursionError, OverflowError):
             pass
