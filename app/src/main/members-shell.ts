@@ -29,7 +29,7 @@ import { RAPHAEL_ID, fallbackMemberId, faceHTML, firstUnreadTurn, isMemberNameTa
 import { memberColor, nameAccent } from "./owner-bubble";
 import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
-import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember } from "./types";
+import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember, TrayAction } from "./types";
 import type { ContextRequest } from "./usage-analytics-types";
 import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
@@ -55,6 +55,7 @@ export interface MembersHost {
 
 export interface MembersShell {
   readonly column: HTMLElement;
+  command(id: TrayAction): void;
   readonly details: HTMLElement;
   readonly settings: MemberSettings;
   openSettings(): void;
@@ -597,6 +598,7 @@ export function createMembers(host: MembersHost): MembersShell {
 
   return {
     column: column.el,
+    command,
     details: details.el,
     settings,
     update,

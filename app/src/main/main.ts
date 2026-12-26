@@ -54,7 +54,7 @@ import { installContextMenus } from "./context-menu";
 import { installLinkOpener } from "./link-opener";
 import { prefetchEmojiWhenIdle } from "./emoji-data";
 import { fixedDevicePatch } from "./device-fixed";
-import { followTray } from "./tray-open";
+import { followTray, isTrayAction } from "./tray-open";
 import { followTemplateFile, openPendingTemplate, type TemplateOpenTarget } from "./template-open";
 import { followConversationChrome, installWindowChrome, labelWindowControls, showMaximized } from "./window-chrome";
 import { IS_MAC, markPlatform } from "../shared/platform";
@@ -324,7 +324,7 @@ watchChipRows(document.body);
   function go(id: PageId, arg?: PageArgument): void {
     clearLayerForward();
     if (id === "settings") openSettings(arg?.startsWith("draft:") ? undefined : arg);
-    else showPage(id, arg?.startsWith("draft:") || id === "agent" && (arg === "computer" || arg === "raphael" || arg?.startsWith("member-settings:")) ? arg : undefined);
+    else showPage(id, arg?.startsWith("draft:") || id === "agent" && (arg === "computer" || arg === "raphael" || isTrayAction(arg) || arg?.startsWith("member-settings:")) ? arg : undefined);
     notePlace();
   }
 
@@ -424,10 +424,8 @@ watchChipRows(document.body);
   });
 
 
-  ctx.onEvent((event) => {
-    if (event.type === "TrayOpen" && !dictationEnabled && isDictationPage(event.page)) return;
-    followTray(event, { inGuide: () => !guide.hidden, go, addWord: () => dictionary.addWord() });
-  });
+  const tray = { inGuide: () => !guide.hidden, go };
+  ctx.onEvent(event => followTray(event, tray));
 
   const templateFile: TemplateOpenTarget = {
     inGuide: () => !guide.hidden,
