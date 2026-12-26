@@ -1502,7 +1502,7 @@ export const vi = {
   "chat.copyCode": "Sao chép mã",
   "chat.regenerate": "Tạo lại",
   "chat.showAll": "Hiện tất cả",
-  "chat.latest": "Đến mới nhất",
+  "chat.latest": "Đến mới nhất", "chat.moreMessages": "Tin nhắn mới: {p0}",
   "agent.reason.cancelled": "Đã dừng",
   "agent.taskLimit": "Đã đạt giới hạn",
   "agent.taskFailed": "Chưa xong",

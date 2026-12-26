@@ -797,7 +797,7 @@ export function createAgent(app: AppContext, places?: {
   let drewOnce = false;
 
   const own = (): AgentTurn[] => startedTurns(turns).filter((turn) => !exchangeTurn(turn));
-  mountConversationScroll(scroller);
+  const latestMessages = mountConversationScroll<AgentTurn>(scroller);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-chat > .mb-head")!, scroller.parentElement!);
   const turnWindow = new TranscriptWindow();
   const windowMount = mountTranscriptWindow(scroller, thread, turnWindow, { draw: () => render(), older: () => load(true), canOlder: () => canLoadEarlier && !loadingEarlier && !searching });
@@ -1253,6 +1253,7 @@ export function createAgent(app: AppContext, places?: {
       preserveRichScroll(scroller, () => drawThread(wanted)); renderedThread = wanted;
     } else showLastEdit();
     drawDock();
+    latestMessages.track(shown.map(turn => pacing.view(turn)), turn => turnHTML(turn, { ...state, cardsShown: new Set() }, false, { ...look(), cardsStand: true }));
     markSeen(shown, state);
     none.hidden = true;
     finder.refresh();
@@ -1343,6 +1344,7 @@ export function createAgent(app: AppContext, places?: {
     else { releaseRichScroll(scroller); scroller.scrollTop = place.top; }
   }
   function beginOpening(): void {
+    latestMessages.reset();
     const known = members.loaded();
     unreadFrom = known ? unreadFromIn(members.member(), conversationId()) : null;
     unreadCaptured = known;
@@ -1458,7 +1460,6 @@ export function createAgent(app: AppContext, places?: {
     if (routinesChanged) members.refreshRoutines(memberId());
     if (routineRead && newRoutineEvent) refreshRoutineLinks();
     const fromBottom = earlier ? scroller.scrollHeight - scroller.scrollTop : 0;
-    const working = new Set(turns.filter(turn => turn.status === "running" || turn.status === "queued" || isLive(turn.task)).map(turn => turn.id));
     if (earlier) {
       loadingEarlier = false;
       turns = mergeTurns(turns, got);
@@ -1474,7 +1475,6 @@ export function createAgent(app: AppContext, places?: {
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
-    if (!earlier && turns.some(turn => working.has(turn.id) && turn.status !== "running" && turn.status !== "queued" && !isLive(turn.task))) scroller.dispatchEvent(new CustomEvent("conversation-news"));
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     for (const id of state.sendingNow) if (!turns.some(turn => turn.id === id && (turn.status === "queued" || turn.steering))) state.sendingNow.delete(id);
     forgetReruns(state, turns);
@@ -1984,7 +1984,7 @@ export function createAgent(app: AppContext, places?: {
     predictionNotices.clear();
     predictionTurn = 0;
     stopReplySpeech(el);
-    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
+    latestMessages.reset(); turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
     unreadCaptured = true;
     openingThread = true;
@@ -3272,7 +3272,7 @@ export function createAgent(app: AppContext, places?: {
       drawBackgroundQuestions();
     },
     hide() {
-      reading.cancel();
+      latestMessages.reset(); reading.cancel();
       roomPane.cancelReading();
       prediction.clear();
       predictionNotices.clear();

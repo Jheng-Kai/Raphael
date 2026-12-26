@@ -126,9 +126,15 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
         if (centre || covers.length >= 3) productRules.push({ ...description, rule: 'R-UI-145', reason: `A control is covered by ${(() => { const o = describe(centre || covers[0]); return `<${o.tag}${o.class ? ' class="' + o.class + '"' : ''}> "${(o.text || '').slice(0, 40)}"`; })()}` });
       }
     }
-    const floatingLatest =element.matches(".page-agent .ra-stage > button.conversation-latest, .peer-chat > button.conversation-latest");
+    const floatingLatest = element.matches(".page-agent .ra-stage > button.conversation-latest, .peer-chat > button.conversation-latest");
     const sidebarAction = element.matches(".side .btn.icon, .page-agent .mb-det-head .btn.icon, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker) .btn.icon, :is(.mb-dlg-head, .cs-dlg-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock) .btn.icon, .btn.icon.close-button, .ob-foot .ob-pair > .btn.icon, .ms-cover > .btn.icon.ms-cover-btn, .ms-bar > .btn.icon.ms-back");
     const violation = (rule, reason) => productRules.push({ ...description, rule, reason });
+    if (floatingLatest && !element.matches(".peer-latest")) {
+      const count = element.dataset.news;
+      const pill = /^(?:[1-9][0-9]?|99[+])$/.test(count) && element.textContent.includes(count);
+      const width = pill ? box.width > 32 && box.width <= element.parentElement.getBoundingClientRect().width + 1 : count === undefined && Math.abs(box.width - 32) <= 1;
+      if (!width || Math.abs(box.height - 32) > 1) violation("R-UI-105", "Only a count widens the 32 px latest button");
+    }
     if (element.matches('button') && !/auto|scroll|hidden|clip/.test(style.overflowY) && element.parentElement && /auto|scroll/.test(win.getComputedStyle(element.parentElement).overflowY)) {
       const parts = [...element.children].filter(child => visible(child) && !['absolute', 'fixed'].includes(win.getComputedStyle(child).position)).map(child => child.getBoundingClientRect());
       const spill = Math.max(0, ...parts.map(part => Math.max(box.top - part.top, part.bottom - box.bottom)));

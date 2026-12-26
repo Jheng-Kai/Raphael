@@ -1502,7 +1502,7 @@ export const ptBR = {
   "chat.copyCode": "Copiar código",
   "chat.regenerate": "Gerar novamente",
   "chat.showAll": "Mostrar tudo",
-  "chat.latest": "Ir para o mais recente",
+  "chat.latest": "Ir para o mais recente", "chat.moreMessages": "Novas mensagens: {p0}",
   "agent.reason.cancelled": "Interrompido",
   "agent.taskLimit": "Limite atingido",
   "agent.taskFailed": "Não terminou",

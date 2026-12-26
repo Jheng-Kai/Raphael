@@ -257,8 +257,9 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .ra-scroll::-webkit-scrollbar { display: none; }
 .page-agent .btn.conversation-latest { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: var(--r-pill); background: var(--rise); border: 1px solid var(--float-edge); color: var(--text); box-shadow: var(--pop); }
 .page-agent .btn.conversation-latest .i { width: 20px; height: 20px; }
-.mb-chat[data-member-bubble] .btn.conversation-latest[data-news], .mb-chat[data-member-bubble] .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled) { background: var(--member-bubble); border-color: var(--member-bubble); color: var(--on-tint-light); }
-.mb-chat[data-member-bubble="dark"] .btn.conversation-latest[data-news], .mb-chat[data-member-bubble="dark"] .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled) { color: var(--on-tint-dark); }
+.page-agent .mb-chat .btn.conversation-latest[data-news] { width: auto; max-width: 100%; padding: 0 12px; gap: 4px; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--weight-medium); }
+.page-agent .mb-chat .btn.conversation-latest[data-news] span { overflow: hidden; text-overflow: ellipsis; }
+.page-agent .mb-chat .btn.conversation-latest[data-news], .page-agent .mb-chat .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled) { background: var(--member-bubble); border-color: var(--member-bubble); color: var(--member-ink); }
 .page-agent .btn.conversation-latest:hover:not(:disabled) { background: var(--rise-wash); border-color: var(--float-edge); color: var(--text); }
 .page-agent .btn.conversation-latest:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
 .bubble > .btn.message-expand { margin-top: var(--sp-1); margin-inline-start: calc(-1 * var(--sp-2)); align-self: flex-start; font: inherit; color: inherit; border-color: transparent; background: transparent; padding-inline: var(--sp-2); }

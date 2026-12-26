@@ -1502,7 +1502,7 @@ export const id = {
   "chat.copyCode": "Salin kode",
   "chat.regenerate": "Buat ulang",
   "chat.showAll": "Tampilkan semua",
-  "chat.latest": "Ke yang terbaru",
+  "chat.latest": "Ke yang terbaru", "chat.moreMessages": "Pesan baru: {p0}",
   "agent.reason.cancelled": "Dihentikan",
   "agent.taskLimit": "Batas tercapai",
   "agent.taskFailed": "Tidak selesai",

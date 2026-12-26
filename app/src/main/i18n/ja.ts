@@ -1227,7 +1227,7 @@ export const ja = {
   "chat.copyCode": "コードをコピー",
   "chat.regenerate": "再生成",
   "chat.showAll": "すべて表示",
-  "chat.latest": "最新のメッセージへ",
+  "chat.latest": "最新のメッセージへ", "chat.moreMessages": "新着メッセージ {p0} 件",
   "chat.showLess": "折りたたむ",
   "agent.taskLimit": "上限に達しました",
   "agent.taskFailed": "完了できませんでした",

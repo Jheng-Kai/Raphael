@@ -1227,7 +1227,7 @@ export const en = {
   "chat.copyCode": "Copy code",
   "chat.regenerate": "Regenerate",
   "chat.showAll": "Show all",
-  "chat.latest": "Jump to latest",
+  "chat.latest": "Jump to latest", "chat.moreMessages": "New messages: {p0}",
   "chat.showLess": "Show less",
   "agent.taskLimit": "Hit a limit",
   "agent.taskFailed": "Didn't finish",

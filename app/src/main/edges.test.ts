@@ -197,11 +197,15 @@ test("the one button at the composer's right is the same round in every state, i
 
 test("latest wears the member's colour and its arrow the words of that member's bubble once news came while the owner read further up", () => {
   const agent = read("agent.css");
-  const marked = ".mb-chat[data-member-bubble] .btn.conversation-latest[data-news]";
+  const marked = ".page-agent .mb-chat .btn.conversation-latest[data-news]";
   const body = (selector: string): string => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, [^{]*\\{([^}]*)\\}`).exec(agent)?.[1] ?? "";
   expect(body(marked)).toContain("background: var(--member-bubble)");
-  expect(body(marked)).toContain("color: var(--on-tint-light)");
-  expect(body('.mb-chat[data-member-bubble="dark"] .btn.conversation-latest[data-news]')).toContain("color: var(--on-tint-dark)");
+  expect(body(marked)).toContain("color: var(--member-ink)");
+  expect(rule(agent, ".mb-chat[data-member-bubble]")).toContain("--member-ink: var(--on-tint-light)");
+  expect(rule(agent, '.mb-chat[data-member-bubble="dark"]')).toContain("--member-ink: var(--on-tint-dark)");
+  expect(rule(agent, ".page-agent .btn.conversation-latest")).toContain("height: 32px");
+  expect(rule(agent, ".page-agent .btn.conversation-latest .i")).toContain("width: 20px");
+  for (const style of ["width: auto", "max-width: 100%", "white-space: nowrap", "font-size: var(--fs-sm)", "font-weight: var(--weight-medium)"]) expect(rule(agent, marked)).toContain(style);
   expect(agent).toContain(`${marked}:is(:hover, :active):not(:disabled) {`);
   expect(agent).not.toMatch(/conversation-latest\[data-news\][^{]*\{[^}]*color-mix/);
 });

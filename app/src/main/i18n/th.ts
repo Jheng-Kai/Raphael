@@ -1502,7 +1502,7 @@ export const th = {
   "chat.copyCode": "คัดลอกโค้ด",
   "chat.regenerate": "สร้างใหม่",
   "chat.showAll": "แสดงทั้งหมด",
-  "chat.latest": "ไปล่าสุด",
+  "chat.latest": "ไปล่าสุด", "chat.moreMessages": "มีอีก {p0} ข้อความ",
   "agent.reason.cancelled": "หยุดแล้ว",
   "agent.taskLimit": "ถึงขีดจำกัด",
   "agent.taskFailed": "ไม่เสร็จ",

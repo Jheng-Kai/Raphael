@@ -1502,7 +1502,7 @@ export const ru = {
   "chat.copyCode": "Копировать код",
   "chat.regenerate": "Создать заново",
   "chat.showAll": "Показать всё",
-  "chat.latest": "К последнему",
+  "chat.latest": "К последнему", "chat.moreMessages": "Новых сообщений: {p0}",
   "agent.reason.cancelled": "Остановлено",
   "agent.taskLimit": "Достигнут лимит",
   "agent.taskFailed": "Не завершено",

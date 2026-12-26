@@ -6236,8 +6236,8 @@ export function checkRendered(name, context = {}) {
     const latest = scroll.parentElement.querySelector('.conversation-latest');
     require(visible(latest) === (name === "conversation-up"), "latest is visible only away from the bottom");
     if (visible(latest)) {
-      const box = latest.getBoundingClientRect(), style = getComputedStyle(latest);
-      require(Math.abs(box.width - box.height) <= 1 && Math.abs(box.width - 32) <= 1 && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= box.width / 2 - 1), "latest is a round button of 32 px (R-UI-98's one round icon button)");
+      const box = latest.getBoundingClientRect(), style = getComputedStyle(latest), count = latest.dataset.news, pill = /^(?:[1-9][0-9]?|99[+])$/.test(count) && latest.textContent.includes(count);
+      require(Math.abs(box.height - 32) <= 1 && (pill ? box.width > 32 && box.width <= scroll.getBoundingClientRect().width + 1 : count === undefined && Math.abs(box.width - 32) <= 1) && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= 15), "latest is a round button of 32 px or a counted pill of the same height");
       require(latest.querySelector('svg path[d="M12 5v14"]'), "latest shows a down arrow, not a chevron");
       require(style.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(style.borderWidth) >= 1, "latest has its own opaque surface above message content");
       const composer = [...scroll.parentElement.parentElement.querySelectorAll('.composer')].find(visible)?.getBoundingClientRect();

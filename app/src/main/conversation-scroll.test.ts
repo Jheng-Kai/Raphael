@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 
 afterEach(() => { document.body.innerHTML = ""; vi.unstubAllGlobals(); setLocale("zh-TW"); });
 
@@ -173,25 +173,98 @@ test("latest follows the newest of several observer reports, so a thread back at
   expect(latest.hidden).toBe(false);
 });
 
-test("news that comes while the owner reads further up marks latest until the thread is back at its end, and news at the end marks nothing", () => {
+function readingUp() {
+  vi.stubGlobal("IntersectionObserver", undefined);
   document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div></div>';
-  const scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
-  let update!: IntersectionObserverCallback;
-  vi.stubGlobal("IntersectionObserver", class {
-    constructor(callback: IntersectionObserverCallback) { update = callback; }
-    observe = vi.fn();
-  });
-  mountConversationScroll(scroller);
-  const latest = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
-  scroller.dispatchEvent(new CustomEvent("conversation-news"));
-  expect(latest.dataset.news).toBeUndefined();
-  update([{ isIntersecting: false }] as IntersectionObserverEntry[], {} as IntersectionObserver);
-  expect(latest.dataset.news).toBeUndefined();
-  scroller.dispatchEvent(new CustomEvent("conversation-news"));
-  expect(latest.dataset.news).toBe("");
-  update([{ isIntersecting: true }] as IntersectionObserverEntry[], {} as IntersectionObserver);
-  expect(latest.hidden).toBe(true);
-  expect(latest.dataset.news).toBeUndefined();
+  const scroll = document.querySelector<HTMLElement>(".ra-scroll")!;
+  Object.defineProperties(scroll, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
+  const latest = mountConversationScroll<{ id: number; html: string; color?: string }>(scroll);
+  const button = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  const draw = (id: number, html: string) => `<li class="tn" data-id="${id}">${html}</li>`;
+  const reply = (seq: number) => `<div class="chat-message" data-message="${seq}" data-reply="true"><div class="ans">Reply</div></div>`;
+  const track = (rows: { id: number; html: string; color?: string }[]) => {
+    scroll.querySelector("ol")!.innerHTML = rows.slice(0, rows.length - Number(scroll.dataset.windowLater || 0)).map(row => draw(row.id, row.html)).join("");
+    latest.track(rows, row => draw(row.id, row.html), row => row.color);
+  };
+  const move = async (top: number) => {
+    scroll.scrollTop = top;
+    scroll.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+  };
+  return { latest, button, scroll, reply, track, move };
+}
+
+test("latest counts new bubbles during work and drops each one for good as it comes into view", async () => {
+  setLocale("en");
+  const { latest, button, scroll, reply, track, move } = readingUp();
+  const row = { id: 5, html: reply(1) };
+  track([row]);
+  const other = '<div class="chat-message owner-message" data-message="question">Hello</div><div class="work-progress">Progress</div><div class="event-line">Event</div><div class="conversation-card" data-owner-kind="ask_owner"></div>';
+  track([{ id: 1, html: reply(1) }, { id: 5, html: row.html + other }]);
+  expect(button.dataset.news).toBeUndefined();
+  track([{ id: 5, html: row.html + reply(2) }]);
+  expect(button.textContent).toBe("New messages: 1");
+  setLocale("zh-TW");
+  expect(button.textContent).toBe(t("chat.moreMessages", { p0: "1" }));
+  setLocale("en");
+  const three = { id: 5, html: row.html + reply(2) + reply(3) };
+  track([three]);
+  expect(button.dataset.news).toBe("2");
+  expect(button.getAttribute("aria-label")).toContain("Jump to latest");
+  expect(button.getAttribute("aria-label")).toContain(button.textContent);
+  expect(button.hasAttribute("aria-live")).toBe(false);
+  const seen = scroll.querySelector<HTMLElement>('[data-message="2"] .ans')!;
+  seen.getBoundingClientRect = () => new DOMRect(0, 299 - scroll.scrollTop, 120, 40);
+  await move(30);
+  expect(button.dataset.news).toBe("1");
+  await move(0);
+  track([{ ...three }]);
+  expect(button.dataset.news).toBe("1");
+  await move(600);
+  expect(button.hidden).toBe(true);
+  expect(button.dataset.news).toBeUndefined();
+  await move(0);
+  track([{ id: 6, html: reply(1) }]);
+  expect(button.dataset.news).toBe("1");
+  latest.reset();
+  track([{ id: 6, html: reply(1) }]);
+  expect(button.textContent).toBe("");
+});
+
+test("latest counts split bubbles and content once apiece and follows the newest unseen writer", () => {
+  const { button, track, reply } = readingUp();
+  track([{ id: 1, html: "" }]);
+  const one = { id: 2, color: "#ffffff", html: reply(1).replace("Reply</div>", 'One</div><section class="rich-block"></section><div class="ans">Two</div>') };
+  track([one]);
+  expect(button.dataset.news).toBe("3");
+  expect(button.style.getPropertyValue("--member-bubble")).toBe("#ffffff");
+  const two = { id: 3, color: "#222222", html: '<div class="chat-message" data-picture data-message="1"></div><div class="chat-message" data-message="2"></div><div class="conversation-card pg-card" data-page="3"></div><div class="conversation-card" data-permission-card="4"></div>' };
+  track([one, two]);
+  expect(button.dataset.news).toBe("7");
+  expect(button.style.getPropertyValue("--member-bubble")).toBe("#222222");
+  track([one]);
+  expect(button.dataset.news).toBe("3");
+  expect(button.style.getPropertyValue("--member-bubble")).toBe("#ffffff");
+});
+
+test("latest keeps counting beyond the mounted window and caps the words at 99+", async () => {
+  const { button, scroll, track, reply, move } = readingUp();
+  const before = { id: 4, html: reply(1) };
+  track([before]);
+  scroll.dataset.windowLater = "1";
+  await move(600);
+  track([{ id: 4, html: reply(1) + reply(2) }]);
+  expect(button.dataset.news).toBe("1");
+  const many = { id: 4, html: Array.from({ length: 101 }, (_, i) => reply(i + 1)).join("") };
+  track([many]);
+  expect(button.dataset.news).toBe("99+");
+  expect(button.textContent).toContain("99+");
+  scroll.scrollTo = vi.fn();
+  scroll.addEventListener("conversation-latest", () => { scroll.dataset.windowLater = "0"; track([many]); });
+  button.click();
+  expect(scroll.querySelectorAll(".chat-message")).toHaveLength(101);
+  expect(button.dataset.news).toBeUndefined();
 });
 
 test("latest starts beyond eighty pixels of the padded end with the observer and with scroll measurements", async () => {

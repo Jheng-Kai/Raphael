@@ -447,7 +447,7 @@ describe("buttons", () => {
       "styles.css: .field .btn.icon.field-go:hover:not(:disabled)", "styles.css: .field .btn.icon.field-go:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
       "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
-      "agent.css: .mb-chat[data-member-bubble] .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled)",
+      "agent.css: .page-agent .mb-chat .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled)",
       "conversations.css: .peer-chat > .btn.peer-latest:hover:not(:disabled)",
     ];
     const violations = (css: string): string[] => [...strip(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) => {

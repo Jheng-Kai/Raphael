@@ -1225,7 +1225,7 @@ export const zhTW = {
   "chat.copyCode": "複製程式碼",
   "chat.regenerate": "重新產生",
   "chat.showAll": "顯示全部",
-  "chat.latest": "跳至最新訊息",
+  "chat.latest": "跳至最新訊息", "chat.moreMessages": "還有 {p0} 則訊息",
   "chat.showLess": "收合",
   "agent.taskLimit": "達到上限",
   "agent.taskFailed": "沒有完成",

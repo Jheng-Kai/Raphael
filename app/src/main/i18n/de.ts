@@ -1502,7 +1502,7 @@ export const de = {
   "chat.copyCode": "Code kopieren",
   "chat.regenerate": "Neu generieren",
   "chat.showAll": "Alle anzeigen",
-  "chat.latest": "Zum neuesten springen",
+  "chat.latest": "Zum neuesten springen", "chat.moreMessages": "Neue Nachrichten: {p0}",
   "agent.reason.cancelled": "Gestoppt",
   "agent.taskLimit": "Limit erreicht",
   "agent.taskFailed": "Nicht abgeschlossen",

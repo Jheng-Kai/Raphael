@@ -146,7 +146,7 @@ composer's top edge and pass under it: there is no fade at the lower end, and th
 nothing shows beside the composer's corners or in the strip under it. The scroll area's mask fades the thread in from the window's top
 to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
-with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, and Jump to latest (32 px) stands 5 px above it.
+with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, and Jump to latest (32 px tall) stands 5 px above it.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
@@ -1427,10 +1427,10 @@ at every width under a pointer (see [Team and rooms](team-and-rooms.md)).
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
 never an empty square with its name between them (R-ATTACH-06).
-The jump-to-latest button sits centred just above the composer (R-UI-105) and hides once the end is
-in view, read from the newest observer report (R-UI-50). A turn that ends while the owner reads further
-up sends `conversation-news` to the thread, and the button then wears the member's colour until the end
-is back in view (`data-news`). There are no voice
+Jump to latest stands centred above the composer (R-UI-105). Read up in a private conversation or room and let replies arrive during work.
+Each new bubble, standalone block, picture, file, page or content card below adds one. History, owner words, work lines, events and waiting questions add none.
+The pill takes the newest unseen writer’s colour, caps its words at 99+ and counts even beyond the mounted window. Scroll down then back up. Seen messages stay off the count.
+Jump loads the latest window first. Hiding the button or leaving clears the count independently of unread marks (R-UI-50). There are no voice
 calls (R-UI-106): the voice button records voice messages only.
 
 Reactions (R-UI-108): the reaction row of the menu, and the pill a message's react
@@ -2372,9 +2372,9 @@ The armed Escape hint replaces the ordinary hovered Stop tooltip. The main,
 member and room Escape scenes hover Stop before arming; cancel-armed rejects
 stacked tooltips. The native pending-answer journey checks the same rendered rule.
 
-The floating latest action uses a round panel surface and edge over message content,
+The floating latest action keeps its own surface and edge over message content,
 unlike ordinary borderless icon actions (R-UI-50 exception to R-UI-16/18). Browser
-checks enforce its round shape and separate surface in chief, member and room views.
+checks require a round button or a counted pill of the same height in chief, member and room views.
 
 Composer learning retains bounded consecutive input snapshots, replayed through the
 same Rust Tracker as external editors. Two corrections separated by unchanged

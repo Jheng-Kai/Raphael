@@ -1502,7 +1502,7 @@ export const tr = {
   "chat.copyCode": "Kodu kopyala",
   "chat.regenerate": "Yeniden oluştur",
   "chat.showAll": "Tümünü göster",
-  "chat.latest": "En yeniye git",
+  "chat.latest": "En yeniye git", "chat.moreMessages": "Yeni iletiler: {p0}",
   "agent.reason.cancelled": "Durduruldu",
   "agent.taskLimit": "Sınıra ulaşıldı",
   "agent.taskFailed": "Tamamlanmadı",

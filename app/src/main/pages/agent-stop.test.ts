@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
@@ -443,17 +443,25 @@ test("a message the core has just taken in keeps its look when its turn starts: 
  expect($(".composer").dataset.taskState).not.toBe("idle");
 });
 
-test("a turn that ends tells the thread there is news, and a turn still working says nothing", async () => {
- turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",messages:[]})];
+test("a reply while work continues counts on latest before the turn ends", async () => {
+ vi.stubGlobal("IntersectionObserver",undefined);
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ turns=[live()];
  mount();await flush();
- const news=vi.fn();
- $(".ra-scroll").addEventListener("conversation-news",news);
- turns=[live({id:12,session_id:"fresh-12",status:"running",question:"Hello there",text:"Working on it",messages:[]})];
- await refresh({type:"AgentTurn",turn_id:12,member_id:0});
- expect(news).not.toHaveBeenCalled();
- turns=[{...live({id:12,session_id:"fresh-12",question:"Hello there",messages:[]}),status:"done",text:"Done."}];
- await refresh({type:"AgentTurn",turn_id:12,member_id:0});
- expect(news).toHaveBeenCalledTimes(1);
+ const scroll=$(".ra-scroll");
+ Object.defineProperties(scroll,{scrollHeight:{value:1200},clientHeight:{value:300}});
+ scroll.scrollTop=300;
+ scroll.dispatchEvent(new WheelEvent("wheel",{deltaY:-100}));
+ scroll.scrollTop=200;
+ scroll.dispatchEvent(new Event("scroll"));
+ await vi.advanceTimersByTimeAsync(50);
+ const words:TurnMessage={seq:1,kind:"reply",text:"I found the report.",at_ms:Date.now()};
+ turns=[live({messages:[words]})];
+ await refresh({type:"AgentTurn",turn_id:11,member_id:0});
+ expect($(".conversation-latest").dataset.news).toBe("1");
+ turns=[live({status:"done",text:words.text,messages:[words]})];
+ await refresh({type:"AgentTurn",turn_id:11,member_id:0});
+ expect($(".conversation-latest").dataset.news).toBe("1");
 });
 
 test("a queued message shows its own actions and sends immediately by turn", async () => {
