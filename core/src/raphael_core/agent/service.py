@@ -183,6 +183,7 @@ from .team import (
 )
 from .card_tools import CARD_TOOLS, data_card
 from .tools import ToolResult, Tools
+from .offer_search import SEARCHES, search_offers
 from .trip import show_trip
 
 if TYPE_CHECKING:
@@ -2764,7 +2765,7 @@ class AgentService:
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker), max_tier=Tier.T3,
                 interactive=True, owner_management=leadership, owner_screen=self._owner_screen(ask),
-                turned_off=() if self._on_its_service(settings.model) else ("computer",),
+                turned_off=self._tools.disabled_searches().union(() if self._on_its_service(settings.model) else ("computer",)),
                 desktop=bool(brain_ref(settings.model)),
                 next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
                            and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
@@ -2775,7 +2776,7 @@ class AgentService:
             ]])
             for turn_id in [*(turn.id for turn in context.turns if turn.id), *resumed]:
                 for event in tool_events.read(self._conn, turn_id):
-                    if event["tool"] == "web_search" and event["outcome"] == "ok":
+                    if event["tool"] in ("web_search", *SEARCHES) and event["outcome"] == "ok":
                         urls.add_found(event["redacted_result"])
             ask.seen_urls = urls
             checked_batch = None
@@ -2933,7 +2934,7 @@ class AgentService:
                             raise Stop(WAITING)
                         raise Stop("finished")
                     result = outcome[-1]
-                    if name == "web_search":
+                    if name in ("web_search", *SEARCHES):
                         urls.add_searched(result.data)
                         if not result.ok and (url := (result.data or {}).get("search_url")):
                             urls.add(url)
@@ -2947,14 +2948,10 @@ class AgentService:
                         result = await self._tool(ask, self._tools.weather(str(args.get("city") or settings.city), self._chat_language(ask)), name)
                     elif name in CARD_TOOLS:
                         result = await self._tool(ask, data_card(self._tools, name, args), name)
-                    elif name == "show_items":
+                    elif name in ("show_items", "show_trip"):
                         from .show_items import show_items
                         began = time.perf_counter()
-                        result = show_items(args)
-                        ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error))
-                    elif name == "show_trip":
-                        began = time.perf_counter()
-                        result = show_trip(args)
+                        result = show_items(args) if name == "show_items" else show_trip(args)
                         ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error, result.detail))
                     elif name == "map":
                         if args.keys() != {"title", "places"}:
@@ -3052,7 +3049,7 @@ class AgentService:
                     return ToolOutcome(False, "already_done", instruction=(
                         "This exact action was already done before the pause. Do not do it again."))
                 external = bool(ask.memory_untrusted or ref and
-                                (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "stock_quote", "sports_scores")))
+                                (ref.kind == MCP or ref.name in (*WEB_ACTIONS, "read_attachment", "stock_quote", "sports_scores")))
                 effect = None
                 if (refusal := argument_refusal(name, args, schema_of(snapshot.definitions, name))) is not None:
                     result = ToolOutcome(False, "bad_arguments", refusal)
@@ -4149,7 +4146,9 @@ class AgentService:
         if call.tool.key in WEB_ACTIONS:
             key, args = call.tool.key, call.arguments
             self._gate.check_for(action or Action(key, args), key, args, approval)
-            if key == "web_search":
+            if key in SEARCHES:
+                job = search_offers(self._tools, key, args, self._chat_language(ask))
+            elif key == "web_search":
                 query = args.get("query")
                 if not isinstance(query, str) or not query.strip():
                     return ToolResult(key, False, None, "bad_arguments")
@@ -4192,7 +4191,7 @@ class AgentService:
                 return result
             loop = next((item for item in self._cli_loops if item.member_id == member and item.conversation_id == ask.conversation_id), None)
             external = bool(ask.memory_untrusted or ask.attachments or any(
-                step.tool in ("web_search", "web_read", "read_attachment", "computer", "ask_member")
+                step.tool in (*WEB_ACTIONS, "read_attachment", "computer", "ask_member")
                 or step.server not in (None, "", BUILTIN_SERVER) for step in ask.steps
             ) or loop and any(result.untrusted for result in loop.seen))
             if ask.nested or (name == "memory_log" and not private):
@@ -5686,7 +5685,7 @@ class AgentService:
         if followup.loop is not None:
             loop = followup.loop
             loop.seen.append(result)
-            if result.name == "web_search" and followup.ask.seen_urls is not None:
+            if result.name in ("web_search", *SEARCHES) and followup.ask.seen_urls is not None:
                 followup.ask.seen_urls.add_searched(result.data)
             if result.ok and call.tool.key == CREATE_MEMBER:
                 self._message(followup.ask, "event", phrase(

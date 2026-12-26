@@ -16,6 +16,7 @@ from ..agent.permissions import owner_screen as reaches_owner_screen, qualifies
 from ..agent.policy import UNATTENDED_WAIT_S, Tier
 from ..agent.data_floor import DataFloor, WRITE_REFUSAL, native_call
 from ..brain.settings import SettingsStore
+from ..services import WEB_ACTIONS
 from ..folders import work_folder
 from ..integrations.audit import AuditLog
 from .. import work_area
@@ -208,7 +209,7 @@ def _prefix(words):
 
 def ask_context(ask, results=()):
     external = bool(ask.memory_untrusted or ask.attachments or ask.nested or any(getattr(r, "untrusted", False) for r in results)
-                    or any(s.tool in ("web_search", "web_read", "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
+                    or any(s.tool in (*WEB_ACTIONS, "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
     return (("chat", ask.speaker.id, ask.conversation_id), external,
             qualifies(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope), ask.session_id,
             reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id, getattr(ask, "turn_id", None))

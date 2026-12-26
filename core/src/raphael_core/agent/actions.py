@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from functools import wraps
 from urllib.parse import urlsplit
 from uuid import uuid4
+from .offer_words import ACTIVITY
 from .steps import reason_of
 from ..memory.scan import find_secret
 from ..messaging.words import plain_replies
@@ -221,6 +222,8 @@ def _sentence(tool, arguments, language, *, server=None):
         return _ATTACHMENT_COPY.get(language, _ATTACHMENT_COPY["zh-TW"])
     if short == "set_alarm":
         return _WORK_ALARM[language]
+    if short in ACTIVITY and server in (None, "Raphael"):
+        return ACTIVITY[short][language]
     if short in _OWN_TOOLS and server in (None, "Raphael"):
         return _OWN_TOOLS[short][language]
     if server and (server.lower() in ("composio", "connectors_composio") or server.startswith("composio:")):

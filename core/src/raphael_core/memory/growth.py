@@ -3,6 +3,7 @@
 import json
 from datetime import datetime
 
+from ..services import WEB_ACTIONS
 from ..agent.tools import ToolResult
 from ..bots.homes import HomeError, digest, redact_secrets
 from .store import UNCONFIRMED
@@ -54,7 +55,7 @@ DEFINITIONS = {
 
 def tainted_turn(turn, steps=()):
     return bool(turn.attachments or turn.route == "operate" or any(
-        step.tool in ("web_search", "web_read", "read_attachment", "computer", "ask_member")
+        step.tool in (*WEB_ACTIONS, "read_attachment", "computer", "ask_member")
         or step.detail == "external_content"
         or step.server not in (None, "", "Raphael") for step in steps
     ))

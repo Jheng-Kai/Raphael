@@ -113,6 +113,9 @@ def test_the_defaults_are_the_documented_ones():
         "vision_model": "",
         "pdf_service": "builtin",
         "searxng_url": "",
+        "search_flights_enabled": True,
+        "search_hotels_enabled": True,
+        "search_products_enabled": True,
         "web_search_enabled": True,
         "web_read_enabled": True,
         "vision_enabled": True,
@@ -507,12 +510,13 @@ def test_the_local_engine_needs_a_local_model(conn):
     assert s.get("stt_local_model") == "sensevoice"
 
 
-ENABLED = ("web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")
+ENABLED = ("search_flights_enabled", "search_hotels_enabled", "search_products_enabled",
+           "web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")
 
 
 def test_the_switches_are_on_or_off_and_nothing_else(conn):
     settings = SettingsStore(conn)
-    assert [settings.get(key) for key in ENABLED] == [True, True, True, True]
+    assert [settings.get(key) for key in ENABLED] == [True] * len(ENABLED)
     for key in ENABLED:
         settings.set(key, not DEFAULTS[key])
         assert settings.get(key) is (not DEFAULTS[key])

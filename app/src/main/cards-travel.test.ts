@@ -272,3 +272,38 @@ test("each available travel offer can send the same quote as the row including i
     expect(sent).toEqual(taken);
   }
 });
+
+test("a local return across the date line keeps both durations with one price and one choice", () => {
+  setLocale("en");
+  const outbound = { ...flight, depart: "2027-02-07T22:00", arrive: "2027-02-07T15:20", minutes: 560 };
+  const inbound = { airline: "Moon", from: "TPE", to: "SFO", depart: "2027-02-09T15:00", arrive: "2027-02-10T19:00", stops: [], minutes: 600 };
+  const item = { ...outbound, inbound };
+  const root = document.createElement("div");
+  root.className = "chat-message";
+  root.dataset.reply = "true";
+  root.innerHTML = replyContentHTML(fence("flights", [item]).replace("Guide", "Kiwi.com"));
+  mountOffers(root, () => {}, async () => {}, () => "")();
+  expect(root.querySelectorAll(".trip-route")).toHaveLength(2);
+  expect(root.querySelectorAll(".trip-fare")).toHaveLength(1);
+  expect(root.querySelectorAll("[data-choose]")).toHaveLength(1);
+  const quote = root.querySelector<HTMLElement>("article")!.dataset.pointText!;
+  expect(quote).toContain("9 h 20 min");
+  expect(quote).toContain("Moon");
+  expect(quote).toContain("10 h 0 min");
+  expect(quote.match(/USD 440/g)).toHaveLength(1);
+  for (const bad of [{ minutes: 0 }, { minutes: 10081 }, { minutes: 1.1 }, { leg: "return" }, { minutes: undefined },
+    { arrive: "2027-02-30T12:00" }, { inbound: { ...inbound, fare: 10 } }, { inbound: { ...inbound, minutes: undefined } }]) {
+    expect(parseAnswerForm("flights", JSON.stringify({ items: [{ ...item, ...bad }] }))).toBeNull();
+  }
+});
+
+test("the hotel seller labels the offer link and a ten point score stays out of ten", () => {
+  const item = { ...hotel, seller: "Inn desk", rating: { value: 8.6, count: 40, scale: 10 } };
+  const root = mount("hotels", [item]);
+  expect(root.querySelector(".trip-rating")?.textContent).toBe("8.6/10 (40)");
+  expect(root.querySelector(".trip-cost a")?.textContent).toBe(item.seller);
+  expect(root.querySelector(".trip-cost a")?.getAttribute("href")).toBe(url);
+  for (const bad of [{ seller: "" }, { rating: { ...item.rating, scale: 9 } }, { rating: { ...item.rating, value: 11 } }]) {
+    expect(parseAnswerForm("hotels", JSON.stringify({ items: [{ ...item, ...bad }] }))).toBeNull();
+  }
+});

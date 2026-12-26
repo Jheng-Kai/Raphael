@@ -380,9 +380,21 @@ function speechTestHTML(v: ServicesView): string {
   return "";
 }
 
+const OFFER_SEARCHES = [
+  { kind: "flights", enabled: "search_flights_enabled", title: "forms.flights", about: "services.flightsSearch" },
+  { kind: "hotels", enabled: "search_hotels_enabled", title: "forms.hotels", about: "services.hotelsSearch" },
+  { kind: "products", enabled: "search_products_enabled", title: "forms.products", about: "services.productsSearch" },
+] as const;
+
 export function servicesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
   if (v.open && capability(v.open.kind)) return pageHTML(v, visionRow, brain, names);
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
+  for (const entry of OFFER_SEARCHES) {
+    const name = t(entry.title);
+    const control = tg(brain?.[entry.enabled] !== false, t("services.switch", { p0: name }),
+      ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-toggle:${entry.kind}"${loaded(v) && v.busy === null ? "" : " disabled"}`);
+    rows.push(row(esc(name), esc(t(entry.about)), control, { attrs: ` data-id="${entry.kind}"` }));
+  }
   return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
 }
 
@@ -555,28 +567,24 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (open?.service) showList();
   }
 
-  async function toggle(kind: Capability): Promise<void> {
+  async function toggle(kind: string): Promise<void> {
     const entry = capability(kind);
+    const search = OFFER_SEARCHES.find(s => s.kind === kind);
     const now = current();
-    if (!entry || !now || busy !== null) return;
+    if (!now || busy !== null) return;
     const brain = host.brain();
-    if (isOn(kind, now, brain)) {
-      busy = "switch";
-      redraw();
-      await set(entry.enabled, false);
-      busy = null;
-      redraw();
-      return;
-    }
-    if (!canTurnOn(kind, now, brain)) {
-      const chosen = chosenOf(kind, now, brain);
+    const setting = search ?? entry;
+    if (!setting) return;
+    const on = entry ? isOn(entry.kind, now, brain) : brain?.[setting.enabled] !== false;
+    if (entry && !on && !canTurnOn(entry.kind, now, brain)) {
+      const chosen = chosenOf(entry.kind, now, brain);
       if (open?.kind === kind) showService(chosen);
-      else openDialog(kind, chosen);
+      else openDialog(entry.kind, chosen);
       return;
     }
     busy = "switch";
     redraw();
-    await set(entry.enabled, true);
+    await set(setting.enabled, !on);
     busy = null;
     redraw();
   }
@@ -707,7 +715,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
         if (capability(id)) openDialog(id as Capability);
         return true;
       case "toggle":
-        void toggle(id as Capability);
+        void toggle(id);
         return true;
       case "close":
         if (busy === null && !keepEditedField(button.closest("#svc-dialog")!)) closeDialog();

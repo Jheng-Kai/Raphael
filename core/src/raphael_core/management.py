@@ -198,7 +198,8 @@ ACTIONS = (
           *((key, TEXT, "Choose the service used by this capability.")
             for key in ("web_search_service", "web_read_service", "pdf_service", "searxng_url")),
           *((key, BOOL, "Enable or disable this shared work capability.")
-            for key in ("web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")),
+            for key in ("search_flights_enabled", "search_hotels_enabled", "search_products_enabled",
+                        "web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")),
       )),
 )
 REGISTRY = {item.name: item for item in ACTIONS}

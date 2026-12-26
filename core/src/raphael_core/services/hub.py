@@ -21,6 +21,7 @@ from .attachments import Attachment
 from .file_reader import read_file, Transcribe
 from .common import ServiceError
 from .fetch import PageFetcher, Resolver, system_resolver
+from .offer_client import OfferClient, SERVICES
 from .links import LinkPreviews, THUMBNAIL_BYTES
 from .keys import KEYED_SERVICES, KeyRefused, ServiceKeys
 from .video import VideoError, clock, extract_frames, is_video, native_url
@@ -59,6 +60,7 @@ SEARCH_REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirec
 LANDING_S = 5.0
 
 CAPABILITIES = {
+    **{key: key + "_enabled" for key in SERVICES},
     "search": "web_search_enabled",
     "read": "web_read_enabled",
     "vision": "vision_enabled",
@@ -97,6 +99,7 @@ class ServiceHub:
         self._models = models
         self._transport = transport
         self._http: httpx.AsyncClient | None = None
+        self.offers = OfferClient(resolver=resolver, transport=transport)
         self.fetcher = PageFetcher(resolver=resolver, transport=transport)
         self.media_fetcher = PageFetcher(resolver=resolver, transport=transport, media=True)
         self.links = LinkPreviews(self.media_fetcher, PageFetcher(

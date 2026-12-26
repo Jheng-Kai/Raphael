@@ -12,6 +12,7 @@ from ..agent.gate import protected_edit
 from ..agent.permissions import message_content, plain_words
 from ..agent.safety import DENY, call_scopes
 from ..computer.local_tools import command_scope, member_context, run_context, owner_file_tool, unsafe_command, secret_command, launches_on_screen
+from ..services import WEB_ACTIONS
 from ..protocol import invalid_params
 from ..ui_languages import normalize_language
 from .routine_words import LOCAL_ACTIONS
@@ -146,7 +147,7 @@ def scoped_binding(gate, task, item, display):
             or gate.firm_confirmation(key, args) and not (local and gate.outside_work_folder(key, args))
             or gate.destructive_change(key, args) or gate.refused_for_call(key, args)):
         return None
-    if item["kind"] == BUILTIN and key in ("web_search", "web_read"):
+    if item["kind"] == BUILTIN and key in WEB_ACTIONS:
         identity, app, fingerprint = key, item["server"], ""
         label = sentence(key, args, task.language)[0]
     elif local:

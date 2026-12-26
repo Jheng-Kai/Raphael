@@ -435,3 +435,21 @@ async def test_a_room_member_can_finish_with_a_reaction_on_the_original_message(
     original = next(item for item in messages if item["id"] == sent["message_id"])
     assert not [item for item in messages if item["member_id"] == member.id]
     assert [(r["member_id"], r["emoji"]) for r in original["member_reactions"]] == [(member.id, "👍")]
+
+
+async def test_a_room_offer_search_uses_the_same_private_work_path_as_web_search(meeting):
+    from services.test_offers import SHOP, product, rig as make_tools
+    rig, members, rooms, room, member = meeting
+    requests = []
+    rig.tools.services = make_tools(rig.conn, {"structuredContent": {"products": [product()]}}, requests).services
+    request = {"member_id": 0, "stage_id": "compare", "request": "Find a hat.", "done_when": "Give the offer."}
+    rig.client.replies.extend([turn(calls=[call("handoff", request)]),
+                               turn(calls=[call("find_tools", {"query": "products"})]),
+                               turn(calls=[call("use_tool", {"name": "search_products", "arguments": SHOP})]),
+                               report("Loom has a linen hat.")])
+    await rooms._send({"room_id": room["id"], "text": "@Raphael find a hat", "request_id": "offer", "ui_language": "en"})
+    await until(lambda: rig.conn.execute("SELECT 1 FROM room_messages WHERE kind='report'").fetchone())
+    assert len(requests) == 1
+    assert "search_products" in str(rig.client.chat_calls[2]["messages"])
+    assert "card_use" in str(rig.client.chat_calls[3]["messages"]) and "Loom" in str(rig.client.chat_calls[3]["messages"])
+    await rooms.wait_idle()

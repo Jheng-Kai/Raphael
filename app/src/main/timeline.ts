@@ -53,6 +53,7 @@ const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(ke
 const RAPHAEL = "Raphael";
 
 const BUILTIN_TITLES: Record<string, MessageKey> = {
+  search_flights: "forms.flights", search_hotels: "forms.hotels", search_products: "forms.products",
   weather: "agent.tool.weather",
   map: "agent.tool.map",
   stock_quote: "forms.stock",

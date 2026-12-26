@@ -1,4 +1,7 @@
 export const rewindZh = {
+  "services.flightsSearch": "只會將航線、日期、人數和搜尋條件傳給 Kiwi.com。",
+  "services.hotelsSearch": "只會將地點、日期、人數、所在國家和搜尋條件傳給 trivago。",
+  "services.productsSearch": "只會將商品關鍵字、送達國家、幣別和價格條件傳給 Shopify。",
   "chat.chooseItem": "選這個",
   "chat.takeItem": "我選這個",
   "chat.sendUnavailable": "目前無法傳送訊息，請稍後再試。",
@@ -17,6 +20,9 @@ export const rewindZh = {
 type Words = Record<keyof typeof rewindZh, string>;
 
 export const rewindEn: Words = {
+  "services.flightsSearch": "Only the route, dates, passenger counts and search filters go to Kiwi.com.",
+  "services.hotelsSearch": "Only the location, dates, guest counts, home country and search filters go to trivago.",
+  "services.productsSearch": "Only the query, delivery country, currency and price filters go to Shopify.",
   "chat.chooseItem": "Choose",
   "chat.takeItem": "I'll take this one",
   "chat.sendUnavailable": "The message box is unavailable. Try again in a moment.",
@@ -33,6 +39,9 @@ export const rewindEn: Words = {
 };
 
 export const rewindZhCN: Words = {
+  "services.flightsSearch": "只向 Kiwi.com 发送航线、日期、人数和搜索条件。",
+  "services.hotelsSearch": "只向 trivago 发送地点、日期、人数、所在国家和搜索条件。",
+  "services.productsSearch": "只向 Shopify 发送商品关键词、收货国家、币种和价格条件。",
   "chat.chooseItem": "选这个",
   "chat.takeItem": "我选这个",
   "chat.sendUnavailable": "暂时无法发送消息，请稍后再试。",
@@ -49,6 +58,9 @@ export const rewindZhCN: Words = {
 };
 
 export const rewindJa: Words = {
+  "services.flightsSearch": "Kiwi.com には区間、日付、人数、検索条件だけを送ります。",
+  "services.hotelsSearch": "trivago には場所、日付、人数、居住国、検索条件だけを送ります。",
+  "services.productsSearch": "Shopify には検索語、配送先の国、通貨、価格条件だけを送ります。",
   "chat.chooseItem": "選ぶ",
   "chat.takeItem": "これにします",
   "chat.sendUnavailable": "現在メッセージを送信できません。少し待ってからお試しください。",
@@ -65,6 +77,9 @@ export const rewindJa: Words = {
 };
 
 export const rewindKo: Words = {
+  "services.flightsSearch": "Kiwi.com에 노선, 날짜, 인원 및 검색 조건만 보냅니다.",
+  "services.hotelsSearch": "trivago에 위치, 날짜, 인원, 거주 국가 및 검색 조건만 보냅니다.",
+  "services.productsSearch": "Shopify에 검색어, 배송 국가, 통화 및 가격 조건만 보냅니다.",
   "chat.chooseItem": "선택",
   "chat.takeItem": "이걸로 할게요",
   "chat.sendUnavailable": "지금은 메시지를 보낼 수 없어요. 잠시 후 다시 시도해 주세요.",
@@ -81,6 +96,9 @@ export const rewindKo: Words = {
 };
 
 export const rewindEs: Words = {
+  "services.flightsSearch": "Kiwi.com solo recibe la ruta, fechas, número de viajeros y filtros.",
+  "services.hotelsSearch": "trivago solo recibe lugar, fechas, número de huéspedes, país de residencia y filtros.",
+  "services.productsSearch": "Shopify solo recibe la búsqueda, país de entrega, moneda y filtros de precio.",
   "chat.chooseItem": "Elegir",
   "chat.takeItem": "Me quedo con esta opción",
   "chat.sendUnavailable": "No puedes enviar mensajes ahora. Vuelve a intentarlo en un momento.",
@@ -97,6 +115,9 @@ export const rewindEs: Words = {
 };
 
 export const rewindFr: Words = {
+  "services.flightsSearch": "Kiwi.com reçoit seulement le trajet, les dates, le nombre de passagers et les filtres.",
+  "services.hotelsSearch": "trivago reçoit seulement le lieu, les dates, le nombre de voyageurs, le pays de résidence et les filtres.",
+  "services.productsSearch": "Shopify reçoit seulement la recherche, le pays de livraison, la devise et les filtres de prix.",
   "chat.chooseItem": "Choisir",
   "chat.takeItem": "Je prends cette option",
   "chat.sendUnavailable": "Envoi indisponible pour le moment. Réessayez dans un instant.",
@@ -113,6 +134,9 @@ export const rewindFr: Words = {
 };
 
 export const rewindDe: Words = {
+  "services.flightsSearch": "Kiwi.com erhält nur Strecke, Daten, Personenzahl und Suchfilter.",
+  "services.hotelsSearch": "trivago erhält nur Ort, Daten, Gästezahl, Wohnsitzland und Suchfilter.",
+  "services.productsSearch": "Shopify erhält nur Suchbegriff, Lieferland, Währung und Preisfilter.",
   "chat.chooseItem": "Auswählen",
   "chat.takeItem": "Ich nehme diese Option",
   "chat.sendUnavailable": "Derzeit kannst du keine Nachrichten senden. Versuche es gleich noch einmal.",
@@ -129,6 +153,9 @@ export const rewindDe: Words = {
 };
 
 export const rewindPtBR: Words = {
+  "services.flightsSearch": "A Kiwi.com recebe só a rota, datas, número de passageiros e filtros.",
+  "services.hotelsSearch": "A trivago recebe só local, datas, número de hóspedes, país de residência e filtros.",
+  "services.productsSearch": "A Shopify recebe só a busca, país de entrega, moeda e filtros de preço.",
   "chat.chooseItem": "Escolher",
   "chat.takeItem": "Vou ficar com esta opção",
   "chat.sendUnavailable": "Não é possível enviar mensagens agora. Tente de novo em instantes.",
@@ -145,6 +172,9 @@ export const rewindPtBR: Words = {
 };
 
 export const rewindIt: Words = {
+  "services.flightsSearch": "Kiwi.com riceve solo tratta, date, numero di passeggeri e filtri.",
+  "services.hotelsSearch": "trivago riceve solo luogo, date, numero di ospiti, paese di residenza e filtri.",
+  "services.productsSearch": "Shopify riceve solo ricerca, paese di consegna, valuta e filtri di prezzo.",
   "chat.chooseItem": "Scegli",
   "chat.takeItem": "Scelgo questa opzione",
   "chat.sendUnavailable": "Al momento non puoi inviare messaggi. Riprova tra poco.",
@@ -161,6 +191,9 @@ export const rewindIt: Words = {
 };
 
 export const rewindRu: Words = {
+  "services.flightsSearch": "Kiwi.com получает только маршрут, даты, число пассажиров и фильтры.",
+  "services.hotelsSearch": "trivago получает только место, даты, число гостей, страну проживания и фильтры.",
+  "services.productsSearch": "Shopify получает только запрос, страну доставки, валюту и ценовые фильтры.",
   "chat.chooseItem": "Выбрать",
   "chat.takeItem": "Выбираю этот вариант",
   "chat.sendUnavailable": "Сейчас отправить сообщение нельзя. Попробуйте чуть позже.",
@@ -177,6 +210,9 @@ export const rewindRu: Words = {
 };
 
 export const rewindVi: Words = {
+  "services.flightsSearch": "Kiwi.com chỉ nhận hành trình, ngày, số khách và bộ lọc.",
+  "services.hotelsSearch": "trivago chỉ nhận địa điểm, ngày, số khách, quốc gia cư trú và bộ lọc.",
+  "services.productsSearch": "Shopify chỉ nhận từ khóa, nước giao hàng, tiền tệ và bộ lọc giá.",
   "chat.chooseItem": "Chọn",
   "chat.takeItem": "Tôi chọn mục này",
   "chat.sendUnavailable": "Hiện chưa thể gửi tin nhắn. Vui lòng thử lại sau.",
@@ -193,6 +229,9 @@ export const rewindVi: Words = {
 };
 
 export const rewindTh: Words = {
+  "services.flightsSearch": "ส่งเฉพาะเส้นทาง วันที่ จำนวนผู้โดยสาร และตัวกรองให้ Kiwi.com",
+  "services.hotelsSearch": "ส่งเฉพาะสถานที่ วันที่ จำนวนผู้เข้าพัก ประเทศที่อาศัย และตัวกรองให้ trivago",
+  "services.productsSearch": "ส่งเฉพาะคำค้นหา ประเทศปลายทาง สกุลเงิน และตัวกรองราคาให้ Shopify",
   "chat.chooseItem": "เลือก",
   "chat.takeItem": "เลือกอันนี้",
   "chat.sendUnavailable": "ยังส่งข้อความไม่ได้ โปรดลองอีกครั้งในอีกสักครู่",
@@ -209,6 +248,9 @@ export const rewindTh: Words = {
 };
 
 export const rewindId: Words = {
+  "services.flightsSearch": "Kiwi.com hanya menerima rute, tanggal, jumlah penumpang, dan filter.",
+  "services.hotelsSearch": "trivago hanya menerima lokasi, tanggal, jumlah tamu, negara tempat tinggal, dan filter.",
+  "services.productsSearch": "Shopify hanya menerima kata pencarian, negara tujuan, mata uang, dan filter harga.",
   "chat.chooseItem": "Pilih",
   "chat.takeItem": "Saya pilih yang ini",
   "chat.sendUnavailable": "Pesan belum bisa dikirim. Coba lagi sebentar.",
@@ -225,6 +267,9 @@ export const rewindId: Words = {
 };
 
 export const rewindTr: Words = {
+  "services.flightsSearch": "Kiwi.com yalnızca rotayı, tarihleri, yolcu sayısını ve filtreleri alır.",
+  "services.hotelsSearch": "trivago yalnızca konumu, tarihleri, konuk sayısını, yaşanılan ülkeyi ve filtreleri alır.",
+  "services.productsSearch": "Shopify yalnızca aramayı, teslimat ülkesini, para birimini ve fiyat filtrelerini alır.",
   "chat.chooseItem": "Seç",
   "chat.takeItem": "Bunu seçiyorum",
   "chat.sendUnavailable": "Şu anda mesaj gönderemezsiniz. Biraz sonra tekrar deneyin.",

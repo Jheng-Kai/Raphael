@@ -265,3 +265,13 @@ test("offers choose only available products and places in a private reply includ
     }
   }
 });
+
+test("a single catalog offer keeps its source and can be chosen from the product page link row", () => {
+  const root = draw("products", { items: [bag], source: "Shopify" });
+  root.className = "chat-message";
+  root.dataset.reply = "true";
+  mountOffers(root, () => {}, async () => {}, () => "")();
+  expect(root.querySelector(".wx-foot")?.textContent).toBe("Shopify");
+  expect(root.querySelectorAll("[data-choose]")).toHaveLength(1);
+  expect(root.querySelector<HTMLElement>("article")?.dataset.pointText).toContain(bag.url);
+});

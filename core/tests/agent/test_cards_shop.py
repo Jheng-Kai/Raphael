@@ -145,7 +145,8 @@ def test_web_search_gives_a_separate_card_hint_only_until_cards_are_known():
     assert CARD_GUIDE not in page.content
     guards.restart()
     assert not guards.after_call("web_search", {"query": "elsewhere"}, page).note
-    for name in ("map", "show_items", "show_trip", "finance_card", "stock_quote", "sports_scores"):
+    for name in ("map", "show_items", "show_trip", "finance_card", "stock_quote", "sports_scores",
+                 "search_flights", "search_hotels", "search_products"):
         guards = ToolGuardrails()
         guards.after_call(name, {}, page)
         assert not guards.after_call("web_search", {}, page).note

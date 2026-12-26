@@ -659,6 +659,9 @@ export interface BrainSettings {
   searxng_url?: string;
   web_search_enabled?: boolean;
   web_read_enabled?: boolean;
+  search_flights_enabled?: boolean;
+  search_hotels_enabled?: boolean;
+  search_products_enabled?: boolean;
   vision_enabled?: boolean;
   pdf_enabled?: boolean;
 }

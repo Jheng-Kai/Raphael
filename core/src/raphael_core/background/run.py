@@ -31,6 +31,7 @@ from ..agent.safety import ASK, DENY, PASS, Screening, rule_lead
 from ..agent.team import ASK_MEMBER, TEAM_TOOLS
 from ..agent.card_tools import CARD_TOOLS, data_card
 from ..agent.tools import ToolResult, Tools
+from ..agent.offer_search import SEARCHES, search_offers
 from ..agent.trip import show_trip
 from ..brain.catalog import LLM, find
 from ..brain.model_ref import short_name
@@ -251,7 +252,7 @@ class TaskRun:
         self._owner_tool = owner_tool
         self._memory = memory
         self._memory_untrusted = bool(attachments) or any(
-            step.tool in ("web_search", "web_read", "read_attachment", "ask_member", "computer")
+            step.tool in (*WEB_ACTIONS, "read_attachment", "ask_member", "computer")
             or step.server not in (None, "", "Raphael") or step.detail == "external_content"
             for step in store.steps(task_id))
         self.outside_request = False
@@ -760,7 +761,7 @@ class TaskRun:
                         await record_tool_event(self._store._conn, task.turn_id, call_event_id(self.task_id, receipt_id),
                                           name, arguments, content,
                                           ok=reply.get("ok", False), kind=reply.get("result_class") or reply.get("kind"),
-                                          external=bool(ref and (ref.kind == MCP or ref.name in ("web_read", "web_search", "read_attachment", "map", "stock_quote", "sports_scores", "show_trip"))))
+                                          external=bool(ref and (ref.kind == MCP or ref.name in (*WEB_ACTIONS, "read_attachment", "map", "stock_quote", "sports_scores", "show_trip"))))
                     if status is not None:
                         status.update(outcome="ok" if reply.get("ok") else "error", reason=reason_of("ok" if reply.get("ok") else "error", reply.get("kind")))
                     if ceiling := self._ceiling_after_tool():
@@ -1477,13 +1478,17 @@ class TaskRun:
                     **({"owner_text": self.memory_messages} if self.memory_messages else {}))
                 self._memory_untrusted = self._memory_untrusted or result.untrusted
                 return result
-            if name in ("web_search", "web_read", "read_attachment", "ask_member", "stock_quote", "sports_scores"):
+            if name in (*WEB_ACTIONS, "read_attachment", "ask_member", "stock_quote", "sports_scores"):
                 self._memory_untrusted = True
             if name in ("self_check", "raphael_help"):
                 from ..agent.self_check import ABOUT
                 data = ({"reference": ABOUT} if name == "raphael_help" else
                         self._diagnostics() if self._diagnostics else {"state": "unknown"})
                 return ToolResult(name, True, data)
+            if name in SEARCHES:
+                result = await self._guarded(search_offers(self._tools, name, arguments, self.language))
+                self.seen_urls.add_searched(result.data)
+                return result
             if name == "weather":
                 city = arguments.get("city")
                 city = city.strip() if isinstance(city, str) and city.strip() else self._city()

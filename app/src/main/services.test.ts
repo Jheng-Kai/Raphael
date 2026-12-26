@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { setLocale, t } from "./i18n";
+import { LOCALES, setLocale, t } from "./i18n";
 import { registerDismissal } from "./dismissals";
 import { clearLayerForward } from "./nav-history";
 
@@ -184,7 +184,7 @@ describe("the list", () => {
     expect(html).toContain(`<section class="sgroup" data-svc-section><h2>${t("services.title")}</h2><div class="slist">`);
     expect(rows(html)).toHaveLength(5);
     const names = [...html.matchAll(/<div class="t">(.*?)<\/div>/g)].map((m) => m[1]);
-    expect(names).toEqual(CAPABILITIES.map(entry => entry.label()));
+    expect(names).toEqual([...CAPABILITIES.map(entry => entry.label()), t("forms.flights"), t("forms.hotels"), t("forms.products")]);
   });
 
   test("a capability row has a label and status on the left and a switch and chevron on the right", () => {
@@ -197,7 +197,8 @@ describe("the list", () => {
 
   test("says which service is in use for each; for images, the model that really reads them, never a raw brain id", () => {
     const now = [...html.matchAll(/<div class="d">(.*?)<\/div>/g)].map((m) => m[1]);
-    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用內建", "正在用 Edge TTS"]);
+    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用內建", "正在用 Edge TTS",
+      t("services.flightsSearch"), t("services.hotelsSearch"), t("services.productsSearch")]);
     expect(draw({ status: status({ model: "anthropic/claude-haiku-5.5" }) })).toContain(`<div class="d">${t("services.nowUsing", { p0: "claude-haiku-5.5" })}</div>`);
     expect(draw({}, { ...BRAIN, agent_model: "cli:claude:opus" })).not.toContain("cli:");
   });
@@ -226,9 +227,9 @@ describe("the list", () => {
 
   test("the switches show what is on: the core's word, and the settings' where the window has them", () => {
     const states = (out: string): string[] => [...out.matchAll(/aria-checked="(true|false)"/g)].map((m) => m[1]);
-    expect(states(html)).toEqual(["true", "true", "true", "true", "true"]);
-    expect(states(draw({ status: status({ enabled: { search: false, pdf: false } }) }))).toEqual(["false", "true", "true", "false", "true"]);
-    expect(states(draw({}, { ...BRAIN, web_read_enabled: false }))).toEqual(["true", "false", "true", "true", "true"]);
+    expect(states(html)).toEqual(["true", "true", "true", "true", "true", "true", "true", "true"]);
+    expect(states(draw({ status: status({ enabled: { search: false, pdf: false } }) }))).toEqual(["false", "true", "true", "false", "true", "true", "true", "true"]);
+    expect(states(draw({}, { ...BRAIN, web_read_enabled: false }))).toEqual(["true", "false", "true", "true", "true", "true", "true", "true"]);
   });
 
   test("while the core has not said, the rows are there, from the settings, and the switches wait", () => {
@@ -242,7 +243,7 @@ describe("the list", () => {
   test("is named in the three languages", () => {
     setLocale("en");
     expect(draw()).toContain("<h2>Services</h2>");
-    expect([...draw().matchAll(/<div class="t">(.*?)<\/div>/g)].map((m) => m[1])).toEqual(["Web search", "Read web pages", "Images", "PDFs", "Speech output"]);
+    expect([...draw().matchAll(/<div class="t">(.*?)<\/div>/g)].map((m) => m[1])).toEqual(["Web search", "Read web pages", "Images", "PDFs", "Speech output", "Flights", "Hotels", "Products"]);
     expect(draw()).toContain('aria-label="Turn on Web search"');
     setLocale("ja");
     expect(draw()).toContain("<h2>サービス</h2>");
@@ -579,7 +580,7 @@ describe("what the section does", () => {
     api.servicesStatus.mockResolvedValue(status());
     const { host, panel } = mount();
     await panel.load();
-    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(8);
     expect(dlg(host)).toBeNull();
   });
 
@@ -610,7 +611,7 @@ describe("what the section does", () => {
     expect(titleOf(host)).toBe("搜尋網路");
     pressLayer(input);
     expect(dlg(host)).toBeNull();
-    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(8);
   });
 
   test("a step back is held while a field of the page is being edited", async () => {
@@ -749,7 +750,31 @@ describe("what the section does", () => {
     expect(dlg(host)).toBeNull();
     expect(host.querySelector(".leaving")).toBeNull();
     expect(drawn[drawn.length - 1]).not.toContain("slide-");
-    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(5);
+    expect(host.querySelectorAll("[data-svc-section] .slist > .row")).toHaveLength(8);
+  });
+
+  test("offer searches name the recipient in every language and switch independently without setup", async () => {
+    const kinds = ["flights", "hotels", "products"];
+    const sources = ["Kiwi.com", "trivago", "Shopify"];
+    for (const { id } of LOCALES) {
+      setLocale(id);
+      const html = draw();
+      const descriptions = [...html.matchAll(/<div class="d">(.*?)<\/div>/g)].slice(-3);
+      sources.forEach((source, i) => expect(descriptions[i][1], id).toContain(source));
+    }
+    api.servicesStatus.mockResolvedValue(status());
+    const { host, panel, changeSetting } = mount();
+    await panel.load();
+    for (const kind of kinds) {
+      const selector = `[data-k="svc-toggle:${kind}"]`;
+      for (const value of [false, true]) {
+        press(host, selector);
+        await flush();
+        expect(changeSetting).toHaveBeenLastCalledWith(`search_${kind}_enabled`, value);
+        expect(host.querySelector(selector)?.getAttribute("aria-checked")).toBe(String(value));
+        expect(dlg(host)).toBeNull();
+      }
+    }
   });
 
   test("the switch turns a capability off and on again, sending the setting, and reads the status again", async () => {

@@ -834,6 +834,10 @@ class Tools:
         data = {"files": files, "kind": "image", **seen}
         return ToolResult("read_attachment", True, data, untrusted=True, detail="image")
 
+    def disabled_searches(self):
+        from ..services import OFFER_SEARCHES
+        return frozenset(name for name in OFFER_SEARCHES if self.services and not self.services.enabled(name))
+
     def turned_off(self) -> frozenset[str]:
         if self.services is None:
             return frozenset()
@@ -842,7 +846,7 @@ class Tools:
             for tool, capability in (("web_search", "search"), ("web_read", "read"))
             if not self.services.enabled(capability)
         }
-        return frozenset(off)
+        return frozenset(off) | self.disabled_searches()
 
     def local_time(self) -> ToolResult:
         now = self._now()

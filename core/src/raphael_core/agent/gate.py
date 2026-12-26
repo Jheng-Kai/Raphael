@@ -13,6 +13,7 @@ from ..computer.tools import GATE_TIERS as COMPUTER_TIERS
 from ..computer.write_floor import has_stream
 from ..integrations.audit import MODEL_APPROVAL, AuditLog
 from ..integrations.descriptor import ADMITTED_DESCRIPTOR, DescriptorChange, HELD_DESCRIPTOR
+from ..services import OFFER_SEARCHES, WEB_ACTIONS
 from ..protocol import RpcError
 from .commands import COMMANDS
 from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-WEB_TOOLS = ("weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
+WEB_TOOLS = (*OFFER_SEARCHES, "weather", "map", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip", "web_search", "local_time", "web_read")
 ATTACHMENT_TOOLS = ("read_attachment",)
 BUILTIN_SERVER = "Raphael"
 MEMORY_READ_TOOLS = ("history_search",)
@@ -42,7 +43,6 @@ _PROTECTED = frozenset("""
 .npmrc .yarnrc .yarnrc.yml .pnpmfile.cjs bunfig.toml .bazelrc .pre-commit-config.yaml lefthook.yml
 gradle-wrapper.properties maven-wrapper.properties .devcontainer.json .mcp.json .claude.json
 """.split())
-WEB_ACTIONS = ("web_search", "web_read")
 
 
 def protected_edit(path):
@@ -450,7 +450,7 @@ class ToolGate:
             except ValueError:
                 return []
         else:
-            labels = ["web_search"]
+            labels = [name]
         return [(name + ":" + action_digest(name, {"folder": project, "prefix": label}),
                  f"{label} · {root.name} · {root}") for label in labels]
 
@@ -601,7 +601,7 @@ class ToolGate:
         return read and not read_only and connection is not None and not own_server(connection)
 
     def read_outside(self, steps: Iterable[Step]) -> bool:
-        return any(step.kind == "computer" or step.tool in ("web_search", "web_read", "read_attachment", "computer", ASK_MEMBER)
+        return any(step.kind == "computer" or step.tool in (*WEB_ACTIONS, "read_attachment", "computer", ASK_MEMBER)
                    or step.detail == EXTERNAL_CONTENT
                    or (step.kind == "tool" and step.server not in (None, "", BUILTIN_SERVER, "local") and not self.step_changes(step))
                    for step in steps)

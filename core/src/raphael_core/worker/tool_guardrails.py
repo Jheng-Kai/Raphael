@@ -6,17 +6,18 @@ from collections import deque
 from dataclasses import dataclass
 
 from ..failures import TRANSIENT
+from ..services import OFFER_SEARCHES, WEB_ACTIONS
 from .guards import canonical
 from .tool_results import CHECK_EXISTING_EFFECT
 
-CARD_GUIDE = ("<harness_note>For places, flights, hotels, cars, events or deliveries, use find_tools by topic to show a card "
-              "instead of a picture nobody can click.</harness_note>")
-CARD_SOURCES = {"map", "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
+CARD_GUIDE = ("<harness_note>Try search_flights, search_hotels or search_products first, and use find_tools for cards "
+              "of places, cars, events and deliveries instead of a picture nobody can click.</harness_note>")
+CARD_SOURCES = {*OFFER_SEARCHES, "map", "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
 COMMANDS = frozenset({"vm_exec", "local_exec"})
 NEVER_RAN = frozenset({"exit 126", "exit 127"})
 FAILURE_TOLERANT = COMMANDS | {"web_read"}
 READ_ONLY = frozenset({
-    "web_search", "web_read", "read_attachment", "weather", "map", "stock_quote", "finance_card", "sports_scores", "show_items", "show_trip", "local_time", "memory_read", "history_search",
+    *WEB_ACTIONS, "read_attachment", "weather", "map", "stock_quote", "finance_card", "sports_scores", "show_items", "show_trip", "local_time", "memory_read", "history_search",
     "session_search", "session_read", "skill_read", "self_check", "raphael_help", "find_tools",
     "get_guide", "get_desktop_state", "get_window_state", "get_cursor_position", "list_apps", "list_windows",
     "clipboard_read", "verify_state", "get_browser_state", "read_file", "glob", "grep",

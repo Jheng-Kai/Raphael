@@ -8,8 +8,8 @@ from .tools import BESIDE_CARD, ToolResult
 SHOW_TRIP = {
     "description": (
         "Show travel and event results for flights, hotels, rental cars, movies, concerts or games. "
-        "Use only details, HTTPS pictures and links you found. No purchases or reservations. "
-        "Choose one kind. The item schemas match the sequence of kinds. Times include the local UTC offset. "
+        "Only use found facts and HTTPS images and links. No buying or booking. "
+        "Choose one kind. Schemas follow the listed kinds. Give local times with offsets unless a flight gives minutes. Use inbound for a return on one fare. "
         "For each flight, give the airline and stop airports, [] for nonstop. Fees use the fare currency. "
         "Give hotel nightly and total prices with currency unless sold out. Include both car desk times or neither. "
         "Events can link to concert or game tickets. Only a movie has film details, runtime in minutes and showtimes. "
