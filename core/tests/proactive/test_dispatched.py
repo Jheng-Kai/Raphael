@@ -241,7 +241,8 @@ async def test_a_step_that_asks_stands_on_its_card_in_the_tasks_chat_and_only_th
         report("Three lists collected."))
     task = await settled(app, await started(app, steps=STEPS[:1]))
     researcher = person(app, "Sample Researcher")
-    assert task["waiting"] == {"kind": "card", "step_id": task["steps"][0]["id"], "member_id": researcher, "member_name": "Sample Researcher"}
+    assert task["waiting"] == {"kind": "card", "step_id": task["steps"][0]["id"], "member_id": researcher, "member_name": "Sample Researcher",
+                               "text": "Which sample list first?"}
     assert await out(app, researcher) == (task["conversation_id"], "needs")
     [asked] = app.background.owner_questions.pending()
     turns = (await app.call("agent.history.list", {"member_id": 0, "conversation_id": task["conversation_id"]}))["turns"]
@@ -291,6 +292,7 @@ async def test_three_questions_update_one_task_card_and_each_gives_one_notice_wi
         assert asked["question"] == text
         assert (await settled(app, task))["waiting"]["kind"] == "card"
         await check_waiting_feed(app, task, notes, index)
+        assert (await app.call("proactive.overview"))["active"][0]["status"] == text
         await app.call("owner_questions.answer", {"id": asked["id"], "answer": f"List {index}"})
     await check_outcome_feed(app, task, notes, 3)
 

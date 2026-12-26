@@ -138,6 +138,7 @@
 .rz-offer .attachment-icon > .i { width: 20px; height: 20px; }
 .rz-offer > .btn.pri { flex: none; min-height: var(--h-field); margin-inline-end: var(--sp-4); font-size: var(--fs-sm); }
 .rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.rz-offer .attachment-name small:not(.rz-link-kind) { min-height: 2lh; }
 .rz-link[data-rz-state="needs"] .think i { animation: none; background: var(--wait); }
 .rz-link[data-rz-state="needs"] .rz-link-kind { color: var(--wait); }
 .rz-link[data-rz-state="review"] .rz-link-kind { color: var(--text); }

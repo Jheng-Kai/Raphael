@@ -199,6 +199,7 @@ describe("a card in Raphael's feed", () => {
     const css = readFileSync(join(__dirname, "proactive.css"), "utf8");
     expect(css).toMatch(/\.rz-link\[data-rz-state="needs"\] \.think i \{[^}]*animation: none;[^}]*var\(--wait\)/);
     expect(css).toContain(".rz-link .rz-tick.is-pop");
+    expect(css).toMatch(/\.rz-offer \.attachment-name small:not\(\.rz-link-kind\) \{ min-height: 2lh; \}/);
   });
 
   test("says where its task is now, and what it was told only while the task is not known", () => {

@@ -5,7 +5,7 @@ import json
 from ..agent.attribution import is_task_step, performer
 from ..agent.history import Turn
 from ..agent.speaker import RAPHAEL_NAMES
-from .planning import BUILTIN, MEMBER_FIELDS, PROACTIVE
+from .planning import BUILTIN, MEMBER_FIELDS, PROACTIVE, opening
 from .store import Job, Proposal, Step
 from .words import say
 
@@ -46,7 +46,9 @@ class Views:
                 task = self._background.task(step.worker_task_id)
                 turn = self._history.get(task.turn_id) if task is not None and task.turn_id else None
                 here = turn is not None and turn.conversation_id == job.conversation_id
-                return {"kind": "card" if here else "elsewhere", **who}
+                asked = next((opening(item["question"]) for item in self._background.owner_questions.pending()
+                              if item["task_id"] == step.worker_task_id and item["kind"] == "ask_owner"), "")
+                return {"kind": "card" if here else "elsewhere", **who, **({"text": asked} if asked else {})}
             if step.state == "fail":
                 tried = set(step.tried)
                 candidates = [] if step.kind != "work" else [
