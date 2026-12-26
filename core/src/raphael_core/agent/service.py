@@ -1890,6 +1890,8 @@ class AgentService:
             del self._inflight[session_id]
             self._inflight_members.pop(session_id, None)
             self._inflight_scopes.pop(session_id, None)
+            if (wake := getattr(self._background, "wake", None)) is not None:
+                wake()
         self._start_drain(scope)
 
     @member_turn(lambda self, ask: ask.speaker.id,

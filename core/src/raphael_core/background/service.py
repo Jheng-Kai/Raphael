@@ -1875,6 +1875,9 @@ class BackgroundService(Alarms):
             self._active[task_id] = (running, task.member_id)
             running.add_done_callback(lambda future, task_id=task_id: self._over(task_id, future))
 
+    def wake(self) -> None:
+        self._ensure_pump()
+
     def _delegate_parallel(self) -> int:
         try:
             return max(1, int(self._settings.get("delegate_parallel")))
