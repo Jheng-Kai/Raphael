@@ -48,7 +48,7 @@ def manual(conn, task):
     return row[0] if row else None
 
 
-def check_result(run, ref, alias, args, ok):
+def check_result(run, ref, alias, args, ok, denials=None):
     if not run.from_routine:
         return
     from .routine_report import refusals, app_calls
@@ -58,7 +58,7 @@ def check_result(run, ref, alias, args, ok):
     slugs = [slug for _, slug in app_calls(ref.server, args)] if ref else []
     keys = slugs or [alias]
     if not ok:
-        items = refusals(ref.server, ref.name, args, alias) if ref else []
+        items = denials or (refusals(ref.server, ref.name, args, alias) if ref else [])
         for key in keys:
             run.unfinished[key] = [i for i in items if not slugs or i.get("slug") == key]
         return
@@ -76,7 +76,10 @@ def incomplete(language, run):
     from .routine_report import subject
     language = normalize_language(language)
     failed, missing = INCOMPLETE[language]
-    labels = dict.fromkeys(subject(language, item) for items in run.unfinished.values() for item in items)
+    uncovered = [items for items in run.unfinished.values() if not items or not all(item.get("offered") for item in items)]
+    if run.unfinished and not uncovered:
+        return ""
+    labels = dict.fromkeys(subject(language, item) for items in uncovered for item in items)
     if labels:
         return failed + " · " + ", ".join(labels)
     return failed if run.unfinished or not run.succeeded else missing

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from ..agent.policy import Tier
 from ..agent.speaker import call_reaches
-from ..background.routine_report import display_name, notice
+from ..background.routine_report import approval_for, refusals
 from ..integrations.descriptor import held_words
 from ..worker.guards import wrap_untrusted
 from ..ui_languages import normalize_language
@@ -228,7 +228,7 @@ class EventPoller:
         arguments = routine.precheck["arguments"]
         tool = self._tool(event, arguments)
         if tool is not None and self._first_told(routine, tool.key):
-            self._tell(routine, notice(self.service._language(), display_name(tool.server, arguments)))
+            self._tell(routine, approval_for(self.service._language(), refusals(tool.server, tool.name, arguments)))
 
     def _tool(self, routine, arguments=None):
         service, when = self.service, routine.when

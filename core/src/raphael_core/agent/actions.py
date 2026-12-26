@@ -21,6 +21,59 @@ SAID_CHARS = 200
 SHOWN_AS_CARDS = frozenset({"next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
                             "proposal_create", "task_plan"})
 _APPS = {"googlecalendar":"Google Calendar", "github":"GitHub", "gmail":"Gmail", "notion":"Notion", "slack":"Slack", "googledrive":"Google Drive"}
+_MEDIA_ACTIONS = {
+    "image_generate": {
+        "en": ("Drawing a picture", "Drew a picture"),
+        "zh-TW": ("正在畫圖", "已畫好一張圖"),
+        "zh-CN": ("正在画图", "已画好一张图"),
+        "ja": ("絵を描いています", "絵を描きました"),
+        "ko": ("그림을 그리는 중", "그림을 그렸어요"),
+        "es": ("Dibujando una imagen", "Dibujé una imagen"),
+        "fr": ("Création d’une image", "Image créée"),
+        "de": ("Zeichne ein Bild", "Bild gezeichnet"),
+        "pt-BR": ("Desenhando uma imagem", "Desenhei uma imagem"),
+        "it": ("Sto disegnando un’immagine", "Ho disegnato un’immagine"),
+        "ru": ("Рисую картинку", "Картинка готова"),
+        "tr": ("Resim çiziyorum", "Resim çizdim"),
+        "th": ("กำลังวาดภาพ", "วาดภาพแล้ว"),
+        "vi": ("Đang vẽ tranh", "Đã vẽ tranh"),
+        "id": ("Sedang menggambar", "Selesai menggambar"),
+    },
+    "video_generate": {
+        "en": ("Making a video", "Made a video"),
+        "zh-TW": ("正在製作影片", "已做好一支影片"),
+        "zh-CN": ("正在制作视频", "已做好一个视频"),
+        "ja": ("動画を作っています", "動画を作りました"),
+        "ko": ("동영상을 만드는 중", "동영상을 만들었어요"),
+        "es": ("Creando un vídeo", "Creé un vídeo"),
+        "fr": ("Création d’une vidéo", "Vidéo créée"),
+        "de": ("Erstelle ein Video", "Video erstellt"),
+        "pt-BR": ("Criando um vídeo", "Criei um vídeo"),
+        "it": ("Sto creando un video", "Ho creato un video"),
+        "ru": ("Создаю видео", "Видео готово"),
+        "tr": ("Video hazırlıyorum", "Video hazırladım"),
+        "th": ("กำลังสร้างวิดีโอ", "สร้างวิดีโอแล้ว"),
+        "vi": ("Đang tạo video", "Đã tạo video"),
+        "id": ("Sedang membuat video", "Video selesai dibuat"),
+    },
+    "text_to_speech": {
+        "en": ("Recording speech", "Recorded speech"),
+        "zh-TW": ("正在錄製語音", "已錄好語音"),
+        "zh-CN": ("正在录制语音", "已录好语音"),
+        "ja": ("音声を録音しています", "音声を録音しました"),
+        "ko": ("음성을 녹음하는 중", "음성을 녹음했어요"),
+        "es": ("Grabando la voz", "Grabé la voz"),
+        "fr": ("Enregistrement de la voix", "Voix enregistrée"),
+        "de": ("Nehme Sprache auf", "Sprache aufgenommen"),
+        "pt-BR": ("Gravando a voz", "Gravei a voz"),
+        "it": ("Sto registrando la voce", "Ho registrato la voce"),
+        "ru": ("Записываю голос", "Голос записан"),
+        "tr": ("Ses kaydediyorum", "Sesi kaydettim"),
+        "th": ("กำลังบันทึกเสียงพูด", "บันทึกเสียงพูดแล้ว"),
+        "vi": ("Đang ghi âm giọng nói", "Đã ghi âm giọng nói"),
+        "id": ("Sedang merekam suara", "Suara selesai direkam"),
+    },
+}
 _ATTACHMENT_COPY = {
     "zh-TW": ("正在複製附件到電腦", "已複製附件到電腦"),
     "en": ("Copying an attachment to the computer", "Copied an attachment to the computer"),
@@ -159,6 +212,8 @@ def _sentence(tool, arguments, language, *, server=None):
     words = _WORDS.get(language, _WORDS["zh-TW"])
     args = {k: v for k, v in (arguments or {}).items() if not _PRIVATE.search(k)}
     short = str(tool).rsplit("/", 1)[-1].rsplit("__", 1)[-1]
+    if short in _MEDIA_ACTIONS and server in (None, "media"):
+        return _MEDIA_ACTIONS[short][language]
     if short == "attachment_to_computer":
         return _ATTACHMENT_COPY.get(language, _ATTACHMENT_COPY["zh-TW"])
     if short == "set_alarm":

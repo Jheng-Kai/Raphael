@@ -14,6 +14,8 @@ from ..brain.model_ref import split_api_ref
 from ..brain.settings import SettingsStore
 from ..protocol import RpcError
 from .common import ServiceError
+from .attachment_store import active_turn
+from .generated_media import Draft
 
 SPEECH_KEY = tool_key("media", "text_to_speech")
 SPEECH_TOOL = PluginTool(
@@ -51,13 +53,15 @@ class GenerationTools:
             choices = self.choices_for(kind, self.selected_model(kind))
             models = [row["reference"] for row in choices]
             properties = {"prompt": {"type": "string", "minLength": 1, "maxLength": 12000}}
+            properties["replaces"] = {"type": "array", "items": {"type": "string"}, "uniqueItems": True,
+                                      "description": "IDs of earlier images or videos from this turn to replace on success."}
             if models:
                 properties["model"] = {"type": "string", "enum": models}
             if kind == "image" and any(row.get("image_input") for row in choices):
                 properties["images"] = {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Stored attachment IDs to edit; never URLs or host paths."}
             schema = {"type": "object", "properties": properties, "required": ["prompt"], "additionalProperties": False}
-            description = ("Generate or edit an image and deliver its attachment in this conversation. " if kind == "image" else
-                           "Generate a video in an existing background task; delegate this long job first. Task Stop cancels polling and delivery. ")
+            description = ("Generate or edit an image for this conversation. " if kind == "image" else
+                           "Generate a video in an existing background task; delegate this long job first. Stop cancels polling. ")
             description += "Uses only the owner's explicit media model setting, independent of the conversational brain. The selected source bills API or subscription usage. If unset or unavailable, call once to show the existing media model row; never choose or substitute a model."
             tools.append(PluginTool(tool_key("media", kind + "_generate"), "media", kind + "_generate", description, schema, Tier.T1, pinned=True))
         if self.speech is not None and self.speech.enabled():
@@ -90,7 +94,7 @@ class GenerationTools:
         if not key.startswith("mcp:media/"):
             return await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
         if task_id:
-            row = self.conn.execute("SELECT member_id FROM worker_tasks WHERE id=?", (task_id,)).fetchone() if self.conn is not None else None
+            row = self.conn.execute("SELECT member_id, turn_id FROM worker_tasks WHERE id=?", (task_id,)).fetchone() if self.conn is not None else None
             if row is None:
                 return PluginResult(False, "blocked")
         tool = next((t for t in self.offered_for(0) if t.key == key), None)
@@ -119,6 +123,10 @@ class GenerationTools:
                                outcome="ok" if result.ok else "error", task_id=task_id)
             return result
         kind = tool.name.removesuffix("_generate")
+        turn = row["turn_id"] if task_id else active_turn()
+        draft = Draft(turn, task_id, tuple(arguments.get("replaces", ())))
+        if not draft.accepts(self.conn):
+            return PluginResult(False, "bad_arguments", "Use only IDs of images or videos you made in this turn.")
         selected = self.selected_model(kind)
         if kind == "video" and not task_id and self.choices_for("video", selected):
             return PluginResult(False, "background_required", "Delegate this video request to the existing background task, then call video_generate there. Do not call a provider in this chat.")
@@ -131,7 +139,8 @@ class GenerationTools:
                     value = state.get("progress")
                     progress(line + (f" · {int(value)}%" if isinstance(value, (int, float)) and 0 <= value <= 100 else ""))
             ledger = Ledger(SpendTracker(self.conn), purpose=kind) if self.conn is not None else None
-            data = await self.service.make(kind, arguments, selected_model=selected, progress=update, ledger=ledger)
+            data = await self.service.make(kind, arguments, selected_model=selected, progress=update, ledger=ledger, draft=draft)
+            data["note"] = f"The person gets this {kind} with your next answer, so name its ID in replaces if you redo it."
             result = PluginResult(True, text=json.dumps(data), billing={"model": data["model"], "cost_usd": data["cost_usd"]})
             if data.get("billing_source") == "subscription":
                 result.billing["billing_source"] = "subscription"

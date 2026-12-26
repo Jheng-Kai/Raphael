@@ -89,17 +89,29 @@ def local_identity(gate, task, item):
     if key == "mcp:local/local_exec":
         command = args.get("command")
         if (not isinstance(command, str) or args.get("keys") or secret_command(args) or unsafe_command(command, False)
-                or launches_on_screen(command) or any(hub.shell_reach(args))
+                or launches_on_screen(command)
                 or gate.command_facts(key, args) & {"protected", "delete", "destructive", "unknown", "pay"}):
             return None
         folder = hub.shell_start(args, task.member_id, os.path.expanduser("~"))
-        if not folder or protected_edit(folder) or not work_area.inside(folder, [root]):
+        if not folder or protected_edit(folder):
             return None
-        return [key, os.path.realpath(folder), root]
+        folder = os.path.realpath(folder)
+        targets = set()
+        projects, outside = hub.shell_reach(args, targets=targets)
+        if (projects or any(protected_edit(path) for path in targets) or
+                work_area.reach(hub.settings, task.member_id, folder, hub.owner_files.member_folders) == work_area.PROJECT):
+            return None
+        external = bool(outside) or not work_area.inside(folder, [root])
+        if external and (not os.path.isdir(folder) or outside and not targets):
+            return None
+        identity = [key, folder, root]
+        if external:
+            identity.append(sorted(targets))
+        return identity, external, folder
     if owner_file_tool(key) in ("write_file", "edit_file"):
         path = gate.edit_path(key, args)
-        if (not path or protected_edit(path) or protected_edit(args.get("path")) or not work_area.inside(path, [root])
-                or hub.owner_files.reach(args, task.member_id) != "inside"):
+        reach = hub.owner_files.reach(args, task.member_id)
+        if not path or protected_edit(path) or protected_edit(args.get("path")) or reach not in (work_area.INSIDE, work_area.OUTSIDE):
             return None
         if "file" not in item:
             reads, origin = hub.owner_files.reads, ("task", task.id)
@@ -110,7 +122,7 @@ def local_identity(gate, task, item):
         version = item["file"]
         if path != version["path"] or bool(version["seen"]) != os.path.lexists(path):
             return None
-        return [key, version, root]
+        return [key, version, root], reach == work_area.OUTSIDE or not work_area.inside(path, [root]), None
 
 
 def binding(gate, task, item, *, display=False):
@@ -121,16 +133,21 @@ def binding(gate, task, item, *, display=False):
 def scoped_binding(gate, task, item, display):
     key, args = item["key"], item["arguments"]
     local = key == "mcp:local/local_exec" or owner_file_tool(key)
-    destructive = False
+    destructive = external = False
+    folder = None
     tier = gate.tier_now(key, args)
-    if (tier is None or gate.data_floor.access(key, args) is not None or gate.firm_confirmation(key, args)
+    if (tier is None or gate.data_floor.access(key, args) is not None
+            or gate.firm_confirmation(key, args) and not (local and gate.outside_work_folder(key, args))
             or gate.destructive_change(key, args) or gate.refused_for_call(key, args)):
         return None
     if item["kind"] == BUILTIN and key in ("web_search", "web_read"):
         identity, app, fingerprint = key, item["server"], ""
         label = sentence(key, args, task.language)[0]
     elif local:
-        if tier != Tier.T2 or not (identity := local_identity(gate, task, item)):
+        if tier not in (Tier.T2, Tier.T3) or not (bound := local_identity(gate, task, item)):
+            return None
+        identity, external, folder = bound
+        if tier == Tier.T3 and (not external or gate.permission(key, args) != "card"):
             return None
         app, fingerprint = "", ""
         label = sentence(key, args, task.language, server=item["server"])[0]
@@ -140,7 +157,7 @@ def scoped_binding(gate, task, item, display):
             tier = Tier[item["tier"]]
     else:
         return None
-    press_only = destructive or tier >= Tier.T3
+    press_only = external or destructive or tier >= Tier.T3
     scopes = gate.scopes(key, args) if item["kind"] == BUILTIN or local else call_scopes(key, args)
     standing = bool(not press_only and gate._safety and gate.ask_first and not item["rule"]
                     and (scopes if local else gate.can_stand(key, args)))
@@ -148,7 +165,7 @@ def scoped_binding(gate, task, item, display):
                           turn=task.turn_id, routine=item["revision"], id=item["id"], connection=identity,
                           app=app, label=label, scopes=scopes, press=press_only, standing=standing, mode=gate._settings.get("action_mode")))
     return dict(digest=stamp, action_digest=action_digest(key, args), tier=tier.name, service=app, summary=label, fingerprint=fingerprint,
-                 always=standing, press_only=press_only)
+                 always=standing, press_only=press_only, **({"folder": folder} if folder else {}))
 
 
 def capture(run, ref, args, alias, rule):
@@ -208,7 +225,21 @@ def views(service, tasks):
                 state = "expired"
             card = {k: item[k] for k in ("id", "digest", "always", "service", "expires_at_ms", "summary")}
             args = item["arguments"]
-            if item["kind"] == MCP:
+            if item.get("folder"):
+                detail = item["folder"] + "\n" + args["command"]
+            elif item.get("file"):
+                path = item["file"]["path"]
+                if "content" in args:
+                    detail = path + "\n" + args["content"]
+                else:
+                    before = "- " + args["old_string"].replace("\n", "\n- ")
+                    after = "+ " + args["new_string"].replace("\n", "\n+ ")
+                    if args.get("replace_all"):
+                        from .routine_words import LOCAL_ACTIONS
+                        from ..ui_languages import normalize_language
+                        path += "\n" + LOCAL_ACTIONS[normalize_language(task.language)][3]
+                    detail = "\n".join((path, before, after))
+            elif item["kind"] == MCP:
                 from ..connectors.service import META_EXECUTE
                 target = args
                 if item["name"] == META_EXECUTE and "tools" in args:

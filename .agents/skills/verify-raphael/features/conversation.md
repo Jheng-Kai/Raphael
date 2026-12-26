@@ -191,6 +191,8 @@ and a real touchpad's momentum.
 
 ## Our own media players, and media that load once (R-MEDIA-01, R-MEDIA-02, R-MEDIA-03, R-MEDIA-05, R-MEDIA-06)
 
+Generate a picture or video and check it during work. The work line names drawing, video or speech in the current language. A redo with `replaces` leaves only the successful replacement in the next reply, in a room, in the viewer and in the library. Stop, failure or restart releases the last saved version. Two separate pictures both arrive (R-MEDIA-09).
+
 No media plays in the system's default player (it carries a download control), and whatever can be cached is cached. Every video and sound plays in our own player (`media-player.ts`: `videoPlayerHTML`, `audioPlayerHTML`, bound by
 `attachment-media.ts` `sync()` through `bindPlayers`), never the browser's (`controls` is never drawn; `controlslist`,
 `disablepictureinpicture`, `disableremoteplayback`). Its full screen is the lightbox (`openLightbox` in `media-lightbox.ts`). A member's video

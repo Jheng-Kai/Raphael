@@ -67,22 +67,22 @@ ROOM_SKIPPED = {
     "vi": ("Đã bỏ qua", "cần phê duyệt"),
 }
 
-OFFERED = {
-    "en": "I need your approval for this step ({action}).",
-    "zh-TW": "這一步需要你同意才能繼續（{action}）。",
-    "zh-CN": "这一步需要你同意才能继续（{action}）。",
-    "ja": "この操作には承認が必要です（{action}）。",
-    "ko": "이 작업에는 승인이 필요해요({action}).",
-    "es": "Necesito tu aprobación para este paso ({action}).",
-    "fr": "J’ai besoin de votre accord pour cette étape ({action}).",
-    "de": "Für diesen Schritt brauche ich deine Zustimmung ({action}).",
-    "pt-BR": "Preciso da sua aprovação para esta etapa ({action}).",
-    "it": "Per questo passaggio serve la tua approvazione ({action}).",
-    "ru": "Для этого шага нужно ваше разрешение ({action}).",
-    "vi": "Tôi cần bạn cho phép để thực hiện bước này ({action}).",
-    "th": "ขั้นตอนนี้ต้องได้รับอนุญาตจากคุณก่อน ({action})",
-    "id": "Saya perlu persetujuan Anda untuk langkah ini ({action}).",
-    "tr": "Bu adım için onayınız gerekiyor ({action}).",
+LOCAL_ACTIONS = {
+    "en": ("Access to files on this computer", "Running commands on this computer", "Using the member’s computer", "Replace all matches"),
+    "zh-TW": ("存取這台電腦上的檔案", "在這台電腦上執行指令", "使用成員的電腦", "全部取代"),
+    "zh-CN": ("访问这台电脑上的文件", "在这台电脑上运行命令", "使用成员的电脑", "全部替换"),
+    "ja": ("このパソコンのファイルへのアクセス", "このパソコンでのコマンド実行", "メンバーのパソコンの使用", "すべて置換"),
+    "ko": ("이 컴퓨터의 파일에 접근하기", "이 컴퓨터에서 명령 실행하기", "멤버의 컴퓨터 사용하기", "모두 바꾸기"),
+    "es": ("Acceder a los archivos de este equipo", "Ejecutar comandos en este equipo", "Usar el equipo del miembro", "Reemplazar todas las coincidencias"),
+    "fr": ("L’accès aux fichiers de cet ordinateur", "L’exécution de commandes sur cet ordinateur", "L’utilisation de l’ordinateur du membre", "Tout remplacer"),
+    "de": ("Zugriff auf Dateien auf diesem Computer", "Befehle auf diesem Computer ausführen", "Den Computer des Mitglieds verwenden", "Alle Treffer ersetzen"),
+    "pt-BR": ("Acessar arquivos neste computador", "Executar comandos neste computador", "Usar o computador do membro", "Substituir todas as ocorrências"),
+    "it": ("Accedere ai file di questo computer", "Eseguire comandi su questo computer", "Usare il computer del membro", "Sostituisci tutte le occorrenze"),
+    "ru": ("Доступ к файлам на этом компьютере", "Выполнение команд на этом компьютере", "Использование компьютера участника", "Заменить все совпадения"),
+    "vi": ("Truy cập tệp trên máy tính này", "Chạy lệnh trên máy tính này", "Sử dụng máy tính của thành viên", "Thay thế tất cả"),
+    "th": ("การเข้าถึงไฟล์ในคอมพิวเตอร์เครื่องนี้", "การเรียกใช้คำสั่งในคอมพิวเตอร์เครื่องนี้", "การใช้คอมพิวเตอร์ของสมาชิก", "แทนที่ทั้งหมด"),
+    "id": ("Mengakses berkas di komputer ini", "Menjalankan perintah di komputer ini", "Menggunakan komputer anggota", "Ganti semua yang cocok"),
+    "tr": ("Bu bilgisayardaki dosyalara erişmek", "Bu bilgisayarda komut çalıştırmak", "Üyenin bilgisayarını kullanmak", "Tüm eşleşmeleri değiştir"),
 }
 
 INCOMPLETE = {

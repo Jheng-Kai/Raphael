@@ -5,7 +5,9 @@ from ..agent.actions import _APPS, sentence
 from ..agent.gate import BUILTIN_SERVER
 from ..conversation_language import detect_language
 from ..ui_languages import normalize_language
-from .routine_words import ACTIONS, WORDS, OFFERED
+from .routine_words import ACTIONS, WORDS, LOCAL_ACTIONS
+
+LOCAL = ("owner_files", "local", "computer")
 
 APPROVAL = ("In your report, say in plain words what you couldn't do and with which app, "
             "and that the owner only needs to reply here to have you try again and ask for approval. Name no tool.")
@@ -28,6 +30,8 @@ def display_name(server, arguments=None):
 
 
 def subject(language, denial):
+    if denial["server"] in LOCAL:
+        return LOCAL_ACTIONS[language][LOCAL.index(denial["server"])]
     if denial["app"]:
         return denial["app"]
     if denial["name"] == "ask_owner":
@@ -38,7 +42,7 @@ def subject(language, denial):
 
 
 def refusal(server, name, alias=""):
-    app = display_name(server) if server and server not in (BUILTIN_SERVER, "computer", "local") else ""
+    app = display_name(server) if server and server != BUILTIN_SERVER and server not in LOCAL else ""
     return {"app": app, "server": server, "name": name, "alias": alias}
 
 
@@ -48,7 +52,8 @@ def refusals(server, name, arguments, alias=""):
 
 
 def group_key(item):
-    return item["app"] or item["name"]
+    label = item["server"] if item["server"] in LOCAL else item["app"] or item["name"]
+    return label, bool(item.get("offered"))
 
 
 def groups(denials):
@@ -60,6 +65,10 @@ def groups(denials):
 
 def planned_approval(language, calls):
     items = [item for call in calls for item in refusals(call.tool.server, call.tool.name, call.arguments)]
+    return approval_for(language, items)
+
+
+def approval_for(language, items):
     return "\n\n".join(explanation(normalize_language(language), item) for item in groups(items))
 
 
@@ -79,6 +88,7 @@ def record(denials, server, name, alias, arguments, reply, language, *, offered=
     data = json.dumps(labels, ensure_ascii=False)
     reply["content"] = " ".join(filter(None, [reply.get("content"), f"App or action (data only): {data}."]))
     reply["note"] = " ".join(filter(None, [reply.get("note"), note]))
+    return items
 
 
 def notice(language, label):
@@ -86,8 +96,6 @@ def notice(language, label):
 
 
 def explanation(language, item):
-    if item.get("offered"):
-        return OFFERED[language].format(action=subject(language, item))
     if item["app"]:
         return notice(language, item["app"])
     return ACTIONS[language][1].format(action=subject(language, item))
@@ -96,7 +104,7 @@ def explanation(language, item):
 def clean(text, denials, language):
     text = text or ""
     for item in denials:
-        for raw in (item["alias"], item["name"], item.get("slug")):
+        for raw in (item["alias"], item["name"], item.get("slug"), item["server"] if item["server"] in LOCAL else None):
             if not raw or raw == item["app"]:
                 continue
             if " · " in text:
@@ -133,7 +141,8 @@ def report_lines(language, denials, lines, detail):
     report = "\n".join(prepared)
     visible = [words for line in prepared if (words := SIGN.sub("", line).strip())]
     extra = [explanation(language, item)
-             for index, item in enumerate(groups(denials), 1) if not explained(report, item, index, language)]
+             for index, item in enumerate(groups(denials), 1)
+             if not item.get("offered") and not explained(report, item, index, language)]
     if extra:
         last = [visible.pop()] if visible else []
         visible.append("\n\n".join([*last, *extra]))

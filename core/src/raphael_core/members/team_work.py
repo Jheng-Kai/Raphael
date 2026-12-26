@@ -10,6 +10,7 @@ from ..home_digest import _ended
 from ..memory.scan import _findings, find_secret, preview_continues_secret
 from ..protocol import invalid_params
 from ..services.attachment_store import ID
+from ..services.generated_media import SENT
 from .library import _links
 
 
@@ -185,7 +186,7 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
 
     for row in conn.execute(
         f"SELECT m.*,{performer_sql('t')} AS member_id FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id"
-        " WHERE m.kind IN ('media','reply') AND m.at_ms>=? AND m.at_ms<=?", (start, now_ms)):
+        f" WHERE m.kind IN ('media','reply') AND {SENT} AND m.at_ms>=? AND m.at_ms<=?", (start, now_ms)):
         if row["kind"] == "reply":
             reply(row["member_id"], row["text"], row["at_ms"])
         else:

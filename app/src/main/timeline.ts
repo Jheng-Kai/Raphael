@@ -27,7 +27,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 
 import { plainReplies } from "../shared/anime";
 import { messageExpandHTML } from "./message-preview";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, turnLineArrival, turnMessageOrder, type TurnPart } from "./conversation";
+import { TYPED, VOICE, delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, sentMessages, turnLineArrival, turnMessageOrder, type TurnPart } from "./conversation";
 import { receivedLineHTML } from "./exchange-line";
 import { isBotRename, isSettledDraftTurn, settledDraftHTML } from "./member-draft";
 import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentHTML, type KnownFiles } from "./message-content";
@@ -238,7 +238,7 @@ function turnFiles(turn: AgentTurn): TurnAttachment[] {
   let files = filesOfTurn.get(turn);
   if (!files) {
     files = (turn.attachments ?? []).filter(file => typeof file.id === "string" && STORED_FILE.test(file.id) && typeof file.name === "string");
-    for (const message of turn.messages ?? []) {
+    for (const message of sentMessages(turn)) {
       if (message.kind !== "media") continue;
       try {
         const file = JSON.parse(message.text)?.attachment as TurnAttachment | undefined;
@@ -379,7 +379,7 @@ export function hasConversationCards(turn: AgentTurn): boolean {
     turn.pairings?.length || turn.templates?.length || turn.permissions?.some(waitsForYes) ||
     turn.drafts?.some(draft => showsMailCard(turn, draft)) || turn.pages?.length ||
     turn.owner_questions?.some(question => showsOwnerQuestion(turn, question)) ||
-    turn.messages?.some(message => message.kind === "media" && (mediaMissing(message.text) || mediaAttachment(message.text))));
+    sentMessages(turn).some(message => message.kind === "media" && (mediaMissing(message.text) || mediaAttachment(message.text))));
   cardPresence.set(turn, shown);
   return shown;
 }
@@ -387,7 +387,7 @@ export function hasConversationCards(turn: AgentTurn): boolean {
 export function conversationCardsHTML(turn: AgentTurn, memberName?: string, pictureActions?: string): string {
   return connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + permissionCardsHTML(turn, () => false, memberName) +
     mailCardsHTML(turn) + pageCardsHTML(turn) + ownerQuestionsHTML(turn) +
-    (turn.messages ?? []).filter(message => message.kind === "media").map(message => artifactHTML(message.text, message.seq, replySpeaks(turn), pictureActions === undefined ? undefined : { actions: pictureActions })).join("");
+    sentMessages(turn).filter(message => message.kind === "media").map(message => artifactHTML(message.text, message.seq, replySpeaks(turn), pictureActions === undefined ? undefined : { actions: pictureActions })).join("");
 }
 
 const replySpeaks = (turn: AgentTurn): boolean => !!turn.text?.trim() || (turn.messages ?? []).some(message => message.kind === "reply" && message.text.trim());
@@ -837,7 +837,7 @@ function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, r
   const steps = shownSteps(turn).filter(step => step.kind !== "model");
   const rows = actions.length ? actions.map(action => `<li>${esc(action.past)}${action.outcome && action.outcome !== "ok" ? ` · ${esc(reasonText({kind:"tool", tool:"", server:null, ms:0, at_ms:0, outcome:action.outcome, reason:action.reason ?? null}))}` : ""}</li>`).join("") : steps.length ? steps.map(step => `<li>${esc(pastStep(step))}${!step.missing && step.outcome !== "ok" ? ` · ${esc(reasonText(step))}` : ""}</li>`).join("") : messages.map(message => `<li class="work-progress">${messageHTML(message.text, query)}</li>`).join("");
   const meta = [esc(answerMeta(turn)), ...shownSteps(turn).map(mediaBillHTML)].filter(Boolean).join(" · ");
-  const detail = hasDetail(turn) && (!turn.messages?.length || turn.status === "error" || turn.task?.state === "failed");
+  const detail = hasDetail(turn) && (!sentMessages(turn).length || turn.status === "error" || turn.task?.state === "failed");
   const body = (rows ? `<ol class="work-sentences">${rows}</ol>` : "") + events + (detail ? `<pre class="failure-detail">${highlightHTML(turn.detail, query)}</pre>` : "") + (meta ? `<p class="work-meta">${meta}</p>` : "");
   if (!body) return prerequisites;
   return prerequisites + `<div class="work-section think-box${open ? " is-open" : ""}" data-thinking-turn="${turn.id}">` +
@@ -845,7 +845,7 @@ function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, r
 }
 
 function prerequisitesHTML(turn: AgentTurn): string {
-  const media = (turn.messages ?? []).filter(m => m.kind === "media");
+  const media = sentMessages(turn).filter(m => m.kind === "media");
   const stated = new Set(media.map(m => missingKey(m.text)).filter(Boolean));
   const replied = replySpeaks(turn);
   const note = replied ? missingRepairHTML : missingHTML;
@@ -1126,7 +1126,7 @@ function joinClasses(body: string, mine: string, ra: string, below: string, owne
 export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: boolean, look: TurnLook): string {
   const id = esc(turn.id);
   const query = look.query ?? "";
-  const hasMsgs = (turn.messages?.length ?? 0) > 0;
+  const hasMsgs = sentMessages(turn).length > 0;
   const settledDraft = isSettledDraftTurn(turn);
   const resumed = sourceOf(turn) === "connector";
   const handed = exchangeTurn(turn);

@@ -846,14 +846,15 @@ class TaskRun:
                 detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
+        denials = None
         if self.from_routine and reply.get("kind") in ("approval_required", "descriptor_changed"):
             from .routine_offers import capture
             rule = reply.pop("approval_rule", False)
             offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule)
-            record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
+            denials = record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
         elif reply.get("reason"):
             self.denials.append((ref.name, reply.pop("reason")))
-        self._note_result(ref, reply, arguments, name)
+        self._note_result(ref, reply, arguments, name, denials)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)
         self._note_file(ref, arguments, bool(reply.get("ok")))
@@ -879,22 +880,19 @@ class TaskRun:
         if reply.get("billing"):
             fields["cost_usd"] = reply["billing"]["cost_usd"] or 0
         self._end_step(sent, **fields)
-        if reply.get("ok") and (ref is not None and (ref.server == "media" or ref.server == "computer" and ref.name in ("attach_file", "dataset"))):
-            from ..services.artifacts import artifact_payload
-            payload = artifact_payload(reply.get("content", ""), self._attachment_store)
-            if payload:
-                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
+        if ref.server in ("media", "computer"):
+            from ..services.artifacts import deliveries, artifact_payload
+            from ..services.generated_media import GENERATORS
+            content = reply.get("content", "")
+            if reply.get("ok") and ref.server == "media" and ref.name in GENERATORS:
+                if payload := artifact_payload(content, self._attachment_store):
+                    for key in arguments.get("replaces", ()):
+                        self.attachment_outputs.pop(key, None)
+                    self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
+            for payload in deliveries(ref, reply.get("ok"), reply.get("kind"), content, self._attachment_store):
+                if "attachment" in payload:
+                    self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
                 self._artifact(payload)
-        elif reply.get("ok") and ref is not None and ref.server == "computer":
-            from ..services.artifacts import delivered_payloads
-            for payload in delivered_payloads(reply.get("content", ""), self._attachment_store):
-                self.attachment_outputs[payload["attachment"]["id"]] = payload["attachment"]
-                self._artifact(payload)
-        if not reply.get("ok") and ref.server == "media":
-            from ..failures import missing_for
-            missing = missing_for(reply.get("kind"), ref.name)
-            if missing:
-                self._artifact({"missing": missing.wire()})
         if reply.get("kind") == "approval_required":
             return {**reply, "kind": "not_made"}
         return reply
@@ -1014,9 +1012,9 @@ class TaskRun:
                 + (f"The top-level arguments of {alias} are: {shape}. " if shape else "")
                 + "Try a different way: other arguments, another tool, or another source. Do not give up while another way is open.")
 
-    def _note_result(self, ref: ToolRef, reply: dict, arguments, alias) -> None:
+    def _note_result(self, ref: ToolRef, reply: dict, arguments, alias, denials=None) -> None:
         ok = bool(reply.get("ok")) and command_failure(ref.name, reply.get("content")) not in NEVER_RAN
-        check_result(self, ref, alias, arguments, ok)
+        check_result(self, ref, alias, arguments, ok, denials)
         if ref.kind not in (BUILTIN, MCP):
             return
         if reply.get("ok"):
