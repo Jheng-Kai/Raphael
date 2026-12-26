@@ -157,6 +157,29 @@ def unsafe_command(command, external):
     return external or any(p.search(command) for p in _DANGEROUS) or bool(_OPAQUE.search(command))
 
 
+def starts_with_wait(command, *, windows):
+    pieces = shell_writes.split(command, windows=windows)
+    if not pieces:
+        return False
+    words = [token.text.lower() for token in pieces[0] if not token.redirect]
+    if len(words) < 2 or shell_writes.name_of(words[0]) not in (("sleep", "start-sleep") if windows else ("sleep",)):
+        return False
+    value = words[1]
+    scale = 1
+    if windows:
+        flag, _, inline = value.partition(":")
+        if flag in ("-s", "-seconds", "-milliseconds", "-m", "-ms"):
+            value = inline or (words[2] if len(words) > 2 else "")
+            scale = 0.001 if flag.startswith("-m") else 1
+    elif value.endswith(("s", "m", "h", "d")):
+        scale = {"s": 1, "m": 60, "h": 3600, "d": 86400}[value[-1]]
+        value = value[:-1]
+    try:
+        return float(value) * scale >= 20
+    except ValueError:
+        return False
+
+
 def command_prefixes(arguments, *, restrictions=False):
     command = arguments.get("command", "")
     if not isinstance(command, str):
@@ -234,6 +257,7 @@ class LocalTools:
         self.data_floor = DataFloor(conn)
         self.host, self.enabled = host or LocalHost(), enabled
         self.jobs = {}
+        self.wakes = None
         self.owner_files = OwnerFileTools(self.settings, self.data_floor)
         self.data_floor.work_place = self.own_place
 
@@ -400,6 +424,9 @@ class LocalTools:
         else:
             self.delegate.record_unrun(key, outcome=outcome, task_id=task_id)
 
+    def use_command_wakes(self, service):
+        self.wakes = service
+
     async def call(self, key, arguments, *, approver, task_id=None, pool=None):
         if (name := owner_file_tool(key)) is not None:
             return await self._owner_file(key, name, arguments, approver=approver, task_id=task_id)
@@ -424,10 +451,14 @@ class LocalTools:
                 return PluginResult(False, "forbidden", words)
             if (not present and not self._full_permission()) or owner is None:
                 return PluginResult(False, "presence_required", NO_CARD)
+            source = self.wakes.command_source(owner, turn[0] if turn else None) if self.wakes and present else None
+            conversation = (source.member_id, source.conversation_id) if source else None
             if key.endswith("/local_job"):
                 job = self.jobs.get(arguments["job_id"])
-                if job is None or job["owner"] != owner:
+                if job is None or (job["owner"] != owner and (not conversation or job.get("conversation") != conversation)):
                     return PluginResult(False, "not_found")
+                if job.get("wake") and (arguments.get("stop") or job["task"].done()):
+                    self.wakes.drop_command(arguments["job_id"])
                 if arguments.get("stop"):
                     job["task"].cancel()
                     await asyncio.gather(job["task"], return_exceptions=True)
@@ -448,6 +479,8 @@ class LocalTools:
                 return PluginResult(False, "approval_required", OUTSIDE_COMMAND)
             if approver == "none" or self.requires_approval(arguments) and approver != "user":
                 return result
+            if source and not arguments.get("background") and starts_with_wait(arguments["command"], windows=os.name == "nt"):
+                return PluginResult(False, "long_wait", "Nothing ran. Start the check with background:true and finish the turn.")
             timeout = min(arguments.get("timeout_seconds", DEFAULT_TIMEOUT_S), MAX_TIMEOUT_S)
             params = {"cwd": arguments.get("cwd") or command_folder(self.settings, member, self.owner_files.member_folders), "timeout_seconds": timeout}
             if len(self.jobs) >= 64:
@@ -466,11 +499,12 @@ class LocalTools:
             job_id, output, errors = uuid.uuid4().hex, Output(values=values), Output(values=values)
             audit_id = self.audit.add(server="local", tool="local_exec", tier="T2", approver=approver, outcome="ok", task_id=task_id)
             background = True
+            started = asyncio.get_running_loop().time()
+            interrupted = False
             task = asyncio.create_task(self._execute(arguments["command"], output=output, errors=errors, audit=audit_id, **params))
             running = {"job_id": job_id, "state": "running"}
             if not arguments.get("background"):
                 try:
-                    interrupted = False
                     if waits and len(self.jobs) < 64:
                         interrupted = await waits.wait(task, FOREGROUND_S)
                     else:
@@ -495,6 +529,14 @@ class LocalTools:
                                           "this job ID to get the result or stop it. Do not start the command again.")
             self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "turn_id": turn[0] if turn else None,
                                  "output": output, "errors": errors}
+            if source and not interrupted:
+                description = arguments.get("description", "").strip() or arguments["command"]
+                if logins:
+                    description = logins.redact_credentials(description)
+                self.wakes.watch_command(source, job_id, task, description, started)
+                self.jobs[job_id].update(conversation=conversation, wake=job_id)
+                running["message"] = ("This command keeps running after your turn and wakes you here with its result. "
+                                      "Say when you expect it and finish the turn without waiting or checking in between.")
             return PluginResult(True, text=json.dumps(running))
         except asyncio.CancelledError:
             outcome = "denied"
@@ -538,12 +580,19 @@ class LocalTools:
     def stop_session(self, session, *, turn_id=None):
         for job in self.jobs.values():
             if job["session"] == session and (turn_id is None or job["turn_id"] == turn_id):
-                job["task"].cancel()
+                self._stop_job(job)
+
+    def _stop_job(self, job):
+        if job.get("wake"):
+            self.wakes.drop_command(job["wake"])
+        job["task"].cancel()
 
     async def stop_task(self, task_id):
-        tasks = [job["task"] for job in self.jobs.values() if job["owner"] == ("task", task_id)]
-        for task in tasks:
-            task.cancel()
+        tasks = []
+        for job in self.jobs.values():
+            if job["owner"] == ("task", task_id):
+                self._stop_job(job)
+                tasks.append(job["task"])
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def aclose(self):

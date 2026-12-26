@@ -637,10 +637,9 @@ export function createAgent(app: AppContext, places?: {
   });
 
   let turns: AgentTurn[] = [];
-  let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[] } | undefined;
+  let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[]; commands?: { id: number; description: string }[] } | undefined;
   const pendingHere = (): OwnerQuestion[] => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [];
-  let canLoadEarlier = false;
-  let loadingEarlier = false;
+  let canLoadEarlier = false, loadingEarlier = false;
   let failure: (() => string) | null = null;
   let pending = false;
   let loads = 0;
@@ -1133,7 +1132,7 @@ export function createAgent(app: AppContext, places?: {
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    endThread(out, { cards, items, sent: sentHere, plan: plan ? { key: `plan:${kept!.id}`, body: plan } : undefined,
+    endThread(out, { commands: !turnWindow.after && pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.commands : undefined, cards, items, sent: sentHere, plan: plan ? { key: `plan:${kept!.id}`, body: plan } : undefined,
       presence: { key: `presence:${memberId()}:${conversationId()}`, live: tailPresence ? livePresenceHTML(shape, tailWords.progress, tailWords.words, tailWords.doer) : undefined,
         after: !plan && mounted.some(waitingTurn) ? last?.key : undefined, under: under ? livePresenceHTML(shape, undefined, false, tailWords.doer) : undefined } });
     return out;
@@ -1200,7 +1199,7 @@ export function createAgent(app: AppContext, places?: {
     }).join(",");
   }
   let renderedPage = "";
-  const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyStamp(turns), pendingHere(), proactive.planOf(conversationId()), outgoing, hearing, question, failure !== null, canLoadEarlier, loadingEarlier,
+  const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyStamp(turns), pendingHere(), pendingQuestions?.commands, proactive.planOf(conversationId()), outgoing, hearing, question, failure !== null, canLoadEarlier, loadingEarlier,
     [...state.stopping], [...state.sendingNow], [...state.rerunning], answering, searching]);
   function render(follow = false): void {
     renderedPage = pageStamp();
@@ -1408,7 +1407,7 @@ export function createAgent(app: AppContext, places?: {
       if (mine === loads) {
         newestReadId = delta && history.next_after_id !== undefined ? history.next_after_id : Math.max(newestReadId, ...history.turns.map(turn => turn.id));
         if (!earlier && !delta && staleVersion !== undefined && staleHistory.get(member) === staleVersion) staleHistory.delete(member);
-        pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [] };
+        pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [], commands: history.commands };
         proactive.keepPlan(chosen, history.plan);
         floatingQuestions.sync();
         drawComposer();
@@ -2696,6 +2695,7 @@ export function createAgent(app: AppContext, places?: {
     const act = (e.target as Element).closest<HTMLElement>("[data-act]");
     if (!act || (act as HTMLButtonElement).disabled) return;
     switch (act.dataset.act) {
+      case "stop-command": void api.workerCancel(Number(act.dataset.task)).then(() => load(false)).catch(error => toaster.info(describeError(error))); break;
       case "next-step": {
         const card = act.closest(".next-step");
         const buttons = card?.querySelectorAll("button");

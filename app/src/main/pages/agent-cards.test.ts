@@ -565,3 +565,22 @@ test("long permission messages keep order and survive a restart without replay",
   await Promise.all([a, b]);
   expect(calls).toEqual([first, second]);
 });
+
+test("waiting commands have three quiet lines and stop only the chosen job", async () => {
+  const commands = [4, 5, 6, 7, 8].map(id => ({ id, description: "Check <" + id + ">" }));
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands });
+  api.workerCancel.mockResolvedValue({ cancelled: true });
+  const agent = mount();
+  await flush();
+  const lines = [...agent.el.querySelectorAll(".tn-command")];
+  expect(lines).toHaveLength(4);
+  expect(lines[1]!.textContent).toContain("Check <5>");
+  expect(lines[3]!.textContent).toBe("+2");
+  expect(agent.el.querySelector(".tn-command .face")).toBeNull();
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  lines[1]!.querySelector("button")!.click();
+  await flush();
+  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(5);
+  expect(agent.el.querySelector(".tn-command")).toBeNull();
+  agent.hide();
+});

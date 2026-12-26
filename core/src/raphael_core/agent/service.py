@@ -6847,7 +6847,7 @@ class AgentService:
 
     def _task_plan(self, conversation_id: int | None) -> dict:
         plan = self.proactive.plan_of(conversation_id) if self.proactive is not None else None
-        return {"plan": plan} if plan else {}
+        return ({"plan": plan} if plan else {}) | getattr(self._background, "command_lines", lambda _: {})(conversation_id)
 
     async def _history_search(self, params: dict) -> dict:
         member_id = self._member_param(params)

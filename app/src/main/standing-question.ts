@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+import { esc, iconBtn } from "./ui";
 import { waitingTurn, type ThreadItem } from "./conversation";
 import { ownerQuestionHTML, standsLast } from "./permission-card";
 import type { ThreadLine } from "./thread-diff";
@@ -12,6 +14,7 @@ export function standingQuestions(turns: readonly AgentTurn[], pending: readonly
 const row = (kind: string, body: string): string => `<li class="tn ${kind}"><div class="ra"><div class="ra-body">${body}</div></div></li>`;
 
 export function endThread(out: ThreadLine[], end: {
+  commands?: { id: number; description: string }[];
   plan?: { key: string; body: string };
   presence: { key: string; live?: string; after?: string; under?: string };
   cards: readonly OwnerQuestion[];
@@ -24,6 +27,13 @@ export function endThread(out: ThreadLine[], end: {
     const at = presence.after === undefined ? out.length : out.findIndex(line => line.key === presence.after) + 1;
     out.splice(at, 0, { key: presence.key, html: row("tn-presence", presence.live) });
   }
+  const commands = end.commands ?? [];
+  for (const { id, description } of commands.slice(0, 3)) {
+    const label = esc(t("chat.waitingCommand", { p0: description }));
+    const stop = iconBtn("x", t("chat.stopCommand"), ` data-act="stop-command" data-task="${id}"`);
+    out.push({ key: `command:${id}`, html: row("tn-command", `<span>${label}</span>${stop}`) });
+  }
+  if (commands.length > 3) out.push({ key: "commands-more", html: row("tn-command", `+${commands.length - 3}`) });
   if (!cards.length) return;
   const unread = new Set(["hearing", ...end.sent.map(sent => sent.key), ...end.items.flatMap(item => item.kind === "turn" && waitingTurn(item.turn) ? [item.key] : [])]);
   let at = out.length;

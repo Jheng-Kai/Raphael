@@ -55,6 +55,7 @@ from ..agent.safety import PASS, asked_with, card_words
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, changed_project_rules, handoff_refused, project_rules_prompt, team_tools_for, roster_prompt_async
+from .alarms import Alarms
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
@@ -321,7 +322,7 @@ def _prompts(
     return system + ("" if cli else PUBLIC_PROGRESS_RULES), "\n\n".join(parts)
 
 
-class BackgroundService:
+class BackgroundService(Alarms):
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -358,6 +359,9 @@ class BackgroundService:
         self.member_folders = default_folders
         self.folder_target = lambda member: None
         self._metrics_conn = conn
+        self._command_jobs = {}
+        if bind := getattr(gate.plugins, "use_command_wakes", None):
+            bind(self)
         self.activity.task_source = self._activity_tasks
         self.activity.task_batch_source = self._activity_tasks_by_member
         self._spend = SpendTracker(conn, now_ms, tz)
@@ -1147,83 +1151,6 @@ class BackgroundService:
         self._changed(task_id, QUEUED)
         return task_id
 
-    def cancel_conversation_alarm(self, member_id, conversation_id):
-        with self._metrics_conn:
-            return self._cancel_alarm(f"alarm:{member_id}:conversation:{conversation_id}")
-
-    @staticmethod
-    def _alarm_key(source):
-        destination = f"thread:{source.thread_id}" if source.scope == "room" else f"conversation:{source.conversation_id}"
-        return f"alarm:{source.member_id}:{destination}"
-
-    def _cancel_alarm(self, key):
-        return bool(self._metrics_conn.execute(
-            "UPDATE worker_tasks SET state='cancelled',reason='cancelled',finished_at_ms=?,idempotency_key=NULL "
-            "WHERE idempotency_key=? AND state='queued' AND dispatch_policy='alarm'", (self._now_ms(), key)).rowcount)
-
-    def set_alarm(self, speaker, arguments, *, source_turn_id, language):
-        minutes, note = arguments.get("minutes"), arguments.get("note", "")
-        if (type(minutes) is not int or not 0 <= minutes <= 60 or not isinstance(note, str) or len(note) > 500
-                or minutes and not note.strip() or set(arguments) - {"minutes", "note"}):
-            return ToolResult("set_alarm", False, None, "bad_arguments",
-                              instruction="Give 1 to 60 whole minutes and a note of up to 500 characters, or 0 to cancel.")
-        source = self._source(source_turn_id)
-        if source is None or source.member_id != speaker.id or source.scope not in ("private", "room", "exchange"):
-            return ToolResult("set_alarm", False, None, "source_unavailable")
-        current = self._store.for_turns([source.id]).get(source.id)
-        if current and (current.mode == "delegate" or current.generation or current.reason == "stopping"):
-            return ToolResult("set_alarm", False, None, "blocked")
-        if self._host.disabled and minutes:
-            return ToolResult("set_alarm", False, None, "worker_disabled")
-        key = self._alarm_key(source)
-        now = self._now_ms()
-        due = now + minutes * 60_000
-        zone = self._zone()
-        with self._metrics_conn:
-            removed = self._cancel_alarm(key)
-            if not minutes:
-                return ToolResult("set_alarm", True, {"cancelled": removed})
-            request = f"Your alarm from {datetime.fromtimestamp(now / 1000, zone):%H:%M} rang: {note.strip()}"
-            row = self._metrics_conn.execute(
-                "INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,scope,room_id,thread_id,"
-                "from_member_id,idempotency_key,ready_at_ms,dispatch_policy,schedule_provenance) "
-                "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?)",
-                (now, source.session_id, language, request, speaker.id, source.scope, source.room_id, source.thread_id,
-                 speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id})))
-        self._queue.append(row.lastrowid)
-        self._ensure_pump()
-        return ToolResult("set_alarm", True, {"time": datetime.fromtimestamp(due / 1000, zone).strftime("%H:%M")})
-
-    def _ring_alarm(self, task):
-        destination = json.loads(task.schedule_provenance)
-        conversation = destination["conversation_id"]
-        if task.room_id is not None:
-            available = self._handoff_member_allowed(task.room_id, task.member_id) and self._metrics_conn.execute(
-                "SELECT 1 FROM room_threads WHERE room_id=? AND id=?", (task.room_id, task.thread_id)).fetchone()
-        else:
-            available = self._metrics_conn.execute("SELECT 1 FROM conversations WHERE id=? AND member_id=?",
-                                                   (conversation, task.member_id)).fetchone()
-        if not available:
-            self._store.delete(task.id)
-            return None
-        session = f"alarm:{task.id}"
-        with self._metrics_conn:
-            claimed = self._metrics_conn.execute(
-                "UPDATE worker_tasks SET session_id=?,idempotency_key=NULL WHERE id=? AND state='queued' "
-                "AND idempotency_key IS NOT NULL AND reason IS NOT 'stopping'", (session, task.id))
-            if not claimed.rowcount:
-                return None
-            turn_id = self._history.add(session_id=session, question="", route="worker", prefix="", text="", status="running",
-                source="alarm", member_id=task.member_id, peer_id=destination["peer_id"], conversation_id=conversation,
-                scope=task.scope, room_id=task.room_id, thread_id=task.thread_id, in_transaction=True)
-            self._metrics_conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (turn_id, task.id))
-            if task.scope == "room":
-                self._metrics_conn.execute(
-                    "INSERT INTO room_messages(room_id,thread_id,member_id,text,created,turn_id,request_id,kind) "
-                    "VALUES (?,?,?,'',?,?,?,'report')", (task.room_id, task.thread_id, task.member_id, self._now_ms(), turn_id, session))
-        self._notify("agent.turn", {"turn_id": turn_id, "member_id": task.member_id})
-        return self._store.get(task.id)
-
     def handoff(self, speaker, arguments, *, source_turn_id, language, approval=None, action=None):
         if configured := getattr(self, "owner_language", None):
             language = configured() or language
@@ -1926,9 +1853,11 @@ class BackgroundService:
                 self._attachments.pop(task_id,None)
                 self._room_context.pop(task_id,None)
                 continue
-            if task.dispatch_policy == "alarm" and task.ready_at_ms > self._now_ms():
-                next_alarm = task.ready_at_ms if next_alarm is None else min(next_alarm, task.ready_at_ms)
-                continue
+            if task.dispatch_policy == "alarm":
+                due = self._now_ms() + 1000 if self._command_held(task) else task.ready_at_ms
+                if due > self._now_ms():
+                    next_alarm = due if next_alarm is None else min(next_alarm, due)
+                    continue
             waiting.append(task)
         if self._alarm_timer is not None:
             self._alarm_timer.cancel()
@@ -3722,7 +3651,8 @@ class BackgroundService:
             "OR EXISTS (SELECT 1 FROM owner_questions q WHERE q.task_id=worker_tasks.id AND q.result IS NULL)) AS waiting_owner, "
             "(SELECT members.name FROM worker_tasks child JOIN members ON members.id=child.member_id "
             "WHERE child.parent_task_id=worker_tasks.id AND child.mode IS NOT 'delegate' AND child.state IN ('queued','running','waiting') ORDER BY child.id LIMIT 1) AS waiting_for "
-            f"FROM worker_tasks WHERE member_id IN ({','.join('?' for _ in chunk)}) AND state IN ('queued','running','waiting') AND NOT {HANDED_ON_SQL} ORDER BY id", chunk)]
+            f"FROM worker_tasks WHERE member_id IN ({','.join('?' for _ in chunk)}) AND state IN ('queued','running','waiting') AND NOT {HANDED_ON_SQL}"
+            " AND (idempotency_key IS NULL OR idempotency_key NOT LIKE 'command:%') ORDER BY id", chunk)]
             for task in tasks:
                 if task['waiting_for'] is None:
                     task.pop('waiting_for')
