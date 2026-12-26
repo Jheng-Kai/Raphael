@@ -104,25 +104,21 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
     body,
     content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
-    attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"`,
+    attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"${card.source === "routine" ? ` data-offer="${card.task_id}"` : ""}`,
   });
 }
 
-function reportPermissions(turn: AgentTurn, member?: string): string {
-  const rows = turn.task?.routine_permissions;
-  if (!rows?.length) return "";
-  const content = rows.map(card => {
-    const actions = actionHTML(card, true);
-    const label = card.tool ? card.summary : card.service + " · " + card.summary;
-    const detail = [card.message?.body, card.reason].filter(Boolean).join("\n");
-    const value = messageFields(card) + (card.reason ? `<pre class="local-command">${esc(card.reason)}</pre>` : "");
-    const fields = detail.length > 180 || detail.split("\n").length > 4 ? cardDisclosureHTML(card.id, value) : value;
-    return `<div data-permission-card="${esc(card.id)}" data-offer="${turn.task!.id}" data-digest="${esc(card.digest)}" data-card-state="${card.state}">` +
-      `<div class="card-well"><p class="card-body">${esc(label)}</p>${fields}</div>` +
-      (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : `<p class="card-body">${esc(card.explain || permissionStateText(card))}</p>`) + "</div>";
-  }).join("");
-  return cardHTML({ title: t("cards.permission", { p0: member || raphaelName() }), cls: "permission-card", status: "ready", hideStatus: true, content });
+function blockedStepHTML(card: PermissionCard, member?: string): string {
+  if (waitsForYes(card)) {
+    const shown = { ...card, explain: card.message ? undefined : card.summary, summary: card.reason || card.summary, reason: null };
+    return permissionCardHTML(card.service ? shown : { ...shown, kind: "local_command" }, true, member);
+  }
+  const outcome = card.explain || (card.state === "expired" || card.save_failed ? permissionStateText(card) : "");
+  return outcome ? `<p class="sys event-line">${esc(`${card.summary} · ${outcome}`)}</p>` : "";
 }
+
+const reportPermissions = (turn: AgentTurn, member?: string): string =>
+  (turn.task?.routine_permissions ?? []).map(card => blockedStepHTML(card, member)).join("");
 
 export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, memberName?: string): string {
   return (turn.permissions ?? []).filter(waitsForYes).map(card =>

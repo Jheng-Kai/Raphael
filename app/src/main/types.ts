@@ -429,6 +429,7 @@ export interface PermissionCard {
   save_failed?: boolean;
   state: "pending" | "allowed" | "always" | "denied" | "expired" | "cancelled";
   expires_at_ms: number;
+  task_id?: number;
 }
 
 export interface MailSender {
