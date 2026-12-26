@@ -9,7 +9,7 @@ const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
   "agent.readCannotCancel", "chat.rewindBusy", "chat.rewindReminder", "chat.rewindShared", "chat.rewindChanged",
   "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "backend.questionGone", "bgq.gone",
-  "card.busy", "cards.failed", "cards.templateLinkFailed",
+  "card.busy", "cards.failed", "chat.sendUnavailable", "cards.templateLinkFailed",
   "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",
   "chat.voiceFailed", "common.limitInvalid", "dictionary.020", "dictionary.021", "dictionary.024", "dictionary.029",
   "dictionary.030", "dictionary.031", "dictionary.032", "dictionary.033", "languages.002",

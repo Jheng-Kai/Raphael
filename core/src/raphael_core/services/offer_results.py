@@ -181,6 +181,10 @@ def hotel(row, args):
     return item, facts
 
 
+def flight_number(value):
+    return " " + value if isinstance(value, str) and re.fullmatch(r"[A-Z0-9]{2,3}[0-9]{1,4}[A-Z]?", value) else ""
+
+
 def leg(data):
     seconds = data["durationSeconds"]
     route = data["route"]
@@ -188,7 +192,7 @@ def leg(data):
             or not all(re.fullmatch("[A-Z]{3}", code) for code in route)
             or route[0] != data["from"] or route[-1] != data["to"]):
         raise ValueError
-    names = dict.fromkeys(clean(s["carrierName"], 60) for s in data["segments"])
+    names = dict.fromkeys(clean(s["carrierName"], 60) + flight_number(s.get("flightNumber")) for s in data["segments"])
     return {"airline": clean(" / ".join(names)), "from": route[0], "to": route[-1], "stops": route[1:-1],
             "depart": data["departureTime"], "arrive": data["arrivalTime"], "minutes": max(1, (seconds + 30) // 60)}
 

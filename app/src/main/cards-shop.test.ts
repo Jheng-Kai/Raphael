@@ -247,7 +247,7 @@ test("offers choose only available products and places in a private reply includ
   ] as const) {
     const root = draw(kind, data);
     expect(root.querySelector(".rich-form")).not.toBeNull();
-    const sync = mountOffers(root, vi.fn(), vi.fn(), () => "");
+    const sync = mountOffers(root, vi.fn(), vi.fn(), () => false);
     sync();
     expect(root.querySelector("[data-choose]")).toBeNull();
     root.className = "chat-message";
@@ -270,7 +270,7 @@ test("a single catalog offer keeps its source and can be chosen from the product
   const root = draw("products", { items: [bag], source: "Shopify" });
   root.className = "chat-message";
   root.dataset.reply = "true";
-  mountOffers(root, () => {}, async () => {}, () => "")();
+  mountOffers(root, () => {}, async () => {}, () => false)();
   expect(root.querySelector(".wx-foot")?.textContent).toBe("Shopify");
   expect(root.querySelectorAll("[data-choose]")).toHaveLength(1);
   expect(root.querySelector<HTMLElement>("article")?.dataset.pointText).toContain(bag.url);

@@ -62,7 +62,7 @@ def card(result):
 
 def trip(price, minutes):
     leg = {"from": "AAA", "to": "BBB", "route": ["AAA", "BBB"], "durationSeconds": minutes * 60,
-           "segments": [{"carrierName": "<b>Sky</b>"}], "departureTime": "2028-04-11T17:15:00", "arrivalTime": "2028-04-11T09:20:00"}
+           "segments": [{"carrierName": "<b>Sky</b>", "flightNumber": "SY 12<br>"}, {"carrierName": "Sky", "flightNumber": "SY128"}], "departureTime": "2028-04-11T17:15:00", "arrivalTime": "2028-04-11T09:20:00"}
     return {"price": price, "bookingUrl": URL, "outbound": leg,
             "inbound": {**leg, "from": "BBB", "to": "AAA", "route": ["BBB", "AAA"],
                         "departureTime": "2028-04-13T09:00", "arrivalTime": "2028-04-14T06:30"},
@@ -79,7 +79,7 @@ async def test_a_return_is_one_choice_with_local_times_and_the_cheapest_then_sho
     assert data["source"] == "Kiwi.com"
     assert [i["fare"] for i in data["items"]] == [299, 370, 330]
     item = data["items"][0]
-    assert item["airline"] == "Sky" and item["minutes"] == 620 and item["inbound"]["minutes"] == 620
+    assert item["airline"] == "Sky / Sky SY128" and item["minutes"] == 620 and item["inbound"]["minutes"] == 620
     assert "fare" not in item["inbound"] and item["bags"] == BAGS["en"].format(personalItem=1, cabinBag=1, checkedBag=0)
     assert requests[-1][1]["params"] == {"name": "search-flight", "arguments": {
         "flyFrom": "AAA", "flyTo": "BBB", "currency": "EUR", "departureDate": "11/04/2028", "returnDate": "13/04/2028",

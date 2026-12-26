@@ -260,7 +260,7 @@ test("each available travel offer can send the same quote as the row including i
     root.className = "chat-message";
     root.dataset.reply = "true";
     const taken: unknown[] = [], sent: unknown[] = [];
-    mountOffers(root, point => taken.push(point), async item => { sent.push(item.quote); }, () => "")();
+    mountOffers(root, point => taken.push(point), async item => { sent.push(item.quote); }, () => false)();
     expect(root.querySelectorAll("[data-choose]"), kind).toHaveLength(2);
     expect(root.querySelector("[data-sold-out] button")).toBeNull();
     const first = root.querySelector<HTMLElement>("article")!;
@@ -282,7 +282,7 @@ test("a local return across the date line keeps both durations with one price an
   root.className = "chat-message";
   root.dataset.reply = "true";
   root.innerHTML = replyContentHTML(fence("flights", [item]).replace("Guide", "Kiwi.com"));
-  mountOffers(root, () => {}, async () => {}, () => "")();
+  mountOffers(root, () => {}, async () => {}, () => false)();
   expect(root.querySelectorAll(".trip-route")).toHaveLength(2);
   expect(root.querySelectorAll(".trip-fare")).toHaveLength(1);
   expect(root.querySelectorAll("[data-choose]")).toHaveLength(1);

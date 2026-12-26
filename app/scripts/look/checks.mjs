@@ -6483,20 +6483,20 @@ export function checkRendered(name, context = {}) {
     const card = section?.querySelector(':scope > h2 + .slist');
     require(visible(heading) && visible(card), "Services has the shared section title and card");
     const rows = [...card.children];
-    require(rows.map(row => row.dataset.id).join() === "search,read,vision,pdf,speech", "one card holds the five capabilities in order");
+    require(rows.map(row => row.dataset.id).join() === "search,read,vision,pdf,speech,flights,hotels,products", "one card holds the providers and offer searches in order");
     const cardBox = card.getBoundingClientRect(), cardStyle = getComputedStyle(card);
     require(cardStyle.backgroundColor === tokenColour(card, '--panel') && parseFloat(cardStyle.borderTopWidth) > 0 && parseFloat(cardStyle.borderTopWidth) <= 1, "the card has the shared panel fill and hairline border");
     const sameEdge = (a, b) => Math.abs(a - b) <= 1;
-    for (const row of rows) {
-      const label = row.querySelector(':scope > .lbl');
+    for (const [index, row] of rows.entries()) {
+      const provider = index < 5, label = row.querySelector(':scope > .lbl');
       const text = label?.querySelector(':scope > .t');
       const detail = label?.querySelector(':scope > .t + .d');
       const controls = row.querySelector(':scope > .ctl');
       const toggle = controls?.querySelector(':scope > .tg[role="switch"]');
       const open = controls?.querySelector(':scope > .tg + .btn.icon.row[data-svc="open"]');
-      require(row.matches('.row.row-open') && visible(text) && visible(detail) && visible(toggle) && visible(open), `${row.dataset.id} uses the shared label and controls`);
+      require(row.matches('.row') && row.matches('.row-open') === provider && visible(text) && visible(detail) && visible(toggle) && (provider ? visible(open) : controls.children.length === 1), `${row.dataset.id} uses the shared label and controls`);
       const style = getComputedStyle(row), box = row.getBoundingClientRect();
-      require(style.minHeight === '56px' && sameEdge(box.height, rows[0].getBoundingClientRect().height), "all rows use the same Settings height");
+      require(style.minHeight === '56px' && (provider ? sameEdge(box.height, rows[0].getBoundingClientRect().height) : box.height >= 56), "rows keep the Settings height with room for search details");
       require(sameEdge(label.getBoundingClientRect().left, box.left) && sameEdge(controls.getBoundingClientRect().right, box.right), "labels and controls align to the row edges");
       require(label.getBoundingClientRect().right <= controls.getBoundingClientRect().left + 1, "the label and its controls do not overlap");
       if (!document.documentElement.matches('[data-keys]') || !row.querySelector(':focus-visible')) {

@@ -610,8 +610,8 @@ export function createAgent(app: AppContext, places?: {
   const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible, onQuote,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
   });
-  const drawOffers = mountOffers(thread, onQuote, send, () => composer.inert ? outHost.textContent || t("chat.sendUnavailable")
-    : !visible || roomPane.active || composer.hidden || answers.pending ? t("chat.sendUnavailable") : "");
+  const drawOffers = mountOffers(thread, onQuote, send,
+    () => composer.inert || !visible || roomPane.active || !!composer.hidden || answers.pending);
 
   const askCard = document.createElement("div");
   askCard.className = "ask-card-host";

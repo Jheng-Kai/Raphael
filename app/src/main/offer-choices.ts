@@ -7,15 +7,14 @@ function quote({ label, text }: RichPoint): MessageQuote {
   return { text, author: t("chat.aboutPoint", { p0: label }) };
 }
 
-export function mountOffers(thread: HTMLElement, take: (point: MessageQuote) => void, send: (choice: { text: string; quote: MessageQuote }) => Promise<void>, blocked: () => string) {
+export function mountOffers(thread: HTMLElement, take: (point: MessageQuote) => void, send: (choice: { text: string; quote: MessageQuote }) => Promise<void>, blocked: () => boolean) {
   let sending = false;
   thread.addEventListener(RICH_POINT, event => take(quote((event as CustomEvent<RichPoint>).detail)));
   thread.addEventListener("click", event => {
     const button = (event.target as Element).closest?.("button[data-choose]");
     const item = button?.closest<HTMLElement>("article[data-point]");
     if (!item || sending || !thread.contains(item)) return;
-    const reason = blocked();
-    if (reason) { toaster.info(reason); return; }
+    if (blocked()) { toaster.info(t("chat.sendUnavailable")); return; }
     sending = true;
     const point = { label: item.dataset.point!, text: item.dataset.pointText! };
     void send({ text: t("chat.takeItem"), quote: quote(point) }).finally(() => { sending = false; });
@@ -32,7 +31,7 @@ export function mountOffers(thread: HTMLElement, take: (point: MessageQuote) => 
         button.dataset.choose = "";
         button.textContent = t("chat.chooseItem");
         button.setAttribute("aria-label", button.textContent + " " + item.dataset.point);
-        const link = item.querySelector(":scope > a.message-link:last-child");
+        const link = item.querySelector(":is(.trip-fare, .trip-hotel .trip-cost, article) > a.message-link:last-child");
         if (link) {
           const links = document.createElement("span");
           links.className = "shop-links";

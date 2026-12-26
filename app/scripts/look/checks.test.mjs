@@ -146,9 +146,9 @@ it("checks the Tools card and rejects a highlighted row without keyboard focus",
     </style><div class="modal"><button class="close-button modal-x">Close</button><div class="modal-body"><div class="set-content">
       <header class="set-head"><h1 id="set-title">Tools</h1></header>
       <section class="sgroup" data-svc-section><h2>Services</h2><div class="slist">
-        ${["search", "read", "vision", "pdf", "speech"].map(id => `<div class="row row-open" data-id="${id}">
+        ${["search", "read", "vision", "pdf", "speech", "flights", "hotels", "products"].map((id, i) => `<div class="row${i < 5 ? " row-open" : ""}" data-id="${id}">
           <div class="lbl"><div class="t">${id}</div><div class="d">Current provider</div></div>
-          <div class="ctl"><button class="tg" role="switch"></button><button class="btn icon row" data-svc="open"></button></div>
+          <div class="ctl"><button class="tg" role="switch"></button>${i < 5 ? '<button class="btn icon row" data-svc="open"></button>' : ""}</div>
         </div>`).join("")}
       </div></section></div></div></div>`;
   for (const element of document.querySelectorAll(".modal-x, .set-content *")) {
@@ -160,7 +160,11 @@ it("checks the Tools card and rejects a highlighted row without keyboard focus",
   vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
   const check = () => checkRendered("tools-settings-template");
   try {
-    expect(check()).toEqual({ check: "tools-settings-template", rows: 5 });
+    expect(check()).toEqual({ check: "tools-settings-template", rows: 8 });
+    const search = document.querySelector('[data-id="flights"] .ctl');
+    const extra = search.appendChild(document.createElement("button"));
+    expect(check).toThrow("flights uses the shared label and controls");
+    extra.remove();
     const first = document.querySelector(".slist > .row");
     first.style.backgroundColor = "rgb(230, 230, 230)";
     expect(check).toThrow("rows without keyboard focus have no highlight");

@@ -115,6 +115,7 @@
 .thread > .tn.tn-asked + .tn.tn-under { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .work-section:not(.is-open) { display: none; }
 .tn-command .ra-body { display: flex; align-items: center; gap: var(--sp-1); color: var(--text-3); font-size: var(--fs-2xs); min-width: 0; }
+.thread > .tn-command + .tn-command { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .tn-command span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .message-work { color: var(--text-3); font-size: var(--fs-2xs); }
 .event-group .timeline-event { margin-block: var(--sp-2); }

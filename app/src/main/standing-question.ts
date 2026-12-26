@@ -33,7 +33,7 @@ export function endThread(out: ThreadLine[], end: {
     const stop = iconBtn("x", t("chat.stopCommand"), ` data-act="stop-command" data-task="${id}"`);
     out.push({ key: `command:${id}`, html: row("tn-command", `<span>${label}</span>${stop}`) });
   }
-  if (commands.length > 3) out.push({ key: "commands-more", html: row("tn-command", `+${commands.length - 3}`) });
+  if (commands.length > 3) out.push({ key: "commands-more", html: row("tn-command", `<span>+${commands.length - 3}</span>`) });
   if (!cards.length) return;
   const unread = new Set(["hearing", ...end.sent.map(sent => sent.key), ...end.items.flatMap(item => item.kind === "turn" && waitingTurn(item.turn) ? [item.key] : [])]);
   let at = out.length;

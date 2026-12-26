@@ -10,8 +10,9 @@ from ..services import OFFER_SEARCHES, WEB_ACTIONS
 from .guards import canonical
 from .tool_results import CHECK_EXISTING_EFFECT
 
-CARD_GUIDE = ("<harness_note>Try search_flights, search_hotels or search_products first, and use find_tools for cards "
-              "of places, cars, events and deliveries instead of a picture nobody can click.</harness_note>")
+CARD_GUIDE = ("<harness_note>Things to choose from go in a card, not in a list or a picture. For flights, hotels and products try "
+              "search_flights, search_hotels and search_products first. Restaurants, shops, sights and deliveries: show_items. "
+              "Cars and events: show_trip. find_tools returns their inputs.</harness_note>")
 CARD_SOURCES = {*OFFER_SEARCHES, "map", "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
 COMMANDS = frozenset({"vm_exec", "local_exec"})
 NEVER_RAN = frozenset({"exit 126", "exit 127"})

@@ -1,5 +1,5 @@
 ===== the first search before using a card =====
-<harness_note>Try search_flights, search_hotels or search_products first, and use find_tools for cards of places, cars, events and deliveries instead of a picture nobody can click.</harness_note>
+<harness_note>Things to choose from go in a card, not in a list or a picture. For flights, hotels and products try search_flights, search_hotels and search_products first. Restaurants, shops, sights and deliveries: show_items. Cars and events: show_trip. find_tools returns their inputs.</harness_note>
 
 ===== the same call with the same result, again and again =====
 <harness_note>3 identical calls in a row to web_search, with the same arguments and the same result. Do not repeat it: change the arguments, use another tool, or go on with what you have.</harness_note>

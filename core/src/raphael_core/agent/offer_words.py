@@ -23,7 +23,7 @@ ACTIVITY = {
         "ja": ("ホテルを検索中", "ホテルを検索しました"),
         "ko": ("호텔 검색 중", "호텔 검색 완료"),
         "es": ("Buscando hoteles", "Busqué hoteles"),
-        "fr": ("Recherche de hôtels", "Recherche terminée pour les hôtels"),
+        "fr": ("Recherche d’hôtels", "Recherche terminée pour les hôtels"),
         "de": ("Suche nach Hotels", "Nach Hotels gesucht"),
         "pt-BR": ("Buscando hotéis", "Busquei hotéis"),
         "it": ("Cerco hotel", "Ho cercato hotel"),
