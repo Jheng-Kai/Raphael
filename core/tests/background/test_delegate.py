@@ -775,3 +775,49 @@ async def test_a_sub_worker_is_given_the_rules_of_its_members_chosen_project(mak
     await delegate(rig, member, source, goal="Fix the parser")
     sent = json.dumps(rig.client.chat_calls[0]["messages"], ensure_ascii=False)
     assert "Name every branch after its ticket." in sent and "Please split this big job up." not in sent
+
+
+async def test_steering_releases_a_batch_and_collect_keeps_the_same_children(make_rig):
+    from raphael_core.worker.turn_waits import TurnWaits
+    rig = make_rig()
+    member, source = member_turn(rig)
+    waits = TurnWaits(rig.conn, turn_id=source.id)
+    gate = Gate()
+    rig.client.replies.extend([gate.hold] * 2)
+    running = asyncio.create_task(delegate(rig, member, source, tasks=[{"goal": "one"}, {"goal": "two"}]))
+    await until(lambda: gate.active == 2)
+    waits.interrupt()
+    result = await asyncio.wait_for(running, 1)
+    key = result.data["collect"]
+    assert gate.active == 2 and len(result.data["workers"]) == 2
+    assert not (await delegate(rig, member, source, collect=key + 1)).ok
+    gate.release.set()
+    done = await delegate(rig, member, source, collect=key)
+    assert done.ok and "Part done" in str(done.data) and len(children(rig)) == 2
+    assert not waits.pending()
+
+
+@pytest.mark.parametrize("stop", [False, True])
+async def test_an_interrupted_batch_must_finish_or_stop_with_its_turn(make_rig, stop):
+    from raphael_core.worker.turn_waits import TurnWaits
+
+    rig = make_rig()
+    member, source = member_turn(rig)
+    waits = TurnWaits(rig.conn, turn_id=source.id)
+    gate = Gate()
+    rig.client.replies.extend([gate.hold] * 2)
+    working = asyncio.create_task(delegate(rig, member, source, tasks=[{"goal": "one"}, {"goal": "two"}]))
+    await until(lambda: gate.active == 2)
+    waits.interrupt()
+    await asyncio.wait_for(working, 1)
+    if stop:
+        waits.cancel()
+        await until(lambda: gate.active == 0)
+        assert [row["state"] for row in children(rig)] == ["cancelled", "cancelled"]
+    else:
+        final = asyncio.create_task(waits.finish())
+        await asyncio.sleep(0)
+        assert not final.done()
+        gate.release.set()
+        assert (await asyncio.wait_for(final, 2)).count("Part done") == 2
+        assert not waits.pending()

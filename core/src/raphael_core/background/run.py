@@ -293,6 +293,8 @@ class TaskRun:
         self._gate = gate
         self._tools = tools
         self._store = store
+        from ..worker.turn_waits import TurnWaits
+        self.waits = TurnWaits(getattr(store, "_conn", None), task_id=task_id)
         self._effects = EffectReceipts(store._conn)
         initial = store.get(task_id)
         owner_text = request if (initial and initial.scope == "private" and initial.dispatch_policy != "alarm" and
@@ -332,6 +334,7 @@ class TaskRun:
 
     def cancel(self) -> None:
         self.cancelled = True
+        self.waits.cancel()
         if self._in_plugin_call:
             self.call_cut_off = True
         for task in list(self._live):
@@ -645,6 +648,8 @@ class TaskRun:
         name_calls(turn, messages, self.call_ids)
         self.snapshot.prepare_calls(turn)
         responding = self.handover.received()
+        if not turn.calls and (resume := await self.waits.finish()):
+            return {"content": "", "resume_work": resume}
         if turn.calls and turn.content.strip():
             from ..agent.answers import public_reply
             authored = public_reply(turn.content, self.language, plain=True, explicit=True)

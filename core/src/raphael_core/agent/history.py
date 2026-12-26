@@ -597,6 +597,17 @@ class AgentHistory:
         )
         return [_to_turn(row) for row in rows]
 
+    def member_of_turn(self, turn_id: object) -> int | None:
+        if type(turn_id) is not int:
+            return None
+        if turn_id <= 0:
+            return 0
+        try:
+            turn = self.get(turn_id)
+        except sqlite3.Error:
+            return None
+        return None if turn is None else (turn.member_id or 0)
+
     def latest_shown(self, member_id: int, conversation_id: int) -> int | None:
         where, params = _thread(member_id, conversation_id, True)
         return self._conn.execute(f"SELECT max(id) FROM agent_turns WHERE {where}", params).fetchone()[0]

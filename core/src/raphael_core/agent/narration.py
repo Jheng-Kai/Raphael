@@ -263,6 +263,8 @@ class NarratedLoop:
             raise Stop("failed", self.last_failure.kind) from None
         responding = self.handover.received()
         self.record_answer(request, answer, began, estimate, sent, sent_tools)
+        if not answer.calls and getattr(self, "waits", None) and (resume := await self.waits.finish()):
+            return Turn("", resume_work=resume)
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             self.thinking(thought[-240:])
         if answer.content.strip():

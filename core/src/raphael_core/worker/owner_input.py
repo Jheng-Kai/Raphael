@@ -28,6 +28,11 @@ class OwnerInput:
         self._keep([*self._held(), (message, ticket, self._added)])
         return True
 
+    def unread(self):
+        return any(ticket is not None and not message.get("harness_note") and
+                   not self.consumed(ticket) and not self.withdrawn(ticket)
+                   for message, ticket, _ in (*self._held(), *self._handed))
+
     def _held(self):
         return list(zip(self.pending, self._tickets, self._places))
 

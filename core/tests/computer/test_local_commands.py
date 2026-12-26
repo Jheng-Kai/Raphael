@@ -887,3 +887,31 @@ def test_a_mac_script_is_opaque_and_always_asks(command):
     from raphael_core.computer.local_tools import safety_patterns
     _, _, opaque = safety_patterns("darwin")
     assert opaque.search(command), command
+
+
+async def test_new_input_releases_the_wait_and_keeps_the_command_for_the_final_answer(local):
+    from raphael_core.worker.turn_waits import TurnWaits
+    hub, host, gate = local
+    waits = TurnWaits(hub.conn, turn_id=9)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def execute(*args, **kwargs):
+        started.set()
+        await release.wait()
+        return {"exit_code": 0, "stdout": "complete", "stderr": ""}
+
+    host.execute.side_effect = execute
+    token = _CONTEXT.set((*CHAT, 9))
+    call = asyncio.create_task(gate.call_plugin("mcp:local/local_exec", {"command": "Get-ChildItem"}))
+    _CONTEXT.reset(token)
+    await asyncio.wait_for(started.wait(), 1)
+    waits.interrupt()
+    job = json.loads((await asyncio.wait_for(call, 1)).text)
+    assert job["state"] == "running" and job["job_id"] in hub.jobs
+    finishing = asyncio.create_task(waits.finish())
+    await asyncio.sleep(0)
+    waits.interrupt()
+    assert await finishing and waits.pending()
+    release.set()
+    assert "complete" in await waits.finish()
+    assert not waits.pending() and host.execute.call_count == 1

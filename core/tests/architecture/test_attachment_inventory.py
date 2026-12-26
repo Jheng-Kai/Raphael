@@ -20,7 +20,7 @@ OWNER_PATHS |= {
 }
 WRITERS = {
     ("agent/service.py", "_record", "share"),
-    ("background/service.py", "delegate", "share"),
+    ("background/delegate_results.py", "finish", "share"),
     ("background/tasks.py", "accept_handoff", "share"),
     ("computer/attachment_transfer.py", "attach_local", "save_async"),
     ("computer/vm_tools.py", "_call", "save_async"),
@@ -73,7 +73,7 @@ REQUIRED = {
     ("background/service.py", "_carry_out"): {"owned_path"},
     ("background/service.py", "_original_files"): {"owned_path"},
     ("background/service.py", "handoff"): {"files_to_pass", "accept_handoff"},
-    ("background/service.py", "delegate"): {"share"},
+    ("background/delegate_results.py", "finish"): {"share"},
     ("background/service.py", "_execute_scoped"): {"earlier_entries", "resolve_owned"},
     ("background/tasks.py", "accept_handoff"): {"share"},
     ("members/rooms.py", "_send"): {"stage_input", "claim_inputs"},

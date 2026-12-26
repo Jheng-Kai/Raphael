@@ -52,7 +52,7 @@ class CoreHost:
             if isinstance(call, dict)
         ]
         content, prompt_tokens = reply.get("content"), reply.get("prompt_tokens")
-        return Turn(content if isinstance(content, str) else "", calls,
+        return Turn(content if isinstance(content, str) else "", calls, resume_work=reply.get("resume_work", ""),
                     responses_output=reply.get("responses_output", []),
                     anthropic_output=reply.get("anthropic_output", []),
                     reasoning_output=reply.get("reasoning_output", {}),

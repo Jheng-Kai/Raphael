@@ -1485,6 +1485,8 @@ class AgentService:
             accepted = await loop.steer(words, ticket=ask.turn_id) if isinstance(loop, CliLoop) else loop.owner_input.add(words, ticket=ask.turn_id)
         finally:
             self._handing.discard(ask.turn_id)
+        if accepted and getattr(loop, "waits", None):
+            loop.waits.interrupt()
         if not accepted:
             self._inbox.requeue(ask.turn_id)
         self._turn_changed(ask.turn_id, ask.speaker.id)
@@ -3272,6 +3274,9 @@ class AgentService:
         scope = (ask.speaker.id, ask.conversation_id)
         owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
         if owned:
+            from ..worker.turn_waits import TurnWaits
+            if not getattr(loop, "waits", None):
+                loop.waits = TurnWaits(self._conn, turn_id=ask.turn_id, unread=loop.owner_input.unread)
             loop.owner_turn_id = ask.turn_id
             loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0], ask.turn_id)
             if isinstance(loop, CliLoop):
@@ -3287,6 +3292,8 @@ class AgentService:
                 self._model_observer(loop.actual_model)
         finally:
             if outcome is None or outcome.kind != WAITING or ask.owner_question:
+                if owned:
+                    loop.waits.cancel()
                 self._end_desk(ask, cancelled=outcome is None)
                 loop.owner_input.closed = True
                 try:
@@ -5949,17 +5956,6 @@ class AgentService:
             reply["silent"] = True
         return self._traced(reply)
 
-    def _member_of_turn(self, turn_id: object) -> int | None:
-        if type(turn_id) is not int:
-            return None
-        if turn_id <= 0:
-            return 0
-        try:
-            turn = self._history.get(turn_id)
-        except sqlite3.Error:
-            return None
-        return None if turn is None else (turn.member_id or 0)
-
     async def _resolve(self, params: dict) -> dict:
         confirm_id = _str(params, "id")
         approved, always, never, drafts, groups, digest = typed_permission.confirmation(self, confirm_id, params)
@@ -6042,7 +6038,7 @@ class AgentService:
         self._card_state(pending.id, "allowed")
         return await self._confirmed_command(pending, resolution.approval)
 
-    @member_turn(lambda self, pending, approval: self._member_of_turn(pending.turn_id) or 0)
+    @member_turn(lambda self, pending, approval: self._history.member_of_turn(pending.turn_id) or 0)
     @tool_step(lambda self, pending, approval: pending.action.tool)
     async def _confirmed_command(self, pending: Pending, approval: Approval | None) -> dict:
         language = pending.language

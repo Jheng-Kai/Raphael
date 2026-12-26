@@ -670,6 +670,7 @@ class BackgroundService:
                 del self._handed[ticket]
         if accepted and not harness_note:
             run.owner_joined = True
+            run.waits.interrupt()
         return accepted
 
     def words_held(self) -> set[int]:
@@ -1379,10 +1380,6 @@ class BackgroundService:
 
         if configured := getattr(self, "owner_language", None):
             language = configured() or language
-        parsed = delegation.parse(arguments)
-        if isinstance(parsed, str):
-            return refused(parsed)
-        pieces, timeout = parsed
         if speaker.depth:
             return refused("nested")
         if self._host.disabled:
@@ -1399,6 +1396,17 @@ class BackgroundService:
                 return refused("nested")
             if parent.generation and (parent.id not in self._runs or self._runs[parent.id].generation != parent.generation):
                 return refused("cancelled")
+        from ..worker.turn_waits import active
+        waits = active(self._metrics_conn, parent.id if parent else None, source.id)
+        if "collect" in arguments:
+            identifier = arguments["collect"]
+            if len(arguments) != 1 or type(identifier) is not int or not waits or identifier not in waits.batches:
+                return refused("bad_arguments")
+            return delegation.collection(await waits.collect(identifier))
+        parsed = delegation.parse(arguments)
+        if isinstance(parsed, str):
+            return refused(parsed)
+        pieces, timeout = parsed
         if self._store.delegated_from(source.id) + len(pieces) > MAX_DELEGATED:
             return refused("delegate_limit")
         default = speaker.model or self._settings.get("agent_model")
@@ -1414,37 +1422,9 @@ class BackgroundService:
             self._queue.append(identifier)
             self._changed(identifier, QUEUED)
         self._ensure_pump()
-        results = []
-        try:
-            timed_out = await self._wait_for_delegates(ids, timeout, parent)
-            attachments = {}
-            for index, (identifier, piece) in enumerate(zip(ids, pieces), 1):
-                child = self._store.get(identifier)
-                stats = self._delegate_stats.get(identifier, {})
-                ended = child.finished_at_ms or self._now_ms()
-                results.append(delegation.result_for(
-                    index, piece, status=delegation.status_of(child.state, child.reason, timed_out=identifier in timed_out),
-                    summary="" if child.state == "cancelled" else child.full_report, reason=child.reason,
-                    files=stats.get("files", []), model=child.model_ref or default, tokens=stats.get("tokens", 0),
-                    cost_usd=child.cost_usd, model_calls=child.model_calls, tool_calls=child.tool_calls,
-                    duration_ms=max(0, ended - (child.started_at_ms or child.created_at_ms))))
-                if child.state == "done" and (files := stats.get("attachments")):
-                    results[-1]["attachments"] = files
-                    attachments.update((file["id"], file) for file in files)
-            if attachments:
-                with self._metrics_conn:
-                    current = self._history.get(source.id)
-                    if current is not None and current.session_id == source.session_id and current.status != "withdrawn":
-                        self._attachment_store.share(attachments.values(), f"turn:{source.id}")
-                    else:
-                        for result in results:
-                            result.pop("attachments", None)
-            if parent is not None and (run := self._runs.get(parent.id)) is not None:
-                run.spent_by_children += sum(item["cost_usd"] for item in results)
-        finally:
-            for identifier in ids:
-                self._delegate_stats.pop(identifier, None)
-        return ToolResult(name, True, delegation.results_text(results), untrusted=True)
+        from .delegate_results import finish
+        work = finish(self, source, parent, ids, pieces, timeout, default)
+        return delegation.collection(await waits.start(ids, self._store, work)) if waits else await work
 
     async def _wait_for_delegates(self, ids, timeout, parent) -> set[int]:
         budget = min(delegation.CALL_BUDGET_S, self._limits.seconds * 5 / 6)
@@ -2280,6 +2260,7 @@ class BackgroundService:
             artifact=lambda payload: self._artifact(task, payload),
         )
         run.generation = task.generation
+        run.waits.unread = lambda: bool(self._unread_words(run))
         if task.scope == "private" and not run.from_routine and task.turn_id:
             run.memory_messages.extend(self._history.added_messages(task.turn_id))
         from ..agent.actions import observed_action
@@ -2682,6 +2663,7 @@ class BackgroundService:
             self._runs.pop(task.id, None)
             await run.pool.aclose()
             if task.id not in self._paused:
+                run.waits.cancel()
                 await loop.aclose()
                 self._cli_loops.pop(task.id, None)
                 self._give_back(run)
@@ -2748,6 +2730,7 @@ class BackgroundService:
             self._runs.pop(task.id, None)
             await run.pool.aclose()
             if task.id not in self._paused:
+                run.waits.cancel()
                 self._give_back(run)
 
     def _team_call(

@@ -41,6 +41,8 @@ R-MEMBER-REACT-01 adds an attributed emoji on a private, group or side-thread me
 
 ## Sub-workers a member started (R-DELEGATE-01..04)
 
+R-QUEUE-WAIT-01 lets a member read input during a local command or a batch of sub-workers. Commands and workers stay in the original turn until collected or stopped. A wait checks for unread input on entry.
+
 A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
 
 A sub-worker's result is data to its member (R-DELEGATE-02): a claim in it that a call is already allowed grants
