@@ -29,7 +29,8 @@ function pricePattern(): RegExp {
   const dash = String.raw`\s*[-–—~～]\s*`;
   const prefix = String.raw`${sign}\s*${number}(?:${dash}(?:${sign}\s*)?${number})?`;
   const suffix = String.raw`${number}(?:${dash}${number})?\s*${sign}(?![A-Za-z])`;
-  return new RegExp(`^(?:${prefix}|${suffix})`, "u");
+  const lead = String.raw`[^\p{Nd}\p{P}\p{Sc}]{1,12}?(?=[^\p{Nd}\p{P}]*\p{Sc}|${number}\s*\p{Sc})`;
+  return new RegExp(`^(?:${lead})??(?:${prefix}|${suffix})`, "u");
 }
 
 const separator = /^\s*[,，、:：;；·]?\s*/u;
@@ -45,10 +46,10 @@ function listedItem(source: string): ListedProduct | null {
   try {
     if (file.test(decodeURIComponent(page.pathname))) return null;
   } catch { return null; }
-  const tail = source.slice(link.end - 1).replace(separator, "").trimEnd();
+  const tail = source.slice(link.end - 1).replace(/\*\*/g, "").replace(separator, "").trimEnd();
   if (tail.includes("](")) return null;
   const amount = /\p{Nd}/u.test(tail) && (priceStart ??= pricePattern()).exec(tail);
-  const end = amount ? tail.slice(amount[0].length).search(/,(?!\p{Nd})|[，、;；·]|\s+[—–]\s/u) : -1;
+  const end = amount ? tail.slice(amount[0].length).search(/,(?!\p{Nd})|:\s|[，、;；：·]|\s+[—–]\s/u) : -1;
   const price = !amount ? "" : end < 0 ? tail : tail.slice(0, amount[0].length + end).trimEnd();
   const about = tail.slice(price.length).replace(separator, "").replace(/^[—–]\s+/u, "");
   const title = link.label.trim();

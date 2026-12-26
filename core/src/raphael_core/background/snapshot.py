@@ -59,7 +59,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "description": (
             "Draw places on a map card. Give up to 12 places: label, query (an address or a place name), "
             "kind home, work or pin, optional line and https url. Coordinates are looked up for you; never write them. "
-            "Put the returned card in the reply as it is. Use it when the answer compares where places are."
+            "Put the returned card in the reply as it is. Use it when the answer compares where places are. To offer restaurants, shops or sights to choose from, use show_items."
         ),
         "parameters": {
             "type": "object",

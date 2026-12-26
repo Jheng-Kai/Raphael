@@ -13,7 +13,7 @@ from .tool_results import CHECK_EXISTING_EFFECT
 CARD_GUIDE = ("<harness_note>Things to choose from go in a card, not in a list or a picture. For flights, hotels and products try "
               "search_flights, search_hotels and search_products first. Restaurants, shops, sights and deliveries: show_items. "
               "Cars and events: show_trip. find_tools returns their inputs.</harness_note>")
-CARD_SOURCES = {*OFFER_SEARCHES, "map", "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
+CARD_SOURCES = {*OFFER_SEARCHES, "weather", "finance_card", "stock_quote", "sports_scores", "show_items", "show_trip"}
 COMMANDS = frozenset({"vm_exec", "local_exec"})
 NEVER_RAN = frozenset({"exit 126", "exit 127"})
 FAILURE_TOLERANT = COMMANDS | {"web_read"}
@@ -206,7 +206,7 @@ class ToolGuardrails:
         notes: list[str] = []
         if name in CARD_SOURCES:
             self._cards_known = True
-        elif name == "web_search" and outcome.ok and not self._cards_known:
+        elif name in ("web_search", "web_read") and outcome.ok and not self._cards_known:
             self._cards_known = True
             notes.append(CARD_GUIDE)
         pace, halt = _pace(name, arguments, outcome), False

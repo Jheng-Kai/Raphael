@@ -8,7 +8,7 @@ from .tools import BESIDE_CARD, ToolResult
 DEFINITION = {
     "description": (
         "Show a product or compare shopping products, track deliveries (order tracking and delivery for a shipment), "
-        "or list nearby places in a card using only facts you found. "
+        "or offer places to choose from, such as restaurants, shops and sights, in a card using only facts you found. "
         "Use HTTPS links and photos, numeric prices with currency codes and an earlier price only if higher. "
         "Use a verdict only for 2–4 products. Give one shipment with an optional YYYY-MM-DD arrival. "
         "Use the map's pin labels for place names, its pin numbers for pin, and only distances from an owner-supplied point. "
