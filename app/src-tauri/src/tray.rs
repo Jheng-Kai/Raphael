@@ -213,13 +213,14 @@ mod tests {
     #[test]
     fn the_desktop_and_tray_use_the_blue_and_white_palette() {
         for icon in [tauri::include_image!("icons/128x128.png"), tray_icon()] {
-            let pixels = icon.rgba().chunks_exact(4);
-            assert!(pixels.clone().any(|p| p == [61, 181, 255, 255]));
-            assert!(pixels.clone().any(|p| p == [255, 255, 255, 255]));
+            let (pixels, remainder) = icon.rgba().as_chunks::<4>();
+            assert!(remainder.is_empty());
+            assert!(pixels.contains(&[61, 181, 255, 255]));
+            assert!(pixels.contains(&[255; 4]));
             assert!(
                 pixels
-                    .filter(|p| p[3] >= 128)
-                    .all(|p| p[0] <= p[1] && p[2] == 255)
+                    .iter()
+                    .all(|&[red, green, blue, alpha]| alpha < 128 || (red <= green && blue == 255))
             );
         }
     }
