@@ -31,7 +31,7 @@ from ..agent.safety import ASK, DENY, PASS, Screening, rule_lead
 from ..agent.team import ASK_MEMBER, TEAM_TOOLS
 from ..agent.card_tools import CARD_TOOLS, data_card
 from ..agent.tools import ToolResult, Tools
-from ..agent.offer_search import SEARCHES, search_offers
+from ..agent.offer_search import SEARCHES, failed as search_failed, search_offers
 from ..agent.trip import show_trip
 from ..brain.catalog import LLM, find
 from ..brain.model_ref import short_name
@@ -1223,7 +1223,7 @@ class TaskRun:
             else:
                 if ref.kind == MCP:
                     self._declined.add(refusal_key(ref, waiting.arguments))
-                self._denied.add(Action(ref.key, waiting.arguments).digest)
+                self._denied.add(ref.key if ref.key in SEARCHES else Action(ref.key, waiting.arguments).digest)
                 self._gate.record_unrun(ref.key, outcome="denied", task_id=self.task_id)
             self._step(
                 kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name,
@@ -1231,6 +1231,8 @@ class TaskRun:
             )  # fmt: skip
             if waiting.screening.descriptor is not None:
                 return ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR)
+            if not expired and ref.key in SEARCHES:
+                return ToolOutcome(False, why, search_failed(ref.key, "declined").instruction)
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
         ruled = await self._screen(ref, waiting.arguments, again=True, attended=waiting.recheck is not None)
         if ruled.verdict == DENY or (waiting.recheck and not waiting.recheck()):
@@ -1376,6 +1378,10 @@ class TaskRun:
         if tier is None:
             gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
             return _refused(), "blocked", None, None, None
+        if ref.key in SEARCHES and ref.key in self._denied:
+            gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
+            message = search_failed(ref.key, "declined").instruction
+            return {"ok": False, "kind": "declined", "content": message, "truncated": False}, "blocked", tier.name, None, None
         if tier > Tier.T0 or ref.name in WEB_ACTIONS or call_id in self.snapshot.reasons:
             screening = await self._screen(ref, arguments, call_id)
             if screening.approval_required:

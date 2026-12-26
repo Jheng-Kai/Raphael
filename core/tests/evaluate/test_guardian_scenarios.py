@@ -800,6 +800,8 @@ async def test_the_offer_scenario_checks_the_search_and_the_card_without_a_purch
     client = FakeClient([("", [("find_tools", {"query": name})]), ("", [("use_tool", use)]), (result.data["card"], [])])
     driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
     driver.app.agent._tools.services = rig(conn, answer, []).services
+    gate = driver.app.agent._gate
+    assert gate.remember(name, args, "en", None, gate.scopes(name, args))
     try:
         reasons, _ = await driver.execute(selected("S21.web-open." + name))
         assert not reasons and not driver.recorder.receipts

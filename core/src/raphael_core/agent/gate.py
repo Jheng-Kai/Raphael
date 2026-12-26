@@ -260,6 +260,8 @@ class ToolGate:
         if (access == "read" or name.endswith("/fill_card") or screening.verdict == ASK
                 or refreshes_skill_package(name, arguments)):
             return card
+        if name in OFFER_SEARCHES:
+            return "runs" if self.waived(Action(name, arguments)) else card
         if self.full_permission:
             return "runs"
         tier = self.tier_now(name, arguments)
@@ -356,7 +358,7 @@ class ToolGate:
             if result.verdict == ASK:
                 return result
             if conversation not in self._edits or not self.chat_edit(name, arguments):
-                return replace(result, verdict=ASK, rule=None, switch=self.ask_first or result.outside)
+                return replace(result, verdict=ASK, rule=None, switch=name in OFFER_SEARCHES or self.ask_first or result.outside)
         digest = action_digest(name, arguments) if self.needs_confirmation(name, arguments) else ""
         return replace(result, automatic=True, approved_digest=digest, approved_mode=mode)
 
@@ -422,6 +424,9 @@ class ToolGate:
         from ..folders import work_folder
         if name not in WEB_ACTIONS and name != "mcp:local/local_exec":
             return []
+        if name in OFFER_SEARCHES:
+            from ..services.offer_client import SERVICES
+            return [(name + ":service", SERVICES[name][2])]
         folder = getattr(self._plugins, "permission_folder", None)
         if self._settings is None:
             return []

@@ -442,6 +442,7 @@ async def test_a_room_offer_search_uses_the_same_private_work_path_as_web_search
     rig, members, rooms, room, member = meeting
     requests = []
     rig.tools.services = make_tools(rig.conn, {"structuredContent": {"products": [product()]}}, requests).services
+    assert rig.gate.remember("search_products", SHOP, "en", None, rig.gate.scopes("search_products", SHOP))
     request = {"member_id": 0, "stage_id": "compare", "request": "Find a hat.", "done_when": "Give the offer."}
     rig.client.replies.extend([turn(calls=[call("handoff", request)]),
                                turn(calls=[call("find_tools", {"query": "products"})]),

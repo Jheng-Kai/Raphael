@@ -515,6 +515,8 @@ class AgentHistory:
                 chunk,
             )
             for row in rows:
+                if row["kind"] == "event" and row["text"].startswith('{"type": "subagent_item",'):
+                    continue
                 if row["kind"] == "event" and row["text"].startswith(PREFIX):
                     if acknowledgements is not None:
                         acknowledgements[row["turn_id"]] = [json.loads(row["text"])]

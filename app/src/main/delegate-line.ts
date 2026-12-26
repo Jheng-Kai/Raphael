@@ -5,6 +5,7 @@ import type { AgentTurn, DelegateView } from "./types";
 
 export interface NativeSubagent {
   key: string;
+  tracked: boolean;
   name: string;
   state: "running" | "done" | "failed" | "interrupted";
   model: string;
@@ -25,7 +26,7 @@ export function subagentsOf(turn: AgentTurn): Subagent[] {
     if (item?.type !== "subagent" || typeof item.name !== "string" || !item.name.trim() || typeof item.key !== "string" ||
         !item.key || !["running", "done", "failed", "interrupted"].includes(item.state)) continue;
     const ended = !["confirm", "running"].includes(turn.status) && !["running", "waiting", "queued"].includes(turn.task?.state ?? "");
-    native.set(item.key, { key: item.key, name: item.name, model: item.model ?? "", waiting_owner: 0,
+    native.set(item.key, { key: item.key, tracked: typeof item.member_id === "number", name: item.name, model: item.model ?? "", waiting_owner: 0,
       state: ended && item.state === "running" ? "interrupted" : item.state,
       created_at_ms: native.get(item.key)?.created_at_ms ?? message.at_ms });
   }

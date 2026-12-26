@@ -334,7 +334,6 @@ RISK = {
         "settings_cleanup_model", "settings_first_bot_profile",
         "settings_history_retention_days", "settings_image_model", "settings_languages",
         "settings_model_favorites", "settings_owner_about", "settings_owner_name",
-        "settings_search_flights_enabled", "settings_search_hotels_enabled", "settings_search_products_enabled",
         "settings_pdf_enabled", "settings_pdf_service",
         "settings_quick_effort", "settings_quick_model", "settings_raphael_draft_first", "settings_read",
         "settings_searxng_url", "settings_stt_cloud_model",

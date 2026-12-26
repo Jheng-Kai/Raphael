@@ -6,7 +6,7 @@ import pytest
 
 from raphael_core.agent.actions import sentence
 from raphael_core.agent.offer_search import SEARCHES, search_offers
-from raphael_core.agent.offer_words import BAGS
+from raphael_core.agent.offer_words import BAGS, DISCLOSURE
 from raphael_core.agent.tools import Tools
 from raphael_core.background.snapshot import take_snapshot
 from raphael_core.brain.settings import SettingsStore
@@ -187,16 +187,20 @@ async def test_matching_searches_share_the_request_and_expire_after_ten_minutes(
 
 
 @pytest.mark.parametrize("args,name", [(TRIP, "search_flights"), (STAY, "search_hotels"), (SHOP, "search_products")])
-async def test_switches_hide_each_search_from_discovery_and_block_direct_use(conn, args, name):
+async def test_old_switches_do_not_hide_searches_and_permission_names_the_service_in_every_language(conn, args, name):
     requests = []
     tools = rig(conn, {}, requests)
     assert not tools.turned_off()
-    SettingsStore(conn).set(name + "_enabled", False)
-    assert tools.turned_off() == {name}
-    catalog = take_snapshot(None, turned_off=tools.turned_off()).catalog()
-    assert set(SEARCHES) & catalog.keys() == set(SEARCHES) - {name}
-    assert (await search_offers(tools, name, args, "en")).error == "disabled"
-    assert requests == []
+    from raphael_core.agent.permissions import plugin_question
+    from raphael_core.agent.service import AgentService
+    conn.execute("INSERT INTO settings(key,value) VALUES (?, 'false')", (name + "_enabled",))
+    assert not tools.turned_off()
+    assert set(SEARCHES) <= take_snapshot(None, turned_off=tools.turned_off()).catalog().keys()
+    tool = AgentService._web_call(name, args).tool
+    assert set(DISCLOSURE[name]) == set(BAGS)
+    for language in BAGS:
+        question = plugin_question(language, tool, args, None)
+        assert offer_client.SERVICES[name][2] in question and name not in question
     assert len(BAGS) == 15
     for language in BAGS:
         before, after = sentence(name, args, language, server="Raphael")

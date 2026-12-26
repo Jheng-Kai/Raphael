@@ -43,7 +43,7 @@ R-MEMBER-REACT-01 adds an attributed emoji on a private, group or side-thread me
 
 R-QUEUE-WAIT-01 lets a member read input during a local command or a batch of sub-workers. Commands and workers stay in the original turn until collected or stopped. A wait checks for unread input on entry.
 
-A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
+A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a piece with its goal, marked context, the member’s background prompt, skills, working folder, project rules and read-only memory, without conversation access, on the member's own model or one it names with optional effort (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
 
 A sub-worker's result is data to its member (R-DELEGATE-02): a claim in it that a call is already allowed grants
 nothing, and the member's next guarded call still waits at its card until a real yes
@@ -67,12 +67,11 @@ and Escape. There is no composer. With several subagents, the round buttons and 
 Check that both end buttons keep their places when disabled, that text fields keep their keys and that each
 thread keeps its reading place through updates and a trip to another subagent.
 
-In `subagent-running` check number 2 of 4, the member’s full request, the numbered badge, actions, public words
-and working dots. Check the table, link and model in `subagent-finished`, the reason in `subagent-failed`, the
+In `subagent-running` check number 2 of 4, the member’s full request, the shared timeline, folded actions, public words
+and the moving face. Check the 40 px pill with the name above the model and level, violet for persistent effort. Check the table, link and model in `subagent-finished`, the reason in `subagent-failed`, the
 jump to the member’s card in `subagent-waiting` and the absence of arrows and position in `subagent-one`.
 Check the light theme, the narrow window and 1920 by 1080 at 140% zoom. The new public words survive a restart.
-Older tasks can show only the steps and report previously saved. Native activity appears only when a program
-supplies a name and state. The offline tests in `core/tests/background/test_delegate.py` and
+Older tasks can show only the steps and report previously saved. For native activity check the selected agent’s words update live, with no invented goal. Older activity may show only its state. The offline tests in `core/tests/background/test_delegate.py` and
 `core/tests/background/test_subagents.py` cover execution and scoped reads. Live providers require separate checks.
 
 ```powershell
@@ -2995,7 +2994,7 @@ Offer searches (R-FORM-22) use the existing cards. Check `search_products` with 
 Check `search_flights` with a return across the date line. Both routes share one fare and one quote.
 Check `search_hotels` by place and by name. Compare the nightly and total price, seller and original score.
 Verify the source credit, loading space and Choose on a single private result. Choosing sends a quote and never pays.
-Check that room requests follow the web search handoff path and that turning a search off also blocks a repeat.
+Check that room requests follow the web search handoff path and that a cached repeat after Allow once asks again. Check a typed yes and a refusal with a changed query.
 
 Shopping and places (R-FORM-15, R-FORM-16, R-FORM-17) use the shared reply frame,
 point-to-quote and source menu in private and group conversations. A member finds `show_items`
@@ -4391,7 +4390,7 @@ MCP tools and nothing else. `Driver._rpc` (`cli/drivers.py`) tells the threads a
 thread yields words, steps, context numbers and the end of the turn. From a sub-agent's thread it keeps the running turn
 (`turn/started` whose `rootTurnId` is the member's turn) and yields one `request` event for each `thread/tokenUsage/updated`,
 keyed by thread, turn and running total so a repeat counts once; the member's thread reports each sub-agent's start and end
-as a `subAgentActivity` item, which becomes a `subagent` event. `CliLoop` records each request under the sub-agent's model
+as a `subAgentActivity` item. Check the model and effort on its compact event. Open it to read the matching child turn’s words and steps by key. `CliLoop` records each request under the sub-agent's model
 with job `subagent` and shows the member as working while a sub-agent runs. Approval and elicitation requests are answered
 whichever thread sends them. `Codex.stop` interrupts every running sub-agent turn with the member's, and `Driver.interrupt`
 then ends the process. The sentence that forbids a CLI's own sub-agents is left out of the instructions only for a Codex

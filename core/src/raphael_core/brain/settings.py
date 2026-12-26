@@ -75,9 +75,6 @@ DEFAULTS: dict[str, Any] = {
     "vision_model": "",
     "pdf_service": "builtin",
     "searxng_url": "",
-    "search_flights_enabled": True,
-    "search_hotels_enabled": True,
-    "search_products_enabled": True,
     "web_search_enabled": True,
     "web_read_enabled": True,
     "vision_enabled": True,
@@ -94,7 +91,6 @@ WEB_SEARCH_SERVICES = ("auto", "openrouter", "brave", "tavily", "exa", "searxng"
 WEB_READ_SERVICES = ("builtin", "jina", "firecrawl", "tavily")
 PDF_SERVICES = ("builtin", "openrouter")
 ENABLED_SETTINGS = (
-    "search_flights_enabled", "search_hotels_enabled", "search_products_enabled",
     "web_search_enabled",
     "web_read_enabled",
     "vision_enabled",

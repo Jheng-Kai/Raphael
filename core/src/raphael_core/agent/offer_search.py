@@ -127,7 +127,7 @@ async def parameters(tools, name, a, language):
 def failed(name, kind):
     fallback = "show_items" if name == "search_products" else "show_trip"
     cause = {"not_found": "found no matching offers", "unavailable": "is unavailable", "timeout": "timed out",
-             "refused": "refused the search", "bad_response": "returned an unreadable result", "disabled": "is switched off"}
+             "refused": "refused the search", "bad_response": "returned an unreadable result", "declined": "was not approved for this turn"}
     if kind == "bad_arguments":
         return ToolResult(name, False, None, kind)
     text = f"{SERVICES[name][2]} {cause[kind]}. Search the web and show what you find with {fallback}."
@@ -137,8 +137,8 @@ def failed(name, kind):
 async def search_offers(tools, name, args, language):
     from .show_items import show_items
     from .trip import show_trip
-    if tools.services is None or not tools.services.enabled(name):
-        return failed(name, "disabled")
+    if tools.services is None:
+        return failed(name, "unavailable")
     try:
         validate(name, args)
     except (ValueError, TypeError, ArithmeticError, RecursionError):

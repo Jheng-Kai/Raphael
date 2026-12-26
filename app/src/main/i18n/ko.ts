@@ -325,7 +325,7 @@ export const ko = {
   "delegate.started": "{p0} 시작함",
   "delegate.countOne": "하위 에이전트 1개",
   "delegate.count": "하위 에이전트 {p0}개",
-  "delegate.name": "하위 에이전트 {p0}", "delegate.previous": "이전 하위 에이전트",
+  "delegate.previous": "이전 하위 에이전트",
   "delegate.next": "다음 하위 에이전트", "delegate.request": "요청 보기",
   "handoff.between": "{p1} 사이의 {p0}",
   "handoff.ownWork": "{p0}의 비공개 작업",

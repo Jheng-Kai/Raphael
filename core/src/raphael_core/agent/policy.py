@@ -121,7 +121,10 @@ class ToolRegistry:
             raise UnknownTool(name) from None
 
     def needs_confirmation(self, name: str, arguments: Mapping[str, Any] | None = None) -> bool:
+        from ..worker.web_names import OFFER_SEARCHES
         tier = self.tier(name, arguments)
+        if name in OFFER_SEARCHES:
+            return True
         if self._firm_confirmation and self._firm_confirmation(name, arguments or {}):
             return True
         if self._full_permission and self._full_permission():

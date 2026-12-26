@@ -325,7 +325,7 @@ export const ru = {
   "delegate.started": "Запущено субагентов — {p0}",
   "delegate.countOne": "1",
   "delegate.count": "{p0}",
-  "delegate.name": "Субагент {p0}", "delegate.previous": "Предыдущий субагент",
+  "delegate.previous": "Предыдущий субагент",
   "delegate.next": "Следующий субагент", "delegate.request": "К запросу",
   "handoff.between": "{p0} между {p1}",
   "handoff.ownWork": "Личная работа: {p0}",

@@ -6483,20 +6483,20 @@ export function checkRendered(name, context = {}) {
     const card = section?.querySelector(':scope > h2 + .slist');
     require(visible(heading) && visible(card), "Services has the shared section title and card");
     const rows = [...card.children];
-    require(rows.map(row => row.dataset.id).join() === "search,read,vision,pdf,speech,flights,hotels,products", "one card holds the providers and offer searches in order");
+    require(rows.map(row => row.dataset.id).join() === "search,read,vision,pdf,speech", "one card holds the five capabilities in order");
     const cardBox = card.getBoundingClientRect(), cardStyle = getComputedStyle(card);
     require(cardStyle.backgroundColor === tokenColour(card, '--panel') && parseFloat(cardStyle.borderTopWidth) > 0 && parseFloat(cardStyle.borderTopWidth) <= 1, "the card has the shared panel fill and hairline border");
     const sameEdge = (a, b) => Math.abs(a - b) <= 1;
-    for (const [index, row] of rows.entries()) {
-      const provider = index < 5, label = row.querySelector(':scope > .lbl');
+    for (const row of rows) {
+      const label = row.querySelector(':scope > .lbl');
       const text = label?.querySelector(':scope > .t');
       const detail = label?.querySelector(':scope > .t + .d');
       const controls = row.querySelector(':scope > .ctl');
       const toggle = controls?.querySelector(':scope > .tg[role="switch"]');
       const open = controls?.querySelector(':scope > .tg + .btn.icon.row[data-svc="open"]');
-      require(row.matches('.row') && row.matches('.row-open') === provider && visible(text) && visible(detail) && visible(toggle) && (provider ? visible(open) : controls.children.length === 1), `${row.dataset.id} uses the shared label and controls`);
+      require(row.matches('.row.row-open') && visible(text) && visible(detail) && visible(toggle) && visible(open), `${row.dataset.id} uses the shared label and controls`);
       const style = getComputedStyle(row), box = row.getBoundingClientRect();
-      require(style.minHeight === '56px' && (provider ? sameEdge(box.height, rows[0].getBoundingClientRect().height) : box.height >= 56), "rows keep the Settings height with room for search details");
+      require(style.minHeight === '56px' && sameEdge(box.height, rows[0].getBoundingClientRect().height), "all rows use the same Settings height");
       require(sameEdge(label.getBoundingClientRect().left, box.left) && sameEdge(controls.getBoundingClientRect().right, box.right), "labels and controls align to the row edges");
       require(label.getBoundingClientRect().right <= controls.getBoundingClientRect().left + 1, "the label and its controls do not overlap");
       if (!document.documentElement.matches('[data-keys]') || !row.querySelector(':focus-visible')) {
@@ -7970,15 +7970,15 @@ export function checkRendered(name, context = {}) {
     const view = document.querySelector(".peer-chat"), number = name === "subagent-running" ? 2 : name === "subagent-waiting" ? 4 : 1;
     require(visible(view) && visible(view.querySelector(".peer-close")) && !view.querySelector(".composer, textarea"), "a read-only conversation");
     const get = selector => view.querySelector(selector), arrows = view.querySelectorAll(".subagent-nav"), head = get(".peer-head");
-    require(get(".subagent-pill b")?.textContent === `子代理 ${number}` && get(".subagent-badge")?.textContent === String(number), "the heading and badge match");
+    require(visible(get(".subagent-pill .av")) && get(".subagent-words > b")?.textContent && !get(".message-actions"), "the member heads a read-only timeline");
     require(head.scrollWidth <= head.clientWidth + 1 && get(".peer-scroll").scrollWidth <= get(".peer-scroll").clientWidth + 1, "the heading and messages fit");
     if (name === "subagent-one") require(!arrows.length && !get(".subagent-index"), "no paging for one subagent");
     else require(arrows.length === 2 && arrows[0].disabled === (number === 1) && arrows[1].disabled === (number === 4) && get(".subagent-index")?.textContent === `${number} / 4`, "paging stops at the ends");
-    require(visible(get('[data-key="request"] .chat-message')) && visible(get(".subagent-step")), "the member asks and the subagent works");
-    if (name === "subagent-running") require(view.querySelectorAll(".live-presence .think i").length === 3, "working dots");
+    require(visible(get(".me .owner-message")) && visible(get("[data-subagent-steps]")), "the member asks and the subagent works");
+    if (name === "subagent-running") require(visible(get(".live-presence .av")), "the member is working");
     else if (name === "subagent-waiting") require(visible(get("[data-subagent-request]")) && !get(".permission-card"), "one way back to the card");
-    else if (name === "subagent-failed") require(visible(get(".peer-line [role=status]")) && !get("[data-reply]"), "the last line explains the failure");
-    else require(visible(get("[data-reply] table")) && get("[data-reply] .message-link") && visible(get(".work-meta")), "the report holds a table, link and model");
+    else if (name === "subagent-failed") require(visible(get(".ra [role=status]")) && !get(".live-presence"), "the last line explains the failure");
+    else require(visible(get("[data-reply] table")) && get("[data-reply] .message-link") && visible(get(".subagent-model")), "the report holds a table and link with the model in the heading");
     return { check: name, number };
   }
   if (name.startsWith("handoff-group")) {

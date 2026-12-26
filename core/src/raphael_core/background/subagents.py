@@ -1,10 +1,11 @@
+import json
 import re
 from types import SimpleNamespace
 
 from ..agent.actions import sentence
 from ..agent.attribution import performer
 from ..agent.public_events import COMPACTED_EVENT
-from ..agent.steps import step_view
+from ..agent.steps import Step, step_view
 from ..brain.model_ref import cli_name, short_name
 from ..protocol import RpcError, invalid_params
 from ..services.attachment_store import ID, task_scope
@@ -80,16 +81,58 @@ def linked_files(store, task_id, texts):
     return files
 
 
+def native(service, turn, key):
+    if not isinstance(key, str) or not key:
+        raise invalid_params("Expected a subagent key")
+    events = service._metrics_conn.execute(
+        "SELECT text,at_ms FROM agent_messages WHERE turn_id=? AND kind='event' AND text LIKE ? ORDER BY seq",
+        (turn.id, '{"type": "subagent%'))
+    head = None
+    rows, tools = [], {}
+    for text, at in events:
+        item = json.loads(text)
+        if item.get("key") != key:
+            continue
+        if item["type"] == "subagent":
+            if item.get("member_id", performer(turn)) != performer(turn):
+                raise invalid_params("Wrong member")
+            if not head:
+                head = {**item, "created_at_ms": at}
+            head["state"] = item["state"]
+        elif head and item["type"] == "subagent_item":
+            if item["kind"] == "tool":
+                index = tools.setdefault(item["item"], len(rows))
+                step = Step("tool", item["tool"], None, item["outcome"], 0, at_ms=at)
+                if index == len(rows):
+                    rows.append(step)
+                else:
+                    rows[index] = step
+            else:
+                rows.append(Step("reply", "", None, "ok", 0, detail=item["text"], at_ms=at))
+    if not head:
+        raise invalid_params("No such subagent in this turn")
+    if turn.status not in ("running", "confirm") and head["state"] == "running":
+        head["state"] = "interrupted"
+    last = next((i for i in reversed(range(len(rows))) if rows[i].kind == "reply"), None)
+    report = rows.pop(last).detail if last is not None and head["state"] == "done" else ""
+    return {**head, "source_turn_id": turn.id, "member_id": performer(turn), "waiting_owner": 0,
+            "goal": "", "context": "", "steps": transcript(rows, "", head.get("language", "en")), "report": report, "files": []}
+
+
 async def conversation(service, params):
-    keys = ("conversation_id", "turn_id", "task_id")
+    keys = ("conversation_id", "turn_id") if "key" in params else ("conversation_id", "turn_id", "task_id")
     if any(type(params.get(key)) is not int or not 0 < params[key] < 2**63 for key in keys):
         raise invalid_params("Expected a conversation, turn and subagent")
-    task = service._store.get(params["task_id"])
     turn = service._history.get(params["turn_id"])
-    if (not task or task.mode != "delegate" or task.scope != "private" or task.source_turn_id != params["turn_id"]
-            or not turn or turn.scope != "private" or turn.status == "withdrawn"
-            or turn.conversation_id != params["conversation_id"] or performer(turn) != task.member_id
-            or task.session_id != turn.session_id):
+    if not turn or turn.scope != "private" or turn.status == "withdrawn" or turn.conversation_id != params["conversation_id"]:
+        raise invalid_params("No such subagent in this conversation")
+    if "key" in params:
+        if "task_id" in params:
+            raise invalid_params("Expected only one subagent")
+        return native(service, turn, params["key"])
+    task = service._store.get(params["task_id"])
+    if (not task or task.mode != "delegate" or task.scope != "private" or task.source_turn_id != turn.id
+            or performer(turn) != task.member_id or task.session_id != turn.session_id):
         raise invalid_params("No such subagent in this conversation")
     report = task.full_report if task.state == "done" else ""
     steps = transcript(service._store.steps(task.id), report, task.language)

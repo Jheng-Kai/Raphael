@@ -183,7 +183,7 @@ from .team import (
 )
 from .card_tools import CARD_TOOLS, data_card
 from .tools import ToolResult, Tools
-from .offer_search import SEARCHES, search_offers
+from .offer_search import SEARCHES, failed as search_failed, search_offers
 from .trip import show_trip
 
 if TYPE_CHECKING:
@@ -2765,7 +2765,7 @@ class AgentService:
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker), max_tier=Tier.T3,
                 interactive=True, owner_management=leadership, owner_screen=self._owner_screen(ask),
-                turned_off=self._tools.disabled_searches().union(() if self._on_its_service(settings.model) else ("computer",)),
+                turned_off=() if self._on_its_service(settings.model) else ("computer",),
                 desktop=bool(brain_ref(settings.model)),
                 next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
                            and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
@@ -3965,7 +3965,7 @@ class AgentService:
 
     def _declined(self, ask: _Ask, call: PlannedCall) -> ToolResult:
         ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "declined"))
-        return ToolResult(_label(call), False, None, "declined", instruction=DECLINED_NOTE)
+        return search_failed(call.tool.key, "declined") if call.tool.key in SEARCHES else ToolResult(_label(call), False, None, "declined", instruction=DECLINED_NOTE)
 
     def _draft_asks(self, ask, call, screening):
         if (self._drafts is None or not ask.speaker.draft_first or screening.verdict == DENY
@@ -5660,10 +5660,10 @@ class AgentService:
         steps: list[Step] = []
         if approval is not None and (is_local(call.tool.key) or call.tool.key == "cli_permission" and command_of(call.arguments)):
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
-        if approval is None and (replaced or isinstance(followup.loop, CliLoop) or pending.action.descriptor):
+        if approval is None and (replaced or isinstance(followup.loop, CliLoop) or pending.action.descriptor or call.tool.key in SEARCHES):
             kind = "expired" if expired else "denied"
             self._gate.record_unrun(call.tool.key, outcome=kind)
-            instruction = EXPIRED_NOTE if expired else REPLACED_NOTE if replaced else DECLINED_NOTE if followup.ask.declined else None
+            instruction = EXPIRED_NOTE if expired else REPLACED_NOTE if replaced else search_failed(call.tool.key, "declined").instruction if call.tool.key in SEARCHES else DECLINED_NOTE if followup.ask.declined else None
             if pending.action.descriptor and not replaced:
                 from ..integrations.descriptor import HELD_DESCRIPTOR
                 kind, instruction = "descriptor_changed", HELD_DESCRIPTOR
@@ -5993,7 +5993,7 @@ class AgentService:
             if followup is not None:
                 followup.ask.declined.append((refusal_key(followup.call.tool, followup.call.arguments), followup.rule))
             if followup is not None and (isinstance(followup.loop, CliLoop)
-                                         or pending.action.descriptor and followup.loop is not None):
+                                         or (pending.action.descriptor or pending.action.tool in SEARCHES) and followup.loop is not None):
                 self._followups.pop(pending.id)
                 return await self._resume_narrated(pending, None, followup)
             self._drop_followup(pending, "denied")

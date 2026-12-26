@@ -41,9 +41,9 @@ it.each(scenes)("draws and checks $name through the conversation reads", async s
     return;
   }
   const view = openMemberConversation(host, host.querySelector(press.selector), () => turns,
-    () => ({ name: "June", face: "<i></i>", accent: "var(--accent)" }), null, () => undefined, () => {});
+    () => ({ name: "June", face: "<i class=av></i>", accent: "var(--accent)" }), null, () => undefined, () => {});
   try {
-    await vi.waitFor(() => expect(host.querySelector(".subagent-badge")).toBeTruthy());
+    await vi.waitFor(() => expect(host.querySelector(".me .owner-message")).toBeTruthy());
     expect(subagentConversation).toHaveBeenCalledTimes(1);
     const { number } = checkRendered(scene.name);
     expect(view.el.textContent).toContain(data.delegateSample.goals[number - 1]);
@@ -52,8 +52,8 @@ it.each(scenes)("draws and checks $name through the conversation reads", async s
       const { questions } = await call("background.questions.list", { member_id: 0 });
       expect(questions[0].task_id).toBe(turns[0].delegates[number - 1].task_id);
     }
-    view.el.querySelector(".subagent-badge").remove();
-    expect(() => checkRendered(scene.name)).toThrow(/badge/);
+    view.el.querySelector(".subagent-words b").remove();
+    expect(() => checkRendered(scene.name)).toThrow(/member heads/);
   } finally {
     view.close();
   }

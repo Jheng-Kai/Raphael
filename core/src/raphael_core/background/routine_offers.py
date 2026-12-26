@@ -3,6 +3,8 @@ import os
 import re
 from uuid import uuid4
 
+from ..agent.offer_words import DISCLOSURE
+from ..services.offer_client import SERVICES
 from ..agent.actions import sentence
 from ..agent.effects import replay_arguments
 from ..memory.scan import find_secret
@@ -149,7 +151,10 @@ def scoped_binding(gate, task, item, display):
         return None
     if item["kind"] == BUILTIN and key in WEB_ACTIONS:
         identity, app, fingerprint = key, item["server"], ""
-        label = sentence(key, args, task.language)[0]
+        if key in DISCLOSURE:
+            app, label = SERVICES[key][2], DISCLOSURE[key][task.language]
+        else:
+            label = sentence(key, args, task.language)[0]
     elif local:
         if tier not in (Tier.T2, Tier.T3) or not (bound := local_identity(gate, task, item)):
             return None
@@ -168,7 +173,7 @@ def scoped_binding(gate, task, item, display):
         return None
     press_only = external or destructive or tier >= Tier.T3
     scopes = gate.scopes(key, args) if item["kind"] == BUILTIN or local else call_scopes(key, args)
-    standing = bool(not press_only and gate._safety and gate.ask_first and not item["rule"]
+    standing = bool(not press_only and gate._safety and (key in DISCLOSURE or gate.ask_first) and not item["rule"]
                     and (scopes if local else gate.can_stand(key, args)))
     stamp = action_digest(key, dict(args=args, tier=tier.name, task=task.id, member=task.member_id,
                           turn=task.turn_id, routine=item["revision"], id=item["id"], connection=identity,

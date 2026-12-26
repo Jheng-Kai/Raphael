@@ -48,14 +48,18 @@ test("the first running subagent shows the whole request and its work in order",
   const { view, get } = mount(turn([task(10), task(11, "running"), task(12, "queued"), task(13, "running")]));
   await Promise.resolve();
   expect(read).toHaveBeenCalledExactlyOnceWith(7, 5, 11);
-  expect(view.el.getAttribute("aria-label")).toBe("Subagent 2 · In progress");
+  expect(view.el.getAttribute("aria-label")).toMatch(/June.*2 \/ 4.*orchid.*In progress/i);
   expect(get(".subagent-index").textContent).toBe("2 / 4");
-  expect(get(".peer-line .sample-face")).toBeTruthy();
-  expect(get(".peer-who").textContent).toBe("June");
-  expect(get(".peer-thread").textContent).toMatch(/Review the plan.*Last detail.*Read a file.*I found a gap.*Wrote a file/s);
+  expect(get(".subagent-pill .sample-face")).toBeTruthy();
+  expect(get(".subagent-words b").textContent).toBe("June");
+  expect(get(".peer-thread").textContent).toMatch(/Review the plan.*Last detail.*I found a gap.*Read a file.*Wrote a file/s);
   expect(view.el.innerHTML).not.toMatch(/read_file|write_file|raw argument/);
-  expect(get(".subagent-badge").textContent).toBe("2");
-  expect(view.el.querySelectorAll(".live-presence .think i")).toHaveLength(3);
+  expect(get(".me .owner-message").textContent).toContain("Review the plan");
+  expect(get(".message-actions, .subagent-badge, .peer-who")).toBeNull();
+  expect(get(".work-body").hidden).toBe(true);
+  get("[data-subagent-steps]").click();
+  expect(get(".work-body").hidden).toBe(false);
+  expect(get(".live-presence .sample-face")).toBeTruthy();
   expect(get(".composer, textarea")).toBeNull();
 });
 
@@ -87,12 +91,12 @@ test("buttons and keys keep each reading place and stop at both ends", async () 
   get("[data-peer=next]").click();
   await Promise.resolve();
   expect(get("[data-peer=next]").disabled).toBe(true);
-  expect(get(".subagent-badge").textContent).toBe("2");
+  expect(get(".subagent-index").textContent).toBe("2 / 2");
   scroll.scrollTop = 210;
   const input = document.createElement("input");
   view.el.append(input); input.focus();
   arrow("ArrowLeft", input);
-  expect(get(".subagent-badge").textContent).toBe("2");
+  expect(get(".subagent-index").textContent).toBe("2 / 2");
   input.remove();
   arrow("ArrowLeft");
   expect(scroll.scrollTop).toBe(370);
@@ -120,11 +124,11 @@ test("only changes to the open task read again and a report uses rich reply cont
   await Promise.resolve();
   expect(scroll.scrollTop).toBe(920);
   expect(get(".live-presence")).toBeNull();
-  expect(get("[data-key=agent]").dataset.id).toBe("subagent-11");
+  expect(get(".ra .chat-message")).toBeTruthy();
   expect(get("[data-reply] table").textContent).toContain("Monday");
   expect(get("[data-reply] .message-link")).toBeTruthy();
   expect(get("[data-reply] [data-attachment-link]").dataset.id).toBe(file);
-  expect(get(".work-meta").textContent?.toLowerCase()).toContain("orchid");
+  expect(get(".subagent-model").textContent?.toLowerCase()).toContain("orchid");
   expect(read).toHaveBeenCalledTimes(2);
 });
 
@@ -144,8 +148,9 @@ test("a failure, a restart and a timeout end in quiet words", async () => {
   const { get } = mount(turn([task(11, "failed", "network"), task(12, "interrupted", "restart"), task(13, "cancelled", "limit_time")]));
   for (const reason of ["Can't reach the service", "closed", "Timed out"]) {
     await Promise.resolve();
-    expect(get(".peer-line [role=status]").textContent).toContain(reason);
-    expect(get("[data-reply], .live-presence")).toBeNull();
+    expect(get(".ra [role=status]").textContent).toContain(reason);
+    expect(get("[data-reply]").textContent).toContain("I found a gap.");
+    expect(get(".live-presence")).toBeNull();
     arrow("ArrowRight");
   }
 });
@@ -157,11 +162,11 @@ test("named native activity shares the line and never asks for a worker task", a
   source.messages = [event("running", 1)];
   const { view, get, trigger } = mount(source);
   expect(trigger.textContent).toBe("2 subagents");
-  expect(get(".peer-who").textContent).toBe("Reviewer");
+  expect(get(".subagent-words b").textContent).toBe("June");
   expect(get(".subagent-index").textContent).toBe("2 / 2");
   source.messages.push(event("done", 2));
   view.update();
-  expect(view.el.getAttribute("aria-label")).toBe("Subagent 2 · Completed");
+  expect(view.el.getAttribute("aria-label")).toMatch(/June.*2 \/ 2.*Completed/);
   expect(read).not.toHaveBeenCalled();
 });
 
@@ -177,9 +182,29 @@ test("a late answer for another subagent never replaces the one being read", asy
   finish(detail(first));
   await Promise.resolve();
   expect(read).toHaveBeenCalledTimes(2);
-  expect(get("[data-reply]").textContent).toContain("Report 12");
+  expect(get(".ra").textContent).toContain("Report 12");
   arrow("ArrowLeft");
   await Promise.resolve();
   expect(read).toHaveBeenCalledTimes(3);
   expect(get(".live-presence")).toBeTruthy();
+});
+
+test("native words refresh in the same timeline with the level below the member name", async () => {
+  const source = turn([]);
+  const model = "example/orchid?effort=persistent";
+  source.messages = [{ seq: 1, at_ms: 21, kind: "event", text: JSON.stringify({
+    type: "subagent", member_id: 3, key: "piece", name: "Reviewer", state: "running", model,
+  }) }];
+  const native = { ...detail(task(11, "running")), goal: "", context: "", task_id: undefined, key: "piece", model };
+  read.mockResolvedValueOnce(native);
+  const { view, get } = mount(source);
+  await Promise.resolve();
+  expect(read).toHaveBeenCalledWith(7, 5, "piece");
+  expect(get(".subagent-words > b + .subagent-model [data-persistent]")).toBeTruthy();
+  expect(get(".me")).toBeNull();
+  expect(get("[data-reply]").textContent).toContain("I found a gap.");
+  read.mockResolvedValueOnce({ ...native, steps: [{ kind: "progress", text: "Verified" }] });
+  view.changed!(-5);
+  await Promise.resolve();
+  expect(get("[data-reply]").textContent).toContain("Verified");
 });

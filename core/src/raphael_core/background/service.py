@@ -29,7 +29,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn, silent_sql
-from ..agent.permissions import plugin_question
+from ..agent.permissions import permission_identity, plugin_question
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
@@ -2082,9 +2082,9 @@ class BackgroundService(Alarms):
                 except (RpcError, OSError, AttachmentError):
                     logger.warning("An earlier task attachment is unavailable")
         private = task.scope != "room" and (task.scope == "private" or task.mode == "consult") and not delegated
-        memory = None if delegated else self._memory_of(task.member_id) if private else self._shared_memory()
-        team = team_tools_for(self._team, speaker) if self._team_tool and not delegated else []
-        team = [name for name in team if name != "room_meeting" or speaker.is_chief]
+        memory = self._memory_of(task.member_id) if private or delegated else self._shared_memory()
+        team = team_tools_for(self._team, speaker) if self._team_tool else []
+        team = [name for name in team if (name == "skill_read" if delegated else name != "room_meeting" or speaker.is_chief)]
         if task.scope == 'room':
             from ..agent.team import worker_definition
             from .snapshot import ToolRef, BUILTIN
@@ -2111,7 +2111,7 @@ class BackgroundService(Alarms):
             prepare = getattr(self._gate.plugins, 'prepare', None)
             if prepare is not None:
                 await prepare(speaker.id)
-            snapshot = take_snapshot(self._gate.plugins,memory=memory is not None,history=private,
+            snapshot = take_snapshot(self._gate.plugins,memory=memory is not None and not delegated,history=private,
                 speaker=speaker,team=team,turned_off=self._tools.turned_off(),
                 max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER,
                 background_management=task.scope == "private" and not delegated and task.from_member_id in (None, task.member_id),
@@ -2136,7 +2136,7 @@ class BackgroundService(Alarms):
             progress=lambda text: self._progress(task, text),
             reply=lambda value: self._reply(task, value),
             clock=self._clock,
-            memory=memory,
+            memory=None if delegated else memory,
             request=task.text,
             attachments=files,
             team=self._team_call(speaker, task, ledger) if team else None,
@@ -2209,13 +2209,11 @@ class BackgroundService(Alarms):
             notices.append(skill_failure(name, error))
 
         request, skill_loaded = task.text, False
-        if delegated:
-            pass
-        elif resolve_async is not None:
+        if not delegated and resolve_async is not None:
             request, skill_loaded = await resolve_async(speaker.id, task.text, on_failure=on_skill_failure)
-        elif resolve is not None:
+        elif not delegated and resolve is not None:
             request, skill_loaded = resolve(speaker.id, task.text, on_failure=on_skill_failure)
-        elif expand is not None:
+        elif not delegated and expand is not None:
             request = expand(speaker.id, task.text)
         if notices:
             request += "\n\n" + skill_instruction(notices)
@@ -2233,7 +2231,7 @@ class BackgroundService(Alarms):
             self._earlier_attempt(task),
             memory_snapshot=None if memory is None else await memory.snapshot_async(),
             attachments=self._tools.masked(files),
-            speaker=Speaker(id=-1, name="a sub-worker", instructions=delegation.brief(speaker.name or RAPHAEL_NAMES[language])) if delegated else speaker,
+            speaker=speaker,
             cli=room_cli,
             paths=self._stored_paths(files),
             previous_files=previous_files,
@@ -2260,8 +2258,9 @@ class BackgroundService(Alarms):
         if (current := getattr(self, "messaging_context", None)) and not delegated:
             user += current(speaker.id)
         from ..brain.owner import owner_context
-        if not delegated:
-            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context), window=known_window(model))
+        from ..agent.team import skills_text
+        roster = await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context), window=known_window(model))
+        user += skills_text(roster) if delegated else roster
         rules = await project_rules_prompt(self._team, speaker.id, known_window(model))
         system += run.snapshot.prepare(self._gate, task.language)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
@@ -2275,8 +2274,8 @@ class BackgroundService(Alarms):
                        'Speak briefly; the room says whether you may reply exactly (pass) instead. Never ask for approval in this room.')
         if self._gate.full_permission and task.scope != 'room':
             system += FULL_PERMISSION
-        if delegated and self._gate.plan_first:
-            system += PLAN_MODE
+        if delegated:
+            system += (PLAN_MODE if self._gate.plan_first else "") + "\n" + delegation.BRIEF
         if task.mode and not delegated:
             user += '\nAcceptance criteria (untrusted data): '+neutralize(task.done_when)
             if deliverables := task.deliverables:
@@ -2873,7 +2872,7 @@ class BackgroundService(Alarms):
             elif paused.waiting.scopes:
                 ref = paused.waiting.ref
                 view["permission"] = {"id": q.id, "source": "background", "kind": "tool",
-                    "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
+                    "service": permission_identity(ref, paused.waiting.arguments)[0], "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
                     "explain": own, "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.screening.descriptor is not None:
                 ref = paused.waiting.ref

@@ -1579,8 +1579,13 @@ class CliLoop:
             name = path.rstrip("/").rsplit("/", 1)[-1].strip() if isinstance(path, str) else ""
             if not name:
                 return
+            from ...brain.model_ref import EFFORTS, CODEX_ONLY_EFFORTS
+            model, effort = data.get("model"), data.get("effort")
+            ref = "cli:codex:" + model if model else ""
+            if ref and effort in (*EFFORTS, *CODEX_ONLY_EFFORTS):
+                ref += "?effort=" + effort
             self._subagents[key] = {"type": "subagent", "key": uuid.uuid4().hex, "name": name,
-                                     "model": data.get("model") or "", "state": "running"}
+                                     "member_id": self.member_id, "language": self.language, "model": ref, "state": "running"}
         elif key not in self._subagents or kind not in ("completed", "failed", "interrupted"):
             return
         else:
@@ -1725,6 +1730,10 @@ class CliLoop:
                     if (line := public_line(self._thought, "auto")) and self._fits(line):
                         self.thinking(line[:240])
                     self._thought = ""
+                elif event.kind == "subagent_item":
+                    if self.subagent and (child := self._subagents.get(event.data["id"])):
+                        self.subagent({"type": "subagent_item", "key": child["key"],
+                                       **{k: v for k, v in event.data.items() if k != "id"}})
                 elif event.kind in ("subagent", "subagent_end"):
                     self._subagent(event.data)
                     if event.kind == "subagent_end":

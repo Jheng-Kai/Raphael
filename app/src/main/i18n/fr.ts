@@ -325,7 +325,7 @@ export const fr = {
   "delegate.started": "Démarrage de {p0}",
   "delegate.countOne": "1 sous-agent",
   "delegate.count": "{p0} sous-agents",
-  "delegate.name": "Sous-agent {p0}", "delegate.previous": "Sous-agent précédent",
+  "delegate.previous": "Sous-agent précédent",
   "delegate.next": "Sous-agent suivant", "delegate.request": "Voir la demande",
   "handoff.between": "{p0} entre {p1}",
   "handoff.ownWork": "Travail privé de {p0}",

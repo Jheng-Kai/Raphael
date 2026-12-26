@@ -2734,7 +2734,7 @@ export function createAgent(app: AppContext, places?: {
       case "peer-chat": case "subagent-chat":
         peer?.close();
         peer = openMemberConversation(memberChat, act, () => turns, (id, fallback) => ({ name: members.nameOf(id) || fallback,
-          face: members.faceOf(id, 28), accent: members.accentOf(id) }), waiting, () => state.files, () => { peer = null; });
+          face: members.faceOf(id, 28), moving: faceHTML(person(id), 28, { moving: true }), accent: members.accentOf(id) }), waiting, () => state.files, () => { peer = null; });
         break;
       case "copy-message":
         void copyMessage(act);
@@ -3073,7 +3073,7 @@ export function createAgent(app: AppContext, places?: {
       if (visible && !memberChat.hidden && member === memberId()) {
         if (!event.turn_id) predictionNotices.clear();
         if (!event.turn_id || predictionTurn && event.turn_id > predictionTurn) { prediction.clear(); predictionTurn = 0; }
-        if (event.turn_id) predictionNotices.set(event.turn_id, { revision: prediction.revision });
+        if (event.turn_id) { peer?.changed?.(-event.turn_id); predictionNotices.set(event.turn_id, { revision: prediction.revision }); }
       }
       conversationsDirty.add(member);
       conversationChange(member);

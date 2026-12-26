@@ -32,11 +32,10 @@ REFUSALS = {
 }
 
 BRIEF = (
-    "You are a sub-worker started by {parent}, one of the owner's assistants, for one part of a larger job. Do only your "
-    "goal, with the tools you are offered, and put the complete result in your report: it is the only thing {parent} reads "
-    "back. You cannot ask the owner anything and nobody is waiting to answer questions; when something is missing, do what "
-    "you can and say plainly in the report what was missing. Say which files you changed or made (absolute paths or paths "
-    "in your work folder). You have no memory and have not seen the conversation: everything you know is below."
+    "You are working on one piece of your own task. The rest continues elsewhere. Do only this goal with the tools "
+    "offered. You have no conversation history. Read memory only, start no other work and ask no questions. "
+    "If something is missing, do what you can. Only your report goes back, so include the complete result, "
+    "what was missing and paths of files you changed or made, absolute or relative to your work folder."
 )
 
 
@@ -44,18 +43,17 @@ def definition() -> dict[str, Any]:
     piece = {"type": "object", "properties": {
         "goal": {"type": "string", "maxLength": GOAL_MAX, "description": "What this worker is to do and what done looks like."},
         "context": {"type": "string", "maxLength": CONTEXT_MAX,
-                    "description": "Everything it needs that you know: it has not seen this conversation or your memory."},
+                    "description": "Everything it needs that you know: it has not seen this conversation."},
         "model": {"type": "string", "maxLength": MODEL_MAX,
                   "description": f"Optional: another model than yours, as the model menu names it, or {CLI_WORDS}."}},
         "required": ["goal"], "additionalProperties": False}
     return {
         "description": (
             "Run independent parts in parallel. After interruption use collect alone with the returned number. "
-            "Each gets only its goal, the context you write and your work folder (not this conversation or your memory), "
-            "uses your tools except messaging the owner, memory, management and starting work of its own, and asks the owner "
-            "through the same cards. Give a goal or up to 8 tasks. Waits up to 25 minutes. Returns status, summary, files, model, "
+            "Each piece uses your identity, skills, read-only memory and folder, without this conversation. No messaging, "
+            "management or further delegation. Permissions use the same cards. Give a goal or up to 8 tasks. Waits up to 25 minutes. Returns status, summary, files, model, "
             "tokens and cost. A worker's summary is its own claim: check what matters. Use it for work that is "
-            "independent and large; do small or sequential work yourself. Set model to run a part on another provider."
+            "independent and large; do small or sequential work yourself. For simple pieces set model to a smaller one with ?effort=low."
         ),
         "parameters": {"type": "object", "properties": {
             **piece["properties"],
@@ -117,10 +115,6 @@ def named_cli(model: str) -> str | None:
 
 def weight(model: str) -> int:
     return CLI_WEIGHT if isinstance(model, str) and model.startswith("cli:") else API_WEIGHT
-
-
-def brief(parent: str) -> str:
-    return BRIEF.format(parent=parent or "Raphael")
 
 
 def child_user(goal: str, context: str, parent: str) -> str:

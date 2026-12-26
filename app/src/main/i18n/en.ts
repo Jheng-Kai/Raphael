@@ -300,7 +300,7 @@ export const en = {
   "delegate.started": "Started {p0}",
   "delegate.countOne": "1 subagent",
   "delegate.count": "{p0} subagents",
-  "delegate.name": "Subagent {p0}", "delegate.previous": "Previous subagent",
+  "delegate.previous": "Previous subagent",
   "delegate.next": "Next subagent", "delegate.request": "Go to request",
   "handoff.between": "{p0} between {p1}",
   "handoff.ownWork": "{p0}'s private work",

@@ -107,3 +107,35 @@ async def test_report_links_only_resolve_files_available_to_the_selected_subagen
     store.finish(first, "done", prefix="", text=text, detail=None, reason=None)
     view = await read(rig, source, first)
     assert view["files"] == [{"id": wanted, "name": "schedule.txt"}]
+
+
+async def test_native_detail_is_private_ordered_and_survives_interruption(make_rig):
+    rig = make_rig()
+    member, source = member_turn(rig)
+    history = AgentHistory(rig.conn, rig.wall)
+    params = {"turn_id": source.id, "conversation_id": source.conversation_id, "key": "child"}
+    def write(**item):
+        history.add_message(source.id, "event", json.dumps({"type": "subagent_item", "key": "child", **item}))
+    async def detail(**changes):
+        return await rig.rpc.call("agent.history.subagent", {**params, **changes})
+    write(type="subagent", name="part", state="running")
+    assert (await detail())["steps"] == []
+    write(kind="commentary", text="Starting")
+    write(kind="tool", tool="map", outcome="in_progress", item="step")
+    assert (await detail())["steps"][-1]["outcome"] == "in_progress"
+    write(kind="tool", tool="map", outcome="ok", item="step")
+    write(kind="final_answer", text="Finished")
+    write(type="subagent", name="part", state="interrupted")
+    assert (await detail())["steps"][-1]["text"] == "Finished"
+    write(kind="tool", tool="weather", outcome="ok", item="late")
+    write(type="subagent", name="part", state="done")
+    result = await detail()
+    assert result["report"] == "Finished" and not result["goal"]
+    assert [s.get("text", s.get("tool")) for s in result["steps"]] == ["Starting", "map", "weather"]
+    assert "Starting" not in str(history.messages([source.id])) and "Finished" not in str(history.messages([source.id]))
+    for bad in [{"key": "other"}, {"conversation_id": source.conversation_id + 1}, {"task_id": 1}]:
+        with pytest.raises(RpcError):
+            await detail(**bad)
+    write(type="subagent", name="part", state="done", member_id=member.id + 1)
+    with pytest.raises(RpcError):
+        await detail()

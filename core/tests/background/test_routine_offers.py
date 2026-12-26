@@ -396,16 +396,18 @@ async def test_a_run_with_only_an_approval_row_stays_visible_without_an_extra_se
     assert not shown.text and not shown.detail
 
 
-async def test_offer_searches_wait_for_the_same_permission_as_web_search_in_ask_mode(patrol):
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+async def test_offer_searches_hold_a_routine_row_in_every_mode_until_allowed_once(patrol, mode):
     from services.test_offers import SHOP, product, rig as make_tools
     rig = patrol.rig
     requests = []
     rig.tools.services = make_tools(patrol.conn, {"structuredContent": {"products": [product()]}}, requests).services
-    SettingsStore(patrol.conn).set("action_mode", "ask")
+    SettingsStore(patrol.conn).set("action_mode", mode)
     use = {"name": "search_products", "arguments": SHOP}
     task, shown = await patrol.runs(turn("", [call("use_tool", use)]), report("I checked the list."), silent=False)
     assert not requests and not rig.service.waiting_questions()
     row, = rows(patrol, shown)
+    assert row["always"] and "Shopify" in row["summary"], row
     rig.client.replies = [report("I found a hat.")]
     after = decide(rig.service, task.id, row["id"], row["digest"], "allow")
     continued = await ended(rig, after)

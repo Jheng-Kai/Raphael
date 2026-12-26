@@ -659,9 +659,6 @@ export interface BrainSettings {
   searxng_url?: string;
   web_search_enabled?: boolean;
   web_read_enabled?: boolean;
-  search_flights_enabled?: boolean;
-  search_hotels_enabled?: boolean;
-  search_products_enabled?: boolean;
   vision_enabled?: boolean;
   pdf_enabled?: boolean;
 }
@@ -982,7 +979,9 @@ export interface DelegateView {
   waiting_owner: number;
 }
 
-export interface SubagentConversation extends DelegateView {
+export interface SubagentConversation extends Omit<DelegateView, "task_id"> {
+  task_id?: number;
+  key?: string;
   goal: string;
   context: string;
   steps: ((AgentStep & { present?: string }) | { kind: "progress" | "reply"; text: string })[];

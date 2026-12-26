@@ -8,13 +8,12 @@ import { exchangeView } from "./exchange-line";
 import { dayLabel } from "./format";
 import { t } from "./i18n";
 import { loadingHTML } from "./loading";
-import { replyContentHTML, type KnownFiles } from "./message-content";
-import { modelDisplayName } from "./model-picker";
-import { openPeerChat, peerLineHTML, type PeerPeople, type PeerPerson } from "./peer-chat";
-import { bookkeeping, dayHTML, livePresenceHTML, reasonText } from "./timeline";
+import type { KnownFiles } from "./message-content";
+import { effortText, modelDisplayName } from "./model-picker";
+import { openPeerChat, type PeerPeople, type PeerPerson } from "./peer-chat";
+import { bookkeeping, dayHTML, emptyTimelineState, livePresenceHTML, reasonText, turnHTML } from "./timeline";
 import type { AgentTurn, SubagentConversation } from "./types";
 import { esc, iconButton, toaster } from "./ui";
-import { pastStep } from "./work-actions";
 
 type Requests = Pick<BackgroundQuestions, "element" | "load">;
 
@@ -42,60 +41,55 @@ function endWords(task: Subagent): string {
   return `${state} · ${reasonText({ kind: "model", tool: null, server: null, outcome: "error", reason: task.reason, ms: 0, at_ms: 0 })}`;
 }
 
-const headWords = (task: Subagent, number: number, total: number): string =>
-  [t("delegate.name", { p0: number }), stateWords(task), total > 1 ? `${number} / ${total}` : ""].filter(Boolean).join("  ");
-
-function header(name: string, state: string, number: number, tasks: readonly Subagent[]): string {
-  const total = tasks.length;
-  const widest = tasks.map((task, i) => headWords(task, i + 1, total)).reduce((a, b) => b.length > a.length ? b : a);
+function header(who: PeerPerson, task: Subagent, number: number, total: number) {
+  const [ref, effort] = task.model.split("?effort=");
+  const model = ref ? modelDisplayName(knownCatalog(), ref) : "";
+  const level = model && effort ? effortText(effort) : "";
+  const title = [who.name, `${number} / ${total}`, model, level, stateWords(task)].filter(Boolean).join(" · ");
+  const line = model ? `<span class="subagent-model">${esc(model)}${level ? ` <span${effort === "persistent" ? " data-persistent" : ""}>${esc(level)}</span>` : ""}</span>` : "";
   const prev = iconButton("left", t("delegate.previous"), ' data-peer="previous"' + (number === 1 ? " disabled" : ""), "subagent-nav");
   const next = iconButton("right", t("delegate.next"), ' data-peer="next"' + (number === total ? " disabled" : ""), "subagent-nav");
   const count = total > 1 ? `<span class="subagent-index num">${number} / ${total}</span>` : "";
-  const pill = `<span class="peer-pill subagent-pill" role="heading" aria-level="2" data-widest="${esc(widest)}"><span class="subagent-words"><b>${esc(name)}</b>` +
-    `<span class="subagent-state">${esc(state)}</span>${count}</span></span>`;
-  return total > 1 ? prev + pill + next : pill;
+  const pill = `<span class="peer-pill subagent-pill" role="heading" aria-level="2" aria-label="${esc(title)}">${who.face}` +
+    `<span class="subagent-words"><b>${esc(who.name)}</b>${line}</span>${count}</span>`;
+  return { title, head: total > 1 ? prev + pill + next : pill };
 }
 
-function bubble(text: string, member: number, files: KnownFiles, report = false): string {
-  return `<div class="chat-message" data-path-member="${member}"${report ? ' data-reply="true"' : ""}>` +
-    replyContentHTML(text, "", undefined, files) + `</div>`;
-}
-
-function threadRows(task: Subagent, who: PeerPerson, name: string, number: number, detail?: SubagentConversation, known?: KnownFiles): string {
+function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: SubagentConversation, known?: KnownFiles): string {
   const files = new Map(known);
   for (const file of detail?.files ?? []) files.set(file.id, file);
-  let rows = dayHTML(dayLabel(task.created_at_ms, Date.now()));
-  if (detail) {
-    const sent = [detail.goal, detail.context].filter(Boolean).join("\n\n");
-    rows += peerLineHTML(who, bubble(sent, detail.member_id, files), ' data-key="request"');
-  }
-  const badge = `<span class="subagent-badge num" aria-hidden="true">${number}</span>`;
-  const person = { name, face: badge, accent: who.accent };
-  let body = "", present = "";
-  if (detail) for (const step of detail.steps) {
-    if ("text" in step) {
-      body += bubble(step.text, detail.member_id, files);
-    } else if (step.outcome === "in_progress") {
-      present = step.present ?? "";
-    } else if (!bookkeeping(step)) {
-      const why = reasonText(step);
-      body += `<p class="peer-state subagent-step">${esc(pastStep(step))}${why ? " · " + esc(why) : ""}</p>`;
-    }
+  const state = emptyTimelineState();
+  state.readOnly = true;
+  state.files = files;
+  const id = -(detail?.task_id ?? detail?.source_turn_id ?? 1);
+  state.expandedMessages.add(`${id}:question`);
+  state.thinkingOpen.set(id, open);
+  const running = task.state === "running";
+  const words: string[] = [];
+  const steps: NonNullable<AgentTurn["steps"]> = [];
+  let tail = "", present = "";
+  for (const step of detail?.steps ?? []) {
+    if ("text" in step) words.push(step.text);
+    else if (step.outcome === "in_progress") present = step.present ?? "";
+    else if (!bookkeeping(step)) steps.push({ ...step, detail: undefined });
   }
   if (task.waiting_owner) {
-    body += `<div class="peer-state subagent-wait">${esc(t("handoff.groupWaiting"))}` +
+    tail = `<div class="peer-state subagent-wait">${esc(t("handoff.groupWaiting"))}` +
       `<button type="button" class="btn sm" data-subagent-request>${esc(t("delegate.request"))}</button></div>`;
-  } else if (task.state === "running") {
-    body += livePresenceHTML({ face: () => '<span class="think" aria-hidden="true"><i></i><i></i><i></i></span>' }, present || t("agent.working"));
-  } else if (task.state === "done" && detail) {
-    body += bubble(detail.report, detail.member_id, files, true);
+  } else if (running && detail) {
+    tail = livePresenceHTML({ face: () => who.moving ?? who.face }, present || t("agent.working"));
+  } else if (task.state === "done" && detail?.report) {
+    words.push(detail.report);
   } else {
-    body += `<p class="peer-state" role="status">${esc(endWords(task))}</p>`;
+    tail = `<p class="peer-state" role="status">${esc(endWords(task))}</p>`;
   }
-  if (task.model && (task.state === "done" || !detail)) {
-    body += `<p class="peer-state work-meta">${esc(modelDisplayName(knownCatalog(), task.model))}</p>`;
-  }
-  return rows + peerLineHTML(person, body, ` data-key="agent" data-id="subagent-${esc(keyOf(task))}"`);
+  const turn: AgentTurn = {
+    id, member_id: detail?.member_id, question: [detail?.goal, detail?.context].filter(Boolean).join("\n\n"),
+    created_at_ms: task.created_at_ms, status: running ? "running" : "done", route: "answer", prefix: "", text: "", detail: null, steps,
+    messages: words.map((text, i) => ({ seq: i + 1, kind: "reply", text, at_ms: task.created_at_ms })),
+  };
+  return dayHTML(dayLabel(task.created_at_ms, Date.now())) +
+    turnHTML(turn, state, false, { face: () => who.face, deferPresence: true, readOnlyTail: tail });
 }
 
 async function showRequest(questions: Requests | null, task: number): Promise<void> {
@@ -123,17 +117,18 @@ export function openMemberConversation(container: HTMLElement, trigger: HTMLElem
   const first = tasks.find(task => task.waiting_owner) ?? tasks.find(task => task.state === "running") ?? tasks[0];
   if (!first) return null;
   let selected = keyOf(first);
-  const cache = new Map<number, SubagentConversation>();
-  const loading = new Set<number>(), dirty = new Set<number>(), failed = new Set<number>();
+  const cache = new Map<number | string, SubagentConversation>();
+  const loading = new Set<number | string>(), dirty = new Set<number | string>(), failed = new Set<number | string>();
   let view: ConversationView | null;
-  const read = async (task: number): Promise<void> => {
+  const expanded = new Set<string>();
+  const read = async (task: number | string): Promise<void> => {
     if (loading.has(task)) return;
     loading.add(task);
     dirty.delete(task);
     failed.delete(task);
     try {
       const detail = await subagentConversation(conversation, id, task);
-      if (detail.task_id !== task || detail.source_turn_id !== id) throw new Error("Unexpected subagent");
+      if ((detail.task_id ?? detail.key) !== task || detail.source_turn_id !== id) throw new Error("Unexpected subagent");
       cache.set(task, detail);
     } catch {
       failed.add(task);
@@ -149,21 +144,20 @@ export function openMemberConversation(container: HTMLElement, trigger: HTMLElem
     const index = tasks.findIndex(task => keyOf(task) === selected);
     const task = tasks[index];
     if (!task) return null;
-    const number = index + 1, name = t("delegate.name", { p0: number });
+    const number = index + 1;
     let detail: SubagentConversation | undefined;
     let rows = "";
-    if ("task_id" in task) {
-      const key = task.task_id;
+    if ("task_id" in task || task.tracked) {
+      const key = "task_id" in task ? task.task_id : task.key;
       if (dirty.has(key) || !cache.has(key) && !failed.has(key)) void read(key);
       detail = cache.get(key);
       if (failed.has(key)) rows = `<li class="peer-state" role="alert">${esc(t("members.panelReadFailed"))}</li>`;
       else if (!detail) rows = `<li class="peer-state">${loadingHTML()}</li>`;
     }
-    const item = detail ?? task;
-    const state = stateWords(item), head = header(name, state, number, tasks);
+    const item = detail && "task_id" in task ? { ...detail, task_id: task.task_id } : task;
     const who = people("member_id" in item ? item.member_id : turn.member_id ?? 0, "");
-    return { key: selected, title: `${name} · ${state}`, head,
-      rows: rows || threadRows(item, who, "name" in item ? item.name : name, number, detail, files()) };
+    return { key: selected, ...header(who, item, number, tasks.length),
+      rows: rows || threadRows(item, who, expanded.has(selected), detail, files()) };
   };
   view = openConversation(container, trigger, {
     opener: `[data-subagent-turn="${id}"]`, draw, closed,
@@ -174,11 +168,22 @@ export function openMemberConversation(container: HTMLElement, trigger: HTMLElem
   });
   if (!view) return null;
   view.changed = task => {
+    if (task === -id || task === source()?.task?.id) {
+      for (const item of tasks) if ("key" in item && item.tracked) {
+        dirty.add(item.key);
+        if (selected === item.key) void read(item.key);
+      }
+    }
     if (!tasks.some(item => "task_id" in item && item.task_id === task)) return;
     dirty.add(task);
     if (selected === String(task)) void read(task);
   };
   view.el.addEventListener("click", event => {
+    if ((event.target as Element).closest("[data-subagent-steps]")) {
+      if (!expanded.delete(selected)) expanded.add(selected);
+      view?.update();
+      return;
+    }
     if (!(event.target as Element).closest("[data-subagent-request]")) return;
     event.stopPropagation();
     view?.close();

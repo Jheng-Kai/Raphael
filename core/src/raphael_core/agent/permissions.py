@@ -51,6 +51,9 @@ def refusal_key(tool, arguments: dict) -> str:
 
 
 def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterable = ()) -> tuple[str, str]:
+    from ..services.offer_client import SERVICES
+    if tool.name in SERVICES and tool.key == tool.name:
+        return SERVICES[tool.name][2], tool.name
     if tool.name != "COMPOSIO_MULTI_EXECUTE_TOOL":
         return tool.server, tool.name
     call = single_composio_call(tool, arguments)
@@ -74,6 +77,9 @@ def action_name(tool, arguments, plugins):
 
 
 def plugin_question(language, tool, arguments, managed, name=None, limit=PREVIEW_CHARS):
+    from .offer_words import DISCLOSURE
+    if tool.name in DISCLOSURE and tool.key == tool.name:
+        return DISCLOSURE[tool.name][language]
     server, action = tool.server, name or tool.name
     if tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL":
         calls = arguments.get("tools")

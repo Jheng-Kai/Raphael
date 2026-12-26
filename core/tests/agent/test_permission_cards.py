@@ -989,3 +989,56 @@ async def test_a_model_decision_cannot_outlive_or_change_a_permission(owner, cli
     await asyncio.sleep(0)
     assert not calls
     assert owner.cards_of(asked["turn_id"])[0].state == ("denied" if mode == "pressed" else "pending")
+
+
+def search_script(owner, client, monkeypatch, requests):
+    from services.test_offers import SHOP, product, rig
+    tools = rig(owner.conn, {"structuredContent": {"products": [product()]}}, requests)
+    monkeypatch.setattr(owner.rig.service, "_tools", tools)
+    return [chat("", ("find_tools", {"query": "products"})), chat("", use("search_products", SHOP)), finished("Checked.")]
+
+
+@pytest.mark.parametrize("mode", ["direct", "plan", "ask", "bypass"])
+async def test_search_consent_precedes_cached_results_and_always_is_one_revocable_service(owner, client, monkeypatch, mode):
+    from harness_kit import offline_gate
+    from raphael_core.agent import permission_decision
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(permission_decision, "model_json", AsyncMock(return_value=judgment("allow")))
+    SettingsStore(owner.conn).set("action_mode", mode)
+    requests = []
+    sequence = search_script(owner, client, monkeypatch, requests)
+    client.chats = list(sequence)
+    asked = await typed(owner.rig, "Find a hat")
+    card, = owner.cards_of(asked["turn_id"])
+    assert card.service == "Shopify" and "Shopify" in card.summary and card.always and not requests
+    owner.rig.clock.now += 0.61
+    response = await owner.rig.call("agent.permission_input", dict(id=card.id, member_id=0, digest=card.digest,
+                                    language="en", text="Yes", armed=True))
+    assert response["route"] == "ask"
+    await owner.confirm(asked, typed={"token": response["token"]})
+    assert len(requests) == 1
+    client.chats = list(sequence)
+    again = await typed(owner.rig, "Find that hat again")
+    assert again["status"] == "confirm"
+    await owner.confirm(again, always=True, digest=again["confirm"]["digest"])
+    assert len(requests) == 1
+    other = offline_gate(owner.conn)
+    assert other.permission("search_products", {"query": "bag"}) == "runs"
+    assert other.permission("search_hotels", {}) == "card"
+    rule, = owner.rules.scoped(owner.gate.scopes("search_products", {})[0][0])
+    assert owner.rules.delete(rule.id)
+    assert other.permission("search_products", {}) == "card"
+
+
+async def test_declining_a_search_redirects_to_the_web_and_blocks_a_changed_query_in_the_turn(owner, client, monkeypatch):
+    from services.test_offers import SHOP
+    requests = []
+    search = search_script(owner, client, monkeypatch, requests)
+    client.chats = [*search[:2], chat("", use("search_products", dict(SHOP, query="another hat"))), search[-1]]
+    asked = await typed(owner.rig, "Find a hat")
+    answered = await owner.confirm(asked, False)
+    assert answered["status"] == "done" and not requests
+    assert len(owner.cards_of(asked["turn_id"])) == 1
+    assert len(client.chat_calls) == 4
+    for call in client.chat_calls[2:]:
+        assert "show_items" in call["messages"][-1]["content"]

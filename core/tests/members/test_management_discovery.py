@@ -427,7 +427,9 @@ async def test_every_brain_can_find_and_run_offer_searches_without_expanding_the
             replies.append((await loop._tool("query", "use_tool", use)).content)
             loop._queue.put_nowait(Outcome("done", final="Ready."))
         monkeypatch.setattr(CliLoop, "_work", work)
-    assert (await typed(rig, "Find a hat.", member.id, language="en"))["status"] == "done"
+    asked = await typed(rig, "Find a hat.", member.id, language="en")
+    assert asked["status"] == "confirm" and not requests
+    assert (await rig.confirm(asked["confirm"]["id"], True))["status"] == "done"
     if brain == "api":
         assert not {item["function"]["name"] for item in client.chat_calls[0]["tools"]} & {"search_" + kind for kind in kinds}
         replies = [call["messages"][-1]["content"] for call in client.chat_calls[1:]]

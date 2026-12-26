@@ -6,7 +6,7 @@ import { messageHTML } from "./message-content";
 import type { HandoffView } from "./types";
 import { esc, ico } from "./ui";
 
-export interface PeerPerson { name: string; face: string; accent: string }
+export interface PeerPerson { name: string; face: string; moving?: string; accent: string }
 export type PeerPeople = (id: number, fallback: string) => PeerPerson;
 
 export interface PeerLine { key: string; from: number; at: number; text: string; files: string[]; state?: string }

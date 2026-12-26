@@ -325,7 +325,7 @@ export const ptBR = {
   "delegate.started": "Iniciou {p0}",
   "delegate.countOne": "1 subagente",
   "delegate.count": "{p0} subagentes",
-  "delegate.name": "Subagente {p0}", "delegate.previous": "Subagente anterior",
+  "delegate.previous": "Subagente anterior",
   "delegate.next": "Próximo subagente", "delegate.request": "Ver solicitação",
   "handoff.between": "{p0} entre {p1}",
   "handoff.ownWork": "Trabalho privado de {p0}",

@@ -325,7 +325,7 @@ export const th = {
   "delegate.started": "เริ่ม {p0}",
   "delegate.countOne": "เอเจนต์ย่อย 1 ตัว",
   "delegate.count": "เอเจนต์ย่อย {p0} ตัว",
-  "delegate.name": "เอเจนต์ย่อย {p0}", "delegate.previous": "เอเจนต์ย่อยก่อนหน้า",
+  "delegate.previous": "เอเจนต์ย่อยก่อนหน้า",
   "delegate.next": "เอเจนต์ย่อยถัดไป", "delegate.request": "ดูคำขอ",
   "handoff.between": "{p0}ระหว่าง {p1}",
   "handoff.ownWork": "งานส่วนตัวของ {p0}",

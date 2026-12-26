@@ -21,7 +21,7 @@ from .attachments import Attachment
 from .file_reader import read_file, Transcribe
 from .common import ServiceError
 from .fetch import PageFetcher, Resolver, system_resolver
-from .offer_client import OfferClient, SERVICES
+from .offer_client import OfferClient
 from .links import LinkPreviews, THUMBNAIL_BYTES
 from .keys import KEYED_SERVICES, KeyRefused, ServiceKeys
 from .video import VideoError, clock, extract_frames, is_video, native_url
@@ -60,7 +60,6 @@ SEARCH_REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirec
 LANDING_S = 5.0
 
 CAPABILITIES = {
-    **{key: key + "_enabled" for key in SERVICES},
     "search": "web_search_enabled",
     "read": "web_read_enabled",
     "vision": "vision_enabled",

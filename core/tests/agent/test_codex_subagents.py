@@ -148,7 +148,7 @@ async def test_only_the_members_thread_answers_and_each_subagent_request_is_coun
         {"id": "child", "kind": "completed", "path": "/root/child", "model": "small", "effort": None}]
     assert children[0]["state"] == "running" and children[-1]["state"] == ("done" if status == "completed" else "failed")
     assert len({child["key"] for child in children}) == 1
-    assert all(child["name"] == "child" and child["model"] == "small" for child in children)
+    assert all(child["name"] == "child" and child["model"] == "cli:codex:small?effort=xhigh" for child in children)
     assert "Partial answer" not in str(children) and "Private thought" not in str(children)
     assert states == ["thinking", "working", "thinking", "done", "idle"]
     assert (loop._usage["context_tokens"], loop._usage["context_window"]) == (307, 128000)
@@ -223,3 +223,19 @@ def test_antigravity_denies_native_files_and_commands_but_keeps_raphael_tools(tm
     permissions = json.loads(path.read_text())["permissions"]
     assert permissions["allow"] == ["mcp(raphael/*)", "mcp(computer/*)"]
     assert {"read_file(*)", "write_file(*)", "command(*)"} <= set(permissions["deny"])
+
+
+async def test_child_words_and_tools_stay_on_the_matching_child_turn(monkeypatch):
+    loop = member("cli:codex:large?effort=ultra")
+    children = []
+    loop.subagent = children.append
+    item = {"type": "mcpToolCall", "tool": "map", "id": "lookup", "arguments": {"query": "private"}, "status": "completed"}
+    def child(method, data, turn="child-turn"):
+        return packet("item/" + method, "child", turnId=turn, item=data)
+    words = {"type": "agentMessage", "text": "Looking", "phase": "commentary"}
+    await play(loop, monkeypatch, *activity("started"), started("child"), child("completed", words, "stray"),
+               child("completed", words), child("started", item), child("completed", item),
+               child("completed", {**words, "text": "Found", "phase": "final_answer"}),
+               completed("child"), *message("main", "Main"), completed())
+    assert [row.get("text", row.get("outcome")) for row in children[1:-1]] == ["Looking", "in_progress", "ok", "Found"]
+    assert "private" not in str(children) and loop._queue.get_nowait().final == "Main"

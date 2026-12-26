@@ -203,13 +203,11 @@ test("Tools uses the General and Models template with neutral rows at rest", () 
       expect(style(tools.lastElementChild!).borderTopWidth).toBe(style(other.querySelector(":scope > .slist")!).borderTopWidth);
       expect(style(rows[0]!).minHeight).toBe(style(other.querySelector(":scope > .slist > .row")!).minHeight);
     }
-    expect(rows.map(row => row.getAttribute("data-id"))).toEqual(["search", "read", "vision", "pdf", "speech", "flights", "hotels", "products"]);
-    for (const [index, row] of rows.entries()) {
-      expect(row.matches(".row.row-open")).toBe(index < 5);
+    expect(rows).toHaveLength(5);
+    for (const row of rows) {
+      expect(row.matches(".row.row-open")).toBe(true);
       expect(row.querySelector(":scope > .lbl > .t + .d")?.textContent).toBeTruthy();
-      expect(row.querySelector(":scope > .ctl > .tg")).not.toBeNull();
-      if (index < 5) expect(row.querySelector(":scope > .ctl > .tg + .btn.icon.row")).not.toBeNull();
-      else expect(row.querySelectorAll(":scope > .ctl > *")).toHaveLength(1);
+      expect(row.querySelector(":scope > .ctl > .tg + .btn.icon.row")).not.toBeNull();
       expect(row.matches(":focus-within")).toBe(false);
       expect(row.matches('[aria-current], [aria-selected], .selected')).toBe(false);
       expect(["", "transparent", "rgba(0, 0, 0, 0)"]).toContain(style(row).backgroundColor);

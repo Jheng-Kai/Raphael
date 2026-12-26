@@ -187,18 +187,38 @@ async def test_a_call_that_names_its_work_wrongly_is_refused_before_any_task_exi
     assert children(rig) == []
 
 
-async def test_a_child_gets_only_its_goal_the_context_and_the_working_folder(make_rig):
+async def test_a_piece_gets_member_identity_and_read_only_memory_without_conversation(make_rig, monkeypatch):
     rig = make_rig()
     member, source = member_turn(rig)
+    from unittest.mock import AsyncMock
+    reader = SimpleNamespace(snapshot_async=AsyncMock(return_value="Saved preference"))
+    monkeypatch.setattr(rig.service, "_memory_of", lambda identifier: reader if identifier == member.id else None)
     rig.client.replies.append(said_by_goal(alpha="Alpha is summarised."))
     await delegate(rig, member, source, goal="Summarise alpha", context="CONTEXT-FROM-THE-MEMBER lives in a.md")
     system, user = (message["content"] for message in rig.client.chat_calls[0]["messages"][:2])
     assert "Summarise alpha" in user and "CONTEXT-FROM-THE-MEMBER" in user
-    assert "sub-worker started by Writer" in system and "<owner_context>" in system
+    assert "Writer" in system and "<owner_context>" in system and "Saved preference" in user
     assert "split this big job up" not in system + user and "Source says" not in system + user
     offered = {item["function"]["name"] for item in rig.client.chat_calls[0]["tools"]}
     assert {"find_tools", "use_tool", "web_search"} <= offered
-    assert not offered & BLOCKED_FOR_A_CHILD
+    assert not offered & (BLOCKED_FOR_A_CHILD - {"skill_read"})
+
+
+@pytest.mark.parametrize("chief", [False, True])
+async def test_a_delegated_piece_keeps_the_speakers_instructions_and_personality(make_rig, chief):
+    from dataclasses import replace
+    rig = make_rig()
+    member, _ = setup(rig, room=False)
+    speaker = replace(RAPHAEL if chief else member, personality="Gentle storyteller", instructions="Use short paragraphs")
+    rig.service._team = team_of(speaker)
+    history = AgentHistory(rig.conn, rig.wall)
+    source = history.get(history.add(session_id="own", question="Private subject", route="answer", source="app",
+                                     scope="private", member_id=speaker.id, prefix="", text="", status="running"))
+    rig.client.replies.append(report("Summarised."))
+    await delegate(rig, speaker, source, goal="Write a summary")
+    system, user = (message["content"] for message in rig.client.chat_calls[0]["messages"][:2])
+    assert "Gentle storyteller" in system and "Use short paragraphs" in system
+    assert ("Raphael" if chief else "Writer") in system and "Private subject" not in system + user
 
 
 def test_a_child_is_given_no_tool_to_talk_to_the_owner_write_memory_manage_members_or_start_more_work():
@@ -328,6 +348,10 @@ async def test_a_child_runs_on_the_model_the_member_names_or_on_its_own(make_rig
     assert [item["model"] for item in result.data["results"]] == ["fake/model", "vendor/other-model"]
     assert sorted(item["model"] for item in rig.client.chat_calls) == ["fake/model", "vendor/other-model"]
     assert sorted(row["model_ref"] for row in children(rig)) == ["fake/model", "vendor/other-model"]
+    rig.client.replies.append(report("Small result."))
+    reference = "vendor/small?effort=low"
+    assert (await delegate(rig, member, source, goal="Small piece", model=reference)).ok
+    assert children(rig)[-1]["model_ref"] == reference
 
 
 async def test_a_member_with_its_own_model_gives_it_to_its_children(make_rig):

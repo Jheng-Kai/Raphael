@@ -300,7 +300,7 @@ export const ja = {
   "delegate.started": "{p0}を起動しました",
   "delegate.countOne": "サブエージェント 1 件",
   "delegate.count": "サブエージェント {p0} 件",
-  "delegate.name": "サブエージェント {p0}", "delegate.previous": "前のサブエージェント",
+  "delegate.previous": "前のサブエージェント",
   "delegate.next": "次のサブエージェント", "delegate.request": "確認に進む",
   "handoff.between": "{p1}の間の{p0}",
   "handoff.ownWork": "{p0}の個別の作業",

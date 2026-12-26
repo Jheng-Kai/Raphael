@@ -639,6 +639,7 @@ class Driver:
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False, rewind_at=None, new_instructions=False):
         pending = {}
+        self._subagent_turns.clear()
         subagent_models, searches = {}, set()
         sequence = 0
 
@@ -764,19 +765,28 @@ class Driver:
                 else:
                     await response(packet["id"], error={"code": -32601, "message": "Unsupported client capability"})
             elif thread != self.session:
-                if method == "turn/started" and (params.get("turn") or {}).get("rootTurnId") == self.turn:
+                if method == "turn/started" and self.turn and (params.get("turn") or {}).get("rootTurnId") == self.turn:
                     self._subagent_turns[thread] = params["turn"].get("id")
                 elif method == "turn/completed":
                     ended = params.get("turn") or {}
                     if (thread in subagent_models and ended.get("id") and self._subagent_turns.get(thread) == ended["id"]
                             and ended.get("status") in ("completed", "failed", "interrupted")):
                         yield Event("subagent_end", data={"id": thread, "kind": ended["status"]})
-                    self._subagent_turns.pop(thread, None)
-                elif (method == "item/completed" and thread in subagent_models
-                      and self._subagent_turns.get(thread) == params.get("turnId") and (item := params.get("item") or {}).get("type") == "webSearch"
-                      and item.get("id") not in searches and (searched := codex_search(item))):
-                    searches.add(item.get("id"))
-                    yield Event("searched", data={"id": item.get("id"), "ok": item.get("status", "completed") == "completed", **searched})
+                    if self._subagent_turns.get(thread) == ended.get("id"):
+                        self._subagent_turns.pop(thread, None)
+                elif (method in ("item/started", "item/completed") and thread in subagent_models and params.get("turnId")
+                      and self._subagent_turns.get(thread) == params["turnId"]):
+                    item = params.get("item") or {}
+                    kind, finished = item.get("type"), method == "item/completed"
+                    if kind == "agentMessage" and finished and item.get("phase") in ("commentary", "final_answer") and item.get("text"):
+                        yield Event("subagent_item", data={"id": thread, "kind": item["phase"], "text": item["text"]})
+                    elif kind in ("commandExecution", "fileChange", "mcpToolCall", "webSearch") and item.get("id"):
+                        ok = item.get("status", "completed" if kind == "webSearch" else None) == "completed"
+                        yield Event("subagent_item", data={"id": thread, "kind": "tool", "item": item["id"],
+                                    "tool": item.get("tool") or kind, "outcome": ("ok" if ok else "error") if finished else "in_progress"})
+                        if kind == "webSearch" and finished and item["id"] not in searches and (searched := codex_search(item)):
+                            searches.add(item["id"])
+                            yield Event("searched", data={"id": item["id"], "ok": ok, **searched})
                 elif (method == "thread/tokenUsage/updated" and thread in subagent_models
                       and self._subagent_turns.get(thread) == params.get("turnId")):
                     usage = params.get("tokenUsage") or {}
@@ -789,7 +799,7 @@ class Driver:
                 yield Event("thinking", params.get("delta", ""))
             elif method in ("item/started", "item/completed"):
                 item = params.get("item", {})
-                if item.get("type") == "subAgentActivity" and method == "item/started" and item.get("agentThreadId"):
+                if item.get("type") == "subAgentActivity" and method == "item/started" and item.get("agentThreadId") and self.turn and params.get("turnId") == self.turn:
                     agent = item["agentThreadId"]
                     if item.get("kind") == "started":
                         subagent_models[agent] = item.get("model") or self.model or ""
