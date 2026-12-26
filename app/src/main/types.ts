@@ -263,6 +263,7 @@ export interface AgentTurn {
   queue_seq?: number;
   read_id?: number;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
+  member_reactions?: MemberReaction[];
   reactions?: Record<string, string[]>;
   routine?: Pick<Routine, "id" | "schedule" | "when" | "app_name">;
   handoffs?: HandoffView[];
@@ -415,7 +416,7 @@ export interface PageOpened {
 
 export interface PermissionCard {
   id: string;
-  source: "ask" | "run" | "background";
+  source: "ask" | "run" | "background" | "routine";
   kind: "tool" | "tool_descriptor" | "app" | "step" | "local_access" | "local_command";
   service: string;
   tool: string;
@@ -584,6 +585,7 @@ export interface AgentStep {
 }
 
 export interface AgentTask {
+  routine_permissions?: PermissionCard[];
   progress?: string;
   progress_at_ms?: number;
   waiting_owner?: number;
@@ -951,6 +953,7 @@ export interface Room {
 }
 export interface RoomMessage {
   arrival_id?: number;
+  member_reactions?: MemberReaction[];
   reactions?: string[];
   reply_thread_id?: number;
   reply_count?: number;
@@ -983,6 +986,7 @@ export interface SubagentConversation extends DelegateView {
 }
 
 export interface HandoffView {
+  inform_only?: boolean;
   after_room_message_id?: number;
   started_at_ms?: number | null;
   finished_at_ms?: number | null;
@@ -1028,6 +1032,7 @@ export interface Routine {
   last_failed?: boolean;
   enabled: boolean;
   last_run: number | null;
+  last_found_nothing?: boolean;
   next_run: number | null;
 }
 
@@ -1175,3 +1180,5 @@ export interface FolderInfo {
   branch: string;
   branches: string[];
 }
+
+export type MemberReaction = { member_id: number; name: string; emoji: string };

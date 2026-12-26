@@ -9,7 +9,7 @@ type Shown = Pick<Routine, "title" | "prompt" | "schedule"> & Partial<Routine>;
 
 export function routineViewHTML(routine: Shown, members: readonly Member[]): string {
   const member = members.find(item => item.id === routine.member_id);
-  const status = routine.when || routine.last_error ? routineStatusHTML(routine) : "";
+  const status = routine.when || routine.last_error || routine.last_found_nothing ? routineStatusHTML(routine) : "";
   const failed = !!(routine.last_failed && routine.last_error);
   const times = failed && routine.when && !routine.when.webhook ? routineStatusHTML({ ...routine, last_error: "" }) : "";
   return `<div class="slist">` +

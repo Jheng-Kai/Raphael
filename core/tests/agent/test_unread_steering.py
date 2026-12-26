@@ -358,3 +358,35 @@ async def test_a_new_message_behind_one_left_with_ended_work_joins_it_when_it_st
     assert rig.service.turn(left).text == "Answer to both messages"
     assert rig.service._inbox.get(queued["turn_id"])["steered_into"] == left
     assert "The next message" in str(client.chat_calls[0]["messages"])
+
+
+@pytest.mark.parametrize("native", [False, True])
+async def test_a_wait_started_after_input_only_yields_until_it_is_read(make_rig, client, monkeypatch, tmp_path, native):
+    if native:
+        rig, state = working_cli(make_rig, monkeypatch, tmp_path)
+    else:
+        rig = make_rig()
+        state = SimpleNamespace(started=asyncio.Event(), release=asyncio.Event())
+
+        async def choosing(**kwargs):
+            state.started.set()
+            await state.release.wait()
+            return answer("Finished")
+
+        client.chats = [choosing, answer("Finished")]
+    first = asyncio.create_task(typed(rig, "Request A"))
+    work = asyncio.get_running_loop().create_future()
+    try:
+        await asyncio.wait_for(state.started.wait(), 2)
+        assert (await typed(rig, "Request B"))["steered"]
+        loop = next(iter(rig.service._owner_loops.values()))
+        assert await asyncio.wait_for(loop.waits.wait(work), .5)
+        assert loop.owner_input.drain()
+        later = asyncio.create_task(loop.waits.wait(work))
+        await asyncio.sleep(0)
+        assert not later.done()
+        work.set_result(True)
+        assert not await later
+    finally:
+        state.release.set()
+        await first

@@ -34,6 +34,7 @@ export function peerLines(tasks: readonly HandoffView[]): PeerLine[] {
     const key = peerKey(task);
     const asked = task.request?.trim() ?? "";
     if (asked) lines.push({ key, from: task.from_member_id, at: task.created_at_ms, text: asked, files: [] });
+    if (task.inform_only) continue;
     const files = task.evidence.filter(item => item.kind === "artifact" && item.uri).map(item => item.uri!.split("/").pop()!);
     const at = task.finished_at_ms ?? task.started_at_ms ?? task.created_at_ms;
     const answer = task.result.trim();

@@ -512,3 +512,28 @@ test("a permission card drawn again while its answer is on the way keeps its but
   expect(first.isConnected).toBe(false);
   expect([...document.querySelectorAll<HTMLButtonElement>(".permission-card [data-act]")].map(button => button.disabled)).toEqual([true, true]);
 });
+
+test("typed consent stays bound to the card that was there when typing began", async () => {
+  const { typedPermission } = await import("../typed-permission");
+  const root = document.createElement("div"), input = document.createElement("textarea");
+  const send = typedPermission(root, root, input, vi.fn());
+  document.body.append(root);
+  const clear = vi.fn(), reveal = vi.fn();
+  api.core.mockResolvedValue({ route: "hold" });
+  input.value = "yes";
+  input.dispatchEvent(new Event("input"));
+  root.innerHTML = '<div data-permission-card="one" data-card-state="pending" data-digest="first"></div>';
+  await send(0, 1, [], reveal, clear);
+  expect(api.core).toHaveBeenLastCalledWith("agent.permission_input", expect.objectContaining({ armed: false }));
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  input.value = "yes";
+  input.dispatchEvent(new Event("input"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 610);
+  root.firstElementChild!.setAttribute("data-digest", "second");
+  await send(0, 1, [], reveal, clear);
+  expect(api.core).toHaveBeenLastCalledWith("agent.permission_input", expect.objectContaining({ id: "one", armed: false, digest: "first" }));
+  expect(clear).not.toHaveBeenCalled();
+  clock.mockRestore();
+  root.remove();
+});

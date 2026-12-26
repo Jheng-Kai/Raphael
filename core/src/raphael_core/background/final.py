@@ -1,4 +1,7 @@
 import re
+from ..agent.answers import Reply, incomplete_reply, parse_reply
+from ..agent.failure import AgentFailure
+from ..agent.persona import PREFIXES
 from dataclasses import dataclass
 
 
@@ -48,3 +51,13 @@ def validate_terminal(text, *, names=None, wrapup=False):
         end = address.end() + (gap if named or spaced else 0)
     cleaned = (''.join(kept) + text[end:]).strip() if kept else text
     return Terminal(cleaned) if cleaned.strip() else Terminal('', 'missing_terminal')
+
+
+def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False,
+                cut: bool = False) -> Reply | None:
+    try:
+        if cut:
+            return incomplete_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice)
+        return parse_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice, literal=literal)
+    except AgentFailure:
+        return None

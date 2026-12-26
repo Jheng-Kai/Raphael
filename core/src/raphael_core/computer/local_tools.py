@@ -408,6 +408,8 @@ class LocalTools:
         background = False
         try:
             owner, external, present, session, _screen, member, *turn = _CONTEXT.get()
+            from ..worker.turn_waits import active
+            waits = active(self.conn, owner[1] if owner and owner[0] == "task" else None, turn[0] if turn else None)
             schema = JOB_SCHEMA if key.endswith("/local_job") else EXEC_SCHEMA
             if key not in (tool_key("local", "local_exec"), tool_key("local", "local_job")) or not Draft202012Validator(schema).is_valid(arguments):
                 return PluginResult(False, "bad_arguments")
@@ -430,6 +432,8 @@ class LocalTools:
                 data = {"job_id": arguments["job_id"], "state": "stopped" if job["task"].cancelled() else "done" if job["task"].done() else "running", "stdout": job["output"].text(), "stderr": job["errors"].text(), "truncated": job["output"].truncated or job["errors"].truncated}
                 if job["task"].done() and not job["task"].cancelled():
                     data.update(job["task"].result())
+                if waits and job["task"].done():
+                    waits.commands.pop(arguments["job_id"], None)
                 result = PluginResult(True, text=json.dumps(data))
                 return result
             if self.settings.get("local_commands_mode") == "never":
@@ -464,7 +468,11 @@ class LocalTools:
             running = {"job_id": job_id, "state": "running"}
             if not arguments.get("background"):
                 try:
-                    await asyncio.wait({task}, timeout=FOREGROUND_S)
+                    interrupted = False
+                    if waits and len(self.jobs) < 64:
+                        interrupted = await waits.wait(task, FOREGROUND_S)
+                    else:
+                        await asyncio.wait({task}, timeout=FOREGROUND_S)
                 except asyncio.CancelledError:
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
@@ -479,6 +487,10 @@ class LocalTools:
                 running |= {"stdout": output.text(), "stderr": errors.text(), "message": (
                     f"Still running after {FOREGROUND_S} s, so it moved to the background and keeps running. "
                     "Do not run it again: read its output or stop it with local_job.")}
+                if interrupted:
+                    waits.commands[job_id] = task
+                    running["message"] = ("The command is still running. Read the new message now. Use local_job with "
+                                          "this job ID to get the result or stop it. Do not start the command again.")
             self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "turn_id": turn[0] if turn else None,
                                  "output": output, "errors": errors}
             return PluginResult(True, text=json.dumps(running))

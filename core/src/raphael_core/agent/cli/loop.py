@@ -611,7 +611,7 @@ class CliLoop:
         return f"cli:{brain_ref(self.model)[0]}:{self.actual_model}" + (f"?effort={effort}" if effort else "")
 
     def _publish(self, text, *, final=False, previous=(), settled=False, confirmed=False):
-        if self._publish_reply is None:
+        if self._publish_reply is None or getattr(self, "waits", None) and self.waits.pending() and not self._responding:
             return
         text = split_notes(text, self.language)[0]
         try:
@@ -1781,6 +1781,10 @@ class CliLoop:
                     if final and self.structured is None and not self._worded(final):
                         final = ""
                     if final:
+                        if getattr(self, "waits", None) and (resume := await self.waits.finish()):
+                            self.reload_note = resume
+                            self.catalog_changed = True
+                            return "tools_changed"
                         if check := self._computer_check.finishing():
                             self.reload_note = check
                             self.catalog_changed = True

@@ -240,3 +240,17 @@ async def test_a_budget_stop_before_anyone_spoke_still_says_who_did_not_answer(r
     assert not rig.background.submitted
     assert [(i["recipient_id"], i["state"], i["reason"]) for i in result["exchange"]["reply_intents"]] == [(rig.lead, "blocked", "cost")]
     assert not [m for m in result["messages"] if m["kind"] == "wrapup"]
+
+
+async def test_a_room_reaction_answers_the_origin_without_another_message(rig, exchange):
+    from raphael_core.agent.member_reactions import record, room_target
+    room, ids = await team(rig)
+    await send(rig, room, '@' + exchange._exchanges.name(ids[0]) + ' thanks')
+    _, turn = rig.background.attached[0]
+    target = room_target(rig.conn, turn)
+    with rig.conn:
+        assert record(rig.conn, turn, '👍', ids[0], target[0], 10)
+    await finish(rig, exchange, '')
+    result = await history(rig, room)
+    assert not spoken(result)
+    assert result['messages'][0]['member_reactions'][0]['member_id'] == ids[0]

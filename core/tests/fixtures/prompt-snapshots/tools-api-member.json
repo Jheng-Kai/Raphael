@@ -3,13 +3,16 @@
     "type": "function",
     "function": {
       "name": "ask_member",
-      "description": "Ask a named teammate or Raphael one quick question within their role. Pass attachments in files. For another member's thread or lesson, ask that member before claiming it is inaccessible; use the answer within the depth and cycle guards. Their conversation and notes stay private. When relaying an answer, attribute each quote to its original speaker. Never present the owner's own words as another member's words. Preserve owner: for owner quotations and the speaker's name for others, even in summaries.",
+      "description": "Ask a teammate one quick question. For status or thanks set inform_only to true: no wake or answer. Ask before claiming their thread or lesson is inaccessible. Respect depth and cycle guards and privacy. Attribute even summarized quotes to the original speaker, keeping owner: for owner quotes.",
       "parameters": {
         "type": "object",
         "properties": {
           "member": {
             "type": "string",
             "description": "The member's name."
+          },
+          "inform_only": {
+            "type": "boolean"
           },
           "files": {
             "type": "array",

@@ -96,6 +96,7 @@ from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
+from . import member_reactions, colleague_notes, typed_permission
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
@@ -253,16 +254,6 @@ class _Silent(dict):
             self["silent"] = True
 
 
-def _sent_file(text: str) -> str:
-    try:
-        file = json.loads(text).get("attachment")
-    except (ValueError, AttributeError):
-        return ""
-    if not isinstance(file, dict) or not isinstance(file.get("name"), str) or not isinstance(file.get("mime"), str):
-        return ""
-    return f"{file['name']} ({file['mime']})"
-
-
 def _ms_since(began: float) -> int:
     return round((time.perf_counter() - began) * 1000)
 
@@ -414,6 +405,7 @@ class _Ask:
     management_pending: list[PlannedCall] = field(default_factory=list)
     management_screenings: list[Screening] = field(default_factory=list)
     memory_untrusted: bool = False
+    pending_notes: tuple[int, ...] = ()
     skill_notices: list[dict] = field(default_factory=list)
     made: list[tuple[str, str]] = field(default_factory=list)
     waiting_apps: list[str] = field(default_factory=list)
@@ -887,6 +879,7 @@ class AgentService:
             "conversations.list": self._conversations_list,
             "quota.list": self._quota_list,
             "agent.react": self._react,
+            "agent.permission_input": self._permission_input,
             "messages.search": self._messages_search,
             "conversations.clear": self._conversations_clear,
             "brains.cli": self._list_clis,
@@ -1492,6 +1485,8 @@ class AgentService:
             accepted = await loop.steer(words, ticket=ask.turn_id) if isinstance(loop, CliLoop) else loop.owner_input.add(words, ticket=ask.turn_id)
         finally:
             self._handing.discard(ask.turn_id)
+        if accepted and getattr(loop, "waits", None):
+            loop.waits.interrupt()
         if not accepted:
             self._inbox.requeue(ask.turn_id)
         self._turn_changed(ask.turn_id, ask.speaker.id)
@@ -2558,6 +2553,8 @@ class AgentService:
 
     def _publish_reply(self, ask: _Ask, reply: Reply, *, final: bool = False) -> None:
         from .answers import pending_replies
+        if member_reactions.emoji_of(reply.text):
+            return
         current = self._history.get(ask.turn_id) if ask.turn_id else None
         if current is None or current.status not in ("running", "confirm") or self._was_cancelled(ask.session_id):
             return
@@ -2714,6 +2711,8 @@ class AgentService:
             )
             user = build_user_message(**message_args)
             native_base = user
+            ask.pending_notes, notes = colleague_notes.pending(self, ask)
+            user += notes
             native_turn = build_user_message(**{**message_args, "context": [], "summary": "", "skills": ()}) if brain_ref(settings.model) else None
             native_sections = {}
             if ask.exchange_speakers is not None:
@@ -2724,6 +2723,8 @@ class AgentService:
             elif ask.speaker.has_no_job and ask.scope == "private" and ask.exchange_speakers is None:
                 user += NEW_MEMBER_STEP
             from .intents import instruction as intent_instruction
+            if member_reactions.eligible(ask):
+                user += "\n" + member_reactions.GUIDANCE
             user += intent_instruction(ask.intent)
             if self.proactive is not None and ask.scope == "private" and not ask.nested and ask.exchange_speakers is None:
                 user += self.proactive.task_note(ask.conversation_id)
@@ -3273,6 +3274,9 @@ class AgentService:
         scope = (ask.speaker.id, ask.conversation_id)
         owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
         if owned:
+            from ..worker.turn_waits import TurnWaits
+            if not getattr(loop, "waits", None):
+                loop.waits = TurnWaits(self._conn, turn_id=ask.turn_id, unread=loop.owner_input.unread)
             loop.owner_turn_id = ask.turn_id
             loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0], ask.turn_id)
             if isinstance(loop, CliLoop):
@@ -3288,6 +3292,8 @@ class AgentService:
                 self._model_observer(loop.actual_model)
         finally:
             if outcome is None or outcome.kind != WAITING or ask.owner_question:
+                if owned:
+                    loop.waits.cancel()
                 self._end_desk(ask, cancelled=outcome is None)
                 loop.owner_input.closed = True
                 try:
@@ -3299,6 +3305,8 @@ class AgentService:
                     self._release_steering(scope)
             if isinstance(loop, CliLoop) and loop.task and loop.task.done():
                 self._cli_loops.discard(loop)
+        if outcome.kind != ESCALATION and not getattr(loop, "failure", None):
+            colleague_notes.delivered(self._conn, ask.pending_notes)
         if loop.response is not None:
             return loop.response
         if ask.owner_question:
@@ -3347,6 +3355,9 @@ class AgentService:
             asked = self._propose_management(ask, ledger, loop.seen)
             self._followups[asked["confirm"]["id"]].carry = loop
             return asked
+        if member_reactions.react(self, ask, reply, loop.seen):
+            return self._finish(ask, "answer", "", "", ledger)
+        reply = member_reactions.as_text(reply)
         result = self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger)
         pending = loop.prediction if isinstance(loop, CliLoop) else None
         cached = loop.cached_request if isinstance(loop, NarratedLoop) else None
@@ -5413,6 +5424,8 @@ class AgentService:
                 " Answer with what you have and say what is missing; "
                 "use handoff for separate work by another available colleague."))
         source = self._history.get(source_turn_id) if source_turn_id else None
+        if arguments.get("inform_only") is True:
+            return colleague_notes.leave(self, speaker, target, arguments, source, session_id)
         try:
             files = files_to_pass(self._attachment_store, arguments, source if source and performer(source) == speaker.id else None)
         except (RpcError, OSError, ValueError):
@@ -5933,6 +5946,9 @@ class AgentService:
         return (action.tool in ADMIN_CARD_TOOLS and self._management_chat(ask)
                 and not ask.quick and ask.source not in _QUICK_SOURCES)
 
+    async def _permission_input(self, params):
+        return await typed_permission.answer(self, params)
+
     async def _confirm(self, params: dict) -> dict:
         reply = await self._resolve(params)
         self._drain_queues()
@@ -5940,37 +5956,9 @@ class AgentService:
             reply["silent"] = True
         return self._traced(reply)
 
-    def _member_of_turn(self, turn_id: object) -> int | None:
-        if type(turn_id) is not int:
-            return None
-        if turn_id <= 0:
-            return 0
-        try:
-            turn = self._history.get(turn_id)
-        except sqlite3.Error:
-            return None
-        return None if turn is None else (turn.member_id or 0)
-
     async def _resolve(self, params: dict) -> dict:
         confirm_id = _str(params, "id")
-        approved = params.get("approved")
-        if type(approved) is not bool:
-            raise invalid_params("approved must be true or false")
-        always = params.get("always", False)
-        never = params.get("never", False)
-        if type(never) is not bool:
-            raise invalid_params("never must be true or false")
-        if type(always) is not bool:
-            raise invalid_params("always must be true or false")
-        drafts = params.get("drafts")
-        if drafts is not None and (not isinstance(drafts, list) or not all(isinstance(item, dict) for item in drafts)):
-            raise invalid_params("drafts must be a list of objects")
-        groups = params.get("groups")
-        if groups is not None and (not isinstance(groups, list) or not all(isinstance(item, dict) for item in groups)):
-            raise invalid_params("groups must be a list of objects")
-        digest = params.get("digest")
-        if digest is not None and not isinstance(digest, str):
-            raise invalid_params("digest must be text")
+        approved, always, never, drafts, groups, digest = typed_permission.confirmation(self, confirm_id, params)
         waiting_local = self._followups.get(confirm_id)
         if waiting_local is not None and (is_local(waiting_local.call.tool.key) or
                 waiting_local.call.tool.key == "cli_permission" and command_of(waiting_local.call.arguments)):
@@ -6050,7 +6038,7 @@ class AgentService:
         self._card_state(pending.id, "allowed")
         return await self._confirmed_command(pending, resolution.approval)
 
-    @member_turn(lambda self, pending, approval: self._member_of_turn(pending.turn_id) or 0)
+    @member_turn(lambda self, pending, approval: self._history.member_of_turn(pending.turn_id) or 0)
     @tool_step(lambda self, pending, approval: pending.action.tool)
     async def _confirmed_command(self, pending: Pending, approval: Approval | None) -> dict:
         language = pending.language
@@ -6525,7 +6513,7 @@ class AgentService:
         speaker = self._speaker(turn.member_id) if turn is not None else None
         reacted = next((item for item in self._history.messages([turn.id]).get(turn.id, [])
                         if str(item["seq"]) == key and item["kind"] in ("reply", "media")), None) if turn is not None else None
-        sent = _sent_file(reacted["text"]) if reacted is not None and reacted["kind"] == "media" else ""
+        sent = member_reactions.sent_file(reacted["text"]) if reacted is not None and reacted["kind"] == "media" else ""
         if (turn is None or speaker is None or performer(turn) != speaker.id
                 or turn.scope != "private" or turn.status != "done" or turn.source == "reaction"
                 or not (turn.text or turn.detail or sent) or self._closing):
@@ -6912,6 +6900,7 @@ class AgentService:
         pairings = messaging.cards.views(ids) if messaging and messaging.cards else {}
         pages = self.pages.store.shown_in(ids)
         reactions = private_reactions_for_turns(self._conn, ids)
+        acknowledgements = member_reactions.private(self._conn, ids)
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
@@ -6927,7 +6916,7 @@ class AgentService:
             task, task_steps = tasks.get(turn.id or 0, (None, []))
             turn_steps = task_steps if turn.route == "routine" and task else (
                 [_step_view(step) for step in steps.get(turn.id or 0, [])] + task_steps)
-            handoffs = self._colleague_events(turn, asked.get(turn.id or 0, []), handoffs_by_turn.get(turn.id, []))
+            handoffs = colleague_notes.events(self, turn, asked.get(turn.id or 0, []), handoffs_by_turn.get(turn.id, []))
             shown = cards.get(turn.id or 0)
             successful_resume = turn.source == RESUMED and not turn.session_id.startswith("failure-")
             waited = [card for card in cards.get(turn.source_turn_id or 0, [])
@@ -6966,6 +6955,7 @@ class AgentService:
                     "room_id": turn.room_id,
                     "thread_id": turn.thread_id,
                     "reactions": reactions.get(turn.id, {}),
+                    **({"member_reactions": acknowledgements[turn.id]} if turn.id in acknowledgements else {}),
                     "peer_id": turn.peer_id,
                     "attachments": list(turn.attachments or []),
                     **({"quote": turn.quote} if turn.quote else {}),
@@ -7009,25 +6999,6 @@ class AgentService:
         return {"brief_at_ms":turn.created_at_ms,"work_turn_id":work.id if work else None,
                 "work_created_at_ms":work.created_at_ms if work else None,
                 "report_at_ms":max((m["at_ms"] for m in messages if m["kind"] == "reply"), default=None)}
-
-    def _colleague_events(self, turn: Turn, asked: list[Turn], handoffs=None) -> list[dict]:
-        views = self._background.handoff_views(source_turn_id=turn.id) if handoffs is None else list(handoffs)
-        tasked = {view[key] for view in views for key in ("work_turn_id", "exchange_turn_id") if view.get(key)}
-        for exchange in asked:
-            if exchange.id in tasked:
-                continue
-            state = {"done": "done", "running": "running", "confirm": "waiting"}.get(exchange.status, "failed")
-            speaker = self._speaker(exchange.member_id)
-            views.append({
-                "task_id": None, "source_turn_id": turn.id, "work_turn_id": exchange.id,
-                "member_id": exchange.member_id, "member_name": speaker.name if speaker else "",
-                "from_member_id": exchange.peer_id, "stage_id": "", "mode": "consult", "state": state,
-                "reason": None, "created_at_ms": exchange.created_at_ms, "ready_at_ms": exchange.created_at_ms,
-                "dispatch_policy": "immediate", "request": exchange.question,
-                "result": (exchange.detail or exchange.text) if state == "done" else "",
-                "evidence": [], "completion_state": state,
-            })
-        return sorted(views, key=lambda view: (view["work_turn_id"] or 0, view["task_id"] or 0))
 
     async def stop_member(self, member_id: int) -> None:
         from ..management import ORIGIN_TURN

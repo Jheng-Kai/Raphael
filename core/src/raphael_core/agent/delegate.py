@@ -50,16 +50,16 @@ def definition() -> dict[str, Any]:
         "required": ["goal"], "additionalProperties": False}
     return {
         "description": (
-            "Start fresh sub-workers for parts of a job that can go side by side, and get each one's result back in this turn. "
+            "Run independent parts in parallel. After interruption use collect alone with the returned number. "
             "Each gets only its goal, the context you write and your work folder (not this conversation or your memory), "
             "uses your tools except messaging the owner, memory, management and starting work of its own, and asks the owner "
-            "through the same cards as you. Give one piece (goal) or a batch (tasks, at most 8) in a single call; it waits "
-            "for all of them, at most 25 minutes, and returns for each a status, a summary, the files it changed, its model, "
+            "through the same cards. Give a goal or up to 8 tasks. Waits up to 25 minutes. Returns status, summary, files, model, "
             "tokens and cost. A worker's summary is its own claim: check what matters. Use it for work that is "
             "independent and large; do small or sequential work yourself. Set model to run a part on another provider."
         ),
         "parameters": {"type": "object", "properties": {
             **piece["properties"],
+            "collect": {"type": "integer", "minimum": 1},
             "tasks": {"type": "array", "minItems": 1, "maxItems": MAX_BATCH, "items": piece},
             "timeout_seconds": {"type": "integer", "minimum": TIMEOUT_MIN_S, "maximum": CALL_BUDGET_S,
                                 "description": "The most one worker may work, in seconds (default and most 1500)."}},
@@ -175,3 +175,11 @@ def results_text(results: list[dict[str, Any]]) -> dict[str, Any]:
         counts[item["status"]] = counts.get(item["status"], 0) + 1
     return {"note": RESULTS_NOTE, "counts": counts, "results": results}
 
+
+
+def collection(value):
+    from .tools import ToolResult
+    if isinstance(value, dict):
+        return ToolResult(DELEGATE_TASK, True, value,
+                          note="The workers continue. Read the new message. Call delegate_task with only collect set to the returned number for their results. Do not restart them.")
+    return value

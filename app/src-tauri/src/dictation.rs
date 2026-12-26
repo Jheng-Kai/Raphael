@@ -113,8 +113,9 @@ impl PendingAsk {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Answer {
+    typed: Option<Value>,
     approved: bool,
     in_app: bool,
     always: bool,
@@ -122,6 +123,7 @@ struct Answer {
 
 impl Answer {
     const NO: Self = Self {
+        typed: None,
         approved: false,
         in_app: false,
         always: false,
@@ -2384,70 +2386,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     #[cfg(test)]
     pub fn on_confirm_in_app(&self, id: &str, approved: bool) {
         self.on_answer(id, approved, false, true);
-    }
-
-    #[cfg(test)]
-    pub fn on_answer(&self, id: &str, approved: bool, always: bool, in_app: bool) {
-        self.on_answer_with_drafts(Confirmation {
-            id: id.to_owned(),
-            approved,
-            in_app,
-            always,
-            drafts: None,
-            groups: None,
-        });
-    }
-
-    pub fn on_answer_with_drafts(&self, confirmation: Confirmation) {
-        if self.voice.is_none() {
-            let turn = self.typed_contexts().into_iter().find(|turn| {
-                lock(&turn.state)
-                    .ask
-                    .as_ref()
-                    .is_some_and(|ask| ask.prompt.id == confirmation.id)
-            });
-            if let Some(turn) = turn {
-                turn.on_answer_with_drafts(confirmation);
-                return;
-            }
-        }
-        let Confirmation {
-            id,
-            approved,
-            in_app,
-            always,
-            drafts,
-            groups,
-        } = confirmation;
-        let pending = {
-            let mut state = lock(&self.state);
-            let Some(ask) = state.ask.as_ref().filter(|ask| ask.prompt.id == id) else {
-                drop(state);
-                log::debug!("agent: an answer for no open question is dropped");
-                return;
-            };
-            let armed = ask.shown.elapsed() >= Duration::from_millis(agent::T3_ARMS_AFTER_MS);
-            if approved && ask.prompt.tier == Tier::T3 && !armed {
-                drop(state);
-                log::warn!("agent: a YES to a question that cannot be undone came too early");
-                return;
-            }
-            state.drafts = if approved { drafts } else { None };
-            state.group_drafts = if approved { groups } else { None };
-            state.take_ask()
-        };
-        if let Some(pending) = pending {
-            log::info!(
-                "agent: the question was answered ({})",
-                if in_app { "main window" } else { "overlay" }
-            );
-            let always = approved && always;
-            let _ = pending.answer.send(Answer {
-                approved,
-                in_app,
-                always,
-            });
-        }
     }
 
     pub fn open_question(&self) -> Option<AskPrompt> {
@@ -9157,6 +9095,7 @@ mod tests {
         let drafts = vec![json!({"id": "draft-1", "name": "Research", "group": "Studio"})];
         let groups = vec![json!({"id": "group-1", "name": "Studio", "group_id": null})];
         c.on_answer_with_drafts(Confirmation {
+            typed: None,
             id: "c-1".into(),
             approved: true,
             always: false,
@@ -9165,6 +9104,7 @@ mod tests {
             groups: Some(groups.clone()),
         });
         c.on_answer_with_drafts(Confirmation {
+            typed: None,
             id: "c-1".into(),
             approved: true,
             always: false,

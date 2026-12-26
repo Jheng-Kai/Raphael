@@ -428,6 +428,7 @@ usage.export usage.runs
 OWNER_ONLY["routines.webhook"] = "Webhook addresses and secrets are owner-only."
 OWNER_ONLY["proactive.step_answer"] = "Only the owner answers the card that asks to make a new member for a task."
 OWNER_ONLY["proactive.builtin_set"] = "The owner's switch of the built-in brief and patrol; a member edits them as any routine."
+OWNER_ONLY["agent.permission_input"] = "Only the person at this computer can confirm a permission by typing."
 OWNER_ONLY["agent.confirm"] = "The owner's yes or no to a pending question or permission card."
 OWNER_ONLY["computer.reply"] = "The app's own reply to a request of the computer bridge."
 MEMBER_ANSWER_TOOLS = {

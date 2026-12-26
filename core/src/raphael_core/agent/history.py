@@ -451,7 +451,7 @@ class AgentHistory:
             turn.reactions = private_reactions(self._conn, turn.id)
             lines = [m for m in saved.get(turn.id, []) if m["kind"] != "thinking" and not (m["kind"] == "event" and is_action(m["text"]))]
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
-            turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
+            turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done" and exchange.route == "exchange"]
             for read_id, words in added.get(turn.id, []):
                 after = max((n for n, m in enumerate(lines, 1) if m.get("after_turn_id", turn.id) < read_id), default=0)
                 turn.additions.append((after, words))
@@ -506,6 +506,8 @@ class AgentHistory:
                 chunk,
             )
             for row in rows:
+                if row["kind"] == "event" and row["text"].startswith('{"type": "member_reaction",'):
+                    continue
                 data = dict(row)
                 if data["after_turn_id"] is None:
                     del data["after_turn_id"]
@@ -595,6 +597,17 @@ class AgentHistory:
         )
         return [_to_turn(row) for row in rows]
 
+    def member_of_turn(self, turn_id: object) -> int | None:
+        if type(turn_id) is not int:
+            return None
+        if turn_id <= 0:
+            return 0
+        try:
+            turn = self.get(turn_id)
+        except sqlite3.Error:
+            return None
+        return None if turn is None else (turn.member_id or 0)
+
     def latest_shown(self, member_id: int, conversation_id: int) -> int | None:
         where, params = _thread(member_id, conversation_id, True)
         return self._conn.execute(f"SELECT max(id) FROM agent_turns WHERE {where}", params).fetchone()[0]
@@ -649,7 +662,7 @@ class AgentHistory:
         said = _READABLE if unfinished else f"(status = 'done' AND route <> '{COMPACT_ROUTE}')"
         said = f"({said} OR id IN ({CARD_TURNS_SQL}))"
         rows = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND {said} AND member_id = ?"
+            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND route NOT IN ('note', 'note_read') AND {said} AND member_id = ?"
             + condition + " AND id IS NOT ? AND NOT EXISTS (SELECT 1 FROM agent_inbox i WHERE i.turn_id = agent_turns.id"
             " AND (i.state = 'steering' OR i.steered_into IS NOT NULL AND i.steered_into IS NOT ?))"
             f" ORDER BY {_READ_ORDER} DESC LIMIT ?",
