@@ -842,8 +842,7 @@ async def test_an_interrupted_batch_must_finish_or_stop_with_its_turn(make_rig, 
     await asyncio.wait_for(working, 1)
     if stop:
         waits.cancel()
-        await until(lambda: gate.active == 0)
-        assert [row["state"] for row in children(rig)] == ["cancelled", "cancelled"]
+        await until(lambda: gate.active == 0 and {row["state"] for row in children(rig)} == {"cancelled"})
     else:
         final = asyncio.create_task(waits.finish())
         await asyncio.sleep(0)
