@@ -575,6 +575,6 @@ test("articles tasks steps files local links and nested or unpriced lists keep t
     first + "\n- [ ] " + next.slice(2), "- [x] " + first.slice(2) + "\n- [ ] " + next.slice(2),
     first + "\n  - nested\n" + next, first + "\n  More\n" + next, first + "\n" + next + "\n  ![x](https://example.org/p)",
     ...["http://example.org", "https://localhost", "https://127.1", "https://a.local", "file:///x", "https://example.org/a.pdf?x=1", "https://a:b@example.org"].map(url => first + "\n" + next.replace("https://example.org/b", url)),
-    Array(13).fill(first).join("\n"), "- [One](https://example.org/a), from $5\n- [Two](https://example.org/b), $ later",
+    Array(13).fill(first).join("\n"), "- [One](https://example.org/a), free delivery on orders over $5\n- [Two](https://example.org/b), $ later",
   ]) expect(replyContentHTML(source), source).not.toContain("message-products");
 });
