@@ -92,10 +92,80 @@ async def test_unattended_builtin_t1_has_the_same_outcome(conn, plugins, tmp_pat
     assert outcome == expected
 
 
-def test_skipped_actions_keep_the_separator_and_the_reason():
-    from raphael_core.background.service import skipped_actions
+def test_a_report_names_each_app_and_reason_once_in_every_reply_language():
+    from raphael_core.background.routine_report import refusal, report_lines
+    from raphael_core.background.routine_words import ACTIONS, WORDS
+    from raphael_core.ui_languages import LANGUAGES
 
-    assert skipped_actions("en", [("note", "approval_required", "Check first.")]) == "Skipped · note (approval required) Check first."
+    refused = [refusal("Notes", name, "approval_required") for name in ("fetch_item", "search_items")]
+    refused.append(refusal("Notes", "remove_item", "forbidden"))
+    assert set(WORDS) == set(ACTIONS) == set(LANGUAGES)
+    for language in LANGUAGES:
+        lines, detail = report_lines(language, refused, [], None)
+        assert detail is None and len(lines) == 1
+        builtin, _ = report_lines(language, [refusal("", "show_page", "approval_required")], [], None)
+        assert WORDS[language][2] in builtin[0] and "show_page" not in builtin[0]
+        assert lines[0].count("Notes") == 2
+        assert "_" not in lines[0] and " · " not in lines[0]
+        assert all(phrase.format(app="Notes") in lines[0] for phrase in WORDS[language][:2])
+    lines, _ = report_lines("en", refused, ["I checked Notes."], None)
+    assert lines[0].startswith("I checked Notes.") and "approval" in lines[0] and "safety rule" in lines[0]
+
+
+def test_one_unattended_batch_groups_apps_and_keeps_advice_outside_the_result():
+    from raphael_core.background.routine_report import APPROVAL, SAFETY, record, report_lines
+
+    items = []
+    args = {"tools": [{"tool_slug": slug} for slug in ("NOTES_LIST", "NOTES_FIND", "CALENDAR_READ")]}
+    for kind, advice, markers in [("approval_required", APPROVAL, "[[reported:1]] [[reported:2]]"),
+                                  ("forbidden", SAFETY, "[[reported:3]] [[reported:4]]")]:
+        result = {"kind": kind}
+        record(items, "composio", "batch_call", "provider__batch_call", args, result, "en")
+        assert advice in result["note"] and markers in result["note"] and advice not in result["content"]
+    [line], _ = report_lines("en", items, ["Skipped · NOTES_LIST (approval required)"], None)
+    assert " · " not in line and "NOTES_LIST" not in line
+    assert line.count("Notes") == line.count("Calendar") == line.count("try again") == line.count("safety rule") == 2
+
+
+def test_only_a_report_about_the_refused_action_can_replace_the_explanation():
+    from raphael_core.background.routine_report import refusal, report_lines
+    from raphael_core.background.routine_words import WORDS
+
+    held = [refusal("Notes", "fetch_item", "approval_required", "Notes__fetch_item")]
+    for unrelated in ("Notes.", "Notes. [[reported:1]]", "I checked Notes. [[reported:1]]", "I checked Notes. [[reported:7]]",
+                      "I checked Notes. Calendar needs your approval.", "[[reported:1]]"):
+        [line], _ = report_lines("en", held, [unrelated], None)
+        assert "try again" in line and "reported" not in line
+    signed = "I couldn't check Notes until you give me the go-ahead."
+    assert report_lines("en", held, [signed + " [[reported:1]]"], None) == ([signed], None)
+    [line], detail = report_lines("en", held, ["The Notes__fetch_item action needs your approval."], "`fetch_item` [[reported:90]]")
+    assert "fetch_item" not in line and detail == "Notes" and "reported" not in line and "try again" not in line
+    [line], _ = report_lines("en", held, [WORDS["ja"][1].format(app="Calendar")], None)
+    assert WORDS["ja"][0].format(app="Notes") in line
+
+
+@pytest.mark.parametrize("marker", ["", " [[reported:1]]"])
+async def test_an_unattended_refusal_is_explained_only_once_before_publication(make_rig, conn, plugins, calls, marker):
+    from raphael_core.agent.history import AgentHistory
+    from raphael_core.background.routine_report import APPROVAL
+    from .conftest import report, turn, use
+    from .test_members import ended
+
+    rig = make_rig()
+    SettingsStore(conn).set("action_mode", "ask")
+    await plugins.connect(note="T2")
+    history = AgentHistory(conn)
+    origin = history.add(session_id="routine:17", question="Daily check", route="routine", prefix="", text="", status="running", source="routine")
+    words = "I couldn't save the draft because Notes needs your approval. Tell me to try again."
+    rig.client.replies = [turn("", [use("Notes__note", {"text": "draft"}, "write")]), report(words + marker)]
+    task_id = rig.service.submit(session_id="routine:17", language="en", text="Save the draft", model="fake/model", routine_id=17)
+    rig.service.attach_turn(task_id, origin)
+    finished = await ended(rig, task_id)
+    assert finished.state == "failed" and finished.reason == "routine_refused" and calls == []
+    assert any(APPROVAL in message.get("content", "") for message in rig.client.chat_calls[1]["messages"] if message["role"] == "tool")
+    assert finished.full_report == words and history.get(origin).text == words
+    shown = [line["text"] for line in history.messages([origin])[origin] if line["kind"] == "reply"]
+    assert len(shown) == 1 and words in shown[0] and "[[reported" not in shown[0]
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
@@ -114,8 +184,9 @@ async def test_a_routine_refuses_a_rule_card_at_once_and_reports_it(make_rig, co
     finished = await ended(rig, task)
     assert finished.state != "waiting" and rig.service.waiting_questions() == []
     assert calls == [] and finished.model_calls == 2
-    assert "note" in finished.full_report and "approval" in finished.full_report
-    assert "The note is public." in finished.full_report
+    assert "Notes" in finished.full_report and "approval" in finished.full_report
+    assert "try again" in finished.full_report and "Notes__note" not in finished.full_report
+    assert "The note is public." in str(rig.client.chat_calls[-1]["messages"])
 
 
 async def test_a_routine_trigger_is_outside_content_before_the_first_call(make_rig, plugins, calls):
@@ -220,7 +291,7 @@ async def test_routine_handoff_keeps_the_unattended_origin(conn, make_rig, plugi
         [(child,)] = conn.execute("SELECT id FROM worker_tasks WHERE member_id=? AND mode='consult'", (target.id,))
         finished = await ended(rig, child)
         assert finished.state == "done" and finished.routine_id is None
-        assert "approval" in finished.full_report and "note" in finished.full_report
+        assert "approval" in finished.full_report and "Notes" in finished.full_report
         assert not calls and not rig.service.waiting_questions()
         assert not any(row["state"] == "waiting" for row in rig.changes() if row["task_id"] == child)
         assert (await ended(rig, root)).state == "done"
@@ -281,9 +352,9 @@ async def test_routine_ask_member_keeps_the_unattended_origin(conn, make_rig, pl
         assert finished.routine_id is None and finished.state == "done"
         assert not calls and not rig.service.waiting_questions()
         assert not any(row["state"] == "waiting" for row in rig.changes())
-        assert "approval" in finished.full_report and "note" in finished.full_report
-        assert len(answers) == 1 and "approval" in answers[0] and "note" in answers[0]
-        assert "Save news." in finished.full_report and not client.decide_calls
+        assert "approval" in finished.full_report and "Notes" in finished.full_report
+        assert len(answers) == 1 and "approval" in answers[0] and "Notes" in answers[0]
+        assert "Save news." in str(rig.client.chat_calls) and not client.decide_calls
         assert parent.state == "done" and parent.full_report == "Checked."
         assert parent.tool_calls == 1 and parent.routine_id == routine.id
         runs = await team.members._routine_runs({"routine_id": routine.id})
@@ -371,7 +442,7 @@ async def test_a_retried_colleague_cannot_open_an_owner_card_for_a_routine(make_
     finished = await ended(rig, new)
     assert finished.rerun_of == old and json.loads(finished.schedule_provenance)["origin_routine_id"] == 7
     assert shown == ["show_page"] and finished.state == "done" and finished.routine_id is None
-    assert "approval" in finished.full_report and "show_page" in finished.full_report
+    assert "approval" in finished.full_report and "show_page" not in finished.full_report and "page" in finished.full_report
     assert not rig.service.owner_questions.for_turn(finished.turn_id)
 
 

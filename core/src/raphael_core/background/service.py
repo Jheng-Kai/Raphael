@@ -76,6 +76,8 @@ from .brief import BRIEF_WINDOW_MS, TaskBrief, ToolUse
 from .host import WorkerCrashed, WorkerHost, WorkerStopped, WorkerUnavailable
 from .run import NOT_MADE_WHILE_WAITING, MemoryReader, RunLimits, TaskRun, Waiting
 from .routine_outcome import failure as routine_failure
+from .routine_report import report_lines
+from .routine_words import ROOM_SKIPPED
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
 from .outcomes import computer_files, exists_unreadable, named_files, worker_trace
 from .handback import title
@@ -195,27 +197,8 @@ def _earlier_outcome(step: Step) -> str:
     return "failed, unknown whether it ran"
 
 
-SKIPPED = {
-    "en": ("Skipped", "approval required", "blocked by safety rules"),
-    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止"),
-    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止"),
-    "ja": ("未実行", "承認が必要です", "安全ルールで禁止"),
-    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨"),
-    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad"),
-    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert"),
-    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité"),
-    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza"),
-    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan"),
-    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança"),
-    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности"),
-    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้"),
-    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi"),
-    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn"),
-}
-
-
-def skipped_actions(language, denials):
-    skipped, approval, safety = SKIPPED.get(language, SKIPPED["en"])
+def room_skips(language, denials):
+    skipped, approval, safety = ROOM_SKIPPED.get(language, ROOM_SKIPPED["en"])
     lines = []
     for tool, reason, *detail in dict.fromkeys(denials):
         words = approval if reason == "approval_required" else safety
@@ -3310,6 +3293,8 @@ class BackgroundService:
             return
         text = authored_chinese(text, chinese_variant(self._settings.get("languages")))
         if run := self._runs.get(task.id):
+            if run.routine_denials:
+                return
             run.public_progress, run.public_progress_at_ms = text[:400], self._now_ms()
             self._changed(task.id, RUNNING)
         self._notify('worker.progress', {'task_id':task.id,'turn_id':task.turn_id,'room_id':task.room_id,'text':text,'kind':'progress'})
@@ -3319,6 +3304,8 @@ class BackgroundService:
             return
         current = self._store.get(task.id)
         run = self._runs.get(task.id)
+        if run is not None and run.routine_denials:
+            return
         if (current is None or current.state not in ("queued", "running", "waiting")
                 or current.generation != task.generation or self._history.get(task.turn_id) is None):
             return
@@ -3423,11 +3410,12 @@ class BackgroundService:
             passed = ends_silent(report.detail or report.text) and self._may_pass(task)
             if task.routine_id is not None and (why := routine_failure(run.succeeded, run.last_refused, run.tool_calls)):
                 said = '' if passed else report.text
-                self._conclude(task, run, 'failed', '', phrase(language, why) + ('\n\n' + said if said else ''),
+                failure_text = said if run.routine_denials and why == 'routine_refused' else phrase(language, why) + ('\n\n' + said if said else '')
+                self._conclude(task, run, 'failed', '', failure_text,
                                None if passed else report.detail, why)
                 return
             if passed:
-                self._conclude(task, run, 'done', '', '', None, None, passed=True)
+                self._conclude(task, run, 'done', '', '', None, None, passed=not run.routine_denials)
                 return
             if (task.mode == 'work' or task.requires_artifact) and (failure := self._store.completion_reason(
                     task, verifiable=self._record_artifacts(task, current.created_at_ms,
@@ -3612,7 +3600,7 @@ class BackgroundService:
     ) -> None:
         self._give_back(run)
         if run and run.denials:
-            line = skipped_actions(task.language, run.denials)
+            line = room_skips(task.language, run.denials)
             text = text + "\n\n" + line
             if replies:
                 replies = [*replies, line]
@@ -3637,6 +3625,8 @@ class BackgroundService:
         cost = (current.cost_usd if current else task.cost_usd) if run is None else run.ledger.total
         prior_cost = 0.0
         terminal_replies = replies or [text]
+        if run and run.routine_denials and not silent:
+            terminal_replies, detail = report_lines(task.language, run.routine_denials, terminal_replies, detail)
         if task.scope == 'room' and state == 'done':
             from .final import room_reply_text
             terminal_replies = [room_reply_text(line) for line in terminal_replies]

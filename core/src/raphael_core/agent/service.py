@@ -2849,7 +2849,7 @@ class AgentService:
                         if screening.verdict == DENY:
                             loop.response = self._finish(ask, "answer", "negative", forbidden(ask.language, screening), ledger)
                             raise Stop("finished")
-                    asking = [(planned.tool.name, screening.reason) for (_, planned), screening in zip(batch, judged) if self._asks(planned, screening)]
+                    asking = [planned for (_, planned), screening in zip(batch, judged) if self._asks(planned, screening)]
                     if asking:
                         loop.response = self.ask_in_background(ask, ledger, asking)
                         raise Stop("finished")
@@ -3944,7 +3944,7 @@ class AgentService:
                 results.append(self._declined(ask, call))
             asking = []
         if asking and ask.nested:
-            return self.ask_in_background(ask, ledger, [(call.tool.name, screening.reason) for call, screening in asking])
+            return self.ask_in_background(ask, ledger, [call for call, _ in asking])
         async def run(call, screening):
             descriptor = screening.descriptor
             action = (Action(call.tool.key, call.arguments, descriptor.fingerprint, descriptor_shape=descriptor.shape,
@@ -5140,7 +5140,7 @@ class AgentService:
         return (tier is not None and tier < Tier.T3 and (screening.verdict != ASK or screening.switch)
                 and self._gate.can_stand(call.tool.key, call.arguments))
 
-    def ask_in_background(self, ask: _Ask, ledger: Ledger, asking: list[tuple[str, str]]) -> dict:
+    def ask_in_background(self, ask: _Ask, ledger: Ledger, asking: list[PlannedCall]) -> dict:
         language = ask.language
         speaker = ask.speaker
         settings = self._read_settings(speaker)
@@ -5180,8 +5180,8 @@ class AgentService:
             self._turn_changed(turn_id, speaker.id)
         logger.info("A request between members went to the background: task %d", task_id)
         if ask.routine_id is not None:
-            from ..background.service import skipped_actions
-            skipped = skipped_actions(language, [(name, "approval_required", reason) for name, reason in asking])
+            from ..background.routine_report import planned_approval
+            skipped = planned_approval(language, asking)
             ask.replies.append(skipped)
             return self._finish(ask, "answer", "understood", skipped, ledger)
         who = speaker.name or RAPHAEL_NAMES[language]

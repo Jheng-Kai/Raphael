@@ -86,6 +86,8 @@ it, and the core contracts they cite stay.
 
 ## Routine runs that tell the truth
 
+Check a routine that needs approval for two actions in the same app. Read one explanation in the conversation, with the app name and a way to ask for another try. A safety refusal promises no retry. A report already explaining the obstacle gets no extra line (R-ROUTINE-05).
+
 A run is done only when it did its work (R-ROUTINE-05): a refused step or a missing page makes it failed, with its reason on
 the routine (`last_error`, `last_failed`) and in the member's conversation. The read-only routine view says so as a status with
 a dot (`routine-view-failed`), the dot and red on the reason alone, with an event routine's two times as a quiet paragraph above it, and a routine that is running shows the member's working line in its conversation, with no owner

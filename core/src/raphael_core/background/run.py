@@ -60,6 +60,7 @@ from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
 from .outcomes import worker_trace
 from .routine_outcome import REFUSED_KINDS
+from .routine_report import record as record_refusal
 from .snapshot import BUILTIN, FIND, MCP, NOTHING_FITS, USE, USE_REFUSALS, USE_TOOL, Snapshot, ToolRef
 from .tasks import TaskStore
 
@@ -300,6 +301,7 @@ class TaskRun:
         self.from_routine = self.origin_routine_id is not None
         self.can_wait = self.can_wait and not self.from_routine
         self.denials = []
+        self.routine_denials = []
         self.memory_messages = [owner_text] if owner_text and not self.from_routine else []
         self.generation = initial.generation if initial else 0
         self._spend = spend
@@ -828,8 +830,10 @@ class TaskRun:
                 detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
-        if (self.from_routine or reply.get("reason")) and reply.get("kind") in ("blocked", "forbidden", "approval_required", "protected_data"):
-            self.denials.append((ref.name, reply["kind"], reply.pop("reason", "")))
+        if self.from_routine and reply.get("kind") in ("blocked", "forbidden", "approval_required", "protected_data", "descriptor_changed"):
+            record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language)
+        elif reply.get("reason") and reply.get("kind") in ("blocked", "forbidden", "approval_required", "protected_data"):
+            self.denials.append((ref.name, reply["kind"], reply.pop("reason")))
         self._note_result(ref, reply)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)
@@ -1013,7 +1017,7 @@ class TaskRun:
             self.files_changed.append(path)
 
     def continuation_state(self):
-        return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
+        return {"routine_denials": self.routine_denials, "declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
                 "searched_urls": self.seen_urls.searched_snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
                 "conversation_cost": getattr(self, "conversation_cost", 0.0), "spent_by_children": self.spent_by_children,
@@ -1021,6 +1025,7 @@ class TaskRun:
                 "succeeded": sorted(self.succeeded), "last_refused": list(self.last_refused) if self.last_refused else None}
 
     def restore_continuation(self, state):
+        self.routine_denials = list(state.get("routine_denials", []))
         self.succeeded.update(name for name in state.get("succeeded", []) if isinstance(name, str))
         refused = state.get("last_refused")
         self.last_refused = (refused[0], refused[1]) if isinstance(refused, list) and len(refused) == 2 else None
@@ -1054,7 +1059,7 @@ class TaskRun:
         why = rule_lead(self.language, screening)
         return {**_refused(), "kind": "approval_required" if self.from_routine or screening.reason else "blocked", "reason": why,
                 "content": (why + " " if why else "") + "This action needs owner approval. Nobody can answer now. "
-                           "Continue the other work and report what was skipped and why."}
+                           + ("Continue the other work." if self.from_routine else "Continue the other work and report what was skipped and why.")}
 
     def _draft_asks(self, ref, arguments, alias):
         tool = self.snapshot.pool.by_alias.get(alias) if self.snapshot.draft_first and self.snapshot.pool else None
