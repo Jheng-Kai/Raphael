@@ -6,9 +6,9 @@ from collections import deque
 from dataclasses import dataclass
 
 from ..failures import TRANSIENT
-from ..services import OFFER_SEARCHES, WEB_ACTIONS
 from .guards import canonical
 from .tool_results import CHECK_EXISTING_EFFECT
+from .web_names import OFFER_SEARCHES, WEB_ACTIONS
 
 CARD_GUIDE = ("<harness_note>Things to choose from go in a card, not in a list or a picture. For flights, hotels and products try "
               "search_flights, search_hotels and search_products first. Restaurants, shops, sights and deliveries: show_items. "

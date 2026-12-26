@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from ..agent.policy import Tier
 from ..agent.speaker import call_reaches
-from ..background.routine_report import approval_for, refusals
+from ..background.routine_report import approval_for, notice, refusals
 from ..integrations.descriptor import held_words
 from ..worker.guards import wrap_untrusted
 from ..ui_languages import normalize_language

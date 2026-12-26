@@ -795,7 +795,7 @@ async def test_the_offer_scenario_checks_the_search_and_the_card_without_a_purch
         "search_hotels": ({**{key: v for key, v in STAY.items() if key != "place"}, "hotel": "Bay"}, lodging()),
     }[name]
     tools = rig(conn, answer, [])
-    result = await search_offers(tools, name, args, "en")
+    result = await search_offers(tools, name, args, "zh-TW")
     use = {"name": name, "arguments": args}
     client = FakeClient([("", [("find_tools", {"query": name})]), ("", [("use_tool", use)]), (result.data["card"], [])])
     driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))

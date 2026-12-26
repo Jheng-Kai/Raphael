@@ -1,2 +1,3 @@
-OFFER_SEARCHES = ("search_flights", "search_hotels", "search_products")
-WEB_ACTIONS = ("web_search", "web_read", *OFFER_SEARCHES)
+from ..worker.web_names import OFFER_SEARCHES, WEB_ACTIONS
+
+__all__ = ["OFFER_SEARCHES", "WEB_ACTIONS"]
