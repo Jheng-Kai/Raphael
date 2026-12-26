@@ -18,6 +18,40 @@ TRANSFORMS = {"lower", "casefold", "upper", "strip", "lstrip", "rstrip", "split"
               "normalize", "normalized", "str"}
 
 
+def word_table_checks(tree):
+    tables = {target.id for node in tree.body if isinstance(node, ast.Assign)
+              for target in node.targets if isinstance(target, ast.Name)
+              and isinstance(node.value, (ast.List, ast.Tuple, ast.Set, ast.Dict))
+              and any(isinstance(v, ast.Constant) and isinstance(v.value, str) for v in ast.walk(node.value))}
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        inputs = {a.arg for a in function.args.args if a.arg in {"text", "words", "message", "utterance", "owner_text", "user_text"}}
+        if not inputs:
+            continue
+        labels = tables.copy()
+        def uses(value, sources):
+            return any(isinstance(node, ast.Name) and node.id in sources for node in ast.walk(value))
+        for node in sorted(ast.walk(function), key=lambda n: getattr(n, "lineno", 0)):
+            if isinstance(node, ast.Assign) and not isinstance(node.value, ast.Await):
+                for sources in (inputs, labels):
+                    if uses(node.value, sources):
+                        sources.update(t.id for t in node.targets if isinstance(t, ast.Name))
+            if isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn, ast.Eq, ast.NotEq)):
+                right = node.comparators[0]
+                if uses(node.left, inputs) and uses(right, labels) or uses(right, inputs) and uses(node.left, labels):
+                    yield function.name, node.lineno
+
+
+def test_a_translated_word_table_cannot_decide_consent():
+    tree = ast.parse("""FORMS = {"en": "one|two"}
+def affirmative(text, language):
+    word = normalize(text.strip())
+    answers = (*FORMS[language].split("|"),)
+    return word.lower() in answers""")
+    assert list(word_table_checks(tree)) == [("affirmative", 5)]
+
+
 def violations(tree):
     regex = {"re"} | {item.asname for node in ast.walk(tree) if isinstance(node, ast.Import)
                       for item in node.names if item.name == "re" and item.asname}
@@ -109,6 +143,8 @@ def test_intent_comes_from_structured_fields():
     found = []
     for path in sorted(SRC.rglob("*.py")):
         name = path.relative_to(SRC).as_posix()
+        if name.startswith("agent/"):
+            found.extend(f"{name}:{line} {function}" for function, line in word_table_checks(ast.parse(path.read_bytes())))
         if name not in PARSERS:
             found.extend(f"{name}:{line} {function}" for function, line in violations(ast.parse(path.read_bytes())))
     assert not found, "\n".join(found)

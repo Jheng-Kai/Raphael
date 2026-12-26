@@ -1,11 +1,13 @@
+import asyncio
 import json
+from secrets import token_hex
 from dataclasses import dataclass
 
 from ..background import routine_offers
 from ..computer.local_tools import command_scope, member_context
 from ..computer.tools import ACT_FINAL
 from .gate import protected_edit
-from .permission_words import affirmative
+from .permission_decision import judge
 from .policy import Tier
 
 
@@ -62,9 +64,6 @@ def check(service, params):
         return None, "hold"
     conversation = service.conversations.resolve(member, params.get("conversation_id"))
     choices = list(candidates(service, member, conversation))
-    languages = [c.pending.language for c in choices if c.pending]
-    if not affirmative(params.get("text"), params["language"], *languages):
-        return None, "message"
     if not choices:
         return None, "hold" if params.get("id") else "message"
     questions = getattr(service._background, "owner_questions", None)
@@ -81,9 +80,9 @@ def check(service, params):
     return card, card.source
 
 
-def receipt(service, card, text):
+def receipt(service, card, text, request=None):
     host = service._history.get(card.turn)
-    session = "permission:" + card.id
+    session = request or "permission:" + card.id
     inbox = service._inbox
     with service._conn:
         turn = service._history.add(session_id=session, member_id=host.member_id, conversation_id=host.conversation_id,
@@ -96,25 +95,83 @@ def receipt(service, card, text):
     service._turn_changed(turn, host.member_id)
 
 
+async def deliver(service, card, params, more):
+    if not more:
+        receipt(service, card, params["text"], params.get("request"))
+        return
+    from .service import _Ask
+    host = service._history.get(card.turn)
+    words = params["text"]
+    ask = _Ask(session_id=params.get("request") or "permission:" + card.id,
+               history_generation=service._history_generation, source="app", conversation_id=host.conversation_id,
+               draft_text=words, original_text=words, speaker=service._speaker(host.member_id),
+               language=params["language"], words_loaded=True,
+               text="[The permission card was allowed once. No other action was approved.]\n" + words)
+    await service._queue_ask(ask)
+
+
 async def answer(service, params):
     if "offer" in params:
         routine_offers.decide(service._background, params["offer"], params.get("id"), params.get("digest"), params.get("choice"))
         return {"route": "routine"}
+    grants = vars(service).setdefault("_typed_grants", {})
+    if "settle" in params:
+        token = params["settle"]
+        if token not in grants:
+            return {"route": "hold"}
+        card, original, more, accepted = grants[token]
+        try:
+            if await asyncio.wait_for(asyncio.shield(accepted), 5) and grants.pop(token, None):
+                await deliver(service, card, original, more)
+                return {"route": "answered"}
+        except TimeoutError:
+            pass
+        finally:
+            grants.pop(token, None)
+        return {"route": "hold"}
+    member = params.get("member_id")
+    if (type(member) is not int or not isinstance(params.get("text"), str) or not isinstance(params.get("language"), str)
+            or params.get("files") or params.get("quote") or params.get("source", "app") != "app"):
+        return {"route": "hold"}
+    conversation = service.conversations.resolve(member, params.get("conversation_id"))
+    choices = list(candidates(service, member, conversation))
+    if not choices:
+        return {"route": "message"}
     card, route = check(service, params)
-    if card and route == "routine":
+    target = card or next((c for c in choices if c.id == params.get("id")), choices[0])
+    decision, more = await judge(service, member, conversation, target, params["text"], params.get("title"))
+    if decision == "other":
+        return {"route": "message"}
+    if decision != "allow" or not card:
+        return {"route": "hold"}
+    current, now = check(service, params)
+    if not current or (current.id, current.digest, current.turn, now) != (card.id, card.digest, card.turn, route):
+        if not any(c.id == card.id for c in candidates(service, member, conversation)):
+            if more:
+                return {"route": "message"}
+            receipt(service, card, params["text"], params.get("request"))
+            return {"route": "answered"}
+        return {"route": "hold"}
+    if route == "ask":
+        token = token_hex(24)
+        loop = asyncio.get_running_loop()
+        grants[token] = card, dict(params), more, loop.create_future()
+        loop.call_later(15, grants.pop, token, None)
+        return {"route": route, "token": token}
+    if route == "routine":
         routine_offers.decide(service._background, card.task, card.id, card.digest, "allow")
-        receipt(service, card, params["text"])
-    elif card and route == "background":
+    elif route == "background":
         reply = await service._background._answer({"task_id": card.task, "question_id": card.id, "approved": True, "digest": card.digest})
         if reply["status"] != "approved":
             return {"route": "hold"}
-        receipt(service, card, params["text"])
-    elif card and route == "run":
+    elif route == "run":
         response = await service._permissions._allow({"id": card.id, "digest": card.digest})
         if not response["answered"]:
             return {"route": "hold"}
-        receipt(service, card, params["text"])
-    return {"route": route, "digest": card.digest if card else None}
+    else:
+        return {"route": "hold"}
+    await deliver(service, card, params, more)
+    return {"route": route}
 
 
 def confirmation(self, confirm_id, params):
@@ -138,9 +195,15 @@ def confirmation(self, confirm_id, params):
     if digest is not None and not isinstance(digest, str):
         raise invalid_params("digest must be text")
     if (typed := params.get("typed")) is not None:
-        card, route = check(self, typed)
-        if route != "ask" or card.id != confirm_id or not approved or always or never or drafts or groups:
+        grant = getattr(self, "_typed_grants", {}).get(typed.get("token")) if isinstance(typed, dict) else None
+        if not grant or grant[3].done():
+            raise invalid_params("Use the current permission card")
+        original, words, _, accepted = grant
+        card, route = check(self, words)
+        if (route != "ask" or card.id != confirm_id or card.digest != original.digest or card.turn != original.turn
+                or not approved or always or never or drafts or groups):
+            accepted.set_result(False)
             raise invalid_params("Use the current permission card")
         digest = card.digest
-        receipt(self, card, typed["text"])
+        accepted.set_result(True)
     return approved, always, never, drafts, groups, digest

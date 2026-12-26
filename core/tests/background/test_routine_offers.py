@@ -147,7 +147,9 @@ async def test_a_connected_read_is_bound_to_its_original_account(conn, plugins, 
         decide(reader.rig.service, task.id, row["id"], row["digest"], "allow")
 
 
-async def test_a_typed_yes_can_select_only_a_single_mature_report_row(patrol):
+async def test_a_typed_yes_can_select_only_a_single_mature_report_row(patrol, monkeypatch):
+    from raphael_core.agent import typed_permission
+    monkeypatch.setattr(typed_permission, "judge", AsyncMock(return_value=("allow", False)))
     from types import SimpleNamespace
     from raphael_core.agent.conversations import Conversations
     from raphael_core.agent.inbox import AgentInbox

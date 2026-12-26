@@ -1,4 +1,5 @@
 import { agentQuestionAnswer, core, permissionAnswer } from "./api";
+import { readDraftWords, writeDraftWords } from "./composer-drafts";
 import { getLocale, t } from "./i18n";
 import { afterCardAnswer } from "./message-rich";
 import type { AgentTurn, AgentQuestion } from "./types";
@@ -21,7 +22,7 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
   const observer = new MutationObserver(present);
   observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-id", "data-card-state"] });
   let draft: { id: string; digest?: string } | null | undefined;
-  let sending = false;
+  const sending = new Map<string, { tail: Promise<void>; texts: string[] }>();
   input.addEventListener("composer-draft-restored", () => { draft = input.value ? null : undefined; });
   input.addEventListener("input", () => {
     if (!input.value) { draft = undefined; return; }
@@ -30,44 +31,60 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
     draft = entry && cards.size === 1 ? { id: entry[0], digest: entry[1].dataset.digest } : null;
   });
   const waiting = (turns: AgentTurn[]) => turns.find(turn => turn.permissions?.some(card => card.state === "pending") || hasOffer(turn));
-  const answer = async (member: number, conversation: number | undefined, turns: AgentTurn[], reveal: (id: number) => Promise<void>, clear: () => void): Promise<boolean> => {
+  function recover(key: string) {
+    if (sending.has(key)) return;
+    const saved = readDraftWords("checking:" + key);
+    if (!saved) return;
+    const current = readDraftWords("member:" + key);
+    writeDraftWords("member:" + key, { ...current, text: [current?.text, saved.text].filter(Boolean).join("\n\n") });
+    writeDraftWords("checking:" + key);
+  }
+  function send(member: number, conversation: number | undefined, turns: AgentTurn[], reveal: (id: number) => Promise<void>,
+                ordinary: () => Promise<void>, restore: () => void = () => {}, request?: string) {
+    const key = member + ":" + (conversation ?? "main");
     const text = input.value, cards = present(), [first] = cards, pending = waiting(turns);
+    const judging = !!(cards.size || draft || pending);
+    if (!judging && !sending.has(key)) return null;
     const id = draft?.id, card = id ? cards.get(id) : undefined;
     const rect = card?.getBoundingClientRect(), box = scroller.getBoundingClientRect();
     const visible = card && rect && (!scroller.contains(card) || rect.bottom > box.top && rect.top < box.bottom);
-    const armed = !!(card && visible && id && Date.now() - shown.get(id)! >= 600 && card.dataset.digest === draft?.digest);
-    const params = { member_id: member, conversation_id: conversation, language: getLocale(), text, ...draft, armed };
-    sending = true;
-    try {
-      const response = await core<{ route: string; digest?: string }>("agent.permission_input", params);
-      if (response.route === "message") return input.value !== text;
-      if (response.route === "hold" || !card || !id) {
+    const armed = !!(cards.size === 1 && card && visible && id && Date.now() - shown.get(id)! >= 600 && card.dataset.digest === draft?.digest);
+    const title = card?.closest(".conversation-card")?.querySelector(".card-title")?.textContent ?? card?.querySelector(".card-title")?.textContent;
+    const params = { member_id: member, conversation_id: conversation, language: getLocale(), text, request, title, ...draft, armed };
+    const queue = sending.get(key) ?? { tail: Promise.resolve(), texts: [] as string[] };
+    sending.set(key, queue);
+    const save = () => writeDraftWords("checking:" + key, { text: queue.texts.join("\n\n") });
+    queue.texts.push(text);
+    save();
+    async function decide() {
+      if (!judging) return ordinary();
+      let route = "hold";
+      try {
+        const response = await core<{ route: string; token?: string }>("agent.permission_input", params);
+        route = response.route;
+        if (route === "ask" && id && response.token) {
+          await agentQuestionAnswer(id, true, false, undefined, undefined, { token: response.token });
+          route = (await core<{ route: string }>("agent.permission_input", { settle: response.token })).route;
+        }
+      } catch { route = "hold"; }
+      if (route === "message") return ordinary();
+      if (route === "hold") {
+        restore();
         if (pending && !first) await reveal(pending.id);
         (first ?? [...present()][0])?.[1].scrollIntoView({ block: "nearest" });
         notice();
-        return true;
-      }
-      if (response.route === "ask") {
-        if (input.value !== text || !card.isConnected) return true;
-        await agentQuestionAnswer(id, true, false, undefined, undefined, { ...params, digest: response.digest });
-      }
-      afterCardAnswer(scroller, card);
-      if (input.value === text) clear();
-      return true;
-    } catch {
-      notice();
-      return true;
-    } finally {
-      sending = false;
+      } else if (card) afterCardAnswer(scroller, card);
     }
-  };
-  return (...args: Parameters<typeof answer>): Promise<boolean> | null => {
-    if (sending) return Promise.resolve(true);
-    if (input.value.length > 80 || !present().size && !draft && !waiting(args[2])) return null;
-    return answer(...args);
-  };
+    const done = queue.tail.then(decide).finally(() => {
+      queue.texts.shift();
+      save();
+      if (!queue.texts.length) sending.delete(key);
+    });
+    queue.tail = done.catch(() => {});
+    return done;
+  }
+  return Object.assign(send, { recover });
 }
-
 
 export function openQuestion(q: AgentQuestion): AgentQuestion {
   const always = typeof q.always === "string" && q.always !== "" ? q.always : undefined;

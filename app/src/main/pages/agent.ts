@@ -734,9 +734,11 @@ export function createAgent(app: AppContext, places?: {
     const words = restored.has(key) ? undefined : readDraftWords<MessageQuote>(`member:${key}`);
     return words ? { files: [], missing: [], ...words } : restored.get(key);
   }
+  const permissionInput = typedPermission(memberChat, scroller, input, () => toaster.info(t("perm.useCard")));
   function loadComposerDraft(): void {
     composerKey = draftKey();
     input.dispatchEvent(new Event("composer-draft-restored"));
+    permissionInput.recover(composerKey);
     const saved = savedDraft(composerKey);
     answers.restore(saved?.answer);
     if (saved) {
@@ -1610,7 +1612,6 @@ export function createAgent(app: AppContext, places?: {
     }, wait);
   }
 
-  const permissionInput = typedPermission(memberChat, scroller, input, () => toaster.info(t("perm.useCard")));
   async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
     if (nextStep === undefined && sendable() && fileSend.defer(filesReady(files), () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
@@ -1629,12 +1630,6 @@ export function createAgent(app: AppContext, places?: {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
       return;
     }
-    const typed = nextStep || command || files.length || composerQuote || correctionLearning.snapshot() ? null
-      : permissionInput(memberId(), conversationId(), turns, revealTurn, () => {
-        clearTimeout(draftTimer); discardComposerDraft(composerKey);
-        input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); fit();
-      });
-    if (typed && await typed) return;
     prediction.clear();
     reportSlot.replaceChildren();
     proactive.leavePane();
@@ -1659,6 +1654,9 @@ export function createAgent(app: AppContext, places?: {
       : { text, files: sending, missing: [] };
     rememberDraft(requestId, draft);
     const mine: Outgoing = { key: `out:${++sent}`, requestId, member, conversationId: sentConversation, text, sentAt: Date.now(), files: outgoingFiles(sending), quote: draft.quote };
+    const ordinary = () => api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.quote ? { quote: draft.quote } : {}) });
+    const typed = nextStep || command || files.length || composerQuote || dictation ? null
+      : permissionInput(member, sentConversation, turns, revealTurn, ordinary, () => { giveBack(draft, member, sentConversation); saveComposerDraft(); }, requestId);
     outgoing.push(mine);
     if (nextStep === undefined) {
       clearTimeout(draftTimer); keepDraft(composerKey, undefined);
@@ -1675,7 +1673,7 @@ export function createAgent(app: AppContext, places?: {
     askingMember = member;
     try {
       if (pageTold) await pageTold;
-      await api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), ...(draft.quote ? { quote: draft.quote } : {}) });
+      await (typed ?? ordinary());
     } catch (err) {
       if (retracted.has(requestId)) return;
       if (askingMember === member) askingMember = null;

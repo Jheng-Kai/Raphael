@@ -537,3 +537,31 @@ test("typed consent stays bound to the card that was there when typing began", a
   clock.mockRestore();
   root.remove();
 });
+
+test("long permission messages keep order and survive a restart without replay", async () => {
+  const { typedPermission } = await import("../typed-permission");
+  const { readDraftWords, writeDraftWords } = await import("../composer-drafts");
+  const root = document.createElement("div"), input = document.createElement("textarea");
+  const send = typedPermission(root, root, input, vi.fn());
+  root.innerHTML = '<div data-permission-card="one" data-card-state="pending" data-digest="first"></div>';
+  const first = "Please go ahead. " + "Use the full title. ".repeat(9);
+  const second = "Also check the dates.";
+  const calls: string[] = [];
+  let finish!: (value: { route: string }) => void;
+  api.core.mockReset().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue({ route: "message" });
+  const write = (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    return send(0, 3, [], vi.fn(), async () => { calls.push(text); });
+  };
+  const a = write(first), b = write(second);
+  await flush();
+  expect(api.core).toHaveBeenCalledTimes(1);
+  writeDraftWords("member:0:3", { text: "Newer" });
+  typedPermission(root, root, input, vi.fn()).recover("0:3");
+  expect(readDraftWords("member:0:3")?.text).toBe(["Newer", first, second].join("\n\n"));
+  writeDraftWords("member:0:3");
+  finish({ route: "message" });
+  await Promise.all([a, b]);
+  expect(calls).toEqual([first, second]);
+});
