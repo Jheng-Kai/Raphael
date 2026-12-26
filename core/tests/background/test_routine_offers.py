@@ -285,3 +285,110 @@ async def test_local_report_rows_keep_the_folder_and_file_version(conn, plugins,
         host.execute.assert_awaited_once()
     else:
         assert path.read_text() == ("newer" if kind == "changed" else "later")
+
+
+@pytest.mark.parametrize("kind", [
+    "write", "edit", "changed", "command", "cwd", "redirect", "unknown", "protected", "opaque", "delete", "unread",
+])
+async def test_auto_local_rows_outside_the_folder_need_a_press_and_recheck_the_target(conn, plugins, make_rig, tmp_path, kind, monkeypatch):
+    from types import SimpleNamespace
+    from raphael_core.agent.effects import EffectReceipts
+    from harness_kit import stored_command_mode
+    from raphael_core.agent.conversations import Conversations
+    from raphael_core.agent.typed_permission import check
+    from .test_local_commands import with_local_tools
+    from .test_silent_routine import Patrol
+
+    host = with_local_tools(plugins, conn)
+    hub = plugins.hub
+    root = tmp_path / "work"
+    root.mkdir()
+    hub.owner_files.member_folders = lambda member: [root]
+    hub.settings.set("action_mode", "direct")
+    stored_command_mode(hub.settings, "ask")
+    reader = Patrol(make_rig(), conn)
+    rig = reader.rig
+    path = tmp_path / "record.txt"
+    steps = []
+    if kind in ("edit", "changed", "unread"):
+        path.write_text("earlier")
+        if kind != "unread":
+            steps.append(turn("", [call("owner_files__read_file", {"path": str(path)}, "read")]))
+        steps.append(turn("", [call("owner_files__edit_file", {"path": str(path), "old_string": "earlier", "new_string": "later"}, "edit")]))
+    elif kind in ("write", "protected"):
+        if kind == "protected":
+            path = tmp_path / ".git" / "config"
+        steps.append(turn("", [call("owner_files__write_file", {"path": str(path), "content": "later"}, "write")]))
+    else:
+        command = {"delete": f'rm "{path}"', "opaque": f'bash setup.sh > "{path}"',
+                   "cwd": "echo later > record.txt"}.get(kind, "echo later > ../record.txt")
+        args = dict(command=command)
+        if kind == "cwd":
+            args["cwd"] = str(tmp_path)
+        steps.append(turn("", [call("local__local_exec", args, "cmd")]))
+    task, shown = await reader.runs(*steps, report("Checked."), silent=False)
+    host.execute.assert_not_awaited()
+    assert not path.exists() or path.read_text() == "earlier"
+    assert "owner_files" not in shown.text and "local_exec" not in shown.text
+    if kind in ("protected", "opaque", "delete", "unread"):
+        assert not rig.service.tasks_for_turns([shown.id])[shown.id][0].get("routine_permissions")
+        return
+    [row] = rows(reader, shown)
+    assert row["state"] == "pending" and not row["always"]
+    assert shown.text == "Checked."
+    if kind in ("command", "cwd", "redirect", "unknown"):
+        assert command in row["reason"] and str(tmp_path if kind == "cwd" else root) in row["reason"]
+    else:
+        assert str(path) in row["reason"] and "later" in row["reason"]
+    rig.wall.advance(1000)
+    agent = SimpleNamespace(_background=rig.service, _gate=rig.gate, _conn=conn, _clock=rig.clock,
+                            conversations=Conversations(conn, rig.wall))
+    assert check(agent, dict(id=row["id"], digest=row["digest"], text="yes", member_id=0, language="en", armed=True))[1] == "hold"
+    with pytest.raises(RpcError):
+        decide(rig.service, task.id, row["id"], row["digest"], "always")
+    if kind == "redirect":
+        try:
+            path.symlink_to(tmp_path / "different.txt")
+        except OSError:
+            pytest.skip("File links are unavailable")
+        assert rows(reader, shown)[0]["state"] == "expired"
+        with pytest.raises(RpcError):
+            decide(rig.service, task.id, row["id"], row["digest"], "allow")
+        host.execute.assert_not_awaited()
+        return
+    if kind == "changed":
+        path.write_text("newer")
+    if kind == "unknown":
+        finish = EffectReceipts.finish
+        def lost(receipts, effect, *args, **kwargs):
+            if effect.call_id != row["id"]:
+                return finish(receipts, effect, *args, **kwargs)
+        monkeypatch.setattr(EffectReceipts, "finish", lost)
+    rig.client.replies = [report("Finished.")]
+    number = decide(rig.service, task.id, row["id"], row["digest"], "allow")
+    await ended(rig, number)
+    receipt = "SELECT state FROM tool_effects WHERE task_id=? AND call_id=?"
+    if kind == "unknown":
+        assert conn.execute(receipt, (number, row["id"])).fetchone()[0] == "started"
+        monkeypatch.setattr(EffectReceipts, "finish", finish)
+        await rig.service.aclose()
+        rig = make_rig()
+        assert conn.execute(receipt, (number, row["id"])).fetchone()[0] == "outcome_unknown"
+        assert rig.service.tasks_for_turns([shown.id])[shown.id][0]["routine_permissions"][0]["explain"]
+    elif kind != "changed":
+        assert conn.execute(receipt, (number, row["id"])).fetchone()[0] == "done"
+    with pytest.raises(RpcError):
+        decide(rig.service, task.id, row["id"], row["digest"], "allow")
+    if kind in ("command", "cwd", "unknown"):
+        host.execute.assert_awaited_once()
+    else:
+        assert path.read_text() == ("newer" if kind == "changed" else "later")
+
+
+async def test_a_run_with_only_an_approval_row_stays_visible_without_an_extra_sentence(patrol):
+    SettingsStore(patrol.conn).set("action_mode", "ask")
+    task, shown = await patrol.runs(turn("", [call("web_search", {"query": "weather"}, "check")]),
+                                    report("(pass)"), report("(pass)"))
+    assert task.state == "failed" and shown.status == "error"
+    assert rows(patrol, shown)[0]["state"] == "pending"
+    assert not shown.text and not shown.detail

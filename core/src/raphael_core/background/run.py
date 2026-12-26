@@ -846,14 +846,15 @@ class TaskRun:
                 detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
+        denials = None
         if self.from_routine and reply.get("kind") in ("approval_required", "descriptor_changed"):
             from .routine_offers import capture
             rule = reply.pop("approval_rule", False)
             offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule)
-            record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
+            denials = record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
         elif reply.get("reason"):
             self.denials.append((ref.name, reply.pop("reason")))
-        self._note_result(ref, reply, arguments, name)
+        self._note_result(ref, reply, arguments, name, denials)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)
         self._note_file(ref, arguments, bool(reply.get("ok")))
@@ -1011,9 +1012,9 @@ class TaskRun:
                 + (f"The top-level arguments of {alias} are: {shape}. " if shape else "")
                 + "Try a different way: other arguments, another tool, or another source. Do not give up while another way is open.")
 
-    def _note_result(self, ref: ToolRef, reply: dict, arguments, alias) -> None:
+    def _note_result(self, ref: ToolRef, reply: dict, arguments, alias, denials=None) -> None:
         ok = bool(reply.get("ok")) and command_failure(ref.name, reply.get("content")) not in NEVER_RAN
-        check_result(self, ref, alias, arguments, ok)
+        check_result(self, ref, alias, arguments, ok, denials)
         if ref.kind not in (BUILTIN, MCP):
             return
         if reply.get("ok"):

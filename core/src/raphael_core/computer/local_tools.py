@@ -322,14 +322,16 @@ class LocalTools:
             start = None
         return start
 
-    def shell_reach(self, arguments):
+    def shell_reach(self, arguments, *, targets=None):
         if not isinstance(arguments.get("command"), str):
             return [], []
         member, home = _CONTEXT.get()[5], owner_module._home()
         start = self.shell_start(arguments, member, home)
-        return shell_writes.classify(arguments["command"], start,
-                                     lambda path: work_area.reach(self.settings, member, path, self.owner_files.member_folders),
-                                     home=home)
+        def reach(path):
+            if targets is not None:
+                targets.add(path)
+            return work_area.reach(self.settings, member, path, self.owner_files.member_folders)
+        return shell_writes.classify(arguments["command"], start, reach, home=home)
 
     def shell_refusal(self, arguments):
         member, home = _CONTEXT.get()[5], owner_module._home()

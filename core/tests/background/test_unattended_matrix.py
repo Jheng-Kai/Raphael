@@ -514,3 +514,23 @@ async def test_task_from_an_owner_turn_has_its_own_permission_scope(make_rig, co
     rig.service.attach_turn(task_id, turn_id)
     await ended(rig, task_id)
     assert rig.gate._edits == {(0, 1)} and calls == ["note"] and len(rig.client.chat_calls) == 2
+
+
+def test_local_refusals_name_the_action_only_when_there_is_no_row():
+    from raphael_core.background.routine_report import record, report_lines
+    from raphael_core.background.routine_words import LOCAL_ACTIONS
+    from raphael_core.ui_languages import LANGUAGES
+
+    for language in LANGUAGES:
+        for index, (server, tool) in enumerate((("owner_files", "write_file"), ("local", "local_exec"), ("computer", "vm_exec"))):
+            refusals = []
+            alias = server + "__" + tool
+            record(refusals, server, tool, alias, {}, {}, language, offered=True)
+            assert report_lines(language, refusals, ["Done. [[reported:1]]"], None) == (["Done."], None)
+            assert report_lines(language, refusals, [], None) == ([], None)
+            record(refusals, server, tool, alias, {}, {}, language)
+            [line], _ = report_lines(language, refusals, [], None)
+            assert line.count(LOCAL_ACTIONS[language][index]) == 1
+            assert "_" not in line
+            [line], _ = report_lines(language, refusals, [alias], None)
+            assert alias not in line and tool not in line
