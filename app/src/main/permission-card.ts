@@ -70,6 +70,14 @@ function actionHTML(card: PermissionCard, answerable: boolean): string {
     (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "") + `</span>`;
 }
 
+function messageFields(card: PermissionCard): string {
+  const labels = { workspace: "cards.workspace", to: "mail.to", cc: "mail.cc", subject: "mail.subject", thread: "cards.thread" } as const;
+  return card.message ? Object.entries(labels).map(([key, label]) => {
+    const value = card.message?.[key as keyof typeof labels];
+    return value ? `<div class="card-field"><span>${esc(t(label))}</span><span>${esc(value)}</span></div>` : "";
+  }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
+}
+
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
   const descriptor = card.kind === "tool_descriptor";
   if (!descriptor && isComposioTool(card.service, card.tool)) card = { ...card, summary: composioText(card.summary, card.tool, "tool") };
@@ -85,14 +93,9 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
   else if (card.message) title = /^GMAIL_/i.test(card.tool) || /gmail/i.test(card.service)
     ? t("cards.sendEmail", { p0: actor }) : t("cards.sendAppMessage", { p0: actor, p1: nameOf(card) });
-  const labels = { workspace: "cards.workspace", to: "mail.to", cc: "mail.cc", subject: "mail.subject", thread: "cards.thread" } as const;
-  const message = card.message ? Object.entries(labels).map(([key, label]) => {
-    const value = card.message?.[key as keyof typeof labels];
-    return value ? `<div class="card-field"><span>${esc(t(label))}</span><span>${esc(value)}</span></div>` : "";
-  }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
   const quiet = stopped && card.state === "cancelled";
   const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
+  const details = `<div class="card-well">${outcome}${card.message ? messageFields(card) : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
   return cardHTML({
     title, markdownTitle: !!own, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
@@ -105,9 +108,25 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   });
 }
 
+function reportPermissions(turn: AgentTurn, member?: string): string {
+  const rows = turn.task?.routine_permissions;
+  if (!rows?.length) return "";
+  const content = rows.map(card => {
+    const actions = actionHTML(card, true);
+    const label = card.tool ? card.summary : card.service + " · " + card.summary;
+    const detail = [card.message?.body, card.reason].filter(Boolean).join("\n");
+    const value = messageFields(card) + (card.reason ? `<pre class="local-command">${esc(card.reason)}</pre>` : "");
+    const fields = detail.length > 180 || detail.split("\n").length > 4 ? cardDisclosureHTML(card.id, value) : value;
+    return `<div data-permission-card="${esc(card.id)}" data-offer="${turn.task!.id}" data-digest="${esc(card.digest)}" data-card-state="${card.state}">` +
+      `<div class="card-well"><p class="card-body">${esc(label)}</p>${fields}</div>` +
+      (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : `<p class="card-body">${esc(card.explain || permissionStateText(card))}</p>`) + "</div>";
+  }).join("");
+  return cardHTML({ title: t("cards.permission", { p0: member || raphaelName() }), cls: "permission-card", status: "ready", hideStatus: true, content });
+}
+
 export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, memberName?: string): string {
   return (turn.permissions ?? []).filter(waitsForYes).map(card =>
-    permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName, stoppedTurn(turn))).join("");
+    permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName, stoppedTurn(turn))).join("") + reportPermissions(turn, memberName);
 }
 
 export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[]): (beforeSeq: number) => string {

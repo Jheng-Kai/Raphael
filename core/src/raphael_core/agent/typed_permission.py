@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass
 
+from ..background import routine_offers
 from ..computer.local_tools import command_scope, member_context
 from ..computer.tools import ACT_FINAL
 from .gate import protected_edit
@@ -18,6 +19,7 @@ class Candidate:
     task: int | None = None
     changed: bool = False
     plain: bool = False
+    press_only: bool = False
 
 
 def press_required(gate, pending):
@@ -40,6 +42,7 @@ def candidates(service, member, conversation):
         pending = confirmations.pending(row["id"])
         yield Candidate(row["id"], row["turn_id"], row["source"], pending, row["digest"],
                         changed=bool(row["descriptor_change"]), plain=bool(row["context_only"]))
+    yield from routine_offers.candidates(service, member, conversation)
     background = service._background
     for paused in getattr(background, "_paused", {}).values():
         if paused.answer is not None:
@@ -69,8 +72,8 @@ def check(service, params):
         return None, "hold"
     card = choices[0]
     p = card.pending
-    if (not p or service._clock() < p.created_at + 0.6 or card.changed or card.id != params.get("id") or (card.digest != params.get("digest") and not (card.plain and not params.get("digest")))
-            or card.digest != p.digest or params.get("armed") is not True):
+    if (not p or service._clock() < p.created_at + 0.6 or card.changed or card.press_only or card.id != params.get("id") or (card.digest != params.get("digest") and not (card.plain and not params.get("digest")))
+            or (card.source != "routine" and card.digest != p.digest) or params.get("armed") is not True):
         return None, "hold"
     with command_scope(member_context(member)):
         if press_required(service._gate, p):
@@ -94,8 +97,14 @@ def receipt(service, card, text):
 
 
 async def answer(service, params):
+    if "offer" in params:
+        routine_offers.decide(service._background, params["offer"], params.get("id"), params.get("digest"), params.get("choice"))
+        return {"route": "routine"}
     card, route = check(service, params)
-    if card and route == "background":
+    if card and route == "routine":
+        routine_offers.decide(service._background, card.task, card.id, card.digest, "allow")
+        receipt(service, card, params["text"])
+    elif card and route == "background":
         reply = await service._background._answer({"task_id": card.task, "question_id": card.id, "approved": True, "digest": card.digest})
         if reply["status"] != "approved":
             return {"route": "hold"}

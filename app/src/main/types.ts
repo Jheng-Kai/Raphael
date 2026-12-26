@@ -416,7 +416,7 @@ export interface PageOpened {
 
 export interface PermissionCard {
   id: string;
-  source: "ask" | "run" | "background";
+  source: "ask" | "run" | "background" | "routine";
   kind: "tool" | "tool_descriptor" | "app" | "step" | "local_access" | "local_command";
   service: string;
   tool: string;
@@ -585,6 +585,7 @@ export interface AgentStep {
 }
 
 export interface AgentTask {
+  routine_permissions?: PermissionCard[];
   progress?: string;
   progress_at_ms?: number;
   waiting_owner?: number;

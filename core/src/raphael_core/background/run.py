@@ -197,6 +197,7 @@ class Waiting:
     owner_card: str | None = None
     effect_id: str | None = None
     owner_step: dict | None = None
+    recheck: Callable | None = None
 
     @property
     def receipt_id(self):
@@ -304,6 +305,7 @@ class TaskRun:
         self.can_wait = self.can_wait and not self.from_routine
         self.denials = []
         self.routine_denials = []
+        self.offers = []
         self.unfinished = {}
         self.owner_joined = False
         self.memory_messages = [owner_text] if owner_text and not self.from_routine else []
@@ -726,6 +728,11 @@ class TaskRun:
                     ref = self.snapshot.ref(name)
                     receipt_id = self._effects.new_call_id(task.turn_id if task else None, call_id, task_id=self.task_id)
                     effect = self.effect_for(ref, arguments, receipt_id) if ref is not None else None
+                    if effect and self.from_routine and (link := json.loads(task.schedule_provenance).get("approved_row")):
+                        if self._store._conn.execute("SELECT 1 FROM tool_effects WHERE task_id=? AND call_id=? AND digest=?",
+                                                     (task.id, link[1], effect.digest)).fetchone():
+                            return {"ok": False, "kind": "already_attempted", "truncated": False,
+                                    "content": "Use the approved result already supplied. Do not repeat this action."}
                     with self.scope(), background_management(task.member_id if task else 0):
                         reply = await self._tool(name, arguments, call_id, effect=effect, receipt_id=receipt_id)
                         shown = ToolOutcome(reply["ok"], reply.get("kind"), reply.get("content", ""),
@@ -840,7 +847,10 @@ class TaskRun:
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
         if self.from_routine and reply.get("kind") in ("approval_required", "descriptor_changed"):
-            record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language)
+            from .routine_offers import capture
+            rule = reply.pop("approval_rule", False)
+            offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule)
+            record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
         elif reply.get("reason"):
             self.denials.append((ref.name, reply.pop("reason")))
         self._note_result(ref, reply, arguments, name)
@@ -1029,7 +1039,7 @@ class TaskRun:
 
     def continuation_state(self):
         return {"unfinished": self.unfinished, "owner_joined": self.owner_joined,
-                "routine_denials": self.routine_denials, "declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
+                "routine_denials": self.routine_denials, "offers": self.offers, "declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
                 "searched_urls": self.seen_urls.searched_snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
                 "conversation_cost": getattr(self, "conversation_cost", 0.0), "spent_by_children": self.spent_by_children,
@@ -1040,6 +1050,7 @@ class TaskRun:
         self.unfinished = dict(state.get("unfinished", {}))
         self.owner_joined = state.get("owner_joined", False)
         self.routine_denials = list(state.get("routine_denials", []))
+        self.offers = list(state.get("offers", []))
         self.succeeded.update(name for name in state.get("succeeded", []) if isinstance(name, str))
         refused = state.get("last_refused")
         self.last_refused = (refused[0], refused[1]) if isinstance(refused, list) and len(refused) == 2 else None
@@ -1056,7 +1067,7 @@ class TaskRun:
         self.conversation_cost = state.get("conversation_cost", 0.0)
         self.spent_by_children = state.get("spent_by_children", 0.0)
 
-    async def _screen(self, ref: ToolRef, arguments: dict, call_id="", *, again=False) -> Screening:
+    async def _screen(self, ref: ToolRef, arguments: dict, call_id="", *, again=False, attended=False) -> Screening:
         descriptor = None
         if ref.kind == MCP and not again:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
@@ -1064,14 +1075,15 @@ class TaskRun:
         self._check(paid=True)
         screening = await self._guarded(self._gate.screen_action(ref.key, arguments, language=self.language,
             ledger=self.ledger, server=ref.server, descriptor=descriptor, read_outside=read,
-            reason=self.snapshot.reasons.pop(call_id, ""), attended=self.can_wait))
+            reason=self.snapshot.reasons.pop(call_id, ""), attended=self.can_wait or attended))
         if screening.verdict != DENY:
             self._check(paid=True)
         return screening
 
     def _unattended(self, screening=PASS):
         why = rule_lead(self.language, screening)
-        return {**_refused(), "kind": "approval_required" if self.from_routine or screening.reason else "blocked", "reason": why,
+        return {**_refused(), **({"changed_definition": screening.descriptor is not None, "approval_rule": bool(screening.rule)} if self.from_routine else {}),
+                "kind": "approval_required" if self.from_routine or screening.reason else "blocked", "reason": why,
                 "content": (why + " " if why else "") + "This action needs owner approval. Nobody can answer now. "
                            + ("Continue the other work." if self.from_routine else "Continue the other work and report what was skipped and why.")}
 
@@ -1216,7 +1228,8 @@ class TaskRun:
             if waiting.screening.descriptor is not None:
                 return ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR)
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
-        if (ruled := await self._screen(ref, waiting.arguments, again=True)).verdict == DENY:
+        ruled = await self._screen(ref, waiting.arguments, again=True, attended=waiting.recheck is not None)
+        if ruled.verdict == DENY or (waiting.recheck and not waiting.recheck()):
             if status is not None:
                 status.update(outcome="blocked", reason="forbidden")
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)

@@ -92,7 +92,9 @@ it, and the core contracts they cite stay.
 
 R-ROUTINE-QUIET-01 keeps the working face for a personal routine. A successful quiet check leaves its date and outcome on the routine page and no message or unread dot. A corrected step clears its own failure, and a successful change can finish quietly.
 
-Check a routine that needs approval for two actions in the same app. Read one explanation in the conversation, with the app name and a way to ask for another try. A call that no approval could open adds no line of the app's own (R-PERM-MODES-02). A report already explaining the obstacle gets no extra line (R-ROUTINE-05).
+R-ROUTINE-APPROVE-01 puts eligible reads, connected changes, commands and file edits under the report. Each row allows one exact call or declines it. Expired rows lose their buttons. No task waits for the decision. The continuation reports below the earlier run and keeps its earlier outcome intact. Read the full change before allowing it. A T3 action always needs a press. An uncertain result is shown without a retry.
+
+Check a routine that needs approval for two actions in the same app. Read one explanation in the conversation, with the app name and a separate row for each eligible action. Calls without a row give a way to ask for another try. A call that no approval could open adds no line of the app's own (R-PERM-MODES-02). A report already explaining the obstacle gets no extra line (R-ROUTINE-05).
 
 A run is done only when it did its work (R-ROUTINE-05): a refused step or a missing page makes it failed, with its reason on
 the routine (`last_error`, `last_failed`) and in the member's conversation. The read-only routine view says so as a status with

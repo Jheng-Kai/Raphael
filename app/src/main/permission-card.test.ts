@@ -346,3 +346,30 @@ test("an option of a command stays one piece on a line, and the text to read and
   expect(pre.textContent).toBe(command);
   expect([...pre.children].map(piece => piece.textContent)).toEqual(["Get-Process", "Select-Object", "-First", "--max-count=1"]);
 });
+
+test("a routine report has one card with separate choices and quiet expired rows", () => {
+  const first = card({ id: "one", source: "routine", summary: "Search", reason: "Tea" });
+  const second = card({ id: "two", source: "routine", summary: "Read", reason: "Coffee", state: "expired" });
+  const report = turn({ text: "Report here", status: "done", source: "routine", route: "routine",
+    task: { id: 3, state: "done", started_at_ms: 1, finished_at_ms: 2, routine_permissions: [first, second] } });
+  const html = turnHTML(report, emptyTimelineState(), false, LOOK);
+  expect(html.match(/class="conversation-card/g)).toHaveLength(1);
+  expect(html.indexOf("Report here")).toBeLessThan(html.indexOf("Tea"));
+  expect(html).toContain("Coffee");
+  expect(html).toContain(permissionStateText(second));
+  expect(html).toContain('data-offer="3"');
+  expect(html).not.toContain('data-card="two"');
+  expect(actions(html).filter(action => action.startsWith("perm-"))).toEqual(["perm-once", "perm-always", "perm-deny"]);
+});
+
+test("a long change on a routine card can be read in full before allowing it", () => {
+  const reason = "content: " + "<item>\n".repeat(60);
+  const row = card({ id: "change", source: "routine", summary: "Update record", reason, always: false });
+  const report = turn({ status: "done", source: "routine", route: "routine",
+    task: { id: 3, state: "done", started_at_ms: 1, finished_at_ms: 2, routine_permissions: [row] } });
+  const holder = new Window().document;
+  holder.body.innerHTML = turnHTML(report, emptyTimelineState(), false, LOOK);
+  expect(holder.querySelector("[data-card-disclosure]")?.getAttribute("aria-expanded")).toBe("false");
+  expect(holder.querySelector(".card-detail pre")?.textContent).toBe(reason);
+  expect(holder.querySelector('[data-act="perm-always"]')).toBeNull();
+});

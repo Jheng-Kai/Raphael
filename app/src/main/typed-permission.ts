@@ -1,4 +1,4 @@
-import { agentQuestionAnswer, core } from "./api";
+import { agentQuestionAnswer, core, permissionAnswer } from "./api";
 import { getLocale, t } from "./i18n";
 import { afterCardAnswer } from "./message-rich";
 import type { AgentTurn, AgentQuestion } from "./types";
@@ -34,7 +34,7 @@ export function typedPermission(root: HTMLElement, scroller: HTMLElement, input:
     const text = input.value;
     if (text.length > 80) return false;
     const cards = present(), [first] = cards;
-    const pending = turns.find(turn => turn.permissions?.some(card => card.state === "pending"));
+    const pending = turns.find(turn => turn.permissions?.some(card => card.state === "pending") || hasOffer(turn));
     if (!cards.size && !draft && !pending) return false;
     const id = draft?.id, card = id ? cards.get(id) : undefined;
     const rect = card?.getBoundingClientRect(), box = scroller.getBoundingClientRect();
@@ -80,4 +80,26 @@ export function askLabels(q: AgentQuestion | null): { yes: string; no: string; a
     no: (always !== null && q?.no) || t("perm.deny"),
     always,
   };
+}
+
+export const hasOffer = (turn: AgentTurn): boolean => !!turn.task?.routine_permissions?.some(row => row.state === "pending");
+
+export function refreshOffers(turns: AgentTurn[], schedule: (delay: number) => void): void {
+  let next = Infinity;
+  for (const turn of turns) for (const row of turn.task?.routine_permissions ?? []) {
+    if (row.state === "pending") next = Math.min(next, row.expires_at_ms);
+  }
+  if (Number.isFinite(next)) schedule(next - Date.now());
+}
+
+export async function answerRow(act: HTMLElement, choice: "allow" | "always" | "deny", reload: () => Promise<unknown>) {
+  const id = act.dataset.card ?? "";
+  const row = act.closest<HTMLElement>("[data-permission-card]");
+  const digest = row?.dataset.digest ?? "";
+  if (act.dataset.source !== "routine") return permissionAnswer(choice, id, digest);
+  try {
+    await core("agent.permission_input", { offer: Number(row?.dataset.offer), id, digest, choice });
+  } finally {
+    await reload();
+  }
 }

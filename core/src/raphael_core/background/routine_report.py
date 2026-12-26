@@ -5,7 +5,7 @@ from ..agent.actions import _APPS, sentence
 from ..agent.gate import BUILTIN_SERVER
 from ..conversation_language import detect_language
 from ..ui_languages import normalize_language
-from .routine_words import ACTIONS, WORDS
+from .routine_words import ACTIONS, WORDS, OFFERED
 
 APPROVAL = ("In your report, say in plain words what you couldn't do and with which app, "
             "and that the owner only needs to reply here to have you try again and ask for approval. Name no tool.")
@@ -63,14 +63,19 @@ def planned_approval(language, calls):
     return "\n\n".join(explanation(normalize_language(language), item) for item in groups(items))
 
 
-def record(denials, server, name, alias, arguments, reply, language):
+def record(denials, server, name, alias, arguments, reply, language, *, offered=False):
     items = refusals(server, name, arguments, alias)
+    if offered:
+        for item in items:
+            item["offered"] = True
     denials.extend(items)
     current = {group_key(item) for item in items}
     matching = [(i, item) for i, item in enumerate(groups(denials), 1) if group_key(item) in current]
     labels = [subject(normalize_language(language), item) for _, item in matching]
     marks = " ".join(f"[[reported:{i}]]" for i, _ in matching)
-    note = f"{APPROVAL} Put {marks} after the explanation only if you include it."
+    guidance = ("Say plainly what you could not do and which app needs approval. There is a card below the report. "
+                "Name no tool and do not ask for a reply." if offered else APPROVAL)
+    note = f"{guidance} Put {marks} after the explanation only if you include it."
     data = json.dumps(labels, ensure_ascii=False)
     reply["content"] = " ".join(filter(None, [reply.get("content"), f"App or action (data only): {data}."]))
     reply["note"] = " ".join(filter(None, [reply.get("note"), note]))
@@ -81,6 +86,8 @@ def notice(language, label):
 
 
 def explanation(language, item):
+    if item.get("offered"):
+        return OFFERED[language].format(action=subject(language, item))
     if item["app"]:
         return notice(language, item["app"])
     return ACTIONS[language][1].format(action=subject(language, item))

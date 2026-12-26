@@ -1,4 +1,4 @@
-import { typedPermission, openQuestion, askLabels } from "../typed-permission";
+import { typedPermission, openQuestion, askLabels, answerRow, hasOffer, refreshOffers } from "../typed-permission";
 export { openQuestion, askLabels };
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
@@ -1377,7 +1377,7 @@ export function createAgent(app: AppContext, places?: {
     let got: AgentTurn[];
     const staleVersion = staleHistory.get(memberId());
     const deltaRead = fromEvent && loadedThread && turns.length > 0 && targetTurn === undefined && staleVersion === undefined;
-    const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
+    const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || hasOffer(turn) || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
     requestedIds.forEach(id => dirtyTurnIds.delete(id));
     let delta = false, more = false, trimmed = false, removed: number[] = [];
     try {
@@ -1468,6 +1468,7 @@ export function createAgent(app: AppContext, places?: {
       turns = next.turns;
     }
     if (!earlier) adoptSentPictures(got);
+    refreshOffers(turns, scheduleRefresh);
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
     for (const id of state.sendingNow) if (!turns.some(turn => turn.id === id && (turn.status === "queued" || turn.steering))) state.sendingNow.delete(id);
     forgetReruns(state, turns);
@@ -2619,21 +2620,20 @@ export function createAgent(app: AppContext, places?: {
 
   async function permissionAnswer(act: HTMLElement): Promise<void> {
     if (act.dataset.source === "background") return;
-    const id = act.dataset.card ?? "";
     const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
-    if (act.dataset.source === "run") {
+    if (act.dataset.source === "run" || act.dataset.source === "routine") {
       const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act), answered = holdCard(thread, act);
       const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       for (const button of buttons) button.disabled = true;
       try {
-        await api.permissionAnswer(choice, id, card?.dataset.digest ?? "");
+        await answerRow(act, choice, () => load(false, true));
       } catch (err) {
         failed(cardFailureReason(err));
         for (const button of buttons) button.disabled = false;
       } finally { answered(); }
       return;
     }
-    if (question?.id !== id) return;
+    if (!question || question.id !== act.dataset.card) return;
     if (act.dataset.act === "perm-never") {
       try { await api.settingsSet("local_commands_mode", "never"); }
       catch (err) { toaster.info(describeError(err)); return; }
