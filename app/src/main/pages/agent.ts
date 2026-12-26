@@ -75,7 +75,7 @@ import { MORE_EMOJI, openEmojiPicker } from "../emoji-picker";
 import { mountMailActions } from "../mail-actions";
 import { keepPageAnswer, pageAnswers } from "../page-answers";
 import { mountOwnerQuestions, questionWaits } from "../owner-questions";
-import { endThread, standingQuestions } from "../standing-question";
+import { endThread, standingQuestions } from "../standing-question"; import { openWaitingCommands } from "../waiting-commands";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
@@ -2695,7 +2695,7 @@ export function createAgent(app: AppContext, places?: {
     const act = (e.target as Element).closest<HTMLElement>("[data-act]");
     if (!act || (act as HTMLButtonElement).disabled) return;
     switch (act.dataset.act) {
-      case "stop-command": void api.workerCancel(Number(act.dataset.task)).then(() => load(false)).catch(error => toaster.info(describeError(error))); break;
+      case "waiting-commands": openWaitingCommands(act, pendingQuestions?.commands ?? [], id => api.workerCancel(id).then(() => { void load(false); return true; }, error => { toaster.info(describeError(error)); return false; })); break;
       case "next-step": {
         const card = act.closest(".next-step");
         const buttons = card?.querySelectorAll("button");

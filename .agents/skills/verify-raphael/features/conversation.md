@@ -3519,7 +3519,7 @@ the work running now, then the file's turn, which takes the text behind it at it
 (core/tests/agent/test_steering.py::test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step,
 core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep_fifo_order).
 
-R-WORK-25 shows up to three quiet local command waits and a count above any standing question, centred in the size of the line between two members, with a stop button on each visible wait. See standing-question.ts.
+R-WORK-25 shows one quiet line for all local command waits above any standing question, centred in the size of the line between two members, with their number when several wait. A press opens the list over the conversation, so no message moves. Each command there has its own stop button. See standing-question.ts and waiting-commands.ts.
 
 R-QUEUE-YES-01 uses a separate safety judgment on a single desktop permission. The bubble appears immediately. Only a clear, unchanged approval can allow once. Additional text goes to the member once. Uncertain or interrupted messages return to the draft. A press wins and is the only way to save standing approval. See agent/permission_decision.py, agent/typed_permission.py and typed-permission.ts.
 

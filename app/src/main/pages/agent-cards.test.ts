@@ -566,21 +566,35 @@ test("long permission messages keep order and survive a restart without replay",
   expect(calls).toEqual([first, second]);
 });
 
-test("waiting commands have three quiet lines and stop only the chosen job", async () => {
+test("waiting commands share one quiet line that lists them and stops only the chosen job", async () => {
+  setLocale("en");
   const commands = [4, 5, 6, 7, 8].map(id => ({ id, description: "Check <" + id + ">" }));
   api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands });
-  api.workerCancel.mockResolvedValue({ cancelled: true });
   const agent = mount();
   await flush();
   const lines = [...agent.el.querySelectorAll(".tn-command")];
-  expect(lines).toHaveLength(4);
-  expect(lines[1]!.textContent).toContain("Check <5>");
-  expect(lines[3]!.textContent).toBe("+2");
+  expect(lines).toHaveLength(1);
+  expect(lines[0]!.textContent).toBe("Waiting in the background · 5");
   expect(agent.el.querySelector(".tn-command .face")).toBeNull();
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
-  lines[1]!.querySelector("button")!.click();
+  lines[0]!.querySelector("button")!.click();
+  const panel = document.querySelector(".waiting-commands")!;
+  expect([...panel.querySelectorAll("li")].map(row => row.textContent)).toEqual(commands.map(command => command.description));
+  const second = (): HTMLButtonElement => panel.querySelector('[data-task="5"]')!;
+  api.workerCancel.mockRejectedValueOnce(new Error("offline"));
+  second().click();
+  await flush();
+  expect(second().disabled).toBe(false);
+  api.workerCancel.mockClear();
+  api.workerCancel.mockResolvedValue({ cancelled: true });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands: [commands[0]] });
+  second().click();
   await flush();
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(5);
+  expect(panel.querySelectorAll("li")).toHaveLength(4);
+  expect(agent.el.querySelector(".tn-command")!.textContent).toBe("Waiting in the background");
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  for (const button of panel.querySelectorAll<HTMLButtonElement>("[data-task]")) { button.click(); await flush(); }
+  expect(document.querySelector(".waiting-commands")).toBeNull();
   expect(agent.el.querySelector(".tn-command")).toBeNull();
   agent.hide();
 });

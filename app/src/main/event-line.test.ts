@@ -34,5 +34,4 @@ test("a background wait stands in the middle in the size of the line between two
     const value = (css: string): string => new RegExp(`${name}: ([^;]+);`).exec(css)![1]!;
     expect(value(wait), name).toBe(value(peers));
   }
-  expect(read("conversations.css")).toContain(".tn-command .ra-body:has(> .btn) { padding-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }");
 });

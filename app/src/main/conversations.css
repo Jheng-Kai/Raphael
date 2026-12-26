@@ -115,9 +115,11 @@
 .thread > .tn.tn-asked + .tn.tn-under { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .work-section:not(.is-open) { display: none; }
 .tn-command .ra-body { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; min-width: 0; }
-.tn-command .ra-body:has(> .btn) { padding-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }
-.thread > .tn-command + .tn-command { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
-.tn-command span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.waiting-commands { width: max-content; max-width: min(420px, calc(100vw - 2 * var(--sp-4))); }
+.waiting-commands ul { margin: 0; padding: 0; list-style: none; }
+.waiting-commands li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.waiting-commands li > span { min-width: 0; overflow-wrap: anywhere; }
+.waiting-commands .btn { flex: none; }
 .message-work { color: var(--text-3); font-size: var(--fs-2xs); }
 .event-group .timeline-event { margin-block: var(--sp-2); }
 .page-agent .ra-body > :is(.timeline-event, .event-group) { margin-block: calc(var(--pa-gap) - var(--sp-1)); }
