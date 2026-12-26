@@ -145,7 +145,7 @@ def _definition(name: str) -> dict[str, Any]:
             "description": (
                 "Ask a teammate one quick question. When no reply is wanted (news, status, thanks), set inform_only to true: it does not wake them. "
                 "Ask before claiming another member's thread is inaccessible. Respect depth, cycle guards and privacy. "
-                "When relaying, attribute each quote to its original speaker (owner: for the owner), also in summaries. "
+                "When relaying, attribute each quote to its original speaker (owner: for the owner), even in summaries. "
                 "Never present the owner's own words as another member's words."
             ),
             "parameters": {

@@ -45,6 +45,7 @@ METHODS = [
     "agent.history.sent",
     "agent.history.stop",
     "agent.history.version",
+    "agent.permission_input",
     "agent.predict_next",
     "agent.react",
     "brains.cli",
