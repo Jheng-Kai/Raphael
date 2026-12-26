@@ -53,7 +53,7 @@ function listedItem(source: string): ListedProduct | null {
   const price = !amount ? "" : end < 0 ? tail : tail.slice(0, amount[0].length + end).trimEnd();
   const about = tail.slice(price.length).replace(separator, "").replace(/^[—–]\s+/u, "");
   const title = link.label.trim();
-  return { title, price, about, store: page.hostname, url, line: [title, tail, link.target].filter(Boolean).join("\n") };
+  return { title, price, about, store: page.hostname.replace(/^www\./, ""), url, line: [title, tail, link.target].filter(Boolean).join("\n") };
 }
 
 export function listProducts(block: MessageBlock): ListedProduct[] | null {
