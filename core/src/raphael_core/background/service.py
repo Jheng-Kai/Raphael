@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from ..agent.interruption import RESUME_NOTE
-from ..agent.answers import Reply, incomplete_reply, owner_script, parse_reply, pending_replies
+from ..agent.answers import Reply, owner_script, pending_replies
+from .final import report_from
 from ..agent.attribution import STEP_SESSION, is_task_step, performer
 from ..agent.conversations import Conversations
 from ..agent import delegate as delegation
@@ -202,16 +203,6 @@ def _earlier_outcome(step: Step) -> str:
 def skipped_actions(language, denials):
     skipped, approval = ROOM_SKIPPED.get(language, ROOM_SKIPPED["en"])
     return skipped + " · " + ", ".join(f"{tool} ({approval}) {reason}".rstrip() for tool, reason in dict.fromkeys(denials))
-
-
-def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False,
-                cut: bool = False) -> Reply | None:
-    try:
-        if cut:
-            return incomplete_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice)
-        return parse_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice, literal=literal)
-    except AgentFailure:
-        return None
 
 
 @dataclasses.dataclass
@@ -3333,6 +3324,9 @@ class BackgroundService:
         self._notify('worker.progress', {'task_id':task.id,'turn_id':task.turn_id,'room_id':task.room_id,'text':text,'kind':'progress'})
 
     def _reply(self, task: Task, reply: Reply, *, final: bool = False) -> None:
+        from ..agent.member_reactions import emoji_of
+        if task.room_id and emoji_of(reply.text):
+            return
         if task.id in self._discarded or not self._has_linked_turn(task):
             return
         current = self._store.get(task.id)
@@ -3660,7 +3654,11 @@ class BackgroundService:
         terminal_replies = replies or [text]
         if run and run.routine_denials and not silent:
             terminal_replies, detail = report_lines(task.language, run.routine_denials, terminal_replies, detail)
+        reaction = None
         if task.scope == 'room' and state == 'done':
+            from ..agent.member_reactions import emoji_of, room_target, record
+            if run and not run.tool_calls and not detail and (emoji := emoji_of(text)) and (target := room_target(self._metrics_conn, task.turn_id)):
+                reaction, terminal_replies = (emoji, target[0]), []
             from .final import room_reply_text
             terminal_replies = [room_reply_text(line) for line in terminal_replies]
             detail = room_reply_text(detail) if detail else detail
@@ -3691,6 +3689,8 @@ class BackgroundService:
                 )
             def publish():
                 if self._has_linked_turn(task):
+                    if reaction:
+                        record(self._metrics_conn, task.turn_id, reaction[0], task.member_id, reaction[1], self._now_ms())
                     self._history.publish_terminal(task.turn_id,prefix=prefix,text=turn_text,detail=turn_detail,
                         status='withdrawn' if unseen else _TURN_STATUS.get(state,'error'),
                         cost_usd=max(0.0, cost - prior_cost - getattr(run, "conversation_cost", 0.0)),

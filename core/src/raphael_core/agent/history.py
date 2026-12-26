@@ -506,6 +506,8 @@ class AgentHistory:
                 chunk,
             )
             for row in rows:
+                if row["kind"] == "event" and row["text"].startswith('{"type": "member_reaction",'):
+                    continue
                 data = dict(row)
                 if data["after_turn_id"] is None:
                     del data["after_turn_id"]

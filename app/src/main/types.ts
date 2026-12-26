@@ -263,6 +263,7 @@ export interface AgentTurn {
   queue_seq?: number;
   read_id?: number;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
+  member_reactions?: MemberReaction[];
   reactions?: Record<string, string[]>;
   routine?: Pick<Routine, "id" | "schedule" | "when" | "app_name">;
   handoffs?: HandoffView[];
@@ -951,6 +952,7 @@ export interface Room {
 }
 export interface RoomMessage {
   arrival_id?: number;
+  member_reactions?: MemberReaction[];
   reactions?: string[];
   reply_thread_id?: number;
   reply_count?: number;
@@ -1170,3 +1172,5 @@ export interface FolderInfo {
   branch: string;
   branches: string[];
 }
+
+export type MemberReaction = { member_id: number; name: string; emoji: string };

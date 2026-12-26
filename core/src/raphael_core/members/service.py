@@ -26,7 +26,7 @@ from ..background.tasks import ROUTINE_CATCH_UP_MS, Refused
 from ..brain.settings import SettingsStore
 from ..clock import wall_clock_ms
 from ..folders import default_folders
-from ..home_digest import FAILED_TASKS, FAILED_TURNS
+from ..home_digest import unread_kind
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router
 from ..slime_ids import current_avatar
@@ -87,12 +87,6 @@ ROSTER_ACTIVITY_FIELDS = (
     "waiting", "waiting_cards", "unfinished", "unread", "unread_from", "unread_kind", "unread_threads",
     "preview", "last_at", "activity", "activity_label",
 )
-
-
-def unread_kind(turns: Sequence[tuple]) -> str:
-    failed = any(status in FAILED_TURNS or task in FAILED_TASKS for status, _source, _routine, task in turns)
-    done = any(status == "done" and (routine or source == "routine" or task == "done") for status, source, routine, task in turns)
-    return "failed" if failed else "done" if done else "message"
 
 
 class HandOff(Exception):
@@ -480,7 +474,8 @@ class MembersService:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
-            if turn is not None and (turn.scope != "private" or self._history.silent(turn_id) or is_task_step(turn)
+            from ..agent.member_reactions import reacted
+            if turn is not None and (reacted(self._conn, turn_id) or turn.scope != "private" or self._history.silent(turn_id) or is_task_step(turn)
                                      and not self._conn.execute("SELECT 1 FROM proactive_tasks WHERE report_turn_id=?", (turn_id,)).fetchone()):
                 return
             if turn is not None and notice:

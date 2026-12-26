@@ -3,6 +3,12 @@ FAILED_TURNS = ("error", "expired")
 FAILED_TASKS = ("failed", "interrupted", "limit")
 
 
+def unread_kind(turns) -> str:
+    failed = any(status in FAILED_TURNS or task in FAILED_TASKS for status, _source, _routine, task in turns)
+    done = any(status == "done" and (routine or source == "routine" or task == "done") for status, source, routine, task in turns)
+    return "failed" if failed else "done" if done else "message"
+
+
 def _ended(conn, start, end, *, ok=True):
     turns = ("done",) if ok else FAILED_TURNS
     tasks = ("done",) if ok else FAILED_TASKS

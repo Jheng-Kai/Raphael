@@ -1,3 +1,4 @@
+import type { MemberReaction } from "./types";
 import { openReactionBar, quickReactionsHTML } from "./emoji-picker";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { TEXT_ENTRY } from "./dismissals";
@@ -7,13 +8,17 @@ import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, pointMenu }
 
 export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-expanded="false"').replace(" title=", " data-tooltip=");
 export const ownReaction = (reactions: readonly string[] | undefined): readonly string[] => (reactions ?? []).slice(-1);
-export function reactionRowHTML(reactions: readonly string[] = []): string {
+export function reactionRowHTML(reactions: readonly string[] = [], members: MemberReaction[] = []): string {
   const own = ownReaction(reactions);
-  return own.length ? `<div class="message-reactions" aria-label="${esc(t("chat.reactions"))}">${own.map(emoji => `<button type="button" class="btn sm reaction" data-reaction="${esc(emoji)}" aria-pressed="true" aria-label="${esc(t("chat.reactionToggle", { p0: emoji }))}">${esc(emoji)}</button>`).join("")}</div>` : "";
+  const groups = new Map<string, string[]>();
+  for (const { emoji, name } of members) groups.set(emoji, [...(groups.get(emoji) ?? []), name || t("agent.title")]);
+  const badges = Array.from(groups, ([emoji, names]) =>
+    `<span class="btn sm reaction" role="img" aria-label="${esc(names.join(", ") + " " + emoji)}" data-tooltip="${esc(names.join(", "))}">${esc(emoji)}${names.length > 1 ? " " + names.length : ""}</span>`).join("");
+  return own.length || badges ? `<div class="message-reactions" aria-label="${esc(t("chat.reactions"))}">${own.map(emoji => `<button type="button" class="btn sm reaction" data-reaction="${esc(emoji)}" aria-pressed="true" aria-label="${esc(t("chat.reactionToggle", { p0: emoji }))}">${esc(emoji)}</button>`).join("")}${badges}</div>` : "";
 }
 const FIRST_BUBBLE = /<div class="(?:ans|bubble)(?=[\s"])[^"]*"[^>]*>/;
-export function withReactions(html: string, reactions: readonly string[] | undefined): string {
-  const row = reactionRowHTML(reactions);
+export function withReactions(html: string, reactions: readonly string[] | undefined, members?: MemberReaction[]): string {
+  const row = reactionRowHTML(reactions, members);
   const bubble = row ? FIRST_BUBBLE.exec(html) : null;
   return !row ? html : bubble ? html.slice(0, bubble.index + bubble[0].length) + row + html.slice(bubble.index + bubble[0].length) : html + row;
 }

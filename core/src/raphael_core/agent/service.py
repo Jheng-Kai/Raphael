@@ -96,6 +96,7 @@ from .conversations import QUICK, Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
+from . import member_reactions
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
@@ -251,16 +252,6 @@ class _Silent(dict):
         super().__init__(*args, **kwargs)
         if self.get("status") == "done" and not str(self.get("text", "")).strip():
             self["silent"] = True
-
-
-def _sent_file(text: str) -> str:
-    try:
-        file = json.loads(text).get("attachment")
-    except (ValueError, AttributeError):
-        return ""
-    if not isinstance(file, dict) or not isinstance(file.get("name"), str) or not isinstance(file.get("mime"), str):
-        return ""
-    return f"{file['name']} ({file['mime']})"
 
 
 def _ms_since(began: float) -> int:
@@ -2558,6 +2549,8 @@ class AgentService:
 
     def _publish_reply(self, ask: _Ask, reply: Reply, *, final: bool = False) -> None:
         from .answers import pending_replies
+        if member_reactions.emoji_of(reply.text):
+            return
         current = self._history.get(ask.turn_id) if ask.turn_id else None
         if current is None or current.status not in ("running", "confirm") or self._was_cancelled(ask.session_id):
             return
@@ -2724,6 +2717,8 @@ class AgentService:
             elif ask.speaker.has_no_job and ask.scope == "private" and ask.exchange_speakers is None:
                 user += NEW_MEMBER_STEP
             from .intents import instruction as intent_instruction
+            if member_reactions.eligible(ask):
+                user += "\n" + member_reactions.GUIDANCE
             user += intent_instruction(ask.intent)
             if self.proactive is not None and ask.scope == "private" and not ask.nested and ask.exchange_speakers is None:
                 user += self.proactive.task_note(ask.conversation_id)
@@ -3347,6 +3342,9 @@ class AgentService:
             asked = self._propose_management(ask, ledger, loop.seen)
             self._followups[asked["confirm"]["id"]].carry = loop
             return asked
+        if member_reactions.react(self, ask, reply, loop.seen):
+            return self._finish(ask, "answer", "", "", ledger)
+        reply = member_reactions.as_text(reply)
         result = self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger)
         pending = loop.prediction if isinstance(loop, CliLoop) else None
         cached = loop.cached_request if isinstance(loop, NarratedLoop) else None
@@ -6525,7 +6523,7 @@ class AgentService:
         speaker = self._speaker(turn.member_id) if turn is not None else None
         reacted = next((item for item in self._history.messages([turn.id]).get(turn.id, [])
                         if str(item["seq"]) == key and item["kind"] in ("reply", "media")), None) if turn is not None else None
-        sent = _sent_file(reacted["text"]) if reacted is not None and reacted["kind"] == "media" else ""
+        sent = member_reactions.sent_file(reacted["text"]) if reacted is not None and reacted["kind"] == "media" else ""
         if (turn is None or speaker is None or performer(turn) != speaker.id
                 or turn.scope != "private" or turn.status != "done" or turn.source == "reaction"
                 or not (turn.text or turn.detail or sent) or self._closing):
@@ -6912,6 +6910,7 @@ class AgentService:
         pairings = messaging.cards.views(ids) if messaging and messaging.cards else {}
         pages = self.pages.store.shown_in(ids)
         reactions = private_reactions_for_turns(self._conn, ids)
+        acknowledgements = member_reactions.private(self._conn, ids)
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
@@ -6966,6 +6965,7 @@ class AgentService:
                     "room_id": turn.room_id,
                     "thread_id": turn.thread_id,
                     "reactions": reactions.get(turn.id, {}),
+                    **({"member_reactions": acknowledgements[turn.id]} if turn.id in acknowledgements else {}),
                     "peer_id": turn.peer_id,
                     "attachments": list(turn.attachments or []),
                     **({"quote": turn.quote} if turn.quote else {}),

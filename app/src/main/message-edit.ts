@@ -15,7 +15,7 @@ export function answeredTurn(turn: AgentTurn): boolean {
 }
 
 export function gaveTurn(turn: AgentTurn): boolean {
-  return answeredTurn(turn) || !!(turn.drafts?.length || turn.pages?.length || turn.templates?.length) ||
+  return answeredTurn(turn) || !!turn.member_reactions?.length || !!(turn.drafts?.length || turn.pages?.length || turn.templates?.length) ||
     !!turn.owner_questions?.some(question => question.kind === "ask_owner" && question.state === "answered" && question.result?.by_member == null);
 }
 

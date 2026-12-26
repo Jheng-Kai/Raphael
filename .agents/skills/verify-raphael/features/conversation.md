@@ -37,6 +37,8 @@ Offline checks from `app/`: `npx vitest run src/main/pages/agent-cards.test.ts s
 src/main/pages/agent-page.test.ts src/main/background-questions.test.ts`. On a test build: press yes on a T3 question at once
 and again a moment later; stop a turn that waits at a question and see the shell's question close.
 
+R-MEMBER-REACT-01 adds an attributed emoji on a private, group or side-thread message. The personal reaction remains the only toggle. A reaction alone finishes the answer quietly. Reaction guidance is limited to short messages without files.
+
 ## Sub-workers a member started (R-DELEGATE-01..04)
 
 A member splits a job with the team tool `delegate_task` (found with `find_tools`, never listed in the default prompt): one piece or a batch of up to eight, each a fresh task of the member with only its goal, the context the member wrote and the member's working folder, on the member's own model or one it names (`claude`, `codex`, `antigravity`, or a model reference the owner connected). It follows the owner's permission mode exactly as the member does: a call that asks is asked at the member's own card in its thread. The member's turn waits (at most 25 minutes) and reads one structured result for each (status, summary, files changed, model, tokens, cost); the owner's Stop ends every one of them. `delegate_parallel` (the owner's setting, 4 places: one for an API model, two for a subscription CLI) bounds how many run at once; the rest queue.
