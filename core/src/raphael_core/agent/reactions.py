@@ -1,4 +1,5 @@
 from ..protocol import invalid_params
+from ..services.generated_media import SENT
 from .emoji import single_emoji
 
 
@@ -12,7 +13,8 @@ def set_reaction(conn, params, *, turn_id=None, message_id=None):
         key = params.get('message_key')
         if key not in ('owner', 'reply'):
             if not isinstance(key, str) or not key.isdecimal() or not conn.execute(
-                    "SELECT 1 FROM agent_messages WHERE turn_id=? AND seq=? AND kind IN ('reply','media')", (turn_id, int(key))).fetchone():
+                    "SELECT 1 FROM agent_messages m JOIN agent_turns t ON t.id=m.turn_id "
+                    f"WHERE m.turn_id=? AND m.seq=? AND m.kind IN ('reply','media') AND {SENT}", (turn_id, int(key))).fetchone():
                 raise invalid_params('reaction must identify a message')
         row = conn.execute('SELECT question,text,detail FROM agent_turns WHERE id=?', (turn_id,)).fetchone()
         if key == 'owner' and not row['question'] or key == 'reply' and not (row['text'] or row['detail']):

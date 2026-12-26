@@ -115,7 +115,8 @@ async def test_one_piece_of_work_is_given_as_goal_alone(make_rig):
     assert result.ok and [item["summary"] for item in result.data["results"]] == ["Gamma is checked."]
 
 
-async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_cannot_read_it(make_rig, tmp_path, monkeypatch):
+@pytest.mark.parametrize("redo", [False, True])
+async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_cannot_read_it(make_rig, tmp_path, monkeypatch, redo):
     rig = make_rig()
     member, source = member_turn(rig)
     store = AttachmentStore(tmp_path, rig.conn)
@@ -141,7 +142,7 @@ async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_ca
         shown = kwargs["messages"][-1]["content"]
         assert 'status="ok"' in shown, shown
         created.append(json.loads(shown.splitlines()[1])["attachment"]["id"])
-        return image("edit", prompt="Edit the image", images=created.copy())
+        return image("edit", prompt="Edit the image", images=created.copy(), **({"replaces": created.copy()} if redo else {}))
 
     def report_edit(**kwargs):
         shown = kwargs["messages"][-1]["content"]
@@ -156,8 +157,10 @@ async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_ca
             rig.client.chat_calls[-1]["messages"][-1]["content"])
         assert PNG in requests[1].content
         [child] = result.data["results"]
-        assert {file["id"] for file in child["attachments"]} == set(created)
-        for key in created:
+        expected = created[-1:] if redo else created
+        assert len(created) == 2
+        assert {file["id"] for file in child["attachments"]} == set(expected)
+        for key in expected:
             assert store.owned_path(key, turn_scope(source), turn_id=source.id).read_bytes() == PNG
             with pytest.raises(RpcError, match="unavailable"):
                 store.owned_path(key, turn_scope(source))
@@ -184,18 +187,38 @@ async def test_a_call_that_names_its_work_wrongly_is_refused_before_any_task_exi
     assert children(rig) == []
 
 
-async def test_a_child_gets_only_its_goal_the_context_and_the_working_folder(make_rig):
+async def test_a_piece_gets_member_identity_and_read_only_memory_without_conversation(make_rig, monkeypatch):
     rig = make_rig()
     member, source = member_turn(rig)
+    from unittest.mock import AsyncMock
+    reader = SimpleNamespace(snapshot_async=AsyncMock(return_value="Saved preference"))
+    monkeypatch.setattr(rig.service, "_memory_of", lambda identifier: reader if identifier == member.id else None)
     rig.client.replies.append(said_by_goal(alpha="Alpha is summarised."))
     await delegate(rig, member, source, goal="Summarise alpha", context="CONTEXT-FROM-THE-MEMBER lives in a.md")
     system, user = (message["content"] for message in rig.client.chat_calls[0]["messages"][:2])
     assert "Summarise alpha" in user and "CONTEXT-FROM-THE-MEMBER" in user
-    assert "sub-worker started by Writer" in system and "<owner_context>" in system
+    assert "Writer" in system and "<owner_context>" in system and "Saved preference" in user
     assert "split this big job up" not in system + user and "Source says" not in system + user
     offered = {item["function"]["name"] for item in rig.client.chat_calls[0]["tools"]}
     assert {"find_tools", "use_tool", "web_search"} <= offered
-    assert not offered & BLOCKED_FOR_A_CHILD
+    assert not offered & (BLOCKED_FOR_A_CHILD - {"skill_read"})
+
+
+@pytest.mark.parametrize("chief", [False, True])
+async def test_a_delegated_piece_keeps_the_speakers_instructions_and_personality(make_rig, chief):
+    from dataclasses import replace
+    rig = make_rig()
+    member, _ = setup(rig, room=False)
+    speaker = replace(RAPHAEL if chief else member, personality="Gentle storyteller", instructions="Use short paragraphs")
+    rig.service._team = team_of(speaker)
+    history = AgentHistory(rig.conn, rig.wall)
+    source = history.get(history.add(session_id="own", question="Private subject", route="answer", source="app",
+                                     scope="private", member_id=speaker.id, prefix="", text="", status="running"))
+    rig.client.replies.append(report("Summarised."))
+    await delegate(rig, speaker, source, goal="Write a summary")
+    system, user = (message["content"] for message in rig.client.chat_calls[0]["messages"][:2])
+    assert "Gentle storyteller" in system and "Use short paragraphs" in system
+    assert ("Raphael" if chief else "Writer") in system and "Private subject" not in system + user
 
 
 def test_a_child_is_given_no_tool_to_talk_to_the_owner_write_memory_manage_members_or_start_more_work():
@@ -325,6 +348,10 @@ async def test_a_child_runs_on_the_model_the_member_names_or_on_its_own(make_rig
     assert [item["model"] for item in result.data["results"]] == ["fake/model", "vendor/other-model"]
     assert sorted(item["model"] for item in rig.client.chat_calls) == ["fake/model", "vendor/other-model"]
     assert sorted(row["model_ref"] for row in children(rig)) == ["fake/model", "vendor/other-model"]
+    rig.client.replies.append(report("Small result."))
+    reference = "vendor/small?effort=low"
+    assert (await delegate(rig, member, source, goal="Small piece", model=reference)).ok
+    assert children(rig)[-1]["model_ref"] == reference
 
 
 async def test_a_member_with_its_own_model_gives_it_to_its_children(make_rig):
@@ -388,6 +415,8 @@ async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_a
     assert calls == [] and not running.done()
     child = rig.task(asked["task_id"])
     assert child.mode == "delegate" and child.state == "waiting"
+    page = await rig.rpc.call("agent.history.subagent", {"conversation_id": source.conversation_id, "turn_id": source.id, "task_id": child.id})
+    assert page["waiting_owner"] == 1 and page["state"] == "waiting" and not page["report"]
     assert rig.service.answer(asked["task_id"], asked["question_id"], True, answerer=OWNER) == "approved"
     result = await running
     assert calls == ["note"] and result.data["results"][0]["status"] == "completed"
@@ -615,6 +644,7 @@ async def test_a_child_that_works_past_its_time_is_stopped_and_reported_as_a_tim
     slow, quick = result.data["results"]
     assert (slow["status"], quick["status"]) == ("timeout", "completed")
     assert [row["state"] for row in children(rig)] == ["cancelled", "done"]
+    assert children(rig)[0]["reason"] == "limit_time"
     gate.release.set()
 
 
@@ -775,3 +805,48 @@ async def test_a_sub_worker_is_given_the_rules_of_its_members_chosen_project(mak
     await delegate(rig, member, source, goal="Fix the parser")
     sent = json.dumps(rig.client.chat_calls[0]["messages"], ensure_ascii=False)
     assert "Name every branch after its ticket." in sent and "Please split this big job up." not in sent
+
+
+async def test_steering_releases_a_batch_and_collect_keeps_the_same_children(make_rig):
+    from raphael_core.worker.turn_waits import TurnWaits
+    rig = make_rig()
+    member, source = member_turn(rig)
+    waits = TurnWaits(rig.conn, turn_id=source.id)
+    gate = Gate()
+    rig.client.replies.extend([gate.hold] * 2)
+    running = asyncio.create_task(delegate(rig, member, source, tasks=[{"goal": "one"}, {"goal": "two"}]))
+    await until(lambda: gate.active == 2)
+    waits.interrupt()
+    result = await asyncio.wait_for(running, 1)
+    key = result.data["collect"]
+    assert gate.active == 2 and len(result.data["workers"]) == 2
+    assert not (await delegate(rig, member, source, collect=key + 1)).ok
+    gate.release.set()
+    done = await delegate(rig, member, source, collect=key)
+    assert done.ok and "Part done" in str(done.data) and len(children(rig)) == 2
+    assert not waits.pending()
+
+
+@pytest.mark.parametrize("stop", [False, True])
+async def test_an_interrupted_batch_must_finish_or_stop_with_its_turn(make_rig, stop):
+    from raphael_core.worker.turn_waits import TurnWaits
+
+    rig = make_rig()
+    member, source = member_turn(rig)
+    waits = TurnWaits(rig.conn, turn_id=source.id)
+    gate = Gate()
+    rig.client.replies.extend([gate.hold] * 2)
+    working = asyncio.create_task(delegate(rig, member, source, tasks=[{"goal": "one"}, {"goal": "two"}]))
+    await until(lambda: gate.active == 2)
+    waits.interrupt()
+    await asyncio.wait_for(working, 1)
+    if stop:
+        waits.cancel()
+        await until(lambda: gate.active == 0 and {row["state"] for row in children(rig)} == {"cancelled"})
+    else:
+        final = asyncio.create_task(waits.finish())
+        await asyncio.sleep(0)
+        assert not final.done()
+        gate.release.set()
+        assert (await asyncio.wait_for(final, 2)).count("Part done") == 2
+        assert not waits.pending()

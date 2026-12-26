@@ -52,7 +52,7 @@ function giveBack(thread: number, back: SideDraft): void {
   }
 }
 
-export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void, signal?: AbortSignal): Promise<() => void> {
+export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void, signal?: AbortSignal, onRender?: () => void): Promise<() => void> {
   const opener = document.activeElement;
   const { thread_id: side } = await api.core<{ thread_id: number }>("rooms.thread_open", { room_id: roomId, message_id: messageId });
   if (signal?.aborted) return () => {};
@@ -74,8 +74,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
     const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
     const body = message.member_id === null
-      ? `<div class="me"><div class="chat-message owner-message">${withReactions(withFilesHTML(message.attachments, message.text.trim() ? `<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", mentionTargets(people))}</div></div>` : ""), message.reactions)}${actions}</div></div>`
-      : `<div class="ra"${message.id !== parent?.id && message.status !== "running" && message.status !== "queued" ? ' data-reply="true"' : ""}${member ? ` style="--member-accent:${nameAccent(member)}"` : ""}><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(withSharedActions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people))}`, bubbleActions, rowActions), message.reactions)}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
+      ? `<div class="me"><div class="chat-message owner-message">${withReactions(withFilesHTML(message.attachments, message.text.trim() ? `<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", mentionTargets(people))}</div></div>` : ""), message.reactions, message.member_reactions)}${actions}</div></div>`
+      : `<div class="ra"${message.id !== parent?.id && message.status !== "running" && message.status !== "queued" ? ' data-reply="true"' : ""}${member ? ` style="--member-accent:${nameAccent(member)}"` : ""}><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(withSharedActions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people), message.status === "running")}`, bubbleActions, rowActions), message.reactions)}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
     return `<li class="tn${message.member_id === null ? " is-owner-only" : ""}${continued ? " is-continued" : ""}" data-side-message="${message.id}">${body}</li>`;
   };
   let parent: RoomMessage | undefined;
@@ -86,6 +86,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent, 0, [parent])] : [], drawn, { carry: carryTranscript, moved: carryMoved });
     patchThread(thread, replies.map(line), drawn, { carry: carryTranscript, moved: carryMoved });
     media.sync();
+    onRender?.();
     pagesHost.sync();
   }, true);
   const refresh = async (): Promise<void> => {

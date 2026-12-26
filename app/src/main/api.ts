@@ -14,6 +14,7 @@ import type { AvatarCrop } from "./avatar";
 import type { CliAllowances, ConversationContext, UsageAnalytics, UsageRange } from "./usage-analytics-types";
 import type {
   AgentQuestion,
+  SubagentConversation,
   AgentTurn,
   OwnerQuestion,
   ProactiveTask,
@@ -192,7 +193,9 @@ export interface AgentHistoryQuery {
   member_id?: number;
 }
 
-export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; plan?: ProactiveTask; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number; trimmed?: boolean }> => core("agent.history.list", q);
+export const agentHistoryList = (q: AgentHistoryQuery = {}): Promise<{ turns: AgentTurn[]; pending_questions?: OwnerQuestion[]; commands?: { id: number; description: string }[]; plan?: ProactiveTask; delta?: boolean; removed_ids?: number[]; has_more?: boolean; next_after_id?: number; trimmed?: boolean }> => core("agent.history.list", q);
+export const subagentConversation = (conversation: number, turn: number, task: number | string): Promise<SubagentConversation> =>
+  core("agent.history.subagent", { conversation_id: conversation, turn_id: turn, ...(typeof task === "number" ? { task_id: task } : { key: task }) });
 export const agentSent = async (scope: { member_id: number } | { room_id: number }, limit = 50): Promise<string[]> => (await core<{ texts: string[] }>("agent.history.sent", { ...scope, limit })).texts;
 export const agentHistoryClear = (): Promise<{ deleted: number }> => core("agent.history.clear", { member_id: 0 });
 export const workerCancel = (taskId: number): Promise<{ cancelled: boolean }> => core("worker.cancel", { task_id: taskId });
@@ -224,9 +227,9 @@ export const agentStop = (sessionId: string, memberId: number, turnId?: number):
 export const agentSendNow = (sessionId: string, memberId: number, turnId: number): Promise<{sent: boolean; stopped?: boolean}> =>
   core("agent.history.send_now", {session_id: sessionId, member_id: memberId, turn_id: turnId});
 export const agentQuestionOpen = (): Promise<AgentQuestion | null> => invoke("agent_question_open");
-export const agentQuestionAnswer = (id: string, approved: boolean, always = false, drafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> =>
+export const agentQuestionAnswer = (id: string, approved: boolean, always = false, drafts?: MemberDraft[], groups?: GroupDraft[], typed?: object): Promise<void> =>
   invoke("agent_question_answer", {
-    id,
+    id, ...(typed ? { typed } : {}),
     approved,
     ...(always ? { always: true } : {}),
     ...(drafts !== undefined ? { drafts } : {}),

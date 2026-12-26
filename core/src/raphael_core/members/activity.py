@@ -4,12 +4,13 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
 
+from ..services import WEB_ACTIONS
 from ..protocol import BUSY, RpcError
 
 
 TOOL_STATES = (
     ("computer", ("computer__", "mcp:computer-", "mcp__computer__"), ("computer",)),
-    ("searching", (), ("web_search", "web_read", "read_attachment",
+    ("searching", (), (*WEB_ACTIONS, "read_attachment",
                        "history_search", "search_query", "webSearch", "WebSearch", "search_web",
                        "WebFetch", "Read", "read_file", "read_document")),
 )

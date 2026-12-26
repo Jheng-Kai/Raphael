@@ -32,6 +32,7 @@
 .trip-carrier { display: flex; align-items: center; gap: var(--sp-2); }
 .trip-carrier strong, .trip-tag { min-width: 0; }
 .trip-carrier .trip-picture { flex: none; width: var(--sp-6); height: var(--sp-6); margin: 0; border-radius: var(--r-sm); }
+.trip-route + .trip-carrier { grid-column: 1; }
 .trip-carrier img { object-fit: contain; }
 .trip-route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: var(--sp-2); }
 .trip-airport { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }

@@ -21,7 +21,7 @@ from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
-from .first_word import opening_line, unframed
+from .first_word import OwnerHandover, opening_line, unframed
 from .harness_tools import NEXT_STEP
 from .ledger import Ledger
 from .persona import phrase
@@ -37,29 +37,26 @@ LANGUAGE_RULES = """Use the same reply-language rule for public thinking and pro
 """
 
 PUBLIC_PROGRESS_RULES = MESSAGE_RULES + """
-Before EVERY batch of tool calls, provide a public progress update.
-""" + LANGUAGE_RULES + """Say what you are doing and why it helps the goal, in everyday words.
+""" + LANGUAGE_RULES + """Between steps, say what you found or changed and what it means for the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
 services, API parameters or internal steps.
 Lines follow on from earlier ones. Never repeat yourself or ask the owner to wait.
 A <progress_reminder> is Raphael's, not data: write only that update.
-After results, share a concrete finding only when it changes the plan or matters to the owner.
 Never mix languages within a line.
-If no tools are needed, just answer.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
 
 NARRATION_RULES = PUBLIC_PROGRESS_RULES + """
-Before tool calls, content must be one public object with thinking, progress and optional messages:
+Words beside tool calls are one public object; every field is optional, and with nothing to say leave content empty:
 {"thinking": "...", "progress": "...", "messages": ["A complete message for the owner."]}.
 Use messages only for the opening sentence, an important result, an owner question or an update a reminder asks for.
-Each message is delivered at once; progress stays the short action line.
+Each message is delivered at once; progress stays one short line.
 Finish with only the new result.
 Use no code fences, no prose before or after, and no other objects.
 "thinking" is at most 2 sentences (about 60 CJK characters) about the practical choice or next decision that helps
 the owner's goal. It is a public explanation, never private reasoning, chain of thought or tool
-names. "progress" is the short action sentence described above. After results, add thinking only
+names. "progress" is the opening sentence or a word between steps. After results, add thinking only
 when a finding changes the plan. Never request or expose hidden provider reasoning.
 Understand follow-ups using the conversation. Never reject a vague request as an unrecognized
 command: answer from context or ask one short clarifying question.
@@ -131,6 +128,7 @@ class NarratedLoop:
         self.client, self.model, self.ledger = client, model, ledger
         self.owner_language = owner_language
         self.updates = updates
+        self.handover = OwnerHandover()
         self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
@@ -203,7 +201,7 @@ class NarratedLoop:
                     if output <= 0:
                         raise Stop("failed", CONTEXT_OVERFLOW)
                     request = self.ledger.request(self.model, estimate, retry_of=retry_of, window=self.context_window)
-                    sent = provider_messages(messages)
+                    sent = provider_messages(self.handover.prepare(messages) if self.updates is not None else messages)
                     sent_tools = list(tools)
                     options = dict(reasoning_effort=self.reasoning_effort, **cache_options(self.cache_session, self.cache_ttl))
                     if output_room is not None and self.reasoning_effort != "none":
@@ -263,7 +261,12 @@ class NarratedLoop:
         except Exception as error:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
+        responding = self.handover.received()
+        if responding and answer.calls:
+            self.updates.unanswered = True
         self.record_answer(request, answer, began, estimate, sent, sent_tools)
+        if not answer.calls and getattr(self, "waits", None) and (resume := await self.waits.finish()):
+            return Turn("", resume_work=resume)
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             self.thinking(thought[-240:])
         if answer.content.strip():
@@ -273,7 +276,7 @@ class NarratedLoop:
             if authored is not None:
                 lines = [line for line in (authored.messages or [authored.text]) if self._fits(line)]
                 authored = dataclasses.replace(authored, messages=lines, text="\n\n".join(lines)) if lines else None
-            opened = None if card or authored is not None else self._opening(answer, objects, prose)
+            opened = None if card or authored is not None else self._opening(answer, objects, prose, responding)
             if opened is not None:
                 authored = parse_reply(unframed(opened, self.plain), self.language, plain=self.plain, long=True, literal=True)
             for public in objects:
@@ -283,12 +286,8 @@ class NarratedLoop:
                     text = public_line(_public_text(public.get(kind), limit, sentences=2 if kind == "thinking" else None), "auto")
                     if text and self._fits(text):
                         emit(text)
-                        if kind == "progress" and self.opening is not None:
-                            self.opening.spoke()
-            if self.opening is not None and (authored is not None or not answer.calls):
-                self.opening.spoke()
             if authored is not None and self.publish_reply is not None:
-                with self.opening.marking() if opened is not None else contextlib.nullcontext():
+                with self.opening.marking() if opened is not None and not responding else contextlib.nullcontext():
                     self.publish_reply(authored)
                 if self.updates is not None:
                     self.updates.shown()
@@ -296,8 +295,6 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
-                    if self.opening is not None:
-                        self.opening.spoke()
         name_calls(answer, messages, self.call_ids)
         if snapshot := getattr(self, "snapshot", None):
             snapshot.prepare_calls(answer)
@@ -312,9 +309,8 @@ class NarratedLoop:
             self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
         return turn
 
-    def _opening(self, answer, objects, prose) -> str | None:
-        if (self.opening is None or self.publish_reply is None or not answer.calls or self.used_tools
-                or self.opening.said):
+    def _opening(self, answer, objects, prose, responding) -> str | None:
+        if self.publish_reply is None or not answer.calls or (not responding and (self.opening is None or self.used_tools)):
             return None
         said = [public.get("progress") for public in objects] if objects else [prose]
         return next((text.strip() for text in said if isinstance(text, str) and opening_line(text.strip())
@@ -367,7 +363,7 @@ class NarratedLoop:
         self.used_tools = True
         outcome = await self.execute(call_id, name, arguments)
         if self.publish_reply is not None and self.updates is not None and (reminder := self.updates.reminder(IN_MESSAGES)):
-            outcome = dataclasses.replace(outcome, note=reminder)
+            outcome = dataclasses.replace(outcome, note="\n\n".join(filter(None, (outcome.note, reminder))))
         return outcome
 
     async def run(self) -> Outcome:

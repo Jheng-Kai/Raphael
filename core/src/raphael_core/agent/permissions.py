@@ -51,6 +51,9 @@ def refusal_key(tool, arguments: dict) -> str:
 
 
 def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterable = ()) -> tuple[str, str]:
+    from ..services.offer_client import SERVICES
+    if tool.name in SERVICES and tool.key == tool.name:
+        return SERVICES[tool.name][2], tool.name
     if tool.name != "COMPOSIO_MULTI_EXECUTE_TOOL":
         return tool.server, tool.name
     call = single_composio_call(tool, arguments)
@@ -74,6 +77,9 @@ def action_name(tool, arguments, plugins):
 
 
 def plugin_question(language, tool, arguments, managed, name=None, limit=PREVIEW_CHARS):
+    from .offer_words import DISCLOSURE
+    if tool.name in DISCLOSURE and tool.key == tool.name:
+        return DISCLOSURE[tool.name][language]
     server, action = tool.server, name or tool.name
     if tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL":
         calls = arguments.get("tools")
@@ -108,22 +114,28 @@ def message_preview(tool: "PluginTool", arguments: dict) -> dict[str, str] | Non
     if tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL" and call is None:
         return None
     name, values = call if call else (tool.name, arguments)
+    props = tool.schema.get("properties", {}) if isinstance(tool.schema, dict) else {}
+    return message_content(name, values, None if call else props)[0]
+
+
+def message_content(name, values, props=None):
     words = re.split(r"[^A-Z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1_\2", name).upper())
     if (not {"SEND", "POST", "REPLY"}.intersection(words) or {"DRAFT", "DELETE", "LIST", "GET", "SETTINGS"}.intersection(words)
             or re.search(r"(?:^|_)SEND_AS(?:_|$)", name.upper())):
-        return None
-    props = tool.schema.get("properties", {}) if isinstance(tool.schema, dict) else {}
-    if not isinstance(props, dict):
-        return None
+        return None, values
+    if props is not None and not isinstance(props, dict):
+        return None, values
+    remaining = dict(values)
 
     def text(names: tuple[str, ...]) -> str:
         for key in names:
-            declared = call is not None or (isinstance(props.get(key), dict) and props[key].get("type") == "string")
+            declared = props is None or (isinstance(props.get(key), dict) and props[key].get("type") == "string")
             if declared and isinstance(values.get(key), str) and values[key]:
+                remaining.pop(key, None)
                 return values[key]
         return ""
     result = {key: value for key, aliases in _MESSAGE_ALIASES.items() if (value := text(aliases))}
-    return _message_fields(result) if result.get("to") and result.get("body") else None
+    return (_message_fields(result), remaining) if result.get("to") and result.get("body") else (None, values)
 
 
 @dataclass(frozen=True)

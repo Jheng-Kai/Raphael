@@ -90,6 +90,28 @@ test("chips added to a row that keeps its size mark the end with more behind it"
   expect([line.hasAttribute("data-more-before"), line.hasAttribute("data-more-after")]).toEqual([false, true]);
 });
 
+test("a tile that takes its width once its picture is there or read marks the ends again", async () => {
+  const { row: line, scroller } = row();
+  const tile = scroller.querySelector("button")!;
+  tile.append(document.createElement("img"));
+  const width = (value: number): void => { Object.defineProperty(scroller, "scrollWidth", { configurable: true, value }); };
+  width(300);
+  chipEdges(scroller);
+  await flush();
+  expect(line.hasAttribute("data-more-after")).toBe(false);
+  width(900);
+  tile.querySelector("img")!.dispatchEvent(new Event("load"));
+  expect(line.hasAttribute("data-more-after")).toBe(true);
+  width(300);
+  tile.setAttribute("aria-busy", "true");
+  await flush();
+  expect(line.hasAttribute("data-more-after")).toBe(false);
+  width(900);
+  tile.removeAttribute("aria-busy");
+  await flush();
+  expect(line.hasAttribute("data-more-after")).toBe(true);
+});
+
 test("the arrows are real named buttons that move the row by most of its width", async () => {
   const { scroller } = row(300);
   await flush();

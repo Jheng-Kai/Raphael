@@ -1,4 +1,3 @@
-import asyncio
 import gc
 import os
 import sqlite3
@@ -86,16 +85,6 @@ def memory_keyring():
     keyring.set_keyring(backend)
     yield backend
     keyring.set_keyring(backend.restored_afterwards)
-
-
-@pytest.fixture(autouse=True)
-def no_first_word_by_the_clock(monkeypatch):
-    from raphael_core.agent import first_word
-
-    async def never(seconds):
-        await asyncio.Event().wait()
-
-    monkeypatch.setattr(first_word, "wait", never)
 
 
 @pytest.fixture(autouse=True)

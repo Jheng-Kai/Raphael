@@ -121,7 +121,10 @@ class ToolRegistry:
             raise UnknownTool(name) from None
 
     def needs_confirmation(self, name: str, arguments: Mapping[str, Any] | None = None) -> bool:
+        from ..worker.web_names import OFFER_SEARCHES
         tier = self.tier(name, arguments)
+        if name in OFFER_SEARCHES:
+            return True
         if self._firm_confirmation and self._firm_confirmation(name, arguments or {}):
             return True
         if self._full_permission and self._full_permission():
@@ -203,6 +206,11 @@ class Confirmations:
         )
         self._pending[pending.id] = pending
         return pending
+
+    def pending(self, identifier):
+        pending = self._pending.get(identifier)
+        if pending and self._clock() - pending.created_at < pending.wait_s:
+            return pending
 
     def resolve(self, confirm_id: object, approved: bool, digest: str | None = None) -> Resolution:
         self.sweep()

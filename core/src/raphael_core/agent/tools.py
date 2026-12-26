@@ -237,7 +237,8 @@ def _compact(entries: dict[str, Any]) -> dict[str, Any]:
 
 
 CARD_USE = "Put card in the reply as it is, its condition words in the owner's language: it draws this whole forecast."
-MAP_CARD_USE = "Put card in the reply as it is: it draws these places on a map. Never write a map block or coordinates yourself."
+BESIDE_CARD = " Add only a sentence or two and your pick where useful. Never repeat the items."
+MAP_CARD_USE = "Put card in the reply as it is: it draws these places on a map. Never write a map block or coordinates yourself." + BESIDE_CARD
 
 
 def forecast_card(data: dict[str, Any]) -> str | None:

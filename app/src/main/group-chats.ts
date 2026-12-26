@@ -351,7 +351,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const renderedMessages = new ThreadRenderCache(), findRecords = new FindRecords();
   const roomWindow = new TranscriptWindow();
   const windowMount = mountTranscriptWindow(scroll, thread, roomWindow, { draw, older: loadRoomEarlier, canOlder: () => canOlder && !loadingOlder });
-  mountConversationScroll(scroll);
+  const latestMessages = mountConversationScroll<RoomMessage>(scroll);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-head")!, scroll.parentElement!);
   mountRichContent(scroll);
   mountRowMenu(el);
@@ -539,6 +539,19 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       return [{ entry, tasks }];
     });
     const spoken = (item: typeof grouped[number] | undefined): RoomMessage | undefined => item && "message" in item.entry && !item.entry.message.report && !thinking(item.entry.message) ? item.entry.message : undefined;
+    const messageLine = (m: RoomMessage, joins: boolean, reply: string) => {
+      if (m.kind === "report" && m.report) return `<li class="tn" data-room-message="${m.id}">${roomReportHTML(m)}</li>`;
+      if(thinking(m)) {
+        const member=person(m.member_id);
+        return `<li class="tn au-room-thinking" data-room-message="${m.id}" role="status"><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${livePresenceHTML({face:()=>member?faceHTML(member,28,{moving:true}):"",activityLabel:liveWords(member)},m.turn?latestProgress(m.turn):undefined)}</div></li>`;
+      }
+      const member=person(m.member_id),owner=m.member_id===null,parts=roomMessageParts(m),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
+      const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
+      const drawn=!owner&&parts.some(part=>part.trim()),bubbleActions=drawn?partActionsHTML(m.status!=="running"):"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
+      const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t(m.reply_count === 1 ? "rooms.threadCountOne" : "rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
+      const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
+      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions, m.member_reactions)}${actions}${metadata}</div></div>`:`<div class="ra"${member?` style="--member-accent:${nameAccent(member)}"`:""}><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>{const said=replyContentHTML(part,"",undefined,undefined,bubbleActions,bubbleActions,addressable,m.status==="running"&&index===parts.length-1),last=index===parts.length-1,content=last?withSharedActions(said,bubbleActions,rowActions):said;return `<div class="chat-message" data-room-part="${index}"${drawn?"":" data-room-placeholder"}${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+content,m.reactions):content}${last?metadata:""}</div>`;}).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+    };
     preserveRichScroll(scroll, () => { const wanted = entries.length ? grouped.map(({ entry, tasks }, index) => {
       const joins = "message" in entry && continuesRoomMessage(spoken(grouped[index - 1]), spoken(grouped[index]));
       const reply = "message" in entry ? replyQuoteHTML(entry.message.reply_reference) : "";
@@ -556,18 +569,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if("task" in entry){
         return `<li class="tn handoff-row">${roomHandoffHTML(tasks, (id, fallback) => { const member = person(id) ?? { id, name: id === 0 ? raphaelName() : fallback }; return { name: member.name || fallback, face: faceHTML(member, 20), accent: nameAccent(member) }; })}</li>`;
       }
-      const m=entry.message;
-      if (m.kind === "report" && m.report) return `<li class="tn" data-room-message="${m.id}">${roomReportHTML(m)}</li>`;
-      if(thinking(m)) {
-        const member=person(m.member_id);
-        return `<li class="tn au-room-thinking" data-room-message="${m.id}" role="status"><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${livePresenceHTML({face:()=>member?faceHTML(member,28,{moving:true}):"",activityLabel:liveWords(member)},m.turn?latestProgress(m.turn):undefined)}</div></li>`;
-      }
-      const member=person(m.member_id),owner=m.member_id===null,parts=roomMessageParts(m),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
-      const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
-      const drawn=!owner&&parts.some(part=>part.trim()),bubbleActions=drawn?partActionsHTML(m.status!=="running"):"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
-      const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t(m.reply_count === 1 ? "rooms.threadCountOne" : "rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
-      const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
-      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions)}${actions}${metadata}</div></div>`:`<div class="ra"${member?` style="--member-accent:${nameAccent(member)}"`:""}><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>{const said=replyContentHTML(part,"",undefined,undefined,bubbleActions,bubbleActions,addressable),last=index===parts.length-1,content=last?withSharedActions(said,bubbleActions,rowActions):said;return `<div class="chat-message" data-room-part="${index}"${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+content,m.reactions):content}${last?metadata:""}</div>`;}).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+      return messageLine(entry.message, joins, reply);
     }) }; }).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
     renderedMessages.retain(new Set(grouped.map(({entry}) => entryKey(entry))));
     const changed = patchThread(thread, wanted, drawn, {
@@ -586,6 +588,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     attachmentMedia.sync();
     }
     composer.draw(); mentions.refresh(); });
+    latestMessages.track(messages, m => messageLine(m, false, ""), m => m.member_id === null ? undefined : memberColor(person(m.member_id) ?? { id: m.member_id }));
     finder.refresh();
     onRender();
   }
@@ -704,7 +707,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const currentSide = side = new AbortController();
     void openRoomThread(el, _app, current, message, list, () => { if (opened) void refresh(); }, () => {
       if (opened && current === roomId) openSideThread(message);
-    }, currentSide.signal).catch(error => {
+    }, currentSide.signal, onRender).catch(error => {
       if (!currentSide.signal.aborted) toaster.info(describeError(error));
     }).finally(() => { if (side === currentSide) sideOpening = false; });
   }
@@ -742,7 +745,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     finder.close(false);
     saveRoomDraft(); composer.leave();
     attachmentMedia.reset();questions.reset();
-    roomWindow.reset(); renderedMessages.clear(); findRecords.clear();
+    latestMessages.reset(); roomWindow.reset(); renderedMessages.clear(); findRecords.clear();
     opened=true;generation++;rosterDirty=true;snapshot="";newestMessage=0;drewOnce=false;roomId=id;room=undefined;messages=[];handoffs=[];exchange=undefined;replyTo=undefined;stopping=false;canOlder=false;
     el.querySelector('.au-room-heading')!.replaceChildren();thread.replaceChildren();older.replaceChildren();status.replaceChildren();
     composer.setTaskState("idle");const draft=waitingDraft(id);replyTo=draft?.quote;composer.setDraft(draft?.text??"",draft?.files??[],draft?.pageId,draft?.failed,draft?.answer);el.hidden=false;

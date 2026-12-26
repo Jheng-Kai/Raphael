@@ -512,3 +512,134 @@ test("a permission card drawn again while its answer is on the way keeps its but
   expect(first.isConnected).toBe(false);
   expect([...document.querySelectorAll<HTMLButtonElement>(".permission-card [data-act]")].map(button => button.disabled)).toEqual([true, true]);
 });
+
+test("typed consent stays bound to the card that was there when typing began", async () => {
+  const { typedPermission } = await import("../typed-permission");
+  const root = document.createElement("div"), input = document.createElement("textarea");
+  const send = typedPermission(root, root, input, vi.fn());
+  document.body.append(root);
+  const clear = vi.fn(), reveal = vi.fn();
+  api.core.mockResolvedValue({ route: "hold" });
+  input.value = "yes";
+  input.dispatchEvent(new Event("input"));
+  root.innerHTML = '<div data-permission-card="one" data-card-state="pending" data-digest="first"></div>';
+  await send(0, 1, [], reveal, clear);
+  expect(api.core).toHaveBeenLastCalledWith("agent.permission_input", expect.objectContaining({ armed: false }));
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  input.value = "yes";
+  input.dispatchEvent(new Event("input"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 610);
+  root.firstElementChild!.setAttribute("data-digest", "second");
+  await send(0, 1, [], reveal, clear);
+  expect(api.core).toHaveBeenLastCalledWith("agent.permission_input", expect.objectContaining({ id: "one", armed: false, digest: "first" }));
+  expect(clear).not.toHaveBeenCalled();
+  clock.mockRestore();
+  root.remove();
+});
+
+test("long permission messages keep order and survive a restart without replay", async () => {
+  const { typedPermission } = await import("../typed-permission");
+  const { readDraftWords, writeDraftWords } = await import("../composer-drafts");
+  const root = document.createElement("div"), input = document.createElement("textarea");
+  const send = typedPermission(root, root, input, vi.fn());
+  root.innerHTML = '<div data-permission-card="one" data-card-state="pending" data-digest="first"></div>';
+  const first = "Please go ahead. " + "Use the full title. ".repeat(9);
+  const second = "Also check the dates.";
+  const calls: string[] = [];
+  let finish!: (value: { route: string }) => void;
+  api.core.mockReset().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue({ route: "message" });
+  const write = (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    return send(0, 3, [], vi.fn(), async () => { calls.push(text); });
+  };
+  const a = write(first), b = write(second);
+  await flush();
+  expect(api.core).toHaveBeenCalledTimes(1);
+  writeDraftWords("member:0:3", { text: "Newer" });
+  typedPermission(root, root, input, vi.fn()).recover("0:3");
+  expect(readDraftWords("member:0:3")?.text).toBe(["Newer", first, second].join("\n\n"));
+  writeDraftWords("member:0:3");
+  finish({ route: "message" });
+  await Promise.all([a, b]);
+  expect(calls).toEqual([first, second]);
+});
+
+test("waiting commands share one quiet line that lists them and stops only the chosen job", async () => {
+  setLocale("en");
+  const commands = [4, 5, 6, 7, 8].map(id => ({ id, description: "Check <" + id + ">" }));
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands });
+  const agent = mount();
+  await flush();
+  const lines = [...agent.el.querySelectorAll(".tn-command")];
+  expect(lines).toHaveLength(1);
+  expect(lines[0]!.textContent).toBe("Waiting in the background · 5");
+  expect(agent.el.querySelector(".tn-command .face")).toBeNull();
+  lines[0]!.querySelector("button")!.click();
+  const panel = document.querySelector(".waiting-commands")!;
+  expect([...panel.querySelectorAll("li")].map(row => row.textContent)).toEqual(commands.map(command => command.description));
+  const second = (): HTMLButtonElement => panel.querySelector('[data-task="5"]')!;
+  api.workerCancel.mockRejectedValueOnce(new Error("offline"));
+  second().click();
+  await flush();
+  expect(second().disabled).toBe(false);
+  api.workerCancel.mockClear();
+  api.workerCancel.mockResolvedValue({ cancelled: true });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands: [commands[0]] });
+  second().click();
+  await flush();
+  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(5);
+  expect(panel.querySelectorAll("li")).toHaveLength(4);
+  expect(agent.el.querySelector(".tn-command")!.textContent).toBe("Waiting in the background");
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
+  for (const button of panel.querySelectorAll<HTMLButtonElement>("[data-task]")) { button.click(); await flush(); }
+  expect(document.querySelector(".waiting-commands")).toBeNull();
+  expect(agent.el.querySelector(".tn-command")).toBeNull();
+  agent.hide();
+});
+
+test.each(["running", "done"] as const)("a product choice sends one quoted message without taking the draft while %s", async status => {
+  setLocale("en");
+  const text = "- [North](https://example.org/n), $20, soft\n- [South](https://example.org/s), $10, firm";
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1), turn(2, { text }), turn(3, { status })] });
+  let finish!: () => void;
+  api.agentAskText.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const agent = mount();
+  await flush();
+  const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
+  input.value = "Unfinished";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  const button = agent.el.querySelector<HTMLButtonElement>("[data-choose]")!;
+  expect(button?.textContent).toBe("Choose");
+  const row = button.closest<HTMLElement>("article")!;
+  row.click();
+  expect(agent.el.querySelector(".cmp-quote")?.textContent).toContain("North");
+  button.click();
+  agent.el.querySelector<HTMLButtonElement>("[data-choose]")!.click();
+  await flush();
+  expect(api.agentAskText).toHaveBeenCalledTimes(1);
+  expect(api.agentAskText).toHaveBeenCalledWith("I'll take this one", [], 0, expect.objectContaining({
+    quote: expect.objectContaining({ text: row.dataset.pointText, author: expect.stringContaining("North") }),
+  }));
+  expect(row.dataset.pointText).toContain("https://example.org/n");
+  expect(input.value).toBe("Unfinished");
+  expect(api.permissionAnswer).not.toHaveBeenCalled();
+  finish();
+  await flush();
+  expect(agent.el.querySelector(".cmp-quote")?.textContent).toContain("North");
+  agent.hide();
+});
+
+test("a closed composer explains why a choice cannot be sent", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { text: "- [A](https://example.org/a), $9\n- [B](https://example.org/b), $8" })] });
+  const agent = mount();
+  await flush();
+  const composer = agent.el.querySelector<HTMLElement>(".composer")!;
+  composer.inert = true;
+  agent.el.querySelector<HTMLButtonElement>("[data-choose]")!.click();
+  await flush();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(document.querySelector(".toast")?.textContent).toContain(t("chat.sendUnavailable"));
+  agent.hide();
+});

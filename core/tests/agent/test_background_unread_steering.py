@@ -248,7 +248,7 @@ async def test_words_a_background_task_reads_are_settled_once_and_a_restart_neve
             assert "Request R" in str(background.client.chat_calls[1]["messages"])
         else:
             await until(lambda: state.results)
-            assert state.sent == ["Request R"]
+            assert state.sent == [f"{cli.APP_NOW}\n{cli.HANDOVER}\n\n{cli.OWNER_NOW}\nRequest R"]
         row = agent.service._inbox.get(said["turn_id"])
         assert (row["state"], row["outcome"]) == ("terminal", "steered")
         state.finish.set()
@@ -479,3 +479,23 @@ async def test_a_background_member_that_goes_on_after_handing_work_over_keeps_th
     assert seen[0].user.count("Use this instead") == 1 and "July 8" in seen[0].user
     [words] = seen[0]._continuation_steers
     assert "July 8" in words and words.endswith("Use this instead")
+
+
+async def test_a_private_worker_publishes_the_line_after_owner_input_once(wired):
+    agent, background = wired
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def first(**kwargs):
+        started.set()
+        await release.wait()
+        return turn("", [call("local_time", {}, "first")])
+
+    background.client.replies = [first, turn("Monday works.", [call("local_time", {}, "next")]), report("Leave at nine.")]
+    origin, task_id = start_task(agent, background)
+    await asyncio.wait_for(started.wait(), 5)
+    await typed(agent, "Use Monday")
+    release.set()
+    await until(lambda: background.task(task_id).state == "done")
+    assert [str(request["messages"]).count(cli.HANDOVER) for request in background.client.chat_calls] == [0, 1, 0]
+    lines = [m["text"] for m in agent.history.messages([origin])[origin] if m["kind"] == "reply"]
+    assert len(lines) == 2 and "Monday works." in lines[0] and "Leave at nine." in lines[1]

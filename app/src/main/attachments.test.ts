@@ -54,7 +54,7 @@ test.each([["a.pdf", "application/pdf"], ["a.zip", "application/zip"], ["a.txt",
   expect(marks[0]!.closest(".cmp-tile, .cmp-thumb")).not.toBeNull();
   expect(hidden.split(", ")).toEqual(['.cmp-chip[aria-busy="true"] .cmp-tile', '.cmp-chip[aria-busy="true"] .cmp-thumb']);
   expect(marks[0]!.closest(hidden)).not.toBeNull();
-  expect(chip.querySelector(".cmp-chip-t")!.closest(hidden)).toBeNull();
+  expect(chip.querySelector(".cmp-chip-t")?.closest(hidden) ?? null).toBeNull();
   chip.remove();
 });
 

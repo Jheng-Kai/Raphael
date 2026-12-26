@@ -48,7 +48,7 @@ def grouped(rows, days, labels=None):
 
 
 def tool_group(kind, tool, server):
-    if kind == "model":
+    if kind in ("model", "progress", "reply"):
         return None
     if kind in ("computer", "command") or tool == "computer":
         return "computer"

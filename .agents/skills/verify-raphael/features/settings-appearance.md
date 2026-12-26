@@ -111,7 +111,10 @@ This supersedes the About-you grouping and the search notes below.
 ### Settings cards and Tools provider pages
 
 Tools opens with the Settings header and one Services section. The section uses the same heading and
-rounded card as General and Models. Its rows have the capability name and the current service or model
+rounded card as General and Models. Check the five provider rows. On first use in any mode (R-SVC-OFFERS-01),
+check that the permission card names Kiwi.com, trivago or Shopify and explains the transmitted search fields.
+Choose Always, repeat from another member, then revoke the service in standing permissions and check it asks again.
+The provider rows have the capability name and the current service or model
 on the left, and the switch and the chevron button on the right. While the service is unknown, the
 second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
 shared control ring. The chevron or the row opens the capability, and the switch operates independently.

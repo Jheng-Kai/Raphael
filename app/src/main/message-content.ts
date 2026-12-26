@@ -3,18 +3,20 @@ import { IS_MAC } from "../shared/platform";
 import { getLocale, t } from "./i18n";
 import { mentionNameHTML, mentionsHTML, teammateOf, type MentionTarget } from "./mention-text";
 import { esc, ico, iconBtn } from "./ui";
+import { listProducts } from "./shop-list";
+import { listedProductsHTML } from "./cards-shop";
 import { answerFormHTML } from "./message-forms";
 import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText } from "../shared/answer-forms";
 import { composioText } from "./composio-result";
-import { bareMail, bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
+import { isLocalAddress, bareMail, bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
 import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, wholeItems, RULE_LINE, type MessageBlock, type TableCell } from "./message-blocks";
 import { mathHTML } from "./math-html";
 import { linkMarkHTML } from "./link-mark";
 import { connectedLogoVersion } from "./app-logos";
 
 export { parseMessageBlocks, type MessageBlock } from "./message-blocks";
-export { bareUrl, linkDestination, messageUrl, tableCells } from "./markdown-text";
+export { isLocalAddress, bareUrl, linkDestination, messageUrl, tableCells } from "./markdown-text";
 
 const TEAM_FILE = /^\/home\/cua\/team\/[^\s<>"'`]+$/;
 export function fileChipHTML(label: string, attrs: string, title = t("agent.openFile")): string {
@@ -134,11 +136,6 @@ export function ownerTextHTML(text: string, query: string, mentions: readonly Me
     from = tokens.lastIndex = start + raw.length;
   }
   return html + words(text.slice(from));
-}
-
-export function isLocalAddress(url: string): boolean {
-  const host = new URL(url).hostname;
-  return !host.includes(".") || /\.(?:local|internal|lan)$/.test(host) || /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
 }
 
 const IDENTIFIER = /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[a-f]*\d)[0-9a-f]{8,}|(?=.*\p{L})(?=.*\d).{25,})$/iu;
@@ -504,10 +501,10 @@ function replyBlocks(text: string): MessageBlock[] {
 export function replyBubbleEdges(text: string): { first: boolean; last: boolean } {
   const blocks = replyBlocks(text);
   const first = blocks[0], last = blocks[blocks.length - 1];
-  return { first: !!first && !standsAlone(first), last: !!last && !standsAlone(last) };
+  return { first: !!first && !standsAlone(first) && !listProducts(first), last: !!last && !standsAlone(last) && !listProducts(last) };
 }
 
-export function replyContentHTML(text: string, query = "", renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = []): string {
+export function replyContentHTML(text: string, query = "", renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = [], writing = false): string {
   const draw = (): string => {
     let html = "", words = "";
     const flush = (): void => {
@@ -515,14 +512,21 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
       if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
-    for (const block of replyBlocks(text)) {
+    const blocks = replyBlocks(text);
+    for (const block of blocks) {
+      const products = (!writing || block !== blocks[blocks.length - 1] || /\n\s*\n\s*$/.test(text)) && listProducts(block);
+      if (products) {
+        flush();
+        html += listedProductsHTML(products, block.source);
+        continue;
+      }
       const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), files, 0, undefined, mentions);
       if (standsAlone(block)) { flush(); html += drawn; }
       else words += drawn;
     }
     flush(); return html;
   };
-  return renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${connectedLogoVersion()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
+  return renderText ? draw() : remembered(`reply\0${writing}\0${new Date().toDateString()}\0${connectedLogoVersion()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
 export function withSharedActions(html: string, partActions: string, shared: string): string {
   const at = partActions ? html.lastIndexOf(partActions) : -1;
@@ -535,7 +539,7 @@ export function replyTextParts(text: string): string[] {
   let words: string[] = [], drawn = "";
   const flush = (): void => { if (drawn) parts.push(words.join("\n\n")); words = []; drawn = ""; };
   for (const block of parseMessageBlocks(composioText(text))) {
-    if (standsAlone(block)) { flush(); continue; }
+    if (standsAlone(block) || listProducts(block)) { flush(); continue; }
     words.push(block.type === "code" ? fenced(block) : block.source);
     drawn += blockHTML(block, "", new Set());
   }

@@ -12,7 +12,7 @@ def answered_through(history, turn, view, payload):
         if turn.text == phrase(language, "handoff") or any(turn.text == question.get("question") for question in questions):
             placeholder = compose(turn.prefix, turn.text, None)
     through = history.answer_through(turn.id, placeholder=placeholder)
-    if view.get("drafts") or view["pages"] or view.get("templates"):
+    if view.get("member_reactions") or view.get("drafts") or view["pages"] or view.get("templates"):
         through = max(through, turn.id)
     for question in questions:
         if (question["kind"] == "ask_owner" and question["state"] == "answered"

@@ -794,3 +794,25 @@ async def test_a_decision_in_one_members_thread_never_reaches_another(setup, cli
     assert {t["member_id"] for t in found["turns"]} == {b.id}
     assert not any("三萬" in t["question"] for t in found["turns"])
     assert team.memory.search("預算", member_id=a.id).data["turns"]
+
+
+async def test_an_information_only_exchange_waits_for_the_next_private_turn(setup, client, conn):
+    rig, team = setup
+    receiver = member(team)
+    history = AgentHistory(conn)
+    source = history.add(session_id="sender", source="app", question="Update", route="answer", prefix="", text="",
+                         status="running", conversation_id=rig.service.conversations.main(0))
+    for _ in range(2):
+        result = await rig.service.team_tool(RAPHAEL, "ask_member",
+                                            {"member": receiver.name, "request": "Shipment 398 landed", "inform_only": True},
+                                            language="en", ledger=Ledger(rig.service._spend), session_id="sender", source_turn_id=source)
+        assert result.ok
+    assert not client.chat_calls
+    [note] = history.asked_from([source])[source]
+    assert not note.text and note.status == "done"
+    assert not history.recent(5, member_id=receiver.id)
+    client.chats.append(live_said("All set."))
+    await typed(rig, "Any news?", receiver.id, language="en")
+    assert "Shipment 398 landed" in str(client.chat_calls[-1]["messages"])
+    assert history.get(note.id).route == "note_read"
+    assert not conn.execute("SELECT 1 FROM member_unread WHERE member_id=? AND unread_from=?", (receiver.id, note.id)).fetchone()

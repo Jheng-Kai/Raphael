@@ -21,7 +21,6 @@ use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalRect, PhysicalSize, Position, Size, Webview,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Channel,
 };
-use tokio::sync::mpsc::UnboundedSender;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -976,17 +975,8 @@ pub fn overlay_subscribe(
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Confirmation {
-    pub id: String,
-    pub approved: bool,
-    pub in_app: bool,
-    pub always: bool,
-    pub drafts: Option<Vec<serde_json::Value>>,
-    pub groups: Option<Vec<serde_json::Value>>,
-}
-
-pub struct ConfirmSender(pub UnboundedSender<Confirmation>);
+mod confirmation;
+pub use confirmation::{ConfirmSender, Confirmation};
 
 #[tauri::command]
 pub fn overlay_cancel(app: AppHandle, webview: Webview) -> Result<(), String> {
@@ -1012,6 +1002,7 @@ pub fn overlay_confirm(
     answers
         .0
         .send(Confirmation {
+            typed: None,
             id,
             approved,
             in_app: false,

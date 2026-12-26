@@ -746,3 +746,13 @@ async def test_a_last_report_that_was_cut_off_says_so(finish, detail):
     host = FakeHost([Turn("", [ask("Notes__look", {})]), Turn("Half of the rep", finish_reason=finish)])
     outcome = await run(host, limits=Limits(model_calls=1))
     assert (outcome.kind, outcome.final, outcome.detail) == ("limit_model", "Half of the rep", detail)
+
+
+async def test_search_card_guidance_follows_the_untrusted_result_once():
+    from raphael_core.worker.tool_guardrails import CARD_GUIDE
+    host = FakeHost([Turn("", [ask("web_search", {"query": topic})]) for topic in ("hotels", "airports")] + [report()])
+    tools = [{"type": "function", "function": {"name": "web_search"}}]
+    assert (await run(host, tools=tools)).status == "done"
+    first, second = [row["content"] for row in host.conversations[-1] if row["role"] == "tool"]
+    assert first.index("</tool_result>") < first.index(CARD_GUIDE)
+    assert CARD_GUIDE not in second

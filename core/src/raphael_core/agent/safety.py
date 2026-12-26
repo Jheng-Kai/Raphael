@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from ..connectors.router_tools import META_EXECUTE
+from ..services import WEB_ACTIONS
 from ..protocol import INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..system_words import for_this_system
 from ..worker.makeup import text_parts
@@ -27,7 +28,7 @@ RUN = "run"
 ACTION_MAX = 80
 MAX_RULES = 50
 REVIEW_TIMEOUT_S = 30.0
-PROJECT_SCOPES = ("mcp:local/local_exec:", "web_read:", "web_search:")
+PROJECT_SCOPES = ("mcp:local/local_exec:", *(name + ":" for name in WEB_ACTIONS))
 
 SEEDS: dict[str, tuple[str, ...]] = with_ui_words({
     "zh-TW": ("付款結帳", "刪除檔案", "寄信或傳訊息給別人"),

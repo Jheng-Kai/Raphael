@@ -51,7 +51,8 @@ async def test_question_wait_releases_slot_and_resumes_once(make_rig, routine, a
         from .test_members import ended
         rig.client.replies.append(report("Going on without a date."))
         task = await ended(rig, task_id)
-        assert "ask_owner" in task.full_report and not rig.service.owner_questions.for_turn(turn_id)
+        assert "Asking a question needs your approval" in task.full_report and "ask_owner" not in task.full_report
+        assert not rig.service.owner_questions.for_turn(turn_id)
         return
     await until(lambda: rig.task(task_id).state == "waiting")
     await until(lambda: task_id not in rig.service._active)

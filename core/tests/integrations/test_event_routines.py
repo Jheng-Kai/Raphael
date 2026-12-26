@@ -139,6 +139,8 @@ async def test_a_poll_held_for_a_changed_tool_names_it_and_the_place_to_review_a
     current = rig.service.store.routine(routine["id"])
     assert current.enabled and state["reads"] == 1
     assert "COMPOSIO_MULTI_EXECUTE_TOOL" in current.last_error
+    [notice] = rig.conn.execute("SELECT text FROM agent_turns WHERE status='error'").fetchone()
+    assert "COMPOSIO_MULTI_EXECUTE_TOOL" not in notice and notice.strip()
     assert rig.conn.execute("SELECT count(*) FROM agent_turns WHERE status='error'").fetchone()[0] == 1
     rig.wall.now = current.next_run_ms
     await rig.service.poll_events()

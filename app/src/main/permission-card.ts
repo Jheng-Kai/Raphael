@@ -70,6 +70,14 @@ function actionHTML(card: PermissionCard, answerable: boolean): string {
     (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "") + `</span>`;
 }
 
+function messageFields(card: PermissionCard): string {
+  const labels = { workspace: "cards.workspace", to: "mail.to", cc: "mail.cc", subject: "mail.subject", thread: "cards.thread" } as const;
+  return card.message ? Object.entries(labels).map(([key, label]) => {
+    const value = card.message?.[key as keyof typeof labels];
+    return value ? `<div class="card-field"><span>${esc(t(label))}</span><span>${esc(value)}</span></div>` : "";
+  }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
+}
+
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
   const descriptor = card.kind === "tool_descriptor";
   if (!descriptor && isComposioTool(card.service, card.tool)) card = { ...card, summary: composioText(card.summary, card.tool, "tool") };
@@ -85,29 +93,36 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
   else if (card.message) title = /^GMAIL_/i.test(card.tool) || /gmail/i.test(card.service)
     ? t("cards.sendEmail", { p0: actor }) : t("cards.sendAppMessage", { p0: actor, p1: nameOf(card) });
-  const labels = { workspace: "cards.workspace", to: "mail.to", cc: "mail.cc", subject: "mail.subject", thread: "cards.thread" } as const;
-  const message = card.message ? Object.entries(labels).map(([key, label]) => {
-    const value = card.message?.[key as keyof typeof labels];
-    return value ? `<div class="card-field"><span>${esc(t(label))}</span><span>${esc(value)}</span></div>` : "";
-  }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
   const quiet = stopped && card.state === "cancelled";
   const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
+  const details = `<div class="card-well">${outcome}${card.message ? messageFields(card) : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
   return cardHTML({
     title, markdownTitle: !!own, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
     statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
     lead: waiting && reason ? `<p class="card-body cc-state">${esc(reason)}</p>` : "",
     body,
-    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
+    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || card.source === "routine" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
-    attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"`,
+    attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"${card.source === "routine" ? ` data-offer="${card.task_id}"` : ""}`,
   });
 }
 
+function blockedStepHTML(card: PermissionCard, member?: string): string {
+  if (waitsForYes(card)) {
+    const content = card.service ? [card.summary, card.reason].filter(Boolean).join("\n") : card.reason || card.summary;
+    return permissionCardHTML({ ...card, summary: content, reason: null, ...(card.service ? {} : { kind: "local_command" as const, explain: card.summary }) }, true, member);
+  }
+  const outcome = card.explain || (card.state === "expired" || card.save_failed ? permissionStateText(card) : "");
+  return outcome ? `<p class="sys event-line">${esc(`${card.summary} · ${outcome}`)}</p>` : "";
+}
+
+const reportPermissions = (turn: AgentTurn, member?: string): string =>
+  (turn.task?.routine_permissions ?? []).map(card => blockedStepHTML(card, member)).join("");
+
 export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, memberName?: string): string {
   return (turn.permissions ?? []).filter(waitsForYes).map(card =>
-    permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName, stoppedTurn(turn))).join("");
+    permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName, stoppedTurn(turn))).join("") + reportPermissions(turn, memberName);
 }
 
 export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[]): (beforeSeq: number) => string {
@@ -181,8 +196,10 @@ export const showsOwnerQuestion = (turn: AgentTurn, question: OwnerQuestion): bo
   question.kind === "ask_owner" || question.kind === "show_page" ? !settledByMessage(question)
     : question.state === "asked" && !drawsCard(turn, question.card_id);
 
-export const ownerQuestionsHTML = (turn: AgentTurn, settled?: boolean): string => (turn.owner_questions ?? [])
-  .filter(question => (settled === undefined || (question.state !== "asked") === settled) && showsOwnerQuestion(turn, question)).map(question =>
+export const standsLast = (question: OwnerQuestion): boolean => question.state === "asked" && question.kind === "ask_owner";
+
+export const ownerQuestionsHTML = (turn: AgentTurn, settled?: boolean, apart = false): string => (turn.owner_questions ?? [])
+  .filter(question => !(apart && standsLast(question)) && (settled === undefined || (question.state !== "asked") === settled) && showsOwnerQuestion(turn, question)).map(question =>
   question.kind === "ask_owner" || question.kind === "show_page" ? ownerQuestionHTML(question, stoppedTurn(turn)) :
     `<div class="cc-actions" data-owner-question="${esc(question.id)}">` +
       btn(esc(t("common.cancel")), "sm", ' data-owner-answer="cancel"') + `<div role="alert" hidden></div></div>`).join("");

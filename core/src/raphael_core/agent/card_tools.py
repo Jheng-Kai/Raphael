@@ -10,7 +10,7 @@ import httpx
 from .. import __version__
 from ..answer_forms import _keys, _list, _number, _read, _words
 from ..cards_data import ACCOUNTS, FINANCE, LOGO, finance_form
-from .tools import ToolResult
+from .tools import BESIDE_CARD, ToolResult
 
 DEADLINE = 35
 YAHOO = "https://query1.finance.yahoo.com"
@@ -168,7 +168,7 @@ def _card(name, kind, form):
     source = json.dumps(form, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if _read(kind, source) is None:
         raise ValueError
-    data = {"card": f"```{kind}\n{source}\n```", "card_use": CARD_USE}
+    data = {"card": f"```{kind}\n{source}\n```", "card_use": CARD_USE + BESIDE_CARD}
     return ToolResult(name, True, data, untrusted=name != "finance_card",
                       detail="external_content" if name != "finance_card" else None)
 

@@ -73,3 +73,18 @@ async def test_preview_enforces_whole_request_timeout_and_page_size(conn, monkey
     assert await router.call("links.preview", {"url": "https://example.com/slow"}) is None
     site = Site({(PUBLIC, "/large"): page("x", **{"content-length": "4000000"})})
     assert await rpc(conn, site).call("links.preview", {"url": "https://example.com/large"}) is None
+
+
+async def test_product_preview_uses_the_declared_photo_and_respects_web_reading(conn):
+    site = Site({(PUBLIC, "/a"): page('<script type="application/ld+json">{"@type":"Product","image":"/blue"}</script>'),
+                 (PUBLIC, "/b"): page('<meta property="og:image" content="/logo.png">'),
+                 (PUBLIC, "/blue"): httpx.Response(200, content=b"png", headers={"content-type": "image/png"})})
+    hub = ServiceHub(conn, object(), memory_keys(), transport=httpx.MockTransport(site.handle),
+                     resolver=resolver_of({"example.com": [PUBLIC]}))
+    hub._settings.set("web_read_enabled", False)
+    assert await hub.links.handle({"url": "https://example.com/a"}) is None
+    assert not site.requests
+    hub._settings.set("web_read_enabled", True)
+    assert (await hub.links.handle({"url": "https://example.com/a"}))["thumbnail"] == "data:image/png;base64,cG5n"
+    assert (await hub.links.handle({"url": "https://example.com/b"}))["thumbnail"] is None
+    assert len(site.requests) == 3

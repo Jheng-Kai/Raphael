@@ -61,7 +61,7 @@ async def test_a_precheck_held_for_a_changed_tool_still_wakes_the_routine_and_te
     await asyncio.gather(*rig.service._prechecks)
     assert len(rig.background.submitted) == 1
     told = [row[0] for row in rig.conn.execute("SELECT text FROM agent_turns WHERE status='error' AND session_id=?", (f"routine:{routine['id']}",))]
-    assert len(told) == 1 and "messages" in told[0] and "Mail" in told[0]
+    assert len(told) == 1 and "messages" not in told[0] and "Mail" in told[0]
     await due(rig)
     assert len(rig.background.submitted) == 2
     assert rig.conn.execute("SELECT COUNT(*) FROM agent_turns WHERE status='error' AND session_id=?", (f"routine:{routine['id']}",)).fetchone()[0] == 1

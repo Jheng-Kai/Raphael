@@ -393,4 +393,4 @@ async def test_a_routine_reports_a_page_that_needed_an_owner_response_without_wa
     task = await ended(rig, task_id)
     assert (task.state, task.reason) == ("failed", "routine_refused")
     assert not rig.service.owner_questions.for_turn(shown)
-    assert "show_page" in task.full_report and "approval" in task.full_report
+    assert task.full_report == "The page needs approval."

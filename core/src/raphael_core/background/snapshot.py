@@ -5,6 +5,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..agent.offer_search import SEARCHES
 from ..agent.card_tools import CARD_TOOLS
 from ..agent.commands import COMMANDS
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_ACTIONS, WEB_TOOLS, ToolGate, ordinary_read
@@ -35,11 +36,12 @@ BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-SELDOM = frozenset({*COMMANDS, "computer", "map", *CARD_TOOLS, "show_items", "show_trip"}) - {"open"}
+SELDOM = frozenset({*COMMANDS, "computer", "map", *SEARCHES, *CARD_TOOLS, "show_items", "show_trip"}) - {"open"}
 
 _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
 
 _DEFINITIONS: dict[str, dict[str, Any]] = {
+    **SEARCHES,
     **CARD_TOOLS,
     "weather": {
         "description": (
@@ -57,7 +59,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "description": (
             "Draw places on a map card. Give up to 12 places: label, query (an address or a place name), "
             "kind home, work or pin, optional line and https url. Coordinates are looked up for you; never write them. "
-            "Put the returned card in the reply as it is. Use it when the answer compares where places are."
+            "Put the returned card in the reply as it is. Use it when the answer compares where places are. To offer restaurants, shops or sights to choose from, use show_items."
         ),
         "parameters": {
             "type": "object",
@@ -130,9 +132,9 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
     },
     FIND_TOOLS: {
         "description": (
-            "Find an unlisted tool by task or name (search pages, start sub-workers, set_alarm to check slow work later, set the volume), including template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns names, descriptions and input schemas "
-            "for use_tool. In the owner's private chat every member can manage members, routines, folders, groups, conversations, "
-            "connections, models and settings with owner approvals. Use management tools; never change Raphael's database or core files yourself."
+            "Find tools by task or name: places on a map, flights, hotels, cars, events, stock prices, scores, a delivery, spending, sub-workers, set_alarm, template CreateAgent. The tools of the owner's connected apps are found here: search them before using the browser or the computer for that app. Returns names, descriptions and schemas "
+            "for use_tool. With approval in private chat, all members can manage members, routines, folders, groups, conversations, "
+            "connections, models and settings. Use management tools, never edit Raphael's database or core files."
         ),
         "parameters": {
             "type": "object",

@@ -132,6 +132,17 @@ describe("one thread", () => {
     expect(items.flatMap((item) => (item.kind === "turn" ? [[item.key, (item.together ?? []).map(t => t.id)]] : []))).toEqual([["turn:6", [5]]]);
   });
 
+  test("the first reply to a handover stands below its read bubble while the original work continues", () => {
+    const date = "2026-10-20T09:00:00+08:00";
+    const work = turn(1, date, { status: "running", messages: [
+      { seq: 1, kind: "reply", text: "The totals are ready.", at_ms: now, after_turn_id: 2 },
+      { seq: 2, kind: "reply", text: "I will include June.", at_ms: now, after_turn_id: 3 },
+    ] });
+    const input = turn(2, date, { source: "app", route: "owner_input", read_id: 3, question: "Include June", text: "" });
+    const lines = threadItems([input, work], now).flatMap(item => item.kind === "turn" ? [[item.key, item.part]] : []);
+    expect(lines).toEqual([["turn:1", { until: 3 }], ["turn:2", undefined], ["turn:1:after:2", { from: 3, after: 2 }]]);
+  });
+
   test("a steered message divides replies only once read and old turns keep their original place", () => {
     const start = at("2026-10-20T09:00:00+08:00");
     const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });

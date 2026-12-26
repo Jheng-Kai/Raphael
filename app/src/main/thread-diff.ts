@@ -1,7 +1,7 @@
 import { carryCardFailures } from "./card";
 import { mountShimmers } from "./shimmer";
 
-export interface ThreadLine { key: string; html: string; turnId?: number }
+export interface ThreadLine { key: string; html: string; turnId?: number; stays?: boolean }
 
 const MOVING_FACE = '<span class="slime-surface" data-slime-drawing=';
 const FACE_TAG = /<\/?span\b[^>]*>/g;
@@ -150,6 +150,7 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
       node = made;
     }
     keep.add(node);
+    if (line.stays && node.parentNode === thread) while (thread.children[at] !== node) { thread.insertBefore(thread.children[at]!, node.nextSibling); changed = true; }
     const here = thread.children[at++];
     if (here !== node) { thread.insertBefore(node, here ?? null); changed = true; }
   }

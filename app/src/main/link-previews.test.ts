@@ -214,3 +214,44 @@ test("a mail address has no mark and no line until the pointer is on it, in the 
   for (const [file, words] of [["group-chats.ts", "--member-accent:${nameAccent(member)}"], ["room-thread.ts", "--member-accent:${nameAccent(member)}"], ["peer-chat.ts", "--member-accent:${esc(person.accent)}"]] as const) expect(sheet(file)).toContain(words);
   expect(agent).toContain("\n.owner-message .bubble .message-link { color: inherit; text-decoration: underline; text-underline-offset: auto; }");
 });
+
+test("product photos wait for proximity and share three guarded preview slots with the day cache", async () => {
+  let enter: (entries: Partial<IntersectionObserverEntry>[]) => void;
+  const observed = new Set<Element>();
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: typeof enter) { enter = callback; }
+    observe(node: Element) { observed.add(node); }
+    unobserve(node: Element) { observed.delete(node); }
+    disconnect() { observed.clear(); }
+  });
+  const root = thread(Array.from({ length: 5 }, (_, i) => `- [Item](https://example.org/${i}), USD 20`).join("\n"));
+  const finish: Array<() => void> = [];
+  const fetch = vi.fn((url: string) => new Promise<import("./link-previews").LinkPreview>(resolve => {
+    finish.push(() => resolve({ url, title: "Photo", site: "", description: "", thumbnail: url.endsWith("1") ? "https://example.org/photo" : "data:image/png;base64,cG5n" }));
+  }));
+  const previews = createLinkPreviews(root, fetch);
+  previews.photos(false);
+  previews.sync();
+  expect(observed.size).toBe(0);
+  previews.photos(true);
+  expect(observed.size).toBe(5);
+  await settle();
+  expect(fetch).not.toHaveBeenCalled();
+  enter!([...observed].map(target => ({ target, isIntersecting: true })));
+  await settle();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  finish.splice(0).forEach(done => done());
+  await settle();
+  expect(fetch).toHaveBeenCalledTimes(5);
+  finish.splice(0).forEach(done => done());
+  await settle();
+  expect(root.querySelectorAll(".shop-photo img")).toHaveLength(4);
+  expect(root.querySelectorAll(".shop-photo")).toHaveLength(5);
+  root.querySelectorAll("img").forEach(img => img.remove());
+  previews.sync();
+  enter!([...observed].map(target => ({ target, isIntersecting: true })));
+  await settle();
+  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(root.querySelectorAll(".shop-photo img")).toHaveLength(4);
+  previews.pause();
+});

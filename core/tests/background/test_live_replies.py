@@ -58,10 +58,10 @@ async def test_background_replies_arrive_before_each_tool_and_do_not_repeat_at_t
                 seen.append(current)
     rig.service._notify = notify
     async def second(**kwargs):
-        assert bodies(rig, turn_id) == words[:1]
+        assert bodies(rig, turn_id) == ([] if routine else words[:1])
         return turn(json.dumps({"messages": [words[1]]}), [call("local_time", {}, "two")])
     async def final(**kwargs):
-        assert bodies(rig, turn_id) == words[:2]
+        assert bodies(rig, turn_id) == ([] if routine else words[:2])
         return turn(json.dumps({"prefix": "Notice", "messages": words, "detail": "Receipt"}))
     rig.client.replies = [turn(json.dumps({"messages": [words[0]]}), [call("local_time", {}, "one")]), second, final]
     from raphael_core.members.store import MemberStore

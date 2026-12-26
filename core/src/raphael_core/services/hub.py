@@ -21,6 +21,7 @@ from .attachments import Attachment
 from .file_reader import read_file, Transcribe
 from .common import ServiceError
 from .fetch import PageFetcher, Resolver, system_resolver
+from .offer_client import OfferClient
 from .links import LinkPreviews, THUMBNAIL_BYTES
 from .keys import KEYED_SERVICES, KeyRefused, ServiceKeys
 from .video import VideoError, clock, extract_frames, is_video, native_url
@@ -97,11 +98,12 @@ class ServiceHub:
         self._models = models
         self._transport = transport
         self._http: httpx.AsyncClient | None = None
+        self.offers = OfferClient(resolver=resolver, transport=transport)
         self.fetcher = PageFetcher(resolver=resolver, transport=transport)
         self.media_fetcher = PageFetcher(resolver=resolver, transport=transport, media=True)
         self.links = LinkPreviews(self.media_fetcher, PageFetcher(
             resolver=resolver, transport=transport, media=True, max_bytes=THUMBNAIL_BYTES,
-        ))
+        ), enabled=lambda: self.enabled("read"))
         self.vision = Vision(client, self.vision_model)
 
     def register(self, router: Router) -> None:

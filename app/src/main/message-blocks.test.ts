@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
+import { findTexts, markFindRuns } from "./conversation-find-text";
 import { chartSVG } from "./message-forms";
 import { continuesRoomMessage } from "./room-message";
 import type { AgentTurn, RoomMessage } from "./types";
@@ -520,4 +521,60 @@ test("a link's marks hold to its icon and last word, and its name flows on as wo
   expect(css).toContain(".link-hold { white-space: nowrap; }\n.link-hold .link-name { white-space: normal; }");
   expect(css).toContain(".link-chip .link-mark { position: relative; display: inline; padding-inline-start: 23px; }");
   expect(css).toContain(".link-chip .link-mark > * { position: absolute; top: 50%; left: 2.5px; width: 13px; height: 13px; margin-top: -6.5px; }");
+});
+
+test("a closed shopping list keeps the price as written and the list for copying and speech", () => {
+  const lines = [
+    "- [藍色](https://example.org/a)，NT$240-290，柔軟",
+    "- [Noir](https://example.org/b), 1 200,50 € par paire, léger",
+    "- [Green](https://example.org/c), USD 24 per set, slim",
+    "- [Pair](https://example.org/d), 200 kr, thick",
+    "- [白](https://example.org/e), 50元, 薄",
+    "- [Silver](https://example.org/f), ask at store",
+  ].join("\n");
+  const source = "Here are the options.\n\n" + lines;
+  const el = document.createElement("div");
+  el.innerHTML = replyContentHTML(source, "", undefined, undefined, "", "", [], true);
+  expect(el.querySelector("ul")).toBeTruthy();
+  expect(el.querySelector(".message-products")).toBeNull();
+  el.innerHTML = replyContentHTML(source + "\n\nI like the blue one.", "", undefined, undefined, "", "", [], true);
+  const card = el.querySelector<HTMLElement>(".message-products")!;
+  expect(card.previousElementSibling?.textContent).toBe("Here are the options.");
+  expect(card.dataset.source).toBe(lines);
+  expect(card.querySelectorAll(".shop-rail .shop-item")).toHaveLength(6);
+  expect([...card.querySelectorAll(".shop-price")].map(p => p.textContent)).toEqual(["NT$240-290", "1 200,50 € par paire", "USD 24 per set", "200 kr", "50元"]);
+  expect([...card.querySelectorAll(".shop-about")].map(p => p.textContent)).toEqual(["柔軟", "léger", "slim", "thick", "薄", "ask at store"]);
+  expect(card.querySelectorAll("img")).toHaveLength(0);
+  expect(card.querySelectorAll("[data-product-page]")).toHaveLength(6);
+  expect(replyTextParts(source + "\n\nMore.")).toEqual(["Here are the options.", "More."]);
+  expect(messageClipboardHTML(source)).toContain("<ul");
+  expect(messagePlainText(source, true, undefined, true)).toContain("NT$240-290");
+  expect(messageUrls(source)).toHaveLength(6);
+  expect(findTexts(el.innerHTML)).toContain("Silver");
+  expect(markFindRuns(el, "NT$240-290").marks).toHaveLength(1);
+  expect(messageHTML(source)).not.toContain("message-products");
+  expect(replyContentHTML(source)).toContain("message-products");
+});
+
+test("one price beside a page link makes an ordered comparison with two or three items", () => {
+  for (const price of ["£9", "￥２００", "US$24", "US$1,000 – US$1,500 per pair", "250 kr", "50–75 €", "45元", "15 CHF", "EUR 9", "NT$240-290"]) {
+    const list = `1. [Blue](https://example.org/a(2)), ${price}, thick\n2. [Red](https://example.org/b)`;
+    const html = replyContentHTML(list);
+    expect(html, price).toContain("shop-compare");
+    expect(html).toContain(`<b>${price}</b>`);
+    expect(replyContentHTML(list + "\n3. [Other](https://example.org/c)")).toContain("shop-compare");
+  }
+});
+
+test("articles tasks steps files local links and nested or unpriced lists keep their structure", () => {
+  const first = "- [One](https://example.org/a), $5";
+  const next = "- [Two](https://example.org/b), $6";
+  for (const source of [
+    first, [first, next].join("\n").replace(/\$/g, ""), "- [Read](https://example.org/a)\n- [News](https://example.org/b)",
+    "- $5\n- $6", first + "\n- Read [more](https://example.org/b)",
+    first + "\n- [ ] " + next.slice(2), "- [x] " + first.slice(2) + "\n- [ ] " + next.slice(2),
+    first + "\n  - nested\n" + next, first + "\n  More\n" + next, first + "\n" + next + "\n  ![x](https://example.org/p)",
+    ...["http://example.org", "https://localhost", "https://127.1", "https://a.local", "file:///x", "https://example.org/a.pdf?x=1", "https://a:b@example.org"].map(url => first + "\n" + next.replace("https://example.org/b", url)),
+    Array(13).fill(first).join("\n"), "- [One](https://example.org/a), free delivery on orders over $5\n- [Two](https://example.org/b), $ later",
+  ]) expect(replyContentHTML(source), source).not.toContain("message-products");
 });

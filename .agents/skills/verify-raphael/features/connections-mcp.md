@@ -38,7 +38,7 @@ description, its inputs, or what the tool says about itself. A yes pins the desc
 drift after the yes still runs once and pins nothing. A call under Allow All, and the owner's own Send of a mail or Slack
 draft, runs the live tool once, pins nothing and is audited as a plain call, never as an accepted change, and the error it tells
 lists no input of the live tool; a Never still refuses the send. A call with nobody to ask (a routine's trigger or precheck, a plain read) is held with a
-reason the owner sees: the routine's error and one notice in its thread name the app and tool and where to review it, a later change is told again, and the next run passes once the change is reviewed or
+reason the owner sees: the routine's error keeps the detail, the thread names the app and invites a reply to try again, a later change is told again, and the next run passes once the change is reviewed or
 undone. A call refused for another reason (a tool turned off, a read of Raphael's database without consent) is told as that
 reason. The bundled Google tools that the app ships are pinned again from what the app ships when they sync and when Connect
 apps is opened. Composio's three router tools are offered with the descriptions and inputs the app ships, whatever a listing or a saved
