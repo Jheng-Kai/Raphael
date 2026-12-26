@@ -292,7 +292,7 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card
 def test_both_planning_tools_offer_finished_work_with_choices_in_the_notes():
     proposal = DEFINITIONS["proposal_create"]["description"]
     plan = DEFINITIONS["task_plan"]["description"]
-    assert "Offer the owner work" in proposal and "update your comparison" in proposal and "task_plan" in proposal
+    assert "Offer the owner work" in proposal and "redo your comparison" in proposal and "task_plan" in proposal
     assert "work to its end" in plan and "choices in the notes" in plan and "never advice" in plan
 
 

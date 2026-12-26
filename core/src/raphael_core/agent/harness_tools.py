@@ -208,7 +208,7 @@ DEFINITIONS["proposal_create"] = definition(
     "Offer the owner work they did not ask for (kind task, with steps), or a routine worth adding to a member (kind routine). "
     "Nothing runs or is scheduled until they start it. As in task_plan, steps do the work to its end, your choices in the "
     "notes. Name the work in a short title. In one sentence say what you will do and why now "
-    "(\"Two price lists changed, so I can update your comparison with them\"). Propose only what the facts you read support, "
+    "(\"Two price lists changed, so I can redo your comparison with them\"). Propose only what the facts you read support, "
     "never a repeat of an earlier proposal, at most three a run.",
     {"kind": {"type": "string", "enum": ["task", "routine"]}, "title": {"type": "string", "maxLength": 80},
      "reason": {"type": "string", "maxLength": 240}, "steps": _PLAN_STEPS,
