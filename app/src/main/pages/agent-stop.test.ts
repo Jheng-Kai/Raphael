@@ -151,6 +151,18 @@ function mount(mode: "hold" | "toggle" = "hold") {
   document.body.append(agent.el); agent.show();
 }
 
+test.each(["hold", "toggle"] as const)("with the mouse Stop works when the button is let go, not when it is pressed (%s)", async mode => {
+  turns = [live()];
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [] });
+  mount(mode); await flush();
+  const button = $(".cmp-voice");
+  pointer(button, "pointerdown"); await flush();
+  expect(api.agentStop).not.toHaveBeenCalled();
+  pointer(button, "pointerup"); pointerClick(button); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
+  expect(api.agentVoice).not.toHaveBeenCalled();
+});
+
 test("while work runs the field sends message after message and stops nothing", async () => {
   turns = [live()];
   mount(); await flush();

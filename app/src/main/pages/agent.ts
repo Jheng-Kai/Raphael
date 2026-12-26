@@ -2946,26 +2946,26 @@ export function createAgent(app: AppContext, places?: {
 
   let voicePointer: { id: number; member: number; conversation?: number } | null = null;
   let suppressVoiceClick = false;
+  const holdsToTalk = (): boolean => app.device().dictation_mode === "hold" && (composer.dataset.taskState ?? "idle") === "idle";
   voiceButton.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || voicePointer) return;
+    suppressVoiceClick = false;
+    if (!holdsToTalk()) return;
     voiceButton.setPointerCapture(e.pointerId);
     suppressVoiceClick = true;
-    const press = { id: e.pointerId, member: memberId(), conversation: conversationId() };
-    voicePointer = press;
-    voiceDown(press.member, press.conversation);
+    voicePointer = { id: e.pointerId, member: memberId(), conversation: conversationId() };
+    voiceDown(voicePointer.member, voicePointer.conversation);
   });
   const releasePointer = (): void => {
-    const press = voicePointer;
-    if (!press) return;
+    if (!voicePointer) return;
     voicePointer = null;
-    suppressVoiceClick = true;
     voiceUp();
   };
-  voiceButton.addEventListener("pointerup", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
-  voiceButton.addEventListener("pointercancel", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
-  voiceButton.addEventListener("lostpointercapture", e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
+  for (const end of ["pointerup", "pointercancel", "lostpointercapture"] as const)
+    voiceButton.addEventListener(end, e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
   voiceButton.addEventListener("click", e => {
-    if (e.detail > 0 && suppressVoiceClick) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (e.detail > 0 && suppressVoiceClick) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (!voicePointer && heldKey === null) { voiceDown(); voiceUp(); }
   }, { capture: true });
   let heldKey: string | null = null;
   const releaseKey = (): void => {
