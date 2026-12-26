@@ -1308,6 +1308,7 @@ export function installMock(fixture, config = {}, target = window) {
       const found = full ? waitingOf(task) : undefined;
       return { id: task.id, title: task.title, goal: task.goal, state: task.state, conversation_id: task.conversation_id, proposal_id: task.proposal_id, plan_turn_id: task.plan_turn_id,
         run_turn_id: task.run_turn_id, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
+        out: task.steps.find(item => item.member_id && item.kind === "work" && ["running", "wait"].includes(item.state))?.member_id ?? null,
         done: task.steps.filter(item => item.state === "done").length, total: task.steps.length, members: people.map(id => ({ id, name: nameOf(id) })),
         ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : { status: standsOf(task) }), ...(found ? { waiting: found } : {}) };
     };
@@ -1321,8 +1322,9 @@ export function installMock(fixture, config = {}, target = window) {
       data.turns.push(made);
       return made;
     };
-    const feed = (task, kind, at) => card(standsOf(task), at,
-      { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind });
+    const feed = (task, kind, at) => card(kind === "running" ? "" : standsOf(task), at,
+      { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind },
+      kind === "running" ? { question: "開始", messages: [], quote: { author: task.title, text: task.goal } } : {});
     const create = (task, held) => {
       const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
       data.members.push(made);
@@ -1383,6 +1385,10 @@ export function installMock(fixture, config = {}, target = window) {
       add(2, "routine", "每週五整理本週進度", "你連續三週在週五下午問同一件事：這週完成了哪些、還有哪些沒做完、下週要先做什麼", "brief",
         { routine: { member_id: 2, member_name: nameOf(2), title: "每週五進度回顧", prompt: "整理本週完成的事、還沒完成的事和下週的重點，只讀取，不對外發送。", schedule: { kind: "weekly", days: [5], time: "17:00" } } });
       add(3, "task", "追蹤競品的定價變動", "團隊裡還沒有負責市場資訊的史萊姆", "patrol", { steps: shown(marketSteps()), plan: marketSteps() });
+      if (stage === "ideas") {
+        const plan = [step(41, "Check the sample lists", "", 1)];
+        add(4, "task", "Compare the sample lists", "Check the figures before the next review", "patrol", { steps: shown(plan), plan });
+      }
       const other = launch(2, "比較三套日文教材的章節安排", "找出最適合每天三十分鐘的一套", [step(21, "列出三套教材的章節", "", 3), step(22, "比較每章的份量與難度", "", 3), step(23, "寫下建議", "", 0)], data.now - 170 * minute);
       Object.assign(other.steps[0], { state: "done", result: "已列出" }); Object.assign(other.steps[1], { state: "running", attempts: 1 });
       const past = launch(3, "上週的研究摘要", "把上週的研究整理成一頁", [step(31, "彙整來源", "", 1), step(32, "寫成摘要", "", 0)], data.now - 2 * day + minute);
@@ -1393,6 +1399,7 @@ export function installMock(fixture, config = {}, target = window) {
         { question: "接下來可以先做什麼？", route: "answer", source: "typed" });
       if (stage !== "ideas") {
         const focus = launch(1, "整理訪談重點，準備週三的原型檢查", "這週有三份訪談摘要還沒併進需求清單", focusSteps(stage === "member"), at + minute);
+        feed(focus, "running", focus.started_at_ms);
         const [first, second] = focus.steps;
         Object.assign(first, { state: "done", result: "找到四個共同痛點" });
         if (stage === "running") Object.assign(second, { state: "running", attempts: 1 });
@@ -1406,7 +1413,7 @@ export function installMock(fixture, config = {}, target = window) {
         if (stage === "elsewhere") { Object.assign(second, { state: "wait", attempts: 1 }); focus.state = "needs"; }
         if (stage === "stuck") { Object.assign(second, { state: "fail", attempts: 2, result: "用量達到上限", tried: [2] }); focus.state = "needs"; }
         if (stage === "review") report(focus, data.now - 5 * minute, RESULT);
-        if (focus.state === "needs" || focus.state === "review") feed(focus, focus.state, data.now - 4 * minute);
+        if (focus.state === "review") feed(focus, "review", data.now - 4 * minute);
       }
     }
     const need = (found, message) => { if (!found) throw new Error(`[-32602] Invalid params: ${message}`); return found; };
@@ -1440,8 +1447,7 @@ export function installMock(fixture, config = {}, target = window) {
         if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
         proposal.state = "accepted";
         const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
-        const said = card("", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
-          { question: "開始", messages: [], quote: { author: proposal.title, text: proposal.reason } });
+        const said = feed(task, "running", task.started_at_ms);
         notify("ConversationsChanged", { member_id: 0 }); changed(task); notify("AgentTurn", { turn_id: said.id, member_id: 0 });
         return { task: view(task) };
       }

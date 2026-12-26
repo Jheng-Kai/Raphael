@@ -19,7 +19,7 @@ function stepsHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): str
   return `<div class="rz-preview-h">${esc(t("proactive.included"))}</div><ol class="rz-preview-steps">` + steps.map((step, index) => {
     const who = step.kind === "create_member"
       ? `<span class="rz-new">${ico("plus")}</span>${esc(step.member_name || t("proactive.newMember"))}`
-      : step.member_id !== null ? `${face(step.member_id, 16)}${esc(step.member_name)}` : esc(step.member_name);
+      : step.member_id !== null ? `${face(step.member_id, 20)}${esc(step.member_name)}` : esc(step.member_name);
     return `<li><span class="rz-preview-n">${index + 1}</span><span class="rz-preview-goal"><b>${esc(step.goal)}</b>${step.note ? `<small>${esc(step.note)}</small>` : ""}</span>` +
       (who ? `<span class="rz-step-who">${who}</span>` : "") + `</li>`;
   }).join("") + `</ol>`;
@@ -37,7 +37,7 @@ function newcomersHTML(proposal: ProactiveProposal): string {
 
 export function previewBodyHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): string {
   const routine = proposal.kind === "routine" && proposal.routine
-    ? `<div class="rz-preview-routine">${routineSentenceHTML({ schedule: proposal.routine.schedule })}<span class="rz-step-who">${face(proposal.routine.member_id, 16)}${esc(proposal.routine.member_name)}</span></div>`
+    ? `<div class="rz-preview-routine">${routineSentenceHTML({ schedule: proposal.routine.schedule })}<span class="rz-step-who">${face(proposal.routine.member_id, 20)}${esc(proposal.routine.member_name)}</span></div>`
     : "";
   return `${proposal.reason ? `<p class="rz-preview-why">${esc(plainLine(proposal.reason))}</p>` : ""}${routine}${newcomersHTML(proposal)}${stepsHTML(proposal, face)}`;
 }

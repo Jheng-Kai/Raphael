@@ -174,8 +174,13 @@ export function createProactive(host: ProactiveHost): Proactive {
     const mine = ++loads;
     try {
       const next = await api.core<ProactiveOverview>("proactive.overview");
-      if (mine !== loads || !next || !Array.isArray(next.active) || [...away.values()].some(state => state !== "gone")) return;
-      note(next); overview = next;
+      if (mine !== loads || !next || !Array.isArray(next.active)) return;
+      const proposals = [...next.proposals];
+      overview?.proposals.forEach((item, index) => {
+        const state = away.get(item.id);
+        if (state && state !== "gone" && !proposals.some(other => other.id === item.id)) proposals.splice(index, 0, item);
+      });
+      note(next); overview = { ...next, proposals };
     } catch {
       if (mine !== loads) return;
     }
@@ -272,17 +277,30 @@ export function createProactive(host: ProactiveHost): Proactive {
     setTimeout(() => { away.set(id, "gone"); void load(); host.reread(); }, reducedMotion() ? 0 : AWAY_MS);
   }
 
-  const ideaHooks: PreviewHooks = {
-    face: host.face,
-    async start(item) {
-      const { task } = await api.core<{ task?: ProactiveTask }>("proactive.proposal_start", { id: item.id });
+  async function start(item: ProactiveProposal, row = false): Promise<boolean> {
+    const id = item.id;
+    if (row) { away.set(id, "leaving"); draw(); }
+    const motion = row && !reducedMotion() ? new Promise(resolve => setTimeout(resolve, AWAY_MS)) : null;
+    try {
+      const { task } = await api.core<{ task?: ProactiveTask }>("proactive.proposal_start", { id });
       if (task) {
         if (!taskById(task.id)) extra.set(task.id, task);
-        if (host.inRaphael()) go("feed");
+        if (!row && host.inRaphael()) go("feed");
       }
-      await settled();
-      return true;
-    },
+      if (row) {
+        await motion;
+        if (overview) overview.proposals = overview.proposals.filter(other => other.id !== id);
+      }
+    } finally {
+      if (row) { away.delete(id); draw(); host.redraw(); }
+    }
+    await settled();
+    return true;
+  }
+
+  const ideaHooks: PreviewHooks = {
+    face: host.face,
+    start,
     async like(item, liked) {
       const rated = await api.core<{ proposal: ProactiveProposal }>("proactive.proposal_like", { id: item.id, liked });
       await settled();
@@ -292,26 +310,22 @@ export function createProactive(host: ProactiveHost): Proactive {
     dismiss: item => putAway(item.id, "proactive.proposal_dismiss"),
   };
 
-  const ideaOf = (id: number): ProactiveProposal | undefined => overview?.proposals.find(item => item.id === id);
+  const ideaOf = (id: number): ProactiveProposal | undefined => away.has(id) ? undefined : overview?.proposals.find(item => item.id === id);
   function proposalOf(id: number): ProposalStands {
     const open = ideaOf(id);
     return { away: away.get(id), start: open && startLabel(open), makes: open && newcomers(open), task: open ? undefined : allTasks().find(task => task.proposal_id === id) };
   }
 
-  let picking = false;
-  const pick = (work: () => Promise<boolean>) => () => {
+  const picking = new Set<number>();
+  const pick = (id: number) => (work: () => Promise<boolean>) => () => {
     closeMenu();
-    if (picking) return;
-    picking = true;
-    void work().catch(error => { toaster.info(describeError(error)); }).finally(() => { picking = false; });
+    if (picking.has(id) || away.has(id)) return;
+    picking.add(id);
+    void work().catch(error => { toaster.info(describeError(error)); }).finally(() => { picking.delete(id); });
   };
   function ideaMenu(button: HTMLElement, id: number): void {
     const proposal = ideaOf(id);
-    if (!proposal) return;
-    openMenu(button, [], "", () => {}, undefined, [
-      { label: startLabel(proposal), icon: "play", run: pick(() => ideaHooks.start(proposal)) },
-      ...ideaActions(proposal, ideaHooks, pick),
-    ]);
+    if (proposal) openMenu(button, [], "", () => {}, undefined, ideaActions(proposal, ideaHooks, pick(id)));
   }
 
   async function removeTask(task: ProactiveTask): Promise<void> {
@@ -347,6 +361,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     }
     const control = target.closest<HTMLElement>("[data-rz]");
     if (!control || (control as HTMLButtonElement).disabled) return false;
+    if (control.closest(".rz-row.is-away")) return true;
     const taskId = Number(control.dataset.task), stepId = Number(control.dataset.step);
     const step = (method: string, more: object): void => { void act(`${taskId}:${stepId}`, () => api.core(method, { task_id: taskId, ...more }), control); };
     switch (control.dataset.rz) {
@@ -359,7 +374,11 @@ export function createProactive(host: ProactiveHost): Proactive {
         else go("ideas");
         break;
       }
-      case "start-idea": { const proposal = ideaOf(Number(control.dataset.proposal)); if (proposal) pick(() => ideaHooks.start(proposal))(); break; }
+      case "idea-start": case "start-idea": {
+        const proposal = ideaOf(Number(control.dataset.idea ?? control.dataset.proposal));
+        if (proposal) pick(proposal.id)(() => start(proposal, control.dataset.rz === "idea-start"))();
+        break;
+      }
       case "task": { const task = taskById(taskId); if (task) openTask(task, "tasks"); break; }
       case "open-task": {
         const known = taskById(taskId), conversation = Number(control.dataset.conversation);
@@ -404,7 +423,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   onLocaleChange(draw);
 
   return {
-    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member), taskState: id => taskById(id)?.state, proposalOf, click,
+    view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member && task.state === "running"), taskState: id => taskById(id)?.state, proposalOf, click,
     answering: key => busy.has(key),
     stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {

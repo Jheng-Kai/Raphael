@@ -767,7 +767,6 @@ class AgentService:
         background.owner_steer_refused = self._steer_refused
         background.owner_unread = self._given_back
         background.conversation_free = self._start_drain
-        background.answering = lambda member_id: member_id in self._inflight_members.values()
         background.turn_removed = self._turn_removed
         self._pool = McpPool(idle_s=PLUGIN_IDLE_S)
         self._planner = Planner(client)
@@ -1900,8 +1899,6 @@ class AgentService:
             del self._inflight[session_id]
             self._inflight_members.pop(session_id, None)
             self._inflight_scopes.pop(session_id, None)
-            if (wake := getattr(self._background, "wake", None)) is not None:
-                wake()
         self._start_drain(scope)
 
     @member_turn(lambda self, ask: ask.speaker.id,

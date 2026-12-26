@@ -56,7 +56,7 @@ import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, liveWords, memberPlaceholder, unreadFromIn } from "../members";
 import { createMembers } from "../members-shell";
 import { createProactive } from "../proactive";
-import { cardTurns, livePlan, outHTML, planHTML } from "../proactive-cards";
+import { cardTurns, livePlan, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
@@ -357,7 +357,7 @@ export function createAgent(app: AppContext, places?: {
     openConversation: id => openConversation(RAPHAEL_ID, id),
     openRaphael: () => app.go("agent", "raphael"),
     openMember: id => members.select(id),
-    redraw: () => { presentationVersion++; statusLight.draw(); drawComposerTask(); if (visible && !scroller.hidden) { render(); desktop.sync(); greetIfSilent(); } },
+    redraw: () => { presentationVersion++; statusLight.draw(); if (visible && !scroller.hidden) { render(); desktop.sync(); } },
     refresh: () => scheduleRefresh(),
     reread: () => { wholeReadDue(RAPHAEL_ID); scheduleRefresh(); },
   });
@@ -369,7 +369,6 @@ export function createAgent(app: AppContext, places?: {
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
-  const outHost = document.createElement("div"); outHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let lows: (QuotaWarning & { until?: number })[] = [];
   const quotaClosed = new Set<string>();
@@ -1514,7 +1513,7 @@ export function createAgent(app: AppContext, places?: {
 
   function greetIfSilent(): void {
     const member = memberId();
-    if (!loadedThread || greetAsked.has(member) || canLoadEarlier || searching || !isEmpty() || turns.some(turn => turn.route === "greeting") || proactive.outIn(member)) return;
+    if (!loadedThread || greetAsked.has(member) || canLoadEarlier || searching || !isEmpty() || turns.some(turn => turn.route === "greeting")) return;
     if (member === RAPHAEL_ID && composerBrain?.answerChosen() !== true) return;
     greetAsked.add(member);
     void api.membersGreet(member).then(() => { if (visible && memberId() === member) void load(false); }, () => undefined);
@@ -2466,7 +2465,7 @@ export function createAgent(app: AppContext, places?: {
   function composerTask() {
     const member = memberId();
     if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
-    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || turn.task?.state === "running" || (isLive(turn.task) || turn.task?.state === "waiting") && !proactive.outIn(member));
+    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       try { return turn?.session_id ? await api.agentStop(turn.session_id, member, turn.id) : undefined; }
@@ -2485,11 +2484,6 @@ export function createAgent(app: AppContext, places?: {
     voiceButton.setAttribute("aria-label", t("agent.voice"));
     voiceButton.disabled = !task && conversationId() === undefined;
     drawTaskSlot(composer, task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key));
-    const out = task ? undefined : proactive.outIn(memberId());
-    composer.inert = !!out;
-    patchHTML(outHost, out ? outHTML(out) : "");
-    if (!out) outHost.remove();
-    else if (outHost.nextElementSibling !== composer) composer.before(outHost);
     watchStop();
   }
 

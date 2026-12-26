@@ -376,6 +376,43 @@ it.each(["keys", "apps"])("hit-tests the dim at the window edges of the %s step"
   }
 });
 
+it("checks that an idea keeps Start and More visible beside its text", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="page-agent"><div class="composer"></div>
+    <button class="rz-tab" data-view="ideas"><small>1</small></button>
+    <div class="rz-pane" data-view="ideas"><div data-rz="idea" data-idea="1">
+      <span class="rz-row-main"><b>Sample</b><span>Check the figures</span></span>
+      <button data-rz="idea-start" class="btn sm">開始</button><button data-rz="idea-more"></button>
+    </div></div></div>`;
+  const item = { state: "open", id: 1, title: "Sample", reason: "Check the figures", steps: [{ kind: "work", member_id: 1 }] };
+  const row = document.querySelector('[data-rz="idea"]'), [start, more] = row.querySelectorAll("button");
+  for (const node of document.querySelectorAll("*")) {
+    const left = node === start ? 220 : node === more ? 292 : 0;
+    const width = node === start ? 56 : node === more ? 32 : node === row ? 340 : 208;
+    node.checkVisibility = () => !node.hidden;
+    node.getBoundingClientRect = () => ({ left, right: left + width, width, height: 32 });
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __look: { data: {}, calls: [], proactiveProposals: () => [item], proactiveTasks: () => [] } });
+  vi.stubGlobal("getComputedStyle", node => ({ opacity: node.style.opacity || "1", whiteSpace: "nowrap" }));
+  const check = () => checkRendered("proactive-ideas");
+  try {
+    expect(check().proposals).toEqual(["Sample"]);
+    more.style.opacity = "0";
+    expect(check).toThrow("Start and More are visible");
+    more.style.opacity = "1";
+    start.hidden = true;
+    expect(check).toThrow("Start and More are visible");
+    start.hidden = false;
+    start.getBoundingClientRect = () => ({ left: 200, right: 256, width: 56, height: 32 });
+    expect(check).toThrow("the buttons fit beside the text");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
 it("measures a task's waiting card against the checklist above it and rejects any other left edge or width", () => {
   const browser = new Window();
   const { document } = browser;

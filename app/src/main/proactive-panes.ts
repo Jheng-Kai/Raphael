@@ -3,6 +3,7 @@ import { t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { plainLine, RAPHAEL_ID } from "./members";
 import { taskCountText, taskStandsText } from "./proactive-cards";
+import { newcomers, startLabel } from "./proactive-preview";
 import { lightOf, type Light } from "./sidebar-light";
 import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
 import { btn, esc, ico, iconButton } from "./ui";
@@ -33,11 +34,13 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const people = [...new Set(steps.filter(step => step.member_id !== null && step.kind === "work").map(step => step.member_id!))];
   const fresh = steps.some(step => step.kind === "create_member");
   const lead = item.kind === "routine" ? `<span class="rz-tag">${ico("repeat")}</span>` : fresh ? `<span class="rz-new">${ico("plus")}</span>` : teamHTML(people, data);
-  const slimes = people.some(id => id !== RAPHAEL_ID) ? people.length : 0;
-  const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : slimes ? t(slimes === 1 ? "proactive.membersOne" : "proactive.members", { p0: slimes }) : "";
-  return `<div class="rz-row${data.away(item.id) ? " is-away" : ""}" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}">` + lead +
+  const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : people.length > 1 ? t("proactive.members", { p0: people.length }) : "";
+  const away = data.away(item.id);
+  const makes = fresh ? ` title="${esc(newcomers(item))}"` : "";
+  return `<div class="rz-row${away ? " is-away" : ""}"${away ? " inert" : ""} data-k="idea:${item.id}" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}">` + lead +
     `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(plainLine(item.reason))}</span></span>` +
-    `<span class="rz-row-who"><span class="rz-row-by">${esc(label)}</span></span>` +
+    (label ? `<span class="rz-row-who"><span class="rz-row-by">${esc(label)}</span></span>` : "") +
+    btn(esc(startLabel(item)), "sm", ` data-rz="idea-start" data-idea="${item.id}" data-k="idea-start:${item.id}"${makes}`) +
     iconButton("more", t("chat.more"), ` data-rz="idea-more" data-idea="${item.id}" aria-haspopup="menu" aria-expanded="false" data-k="idea-more:${item.id}"`, "rz-more") + `</div>`;
 }
 

@@ -8,8 +8,9 @@ vi.mock("./api", () => api);
 import { writeDraftWords } from "./composer-drafts";
 import { setLocale, t } from "./i18n";
 import { overflowAt } from "./context-menu";
+import { dropEchoTitles } from "./message-tooltip";
 import { createProactive, type ProactiveHost } from "./proactive";
-import { feedCardHTML, waitingHTML, type PlanLook } from "./proactive-cards";
+import { feedCardHTML, stepsHTML, waitingHTML, type PlanLook } from "./proactive-cards";
 import { railCard } from "./rail-card";
 import { toaster } from "./ui";
 import { raphaelName } from "./raphael";
@@ -241,6 +242,7 @@ describe("Raphael's conversation", () => {
     expect(preview.querySelector(".rz-preview-h")?.textContent).toBe(t("proactive.included"));
     expect([...preview.querySelectorAll(".rz-preview-goal b")].map(item => item.textContent)).toEqual(["整理訪談", "追蹤定價"]);
     expect([...preview.querySelectorAll(".rz-step-who")].map(item => item.textContent)).toEqual(["小晴", "市場觀察員"]);
+    expect(preview.querySelector('.rz-step-who [data-face="3"]')?.getAttribute("data-size")).toBe("20");
     expect(preview.querySelector(".rz-preview-new")?.textContent).toBe(t("proactive.willCreate", { p0: "市場觀察員" }));
     expect(preview.querySelector('[data-dlg="start"]')?.textContent).toBe(t("proactive.start"));
     expect(api.core.mock.calls.map(call => call[0]).filter(method => method !== "proactive.overview")).toEqual([]);
@@ -318,6 +320,7 @@ describe("Raphael's conversation", () => {
     press('[data-rz="idea"][data-idea="2"]');
     expect($(".rz-preview .rz-preview-routine .routine-sentence")).not.toBeNull();
     expect($(".rz-preview .rz-preview-routine .rz-step-who").textContent).toBe("小森");
+    expect($('.rz-preview-routine .rz-step-who [data-face="4"]').dataset.size).toBe("20");
     expect($('.rz-preview [data-dlg="start"]').textContent).toBe(t("members.offerYes"));
     $('.rz-preview [data-dlg="close"]').click();
     await flush();
@@ -332,29 +335,110 @@ describe("Raphael's conversation", () => {
     expect(document.querySelector(".rz-preview")).toBeNull();
   });
 
-  test("an idea's own ⋯ in the list, or a right-click on its row, starts it, rates it or puts it away without opening it, and Start is asked once", async () => {
-    let release!: (value: object) => void;
+  test("More and a right-click on an idea offer only like, skip and not interested", async () => {
     answers["proactive.overview"] = () => overview({ proposals: [idea(1), idea(2)], counts: { proposals: 2, active: 0, waiting: 0 } });
     answers["proactive.proposal_like"] = params => ({ proposal: idea(1, { liked: !!params.liked }) });
-    answers["proactive.proposal_start"] = () => new Promise<object>(resolve => { release = resolve; });
     const { proactive, press } = mount();
     await proactive.load();
-    press('[data-rz="view"][data-view="ideas"]');
+    proactive.go("ideas");
     expect(overflowAt($('[data-rz="idea"][data-idea="2"] .rz-row-main'))?.button.dataset.idea).toBe("2");
     press('[data-rz="idea-more"][data-idea="1"]'); await flush();
     expect(document.querySelector(".rz-preview")).toBeNull();
     expect([...document.querySelectorAll(".menu .menu-action")].map(item => item.textContent))
-      .toEqual([t("proactive.start"), t("proactive.like"), t("proactive.skip"), t("proactive.dismiss")]);
-    $('.menu .menu-action[data-action="1"]').click(); await flush();
+      .toEqual([t("proactive.like"), t("proactive.skip"), t("proactive.dismiss")]);
+    $('.menu .menu-action[data-action="0"]').click(); await flush();
     expect(sent("proactive.proposal_like")).toEqual([{ id: 1, liked: true }]);
-    press('[data-rz="idea-more"][data-idea="1"]'); await flush();
-    $('.menu .menu-action[data-action="0"]').click(); await flush();
-    press('[data-rz="idea-more"][data-idea="2"]'); await flush();
-    $('.menu .menu-action[data-action="0"]').click(); await flush();
-    release({ task: task(7, "running", { proposal_id: 1 }) });
-    await flush();
-    expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
+    expect(sent("proactive.proposal_start")).toEqual([]);
+  });
+
+  test("three ideas start once each without waiting or leaving Ideas and their cards open their own tasks", async () => {
+    vi.useFakeTimers();
+    const ids = [1, 2, 3], active: ProactiveTask[] = [];
+    const release = new Map<number, () => void>();
+    answers["proactive.overview"] = () => {
+      const proposals = ids.filter(id => !active.some(item => item.proposal_id === id)).map(id => idea(id));
+      return overview({ proposals, active: [...active], counts: { proposals: proposals.length, active: active.length, waiting: 0 } });
+    };
+    answers["proactive.proposal_start"] = ({ id }) => new Promise(resolve => {
+      const made = task(Number(id) + 5, "running", { proposal_id: Number(id) });
+      release.set(Number(id), () => { active.push(made); resolve({ task: made }); });
+    });
+    const { proactive, host, press } = mount();
+    await proactive.load();
+    proactive.go("ideas");
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-rz="idea"]')];
+    for (const id of ids) {
+      const button = `[data-k="idea-start:${id}"]`;
+      press(button); press(button);
+      expect(rows()[id - 1]!.classList.contains("is-away")).toBe(true);
+    }
+    expect(sent("proactive.proposal_start")).toEqual(ids.map(id => ({ id })));
     expect(document.querySelector(".rz-preview")).toBeNull();
+    release.get(2)!();
+    await proactive.load();
+    expect(rows().map(row => row.dataset.idea)).toEqual(["1", "2", "3"]);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(rows().map(row => row.dataset.idea)).toEqual(["1", "3"]);
+    expect($('.rz-tab[data-view="tasks"] small').textContent).toBe("1");
+    release.get(3)!(); release.get(1)!(); await flush();
+    expect([proactive.view(), rows().length, host.openConversation.mock.calls]).toEqual(["ideas", 0, []]);
+    expect($('.rz-tab[data-view="tasks"] small').textContent).toBe("3");
+    for (const id of ids) {
+      const card = feedCardHTML({ type: "proposal_card", proposal_id: id, title: idea(id).title }, proactive.taskState, proactive.proposalOf);
+      expect(card).toContain(`data-rz="open-task" data-task="${id + 5}"`);
+    }
+  });
+
+  test("a failed Start restores the row in place, says why and allows a retry without motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const notice = vi.spyOn(toaster, "info").mockImplementation(() => {});
+    let open = [idea(1), idea(2), idea(3)];
+    answers["proactive.overview"] = () => overview({ proposals: open });
+    answers["proactive.proposal_start"] = () => { throw new Error("offline"); };
+    const { proactive, host, press } = mount();
+    await proactive.load();
+    proactive.go("ideas");
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-rz="idea"]:not(.is-away)')].map(row => row.dataset.idea);
+    press('[data-k="idea-start:2"]');
+    expect(rows()).toEqual(["1", "3"]);
+    host.redraw.mockClear();
+    await flush();
+    expect(rows()).toEqual(["1", "2", "3"]);
+    expect(host.redraw).toHaveBeenCalled();
+    expect(proactive.proposalOf(2).start).toBe(t("proactive.start"));
+    expect(notice).toHaveBeenCalledTimes(1);
+    answers["proactive.proposal_start"] = () => { open = [idea(1), idea(3)]; return { task: task(7, "running", { proposal_id: 2 }) }; };
+    press('[data-k="idea-start:2"]'); await flush();
+    expect(rows()).toEqual(["1", "3"]);
+    expect(document.querySelector(".is-away")).toBeNull();
+    expect(sent("proactive.proposal_start")).toEqual([{ id: 2 }, { id: 2 }]);
+    expect(proactive.view()).toBe("ideas");
+  });
+
+  test("Enter opens an idea only on the row and leaves both buttons to the keyboard", async () => {
+    answers["proactive.overview"] = () => overview({ proposals: [idea(1)] });
+    const { proactive } = mount();
+    await proactive.load();
+    proactive.go("ideas");
+    const row = $('[data-rz="idea"]');
+    const enter = (target: HTMLElement) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    for (const key of ["idea-start:1", "idea-more:1"]) {
+      const button = $<HTMLButtonElement>(`button[data-k="${key}"]`);
+      expect(button.tabIndex).toBe(0);
+      expect(enter(button)).toBe(true);
+      expect(document.querySelector(".rz-preview")).toBeNull();
+    }
+    expect(enter(row)).toBe(false);
+    expect(document.querySelector(".rz-preview")).not.toBeNull();
+    $('.rz-preview [data-dlg="close"]').click();
+    expect(sent("proactive.proposal_start")).toEqual([]);
+  });
+
+  test("a member working in several tasks opens one that is running", async () => {
+    answers["proactive.overview"] = () => overview({ active: [task(1, "needs", { out: 3 }), task(2, "running", { out: 3 }), task(3, "running", { out: 3 })] });
+    const { proactive } = mount();
+    await proactive.load();
+    expect(proactive.outIn(3)?.conversation_id).toBe(20);
   });
 
   test("the preview's ⋯ menu rates the kind of proposal, and Start is asked once however often it is pressed", async () => {
@@ -425,6 +509,23 @@ describe("Raphael's conversation", () => {
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
   });
 
+  test("a checklist gives the full goal as a tip only when its line is cut", () => {
+    const goal = 'Compare "A" & <B> with the sample lists';
+    const host = document.createElement("div");
+    host.innerHTML = stepsHTML(task(7, "running", { steps: [{ id: 1, position: 1, goal, note: "", kind: "work", state: "running",
+      result: "", member_id: 3, member_name: "Sample", attempts: 1 }] }), LOOK);
+    dropEchoTitles(host);
+    const line = host.querySelector<HTMLElement>(".rz-step b")!;
+    let width = 80;
+    Object.defineProperties(line, { clientWidth: { get: () => width }, scrollWidth: { value: 200 } });
+    line.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect([line.textContent, line.title]).toEqual([goal, goal]);
+    line.dispatchEvent(new Event("pointerleave"));
+    width = 200;
+    line.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(line.hasAttribute("title")).toBe(false);
+  });
+
   test("a task's checklist opens from its pill at any time, centred beneath it, keeps up with the work while it is open, and at the end the one in the conversation folds into the pill, every step ticked", async () => {
     const steps = (state: "done" | "running") => [{ id: 1, position: 1, goal: "Step 1", note: "", kind: "work", state: "done", result: "", member_id: 3, member_name: "小晴", attempts: 1 },
       { id: 2, position: 2, goal: "Step 2", note: "", kind: "work", state, result: "", member_id: 3, member_name: "小晴", attempts: 1 }] as ProactiveTask["steps"];
@@ -442,6 +543,7 @@ describe("Raphael's conversation", () => {
     const pop = $(".rz-plan-pop"), shown = (): (string | undefined)[] => [...pop.querySelectorAll<HTMLElement>(".message-task")].map(row => row.dataset.state);
     expect([pill.getAttribute("aria-expanded"), pop.getAttribute("role"), pop.style.left]).toEqual(["true", "dialog", "320px"]);
     expect(shown()).toEqual(["done", "running"]);
+    expect($(".rz-plan-pop .rz-step b").title).toBe("Step 1");
     expect([pill.classList.contains("is-took"), document.querySelector(".rz-plan-ghost")]).toEqual([false, null]);
     proactive.keepPlan(70, task(7, "review", { conversation_id: 70, steps: steps("done") }));
     expect([$(".rz-plan-pop") === pop, shown()]).toEqual([true, ["done", "done"]]);

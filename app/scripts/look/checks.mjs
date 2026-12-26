@@ -4700,7 +4700,8 @@ export function checkRendered(name, context = {}) {
       require(visible(document.querySelector('.page-agent .thread')) && visible(document.querySelector('.page-agent .composer')) && !shown('.rz-pane').length, "the feed is the thread it always was, with its composer");
       require(document.querySelector('.tn[data-id="1"]'), "the earlier conversation is still there");
       const links = shown('.thread .rz-link');
-      require(links.some(link => link.dataset.rz === "open-task" && link.dataset.rzState === "needs") && links.some(link => link.dataset.rz === "open-ideas"), "a waiting task and a new proposal each left a card");
+      const waiting = links.find(link => link.dataset.rz === "open-task" && link.dataset.rzState === "needs");
+      require(waiting?.closest(".tn")?.querySelector(".owner-message .message-quote") && links.some(link => link.dataset.rz === "open-ideas"), "the Start card shows the wait beside the new proposal, without a waiting message");
       const tasks = links.filter(link => link.dataset.rz === "open-task").map(link => link.dataset.task);
       require(new Set(tasks).size === tasks.length, `a task has one card in the feed (${tasks.join()})`);
       for (const link of links) {
@@ -4753,7 +4754,7 @@ export function checkRendered(name, context = {}) {
       require(visible(dot) && dot.getBoundingClientRect().right <= box.right && dot.getBoundingClientRect().top >= box.top && [...document.querySelectorAll('#nav .mb-row .mb-dot')].every(other => !visible(other) || Math.abs(other.getBoundingClientRect().right - dot.getBoundingClientRect().right) < 0.5), "its orange dot stays inside the square, in the column of the other dots");
       return { check: name, width: round(box.width), radius: style.borderTopLeftRadius };
     }
-    if (name === "proactive-ideas" || name === "proactive-idea-dismissed" || name === "proactive-idea-skipped") {
+    if (name === "proactive-ideas" || name === "proactive-row-start" || name === "proactive-idea-dismissed" || name === "proactive-idea-skipped") {
       const pane = shown('.rz-pane[data-view="ideas"]')[0];
       require(pane && !visible(document.querySelector('.page-agent .thread')), "the proposals take the thread's place");
       require(visible(document.querySelector('.page-agent .composer')), "the composer stays under them");
@@ -4762,10 +4763,31 @@ export function checkRendered(name, context = {}) {
       require(list.length === open.length && list.every((row, at) => Number(row.dataset.idea) === open[at].id), `one row for each open proposal (${list.length} of ${open.length})`);
       for (const [at, row] of list.entries()) {
         require(words(row.querySelector('.rz-row-main b')) === open[at].title && words(row.querySelector('.rz-row-main span')) === open[at].reason, "a row says the title and why");
-        require(!row.querySelector('button'), "and is one press, with no button of its own inside");
+        const [start, more] = row.querySelectorAll(':scope > button');
+        require(visible(start) && visible(more) && start.dataset.rz === "idea-start" && more.dataset.rz === "idea-more" &&
+          start.nextElementSibling === more && more === row.lastElementChild && start.classList.contains("sm") &&
+          [start, more].every(button => button.tabIndex === 0 && getComputedStyle(button).opacity === "1"), "Start and More are visible in order and reachable by Tab");
+        const item = open[at], routine = item.kind === "routine", steps = item.steps ?? [];
+        const people = new Set(steps.filter(step => step.kind === "work" && step.member_id !== null).map(step => step.member_id));
+        const who = routine ? "例行任務" : steps.some(step => step.kind === "create_member") ? "需要新史萊姆" : people.size > 1 ? `${people.size} 位史萊姆` : "";
+        require(words(start) === (routine ? "加入" : "開始") && words(row.querySelector('.rz-row-by')) === who, "the action and the team match the idea");
+        const end = start.getBoundingClientRect(), last = more.getBoundingClientRect();
+        require(row.querySelector('.rz-row-main').getBoundingClientRect().right <= end.left && end.right <= last.left &&
+          last.right <= row.getBoundingClientRect().right && getComputedStyle(start).whiteSpace === "nowrap" &&
+          start.scrollWidth <= start.clientWidth + 1, "the buttons fit beside the text on one line");
       }
       require(words(document.querySelector('.rz-tab[data-view="ideas"] small')) === String(open.length), "the tab counts them");
-      require(!calls("proactive.proposal_start").length && !look.proactiveTasks().some(task => task.proposal_id !== null), "nothing was started");
+      if (name === "proactive-row-start") {
+        const active = look.proactiveTasks().filter(task => task.state === "running"), started = active.filter(task => task.proposal_id !== null);
+        require(calls("proactive.proposal_start").map(call => call.params.id).sort().join() === "1,3,4" &&
+          started.map(task => task.proposal_id).sort().join() === "1,3,4", "one start and one running task for each row pressed");
+        require(new Set(started.map(task => task.conversation_id)).size === 3 && started.filter(task => task.out === 1).length === 2,
+          "the same member works in separate conversations");
+        require(shown('.rz-tab[aria-selected="true"]')[0]?.dataset.view === "ideas" && !shown('.rz-preview').length &&
+          words(document.querySelector('.rz-tab[data-view="tasks"] small')) === String(active.length), "Ideas stays open and Tasks counts the new work");
+      } else {
+        require(!calls("proactive.proposal_start").length && !look.proactiveTasks().some(task => task.proposal_id !== null), "nothing was started");
+      }
       const put = { "proactive-idea-dismissed": ["proactive.proposal_dismiss", "dismissed"], "proactive-idea-skipped": ["proactive.proposal_skip", "skipped"] }[name];
       if (put) {
         require(calls(put[0]).length === 1 && look.proactiveProposals().find(item => item.id === 3).state === put[1]
@@ -5039,6 +5061,9 @@ export function checkRendered(name, context = {}) {
       return { check: name, tabs };
     }
     if (name === "proactive-slime-unchanged") {
+      const composer = shown(".page-agent .composer")[0];
+      require(look.proactiveTasks().some(task => task.out === 2 && task.state === "running"), "the member is working in a task");
+      require(composer && !composer.inert && !composer.querySelector(".cmp-input").disabled, "the member's own composer stays open");
       require(!head.dataset.rzMode && !shown('.rz-tabs, .rz-task-pill, .rz-back, .rz-pane').length, "a slime's header and thread have none of Raphael's tabs");
       require(document.querySelector('.conversation-trigger').parentElement === head, "its header button is where it was");
       const tabs = [...document.querySelectorAll('.mb-det .mb-tabs [data-det="tab"]')].map(tab => tab.dataset.tab);

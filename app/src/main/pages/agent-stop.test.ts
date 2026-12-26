@@ -1445,6 +1445,17 @@ test.each(TURN_STATUSES.flatMap(status => TASK_STATES.map(state => [status, stat
   }
 });
 
+test("Stop in a task targets its own step when another conversation is working too", async () => {
+  turns = [live({ id: 12, session_id: "proactive:5:1:1:0", route: "routine", source: "routine", task: seven("running"),
+    task_step: { task_id: 5, conversation_id: 1, member_id: 3, member_name: "Sample" } }), live({ conversation_id: 4 })];
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  mount(); await flush();
+  expectStop();
+  press(); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("proactive:5:1:1:0", 0, 12);
+  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
+});
+
 test("a turn of another conversation of the member never offers Stop here", async () => {
   turns = [live({ conversation_id: 4, status: "running" })];
   mount(); await flush(); await choose(0, 1);

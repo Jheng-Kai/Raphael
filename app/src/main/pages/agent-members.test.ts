@@ -1441,7 +1441,7 @@ test("a step of a task in its member's conversation is named as the task's and o
   }
 });
 
-const sentOut = (more: object = {}) => {
+const workingInTask = (more: object = {}) => {
   const task = { id: 5, title: "Sample plan", goal: "", state: "running", conversation_id: 40, proposal_id: null, plan_turn_id: null, run_turn_id: null,
     created_at_ms: 1, started_at_ms: 1, finished_at_ms: null, done: 0, total: 1, members: [], out: 3 as number | null, ...more };
   const read = api.core.getMockImplementation();
@@ -1451,62 +1451,58 @@ const sentOut = (more: object = {}) => {
 };
 const outLine = () => document.querySelector<HTMLElement>(".rz-out");
 
-test("a member at work in a task says so over its closed composer and opens the task, where its computer is the one shown, and is free again with its draft once the step ends", async () => {
-  const task = sentOut();
+test("a member keeps its own composer open and its draft separate while its task shows its computer", async () => {
+  const task = workingInTask();
   api.desktopStatus.mockResolvedValue({ state: "running", ready: true, control: "member", works: [] });
   const agent = mount(); await flush(); await pick(3);
   const composer = $(".composer"), input = $<HTMLTextAreaElement>(".cmp-input");
   input.value = "Later";
-  expect(outLine()!.querySelector("span")!.textContent).toBe("正在做任務：Sample plan");
-  expect(outLine()!.parentElement!.nextElementSibling).toBe(composer);
-  expect(composer.inert).toBe(true);
+  expect([outLine(), composer.inert, input.disabled]).toEqual([null, false, false]);
   task.state = "needs";
   send({ type: "ProactiveChanged", task_id: 5, conversation_id: 40 }); await flush();
-  expect(outLine()!.querySelector("span")!.textContent).toBe("在任務裡等你：Sample plan");
-  await openDetails();
-  $('[data-det="tab"][data-tab="computer"]').click(); await flush();
-  api.desktopStatus.mockClear();
-  outLine()!.querySelector("button")!.click(); await flush();
+  expect([outLine(), composer.inert, input.value]).toEqual([null, false, "Later"]);
+  await pick(0);
+  $('[data-rz="view"][data-view="tasks"]').click();
+  $('[data-rz="task"][data-task="5"]').click(); await flush();
   expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50, conversation_id: 40 });
-  expect([outLine(), composer.inert]).toEqual([null, false]);
+  expect(input.value).toBe("");
+  await openDetails();
+  api.desktopStatus.mockClear();
+  $('[data-det="tab"][data-tab="computer"]').click(); await flush();
   send({ type: "AgentTurn", turn_id: 50, member_id: 0 }); await flush();
   expect(api.desktopStatus.mock.calls.length).toBeGreaterThan(0);
   expect(api.desktopStatus.mock.calls.every(([member, conversation]) => member === 3 && conversation === 40)).toBe(true);
   await pick(3);
-  expect(composer.inert).toBe(true);
+  expect([outLine(), composer.inert, input.value]).toEqual([null, false, "Later"]);
   task.out = null;
   send({ type: "ProactiveChanged", task_id: 5, conversation_id: 40 }); await flush();
   expect([outLine(), composer.inert, input.value]).toEqual([null, false, "Later"]);
   agent.hide();
 });
 
-test("a member whose own reply still runs keeps its composer, with its Stop, until that reply ends", async () => {
-  sentOut();
+test("a member keeps its composer open during and after its own reply while a step runs", async () => {
+  workingInTask();
   api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", status: "running", text: "" })] });
   const agent = mount(); await flush(); await pick(3);
-  expect([outLine(), $(".composer").inert]).toEqual([null, false]);
+  expect([outLine(), $(".composer").inert, $(".composer").dataset.taskState]).toEqual([null, false, "running"]);
   api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", text: "Done." })] });
   send({ type: "AgentTurn", turn_id: 33, member_id: 3 });
-  await vi.waitFor(() => expect($(".composer").inert).toBe(true));
-  expect(outLine()).not.toBeNull();
+  await vi.waitFor(() => expect($(".composer").dataset.taskState).toBe("idle"));
+  expect([outLine(), $(".composer").inert]).toEqual([null, false]);
   agent.hide();
 });
 
-test("a question of its own that still waits does not keep the composer of a member that is out open", async () => {
-  sentOut();
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", text: "Which one first?", task: { id: 9, state: "waiting", started_at_ms: 1, finished_at_ms: null } })] });
+test.each(["waiting", "queued"] as const)("a member keeps Stop for its own %s work while a step runs", async state => {
+  workingInTask();
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", text: "Which one first?", task: { id: 9, state, started_at_ms: 1, finished_at_ms: null } })] });
   const agent = mount(); await flush(); await pick(3);
-  expect(outLine()).not.toBeNull();
-  expect($(".composer").inert).toBe(true);
-  agent.hide();
-});
-
-test("own work that waits for a member that is out leaves its composer at rest", async () => {
-  sentOut();
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", text: "Which one first?", task: { id: 9, state: "queued", started_at_ms: 1, finished_at_ms: null } })] });
-  const agent = mount(); await flush(); await pick(3);
-  expect(outLine()).not.toBeNull();
-  expect($(".composer").inert).toBe(true);
+  expect([outLine(), $(".composer").inert, $(".composer").dataset.taskState]).toEqual([null, false, "running"]);
+  api.agentStop.mockResolvedValue({ stopped: true });
+  api.workerCancel.mockResolvedValue({});
+  $(".cmp-voice").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })); await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("own", 3, 33);
+  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(9);
   agent.hide();
 });
 
@@ -1518,12 +1514,12 @@ test("a reply under way is never said to wait for an answer because its member w
   agent.hide();
 });
 
-test("a new member that is out greets once it is back", async () => {
-  const task = sentOut();
+test("a new member greets once while its step runs", async () => {
+  const task = workingInTask();
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   const agent = mount(); await flush(); await pick(3);
-  expect(outLine()).not.toBeNull();
-  expect(api.membersGreet).not.toHaveBeenCalled();
+  expect([outLine(), $(".composer").inert]).toEqual([null, false]);
+  expect(api.membersGreet).toHaveBeenCalledExactlyOnceWith(3);
   task.out = null;
   send({ type: "ProactiveChanged", task_id: 5, conversation_id: 40 }); await flush();
   expect(api.membersGreet).toHaveBeenCalledExactlyOnceWith(3);

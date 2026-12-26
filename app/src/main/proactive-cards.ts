@@ -32,7 +32,7 @@ export const taskStandsText = (task: Pick<ProactiveTask, "state" | "done" | "tot
   task.state === "running" ? `${taskStateText(task.state)} ${taskCountText(task)}` : taskStateText(task.state);
 
 function whoHTML(step: Pick<ProactiveStep, "kind" | "member_id" | "member_name">, look: PlanLook): string {
-  const mark = step.member_id === null ? `<span class="rz-new">${ico("plus")}</span>` : look.face(step.member_id, 16);
+  const mark = step.member_id === null ? `<span class="rz-new">${ico("plus")}</span>` : look.face(step.member_id, 20);
   return `<span class="rz-step-who">${mark}${step.member_name ? `<span>${esc(step.member_name)}</span>` : ""}</span>`;
 }
 
@@ -51,7 +51,7 @@ export function stepsHTML(plan: ProactiveTask, look: PlanLook): string {
   const rows = steps.map(step =>
     `<li class="message-task" data-state="${step.state}" data-step="${step.id}">` +
     `<input type="checkbox" disabled${step.state === "done" ? " checked" : ""} aria-label="${esc(step.goal)}">` +
-    `<span class="rz-step"><b>${esc(step.goal)}</b><small>${esc(stepNote(step))}</small></span>${whoHTML(step, look)}</li>`).join("");
+    `<span class="rz-step"><b title="${esc(step.goal)}">${esc(step.goal)}</b><small>${esc(stepNote(step))}</small></span>${whoHTML(step, look)}</li>`).join("");
   return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps" data-rz-steps="${plan.id}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
 }
 
@@ -106,10 +106,6 @@ export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
 }
 
 export const planHTML = (plan: ProactiveTask, look: PlanLook): string => stepsHTML(plan, look) + waitingHTML(plan, look);
-
-export const outHTML = (task: ProactiveTask): string =>
-  `<div class="quota-chip signin-chip rz-out" role="status">${ico("steps")}<span>${esc(t(task.state === "needs" ? "proactive.outWaiting" : "proactive.out", { p0: task.title }))}</span>` +
-  `${btn(esc(t("proactive.openTask")), "sm", ` data-rz="open-task" data-task="${task.id}" data-conversation="${task.conversation_id}"`)}</div>`;
 
 export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }
 

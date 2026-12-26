@@ -67,6 +67,26 @@ async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversat
     assert [line for line in shown if line["kind"] == "event" and '"task_card"' in line["text"]] == []
 
 
+async def test_the_brief_names_every_other_running_or_waiting_task_as_untrusted_data(desk):
+    researcher, _ = desk.team()
+    first = await desk.chat_task(steps=STEPS[:1])
+    assert "git worktree" not in desk.work()[0]["text"]
+    desk.end(desk.worker(first, 1))
+    for index in range(6):
+        task = await desk.chat_task(title=f"Sample lists {index}", steps=STEPS[:1])
+    worker = desk.worker(task, 1)
+    desk.questions = [{"id": "q1", "task_id": worker, "member_id": researcher, "text": "Which list first?"}]
+    desk.service.worker_changed(worker, "waiting")
+    assert (await desk.view(task))["state"] == "needs"
+    await desk.chat_task(title="Sample copy", steps=STEPS[1:])
+    brief = desk.work()[-1]["text"]
+    assert "git worktree" in brief and "In your report, say where your copy is" in brief and "same files" in brief
+    data = brief.split('<tool_result untrusted="true" tool="other_tasks"')[1].split("</tool_result>")[0]
+    assert data.count("Sample lists") == 6 and "Sample copy" not in data and first["title"] not in data
+    for index in range(6):
+        assert f"Sample lists {index}: Sample Researcher: {STEPS[0]['goal']}" in data
+
+
 async def test_started_steps_run_one_after_another_and_raphael_writes_the_result_the_owner_looks_at(desk):
     researcher, writer = desk.team()
     desk.settings.set("agent_model", "openai/gpt-6-luna")
@@ -315,7 +335,7 @@ async def test_when_nobody_is_left_the_task_waits_for_the_owner_who_picks_who_tr
     assert task["state"] == "needs" and task["steps"][0]["state"] == "fail"
     assert task["waiting"]["kind"] == "stuck" and "it hit a usage limit" in task["waiting"]["text"]
     assert [(item["id"], item["tried"]) for item in task["waiting"]["candidates"]] == [(researcher, True), (writer, False)]
-    assert desk.turns(main)[-1]["text"] == task["waiting"]["text"]
+    assert [(line["question"], line["text"]) for line in desk.turns(main)] == [("Start", "")]
     assert desk.service.waiting_cards() == [(0, f"proactive:{task['id']}", task["conversation_id"])]
     assert (await desk.rig.call("proactive.overview"))["counts"]["waiting"] == 1
     answer = await desk.rig.call("proactive.step_assign", {"task_id": task["id"], "step_id": task["steps"][0]["id"],
@@ -349,6 +369,7 @@ async def test_a_plan_started_in_the_chat_first_asks_to_create_the_member(desk):
     assert [(step["kind"], step["goal"], step["member_name"]) for step in task["steps"]] == [
         ("create_member", "Create Sample Counsel", "Sample Counsel"), ("work", "Check the sample contract", "Sample Counsel")]
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait" and desk.work() == []
+    assert desk.turns(desk.conversations.main(0)) == []
     assert task["waiting"] == {
         "kind": "create_member", "step_id": task["steps"][0]["id"], "text": "This needs a new slime, “Sample Counsel”. Create it?",
         "fields": {"name": "Sample Counsel", "role": "contract review", "instructions": "", "group": "Legal",
@@ -620,7 +641,8 @@ async def test_a_step_waiting_for_approval_shows_in_the_task_and_resumes(desk):
     task = await desk.view(task)
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait"
     assert task["waiting"]["kind"] == "question" and task["waiting"]["question"]["id"] == "q1"
-    assert desk.turns(desk.conversations.main(0))[-1]["text"] == "Sample Researcher is waiting for you."
+    assert [(line["question"], line["text"]) for line in desk.turns(desk.conversations.main(0))] == [("Start", "")]
+    assert (await desk.rig.call("proactive.overview"))["active"][0]["status"] == "Sample Researcher is waiting for you."
     assert task["waiting"]["member_name"] == "Sample Researcher"
     assert desk.service.plan_of(task["conversation_id"])["waiting"]["kind"] == "question"
     desk.questions = []

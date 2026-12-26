@@ -26,7 +26,7 @@ describe("a task's checklist", () => {
     expect(run).toContain("<small>找到 12 則</small>");
     expect(run).toContain(`<small>${t("proactive.stepRunning")}</small>`);
     expect(run).toContain("<small>做法 13</small>");
-    expect(run).toContain('<i data-face="3" data-size="16"></i><span>小晴</span>');
+    expect(run).toContain('<i data-face="3" data-size="20"></i><span>小晴</span>');
     expect(run).toContain('data-rz-steps="5" data-rz-state="running"');
     expect(stepsHTML(task({ steps: [] }), LOOK)).toBe("");
   });
@@ -35,10 +35,17 @@ describe("a task's checklist", () => {
     const css = readFileSync(join(__dirname, "proactive.css"), "utf8");
     const rule = (selector: string): string => css.slice(css.indexOf(`${selector} {`)).split("}")[0]!;
     expect(rule(".message-tasks.rz-steps .message-task > input:checked")).toContain("background: var(--text-3)");
-    expect(rule('.rz-steps li:is([data-state="running"], [data-state="wait"]) > input::after')).toMatch(/width: 11\.1px;[^}]*radial-gradient[^}]*\/ 3\.7px 100%/);
+    expect(rule('.rz-steps li:is([data-state="running"], [data-state="wait"]) > input::after')).toMatch(/width: 11\.1px;[^}]*radial-gradient[^}]*\/ 3\.7px 100% round;/);
     expect(rule('.rz-steps li[data-state="todo"] > input')).toMatch(/repeating-conic-gradient\([^}]*45deg\)/);
     expect(css).not.toMatch(/\.rz-steps[^{}]*\{[^{}]*animation/);
     expect(rule(".message-tasks.rz-steps .message-task")).toContain("box-shadow: none");
+    expect(rule(".message-tasks.rz-steps .message-task")).toContain("padding-block: var(--sp-2)");
+    expect(rule(".tn-plan .rz-steps-host > .rz-steps")).toContain("padding-block: var(--sp-2)");
+    expect(rule(".rz-plan-pop .rz-steps")).toContain("padding: var(--sp-1) var(--sp-3)");
+    expect(rule(".rz-step-who .av")).toContain("--av: 20px");
+    expect(rule(".rz-step-who")).toContain("align-items: center");
+    expect(rule(".rz-step b")).toContain("white-space: nowrap; overflow: hidden; text-overflow: ellipsis");
+    expect(rule(".rz-step small")).toContain("-webkit-line-clamp: 2");
   });
 
   test("a step's result is one plain line, whatever its report was written in", () => {
@@ -172,6 +179,7 @@ describe("a card in Raphael's feed", () => {
   test("says where its task is now, and what it was told only while the task is not known", () => {
     const card = { type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "review" };
     expect(feedCardHTML(card)).toContain(`data-rz-state="review"><`.slice(0, -1));
+    expect(feedCardHTML({ ...card, state: "running" }, () => "needs")).toContain(`<small class="rz-link-kind">${t("proactive.needs")}</small>`);
     expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small class="rz-link-kind">${t("proactive.done")}</small>`);
     expect(feedCardHTML(card, () => undefined)).toContain(`<small class="rz-link-kind">${t("proactive.review")}</small>`);
     expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.busy")}</small>`);
