@@ -24,3 +24,15 @@ test.each([
   expect(css).toContain(".event-rest.is-cut { word-break: break-all; }");
   expect(css).toContain(".event-lead { display: inline-block; white-space: nowrap; }");
 });
+
+test("a background wait stands in the middle in the size of the line between two members", () => {
+  const read = (name: string): string => readFileSync(`src/main/${name}`, "utf8").replace(/\r\n/g, "\n");
+  const wait = /\.tn-command \.ra-body \{([^}]*)\}/.exec(read("conversations.css"))![1]!;
+  const peers = /\.sys\.event-line, \.bot-renamed \{([^}]*)\}/.exec(read("automations.css"))![1]!;
+  expect(wait).toContain("justify-content: center;");
+  for (const name of ["font-size", "line-height", "color"]) {
+    const value = (css: string): string => new RegExp(`${name}: ([^;]+);`).exec(css)![1]!;
+    expect(value(wait), name).toBe(value(peers));
+  }
+  expect(read("conversations.css")).toContain(".tn-command .ra-body:has(> .btn) { padding-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }");
+});

@@ -114,7 +114,8 @@
 .thread > .tn:has(> .ra > .ra-body > :is(.chat-message, [data-seq], .conversation-card, .media-card, .attachment-file)):not(:has(> .ra > .ra-body > .live-presence)) + .tn.tn-asked { margin-top: calc(var(--sp-1) + var(--sp-2) - var(--pa-gap)); }
 .thread > .tn.tn-asked + .tn.tn-under { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .work-section:not(.is-open) { display: none; }
-.tn-command .ra-body { display: flex; align-items: center; gap: var(--sp-1); color: var(--text-3); font-size: var(--fs-2xs); min-width: 0; }
+.tn-command .ra-body { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; min-width: 0; }
+.tn-command .ra-body:has(> .btn) { padding-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }
 .thread > .tn-command + .tn-command { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .tn-command span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .message-work { color: var(--text-3); font-size: var(--fs-2xs); }
