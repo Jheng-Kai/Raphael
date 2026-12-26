@@ -55,7 +55,7 @@ test("the first running subagent opens with what the member asked, then shows it
   expect(get(".peer-thread").textContent).toMatch(/June To the subagent.*Review the plan.*Last detail.*I found a gap.*Read a file.*Wrote a file/s);
   expect(view.el.innerHTML).not.toMatch(/read_file|write_file|raw argument/);
   expect(get(".me")).toBeNull();
-  expect(view.el.querySelectorAll(".peer-line")).toHaveLength(1);
+  expect(view.el.querySelectorAll("[data-subagent-asked] .subagent-asked .sample-face")).toHaveLength(1);
   expect(get(".message-actions, .subagent-badge")).toBeNull();
   expect(get(".work-body").hidden).toBe(true);
   get("[data-subagent-steps]").click();
@@ -202,7 +202,7 @@ test("native words refresh in the same timeline with the level below the member 
   await Promise.resolve();
   expect(read).toHaveBeenCalledWith(7, 5, "piece");
   expect(get(".subagent-pill ~ .subagent-facts > .subagent-model [data-persistent]")).toBeTruthy();
-  expect(get(".me, .peer-line")).toBeNull();
+  expect(get(".me, [data-subagent-asked]")).toBeNull();
   expect(get("[data-reply]").textContent).toContain("I found a gap.");
   read.mockResolvedValueOnce({ ...native, steps: [{ kind: "progress", text: "Verified" }] });
   view.changed!(-5);

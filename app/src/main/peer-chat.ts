@@ -51,10 +51,10 @@ export const peerCount = (tasks: readonly HandoffView[]): number => Math.max(1, 
 
 const personHTML = (person: PeerPerson): string => `<span class="peer-person">${person.face}<b>${esc(person.name)}</b></span>`;
 
-export function peerLineHTML(person: PeerPerson, body: string, attrs: string, note = ""): string {
+export function peerLineHTML(person: PeerPerson, body: string, attrs: string): string {
   return `<li class="tn peer-line"${attrs}><div class="ra" style="--member-accent:${esc(person.accent)}">` +
       `<span class="ra-face">${person.face}</span><div class="ra-body">` +
-      `<b class="peer-who" style="--peer-accent:${esc(person.accent)}">${esc(person.name)}${note ? ` <span class="peer-note">${esc(note)}</span>` : ""}</b>${body}</div></div></li>`;
+      `<b class="peer-who" style="--peer-accent:${esc(person.accent)}">${esc(person.name)}</b>${body}</div></div></li>`;
 }
 
 function peerPage(host: number, tasks: readonly HandoffView[], people: PeerPeople, now = Date.now()): ConversationPage {

@@ -10,7 +10,7 @@ import { t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { messageHTML, type KnownFiles } from "./message-content";
 import { effortText, modelDisplayName } from "./model-picker";
-import { openPeerChat, peerLineHTML, type PeerPeople, type PeerPerson } from "./peer-chat";
+import { openPeerChat, type PeerPeople, type PeerPerson } from "./peer-chat";
 import { bookkeeping, dayHTML, emptyTimelineState, livePresenceHTML, reasonText, turnHTML } from "./timeline";
 import type { AgentTurn, SubagentConversation } from "./types";
 import { esc, iconButton, toaster } from "./ui";
@@ -58,8 +58,9 @@ function header(who: PeerPerson, task: Subagent, number: number, total: number) 
 function askedHTML(who: PeerPerson, files: KnownFiles, detail?: SubagentConversation): string {
   const asked = [detail?.goal, detail?.context].filter(Boolean).join("\n\n");
   if (!asked) return "";
+  const line = `<b class="peer-who subagent-asked" style="--peer-accent:${esc(who.accent)}">${who.face}${esc(who.name)} <span class="peer-note">${esc(t("delegate.asked"))}</span></b>`;
   const body = `<div class="chat-message" data-path-member="${detail!.member_id}"><div class="ans"><div class="message-text">${messageHTML(asked, "", true, [], files)}</div></div></div>`;
-  return peerLineHTML(who, body, " data-subagent-asked", t("delegate.asked"));
+  return `<li class="tn" data-subagent-asked><div class="ra" style="--member-accent:${esc(who.accent)}"><div class="ra-body">${line}${body}</div></div></li>`;
 }
 
 function threadRows(task: Subagent, who: PeerPerson, open: boolean, detail?: SubagentConversation, known?: KnownFiles): string {
