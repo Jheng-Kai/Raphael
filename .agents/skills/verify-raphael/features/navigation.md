@@ -21,6 +21,13 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
+- **Desktop shortcuts (R-TRAY-01, native).** Check the plain blue slime and its two white eyes in the macOS Dock and menu bar
+  and on the Windows taskbar and notification area on light and dark backgrounds. Click the menu bar icon or right-click the
+  notification icon. Check the current conversation, search (`chat.searchAll`), new teammate (`members.newMember`), settings
+  and quit in order. A running background task adds a stop action above settings. Change the interface language and check the menu again.
+  Start a draft and open search or the new teammate form from the tray. Its field has focus. Repeating the action keeps the
+  field's contents and the draft. Neither action bypasses the first-run guide. Dictation history and the dictionary stay in Dictation.
+  Microphone selection stays in settings.
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
   it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, the field's edge in the light, no
   tooltip): its words (medium weight) and the connected apps' marks (up to three) are one group centred in it, the marks right after the

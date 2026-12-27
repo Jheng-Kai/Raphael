@@ -1050,9 +1050,9 @@ export interface MicAccess {
 
 export type MicrophonePermission = "allowed" | "undecided" | "denied" | "restricted";
 
-export type TrayPage = "agent" | "history" | "dictionary" | "settings";
+export type TrayPage = "agent" | "settings";
 
-export type TrayAction = "add-word";
+export type TrayAction = "search" | "new";
 
 export type PageId = "agent" | "dictation" | "history" | "dictionary" | "settings";
 export type MainPageId = Exclude<PageId, "settings" | "history" | "dictionary">;
@@ -1061,7 +1061,7 @@ export type DictationTab = "overview" | "history" | "dictionary";
 export type SettingsPane = "general" | "memory" | "appearance" | "dictation" | "agent" | "tools" | "skills" | "safety" | "connections" | "messaging" | "models" | "usage" | "data" | "about";
 
 export type AgentDraft = `draft:${string}`;
-export type PageArgument = "computer" | "raphael" | SettingsPane | AgentDraft | `repair:${string}:${string}` | `member-settings:${number}` | `skill:${number}`;
+export type PageArgument = "computer" | "raphael" | TrayAction | SettingsPane | AgentDraft | `repair:${string}:${string}` | `member-settings:${number}` | `skill:${number}`;
 
 export interface Page {
   readonly id: PageId;

@@ -34,15 +34,14 @@ static FORWARDER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 #[serde(rename_all = "lowercase")]
 pub enum TrayPage {
     Agent,
-    History,
-    Dictionary,
     Settings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TrayAction {
-    AddWord,
+    Search,
+    New,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -1480,13 +1479,11 @@ pub async fn apply_changes<E: Effects>(
     }
     if old.ui_language != new.ui_language {
         effects.ui_language(&new.ui_language);
+        effects.tray_menu();
     }
     let learning_enabled = new.dictation && new.auto_learn;
     if (old.dictation && old.auto_learn) != learning_enabled {
         effects.auto_learn(learning_enabled);
-    }
-    if microphone_changed || old.ui_language != new.ui_language || old.dictation != new.dictation {
-        effects.tray_menu();
     }
     Ok(())
 }
@@ -1519,15 +1516,6 @@ async fn change_device_settings<E: Effects>(
         format!("設定已經生效，但無法存檔：{err}")
     })?;
     Ok(new)
-}
-
-pub async fn set_microphone(app: &AppHandle, name: Option<&str>) -> Result<(), String> {
-    let store = app
-        .try_state::<DeviceStore>()
-        .ok_or("the device settings are not loaded")?;
-    let effects = AppEffects { app: app.clone() };
-    set_device_settings(&store, &effects, &json!({ "microphone": name })).await?;
-    Ok(())
 }
 
 pub async fn allow_computer_app(app: &AppHandle, exe: &str, name: &str) -> Result<(), String> {
@@ -2551,7 +2539,6 @@ async fn restore_from(app: &AppHandle) {
         None => None,
     };
     restore_core(core.inner().as_ref(), microphone.as_deref(), &MONITORING).await;
-    crate::tray::rescan(app);
 }
 
 async fn restore_core<C: CoreApi>(core: &C, microphone: Option<&str>, monitoring: &AtomicBool) {
@@ -4294,19 +4281,27 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&MainEvent::TrayOpen {
-                page: TrayPage::Dictionary,
-                action: Some(TrayAction::AddWord)
+                page: TrayPage::Agent,
+                action: Some(TrayAction::Search)
             })
             .unwrap(),
-            r#"{"type":"TrayOpen","page":"dictionary","action":"add-word"}"#
+            r#"{"type":"TrayOpen","page":"agent","action":"search"}"#
         );
         assert_eq!(
             serde_json::to_string(&MainEvent::TrayOpen {
-                page: TrayPage::History,
+                page: TrayPage::Agent,
+                action: Some(TrayAction::New)
+            })
+            .unwrap(),
+            r#"{"type":"TrayOpen","page":"agent","action":"new"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&MainEvent::TrayOpen {
+                page: TrayPage::Settings,
                 action: None
             })
             .unwrap(),
-            r#"{"type":"TrayOpen","page":"history"}"#
+            r#"{"type":"TrayOpen","page":"settings"}"#
         );
         assert_eq!(
             serde_json::to_string(&MainEvent::TemplateFile).unwrap(),
@@ -4744,11 +4739,7 @@ mod tests {
         apply_changes(&fake, &old, &new).await.unwrap();
         assert_eq!(
             fake.done(),
-            [
-                "microphone 耳機麥克風",
-                "overlay 150 off zh-TW",
-                "tray_menu"
-            ]
+            ["microphone 耳機麥克風", "overlay 150 off zh-TW"]
         );
 
         let fake = Fake::default();
@@ -4793,7 +4784,7 @@ mod tests {
         off.apply_patch(&json!({"dictation": false})).unwrap();
 
         apply_changes(&fake, &on, &off).await.unwrap();
-        assert_eq!(fake.done(), ["bindings F9", "tray_menu"]);
+        assert_eq!(fake.done(), ["bindings F9"]);
         let disabled = fake.bound.lock().unwrap().clone().unwrap();
         assert_ne!(disabled, bindings_of(&on));
         assert_eq!(disabled.agent, ["F8"]);
@@ -4919,15 +4910,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_tray_menu_follows_the_microphone_and_the_language_and_nothing_else() {
+    async fn only_a_saved_language_change_redraws_the_tray_menu() {
         let fake = Fake::default();
         let (old, new) = changed(json!({"microphone": "耳機麥克風"}));
         apply_changes(&fake, &old, &new).await.unwrap();
-        assert_eq!(fake.done(), ["microphone 耳機麥克風", "tray_menu"]);
+        assert_eq!(fake.done(), ["microphone 耳機麥克風"]);
 
         let fake = Fake::default();
         apply_changes(&fake, &new, &old).await.unwrap();
-        assert_eq!(fake.done(), ["microphone default", "tray_menu"]);
+        assert_eq!(fake.done(), ["microphone default"]);
 
         let fake = Fake::default();
         let (old, new) = changed(json!({"ui_language": "en"}));

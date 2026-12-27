@@ -24,6 +24,12 @@ describe("artwork shipped in the repository", () => {
     expect(existsSync(join(tauri, "icons", "icon.ico"))).toBe(true);
   });
 
+  it("uses the desktop icon in the app and a separate drawing for the tray", () => {
+    const icon = (name) => readFileSync(join(tauri, "icons", name));
+    expect(icon("icon.png").equals(readFileSync(join(app, "public", "brand", "app-icon.png")))).toBe(true);
+    expect(icon("tray-icon.png").equals(icon("32x32.png"))).toBe(false);
+  });
+
   it("serves the in-app artwork from public/brand", () => {
     for (const name of ["app-icon.png", "raphael-portrait.png", "glyph-ring.png"]) pngSize(join(app, "public", "brand", name));
   });

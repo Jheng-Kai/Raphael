@@ -117,7 +117,8 @@ import {
   wantsRefresh,
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, Member, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
-import { closeAndPress } from "../dismissals";
+import { closeAndPress, hasOpenLayer } from "../dismissals";
+import { isTrayAction } from "../tray-open";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
@@ -3241,7 +3242,7 @@ export function createAgent(app: AppContext, places?: {
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
       const draft = draftText(arg);
       const refocus = (): void => {
-        if (!members.settings.isOpen() && (!wasVisible || draft !== null)) focusComposer();
+        if (!isTrayAction(arg) && !members.settings.isOpen() && (!wasVisible || draft !== null)) focusComposer();
       };
       void load(false).then(() => {
         if (visible && !scroller.hidden && (!wasVisible || draft !== null)) {
@@ -3267,6 +3268,7 @@ export function createAgent(app: AppContext, places?: {
       void readQuotas();
       void readSignin();
       if (draft !== null) putExample(draft);
+      if (isTrayAction(arg) && !hasOpenLayer()) members.command(arg);
       void api
         .agentQuestionOpen()
         .then((open) => {

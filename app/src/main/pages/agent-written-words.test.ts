@@ -57,7 +57,7 @@ function mount(): void {
   agent.show();
 }
 const pick = async (id: number): Promise<void> => { $(`.mb-col [data-member="${id}"]`).click(); await flush(); };
-const write = (words: string, input = composer()): void => { input.focus(); input.value = words; input.dispatchEvent(new Event("input", { bubbles: true })); };
+const write = (words: string, input: HTMLTextAreaElement | HTMLInputElement = composer()): void => { input.focus(); input.value = words; input.dispatchEvent(new Event("input", { bubbles: true })); };
 const arrive = async (next: AgentTurn): Promise<void> => {
   stored[3] = [next, ...stored[3]!.filter(turn => turn.id !== next.id)];
   tell({ type: "AgentTurn", turn_id: next.id, member_id: 3 }); await vi.waitFor(() => expect($(`.tn[data-id="${next.id}"]`)).not.toBeNull()); await flush();
@@ -99,6 +99,22 @@ beforeEach(() => {
   });
 });
 afterEach(async () => { closeMenu(); agent.hide(); await flush(); document.body.innerHTML = ""; });
+
+test.each([["search", ".side-search-input"], ["new", "#mb-new-name"]] as const)("the tray's %s command keeps focus and the unsent draft", async (action, field) => {
+  mount(); await flush();
+  write("A draft in progress");
+  agent.hide();
+  agent.show(action); await flush();
+  const input = $<HTMLInputElement>(field);
+  expect(document.activeElement).toBe(input);
+  write("A partial name", input);
+  agent.show(action); await flush();
+  expect(document.querySelectorAll(field)).toHaveLength(1);
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe("A partial name");
+  expect(composer().value).toBe("A draft in progress");
+  expect(api.agentAskText).not.toHaveBeenCalled();
+});
 
 const LETTER = "Dear Ann, thank you for the figures. Two things are missing";
 const COLLEAGUE = turn(37, 3, { scope: "exchange", route: "exchange", source: "member", peer_id: 4, question: "Which figures did you use?", text: "The ones from May", session_id: "handoff:9" });

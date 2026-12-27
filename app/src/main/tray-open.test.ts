@@ -1,42 +1,43 @@
 import { describe, expect, test } from "vitest";
 import { followTray, type TrayTarget } from "./tray-open";
-import type { MainEvent } from "./types";
+import type { MainEvent, TrayAction, TrayPage } from "./types";
 
 function fakeWindow(inGuide = false): TrayTarget & { done: string[] } {
   const done: string[] = [];
   return {
     done,
     inGuide: () => inGuide,
-    go: (page) => void done.push(`go ${page}`),
-    addWord: () => void done.push("add word"),
+    go: (page, action) => void done.push(action ? `${page} ${action}` : page),
   };
 }
 
-const open = (page: "agent" | "history" | "dictionary" | "settings", action?: "add-word"): MainEvent => ({ type: "TrayOpen", page, action });
+const open = (page: TrayPage, action?: TrayAction): MainEvent => ({ type: "TrayOpen", page, action });
 
 describe("the tray's choice of a page", () => {
-  test.each(["agent", "history", "dictionary", "settings"] as const)("opens the %s page and nothing more", (page) => {
+  test.each(["agent", "settings"] as const)("opens the %s page and nothing more", (page) => {
     const target = fakeWindow();
     followTray(open(page), target);
-    expect(target.done).toEqual([`go ${page}`]);
+    expect(target.done).toEqual([page]);
   });
 
-  test("adding a word goes to the dictionary first, then puts the cursor in the word", () => {
+  test("search and new teammate open the same commands as the keyboard", () => {
     const target = fakeWindow();
-    followTray(open("dictionary", "add-word"), target);
-    expect(target.done).toEqual(["go dictionary", "add word"]);
+    followTray(JSON.parse('{"type":"TrayOpen","page":"agent","action":"search"}'), target);
+    followTray(JSON.parse('{"type":"TrayOpen","page":"agent","action":"new"}'), target);
+    expect(target.done).toEqual(["agent search", "agent new"]);
   });
 
-  test("an action that belongs to the dictionary does nothing on another page", () => {
+  test("settings ignores conversation commands and old dictation destinations stay closed", () => {
     const target = fakeWindow();
-    followTray(open("history", "add-word"), target);
-    expect(target.done).toEqual(["go history"]);
+    followTray(open("settings", "new"), target);
+    followTray(JSON.parse('{"type":"TrayOpen","page":"dictionary","action":"add-word"}'), target);
+    followTray(JSON.parse('{"type":"TrayOpen","page":"history"}'), target);
+    expect(target.done).toEqual(["settings"]);
   });
 
-  test("the first-run guide stays in front, even when the tray asks for the dictionary", () => {
+  test("the first-run guide stays in front of every tray destination", () => {
     const target = fakeWindow(true);
-    followTray(open("dictionary", "add-word"), target);
-    followTray(open("settings"), target);
+    for (const event of [open("agent"), open("agent", "search"), open("agent", "new"), open("settings")]) followTray(event, target);
     expect(target.done).toEqual([]);
   });
 
@@ -45,15 +46,5 @@ describe("the tray's choice of a page", () => {
     followTray({ type: "Level", value: 0.5 }, target);
     followTray({ type: "LearnLimited", app: "vscode", reason: "accessibility_off" }, target);
     expect(target.done).toEqual([]);
-  });
-
-  test("the event is the shape Rust sends", () => {
-    const sent = JSON.parse('{"type":"TrayOpen","page":"dictionary","action":"add-word"}') as MainEvent;
-    const target = fakeWindow();
-    followTray(sent, target);
-    expect(target.done).toEqual(["go dictionary", "add word"]);
-    const plain = JSON.parse('{"type":"TrayOpen","page":"history"}') as MainEvent;
-    followTray(plain, target);
-    expect(target.done).toEqual(["go dictionary", "add word", "go history"]);
   });
 });
