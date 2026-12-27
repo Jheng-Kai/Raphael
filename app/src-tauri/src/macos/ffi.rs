@@ -388,6 +388,7 @@ pub const kIOReturnSuccess: IOReturn = 0;
 
 #[link(name = "IOKit", kind = "framework")]
 unsafe extern "C" {
+    pub fn IOPMCopyAssertionsByProcess(assertions: *mut CFDictionaryRef) -> IOReturn;
     pub fn IOPMAssertionCreateWithName(
         assertion_type: CFStringRef,
         level: u32,
