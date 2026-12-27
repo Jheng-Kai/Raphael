@@ -204,7 +204,6 @@ pub fn dict(pairs: &[(CFStringRef, CFTypeRef)]) -> Option<Cf> {
     }
 }
 
-#[cfg(test)]
 pub fn number(value: i64) -> Cf {
     unsafe {
         Cf::owned(CFNumberCreate(

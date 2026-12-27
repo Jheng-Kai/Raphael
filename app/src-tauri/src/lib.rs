@@ -76,6 +76,10 @@ fn panic_report(thread: Option<&str>, location: Option<&std::panic::Location<'_>
 }
 
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    if media::MacMedia::player_probe() {
+        return;
+    }
     let launched_at = Instant::now();
     log_panics();
     #[cfg(windows)]

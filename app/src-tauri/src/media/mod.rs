@@ -228,6 +228,7 @@ fn run<T: Transport>(held: &mut Held<T>, settle: Duration, inbox: &Receiver<Comm
         } else {
             inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
         };
+        let next = next.map(|command| inbox.try_iter().last().unwrap_or(command));
         match next {
             Ok(Command::Pause) => pausing = true,
             Ok(Command::Resume) => {
@@ -700,6 +701,31 @@ mod tests {
         drop(worker);
         assert_eq!(fake.calls(), ["pause music", "play music"]);
         assert_eq!(fake.playback("music"), Playing, "nothing stays paused");
+    }
+
+    #[test]
+    fn a_late_pause_does_not_resume_audio_into_the_next_recording() {
+        let fake = Fake::with(&[("music", Playing)]);
+        let (began, release) = fake.stick();
+        let pings = fake.pings();
+        let transport = fake.clone();
+        let worker = Worker::start(move || Some(transport), Duration::ZERO);
+        worker.pause();
+        began.recv_timeout(Duration::from_secs(10)).unwrap();
+        worker.resume();
+        fake.open("video");
+        worker.pause();
+        release.send(()).unwrap();
+        for _ in 0..2 {
+            pings.recv_timeout(Duration::from_secs(10)).unwrap();
+        }
+        assert_eq!(fake.calls(), ["pause music", "pause video"]);
+        worker.resume();
+        drop(worker);
+        assert_eq!(
+            fake.calls(),
+            ["pause music", "pause video", "play music", "play video"]
+        );
     }
 
     #[test]
