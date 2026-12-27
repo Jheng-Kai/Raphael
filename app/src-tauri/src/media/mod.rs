@@ -96,6 +96,10 @@ pub trait Transport {
     fn list(&mut self) -> Result<Vec<Listed<Self::Session>>, Failure>;
     fn pause(&mut self, sessions: Vec<Self::Session>) -> Vec<Outcome>;
     fn play(&mut self, sessions: Vec<Self::Session>) -> Vec<Outcome>;
+
+    fn refresh_pauses(&mut self, _paused: &mut Vec<String>) -> Option<Duration> {
+        None
+    }
 }
 
 struct Held<T: Transport> {
@@ -225,6 +229,8 @@ fn run<T: Transport>(held: &mut Held<T>, settle: Duration, inbox: &Receiver<Comm
     loop {
         let next = if pausing {
             inbox.recv_timeout(settle)
+        } else if let Some(interval) = held.transport.refresh_pauses(&mut held.paused) {
+            inbox.recv_timeout(interval)
         } else {
             inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
         };
@@ -238,8 +244,9 @@ fn run<T: Transport>(held: &mut Held<T>, settle: Duration, inbox: &Receiver<Comm
                 held.resume();
             }
             Err(RecvTimeoutError::Timeout) => {
-                pausing = false;
-                held.pause();
+                if std::mem::take(&mut pausing) {
+                    held.pause();
+                }
             }
             Err(RecvTimeoutError::Disconnected) => return,
         }

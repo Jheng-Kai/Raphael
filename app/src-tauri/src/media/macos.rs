@@ -88,6 +88,10 @@ struct Player {
 }
 
 impl Player {
+    fn key(&self) -> String {
+        format!("now-playing:{}:{}", self.pid, self.identifier)
+    }
+
     fn current() -> Result<Option<Self>, Failure> {
         let exe =
             std::env::current_exe().map_err(|e| Failure::Os(e.raw_os_error().unwrap_or(-1)))?;
@@ -201,19 +205,36 @@ enum Session {
 
 struct Players {
     remote: Option<MediaRemote>,
+    watched: Option<Player>,
 }
 
 impl Players {
     fn new() -> Self {
         Self {
             remote: MediaRemote::load(),
+            watched: None,
         }
+    }
+
+    fn watch_audio(
+        &mut self,
+        paused: &mut Vec<String>,
+        read: impl FnOnce(i32) -> Audio,
+    ) -> Option<Duration> {
+        let player = self.watched.as_ref()?;
+        if !paused.is_empty() && read(player.pid) == Audio::Idle {
+            return Some(Duration::from_secs(1));
+        }
+        let key = player.key();
+        paused.retain(|app| *app != key);
+        self.watched = None;
+        None
     }
 }
 
 fn now_playing(player: Option<Player>, playing: bool, activity: Audio) -> Listed<Session> {
     let app = match &player {
-        Some(p) => format!("now-playing:{}:{}", p.pid, p.identifier),
+        Some(p) => p.key(),
         None => "now-playing".to_owned(),
     };
     let (playback, assertion) = match (playing, activity) {
@@ -269,6 +290,10 @@ impl Transport for Players {
         Ok(listed)
     }
 
+    fn refresh_pauses(&mut self, paused: &mut Vec<String>) -> Option<Duration> {
+        self.watch_audio(paused, audio)
+    }
+
     fn pause(&mut self, sessions: Vec<Session>) -> Vec<Outcome> {
         sessions
             .into_iter()
@@ -285,7 +310,7 @@ impl Transport for Players {
 }
 
 impl Players {
-    fn command(&self, session: Session, play: bool) -> Outcome {
+    fn command(&mut self, session: Session, play: bool) -> Outcome {
         match session {
             Session::NowPlaying(player, assertion) => {
                 let Some(remote) = &self.remote else {
@@ -294,14 +319,18 @@ impl Players {
                 if !matches!(Player::current(), Ok(current) if current == player) {
                     return Ok(false);
                 }
-                if let (Some(player), Some(id)) = (&player, assertion) {
-                    if play || audio(player.pid) != Audio::Active(id) || !remote.send(PAUSE) {
+                if let (Some(target), Some(id)) = (&player, assertion) {
+                    if play || audio(target.pid) != Audio::Active(id) || !remote.send(PAUSE) {
                         return Ok(false);
                     }
-                    return Ok(released_after_pause(id, |delay| {
+                    let released = released_after_pause(id, |delay| {
                         std::thread::sleep(delay);
-                        audio(player.pid)
-                    }));
+                        audio(target.pid)
+                    });
+                    if released {
+                        self.watched = player;
+                    }
+                    return Ok(released);
                 }
                 if play && player.as_ref().is_some_and(|p| audio(p.pid) != Audio::Idle) {
                     return Ok(false);
@@ -503,6 +532,29 @@ mod tests {
             session("", true, Audio::Unknown).playback,
             Playback::Playing
         );
+    }
+
+    #[test]
+    fn renewed_audio_cancels_only_the_matching_resume_even_if_it_stops_again() {
+        for activity in [Audio::Active(82), Audio::Unknown] {
+            let mut players = Players {
+                remote: None,
+                watched: Player::parse("42:main").unwrap(),
+            };
+            let mut paused = vec!["music".to_owned(), "now-playing:42:main".to_owned()];
+            assert!(
+                players
+                    .watch_audio(&mut paused, |pid| {
+                        assert_eq!(pid, 42);
+                        Audio::Idle
+                    })
+                    .is_some()
+            );
+            assert_eq!(paused.len(), 2);
+            assert_eq!(players.watch_audio(&mut paused, |_| activity), None);
+            assert_eq!(players.watch_audio(&mut paused, |_| Audio::Idle), None);
+            assert_eq!(paused, ["music"]);
+        }
     }
 
     #[test]
