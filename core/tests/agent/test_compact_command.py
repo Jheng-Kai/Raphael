@@ -69,7 +69,7 @@ async def test_compact_summarizes_the_earlier_conversation_now_and_keeps_the_lat
 async def test_words_beside_compact_are_an_ordinary_message(make_rig):
     rig = make_rig()
     assert not rig.service._compacts(type("Ask", (), {"original_text": None, "text": "/compact now", "attachments": (),
-                                                      "nested": False, "source": "app"})())
+                                                      "nested": False, "source": "app", "side": None})())
 
 
 async def test_compact_typed_while_the_member_works_waits_for_the_turn_to_end_and_never_reaches_its_model(make_rig, client):
@@ -186,7 +186,7 @@ async def test_compact_answers_no_question_the_member_asked(make_rig):
     rig.service._background = SimpleNamespace(owner_questions=SimpleNamespace(
         close_for_message=lambda **fields: said.append(fields["said"]), for_turns=lambda ids: {}))
     for text in ("/compact", "Monday"):
-        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app",
+        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app", side=None,
                                                             conversation_id=1, speaker=SimpleNamespace(id=0)))
     assert said == ["Monday"]
 
