@@ -6,8 +6,29 @@ from copy import deepcopy
 
 import httpx
 
+from raphael_core.background.tasks import Task
 from raphael_core.brain.meter import Usage
 from raphael_core.brain.openrouter import ChatTurn, OpenRouterError
+
+
+def message_args(text, *, end_turn=False):
+    return {"message": text, "end_turn": end_turn, "question": "Continue?", "options": ["Continue"], "show_options": False}
+
+
+MESSAGE_SCRIPT = inspect.getsource(message_args)
+
+
+def running_task(**fields):
+    empty = dict.fromkeys(("started_at_ms", "finished_at_ms", "report_prefix", "report_text", "report_detail", "reason"))
+    return Task(**{"id": 1, "created_at_ms": 0, "state": "running", "language": "en", "model_calls": 0, "tool_calls": 0,
+                   "cost_usd": 0.0, **empty, **fields})
+
+
+async def cli_send(request, text):
+    async with httpx.AsyncClient(headers={"Authorization": "Bearer " + request["token"]}) as http:
+        response = await http.post(request["endpoint"], json={"jsonrpc": "2.0", "id": 77, "method": "tools/call",
+            "params": {"name": "send_message", "arguments": message_args(text)}})
+        assert not response.json()["result"]["isError"], response.text
 
 
 def reply(content="", *, calls=(), model="test/model", reasoning="", usage=Usage(),
@@ -40,11 +61,33 @@ class Wait:
         self._released.set()
 
 
+class DeliveryReminders:
+    def __init__(self):
+        self.calls = []
+        self.replies = []
+
+    def handles(self, messages):
+        from raphael_core.agent.chat_messages import AFTER_WORK, REMINDER
+        return bool(messages) and messages[-1].get("role") == "user" and messages[-1].get("content") in (REMINDER, AFTER_WORK)
+
+    async def answer(self, kwargs):
+        self.calls.append(deepcopy(kwargs))
+        if not self.replies:
+            return ChatTurn("", [], kwargs["model"], 0, 0, 0, 0)
+        result = self.replies.pop(0)
+        if callable(result):
+            result = await result(**kwargs)
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+
 class ScriptedModel:
     def __init__(self, *turns, text=(), json_replies=()):
         self.replies = list(turns)
         self.text_replies = list(text)
         self.json_replies = list(json_replies)
+        self.reminders = DeliveryReminders()
         self.chat_calls = []
         self.text_calls = []
         self.json_calls = []
@@ -62,6 +105,8 @@ class ScriptedModel:
         return answer
 
     async def chat_tools(self, **kwargs):
+        if self.reminders.handles(kwargs.get("messages")):
+            return await self.reminders.answer(kwargs)
         return await self._answer("chat_tools", self.replies, self.chat_calls, kwargs)
 
     async def chat_text(self, **kwargs):
@@ -110,13 +155,22 @@ def sse(*packets):
 
 
 class HttpRecorder:
-    def __init__(self, *responses):
+    def __init__(self, *responses, reminder=None):
+        self.reminder = reminder
+        self.reminders = []
         self.requests = []
         self.responses = deque(responses)
         self.transport = httpx.MockTransport(self._record)
 
     async def _record(self, request):
         await request.aread()
+        if self.reminder and request.content:
+            from raphael_core.agent.chat_messages import REMINDER
+            body = json.loads(request.content)
+            messages = body.get("messages") or body.get("input")
+            if messages and REMINDER in str(messages[-1]):
+                self.reminders.append(request)
+                return self.reminder()
         self.requests.append(request)
         assert self.responses, f"an unexpected {request.method} request to {request.url}"
         return self.responses.popleft()

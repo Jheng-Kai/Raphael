@@ -305,3 +305,18 @@ async def test_host_tool_path_works_in_browser_upload_and_downloads_keep_ownersh
             assert (await host_call(tools, "attachment_to_computer", {"id": entry["id"]})).ok
             with pytest.raises(RpcError):
                 store.owned_path(entry["id"], "conversation:4")
+
+
+@pytest.mark.parametrize("name, opens", [("report.html", True), ("notes.TXT", True),
+                                         ("changes.diff", True), ("run.sh", True), ("Makefile", True), ("report.unknown", False)])
+async def test_a_member_is_told_when_the_owner_cannot_open_the_file_it_attached(tmp_path, name, opens):
+    conn = connect(":memory:")
+    store = AttachmentStore(tmp_path, conn)
+    tools = HostComputerTools(LocalVm(tmp_path, settings=SettingsStore(conn)), conn, BROWSER_OPEN, attachments=store)
+    workspace = tools.folders(1)[0]
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / name).write_text("+ added", encoding="utf-8")
+    with attachment_access("conversation:3"):
+        told = json.loads((await host_call(tools, "attach_file", {"path": str(workspace / name)})).text)
+        assert store.owned_path(told["attachment"]["id"]).read_text(encoding="utf-8") == "+ added"
+    assert ("cannot open this type" in told.get("note", "")) is not opens

@@ -81,6 +81,23 @@ async def test_the_background_engine_runs_each_step_as_its_member_and_raphael_wr
     assert feed[0] and feed[0] == opening(told[0])
 
 
+@pytest.mark.parametrize("steps", [STEPS[:1], STEPS])
+async def test_an_intentionally_silent_task_report_creates_no_replacement_message_or_feed_entry(app, steps):
+    replies = [report("Step finished.") for _ in steps] if len(steps) > 1 else []
+    app.background._client = ScriptedModel(*replies, turn("(pass)"))
+    task = await started(app, steps=steps)
+    done = await settled(app, task)
+    assert done["state"] == "review" and done["done"] == len(steps)
+    report_id = app.proactive.store.job(task["id"]).report_turn_id
+    record = app.agent._history.get(report_id)
+    assert record.status == "done" and not record.text and app.agent._history.silent(report_id)
+    assert all(turn.id != report_id for turn in app.agent._history.search("sample", member_id=record.member_id))
+    assert app._conn.execute("SELECT 1 FROM agent_turns WHERE session_id LIKE ?",
+                             (f"proactive:{task['id']}:feed:review:%",)).fetchone() is None
+    assert not any(thread == task["conversation_id"] and first == report_id
+                   for _, thread, first in app.members.store.unread_threads())
+
+
 async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a_task(app):
     main = app.agent.conversations.main(0)
     task = await started(app)

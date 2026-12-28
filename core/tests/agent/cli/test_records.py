@@ -242,3 +242,33 @@ def test_a_members_cli_folders_move_into_its_own_folder_and_keep_their_native_se
 def test_the_records_folder_is_named_as_claude_code_names_it():
     assert project_name(PureWindowsPath(r"C:\Users\owner\.raphael\cli-workspaces\3\claude")) == "C--Users-owner--raphael-cli-workspaces-3-claude"
     assert project_name("/Users/owner/.raphael/cli-workspaces/3/claude") == "-Users-owner--raphael-cli-workspaces-3-claude"
+
+
+def test_startup_removes_leftover_member_logins_even_without_an_old_workspace(tmp_path, monkeypatch):
+    monkeypatch.setattr(records, "native_directory", lambda name: None)
+    members = tmp_path / "members"
+    file = members / "1/cli/turn/codex/home/auth.json"
+    touch(file, OLD, "leftover")
+    kept = tmp_path / ".codex/auth.json"
+    touch(kept, OLD, "stored")
+    records.gather(tmp_path, members, tmp_path / "projects", {"1"})
+    assert not file.exists()
+    assert kept.read_text() == "stored"
+
+
+def test_startup_removes_only_the_login_links_left_by_interrupted_cli_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(records, "native_directory", lambda name: None)
+    members = tmp_path / "members"
+    account = tmp_path / "account"
+    touch(account, OLD, "stored")
+    stored = members / "1/cli/another/copilot/home/config.json"
+    touch(stored, OLD, "unlinked")
+    links = [members / "1/cli/turn/copilot/home/config.json",
+             members / "1/cli/turn/gemini/home/.gemini/antigravity-cli/antigravity-oauth-token",
+             records.workspace_root(tmp_path) / "models/copilot/home/config.json"]
+    for link in links:
+        link.parent.mkdir(parents=True)
+        link.hardlink_to(account)
+    records.gather(tmp_path, members, tmp_path / "projects", {"1"})
+    assert not any(link.exists() for link in links)
+    assert stored.read_text() == "unlinked" and account.read_text() == "stored"

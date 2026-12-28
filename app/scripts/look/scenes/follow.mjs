@@ -26,7 +26,7 @@ const newest = `.tn[data-id="${3000 + topics.length - 1}"]`;
 const probe = options => ({ action: "follow-probe", ...options });
 
 export default [
-  { ...scene("follow-reply-bottom", "Read at its bottom, a member's reply as it arrives (the owner's message, the work line, growing words, a late picture, the end of the work, paced bubbles, a reaction) keeps the thread at its bottom in every frame",
+  { ...scene("follow-reply-bottom", "A thread at the bottom stays there in every frame as the work line, complete messages, a late picture and a reaction arrive",
     [member(1), wait(newest), probe({ position: "bottom" }), wait('.tn[data-id="400000"] img[data-attachment][src]')], replying), motion: true },
   { ...scene("follow-reply-reading", "Read higher up, the same reply never moves the line the owner reads",
     [member(1), wait(newest), probe({ position: "up" })], replying), motion: true },

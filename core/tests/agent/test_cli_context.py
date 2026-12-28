@@ -204,7 +204,8 @@ async def test_overflow_keeps_explicit_owner_request_after_action(monkeypatch, t
         if attempt == 1 or fails_again:
             yield Event("error", "context_overflow")
         else:
-            yield Event("final", "Compared the files.")
+            await loop._tool("answer", "send_message", {"message": "Compared the files."})
+            yield Event("final", "Private.")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain, reply=published.append,
         owner_text="Compare outline.pdf; do not edit the team.",
@@ -520,7 +521,7 @@ async def test_the_window_a_cli_reported_sizes_its_next_loop(monkeypatch, tmp_pa
 
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver", FakeDriver)
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["fake"]})
-    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
     long = "<question>Request</question>" + "z" * 1_100_000
 
     async def submitted(model):
@@ -586,8 +587,7 @@ async def test_later_failure_keeps_a_real_message_already_published(monkeypatch,
 
     async def play(loop, attempt):
         if attempt == 1:
-            yield Event("text_delta", "A complete real reply.")
-            yield Event("message", "A complete real reply.", {"final": True})
+            await loop._tool("sent", "send_message", {"message": "A complete real reply."})
         assert [reply.text for reply in published] == ["A complete real reply."]
         yield Event("error", "context_overflow")
 
@@ -632,8 +632,8 @@ async def test_successful_messages_publish_once_as_they_complete(monkeypatch, tm
     published = []
 
     async def play(loop, attempt):
-        yield Event("message", "First answer.", {"id": "one", "final": True})
-        yield Event("message", "Second answer.", {"id": "two", "final": True})
+        await loop._tool("one", "send_message", {"message": "First answer."})
+        await loop._tool("two", "send_message", {"message": "Second answer."})
         assert [reply.text for reply in published] == ["First answer.", "Second answer."]
         yield Event("final", "Second answer.")
 
@@ -829,7 +829,7 @@ async def test_a_summary_that_ends_in_an_error_is_no_summary(monkeypatch, tmp_pa
     monkeypatch.setattr(compacting.Driver, "run", run)
     brains = CliBrains(home=tmp_path)
     monkeypatch.setattr(brains, "command", lambda name: ["fake"])
-    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
     summary = await compacting._native(brains, None, 5, "cli:claude:fake", 7, "kept")
     assert summary == ({"post_tokens": 900} if kept else None)
 
@@ -843,7 +843,7 @@ async def test_a_summary_that_says_nothing_is_given_up(monkeypatch, tmp_path):
     monkeypatch.setattr(compacting.Driver, "run", run)
     brains = CliBrains(home=tmp_path)
     monkeypatch.setattr(brains, "command", lambda name: ["fake"])
-    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    monkeypatch.setattr(brains, "logged_in", lambda name: True)
     assert await asyncio.wait_for(compacting._native(brains, None, 5, "cli:claude:fake", 7, "kept"), 5) is None
 
 
@@ -927,3 +927,26 @@ async def test_a_retried_cli_turn_is_told_the_rules_that_changed_while_it_was_in
     assert "Nobody" not in said
     saved = sessions.get_context(5, "cli:claude:fake", "kept", 7)["sections"]
     assert saved == {name: line_hashes(text) for name, text in sections.items()}
+
+
+@pytest.mark.parametrize("saved, configured, limit, expected, compacts", [
+    (258400, 828400, None, threshold_tokens(828400), False),
+    (828400, 258400, None, threshold_tokens(258400), True),
+    (258400, 828400, 160000, 160000, True),
+    (828400, None, None, threshold_tokens(258400), True),
+])
+async def test_codex_summary_follows_this_start_even_when_the_override_is_removed(monkeypatch, tmp_path, saved, configured, limit, expected, compacts):
+    from raphael_core.brain.windows import remember
+
+    rig, sessions, sent = near_limit_rig(monkeypatch, tmp_path, "codex", 230000, [
+        Event("compacted", data={"post_tokens": 900}), Event("final", "")])
+    remember(rig.loop.model, 258400)
+    sessions.put_context(5, rig.loop.model, "full-session", {"turn": 4, "tokens": 230000, "window": saved, "custom_window": True}, 7)
+    if configured:
+        home = tmp_path / ".codex"
+        home.mkdir()
+        (home / "config.toml").write_text(f"model_context_window = {configured}\n" +
+                                          (f"model_auto_compact_token_limit = {limit}" if limit else ""))
+    assert (await rig.loop.run()).final == "Done."
+    assert bool(sent) is compacts
+    assert rig.calls[0]["session"] == "full-session" and rig.calls[0]["compact_at"] == expected

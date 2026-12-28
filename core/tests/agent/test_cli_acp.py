@@ -115,6 +115,7 @@ def agent(tmp_path, monkeypatch):
 
     async def run(mode, **options):
         driver = Driver(Fake.id, [sys.executable, str(script), mode, str(record)], environ=dict(os.environ))
+        driver.ephemeral = options.pop("ephemeral", False)
         values = {"user": "question", "system": "persona", "endpoint": ENDPOINT, "token": "ephemeral", "permission": None,
                   "cwd": str(tmp_path / "conversation" / Fake.id), **options}
         events = [event async for event in driver.run(**values)]
@@ -141,6 +142,15 @@ async def test_an_acp_agent_is_offered_no_files_or_terminal_and_only_raphaels_se
         {"type": "http", "name": "raphael", "url": ENDPOINT, "headers": bearer},
         {"type": "http", "name": "computer", "url": COMPUTER, "headers": bearer}]}
     assert sent(seen, "session/prompt")[0]["params"] == {"sessionId": "s2", "prompt": [{"type": "text", "text": "question"}]}
+
+
+@pytest.mark.parametrize("no_tools", [True, False])
+async def test_a_side_chat_may_use_only_the_raphael_tools_it_was_offered(agent, no_tools):
+    _, seen = await agent("answer", ephemeral=True, no_tools=no_tools)
+    servers = sent(seen, "session/new")[0]["params"]["mcpServers"]
+    assert [server["name"] for server in servers] == ([] if no_tools else ["raphael"])
+    for identifier, option in ((7, "no" if no_tools else "yes"), (8, "no")):
+        assert answered(seen, identifier)["result"] == {"outcome": {"outcome": "selected", "optionId": option}}
 
 
 async def test_an_acp_agent_may_run_raphaels_tools_and_nothing_else(agent):

@@ -6,9 +6,36 @@ import base64
 from pathlib import Path
 
 import pytest
+from cli_signin_kit import calls, command, scripted
+from harness_kit import MESSAGE_SCRIPT
 
 from raphael_core.agent.cli.discovery import CliBrains
 from .test_answering import client, setup, member, typed  # noqa: F401
+
+
+CODEX_CHAT = MESSAGE_SCRIPT + '''import json, os, sys, urllib.request
+def chat_message(thread, text):
+    url = json.loads(next(arg for arg in sys.argv if arg.startswith("mcp_servers.raphael.url=")).partition("=")[2])
+    headers = {"Authorization": "Bearer " + os.environ["RAPHAEL_MCP_TOKEN"], "Content-Type": "application/json"}
+    arguments = message_args(text)
+    item = {"id": "delivery", "type": "mcpToolCall", "server": "raphael", "tool": "send_message", "arguments": arguments}
+    params = {"threadId": thread, "turnId": "turn", "item": item}
+    send({"method": "item/started", "params": params})
+    packet = {"jsonrpc": "2.0", "id": 77, "method": "tools/call", "params": {"name": "send_message", "arguments": arguments}}
+    request = urllib.request.Request(url, data=json.dumps(packet).encode(), headers=headers)
+    assert not json.load(urllib.request.urlopen(request, timeout=15))["result"]["isError"]
+    send({"method": "item/completed", "params": params})
+'''
+
+
+SEND_CHAT = MESSAGE_SCRIPT + '''import json, sys, urllib.request
+from pathlib import Path
+def chat_message(text):
+    config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config")+1]).read_text())["mcpServers"]["raphael"]
+    packet = {"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"send_message","arguments":message_args(text)}}
+    request = urllib.request.Request(config["url"], data=json.dumps(packet).encode(), headers={**config["headers"],"Content-Type":"application/json"})
+    assert not json.load(urllib.request.urlopen(request, timeout=15))["result"]["isError"]
+'''
 
 
 @pytest.mark.parametrize("member_id", [0, 1])
@@ -21,11 +48,12 @@ async def test_native_service_sends_only_new_context_after_restart(setup, tmp_pa
     else:
         rig.settings.set("agent_model", "cli:claude")
     record = tmp_path / "prompts.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, sys
 from pathlib import Path
 packet = json.loads(sys.stdin.readline())
 with Path(RECORD).open("a", encoding="utf-8") as out:
     out.write(json.dumps(packet["message"]["content"]) + "\\n")
+chat_message("Complete.")
 print(json.dumps({"type":"result", "subtype":"success", "session_id":"same", "result":"Complete."}), flush=True)
 '''.replace("RECORD", repr(str(record))))
     await typed(rig, "First synthetic request", member_id, language="en")
@@ -67,7 +95,7 @@ print(json.dumps({"type":"result", "is_error":True, "subtype":"error_during_exec
 
 
 @pytest.mark.parametrize("member_id", [0, 1])
-async def test_claude_progress_is_stored_with_one_prefix(setup, tmp_path, member_id):
+async def test_claude_text_before_work_stays_private(setup, tmp_path, member_id):
     rig, team = setup
     if member_id:
         assert member(team, model="cli:claude").id == member_id
@@ -82,7 +110,7 @@ print(json.dumps({"type":"result", "subtype":"success", "result":"Checked."}), f
     await typed(rig, "Check this", member_id, language="zh-TW")
     [saved] = (await rig.call("agent.history.list", {"member_id": member_id}))["turns"]
     lines = [message["text"] for message in saved["messages"] if message["kind"] == "reply" and "正在檢查" in message["text"]]
-    assert len(lines) == 1 and lines[0].count("\u544a\u3002") == (0 if member_id else 1)
+    assert not lines and "Checked." in saved["text"]
 
 
 @pytest.mark.parametrize("name", ["claude", "codex"])
@@ -107,7 +135,7 @@ else:
     resumed = False
     for line in sys.stdin:
         msg = json.loads(line)
-        if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+        if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
         elif msg.get("method") in ("thread/start", "thread/resume"):
             resumed = msg["method"] == "thread/resume"
             send({"id":msg["id"], "result":{"thread":{"id":"images-session"}}})
@@ -134,7 +162,7 @@ else:
 
 
 @pytest.mark.parametrize("answer", ["", "The final answer."])
-async def test_completed_narration_stays_progress_and_the_terminal_answer_is_authoritative(setup, tmp_path, monkeypatch, answer):
+async def test_an_unsent_answer_gets_one_retry_and_private_narration_never_becomes_progress(setup, tmp_path, monkeypatch, answer):
     rig, team = setup
     teacher = member(team, model="cli:claude")
     monkeypatch.setattr("raphael_core.agent.cli.loop.RATE_LIMIT_WAITS_S", ())
@@ -151,7 +179,7 @@ print(json.dumps({"type":"result", "subtype":"success", "result":ANSWER}),flush=
     else:
         assert turn["status"] == "error"
         assert result["text"] == "Claude Code stopped before finishing its answer."
-        assert [message["text"] for message in turn["messages"] if message["kind"] == "progress"] == ["Still checking."] * 2
+        assert not [message for message in turn["messages"] if message["kind"] == "progress"]
         assert replies == [result["text"]]
 
 
@@ -175,26 +203,22 @@ print(json.dumps({"type":"result", "subtype":"error_during_execution", "is_error
     assert [message["text"] for message in saved["messages"] if message["kind"] == "reply"] == [result["text"]]
 
 
-@pytest.mark.parametrize("language,prefix", [("zh-TW", "答。"), ("en", "Answer. "), ("ja", "解。")])
-@pytest.mark.parametrize("wrapped", [False, True, "grouped"])
-async def test_raphael_frames_a_multi_message_reply_only_once(setup, tmp_path, language, prefix, wrapped):
+@pytest.mark.parametrize("language", ["zh-TW", "en", "ja"])
+async def test_each_message_arrives_whole_and_the_last_note_stays_private(setup, tmp_path, language):
     rig, _ = setup
     rig.settings.set("agent_model", "cli:claude")
-    parts = ["First.", "Second.", "Last."]
-    answer = "\n<<<next message>>>\n".join(f"《{prefix}{part}》" if wrapped is True else part for part in parts)
-    if wrapped == "grouped":
-        answer = f"《{prefix}{answer}》"
-    fake_brain(rig, tmp_path, '''import json, sys
+    parts = ["First.\n\nSecond.", "Last."]
+    fake_brain(rig, tmp_path, SEND_CHAT + """
 json.loads(sys.stdin.readline())
-print(json.dumps({"type":"result","subtype":"success","result":ANSWER}),flush=True)
-'''.replace("ANSWER", repr(answer)))
+for part in PARTS:
+    chat_message(part)
+print(json.dumps({"type":"result","subtype":"success","result":"Private."}), flush=True)
+""".replace("PARTS", repr(parts)))
     result = await typed(rig, "Explain", 0, language=language)
     [turn] = (await rig.call("agent.history.list", {}))["turns"]
-    assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == [
-        f"《{prefix}First.", "Second.", "Last.》",
-    ]
-    assert result["text"] == "First.\n\nSecond.\n\nLast."
-    assert result["messages"] == ["First.", "Second.", "Last."]
+    assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == parts
+    assert result["text"] == "\n\n".join(parts)
+    assert result["messages"] == parts
 
 
 def fake_brain(rig, tmp_path, script, *, name="claude"):
@@ -203,7 +227,7 @@ def fake_brain(rig, tmp_path, script, *, name="claude"):
     home = tmp_path / "home"
     (home / f".{name}").mkdir(parents=True)
     (home / f".{name}" / ("auth.json" if name == "codex" else ".credentials.json")).write_text("{}", encoding="utf-8")
-    rig.service._cli_brains = CliBrains(home=home, environ={**os.environ, "PYTHONUTF8": "1", "CODEX_HOME": str(home / ".codex")}, commands={name: [sys.executable, str(path)]}, settings=rig.service._settings)
+    rig.service._cli_brains = CliBrains(home=home, environ={**os.environ, "PYTHONUTF8": "1", "CODEX_HOME": str(home / ".codex")}, commands={name: scripted(path, name)}, settings=rig.service._settings)
 
 
 async def test_a_resumed_cli_turn_carries_the_team_as_it_is_now(setup, tmp_path, client):
@@ -211,14 +235,16 @@ async def test_a_resumed_cli_turn_carries_the_team_as_it_is_now(setup, tmp_path,
     teacher = member(team, model="cli:codex")
     writer = member(team, name="Writer", role="Writes")
     inputs = tmp_path / "inputs.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, CODEX_CHAT + '''import json, sys
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)
-    if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
     elif msg.get("method") in ("thread/start", "thread/resume"):
         send({"id":msg["id"], "result":{"thread":{"id":"roster-session"}}})
     elif msg.get("method") == "turn/start":
+        send({"id":msg["id"],"result":{"turn":{"id":"turn"}}})
+        chat_message("roster-session", "Noted.")
         with open(INPUTS, "a", encoding="utf-8") as out:
             out.write(json.dumps(msg["params"]["input"][0]["text"]) + "\\n")
         send({"method":"item/completed", "params":{"item":{"type":"agentMessage", "id":"final", "phase":"final_answer", "text":"Noted."}}})
@@ -235,20 +261,21 @@ for line in sys.stdin:
 async def test_cli_member_uses_persona_records_zero_cost_and_resumes(setup, tmp_path, client):
     rig, team = setup
     teacher = member(team, model="cli:claude:sonnet")
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, sys
 from pathlib import Path
 assert "PRIVATE-INSTRUCTIONS" in Path(sys.argv[sys.argv.index("--append-system-prompt-file")+1]).read_text(encoding="utf-8")
 json.loads(sys.stdin.readline())
 if "--resume" in sys.argv:
     assert sys.argv[sys.argv.index("--resume")+1] == "thread-one"
-print(json.dumps({"type":"result","subtype":"success","session_id":"thread-one","result":"Hello\\n<<<next message>>>\\nNext lesson.","usage":{"input_tokens":3,"output_tokens":5}}), flush=True)
+chat_message("Hello\\n\\nNext lesson.")
+print(json.dumps({"type":"result","subtype":"success","session_id":"thread-one","result":"Hello\\n\\nNext lesson.","usage":{"input_tokens":3,"output_tokens":5}}), flush=True)
 ''')
     for _ in range(2):
         result = await typed(rig, "Teach me", teacher.id)
         assert result["text"] == "Hello\n\nNext lesson."
     turns = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     assert all(turn["model"] == "cli:claude:sonnet" for turn in turns)
-    assert [message["text"] for message in turns[0]["messages"] if message["kind"] == "reply"] == ["Hello", "Next lesson."]
+    assert [message["text"] for message in turns[0]["messages"] if message["kind"] == "reply"] == ["Hello\n\nNext lesson."]
     rows = rig.conn.execute("SELECT cost_usd, purpose, model FROM spend WHERE model LIKE 'cli:%'").fetchall()
     assert [tuple(row) for row in rows] == [(0, "agent", "cli:claude:sonnet")] * 2
     assert client.calls == 0 and not client.chat_calls
@@ -258,7 +285,7 @@ async def test_members_main_cli_conversations_resume_only_their_own_native_sessi
     rig, team = setup
     teacher = member(team, model="cli:claude")
     record = tmp_path / "native-sessions.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, sys
 from pathlib import Path
 json.loads(sys.stdin.readline())
 workspace = Path.cwd()
@@ -267,6 +294,7 @@ resume = sys.argv[sys.argv.index("--resume")+1] if "--resume" in sys.argv else N
 assert resume is None or resume == native
 with Path(RECORD).open("a", encoding="utf-8") as stream:
     stream.write(json.dumps({"workspace":str(workspace), "resume":resume, "native":native}) + "\\n")
+chat_message("Finished.")
 print(json.dumps({"type":"result", "subtype":"success", "session_id":native, "result":"Finished."}), flush=True)
 '''.replace("RECORD", repr(str(record))))
     other = member(team, name="Researcher", model="cli:claude")
@@ -284,7 +312,7 @@ print(json.dumps({"type":"result", "subtype":"success", "session_id":native, "re
     assert len({row["workspace"] for row in rows}) == 2
 
 
-async def test_a_cli_reply_is_one_message_unless_the_model_breaks_it(setup, tmp_path, client):
+async def test_a_cli_fallback_is_one_whole_message(setup, tmp_path, client):
     rig, team = setup
     teacher = member(team, model="cli:claude:sonnet")
     fake_brain(rig, tmp_path, """import json, sys
@@ -313,14 +341,14 @@ async def test_cli_native_permission_reuses_inline_cards(setup, tmp_path, decisi
     rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:codex")
     path = tmp_path / "fake_codex.py"
-    path.write_text('''import json, sys
+    path.write_text(CODEX_CHAT + '''import json, sys
 def send(packet): print(json.dumps(packet), flush=True)
 turn = None
 for line in sys.stdin:
     packet=json.loads(line)
     method=packet.get("method")
-    if method=="initialize": send({"id":packet["id"],"result":{}})
-    elif method=="thread/start":
+    if method in ("initialize", "account/login/start"): send({"id":packet["id"],"result":{}})
+    elif method in ("thread/start", "thread/resume"):
         assert "PRIVATE-INSTRUCTIONS" in packet["params"]["developerInstructions"]
         assert packet["params"]["sandbox"]=="read-only"
         send({"id":packet["id"],"result":{"thread":{"id":"one"}}})
@@ -330,6 +358,7 @@ for line in sys.stdin:
         send({"id":"permit","method":"item/commandExecution/requestApproval","params":{"command":"echo hello"}})
     elif packet.get("id")=="permit":
         decision=packet["result"]["decision"]
+        chat_message("one", decision)
         send({"method":"item/agentMessage/delta","params":{"delta":decision}})
         send({"method":"item/completed","params":{"item":{"id":"final","type":"agentMessage","text":decision}}})
         send({"method":"turn/completed","params":{"turn":{"status":"completed"}}})
@@ -337,7 +366,7 @@ for line in sys.stdin:
     home = tmp_path / "home"
     (home / ".codex").mkdir(parents=True)
     (home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
-    rig.service._cli_brains = CliBrains(home=home, environ={**os.environ, "PYTHONUTF8": "1", "CODEX_HOME": str(home / ".codex")}, commands={"codex": [sys.executable, str(path)]})
+    rig.service._cli_brains = CliBrains(home=home, environ={**os.environ, "PYTHONUTF8": "1", "CODEX_HOME": str(home / ".codex")}, commands={"codex": scripted(path, "codex")})
     pending = await typed(rig, "Say hello", teacher.id)
     assert pending["status"] == "confirm", pending
     result = await rig.call("agent.confirm", {"id": pending["confirm"]["id"], "approved": decision != "no", "always": decision == "always"})
@@ -345,7 +374,7 @@ for line in sys.stdin:
     turn = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"][0]
     assert turn["id"] == pending["turn_id"] and turn["status"] == "done"
     assert any(step["tool"] == "cli_permission" for step in turn["steps"])
-    assert any(msg["kind"] == "reply" and msg["text"] == "我先確認這個動作。" for msg in turn["messages"])
+    assert not any("我先確認這個動作。" in msg["text"] for msg in turn["messages"])
     assert not rig.service._cli_loops
     assert len(list((home / ".raphael" / "cli-workspaces").glob("*/cli/*/codex/home"))) == 1
 
@@ -361,18 +390,19 @@ async def test_a_cli_members_command_is_judged_for_that_member_beneath_the_app_d
     rig.service._gate.data_floor.work_place = lambda place: Path(place).is_relative_to(members / str(_CONTEXT.get()[5]))
     target = members / str(teacher.id if folder == "own" else teacher.id + 1) / "draft.txt"
     path = tmp_path / "fake_codex.py"
-    path.write_text('''import json, sys
+    path.write_text(CODEX_CHAT + '''import json, sys
 def send(packet): print(json.dumps(packet), flush=True)
 for line in sys.stdin:
     packet=json.loads(line)
     method=packet.get("method")
-    if method=="initialize": send({"id":packet["id"],"result":{}})
+    if method in ("initialize", "account/login/start"): send({"id":packet["id"],"result":{}})
     elif method=="thread/start": send({"id":packet["id"],"result":{"thread":{"id":"one"}}})
     elif method=="turn/start":
         send({"id":packet["id"],"result":{"turn":{"id":"turn"}}})
         send({"id":"permit","method":"item/commandExecution/requestApproval","params":{"command":sys.argv[1]}})
     elif packet.get("id")=="permit":
         decision=packet["result"]["decision"]
+        chat_message("one", decision)
         send({"method":"item/completed","params":{"item":{"id":"final","type":"agentMessage","text":decision}}})
         send({"method":"turn/completed","params":{"turn":{"status":"completed"}}})
 ''', encoding="utf-8")
@@ -380,7 +410,7 @@ for line in sys.stdin:
     (home / ".codex").mkdir(parents=True)
     (home / ".codex" / "auth.json").write_text("{}", encoding="utf-8")
     rig.service._cli_brains = CliBrains(home=home, environ={**os.environ, "PYTHONUTF8": "1", "CODEX_HOME": str(home / ".codex")},
-                                        commands={"codex": [sys.executable, str(path), f"del {target}"]})
+                                        commands={"codex": scripted(path, "codex", f"del {target}")})
     result = await typed(rig, "Tidy up", teacher.id)
     if folder == "own":
         assert result["status"] == "confirm", result
@@ -392,7 +422,7 @@ async def test_mcp_routine_call_keeps_member_scope_and_safety_approval(setup, tm
     from raphael_core.agent.safety import Screening
     rig, team = setup
     teacher = member(team, model="cli:claude")
-    fake_brain(rig, tmp_path, '''import json, sys, urllib.request
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, sys, urllib.request
 from pathlib import Path
 config=json.loads(Path(sys.argv[sys.argv.index("--mcp-config")+1]).read_text())["mcpServers"]["raphael"]
 line=sys.stdin.readline()
@@ -405,6 +435,7 @@ packet={"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"routine_c
 request=urllib.request.Request(config["url"],data=json.dumps(packet).encode(),headers={**config["headers"],"Content-Type":"application/json"})
 response=json.load(urllib.request.urlopen(request,timeout=15))
 assert not response["result"]["isError"]
+chat_message("Lesson ready.")
 print(json.dumps({"type":"result","subtype":"success","result":"Lesson ready."}),flush=True)
 ''')
     async def screen(*args, **kwargs):
@@ -441,17 +472,19 @@ print(json.dumps({"type":"result","subtype":"success","result":"Answer from subs
     assert not client.json_calls
 
 
-RATE_LIMITED_CODEX = '''import json, sys
+RATE_LIMITED_CODEX = CODEX_CHAT + '''import json, sys
 from pathlib import Path
 launches = Path(LAUNCHES)
 launches.write_text((launches.read_text() if launches.exists() else "") + "x")
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)
-    if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
     elif msg.get("method") in ("thread/start", "thread/resume"): send({"id":msg["id"], "result":{"thread":{"id":"limited"}}})
     elif msg.get("method") == "turn/start":
         if len(launches.read_text()) >= ANSWER_ON:
+            send({"id":msg["id"],"result":{"turn":{"id":"turn"}}})
+            chat_message("limited", "Planned.")
             send({"method":"item/completed", "params":{"item":{"type":"agentMessage", "id":"final", "text":"Planned."}}})
             send({"method":"turn/completed", "params":{"turn":{"status":"completed"}}})
         else:
@@ -488,11 +521,12 @@ async def test_a_quick_cli_question_fails_at_once_when_rate_limited(setup, tmp_p
 async def test_not_logged_in_never_starts_the_fake_cli(setup, tmp_path):
     rig, team = setup
     teacher = member(team, model="cli:gemini")
-    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": ["this-must-not-run"]})
+    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": command(tmp_path, "gemini", "nobody")})
     result = await typed(rig, "Hello", teacher.id)
     assert result["text"] == "Antigravity 還沒登入。"
     [turn] = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     assert turn["failure"] == {"kind": "auth_expired", "provider": "cli:gemini", "resets_at": None, "cause": "signed_out"}
+    assert set(calls(tmp_path, "gemini")) == {"probe stored"}
 
 
 EXPIRED_SESSION = '''import json, sys
@@ -571,7 +605,7 @@ async def test_clearing_history_discards_cli_resume_ids(setup, tmp_path):
 
 
 def fake_mcp(rig, tmp_path, calls, *, allowed=True):
-    fake_brain(rig, tmp_path, '''import json, os, sys, urllib.request
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, os, sys, urllib.request
 from pathlib import Path
 config_path=Path(sys.argv[sys.argv.index("--mcp-config")+1])
 config=json.loads(config_path.read_text())["mcpServers"]["raphael"]
@@ -586,13 +620,14 @@ for number, (name, arguments) in enumerate(CALLS,1):
         assert "updatedPermissions" not in content  # Recheck the app-data floor on every native call.
     else:
         assert response["result"]["isError"] is (not ALLOWED)
+chat_message("Finished.")
 print(json.dumps({"type":"result","subtype":"success","result":"Finished."}),flush=True)
 '''.replace("CALLS", repr(calls)).replace("ALLOWED", repr(allowed)))
 
 
 def recovering_mcp(rig, tmp_path, calls, *, failure="overloaded"):
     record = tmp_path / "recovery.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys, urllib.request
+    fake_brain(rig, tmp_path, MESSAGE_SCRIPT + '''import json, sys, urllib.request
 from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
 record = Path(RECORD)
@@ -600,20 +635,23 @@ user = json.loads(sys.stdin.readline())["message"]["content"]
 with record.open("a", encoding="utf-8") as out:
     out.write(json.dumps({"user": user, "resumed": "--resume" in sys.argv}) + "\\n")
 send({"type":"system", "session_id":"recovery-session"})
-if len(record.read_text(encoding="utf-8").splitlines()) == 1:
+def call(number, name, arguments):
     config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config")+1]).read_text())["mcpServers"]["raphael"]
+    packet = {"jsonrpc":"2.0", "id":number, "method":"tools/call", "params":{"name":name, "arguments":arguments}}
+    request = urllib.request.Request(config["url"], data=json.dumps(packet).encode(), headers={**config["headers"], "Content-Type":"application/json"})
+    result = json.load(urllib.request.urlopen(request, timeout=15))["result"]
+    assert not result["isError"], result
+if len(record.read_text(encoding="utf-8").splitlines()) == 1:
     for number, (name, arguments) in enumerate(CALLS, 1):
-        packet = {"jsonrpc":"2.0", "id":number, "method":"tools/call", "params":{"name":name, "arguments":arguments}}
-        request = urllib.request.Request(config["url"], data=json.dumps(packet).encode(), headers={**config["headers"], "Content-Type":"application/json"})
-        result = json.load(urllib.request.urlopen(request, timeout=15))["result"]
-        assert not result["isError"], result
+        call(number, name, arguments)
     if FAILURE == "exit":
         raise SystemExit(1)
     send({"type":"result", "subtype":"error_during_execution", "is_error":True, "result":FAILURE})
 else:
     assert "Do not repeat" in user and "do not ask them again" in user
     assert all(name in user for name, arguments in CALLS)
-    send({"type":"result", "subtype":"success", "result":"The remaining work is finished."})
+    call(77, "send_message", message_args("The remaining work is finished."))
+    send({"type":"result", "subtype":"success", "result":"Private."})
 '''.replace("RECORD", repr(str(record))).replace("CALLS", repr(calls)).replace("FAILURE", repr(failure)))
     return record
 
@@ -647,7 +685,7 @@ async def test_member_cli_recovers_after_an_answered_card_and_write(setup, tmp_p
 
 def hanging_mcp(rig, tmp_path, calls):
     launches = tmp_path / "launches.txt"
-    fake_brain(rig, tmp_path, '''import json, sys, time, urllib.request
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, sys, time, urllib.request
 from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
 launches = Path(LAUNCHES)
@@ -662,7 +700,8 @@ if len(launches.read_text(encoding="utf-8")) == 1:
         request = urllib.request.Request(config["url"], data=json.dumps(packet).encode(), headers={**config["headers"], "Content-Type":"application/json"})
         assert not json.load(urllib.request.urlopen(request, timeout=15))["result"]["isError"]
     time.sleep(600)
-send({"type":"result", "subtype":"success", "result":"Asked again, and finished."})
+chat_message("Asked again, and finished.")
+send({"type":"result", "subtype":"success", "result":"Private."})
 '''.replace("LAUNCHES", repr(str(launches))).replace("CALLS", repr(calls)))
     return launches
 
@@ -766,16 +805,18 @@ async def test_a_resumed_cli_turn_carries_the_memory_as_it_is_now(setup, tmp_pat
     rig, team = setup
     teacher = member(team, model="cli:codex")
     inputs = tmp_path / "inputs.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, CODEX_CHAT + '''import json, sys
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)
-    if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
     elif msg.get("method") in ("thread/start", "thread/resume"):
         with open(INPUTS, "a", encoding="utf-8") as out:
             out.write(json.dumps({"method": msg["method"], "system": msg["params"].get("developerInstructions", "")}) + "\\n")
         send({"id":msg["id"], "result":{"thread":{"id":"memory-session"}}})
     elif msg.get("method") == "turn/start":
+        send({"id":msg["id"],"result":{"turn":{"id":"turn"}}})
+        chat_message("memory-session", "Noted.")
         with open(INPUTS, "a", encoding="utf-8") as out:
             out.write(json.dumps({"user": msg["params"]["input"][0]["text"]}) + "\\n")
         send({"method":"item/completed", "params":{"item":{"type":"agentMessage", "id":"final", "phase":"final_answer", "text":"Noted."}}})
@@ -844,7 +885,7 @@ async def test_a_late_yes_cannot_answer_the_next_card_and_an_immediate_stop_stil
     rig, team = setup
     rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
-    fake_brain(rig, tmp_path, '''import json, sys, time, urllib.request
+    fake_brain(rig, tmp_path, SEND_CHAT + '''import json, sys, time, urllib.request
 from pathlib import Path
 config=json.loads(Path(sys.argv[sys.argv.index("--mcp-config")+1]).read_text())["mcpServers"]["raphael"]
 json.loads(sys.stdin.readline())
@@ -854,6 +895,7 @@ for number in (1, 2):
     result=json.load(urllib.request.urlopen(request,timeout=15))["result"]
     content=json.loads(result["content"][0]["text"])
     assert content["behavior"] == "allow", content
+chat_message("Finished after two cards.")
 print(json.dumps({"type":"result","subtype":"success","result":"Finished after two cards."}),flush=True)
 ''')
     pending = await typed(rig, "Make two lessons", teacher.id)

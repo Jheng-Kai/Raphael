@@ -233,7 +233,7 @@ async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_
     assert [q["state"] for q in questions(rig)] == ["waiting", "approved"]
     assert rig.service._store.question(asked["question_id"]).state == "approved"
     task = rig.task(task_id)
-    assert (task.model_calls, task.tool_calls) == (2, 1)
+    assert (task.model_calls, task.tool_calls) == (3, 1) and len(rig.client.reminders.calls) == 1
     assert task.cost_usd == pytest.approx(0.005)
     assert await rig.rpc.call("background.answer", answer) == {"status": "approved"}
 

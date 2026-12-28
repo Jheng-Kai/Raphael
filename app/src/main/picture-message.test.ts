@@ -35,11 +35,12 @@ test("a quoted picture shows its thumbnail and the word for a picture, never the
   const host = document.createElement("div");
   host.innerHTML = quoteHTML({ text: pictureQuote({ id: ID, name: "office.png" }), author: "設計師" }, true);
   const quote = host.querySelector<HTMLElement>("button.message-quote.has-picture[data-act='jump-quote']")!;
-  expect(quote.querySelector(".quote-author")!.textContent).toBe("設計師");
+  expect(quote.querySelector(".quote-author")).toBeNull();
   expect(quote.querySelector("img.quote-thumb")!.getAttribute("data-attachment")).toBe(ID);
   expect(quote.querySelector(".quote-text")!.textContent).toBe("圖片");
   expect(quote.textContent).not.toContain("attachment:");
-  expect(quoteHTML({ text: "明天九點開會", author: "小晴" })).toBe('<span class="message-quote"><span class="quote-author">小晴</span><span class="quote-text">明天九點開會</span></span>');
+  host.innerHTML = quoteHTML({ text: "明天九點開會", author: "小晴" });
+  expect(host.textContent).toBe("明天九點開會");
 });
 
 test("a room's Copy beside a picture copies the picture; its other actions are the message's own", () => {

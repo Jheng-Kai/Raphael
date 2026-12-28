@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { quoteMatch, selectionQuote } from "./message-quote";
+import { quoteMatch, selectionQuote, showQuoted } from "./message-quote";
 
 afterEach(() => { document.getSelection()?.removeAllRanges(); document.body.innerHTML = ""; vi.restoreAllMocks(); });
 
-function mount() {
+function mount(side?: (quote: { text: string; author: string }) => void) {
   document.body.innerHTML = '<section><div class="thread"><div class="message-text">しかねません</div><div class="bubble">Owner words</div></div><textarea></textarea></section>';
   const host = document.querySelector("section")!, thread = host.querySelector<HTMLElement>(".thread")!, input = host.querySelector("textarea")!;
   const quote = vi.fn();
-  const { hide, dispose } = selectionQuote({ host, thread, active: () => host.isConnected, author: element => element.matches(".bubble") ? "You" : "Teacher", onQuote: quote });
+  const { hide, dispose } = selectionQuote({ host, thread, active: () => host.isConnected, author: element => element.matches(".bubble") ? "You" : "Teacher", onQuote: value => quote(value), side });
   const select = (element: Element) => {
     const range = document.createRange(); range.selectNodeContents(element);
     range.getClientRects = () => [{ left: 100, right: 210, top: 100, bottom: 120, width: 110, height: 20 }] as unknown as DOMRectList;
@@ -21,18 +21,39 @@ function mount() {
 test("only message selections offer a quote, preserving full text and author", () => {
   const m = mount(); m.select(m.thread.querySelector(".message-text")!);
   expect(m.pill().hidden).toBe(false);
-  m.pill().click();
+  m.pill().querySelector<HTMLButtonElement>('[data-quote-action="quote"]')!.click();
   expect(m.quote).toHaveBeenCalledExactlyOnceWith({ text: "しかねません", author: "Teacher" });
   expect(m.pill().hidden).toBe(true);
-  m.select(m.thread.querySelector(".bubble")!); m.pill().click();
+  m.select(m.thread.querySelector(".bubble")!); m.pill().querySelector<HTMLButtonElement>('[data-quote-action="quote"]')!.click();
   expect(m.quote).toHaveBeenLastCalledWith({ text: "Owner words", author: "You" });
   m.select(m.input); expect(m.pill().hidden).toBe(true);
+});
+
+test("Tab reaches the selection bar and only a private selection has a side action", () => {
+  const side = vi.fn(), m = mount(side);
+  m.select(m.thread.querySelector(".bubble")!);
+  const buttons = m.pill().querySelectorAll("button");
+  expect(buttons).toHaveLength(2);
+  expect(buttons[0]!.dataset.quoteAction).toBe("side");
+  expect(buttons[1]!.dataset.quoteAction).toBe("quote");
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+  expect(document.activeElement).toBe(buttons[0]);
+  buttons[0]!.click();
+  expect(side).toHaveBeenCalledExactlyOnceWith({ author: "You", text: "Owner words" });
+  expect(m.quote).not.toHaveBeenCalled();
+  expect(m.pill().hidden).toBe(true);
+  m.dispose();
+  const alone = mount();
+  alone.select(alone.thread.querySelector(".bubble")!);
+  expect(alone.pill().querySelectorAll("button")).toHaveLength(1);
+  alone.dispose();
 });
 
 test("scroll, Escape, outside click and cleared selections dismiss the pill", () => {
   const m = mount(), message = m.thread.querySelector(".message-text")!;
   for (const dismiss of [
     () => m.thread.dispatchEvent(new Event("scroll")),
+    () => window.dispatchEvent(new Event("resize")),
     () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
     () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })),
     () => { document.getSelection()!.removeAllRanges(); document.dispatchEvent(new Event("selectionchange")); },
@@ -94,7 +115,7 @@ test("a quote can cross into an open toggle in its bubble but cannot cross bubbl
   };
   selectTo(m.thread.querySelector("details .message-text")!);
   expect(m.pill().hidden).toBe(false);
-  m.pill().click();
+  m.pill().querySelector<HTMLButtonElement>('[data-quote-action="quote"]')!.click();
   expect(m.quote).toHaveBeenCalledWith({ author: "Teacher", text: "FirstMoreLast" });
   selectTo(m.thread.lastElementChild!);
   expect(m.pill().hidden).toBe(true);
@@ -108,4 +129,16 @@ test("loose table quotes preserve every boundary between neighbouring numbers", 
   expect(match("A: 1 / 23")?.turn).toBe("A: 1 / 23");
   expect(match("A: １２ / ３", "A\t１\t２３")).toBeUndefined();
   expect(match("A: 12 / 3 / 4", "A\t1\t23\t4")).toBeUndefined();
+});
+
+test("a pressed quote brings the paragraph it was taken from into view, and the whole turn when its words are gone", () => {
+  document.body.innerHTML = '<li class="tn"><div class="bubble">Rent and food</div><div class="message-text"><p>Rent is 900.</p><p>Food is 300.</p></div><div class="message-text"><p>Files follow.</p></div></li>';
+  const shown = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  const turn = document.querySelector(".tn")!, [rent, food] = turn.querySelectorAll("p");
+  for (const [words, place] of [["Food is", food], ["Rent is", rent], ["900.Food", rent!.parentElement], ["Rent and", turn.querySelector(".bubble")], ["Water", turn]] as const) {
+    showQuoted(turn, words);
+    expect(shown.mock.contexts[shown.mock.contexts.length - 1]).toBe(place);
+  }
+  showQuoted(null, "Food");
+  expect(shown).toHaveBeenCalledTimes(5);
 });

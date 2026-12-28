@@ -7,14 +7,11 @@ from .tools import BESIDE_CARD, ToolResult
 
 SHOW_TRIP = {
     "description": (
-        "Show travel and event results for flights, hotels, rental cars, movies, concerts or games. "
-        "Only use found facts and HTTPS images and links. No buying or booking. "
-        "Choose one kind. Schemas follow the listed kinds. Give local times with offsets unless a flight gives minutes. Use inbound for a return on one fare. "
-        "For each flight, give the airline and stop airports, [] for nonstop. Fees use the fare currency. "
-        "Give hotel nightly and total prices with currency unless sold out. Include both car desk times or neither. "
-        "Events can link to concert or game tickets. Only a movie has film details, runtime in minutes and showtimes. "
-        "Omit unknown optional fields. "
-        "Put the returned card in the reply unchanged."
+        "One travel or event card for flights, hotels, rental cars or events (movies, concerts, games). "
+        "Mix sites. Found facts, HTTPS, each flight or hotel seller. "
+        "Local times need offsets unless minutes given. [] if nonstop, inbound on one fare, fees in fare currency. "
+        "Nightly and total unless sold out. Both car desk times or neither. Concert or game tickets. Movie details and showtimes. "
+        "Send unchanged. No purchases."
     ),
     "parameters": {
         "$defs": TRAVEL_DEFS,

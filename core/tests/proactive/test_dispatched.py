@@ -120,7 +120,10 @@ async def test_words_in_the_tasks_chat_reach_the_member_at_work_there(app):
     assert said["steered"] is True
     working.go.set()
     done = await settled(app, task)
-    assert done["steps"][0]["result"] == "Three lists collected, the newest first."
+    results = ["Three lists collected.", "Three lists collected, the newest first."]
+    assert done["steps"][0]["result"] == "\n\n".join(results)
+    [step] = [item for item in turns_of(app, task["conversation_id"]) if item["question"] == STEPS[0]["goal"]]
+    assert step["text"] == done["steps"][0]["result"]
     assert "Put the newest first." in json.dumps(app.background._client.chat_calls[-1]["messages"])
 
 

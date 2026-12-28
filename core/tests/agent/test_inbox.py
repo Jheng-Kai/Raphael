@@ -4,12 +4,13 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.brain.settings import SettingsStore
 
-from .test_service import claude_child, make_rig, until
+from .test_service import claude_child, make_rig, rig, until
 from .test_narration import chat, typed
 from .test_owner_questions import wired
 from background.conftest import plugins
@@ -39,7 +40,9 @@ async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex", **parts):
                     yield Event("turn", "turn-1")
                     started.set()
                     await release.wait()
-                yield Event("final", f"Answer {len(calls)}")
+                [loop] = rig.service._cli_loops
+                await loop._tool("answer", "send_message", message_args(f"Answer {len(calls)}"))
+                yield Event("final", "Private.")
             finally:
                 active -= 1
 
@@ -315,7 +318,9 @@ async def test_codex_receipt_at_completion_consumes_once_or_queues_for_next_turn
         assert bool(addition.get('steered')) is accepted
         row = rig.service._inbox.get(addition['turn_id'])
         assert row['outcome'] == ('steered' if accepted else 'completed')
-        assert len(calls) == (1 if accepted else 2)
+        assert len(calls) == 2
+        assert "Next condition" in calls[1]["user"]
+        assert ("send_message" in calls[1]["user"]) is accepted
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
@@ -914,11 +919,10 @@ async def test_stop_returns_read_words_only_after_the_last_answer(make_rig, monk
 
 @pytest.mark.parametrize("brain", ["claude", "codex"])
 @pytest.mark.parametrize("case", ["twice", "failed", "first", "other", "missing", "compacted", "steered"])
-async def test_stop_rewinds_only_the_stopped_native_turn(make_rig, monkeypatch, tmp_path, claude_child, brain, case):
+async def test_stop_rewinds_only_the_stopped_native_turn(rig, monkeypatch, tmp_path, claude_child, brain, case):
     from raphael_core.agent.cli import drivers
     from .test_unread_steering import use_fake_cli
 
-    rig = make_rig()
     use_fake_cli(rig, monkeypatch, tmp_path)
     model = f"cli:{brain}:fake"
     rig.settings.set("agent_model", model)
@@ -965,6 +969,8 @@ async def test_stop_rewinds_only_the_stopped_native_turn(make_rig, monkeypatch, 
                         packet(type="system", subtype="compact_boundary")
                 packet(method="waiting")
                 return
+            [loop] = rig.service._cli_loops
+            assert loop.delivery.send(str(number), message_args("Ready.")).ok
             if method:
                 packet(method="item/completed", params={"item": {"type": "agentMessage", "text": "Ready."}})
                 packet(method="turn/completed", params={"turn": {"status": "completed"}})
@@ -1145,7 +1151,9 @@ async def test_stop_drops_a_checkpoint_if_the_cli_resets_during_the_turn(make_ri
             reset.set()
             await asyncio.Event().wait()
         yield Event("assistant", "marker")
-        yield Event("final", "Ready.")
+        [loop] = rig.service._cli_loops
+        await loop._tool("answer", "send_message", message_args("Ready."))
+        yield Event("final", "Private.")
 
     monkeypatch.setattr(cli.Driver, "run", run)
     await typed(rig, "First request")

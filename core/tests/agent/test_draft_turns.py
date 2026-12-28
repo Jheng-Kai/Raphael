@@ -98,3 +98,29 @@ def test_an_installed_database_learns_to_keep_them(monkeypatch, tmp_path):
     AgentHistory(upgraded).delete(draft.turn_id)
     assert DraftStore(upgraded, lambda: 5).get(draft.id).body == "New"
     upgraded.close()
+
+
+async def test_a_main_draft_and_a_panel_draft_can_only_revise_their_own_versions(mail_rig, client, desk):
+    from .test_side_chat import ask, read, side
+    rig = mail_rig
+    _, main = await written(rig, client, desk)
+
+    def revise(body, **offer):
+        client.chats = [chat("", ("email_draft", {**FIELDS, "body": body, "revise": True, **offer})), chat("Ready.")]
+
+    revise("Panel version")
+    key = await ask(rig, "Prepare another version", member_id=1)
+    [entry] = await read(rig, key, member_id=1)
+    [draft] = entry["turn"]["drafts"]
+    assert draft["body"] == "Panel version" and draft["id"] != main["id"]
+    revise("Main revision")
+    await typed(rig, "Shorten it", member_id=1)
+    assert desk.drafts.store.get(main["id"]).body == "Main revision"
+    revise("Panel revision", hand_to=NAMES[2])
+    await ask(rig, "Shorten this too", member_id=1, chat_id=key)
+    _, latest = await read(rig, key, member_id=1)
+    assert latest["state"] == "waiting" and latest["turn"]["drafts"][0]["id"] == draft["id"]
+    assert desk.drafts.store.get(draft["id"]).body == "Panel revision"
+    await side(rig, "stop", member_id=1, chat_id=key, id=latest["id"])
+    assert desk.drafts.store.get(draft["id"]).state == "discarded"
+    assert desk.drafts.store.get(main["id"]).state == "draft"

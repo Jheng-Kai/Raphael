@@ -13,8 +13,8 @@ const ownerMenu = `${owner} [data-act="more-message"]`, composerField = '.cmp-in
 const thinkingOpen = [member(1), wait(owner), wait('.tn[data-id="8201"] .live-presence')];
 const stillThinking = { ownerThinking: true };
 const stopOwn = shown => ({ chatMetadata: 'reaction', ownerThinking: true, stopShown: shown });
-const stopPress = [hover('.composer .cmp-voice'), click('.composer .cmp-voice')];
-const stopKeys = [hover('.composer .cmp-voice'), key('Escape'), key('Escape')];
+const stopPress = [hover('.composer .cmp-stop'), click('.composer .cmp-stop')];
+const stopKeys = [hover('.composer .cmp-stop'), key('Escape'), key('Escape')];
 const stopped = [waitCall('agent.history.stop'), wait('.composer[data-task-state="idle"]')];
 const takenBack = [waitCall('agent.history.stop'), waitGone('.tn[data-id="8201"]')];
 const stopSees = selector => [member(1), wait(owner), wait(selector), check('stop-before')];

@@ -3,9 +3,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from harness_kit import message_args
 
+from raphael_core.agent.cli.brains import BRAINS
 from raphael_core.agent.cli.discovery import CliBrains
-from raphael_core.agent.cli.drivers import Driver
+from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.members.activity import Activity
 
@@ -84,7 +86,7 @@ def test_only_codex_at_ultra_omits_the_instruction_against_native_subagents():
     from raphael_core.brain.clis import CLI_IDS
     from raphael_core.brain.model_ref import EFFORTS
 
-    rule = "Delegate only through the offered Raphael tools. Never start a native CLI sub-agent. "
+    rule = "Never start a native CLI sub-agent. "
     plain = member("cli:codex:large").system
     assert rule in plain
     for name in CLI_IDS:
@@ -94,6 +96,23 @@ def test_only_codex_at_ultra_omits_the_instruction_against_native_subagents():
     assert member("cli:codex:large?effort=persistent").system == plain
     assert member("cli:codex:large?effort=ultra").system == plain.replace(rule, "")
     assert member("cli:codex:large?effort=ultra", [{"id": "cli:codex:large", "reasoning_efforts": ["high"]}]).system == plain
+
+
+async def test_codex_keeps_its_own_subagents_only_at_ultra(tmp_path, monkeypatch):
+    commands = {}
+
+    async def stream(self, driver, launch):
+        commands[driver.effort] = launch.command
+        yield Event("final", "Done.")
+
+    monkeypatch.setattr(type(BRAINS["codex"]), "stream", stream)
+    monkeypatch.setattr("raphael_core.agent.cli.codex_server.limits", AsyncMock(return_value={}))
+    for effort in ("", "high", "persistent", "ultra"):
+        driver = Driver("codex", ["codex"], effort=effort)
+        async for _ in driver.run(user="Count", system="", endpoint="", token="", permission=None, cwd=str(tmp_path)):
+            pass
+    assert {effort for effort, command in commands.items() if "agents.enabled=false" in command} == {"", "high", "persistent"}
+    assert "ultra" in commands
 
 
 @pytest.mark.parametrize("effort", ["ultra", "persistent"])
@@ -188,6 +207,19 @@ async def test_stopping_codex_interrupts_the_member_and_each_still_running_subag
     driver.child.kill.assert_awaited_once()
 
 
+async def test_a_side_chat_requests_a_temporary_thread_and_accepts_only_its_own_tool_server():
+    driver = Driver(next(name for name, brain in BRAINS.items() if brain.sandbox == "read-only"), [])
+    driver.ephemeral = True
+    driver.child = connection({**packet("mcpServer/elicitation/request", serverName="raphael"), "id": 11},
+                              {**packet("mcpServer/elicitation/request", serverName="computer"), "id": 12},
+                              *message("main", "The file is ready."), completed())
+    events = [event async for event in driver._rpc("Which file?", "", "", "", None, AsyncMock())]
+    assert events[-1].text == "The file is ready."
+    assert next(p["params"] for p in sent(driver) if p.get("method") == "thread/start")["ephemeral"]
+    answers = {p["id"]: p["result"]["action"] for p in sent(driver) if p.get("id") in (11, 12)}
+    assert answers == {11: "accept", 12: "decline"}
+
+
 async def test_a_subagents_approval_and_elicitation_are_answered_without_erasing_the_members_reply():
     approve = AsyncMock(return_value="once")
     driver = Driver("codex", [], effort="ultra")
@@ -239,3 +271,31 @@ async def test_child_words_and_tools_stay_on_the_matching_child_turn(monkeypatch
                completed("child"), *message("main", "Main"), completed())
     assert [row.get("text", row.get("outcome")) for row in children[1:-1]] == ["Looking", "in_progress", "ok", "Found"]
     assert "private" not in str(children) and loop._queue.get_nowait().final == "Main"
+
+
+async def test_a_native_piece_sends_only_to_its_own_view(monkeypatch):
+    from raphael_core.agent.chat_messages import Delivery
+    loop = member("cli:codex:large?effort=ultra")
+    children, parent = [], []
+    loop.subagent = children.append
+    loop.delivery = Delivery(parent.append, offers=True)
+    def start(thread, turn, message):
+        return packet("item/started", thread, turnId=turn, item={
+            "type": "mcpToolCall", "tool": "send_message", "arguments": {"message": message}})
+
+    async def run(driver, **kwargs):
+        driver.child = connection(*activity("started"), started("child"),
+                                  start("child", "not-current", "Private."), start("child", "child-turn", "Progress."),
+                                  start("main", "main-turn", "Sent."), *message("main", "Private."), completed())
+        async for event in driver._rpc(kwargs["user"], kwargs["system"], "", "", None, kwargs["permission"]):
+            if event.kind == "message":
+                assert "Private." not in driver.message_turns
+                assert (await loop._tool("child", "send_message", {"message": "Progress."})).ok
+                assert (await loop._tool("parent", "send_message", message_args("Sent."))).ok
+            yield event
+
+    monkeypatch.setattr(Driver, "run", run)
+    server = SimpleNamespace(url="", token="", computer_url=None)
+    assert await loop._attempt("codex", [], "large", server, None, ".") is None
+    assert [reply.text for reply in parent] == ["Sent."] and loop.delivery.offer is None
+    assert [row["text"] for row in children if row.get("kind") == "progress"] == ["Progress."]

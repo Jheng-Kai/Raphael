@@ -129,7 +129,7 @@ describe("a connector card", () => {
 describe("a turn with a card", () => {
   test("a catalog app keeps its persisted display name in its card and resumed line", () => {
     expect(visible(connectorCardHTML(card({ app: "catalog-slug", name: "Catalog App" })))).toBe("Catalog App 需要你 連結後就能繼續這項工作，隨時可以在設定中斷連結。 連結");
-    expect(visible(resumedLineHTML(turn({ resumed_apps: ["catalog-slug"], resumed_app_names: ["Catalog App"] })))).toBe("Catalog App 已連結，繼續原本的工作");
+    expect(visible(resumedLineHTML(turn({ resumed_apps: ["catalog-slug"], resumed_app_names: ["Catalog App"] })))).toBe("已連結 Catalog App");
   });
 
   test("draws its cards below what it said", () => {
@@ -142,7 +142,7 @@ describe("a turn with a card", () => {
     const html = turnHTML(resumed, emptyTimelineState(), false, LOOK);
     expect(html).not.toContain("owner-message");
     expect(html).toContain('data-resumed="8"');
-    expect(visible(resumedLineHTML(resumed))).toBe("Gmail 已連結，繼續原本的工作");
+    expect(visible(resumedLineHTML(resumed))).toBe("已連結 Gmail");
     expect(html).toContain(entryIcon({ name: "gmail" }, "md"));
   });
 });

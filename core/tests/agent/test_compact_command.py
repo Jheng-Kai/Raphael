@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.agent.cli import compact as compacting
 from raphael_core.agent.cli import loop as loop_module
 from raphael_core.agent.cli.drivers import Event
@@ -282,7 +284,8 @@ async def test_a_cli_that_cannot_summarize_itself_gets_raphaels_summary_before_i
         async def run(self, **kwargs):
             calls.append(kwargs)
             yield Event("session", "fresh-session")
-            yield Event("final", "好的。")
+            await cli_send(kwargs, "好的。")
+            yield Event("final", "Private.")
     monkeypatch.setattr(loop_module, "Driver", Driver)
     result = await rig.call("agent.ask", {"session_id": "after", "text": "接著做", "ui_language": "zh-TW", "source": "app"})
     lines = rig.history.messages([result["turn_id"]]).get(result["turn_id"], [])
@@ -319,7 +322,8 @@ async def test_forced_folds_summarize_without_background_memory(make_rig, conn, 
                     yield Event("final", json.dumps(answer.data))
                 else:
                     yield Event("session", "fresh")
-                    yield Event("final", "Done.")
+                    await cli_send(kwargs, "Done.")
+                    yield Event("final", "Private.")
 
             monkeypatch.setattr(loop_module.Driver, "run", run)
             await rig.call("agent.ask", {"session_id": "after", "text": "Continue", "ui_language": "en", "source": "app"})

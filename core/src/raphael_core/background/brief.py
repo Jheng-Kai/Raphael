@@ -78,5 +78,8 @@ def background_block(briefs: list[TaskBrief]) -> str:
             lines.append(neutralize("   Tools: " + "; ".join(_tool_line(u) for u in brief.tools)))
         if brief.report:
             lines.append(neutralize(f"   Report: {brief.report}"))
+    if any(brief.state in ("queued", "running") for brief in briefs):
+        lines.append("Running work goes on without you and its result comes by itself. Unless the owner asks about it, "
+                     "do not check, wait for or redo it.")
     lines.append("</background_tasks>")
     return "\n".join(lines)

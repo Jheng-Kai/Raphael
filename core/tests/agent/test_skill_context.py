@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.members.skill_library import SHARED
 from raphael_core.memory.tool_events import record
 
@@ -150,7 +152,8 @@ async def test_a_cli_fold_restores_only_used_skills_newest_first_once(make_rig, 
             yield Event("session", "session")
             if brain == "claude" and len(calls) == 2:
                 yield Event("compacted")
-            yield Event("final", "Done.")
+            await cli_send(kwargs, "Done.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

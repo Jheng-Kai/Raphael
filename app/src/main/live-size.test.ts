@@ -98,7 +98,7 @@ test("every row centred at the column's width takes its lead from the message bo
     ".model-chips": ".ra-dock > .model-chips",
     ".page-loading": ".ra-wait > .page-loading",
     ".peer-thread": ".peer-thread",
-    ".pending-questions": ".ra-stage > .pending-questions",
+    ".room-meeting-row": ".ra-stage > .room-meeting-row",
     ".quota-chips": "",
     ".ra-bgq": ".ra-dock > .ra-bgq",
     ".ra-col": ".ra-col",
@@ -107,6 +107,6 @@ test("every row centred at the column's width takes its lead from the message bo
   expect(found).toEqual(Object.keys(leads).sort());
   const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(strip("agent.css"))?.[1] ?? "";
   for (const selector of Object.values(leads).filter(Boolean)) expect(block, selector).toContain(`.page-agent ${selector}`);
-  expect(block).toContain(".page-agent .ra-stage > .pending-questions { align-self: flex-start; margin-inline: max(0px, round(down, calc((100% - var(--pa-colw)) / 2 - var(--q-inset)) + var(--px-slack), var(--px))) 0; }");
+  expect(block).toContain(".page-agent .ra-stage > .room-meeting-row { align-self: flex-start; margin-inline: max(0px, round(down, calc((100% - var(--pa-colw)) / 2 - var(--q-inset)) + var(--px-slack), var(--px))) 0; }");
   expect(strip("conversations.css")).toContain(".composer > .quota-chips { gap: 0; max-width: none; margin: 0; }");
 });

@@ -103,11 +103,11 @@ async def test_the_tools_name_what_the_owner_turned_off(services_rig):
     assert isinstance(tools, Tools) and tools.turned_off() == frozenset()
     services_rig.settings.set("web_search_enabled", False)
     services_rig.settings.set("web_read_enabled", False)
-    assert tools.turned_off() == {"web_search", "web_read"}
+    assert tools.turned_off() == {"web_search", "web_read", "read_offers"}
     services_rig.settings.set("vision_enabled", False)
     assert "read_attachment" not in tools.turned_off()
     services_rig.settings.set("pdf_enabled", False)
-    assert tools.turned_off() == {"web_search", "web_read"}
+    assert tools.turned_off() == {"web_search", "web_read", "read_offers"}
 
 
 def test_without_the_services_nothing_is_turned_off_and_the_search_is_openrouters():

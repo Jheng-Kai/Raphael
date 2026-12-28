@@ -1,28 +1,10 @@
-import { checkMessagePaths, openMessagePath } from "./api";
-import { t } from "./i18n";
-import { toaster } from "./ui";
+import { checkMessagePaths } from "./api";
 
 const candidate = "code[data-message-path]";
-const link = 'code[data-message-path][role="link"]';
+export const messagePathLink = 'code[data-message-path][role="link"]';
 
 export function mountMessagePaths(root: HTMLElement): (scopes: Iterable<HTMLElement>) => void {
   const seen = new WeakSet<HTMLElement>();
-  const open = (code: HTMLElement): void => {
-    const member = code.closest<HTMLElement>("[data-path-member]");
-    if (member) void openMessagePath(Number(member.dataset.pathMember), code.dataset.messagePath!)
-      .catch(() => toaster.info(t("agent.pathUnavailable")));
-  };
-  root.addEventListener("click", event => {
-    const code = (event.target as Element).closest<HTMLElement>(link);
-    if (code && root.contains(code) && getSelection()?.isCollapsed !== false) open(code);
-  });
-  root.addEventListener("keydown", event => {
-    const code = event.target as HTMLElement;
-    if (event.key !== "Enter" || event.repeat || event.isComposing || !code.matches(link)) return;
-    event.preventDefault();
-    open(code);
-  });
-
   return scopes => {
     const members = new Map<number, Map<string, HTMLElement[]>>();
     const queue = (code: HTMLElement): void => {

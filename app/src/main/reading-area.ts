@@ -1,3 +1,5 @@
+export const NEAR_BOTTOM_PX = 80;
+
 export function readingArea(scroller: HTMLElement) {
   const box = scroller.getBoundingClientRect(), style = getComputedStyle(scroller);
   const stage = scroller.parentElement;

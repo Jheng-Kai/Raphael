@@ -65,7 +65,8 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   note, the link with System Settings closed and open, the card beside each sheet, and the keys starting without a restart.
 - The microphone on macOS (R-PRIV-MIC-01): a recording starts only once macOS lets the app use it, read without waiting
   before anything shows the listening state (`dictation/microphone.rs` `macos_gate`). Not decided yet, macOS's question comes up and
-  the overlay says `MIC_ASKED` (allow Raphael, then press the key again); refused, it says `MIC_DENIED` with the pane.
+  the visible composer or the corner emblem says `MIC_ASKED` (allow Raphael, then try again). Refusal gives `MIC_DENIED` with the pane.
+  Check in `chat-composer.test.ts` that the microphone stays disabled until listening begins. Refusal leaves the draft intact.
   Nothing is recorded meanwhile: a recording that waited for the question would show the listening state before it could hear, and a key
   let go meanwhile would stop it the moment it starts. Settings > `settings.paneDictation` ("Dictation & shortcuts") listens to the microphone for its meter only once it
   is allowed (`microphone_permission`, read without asking, again when the window comes to the front; the shell also
@@ -244,22 +245,23 @@ No scene changes: the menu's words are the same. Not proved here: a real headset
 test); check that automatic shows and stays on 麥克風 (… HyperX …) with the headset on, and moves to 麥克風排列 only
 when it is unplugged.
 
-## The composer's voice is heard by the corner emblem, over a page too
+## Recording in a message box and on the desktop
 
-Pressing the app's own voice button shows the same corner emblem as Alt dictation, at the screen's bottom-right: listening,
-the transcription's progress, 100 %, then gone (R-VC-04). It is the overlay window, over every window, so a page open in
-the conversation's place (such as 每日總覽) cannot hide it, and the conversation draws no second indicator. The words go to
-the conversation as a voice turn; the answer stays there unless the member's notifications are on (R-NOTIFY-01).
+Record in a private conversation, side chat, group and group thread. Try an open page as well.
+The visible box smooths its own levels into a wave that moves left at 58 px per second. Recognition fades into
+one low moving swell. With reduced motion, check for whole-column steps followed by still dots. The box receives
+any recording notice.
+Switch conversations or apps, minimize or hide the window and return. The corner emblem takes over only while
+the box is out of sight (R-VC-04). Global dictation and quick questions still use the emblem. A private reply
+follows the member's notifications setting (R-NOTIFY-01).
 
-```powershell
-cargo test --lib dictation::
-```
-
-Run from `app/src-tauri`: `composer_voice_shows_its_transcription_on_the_corner_emblem_as_dictation_does` checks the
-emblem's listening, thinking, its own session's progress (another session's is not shown) and the completion;
-`a_focused_quick_composer_hears_on_the_corner_emblem_and_answers_inside_the_conversation` and
-`an_opted_out_composer_voice_answer_stays_in_the_conversation_with_the_window_behind` that the answer stays in the
-conversation. Not proved here: the real microphone, the real recognizer and the overlay on a real screen.
+In `app/src-tauri` run `cargo test --lib dictation::`. In `dictation/tests/voice_draft.rs` check one recorder,
+channel ownership, media pause, hold and toggle, Stop for a draft, cancellation, failure and the recording limit.
+`the_overlay_follows_a_suspended_window_even_without_a_visibility_message` checks the native foreground signal.
+`the_overlay_shows_only_the_hidden_composers_own_transcription_and_completion` checks progress for one recording.
+In `core/tests/test_dictation_noise.py` the fake recorder must open the selected device and return cleaned words.
+Run the [recording row tests](conversation.md#one-recording-row-in-every-message-box) for delivery and correction learning.
+A physical microphone, playback pause, recognition quality and the placement of the native overlay need a device check.
 
 ## The dictionary on every dictation, and learning that fires
 
@@ -608,7 +610,7 @@ private field contents, keystrokes, pasted text or passwords for correction lear
 The four composer-learning scenes seed synthetic dictation through the existing native event
 boundary, correct "Sample Too" to "SampleToolX", and send through the real composer.
 They assert exactly one dictionary.learn call with the complete correction, exactly one
-localized notice clear of the composer, and the single microphone / send slot before and after send.
+localized notice clear of the composer, and the microphone beside Send for a draft and beside task Stop during work.
 Only dictation seeds learning; ordinary typing and clipboard paste do not. Native microphone,
 external-editor correction tracking and persistence still require isolated native acceptance.
 

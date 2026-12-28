@@ -287,3 +287,16 @@ test("completions defer notices while Undo keeps its original deadline", async (
   await vi.advanceTimersByTimeAsync(1);
   expect(visible()).toEqual([]);
 });
+
+test("a notice from a button in a message box is as wide as the box", () => {
+  document.body.innerHTML = '<form class="composer"><button class="cmp-voice"></button></form>';
+  const box = document.querySelector<HTMLElement>(".composer")!, button = box.querySelector("button")!;
+  vi.spyOn(box, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 500, 400, 100));
+  vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(450, 550, 38, 38));
+  toaster.info("The microphone is not allowed", button);
+  const host = document.querySelector<HTMLElement>(".toasts")!;
+  expect(host.style.getPropertyValue("--toast-max")).toBe("400px");
+  expect(host.style.bottom).toBe((innerHeight - 500 + 8) + "px");
+  const widths = [...readFileSync("src/main/styles.css", "utf8").matchAll(/^(\S.*\.toasts\S*) \.toast \{ max-width/gm)].map(match => match[1]!);
+  expect(widths.filter(selector => !selector.includes("--toast-max"))).toEqual([]);
+});

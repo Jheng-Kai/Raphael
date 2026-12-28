@@ -15,7 +15,7 @@ use crate::core_process::{CORE_DOWN, CORE_READY, CORE_RESTARTED, CoreApi, CorePr
 use crate::device_settings::{
     self, Appearance, DeviceSettings, DeviceStore, DictationMode, FILE_NAME, Subtitles,
 };
-use crate::dictation::{DeskHandle, ModeCell, QuestionNews, TypedQuestion, VoiceExtra};
+use crate::dictation::{DeskHandle, ModeCell, TypedQuestion, VoiceExtra};
 use crate::hotkey::{Bindings, HotkeyEvent, HotkeyService, WindowHotkey};
 use crate::mic_access::{self, MicAccess};
 use crate::notices::LanguageCell;
@@ -56,25 +56,6 @@ pub enum HotkeyKind {
     Cancel,
     CancelKey,
     CancelReset,
-}
-
-impl TryFrom<HotkeyEvent> for HotkeyKind {
-    type Error = ();
-
-    fn try_from(event: HotkeyEvent) -> Result<Self, Self::Error> {
-        Ok(match event {
-            HotkeyEvent::DictationDisabled => return Err(()),
-            HotkeyEvent::DictationDown => Self::DictationDown,
-            HotkeyEvent::DictationUp => Self::DictationUp,
-            HotkeyEvent::AgentDown | HotkeyEvent::ConversationDown { .. } => Self::AgentDown,
-            HotkeyEvent::AgentUp => Self::AgentUp,
-            HotkeyEvent::PasteLast => Self::PasteLast,
-            HotkeyEvent::Tidy => Self::Tidy,
-            HotkeyEvent::Cancel => Self::Cancel,
-            HotkeyEvent::CancelKey => Self::CancelKey,
-            HotkeyEvent::CancelReset => Self::CancelReset,
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -194,23 +175,13 @@ pub enum MainEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         member_id: Option<u64>,
     },
+    OpenSideChat(crate::member_notifications::SidePlace),
+    SideChatChanged(crate::member_notifications::SidePlace),
     AgentQuestion(AskPrompt),
     AgentQuestionClosed {
         id: String,
     },
-    VoiceLevel {
-        value: f32,
-    },
     TemplateFile,
-}
-
-impl From<QuestionNews> for MainEvent {
-    fn from(news: QuestionNews) -> Self {
-        match news {
-            QuestionNews::Open(prompt) => Self::AgentQuestion(*prompt),
-            QuestionNews::Closed(id) => Self::AgentQuestionClosed { id },
-        }
-    }
 }
 
 const WAITING_MAX: usize = 8;
@@ -266,8 +237,8 @@ pub fn practising() -> bool {
 }
 
 pub fn report_hotkey(event: HotkeyEvent) -> bool {
-    let Ok(kind) = HotkeyKind::try_from(event) else {
-        return true;
+    let Ok(kind) = HotkeyKind::try_from(event.clone()) else {
+        return !matches!(event, HotkeyEvent::Composer(_)) || !practising();
     };
     tell_main_window(MainEvent::Hotkey { kind });
     acts_on(event, practising())
@@ -330,6 +301,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "keychain.ask_again",
     "computer.viewer_status",
     "computer.message_paths",
+    "computer.file_view",
     "computer.teach",
     "computer.viewer_open",
     "computer.viewer_renew",
@@ -342,6 +314,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "folders.info",
     "folders.switch_branch",
     "folders.member",
+    "pages.file_frame",
     "pages.open",
     "pages.video_base",
     "pages.viewing",
@@ -438,6 +411,7 @@ const ALLOWED_METHODS: &[&str] = &[
     "services.status",
     "links.preview",
     "attachments.get",
+    "attachments.read",
     "speech.say",
     "speech.voices",
     "speech.models",
@@ -464,7 +438,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "members.picture",
     "members.avatar_generate",
     "members.library",
-    "members.library_file",
     "members.read",
     "members.viewing",
     "members.tool_choices",
@@ -510,7 +483,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "rooms.thread_open",
     "rooms.send",
     "rooms.stop",
-    "rooms.transcribe",
     "rooms.update",
     "safety.rules.list",
     "safety.rules.create",
@@ -1052,7 +1024,6 @@ pub async fn agent_ask_text(
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub fn agent_voice_composed(
     app: AppHandle,
     webview: Webview,
@@ -1061,7 +1032,6 @@ pub fn agent_voice_composed(
     member_id: Option<u64>,
     conversation_id: u64,
     quote: Option<Value>,
-    draft: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<bool, String> {
     require_main(&webview)?;
     let attachments = typed_attachments(attachments)?;
@@ -1075,7 +1045,6 @@ pub fn agent_voice_composed(
             text,
             attachments,
             quote,
-            draft: draft.map(|id| id.channel_on(webview)),
         },
     ))
 }
@@ -1227,6 +1196,9 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
                     .to_owned(),
             })
         }
+        "agent.turn" if params.get("chat_id").is_some() => serde_json::from_value(params.clone())
+            .ok()
+            .map(MainEvent::SideChatChanged),
         "agent.turn" => Some(MainEvent::AgentTurn {
             turn_id: params.get("turn_id")?.as_u64()?,
             member_id: params.get("member_id").and_then(Value::as_u64).unwrap_or(0),
@@ -1719,27 +1691,28 @@ where
         .map_err(|err| format!("a background task failed: {err}"))?
 }
 
+mod voice;
+
 #[tauri::command]
 pub fn window_hotkey(
     webview: Webview,
     hotkeys: State<'_, Arc<HotkeyService>>,
-    kind: WindowHotkey,
+    kind: Option<WindowHotkey>,
     member_id: Option<u64>,
     conversation_id: Option<u64>,
     destination: Option<String>,
+    composer: Option<voice::Composer>,
 ) -> Result<(), String> {
     require_main(&webview)?;
-    if let (WindowHotkey::AgentDown, Some(conversation)) = (kind, conversation_id) {
-        return hotkeys.conversation_voice(
-            member_id.unwrap_or(0),
-            conversation,
-            typed_quick(destination.as_deref())?,
-        );
-    }
-    if matches!(kind, WindowHotkey::AgentDown) && member_id.is_some() {
-        return Err("the composer must name its conversation before recording".into());
-    }
-    hotkeys.window_hotkey(kind)
+    voice::route(
+        webview,
+        &hotkeys,
+        kind,
+        member_id,
+        conversation_id,
+        destination,
+        composer,
+    )
 }
 
 #[tauri::command]
@@ -1889,20 +1862,24 @@ fn is_external_url(url: &str) -> bool {
         && parsed.password().is_none()
 }
 
+mod attachment;
+
+#[tauri::command]
+pub async fn attachment_bytes(
+    app: AppHandle,
+    webview: Webview,
+    id: Option<String>,
+    file: Option<Value>,
+) -> Result<tauri::ipc::Response, String> {
+    require_main(&webview)?;
+    attachment::bytes(&app, id.as_deref(), file).await
+}
+
 #[tauri::command]
 pub async fn open_attachment(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
     require_main(&webview)?;
-    let core = app
-        .try_state::<Arc<CoreProcess>>()
-        .ok_or(CORE_NOT_RUNNING)?;
-    let result = core
-        .call("attachments.path", json!({"id": id}))
-        .await
-        .map_err(|_| "attachment unavailable".to_owned())?;
-    let path = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("attachment unavailable")?;
+    let result = attachment::approved(&app, Some(&id), None).await?;
+    let path = attachment::path(&result)?;
     launch_link(path)
 }
 
@@ -1953,17 +1930,8 @@ pub async fn attachment_source(
     id: String,
 ) -> Result<String, String> {
     require_main(&webview)?;
-    let core = app
-        .try_state::<Arc<CoreProcess>>()
-        .ok_or(CORE_NOT_RUNNING)?;
-    let result = core
-        .call("attachments.path", json!({"id": id}))
-        .await
-        .map_err(|_| "attachment unavailable")?;
-    let path = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("attachment unavailable")?;
+    let result = attachment::approved(&app, Some(&id), None).await?;
+    let path = attachment::path(&result)?;
     let grants = app
         .try_state::<crate::media_protocol::MediaGrants>()
         .ok_or("attachment unavailable")?;
@@ -1991,10 +1959,7 @@ pub async fn open_team_file(
         )
         .await
         .map_err(|_| "file unavailable".to_owned())?;
-    let found = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("file unavailable")?;
+    let found = attachment::path(&result)?;
     if result.get("reads").and_then(Value::as_bool) == Some(true)
         || result.get("opens_folder").and_then(Value::as_bool) == Some(true)
     {
@@ -2166,11 +2131,7 @@ pub async fn open_library_file(
         )
         .await
         .map_err(|_| "file unavailable".to_owned())?;
-    let found = result
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or("file unavailable")?;
-    launch_link(found)
+    launch_link(attachment::path(&result)?)
 }
 
 const REPORT_FILE_MAX: usize = 2 * 1024 * 1024;
@@ -2672,6 +2633,7 @@ mod tests {
                 "agent_question_open",
                 "agent_retract",
                 "agent_voice_composed",
+                "attachment_bytes",
                 "attachment_source",
                 "clipboard_text",
                 "copy_attachment",
@@ -2745,6 +2707,7 @@ mod tests {
     #[test]
     fn a_report_is_saved_through_its_own_command_alone() {
         assert!(!is_allowed_method("pages.export"));
+        assert!(is_allowed_method("pages.file_frame"));
         assert!(is_allowed_method("pages.open"));
         assert!(is_allowed_method("pages.video_base"));
         assert!(is_allowed_method("pages.viewing"));
@@ -3068,9 +3031,11 @@ mod tests {
 
     #[test]
     fn the_window_hears_a_question_open_and_close() {
+        use crate::dictation::QuestionNews;
         let prompt = AskPrompt {
             member_id: None,
             conversation_id: None,
+            chat_id: None,
             always: None,
             drafts: None,
             groups: None,
@@ -3632,6 +3597,7 @@ mod tests {
     #[test]
     fn the_whole_list_of_allowed_methods() {
         for method in [
+            "attachments.read",
             "owner_questions.answer",
             "owner_questions.bring",
             "connectors.catalog",
@@ -3711,7 +3677,7 @@ mod tests {
             "members.set_cover",
             "members.avatar_generate",
             "members.library",
-            "members.library_file",
+            "computer.file_view",
             "members.read",
             "members.viewing",
             "members.tool_choices",
@@ -4380,9 +4346,12 @@ mod tests {
             HotkeyEvent::PasteLast,
             HotkeyEvent::Tidy,
         ] {
-            assert!(acts_on(event, false), "{event:?} acts when not practising");
             assert!(
-                !acts_on(event, true),
+                acts_on(event.clone(), false),
+                "{event:?} acts when not practising"
+            );
+            assert!(
+                !acts_on(event.clone(), true),
                 "{event:?} is only reported while practising"
             );
         }

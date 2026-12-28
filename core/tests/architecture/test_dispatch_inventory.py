@@ -302,18 +302,18 @@ async def test_every_dispatch_kind_has_enforced_control():
 
 VARIANTS = (
     {"memory": True, "team": TEAM_TOOLS, "interactive": True, "owner_screen": True},
-    {"memory": True, "team": TEAM_TOOLS, "interactive": True, "next_step": True},
+    {"memory": True, "team": TEAM_TOOLS, "interactive": True},
     {"memory": True, "team": TEAM_TOOLS, "background_management": True, "routine": True},
     {"child": True},
 )
 RISK = {
     Tier.T0: {
-        "ask_owner", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
+        "ask_main", "ask_owner", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time", "map",
-        "finance_card", "sports_scores", "stock_quote", "search_flights", "search_hotels", "search_products",
+        "finance_card", "sports_scores", "stock_quote", "search_flights", "search_hotels", "read_offers",
         "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
-        "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "proposal_create", "raphael_help", "read_attachment", "request_secret",
-        "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show",
+        "mcp:owner_files/grep", "mcp:owner_files/read_file", "proposal_create", "raphael_help", "read_attachment", "request_secret",
+        "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show", "side_chats",
         "show_items", "show_page", "show_trip", "slack_draft", "task_plan", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
     },
     Tier.T1: {

@@ -27,7 +27,7 @@ export function connectionMarkHTML(name: string, inline = false): string {
   }
   const picture = entryMark({ name, logo: appLogo(name) }, "md");
   if (picture) return picture;
-  return inline ? ico("app") : genericMark("md");
+  return inline ? "" : genericMark("md");
 }
 
 export const secretNeedsInput = (card: SecretCard): boolean => card.state === "pending" || (card.state === "failed" && card.error !== "gone");
@@ -40,6 +40,7 @@ export function secretStateText(card: SecretCard): string {
     case "resuming": return plain("card.keyResuming");
     case "resumed": return plain("card.keyResumed");
     case "expired": return plain("card.expired");
+    case "cancelled": return t("ownerQuestion.left");
     default: return plain("card.stopped");
   }
 }
@@ -98,11 +99,9 @@ function keyCardHTML(card: SecretCard, close: string | undefined): string {
 }
 
 export function secretCardHTML(card: SecretCard, canCancelTurn = false, waiting?: OwnerQuestion, stopped = false): string {
-  if (stopped && card.state === "cancelled") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name), status: "ready", hideStatus: true,
-    cls: `secret-card${card.key ? " key-card" : " service-card"}`, attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled"` });
-  if (card.state === "cancelled" && card.error === "skipped") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name),
-    status: "ready", statusText: t("ownerQuestion.left"), cls: `secret-card${card.key ? " key-card" : " service-card"}`,
-    attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled" data-card-error="skipped"` });
+  if (card.state === "cancelled") return cardHTML({ title: card.name, mark: card.key ? undefined : connectionMarkHTML(card.name),
+    status: "ready", statusText: secretStateText(card), hideStatus: stopped, cls: `secret-card${card.key ? " key-card" : " service-card"}`,
+    attrs: ` data-secret-card="${esc(card.id)}" data-card-state="cancelled"${card.error ? ` data-card-error="${esc(card.error)}"` : ""}` });
   const close = canCancelTurn && secretNeedsInput(card) ? waitingCloseHTML(' data-act="cancel-secret-turn"')
     : waiting || secretNeedsInput(card) ? cardCloseHTML(card.id) : undefined;
   if (card.platform) return botCardHTML(card as SecretCard & { platform: "telegram" | "slack" | "discord" }, close);
@@ -125,8 +124,7 @@ export function secretCardsHTML(turn: AgentTurn, canCancelTurn = false): string 
 export function secretResumedLineHTML(turn: AgentTurn): string {
   const names = turn.resumed_secrets ?? [];
   if (!names.length) return "";
-  return `<div class="conversation-event-line" data-resumed="${esc(turn.id)}">` +
-    eventLineHTML(t("card.keyResumedLine", { p0: NAME }), connectionMarkHTML(names[0], true), names.join(" · ")) + `</div>`;
+  return eventLineHTML(t("card.keyResumedLine", { p0: NAME }), connectionMarkHTML(names[0], true), names.join(" · "));
 }
 
 const secretFields = "input[data-secret-input], input[data-login-user]";

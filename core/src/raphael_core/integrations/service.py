@@ -11,9 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..agent.owner_language import configured_language
-from ..agent.plugins import (
-    PluginResult, PluginTool, clean_arguments, shape_advice, shape_problem, tool_key,
-)
+from ..agent.plugins import PluginResult, PluginTool, tool_key
+from ..worker.argument_shapes import clean_arguments, shape_advice, shape_problem
 from ..worker.guards import argument_refusal
 from ..agent.policy import PLUGIN_PREFIX, Tier
 from ..clock import wall_clock_ms

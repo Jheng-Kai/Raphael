@@ -430,7 +430,7 @@ export function checkRendered(name, context = {}) {
       const first = document.querySelector('[data-owner-question="setup-first"]');
       require(first && first.dataset.cardState === "answered" && first.textContent.includes("整理 Gmail 信件，每天幫我回覆重要的信"), "the first card stands answered, with the owner's answer in it");
       require(![...document.querySelectorAll(".page-agent .owner-message")].some(visible), "the answer is not said again as a message");
-      const line = [...document.querySelectorAll(".page-agent .conversation-event-line")].find(item => item.textContent.includes("已設定職務：信件管家"));
+      const line = [...document.querySelectorAll(".page-agent .conversation-event-line")].find(item => item.textContent.includes("職務設為 信件管家"));
       require(visible(line), "one quiet line says the job was set");
       const ack = [...document.querySelectorAll("[data-seq]")].find(item => item.textContent.includes("我負責幫你整理信件"));
       const card = document.querySelector('[data-owner-question="setup-task"][data-card-state="asked"]');
@@ -450,13 +450,13 @@ export function checkRendered(name, context = {}) {
       require(card.getBoundingClientRect().bottom <= note.getBoundingClientRect().top + 1, "the line stands under the card");
       require(card.getBoundingClientRect().left <= note.getBoundingClientRect().left + 1 && note.getBoundingClientRect().right <= card.getBoundingClientRect().right + 1, "the line stands within the card's width");
       require(parseFloat(getComputedStyle(note).fontSize) <= parseFloat(getComputedStyle(document.body).fontSize), "and is quiet");
-      require(visible([...document.querySelectorAll(".conversation-event-line")].find(item => item.textContent.includes("已設定職務：信件管家"))), "the job line precedes it");
+      require(visible([...document.querySelectorAll(".conversation-event-line")].find(item => item.textContent.includes("職務設為 信件管家"))), "the job line precedes it");
       require(document.querySelectorAll('[data-owner-question][data-card-state="asked"]').length === 0, "no second question while the app is asked for");
     }
     if (name === "colleague-setup-collapsed") {
-      const renamed = [...document.querySelectorAll(".bot-renamed")].find(item => item.textContent.trim() === "已重新命名為 阿信");
-      require(visible(renamed), "the rename stands as the first Bot's rename does");
-      require(visible([...document.querySelectorAll(".conversation-event-line")].find(item => item.textContent.includes("已設定職務：信件管家"))), "the job line");
+      const renamed = [...document.querySelectorAll(".conversation-event-line")].find(item => item.textContent.includes("改名為 阿信"));
+      require(visible(renamed) && renamed.textContent.includes(" · 職務設為 信件管家"), "name and role share a line");
+      require(visible([...document.querySelectorAll(".conversation-event-line")].find(item => item.textContent.includes("職務設為 信件管家"))), "the job line");
       require(visible([...document.querySelectorAll("[data-seq]")].find(item => item.textContent.includes("現在先整理今天的未讀信"))), "it says what it starts");
       require(document.querySelectorAll('[data-owner-question][data-card-state="asked"]').length === 0, "no further card");
       require(document.querySelector('[data-owner-question="setup-first"]').dataset.cardState === "answered", "the first card stays answered where it was asked");
@@ -1182,7 +1182,7 @@ export function checkRendered(name, context = {}) {
     require(visible(panel.querySelector('.mb-panel-identity')), 'member face, name and role stay above the tabs');
     const face = panel.querySelector('.mb-panel-identity .av').getBoundingClientRect(), named = panel.querySelector('.mb-panel-identity > b').getBoundingClientRect();
     require(face.width >= 56 && face.bottom <= named.top + 1 && Math.abs(face.left + face.width / 2 - (named.left + named.width / 2)) <= 1, 'a large face stands centred above the name');
-    for (const button of [...panel.querySelectorAll('.mb-det-head .btn.icon'), ...document.querySelectorAll('.page-agent .mb-head .btn.icon, .page-agent .cmp-bar .cmp-attach, .page-agent .composer[data-task-state="idle"] .cmp-bar .cmp-voice')].filter(visible)) {
+    for (const button of [...panel.querySelectorAll('.mb-det-head .btn.icon'), ...document.querySelectorAll('.page-agent .mb-head .btn.icon, .page-agent .cmp-bar :is(.cmp-attach, .cmp-voice)')].filter(visible)) {
       const style = getComputedStyle(button), box = button.getBoundingClientRect();
       require(parseFloat(style.borderRadius) >= box.width / 2 - 0.5 && Math.abs(box.width - box.height) < 1 && style.backgroundColor !== 'rgba(0, 0, 0, 0)', `the buttons on the window's edges are soft round buttons (${button.getAttribute('aria-label') ?? button.dataset.act})`);
     }
@@ -2043,7 +2043,7 @@ export function checkRendered(name, context = {}) {
       const quote = scroll.querySelector('button.message-quote');
       require(quote, "the newest turn retains its actionable quote");
       const style = getComputedStyle(quote);
-      require([style.borderTopWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderRightWidth].every(width => width === "1px") && !quote.closest('.ans, .bubble') && quote.nextElementSibling, "a quote is one outlined pill above its bubble, without a browser button border");
+      require(style.borderLeftWidth === "2px" && [style.borderTopWidth, style.borderBottomWidth, style.borderRightWidth].every(width => width === "0px") && quote.closest('.bubble') && quote.nextElementSibling, "a quote has only a left rule inside its bubble");
     }
     if (name === "thread-window-earlier") {
       require(mounted.length === 45, "one earlier step mounts 20 more turns");
@@ -2081,7 +2081,7 @@ export function checkRendered(name, context = {}) {
     require(!pane.textContent.includes('S2-03'), "R-TEXT-02: a stage code is never in what the meeting shows");
     if (name === "room-meeting-report") {
       reports[0].querySelector('[data-room-act="artifact-open"]').click();
-      require(window.__look.openedTeamFile === 'task-artifact:42:501', "the file press reaches the native artifact resolver");
+      require(window.__look.calls.some(call => call.method === "computer.file_view" && call.params.path === 'task-artifact:42:501'), "the file page asks the core to verify the artifact");
     }
     if (name === "room-meeting-board") {
       const board = document.querySelector('#app-popover [data-room-board]');
@@ -2105,27 +2105,25 @@ export function checkRendered(name, context = {}) {
     return { check: name, labels: labels.length };
   }
   if (["owner-question-pending", "owner-question-brought", "owner-question-pending-many"].includes(name)) {
-    const host = [...document.querySelectorAll('.mb-chat')].find(element => visible(element.querySelector('.ra-scroll')) && element.querySelector('.pending-questions:not(.room-meeting-row)'));
-    const row = host?.querySelector('.pending-questions:not(.room-meeting-row)'), scroll = host?.querySelector('.ra-scroll');
-    require(host && scroll && row, "the open conversation owns the floating row");
-    const cards = [...host.querySelectorAll('[data-owner-kind="ask_owner"][data-card-state="asked"]')];
+    const host = [...document.querySelectorAll('.mb-chat')].find(element => visible(element.querySelector('.ra-scroll')));
+    const pill = host?.querySelector('.waiting-cards'), scroll = host?.querySelector('.ra-scroll');
+    require(host && scroll && pill, "the open conversation owns the jump button");
+    const cards = [...host.querySelectorAll('[data-owner-kind="ask_owner"][data-card-state="asked"], [data-secret-card="card-key"]')];
     if (name === "owner-question-brought") {
-      const call = window.__look.calls.find(call => call.method === 'owner_questions.bring');
-      require(call, "one press calls the existing bring RPC");
-      require(cards.some(card => visible(card) && card.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().bottom + 2 && card.getBoundingClientRect().bottom > scroll.getBoundingClientRect().top), "the moved card is at the newest visible turn");
-      require(!visible(row), "the floating row disappears when its question is visible");
+      if (host.matches(".au-room-pane")) require(window.__look.calls.some(call => call.method === 'owner_questions.bring'), "the room brings its question to the newest turn");
+      const card = cards.find(card => card === document.activeElement);
+      require(visible(card) && card.getBoundingClientRect().bottom > scroll.getBoundingClientRect().top && card.getBoundingClientRect().top < host.querySelector(".composer").getBoundingClientRect().top, "the focused card is in sight");
+      require(!visible(pill), "a visible card needs no jump button");
     } else {
-      require(visible(row) && row.querySelectorAll('button').length === 1, "one compact row holds pending questions");
-      require(row.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top + 1, "the row sits above the scrollport");
-      require(row.getBoundingClientRect().bottom < host.querySelector('.composer').getBoundingClientRect().top, "the floating row never covers the composer");
-      const press = row.querySelector('button').getBoundingClientRect(), hit = document.elementFromPoint(press.left + press.width / 2, press.top + press.height / 2);
-      const pill = host.querySelector('.card-float');
-      require(!pill || !visible(pill), 'a question its row names leaves no pill');
-      const crowded = [...host.querySelectorAll(':scope > .page-head button, :scope > .page-head h1')].filter(visible).filter(item => { const box = item.getBoundingClientRect(); return box.bottom > press.top && box.top < press.bottom && box.right > press.left && box.left < press.right; });
-      require(!crowded.length && row.contains(hit), `the row stands below the top row, so a press on it lands on it (under it: ${crowded.map(item => item.className || item.localName).join(', ') || 'nothing'}; hit ${hit?.className || hit?.localName})`);
-      const composer = host.querySelector('.composer').getBoundingClientRect();
-      require(Math.abs(press.left - composer.left) <= 2 && Math.abs(press.right - composer.right) <= 2, `the row has the thread's sides (${press.left}-${press.right} vs composer ${composer.left}-${composer.right})`);
-      if (name === "owner-question-pending-many") require(visible(document.querySelector('[role="menu"]')) && row.textContent.includes('2'), "a counted row opens the shared question list");
+      const box = pill.getBoundingClientRect(), stage = pill.parentElement.getBoundingClientRect();
+      require(visible(pill) && box.height === 32 && box.width > 32 && box.width <= stage.width, "one 32 px pill counts waiting cards");
+      require(Math.abs(box.left - Math.round(box.left)) < 0.05 && Math.abs(box.left + box.right - stage.left - stage.right) < 2, "the pill is centred on a whole pixel");
+      require(box.top >= host.querySelector('.mb-head').getBoundingClientRect().bottom && box.bottom < host.querySelector('.composer').getBoundingClientRect().top, "the button clears the top row and the composer");
+      require(pill.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)), "a press on the count reaches it");
+      const expected = name === "owner-question-pending-many" ? 2 : 1;
+      require(pill.textContent.includes(String(expected)) && !pill.hasAttribute("aria-haspopup"), "the count is a direct jump");
+      const target = cards[0]?.getBoundingClientRect();
+      if (target) require(pill.dataset.direction === (target.top < box.top ? "up" : "down"), "the arrow points to the card");
     }
     return { check: name, cards: cards.length };
   }
@@ -2183,7 +2181,7 @@ export function checkRendered(name, context = {}) {
       return {check:name,bottom,boundaryUnmounted:true};
     }
     require(divider && scroller.querySelectorAll('.thread-new').length === 1, "one independent divider is present");
-    require(divider.nextElementSibling?.dataset.id === "7001", "the line precedes the first unseen turn");
+    require(divider.closest(".tn")?.dataset.id === "7001" && divider.nextElementSibling?.matches(".chat-message[data-reply]"), "the line precedes the first unseen reply");
     const bottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     const top = divider.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     if (name === "thread-new-divider") require(top >= 0 && top <= 40 && bottom > 80, "a long run starts near the top");
@@ -2327,7 +2325,7 @@ export function checkRendered(name, context = {}) {
       require(turn.querySelector('.event-line mark')?.textContent === window.__look.data.presenceSample.routine, "find marks the public receipt title");
       require(!turn.textContent.includes('"type"') && !turn.textContent.includes('"created"'), "transport metadata stays out of thread selection");
     }
-    if (name === "event-routine-find-group") require(turn.querySelector('[data-event-group]')?.open && visible(turn.querySelector('.handoff-detail mark.is-current')), "the selected receipt is visible in the retained open group");
+    if (name === "event-routine-find-group") require(visible(turn.querySelector('.work-body .timeline-event mark.is-current')), "the selected name stays visible in the open work");
     if (name === "event-calendar-line") {
       const receipt = [...turn.querySelectorAll('.work-body[hidden] .timeline-event')].find(line => line.textContent.includes(window.__look.data.presenceSample.calendar));
       require(receipt && !receipt.querySelector('button, [data-act]'), "the collapsed calendar receipt keeps the event name, and nothing opens a calendar that is gone");
@@ -2488,7 +2486,7 @@ export function checkRendered(name, context = {}) {
     const cards = [...scope.querySelectorAll('.rich-form')];
     if (name === "form-map-point") {
       const quote = document.querySelector('.composer .cmp-quote:not([hidden])');
-      require(quote?.querySelector('.quote-author')?.textContent === '關於『健身房 B』', 'the place pointed at stands above the composer as 關於『X』');
+      require(quote?.querySelector('.message-quote')?.getAttribute('aria-label') === '關於『健身房 B』' && quote.querySelector('.quote-text').textContent.includes('健身房 B'), 'the composer identifies the selected place');
       require(quote.querySelector('.quote-text').textContent.includes('06:00–23:00'), "the row's words go along with the tag");
       require(document.querySelector('.composer .cmp-input').value === '哪一間有游泳池', 'the words already typed stay as they were');
       require(!window.__look.calls.some(call => /askText|ask_text|agent\.ask/i.test(call.method)), 'pointing sends nothing');
@@ -3046,7 +3044,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === 'video-message-reply') {
     const quote = document.querySelector('.cmp-quote:not([hidden]) .message-quote');
-    require(quote?.querySelector('.quote-mark svg') && quote.querySelector('.quote-author')?.textContent === '小晴', 'the quote shows the play mark and the author');
+    require(quote?.querySelector('.quote-mark svg') && !quote.querySelector('.quote-author'), 'the quote shows the play mark without a name');
     require(document.documentElement.lang !== 'zh-TW' || quote.querySelector('.quote-text')?.textContent === '影片', 'the quote says 影片');
     require(!/attachment:|\.mp4/.test(quote.textContent), 'never the link or the file name');
     return { check: name };
@@ -3129,10 +3127,18 @@ export function checkRendered(name, context = {}) {
         require(style(button) === style(same(act)), `${act} is drawn as beside the words (${style(button)} vs ${style(same(act))})`);
       }
       const p = img.getBoundingClientRect(), a = actions.getBoundingClientRect();
-      require(Math.abs(p.width / p.height - img.naturalWidth / img.naturalHeight) < 0.02, `the picture keeps its own shape (${Math.round(p.width)}x${Math.round(p.height)} for ${img.naturalWidth}x${img.naturalHeight})`);
-      require(p.height <= 301 && p.width > 120, `the picture is shown at a readable size (${Math.round(p.width)}x${Math.round(p.height)})`);
-      require(a.left - p.right >= 0 && a.left - p.right <= 8, `the actions stand against the picture (${Math.round(a.left - p.right)} px away)`);
-      require(Math.abs((a.top + a.bottom) / 2 - (p.top + p.bottom) / 2) <= 1, 'the actions are centred on the picture, as on a bubble');
+      const line = message.closest('.picture-row');
+      if (line) {
+        const neighbours = [...line.children].map(node => node.querySelector('img[data-attachment]').getBoundingClientRect()), width = line.getBoundingClientRect().width;
+        require(neighbours.every(box => Math.abs(box.height - p.height) <= 1), `the pictures of a row are equally high (${neighbours.map(box => Math.round(box.height))})`);
+        require(p.width <= width / 2 && Math.abs(p.width - Math.min(p.height * img.naturalWidth / img.naturalHeight, (width - 8) / 2)) <= 2, `the picture has its own shape up to half the row (${Math.round(p.width)}x${Math.round(p.height)} for ${img.naturalWidth}x${img.naturalHeight})`);
+        require(a.left >= p.left && a.top >= p.top && a.bottom <= p.bottom, 'the actions lie on the picture, not between two');
+      } else {
+        require(Math.abs(p.width / p.height - img.naturalWidth / img.naturalHeight) < 0.02, `the picture keeps its own shape (${Math.round(p.width)}x${Math.round(p.height)} for ${img.naturalWidth}x${img.naturalHeight})`);
+        require(p.height <= 301 && p.width > 120, `the picture is shown at a readable size (${Math.round(p.width)}x${Math.round(p.height)})`);
+        require(a.left - p.right >= 0 && a.left - p.right <= 8, `the actions stand against the picture (${Math.round(a.left - p.right)} px away)`);
+        require(Math.abs((a.top + a.bottom) / 2 - (p.top + p.bottom) / 2) <= 1, 'the actions are centred on the picture, as on a bubble');
+      }
       require(a.right <= message.closest('.tn').getBoundingClientRect().right + 1, 'the actions stay inside the column');
       return { picture: [Math.round(p.width), Math.round(p.height)], gap: Math.round(a.left - p.right), opacity: getComputedStyle(actions).opacity };
     });
@@ -3161,12 +3167,12 @@ export function checkRendered(name, context = {}) {
     require(visible(quote), 'the composer quotes the picture');
     const thumb = quote.querySelector('.quote-thumb'), author = quote.querySelector('.quote-author'), word = quote.querySelector('.quote-text');
     require(thumb.src.startsWith('http://raphael-media.localhost/') && thumb.naturalWidth > 0, "the quote shows the picture's own thumbnail");
-    require(author.textContent === '小晴' && word.textContent === '圖片', `who sent it and the word for a picture (${author.textContent} / ${word.textContent})`);
+    require(!author && word.textContent === '圖片', 'only the word for a picture beside it');
     require(!card.textContent.includes('attachment:') && !card.textContent.includes('.png'), 'never the link or the file name');
-    const t = thumb.getBoundingClientRect(), a = author.getBoundingClientRect(), w = word.getBoundingClientRect();
-    require(Math.round(t.width) === 36 && Math.round(t.height) === 36, `a 36 px thumbnail (${Math.round(t.width)}x${Math.round(t.height)})`);
-    require(t.right <= a.left && t.right <= w.left && a.bottom <= w.top + 1, 'the thumbnail at the start, the author over the word');
-    require(Math.abs((t.top + t.bottom) / 2 - (a.top + w.bottom) / 2) <= 2, 'the thumbnail is centred on the two lines');
+    const t = thumb.getBoundingClientRect(), a = card.getBoundingClientRect(), w = word.getBoundingClientRect();
+    require(Math.round(t.width) === 24 && Math.round(t.height) === 24, 'a 24 px thumbnail');
+    require(t.right <= w.left && Math.round(a.height) === 36, 'the thumbnail at the start of a single row');
+    require(Math.abs((t.top + t.bottom) / 2 - (a.top + a.bottom) / 2) <= 2, 'the thumbnail is centred');
     require(document.activeElement?.matches('.composer .cmp-input'), 'the composer takes the focus, as after replying to words');
     return { check: name };
   }
@@ -3205,7 +3211,7 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === 'generated-video-running') {
-    require(visible(document.querySelector('.live-presence')) && visible(document.querySelector('.composer[data-task-state="running"] .cmp-voice')), 'the live avatar and the existing Stop remain visible');
+    require(visible(document.querySelector('.live-presence')) && visible(document.querySelector('.composer[data-task-state="running"] .cmp-stop')), 'the live avatar and the existing Stop remain visible');
     require(document.querySelector('.live-presence').dataset.tooltip.includes('正在製作影片'), 'the latest video progress is the avatar hover');
     return {check:name};
   }
@@ -4188,15 +4194,15 @@ export function checkRendered(name, context = {}) {
   if (name === "messaging-paired-aligned") {
     const card = document.querySelector('.member-msg section[data-msg-kind="telegram"]');
     const rows = [...(card?.querySelectorAll(":scope > .slist > .row") ?? [])];
-    require(rows.length === 3 && rows[0].matches(".msg-head") && rows[1].matches(".msg-person") && rows[2].matches(".msg-disconnect"), `Telegram has bot, person and disconnect rows (${rows.length} found)`);
-    const [bot, person, last] = rows;
+    require(rows.length === 2 && rows[0].matches(".msg-head") && rows[1].matches(".msg-person"), `The bot and person each have a row (${rows.length} found)`);
+    const [bot, person] = rows;
     const mark = bot.querySelector(".msg-mark"), toggle = bot.querySelector('[role="switch"]'), face = person.querySelector(".msg-avatar");
-    const disconnect = last.querySelector('button[data-msg="disconnect"]');
+    const disconnect = person.querySelector('button[data-msg="disconnect"]');
     require(visible(mark) && visible(bot.querySelector(".msg-bot")) && visible(bot.querySelector(".dot.ok")) && visible(toggle), "the bot has its mark, name, status and switch");
     require(visible(face) && visible(person.querySelector(".msg-who")), "the person has a monogram and name");
     require(visible(disconnect) && disconnect.matches(".danger") && getComputedStyle(disconnect).color === tokenColour(disconnect, "--err"), "the disconnect word is painted with the destructive colour");
     require(disconnect.getAttribute("aria-label")?.includes("Telegram"), "the disconnect control names Telegram");
-    require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow]'), "one disconnect, no expand control or overflow in the list");
+    require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && bot.querySelector('[data-msg="expand"][aria-expanded="true"]') && !card.querySelector('[data-overflow]'), "one disconnect in the open section with no menu");
     const left = mark.getBoundingClientRect().left;
     require(Math.abs(face.getBoundingClientRect().left - left) < 1, "the person's avatar aligns with the Telegram mark");
     return { check: name, rows: rows.length, left };
@@ -4817,7 +4823,7 @@ export function checkRendered(name, context = {}) {
     if (name === "proactive-started-feed") {
       require(head.dataset.rzMode === "nav" && shown('.rz-tabs .rz-tab[aria-selected="true"]').map(tab => tab.dataset.view).join() === "feed" && !shown('.rz-preview').length, "Start returns to the feed");
       const quote = shown('.thread .owner-message .message-quote').at(-1), card = shown('.thread .rz-link[data-rz="open-task"]').at(-1);
-      require(quote?.tagName === "SPAN" && words(quote.querySelector('.quote-author')) === TITLE && words(quote.closest('.owner-message')).includes("開始"), "the owner's Start quotes the idea, which has nothing to jump to");
+      require(quote?.tagName === "SPAN" && quote.closest('.bubble') && words(quote.querySelector('.quote-text')) && words(quote.closest('.owner-message')).includes("開始"), "the owner's Start quotes the idea, which has nothing to jump to");
       require(card && Number(card.dataset.task) === focus()?.id && card.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom, "and the task's card stands below it");
       require(look.proactiveProposals().find(item => item.id === 1).state === "accepted" && calls("proactive.proposal_start").length === 1, "the proposal is settled by one call");
       return { check: name };
@@ -5166,17 +5172,17 @@ export function checkRendered(name, context = {}) {
       const inner = { left: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
         top: outer.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop), bottom: outer.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom) };
       const controls = [...bar.children].filter(child => !child.matches('.cmp-bar-fill') && visible(child));
-      const slot = [...form.querySelectorAll('.cmp-pair > button')].find(visible);
+      const buttons = [...form.querySelectorAll('.cmp-pair > button')].filter(visible), slot = buttons.at(-1);
       const rects = controls.map(control => ({ control: control.className.split(' ').find(word => word.startsWith('cmp-')), ...box(control) }));
       const shown = { inner: round(inner), controls: rects.map(round), slot: slot && round(box(slot)) };
       for (const rect of rects) require(rect.left >= inner.left - 0.5 && rect.right <= inner.right + 0.5 && rect.top >= inner.top - 0.5 && rect.bottom <= inner.bottom + 0.5, `${rect.control} lies inside the composer: ${JSON.stringify(shown)}`);
       for (let i = 1; i < rects.length; i++) require(rects[i].left >= rects[i - 1].right - 0.5, `${rects[i].control} stands beside ${rects[i - 1].control}, not over it: ${JSON.stringify(shown)}`);
       const middles = rects.map(rect => (rect.top + rect.bottom) / 2);
       require(Math.max(...middles) - Math.min(...middles) <= 2 && bar.scrollWidth <= bar.clientWidth + 1, `one row, nothing scrolled or wrapped: ${JSON.stringify(shown)}`);
-      require(slot, "the voice or send button is shown");
+      require(buttons[0]?.matches(".cmp-voice") && buttons.length <= 2, "the microphone leads the composer actions");
       const end = box(slot);
-      require(end.width >= 27.5 && end.height >= 27.5 && end.left >= inner.left - 0.5 && end.right <= inner.right + 0.5, `the voice or send button is whole inside the composer: ${JSON.stringify(shown)}`);
-      require(Math.abs(end.right - box(bar).right) <= 1 && rects.at(-1).control === 'cmp-pair', `the voice or send button stands at the row's right end: ${JSON.stringify(shown)}`);
+      require(buttons.map(box).every((b, i) => b.width >= 27.5 && b.height >= 27.5 && b.left >= inner.left - 0.5 && b.right <= inner.right + 0.5 && (!i || b.left > box(buttons[i - 1]).right)), `the composer buttons fit beside one another: ${JSON.stringify(shown)}`);
+      require(Math.abs(end.right - box(bar).right) <= 1 && rects.at(-1).control === 'cmp-pair', `the last button stands at the row's right end: ${JSON.stringify(shown)}`);
       const attach = form.querySelector('.cmp-attach'), mode = form.querySelector('.cmp-mode'), shield = mode?.querySelector('svg.i'), word = mode?.querySelector('span');
       require(box(attach).width >= 27.5 && box(attach).height >= 27.5, `the + keeps its 28px: ${JSON.stringify(round(box(attach)))}`);
       const result = { composer: Math.round(outer.width), controls: rects.map(rect => [rect.control, Math.round(rect.width)]) };
@@ -5282,13 +5288,14 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name === "composer-slot-stop" || name === "composer-slot-send" || name === "composer-slot-armed") {
-    const form = document.querySelector('.page-agent .composer'), send = form.querySelector('.cmp-send'), stop = form.querySelector('.cmp-voice');
+    const form = document.querySelector('.page-agent .composer'), mic = form.querySelector('.cmp-voice'), send = form.querySelector('.cmp-send'), stop = form.querySelector('.cmp-stop');
     require(form.dataset.taskState === "running", "the work is still running");
     const shown = name === "composer-slot-send" ? send : stop, gone = shown === send ? stop : send;
-    require(visible(shown) && !visible(gone), `${name}: one control fills the slot`);
-    const box = shown.getBoundingClientRect(), place = `${Math.round(box.left)},${Math.round(box.top)},${box.width},${box.height}`;
+    const box = shown.getBoundingClientRect(), voice = mic.getBoundingClientRect();
+    require(visible(mic.querySelector('svg.i')) && visible(shown) && !visible(gone) && voice.right < box.left, `${name}: the microphone stays beside Send or Stop`);
+    const place = [voice, box].map(b => [b.left, b.top, b.width, b.height].map(Math.round).join(",")).join(" ");
     window.__lookSlot ??= place;
-    require(window.__lookSlot === place, `the slot never moves: ${window.__lookSlot} then ${place}`);
+    require(window.__lookSlot === place, `both buttons stay in place: ${window.__lookSlot} then ${place}`);
     if (name === "composer-slot-armed") {
       require(stop.dataset.cancelArmed === "true", "Escape arms the Stop it shows");
       import('/src/shared/cancel-gesture.ts').then(({ cancelGesture }) => clearTimeout(cancelGesture().timer));
@@ -6148,8 +6155,8 @@ export function checkRendered(name, context = {}) {
   if (name === "skill-learned-notice") {
     const notice = document.querySelector('.conversation-event-line'), reply = notice?.closest('.tn')?.querySelector('.ra');
     require(reply && !!(reply.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING), "learning review notices follow the reply that produced them");
-    require([...document.querySelectorAll('.conversation-event-line')].some(el => visible(el) && el.textContent.includes("學會了：research-summary")), "a learned skill has one localized conversation line");
-    require(visible(document.querySelector('.conversation-event-line .sys.event-line > .i')), "learned notices use the shared quiet system event with its small icon");
+    require([...document.querySelectorAll('.conversation-event-line')].some(el => visible(el) && el.textContent.includes("學會了技能 research-summary")), "a learned skill has one localized conversation line");
+    require(visible(notice.querySelector('.sys.event-line')) && !notice.querySelector('svg'), "a learned skill is a quiet line without an icon");
     require(!document.querySelector('.work-section')?.textContent.includes('skill_learned'), "internal skill payload never enters public work");
     return { check: name };
   }
@@ -7461,11 +7468,11 @@ export function checkRendered(name, context = {}) {
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
     for (const layer of document.querySelectorAll('#app-popover')) {
-      const anchor = document.querySelector('[aria-controls="app-popover"]'), strip = anchor?.closest('.pending-questions:not(.room-meeting-row)'), side = strip ? "right" : "left";
-      const composer = strip ? anchor.closest('.ra-stage')?.querySelector(':scope > .ra-dock > .composer') : layer.matches('.completion-menu, .composer-plus') && anchor?.closest('.composer');
+      const anchor = document.querySelector('[aria-controls="app-popover"]');
+      const composer = layer.matches('.completion-menu, .composer-plus') && anchor?.closest('.composer');
       if (!composer || !shown(layer)) continue;
       const box = layer.getBoundingClientRect(), dock = composer.getBoundingClientRect();
-      require(Math.abs(box[side] - dock[side]) <= 0.5 && box.width <= dock.width + 0.5, `what is open over the message box stands on its ${side} edge and is no wider: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
+      require(Math.abs(box.left - dock.left) <= 0.5 && box.width <= dock.width + 0.5, `what is open over the message box stands on its left edge and is no wider: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
       edges.push({ where: "the open list", left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)] });
     }
     for (const dock of document.querySelectorAll('.ra-dock, .room-thread-dock')) {
@@ -7772,12 +7779,12 @@ export function checkRendered(name, context = {}) {
   }
   if (["composer-voice-destination", "composer-voice-answer"].includes(name)) {
     const calls = window.__look.calls.filter(call => call.command === "window_hotkey" && ["agent_down", "agent_up"].includes(call.kind));
-    require(calls.length === 2, "one press and release crossed the native boundary");
+    require(calls.map(call => call.kind).join() === "agent_down,agent_up,agent_down,agent_up", "one press to listen and one to send");
     const args = calls[0], expected = args.memberId === 1 ? 11 : 1;
-    require(args.conversationId === expected && calls[1].conversationId === expected && !args.destination, "voice names the member's one conversation");
+    require(calls.every(call => call.conversationId === expected && call.composer.id === args.composer.id && !call.destination), "voice names the member's one conversation");
     const slot = document.querySelector('.cmp-voice'), box = slot.getBoundingClientRect();
-    require(slot.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)), "the composer's voice or Stop control is unobscured");
-    if (name === "composer-voice-destination") require(visible(document.querySelector('[data-key="hearing"]')) && document.querySelector('.composer').dataset.taskState === "ack", "the original thread has a waiting line and Stop");
+    require(slot.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)), "the microphone is unobscured");
+    if (name === "composer-voice-destination") require(visible(document.querySelector('[data-key="hearing"]')) && visible(document.querySelector('.composer[data-task-state="ack"] .cmp-stop')), "the original thread has a waiting line and Stop");
     else require(visible(document.querySelector('.tn[data-id="301"]')) && !document.querySelector('[data-key="hearing"]'), "the answer replaces the pending line in this thread");
     return { check: name, member: args.memberId, conversation: expected };
   }
@@ -7820,15 +7827,15 @@ export function checkRendered(name, context = {}) {
     for (const text of words) require(!wrapped.test(text.textContent) && !/》\s*$/.test(text.textContent.replace(/《[^《》]*》/g, "")), `R-UI-42: Raphael's words read plainly: ${text.textContent.slice(0, 40)}`);
     return words.length;
   };
-  if (name.startsWith("composer-stop-")) {
-    const form = document.querySelector('.page-agent .composer'), button = form?.querySelector('.cmp-voice');
-    require(visible(button), "the shared slot is visible");
-    if (name === "composer-stop-slot") {
+  if (name.startsWith("composer-stop-") || name === "p04-task-slot") {
+    const form = document.querySelector('.page-agent .composer'), button = form?.querySelector('.cmp-stop');
+    require(visible(form?.querySelector(".cmp-voice svg.i")), "the microphone stays visible");
+    if (name === "composer-stop-slot" || name === "p04-task-slot") {
       require(["ack", "running", "waiting"].includes(form.dataset.taskState), "this thread has a cancellable reply");
-      require(button.getAttribute("aria-label") === "停止" && visible(button.querySelector('svg')) && !button.querySelector('.av'), "Stop is drawn, never an emblem with a Stop label");
-      require(!visible(form.querySelector('.cmp-send')), "Stop alone occupies the slot");
+      require(visible(button) && button.getAttribute("aria-label") === "停止" && visible(button.querySelector('svg')) && !button.querySelector('.av'), "Stop is drawn, never an emblem with a Stop label");
+      require(!visible(form.querySelector('.cmp-send')), "Stop stands beside the microphone");
     } else {
-      require(form.dataset.taskState === "idle" && visible(button.querySelector('svg.i')), "the stopped reply releases the slot");
+      require(form.dataset.taskState === "idle" && !visible(button), "Stop leaves when work ends");
       const calls = window.__look.calls;
       require(!calls.some(call => call.command === "window_hotkey" && ["agent_down", "agent_up"].includes(call.kind)), "Stop starts no voice recording");
       if (name === "composer-stop-pending-result") {
@@ -7852,12 +7859,6 @@ export function checkRendered(name, context = {}) {
     if(name==='p04-status-only')require(!messages.some(message=>message.textContent.includes('正在發言')),'progress never enters final bodies');
     if(name==='p04-addresses')require(!messages.some(message=>/@(?:\s|$)/u.test(message.textContent)),'no dangling address');
     if(name==='p04-short')require(document.querySelector('.au-room-wrapup').textContent.includes('沒有可驗收的成果'),'zero results are explicit');
-    if(name==='p04-task-slot'){
-      const form=document.querySelector('.composer[data-task-state="running"]');
-      require(visible(form.querySelector('.cmp-voice'))&&!visible(form.querySelector('.cmp-send')),'only Stop occupies the slot');
-      require(form.querySelector('.cmp-voice').getAttribute('aria-label')==='停止','Stop is accessible');
-      require(visible(form.querySelector('.cmp-voice svg'))&&!form.querySelector('.cmp-voice .av'),'Stop is drawn, not an emblem with a Stop label');
-    }
     return {check:name,matched:true};
   }
   if (name.startsWith("p02-")) {
@@ -7909,8 +7910,8 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "p02-meeting-event") {
       const line = eventLines(1).at(-1);
-      require(line.closest('.conversation-event-line [data-meeting-room]') && line.textContent === "已開啟會議 產品方向討論", "the meeting is one centred line that opens its room");
-      require(visible(line.querySelector('svg.i')) && !line.querySelector('.av'), "a small icon leads the line, beside no avatar");
+      require(line.querySelector('button[data-meeting-room]') && line.textContent === "開了會議 產品方向討論", "the meeting is one centred line that opens its room");
+      require(!line.querySelector('svg, .av'), "the meeting opens directly from its name");
     }
     if (name === "p02-meeting-open") require(document.querySelector(".au-room-heading b").textContent === data.rooms[0].name, "meeting link opens the real room pane");
     if (name === "p02-roles") require(calls.some(c => c.method === "rooms.update" && c.params.roles?.[1] === "moderator"), "room roles are persisted at the native boundary");
@@ -7923,7 +7924,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "bot-renamed-centred") {
     const lines = [...document.querySelectorAll('.bot-renamed')].filter(visible);
-    require(lines.length === 1 && lines[0].textContent === "已重新命名為 晨星", "one saved rename line");
+    require(lines.length === 1 && lines[0].textContent === "改名為晨星", "one saved rename line");
     require(getComputedStyle(lines[0]).textAlign === "center", "rename line is centered");
     require(window.__look.data.members.length === 1 && window.__look.data.members[0].profile_ready, "profile saved without a second Bot");
     const answers = window.__look.calls.filter(call => call.command === 'agent_question_answer');
@@ -7953,7 +7954,7 @@ export function checkRendered(name, context = {}) {
     const nodes = eventLines(2), lines = nodes.map(line => line.textContent);
     const historic = window.__look.data.turns.find(turn => turn.id === 1).messages.find(message => message.kind === 'event' && message.seq !== 99);
     const body = document.querySelector('.tn[data-id="1"] .work-body[hidden]');
-    require(lines[0].includes("3 則訊息") && lines[1].includes("已開啟會議 產品方向討論") && body?.textContent.includes(historic.text), 'colleague exchanges and the meeting stay outside collapsed work, other notices fold');
+    require(lines[0].includes("3 則訊息") && lines[1].includes("開了會議 產品方向討論") && body?.textContent.includes(historic.text), 'colleague exchanges and the meeting stay outside collapsed work, other notices fold');
     require(document.querySelector('[data-handoff-group] .event-state')?.textContent === "進行中", "the exchanges' line shows the one state of the unfinished exchange (R-UI-72)");
     return { check: name, lines };
   }
@@ -7974,7 +7975,7 @@ export function checkRendered(name, context = {}) {
     require(head.scrollWidth <= head.clientWidth + 1 && get(".peer-scroll").scrollWidth <= get(".peer-scroll").clientWidth + 1, "the heading and messages fit");
     if (name === "subagent-one") require(!arrows.length && !get(".subagent-index"), "no paging for one subagent");
     else require(arrows.length === 2 && arrows[0].disabled === (number === 1) && arrows[1].disabled === (number === 4) && get(".subagent-index")?.textContent === `${number} / 4`, "paging stops at the ends");
-    require(!get(".me") && visible(get("[data-subagent-asked] .peer-note")) && visible(get("[data-subagent-steps]")), "the member's task comes first, never as the owner's words, and the work can be opened");
+    require(!get(".me") && visible(get("[data-subagent-asked] .peer-note")) && visible(get("[data-subagent-reply]")), "the member's task comes first, never as the owner's words, and the subagent's words are named");
     if (name === "subagent-running") require(visible(get(".live-presence .av")), "the member is working");
     else if (name === "subagent-waiting") require(visible(get("[data-subagent-request]")) && !get(".permission-card"), "one way back to the card");
     else if (name === "subagent-failed") require(visible(get(".ra [role=status]")) && !get(".live-presence"), "the last line explains the failure");
@@ -7995,7 +7996,7 @@ export function checkRendered(name, context = {}) {
       require(!line.querySelector('.i'), "no disclosure chevron");
     }
     const group = groups[0], summary = group, words = summary.textContent;
-    require(!document.querySelector('.handoff-detail:not(.exchange-detail)'), "what was said waits in the members' conversation, not under the line");
+    require(groups.every(line => !line.querySelector('.handoff-detail')), "what was said waits in the members' conversation, not under the line");
     if (name === "handoff-group-open") {
       const chat = document.querySelector('.mb-chat > .peer-chat');
       require(group === window.__handoffGroup, "the same line survives arriving data");
@@ -8177,7 +8178,7 @@ export function checkRendered(name, context = {}) {
     require(stops.length === 1 && stops[0].params.session_id === "look-quick" && stops[0].params.member_id === 0, "Stop names the running quick request alone");
     require(!document.querySelector('.tn[data-id="90"]') && !window.__look.data.turns.some(item => item.id === 90), "the quick question no bubble answered left the thread");
     require(document.querySelector('.composer .cmp-input')?.value.includes("今天下午有哪些會議？"), "its words are back in the composer");
-    require(!document.querySelector('.composer[data-task-state="running"]'), "the gold slot is free again");
+    require(!document.querySelector('.composer[data-task-state="running"]'), "the quick question ended");
     require(window.__look.data.turns.find(item => item.id === 1)?.status === "done", "what was typed before it is untouched");
     return { check: name };
   }
@@ -8389,8 +8390,8 @@ export function checkRendered(name, context = {}) {
       require(f.width <= 28 && f.right <= b.left + 1, `a message's face is small and beside its words (${Math.round(f.width)} px)`);
       const line = l.bottom - parseFloat(getComputedStyle(last).paddingBottom) - parseFloat(getComputedStyle(last).lineHeight) / 2;
       require(Math.abs(f.top + f.height / 2 - line) <= 2 && f.top >= b.top - 1, `a message's face stands level with the last line of its words (${Math.round(f.top + f.height / 2)} against ${Math.round(line)})`);
-      const quote = face.closest('.ra').querySelector('.chat-message > .room-quote');
-      if (quote) require(!quote.closest('.ans') && quote.querySelector('.quote-author')?.textContent.trim() && quote.getBoundingClientRect().bottom <= b.top && Math.abs(quote.getBoundingClientRect().left - b.left) <= 1, "its reply quote stands above the bubble, on its left edge, with the source's name");
+      const quote = face.closest('.ra').querySelector('.chat-message .room-quote');
+      if (quote) require(quote.closest('.ans') === bubble && quote.querySelector('.quote-author')?.textContent.trim() && quote.getBoundingClientRect().top >= b.top && quote.getBoundingClientRect().bottom < line && quote.getBoundingClientRect().left >= b.left, "its reply quote stands inside the bubble with the source's name");
     }
     return { check: name, replyQuotes: document.querySelectorAll('.room-quote').length };
   }
@@ -8737,30 +8738,31 @@ export function checkRendered(name, context = {}) {
     }
     throw new Error(`${name}: unknown mention check`);
   }  if (name === "composer-voice-idle" || name === "composer-voice-recording" || name === "composer-voice-sent") {
-    const form = [...document.querySelectorAll('.composer')].find(visible), button = form.querySelector('.cmp-voice'), send = form.querySelector('.cmp-send');
+    const form = [...document.querySelectorAll('.composer')].find(visible), mic = form.querySelector('.cmp-voice'), send = form.querySelector('.cmp-send');
+    const button = name === 'composer-voice-sent' ? form.querySelector('.cmp-stop') : mic;
     const box = button.getBoundingClientRect(), rect = { x: box.x, y: box.y, width: box.width, height: box.height };
     if (name === "composer-voice-idle") {
       require(form.dataset.taskState === "idle" && visible(button.querySelector('svg.i')), "at rest the button is the microphone");
-      window.__voiceRect = rect;
+      window.__voiceRect = rect; window.__voiceButton = mic; window.__voiceHeight = form.getBoundingClientRect().height;
       return { check: name, rect };
     }
-    require(window.__voiceRect, "the button at rest was measured first");
+    require(mic === window.__voiceButton && Math.abs(form.getBoundingClientRect().height - window.__voiceHeight) <= 0.5, "the same button and box height remain");
     for (const key of ["x", "y", "width", "height"]) require(Math.abs(rect[key] - window.__voiceRect[key]) <= 0.5, `the button keeps its place and size (${key}: ${rect[key]} against ${window.__voiceRect[key]})`);
-    require(button.tagName === 'BUTTON' && button.type === 'button' && !button.disabled && !visible(send), "one real button alone fills the slot, and it is enabled");
+    require(button.tagName === 'BUTTON' && button.type === 'button' && !button.disabled && !visible(send), "the right action is an enabled button");
     require(!button.hasAttribute('title') && button.dataset.tooltip === button.getAttribute('aria-label'), "its one tooltip is its accessible label");
     if (name === "composer-voice-recording") {
       require(form.dataset.taskState === "recording", `the composer is recording: ${form.dataset.taskState}`);
       const plane = button.querySelector('svg.cmp-plane');
       require(visible(plane) && !button.querySelector('svg.i') && !button.querySelector('.av'), "the send glyph, not the Stop square and not the emblem");
       require(button.getAttribute('aria-label') === send.getAttribute('aria-label'), `its label is the send label: ${button.getAttribute('aria-label')}`);
-      require(Math.round(plane.getBoundingClientRect().width) === 24 && getComputedStyle(button).color === getComputedStyle(send).color && getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)', "it looks as the send button does");
-      require(!window.__look.calls.some(call => call.command === "window_hotkey" && ["agent_down", "agent_up", "cancel"].includes(call.kind)), "nothing has been pressed or sent yet");
+      require(getComputedStyle(button).color === getComputedStyle(send).color && getComputedStyle(button).backgroundColor === getComputedStyle(send).backgroundColor && getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)', "the round button keeps its ink and fill");
+      require(visible(form.querySelector("canvas.cmp-wave")) && visible(form.querySelector(".cmp-keep")) && ![...form.querySelectorAll(".cmp-work,.cmp-mode,.cmp-model")].some(visible), "the wave and draft stop take the room of the pills");
       return { check: name, label: button.getAttribute('aria-label'), rect };
     }
     require(["ack", "running"].includes(form.dataset.taskState), `once it is sent the composer has a turn to stop: ${form.dataset.taskState}`);
-    require(button.getAttribute('aria-label') === "停止" && visible(button.querySelector('svg.i')) && !button.querySelector('svg.cmp-plane') && !button.querySelector('.av'), "now the same button is Stop");
+    require(visible(mic.querySelector('svg.i')) && button.getAttribute('aria-label') === "停止" && visible(button.querySelector('svg.i')) && !button.querySelector('.av'), "Stop stands beside the restored microphone");
     const keys = window.__look.calls.filter(call => call.command === "window_hotkey").map(call => call.kind);
-    require(keys.filter(kind => kind === "agent_down").length === 1 && keys.filter(kind => kind === "agent_up").length === 1 && !keys.includes("cancel"), `pressing it sent the recording once and cancelled nothing: ${keys}`);
+    require(keys.filter(Boolean).join() === "agent_down,agent_up,agent_down,agent_up", `pressing it sent the recording once and cancelled nothing: ${keys}`);
     return { check: name, keys, rect };
   }
   if (name.startsWith("composer-history-")) {
@@ -9065,13 +9067,13 @@ export function checkRendered(name, context = {}) {
     require(/^rgb\(/.test(surface.backgroundColor) && parseFloat(surface.borderTopWidth) >= 1 && surface.boxShadow !== "none" && surface.pointerEvents !== "none", `the composer floats on its own surface and takes the pointer: ${surface.backgroundColor}, ${surface.boxShadow}`);
     for (const control of composer.querySelectorAll(".cmp-mode, .cmp-work, .cmp-model")) require(getComputedStyle(control).display === "none", `the composer is one line while a page stands: ${control.className} is still drawn`);
     const field = composer.querySelector(".cmp-field"), pair = composer.querySelector(".cmp-pair"), attach = composer.querySelector(".cmp-attach");
-    require(field && pair && attach && visible(field) && visible(pair) && visible(attach), "the pill keeps its +, its words and its send or voice button");
+    require(field && pair && attach && visible(field) && visible(pair) && visible(attach), "the pill keeps its +, words and composer actions");
     const fieldBox = field.getBoundingClientRect(), pairBox = pair.getBoundingClientRect(), attachBox = attach.getBoundingClientRect();
-    require(attachBox.right <= fieldBox.left + 1 && pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top && attachBox.top < fieldBox.bottom && attachBox.bottom > fieldBox.top, `the +, the words and the button are one row: ${Math.round(attachBox.right)}, ${Math.round(fieldBox.left)}-${Math.round(fieldBox.right)}, ${Math.round(pairBox.left)}`);
+    require(attachBox.right <= fieldBox.left + 1 && pairBox.left >= fieldBox.right - 1 && pairBox.top < fieldBox.bottom && pairBox.bottom > fieldBox.top && attachBox.top < fieldBox.bottom && attachBox.bottom > fieldBox.top, `the +, the words and the buttons are one row: ${Math.round(attachBox.right)}, ${Math.round(fieldBox.left)}-${Math.round(fieldBox.right)}, ${Math.round(pairBox.left)}`);
     const pillHeight = tokenPx("--pgv-pill-h"), pillMax = tokenPx("--pgv-pill-max"), pillGap = tokenPx("--pgv-pill-gap");
     require(pillHeight === 52 && pillMax === 660 && pillGap === 14, `the pill's tokens are 52, 660 and 14 px: ${pillHeight}, ${pillMax}, ${pillGap}`);
     require(grown ? composerBox.height > pillHeight + 2 : Math.abs(composerBox.height - pillHeight) <= 2, grown ? `words that wrap grow the pill upward: ${composerBox.height} px against ${pillHeight}` : `the pill is as tall as its token: ${composerBox.height} px against ${pillHeight}`);
-    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 28) / 2 + 1, `the + and the button stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
+    require(Math.abs(attachBox.bottom - pairBox.bottom) <= 1 && composerBox.bottom - pairBox.bottom <= (pillHeight - 28) / 2 + 1, `the buttons stand on the pill's last line: ${Math.round(attachBox.bottom)}, ${Math.round(pairBox.bottom)} of ${Math.round(composerBox.bottom)}`);
     require(composerBox.width <= pillMax, `the composer is a small pill, not the full-width bar: ${Math.round(composerBox.width)} px of at most ${pillMax}`);
     require(Math.abs((innerHeight - composerBox.bottom) - pillGap) <= 1, `its foot stands ${pillGap} px above the window's foot: ${Math.round((innerHeight - composerBox.bottom) * 10) / 10}`);
     require(Math.abs((composerBox.left + composerBox.right) / 2 - (areaBox.left + areaBox.right) / 2) <= 4, `and it is centred over the page: ${Math.round((composerBox.left + composerBox.right) / 2)} against ${Math.round((areaBox.left + areaBox.right) / 2)}`);
@@ -9079,7 +9081,7 @@ export function checkRendered(name, context = {}) {
     for (const button of [attach, ...pair.querySelectorAll(".btn")].filter(visible)) {
       const at = button.getBoundingClientRect(), icon = button.querySelector("svg");
       require(Math.abs(at.width - 28) <= 1 && Math.abs(at.height - 28) <= 1 && parseFloat(getComputedStyle(button).borderTopLeftRadius) >= 14, `${button.className} is a 28 px round button: ${Math.round(at.width)} x ${Math.round(at.height)}`);
-      require(!icon || (Math.abs(icon.getBoundingClientRect().width - 20) <= 1 && at.top >= composerBox.top && at.bottom <= composerBox.bottom), `its icon is 20 px and it fits the pill: ${icon ? Math.round(icon.getBoundingClientRect().width) : 0}`);
+      require(!icon || (Math.abs(icon.getBoundingClientRect().width - (icon.matches(".cmp-plane") ? 16 : 18)) <= 1 && at.top >= composerBox.top && at.bottom <= composerBox.bottom), `its icon fits the pill at its normal size: ${icon ? Math.round(icon.getBoundingClientRect().width) : 0}`);
     }
     return { areaBox, dockBox, composerBox, pill: { height: Math.round(composerBox.height * 10) / 10, width: Math.round(composerBox.width), gap: Math.round((innerHeight - composerBox.bottom) * 10) / 10 } };
   };
@@ -11607,50 +11609,6 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, level: light.dataset.level };
   }
-  if (["card-float-pill", "card-float-open", "card-float-back", "card-float-collapse", "card-float-raphael-pill", "card-float-raphael-open"].includes(name)) {
-    const scroller = document.querySelector(".mb-chat .ra-scroll").getBoundingClientRect(), head = document.querySelector(".mb-chat .mb-head").getBoundingClientRect();
-    const pill = document.querySelector(".mb-chat .card-float"), card = document.querySelector('[data-secret-card="card-key"]');
-    const pad = getComputedStyle(document.querySelector(".mb-chat .ra-scroll")), inSight = box => box.bottom > scroller.top + parseFloat(pad.scrollPaddingTop) && box.top < scroller.bottom - parseFloat(pad.scrollPaddingBottom);
-    const close = card.querySelector(".card-head .card-close");
-    if (name !== "card-float-back") {
-      const style = getComputedStyle(pill);
-      const fill = getComputedStyle(document.querySelector(".mb-chat")).getPropertyValue("--member-bubble").trim();
-      const rgb = [1, 3, 5].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16));
-      require(style.backgroundColor === `rgb(${rgb.join(", ")})` && style.borderTopWidth === "0px", "the pill wears the fill of the member's own bubbles without an edge");
-      const [title, chevron, back] = [".card-float-title", ".card-float-chev .i", ".card-float-back .i"].map(selector => getComputedStyle(pill.querySelector(selector)).color);
-      require(title === chevron && title === back && !pill.querySelector(".card-float-dot"), "the title and arrows share one ink and there is no dot");
-      const words = document.querySelector(".mb-chat .owner-message .bubble");
-      require(!words || title === getComputedStyle(words).color, "the pill's words are the colour of the member's own bubbles");
-    }
-    if (name.endsWith("-pill")) {
-      require(visible(pill) && pill.querySelector(".card-float-title").textContent.trim() === card.querySelector(".card-title").textContent.trim(), "the pill names the waiting card by its own title");
-      const box = pill.getBoundingClientRect();
-      require(box.top >= head.bottom - 2 && Math.abs((box.left + box.right) / 2 - (scroller.left + scroller.right) / 2) <= 2, "the pill stands under the top row, in the middle of the conversation");
-      require(!inSight(card.getBoundingClientRect()), "the card itself is out of sight");
-      require(pill.querySelector(".card-float-back").getAttribute("aria-label") === "回到原位", "its arrow is named 回到原位");
-    }
-    if (name.endsWith("-open")) {
-      const box = card.getBoundingClientRect(), place = card.previousElementSibling, column = card.closest(".ra-col").getBoundingClientRect();
-      require(card.classList.contains("is-floating") && place?.classList.contains("card-float-place") && Math.abs(place.getBoundingClientRect().height - parseFloat(place.style.height)) <= 2, "the spacer keeps the original card height");
-      require(Math.abs(box.top - pill.getBoundingClientRect().bottom - 8) <= 1 && parseFloat(getComputedStyle(card).marginTop) === 0 && box.bottom <= scroller.bottom - parseFloat(pad.scrollPaddingBottom) + 1, `it stands 8 px under the pill, clear of the dock (${Math.round(box.top)}-${Math.round(box.bottom)})`);
-      const under = pill.getBoundingClientRect(), centre = (under.left + under.right) / 2;
-      require(Math.abs((box.left + box.right) / 2 - centre) <= 2 && box.width <= column.width + 1, `centred under the pill, no wider than the thread's column (${Math.round((box.left + box.right) / 2)} against ${Math.round(centre)})`);
-      require(document.elementFromPoint(box.left + box.width / 2, box.top + 12)?.closest('[data-secret-card="card-key"]') === card, "nothing covers it");
-      require(card.querySelector("[data-secret-input]") && document.querySelector(".mb-chat .thread").contains(card), "it is the card itself, still in the thread, with its field");
-      require(close.getAttribute("aria-label") === "收起", "the floating close is named Collapse");
-    }
-    if (name === "card-float-collapse") {
-      require(visible(pill) && !card.classList.contains("is-floating") && !document.querySelector(".card-float-place"), "the close puts the card back and leaves its pill");
-      require(card.querySelector(".card-status.is-waiting") && close.getAttribute("aria-label") === "取消", "the card is still waiting and its close is named Cancel again");
-      require(!window.__look.calls.some(call => call.method === "integrations.card_close"), "collapsing sends no cancel request");
-    }
-    if (name === "card-float-back") {
-      require(!card.classList.contains("is-floating") && !document.querySelector(".card-float-place"), "the card is back in its place");
-      require(inSight(card.getBoundingClientRect()), "and in sight");
-      require(!visible(pill), "the pill is gone");
-    }
-    return { check: name };
-  }
   if (name === "conversation-share") {
     const head = document.querySelector('.mb-chat .mb-head'), share = head?.querySelector('[data-act="share-member"]'), status = head?.querySelector('[data-act="status"]');
     require(visible(share) && share.closest('.ra-tools'), "share is a visible tool of the conversation header");
@@ -12438,13 +12396,12 @@ export function checkRendered(name, context = {}) {
   if (name === "composer-pair") {
     const form = [...document.querySelectorAll(".composer")].find(visible);
     const send = form.querySelector(".cmp-send"), voice = form.querySelector(".cmp-voice");
-    const hasDraft = !!form.querySelector(".cmp-input").value.trim();
-    const shown = hasDraft ? send : voice, gone = hasDraft ? voice : send, a = shown.getBoundingClientRect();
-    require(a.width === 32 && a.height === 32, "the one right-hand control is 32px");
-    require(gone.getBoundingClientRect().width === 0, "send and the microphone share one slot: only one shows");
-    require(!!voice.querySelector('svg.i') && !voice.querySelector('.av'), "the voice button is the microphone icon, never a picture");
-    if (hasDraft) require(getComputedStyle(shown).backgroundColor === "rgba(0, 0, 0, 0)", "the send is a bare icon with no background");
-    require(send.disabled === !hasDraft, "send state follows draft text");
+    const hasDraft = !!form.querySelector(".cmp-input").value.trim() || !!form.querySelector(".cmp-chip"), a = voice.getBoundingClientRect();
+    const attach = form.querySelector(".cmp-attach"), mic = getComputedStyle(voice), plus = getComputedStyle(attach);
+    require(visible(voice.querySelector("svg.i")) && Math.abs(a.width - 28) < 1 && Math.abs(a.height - 28) < 1, "the microphone stays at 28px");
+    require(mic.borderTop === plus.borderTop && (mic.backgroundColor === plus.backgroundColor || voice.matches(":hover") !== attach.matches(":hover")), "the microphone shares the plus surface");
+    require(visible(send) === hasDraft && send.disabled === !hasDraft, "Send follows words and attachments");
+    if (hasDraft) require(send.getBoundingClientRect().left > a.right && !visible(form.querySelector(".cmp-stop")) && getComputedStyle(send).backgroundColor !== "rgba(0, 0, 0, 0)", "filled Send stands beside the microphone");
     return { check: name, shown: a.width, hasDraft, color: getComputedStyle(send).color };
   }
   if (name === "overlay-emblem-gold" || name === "overlay-emblem-angry") {
@@ -12719,7 +12676,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "connector-reconnected") {
       const line = eventLines(1).at(-1), resumed = document.querySelector('.tn[data-id="121"]');
-      require(line.textContent === "Gmail 已連結，繼續原本的工作", `the resumed task opens with one line naming the app: ${line.textContent}`);
+      require(line.textContent === "已連結 Gmail", `the resumed task opens with one line naming the app: ${line.textContent}`);
       const markBox = line.querySelector('.mono').getBoundingClientRect();
       require(markBox.width <= 20 && markBox.height <= 20, `the line's mark is no larger than its icons (${markBox.width}x${markBox.height})`);
       require(line.getBoundingClientRect().top >= box.bottom, "the resumed task comes after the card");

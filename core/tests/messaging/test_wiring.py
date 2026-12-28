@@ -274,8 +274,7 @@ async def test_stop_from_a_chat_stops_that_chats_tasks_and_turn_only(app, monkey
     assert stopped == [("agent", "telegram:42"), ("worker", "telegram:42")]
 
 
-@pytest.mark.parametrize("room", [False, True])
-async def test_a_voice_message_is_heard_with_the_dictation_engine_and_normalized(app, monkeypatch, room):
+async def test_a_voice_message_is_heard_with_the_dictation_engine_and_normalized(app, monkeypatch):
     import numpy as np
 
     from raphael_core.messaging import voice
@@ -310,15 +309,11 @@ async def test_a_voice_message_is_heard_with_the_dictation_engine_and_normalized
         return await original(method, params)
 
     monkeypatch.setattr(app, "call", call)
-    text = await (app._transcribe_room(b"opus", "en") if room else app._transcribe_from_messaging(b"opus", "en"))
+    text = await app._transcribe_from_messaging(b"opus", "en")
     assert text == "你好"
     assert heard == [(1600, ["Raphael"])]
-    if room:
-        assert any(method == "brain.finalize_dictation" and params["purpose"] == "agent" for method, params in calls)
-        [history] = (await app.call("history.list", {}))["items"]
-        assert history["kind"] == "ask" and history["target_app"] is None
-        assert history["raw_text"] == history["text"] == text
-        assert (await app.call("history.latest", {}))["item"] is None
+    assert [params["raw_text"] for method, params in calls if method == "brain.normalize_transcript"] == [text]
+    assert not any(method == "brain.finalize_dictation" for method, _ in calls)
 
 
 async def test_a_waiting_question_is_written_to_the_chat_with_its_lettered_choices(app, monkeypatch):

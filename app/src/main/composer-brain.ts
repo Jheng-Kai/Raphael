@@ -161,7 +161,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     };
     const empty = `<p class="cb-empty">${esc(t("chooser.empty"))}</p>`;
     if (!item) return empty;
-    if (item.group === "subscriptions" && !item.models.length) {
+    if ((item.cli || item.group === "subscriptions") && !item.models.length) {
       return modelTries < MODEL_WAIT_TRIES ? `<p class="cb-empty" role="status">${esc(t("chooser.readingModels"))}</p>`
         : `<div class="cb-empty"><p>${esc(t("chooser.modelsFailed"))}</p><button type="button" class="btn sm" data-cb-act="retry">${esc(t("page.retry"))}</button></div>`;
     }
@@ -345,7 +345,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       visit("sources");
       return;
     }
-    if (act === "retry") { modelTries = 0; paintMenu(); void reload(); return; }
+    if (act === "retry") { modelTries = 0; paintMenu(); void reload("retry"); return; }
     if (act === "fast") { toggleFast(); return; }
     if (act === "persistent") { togglePersistent(); return; }
     if (act === "reset") { const { model } = chosen(); if (model) saveDepth(defaultLevel(model)); return; }
@@ -397,12 +397,12 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     paintMenu();
   }
 
-  async function reload(quietly = false): Promise<void> {
+  async function reload(mode: "normal" | "optional" | "retry" = "normal"): Promise<void> {
     const mine = ++generation;
-    const optional = <T>(method: string): Promise<T> => quietly ? optionalRead(() => api.core<T>(method)) : api.core<T>(method);
+    const optional = <T>(method: string): Promise<T> => mode === "optional" ? optionalRead(() => api.core<T>(method)) : api.core<T>(method);
     const [catalogResult, cliResult, settingsResult, providersResult, chatgptResult] = await Promise.allSettled([
       optional<ModelCatalog>("models.catalog"),
-      optional<{ clis: CliBrain[] }>("brains.cli"),
+      mode === "retry" ? api.brainsCli(true) : optional<{ clis: CliBrain[] }>("brains.cli"),
       api.core<{ settings: BrainSettings }>("settings.get"),
       optional<{ providers: ModelProvider[] }>("providers.list"),
       optional<ChatGptStatus>("chatgpt.status"),
@@ -422,8 +422,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     draw();
     host.changed?.();
   }
-  host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload(true); });
-  draw(); void reload(true);
+  host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload("optional"); });
+  draw(); void reload("optional");
   const answerChosen = (): boolean | undefined => settingsRead ? !!answerModel.split("?effort=")[0] : undefined;
   return { draw, reload: () => void reload(), answerChosen, fastOff };
 }

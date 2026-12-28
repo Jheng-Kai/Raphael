@@ -331,6 +331,15 @@ class SettingsStore:
         row = self._conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         return None if row is None else json.loads(row["value"])
 
+    def cli_access(self, name):
+        value = self._saved("cli_access." + name)
+        return value if isinstance(value, dict) else {}
+
+    def save_cli_access(self, name, access):
+        with self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)",
+                               ("cli_access." + name, json.dumps(access)))
+
     def _languages(self) -> list[str]:
         saved = self._saved("languages")
         if saved is None:

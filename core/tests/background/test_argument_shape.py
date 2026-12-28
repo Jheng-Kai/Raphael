@@ -2,10 +2,11 @@ import json
 
 import pytest
 
-from raphael_core.agent.plugins import PluginTool, argument_shape, inner_shape, make_offer, shape_advice, shape_problem
+from raphael_core.agent.plugins import PluginTool, make_offer
 from raphael_core.agent.policy import Tier
 from raphael_core.integrations import config
 from raphael_core.integrations.config import tool_record
+from raphael_core.worker.argument_shapes import argument_shape, inner_shape, shape_advice, shape_problem
 from raphael_core.worker.loop import ToolOutcome, result_text
 
 from .test_run import rig  # noqa: F401

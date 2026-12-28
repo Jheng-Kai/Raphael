@@ -3,6 +3,7 @@ import re
 
 import httpx
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.background.host import WorkerHost
@@ -88,6 +89,12 @@ class HonestBrain(FakeClient):
             text = "我已詢問行銷，等他回覆。"
         else:
             text = honest(system, user)
+        if not calls and any(t["function"]["name"] == "send_message" for t in kwargs["tools"]) and not text.startswith("{"):
+            if any(call["function"]["name"] == "send_message" for row in messages for call in row.get("tool_calls", [])):
+                text = "Private."
+            else:
+                calls = [("send_message", message_args(text))]
+                text = ""
         return ChatTurn(text, [ChatToolCall(str(n), name, args, json.dumps(args, ensure_ascii=False))
                                for n, (name, args) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
@@ -125,6 +132,8 @@ def cli_brain(monkeypatch, tool):
             else:
                 answer = honest(effective, user)
             context.answered(native, answer)
+            if "send_message" in system:
+                await call("send_message", message_args(answer))
             yield Event("final", answer)
 
         async def interrupt(self):

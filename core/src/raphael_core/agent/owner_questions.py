@@ -156,16 +156,19 @@ class OwnerQuestions:
             "SELECT q.*, t.room_id AS room_id FROM owner_questions q JOIN worker_tasks t ON t.id=q.task_id "
             "WHERE q.result IS NULL AND t.state IN ('running','waiting','queued') ORDER BY q.created_at_ms")]
 
-    def in_conversation(self, *, conversation_id=None, member_id=None, room_id=None, thread_id=None):
+    def in_conversation(self, *, conversation_id=None, member_id=None, room_id=None, thread_id=None, chat_id=None):
+        place = ("a.id IN (SELECT turn_id FROM agent_side_chat WHERE chat_id=?)" if chat_id is not None
+                 else "(a.scope='private' OR a.source='side')")
+        binding = (chat_id,) if chat_id is not None else ()
         return [self.view(row) for row in self.conn.execute(
             "SELECT q.* FROM owner_questions q JOIN agent_turns a ON a.id=q.turn_id "
             "JOIN worker_tasks t ON t.id=q.task_id WHERE q.kind='ask_owner' AND q.result IS NULL "
             "AND t.state IN ('running','waiting','queued') AND "
-            "((? IS NOT NULL AND a.scope='private' AND a.conversation_id=? "
+            f"((? IS NOT NULL AND {place} AND a.conversation_id=? "
             "AND (a.member_id IS ? OR (a.member_id IS NULL AND ? IS 0))) OR "
             "(? IS NOT NULL AND a.scope='room' AND a.room_id=? AND (? IS NULL OR a.thread_id=?))) "
             "ORDER BY q.created_at_ms, q.rowid",
-            (conversation_id, conversation_id, member_id, member_id, room_id, room_id, thread_id, thread_id))]
+            (conversation_id, *binding, conversation_id, member_id, member_id, room_id, room_id, thread_id, thread_id))]
 
     def open(self, task, kind, payload, card_id=""):
         with self.conn:
@@ -222,9 +225,9 @@ class OwnerQuestions:
         for row in rows:
             self.settle(row["id"], {"state": "cancelled"}, answerer=SYSTEM)
 
-    def close_for_message(self, *, said, conversation_id=None, member_id=None, room_id=None, thread_id=None, source=None):
+    def close_for_message(self, *, said, conversation_id=None, member_id=None, room_id=None, thread_id=None, source=None, chat_id=None):
         taken = False
-        for question in self.in_conversation(conversation_id=conversation_id, member_id=member_id, room_id=room_id, thread_id=thread_id):
+        for question in self.in_conversation(conversation_id=conversation_id, member_id=member_id, room_id=room_id, thread_id=thread_id, chat_id=chat_id):
             answered = answer_from_text(question, said) if source else None
             self.settle(question["id"], {**answered, "by": "message"} if answered else closed_by_message(said), answerer=OWNER)
             taken = taken or answered is not None

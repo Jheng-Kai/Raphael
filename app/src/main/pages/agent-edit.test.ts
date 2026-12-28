@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
+import { recording } from "../test-support/voice";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../types";
@@ -7,7 +8,7 @@ import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "../t
 const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(), agentHistoryClear: vi.fn(), agentHistorySearch: vi.fn(), agentAskText: vi.fn(), agentRetract: vi.fn(),
-  agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), agentVoice: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
+  agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), composerVoice: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
   cardSave: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
   membersList: vi.fn(), membersRead: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), membersSkillsList: vi.fn(), membersCommandsList: vi.fn(),
   membersUpdate: vi.fn(), groupsUpdate: vi.fn(), membersCreate: vi.fn(), membersGreet: vi.fn(async () => ({ turn_id: 99 })), membersDelete: vi.fn(),
@@ -81,9 +82,18 @@ const KINDS: Kind[] = [
   { name: "a voice note", turn: { question: "口述的問題", source: "voice" }, files: [] },
 ];
 
-function mount(initial: AgentTurn[]) {
+const voice = recording();
+function listen(): void {
+  voice.edge.mockClear();
+  api.composerVoice.mockImplementationOnce(voice.open);
+  $(".cmp-voice").click();
+  voice.send({ phase: "listening" });
+  expect($(".composer").dataset.recording).toBe("listening");
+}
+
+function mount(initial: AgentTurn[], mode = "hold") {
   rows = initial;
-  const app = { go: vi.fn(), device: () => ({ dictation_mode: "hold" }), onEvent(handler: (event: MainEvent) => void) { send = handler; return () => {}; }, undo: { begin: vi.fn() }, cleared: new Cleared() } as unknown as AppContext;
+  const app = { go: vi.fn(), device: () => ({ dictation_mode: mode }), onEvent(handler: (event: MainEvent) => void) { send = handler; return () => {}; }, undo: { begin: vi.fn() }, cleared: new Cleared() } as unknown as AppContext;
   const agent = createAgent(app);
   document.body.append(agent.el);
   agent.el.hidden = false;
@@ -103,7 +113,7 @@ beforeEach(() => {
   api.membersToolChoices.mockResolvedValue({ tools: [], connections: [] });
   api.membersSkillsList.mockResolvedValue({ skills: [] }); api.membersCommandsList.mockResolvedValue({ commands: [] });
   api.toolsetsList.mockResolvedValue({ groups: [] }); api.routinesList.mockResolvedValue({ routines: [] }); api.modelsCatalog.mockResolvedValue(null);
-  api.agentRetract.mockResolvedValue(undefined); api.agentVoice.mockResolvedValue(undefined); api.cancelSession.mockResolvedValue(undefined);
+  api.agentRetract.mockResolvedValue(undefined); api.cancelSession.mockResolvedValue(undefined);
   api.agentStop.mockResolvedValue(undefined); api.workerCancel.mockResolvedValue({ cancelled: true });
   api.agentHistoryList.mockImplementation(async (query: { member_id?: number; limit?: number }) => ({ turns: (query.member_id === 3 ? rows : []).slice(0, query.limit ?? 50) }));
   api.core.mockImplementation(async (method: string, params?: { id?: string; member_id?: number }) => {
@@ -116,7 +126,7 @@ beforeEach(() => {
     rows = rows.map(item => item.id === options.replaceTurnId ? { ...item, question: text, session_id: options.requestId, attachments: files.map(file => ({ name: file.name, mime: file.mime })) } : item);
   });
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { voice.close(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const ENDINGS = ["sent", "Escape", "Escape twice after a change", "another conversation and back", "a routine's turn from the core"] as const;
 type Ending = typeof ENDINGS[number];
@@ -153,16 +163,17 @@ test("a group opened from Tasks has its own thread, waiting pill and way down, t
   expect(group.closest("[data-rz-view], [data-rz-mode], [hidden]")).toBeNull();
   const scroll = group.querySelector<HTMLElement>(".ra-scroll")!;
   Object.defineProperty(scroll, "scrollHeight", { value: 900 });
-  await vi.waitFor(() => expect(group.querySelector(".card-float:not([hidden])")).not.toBeNull());
+  await vi.waitFor(() => expect(group.querySelector(".waiting-cards:not([hidden])")).not.toBeNull());
   scroll.scrollTop = 0;
   scroll.dispatchEvent(new Event("scroll"));
   const latest = group.querySelector<HTMLButtonElement>(".conversation-latest")!;
-  const pill = group.querySelector<HTMLElement>(".card-float")!;
+  const pill = group.querySelector<HTMLButtonElement>(".waiting-cards")!;
   await vi.waitFor(() => expect([pill.hidden, latest.hidden]).toEqual([false, false]));
-  const open = pill.querySelector<HTMLButtonElement>(".card-float-open")!;
-  open.click();
-  expect(open.getAttribute("aria-expanded")).toBe("true");
-  open.click();
+  const card = group.querySelector<HTMLElement>('[data-secret-card="room-key"]')!;
+  card.scrollIntoView = vi.fn();
+  pill.click();
+  expect(card.scrollIntoView).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(card);
   const jump = vi.fn();
   scroll.addEventListener("conversation-latest", jump);
   latest.click();
@@ -345,15 +356,20 @@ describe("only the owner's last message can be edited", () => {
 
 describe("a recording in progress", () => {
   test.each(["sent", "another conversation and back"] as const)("編輯 keeps the edit and the recording apart (%s)", async ending => {
-    const agent = mount([asked(8, { question: "message eight" })]); await flush(); await pickMember(3);
+    const agent = mount([], "toggle"); await flush(); await pickMember(3);
+    listen();
     typeInto("spoken draft");
-    send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
+    rows = [asked(8, { question: "message eight" })];
+    send({ type: "AgentTurn", turn_id: 8, member_id: 3 });
+    await vi.waitFor(() => expect(document.querySelector('[data-id="8"]')).not.toBeNull());
     await editMessage(8);
     expect(field()!.value).toBe("message eight");
     expect(box().value).toBe("spoken draft");
     expect($(".composer").dataset.taskState).toBe("recording");
     expect(api.agentVoiceComposed).not.toHaveBeenCalled();
     await finish(ending, 8, { words: "the edit" });
+    expect($(".composer").dataset.recording).toBe("listening");
+    expect(voice.edge.mock.calls.flat()).not.toContain("cancel");
     expect(box().value).toBe("spoken draft");
     expect(field()).toBeNull();
     expect(lines(8)).toBe(1);
@@ -372,9 +388,9 @@ describe("取消 takes a message back into the composer only while its member ha
     ["nothing shown yet", {}],
     ["only its thinking and steps", { messages: [{ seq: 1, kind: "progress", text: "Looking at the page", at_ms: 1 }] }],
     ["a question card waiting for the owner", { status: "confirm", text: "May I open the page?" }],
-    ["only its opening, while it still works", { messages: [{ seq: 1, kind: "reply", text: "Checking the clock first", at_ms: 1, opening: true }] }],
   ];
   const ANSWERED: [string, Partial<AgentTurn>][] = [
+    ["only its opening, while it still works", { messages: [{ seq: 1, kind: "reply", text: "Checking the clock first", at_ms: 1 }] }],
     ["a reply bubble while it still works", { messages: [{ seq: 1, kind: "reply", text: "First part", at_ms: 1 }] }],
     ["a picture while it still works", { messages: [{ seq: 1, kind: "media", text: '{"type":"image","id":"x.png"}', at_ms: 1 }] }],
     ["an answer without reply lines while it still works", { text: "Here it is" }],
@@ -412,17 +428,14 @@ describe("取消 takes a message back into the composer only while its member ha
 describe("work that is under way while a message is edited", () => {
   const running = (): AgentTurn => turn(9, { question: "每天", source: "routine", route: "routine", status: "running", session_id: "run9", text: "" });
   const ended = (): AgentTurn => asked(8, { question: "message eight", status: "done" });
-  const press2 = (): void => {
-    $(".cmp-voice").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    document.body.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-  };
+  const pressStop = (): void => $(".cmp-stop").click();
 
   test("Stop gives the queued words back to the composer while a message is edited in its bubble, and the edit is sent as the edit", async () => {
     const agent = mount([running(), ended()]); await flush(); await pickMember(3);
     typeInto("my own draft");
     await editMessage(8);
     api.agentStop.mockResolvedValue({ returned: [{ session_id: "queued1", text: "queued words", attachments: [] }] });
-    press2(); await flush();
+    pressStop(); await flush();
     expect(api.agentStop).toHaveBeenCalledWith("run9", 3, 9);
     expect(box().value).toBe("my own draft\n\nqueued words");
     expect(field()!.value).toBe("message eight");
@@ -440,11 +453,11 @@ describe("work that is under way while a message is edited", () => {
     await editMessage(8);
     pressIn(field()!, "Escape"); await flush();
     expect(field()).toBeNull();
-    expect($(".cmp-voice").dataset.cancelArmed).not.toBe("true");
+    expect($(".cmp-stop").dataset.cancelArmed).not.toBe("true");
     expect(api.agentStop).not.toHaveBeenCalled();
     box().focus();
     press("Escape"); await flush();
-    expect($(".cmp-voice").dataset.cancelArmed).toBe("true");
+    expect($(".cmp-stop").dataset.cancelArmed).toBe("true");
     expect(api.agentRetract).not.toHaveBeenCalled();
     agent.hide();
   });
@@ -758,7 +771,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       $('.tn[data-id="8"] .message-map .map-row:nth-child(2) .map-from').click(); await flush();
       expect(api.agentAskText).not.toHaveBeenCalled();
       expect(box().value).toBe("哪一間有游泳池");
-      expect($(".cmp-quote .quote-author").textContent).toBe("關於『健身房 B』");
+      expect($(".cmp-quote .message-quote").getAttribute("aria-label")).toBe("關於『健身房 B』");
       expect($(".cmp-quote .quote-text").textContent).toBe("1. 健身房 B — 06:00–23:00 · 家 2.2 km");
       $('.cmp-quote [data-act="remove-quote"]').click(); await flush();
       expect(document.querySelector<HTMLElement>(".cmp-quote")!.hidden).toBe(true);
@@ -778,7 +791,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
     const quotes: { text: string; author: string }[] = [];
     for (const part of [".message-map .map-row:nth-child(2)", ".message-chart rect:nth-of-type(4)", ".board-card", ".table-chart rect"]) {
       $(`.tn[data-id="8"] ${part}`).dispatchEvent(new MouseEvent("click", { bubbles: true })); await flush();
-      quotes.push({ text: $(".cmp-quote .quote-text").textContent!, author: $(".cmp-quote .quote-author").textContent! });
+      quotes.push({ text: $(".cmp-quote .quote-text").textContent!, author: $(".cmp-quote .message-quote").getAttribute("aria-label")! });
     }
     expect(quotes.map(quote => quote.text)).toEqual(["1. 健身房 B — 06:00–23:00 · 家 2.2 km", "二: 上午 4 人; 下午 6 人", "訂位 — 四人 (小明)", "甲, 988"]);
     agent.hide(); agent.el.remove();
@@ -788,7 +801,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       for (const [i] of quotes.entries()) {
         scrolled.mockClear();
         $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
-        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.closest<HTMLElement>(".tn")?.dataset.id).toBe("8");
       }
     } finally { agent.hide(); }
   });
@@ -803,7 +816,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       for (const [i, id] of ["8", "8", "8", "7"].entries()) {
         scrolled.mockClear();
         $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
-        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe(id);
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.closest<HTMLElement>(".tn")?.dataset.id).toBe(id);
       }
     } finally { agent.hide(); }
   });
@@ -817,7 +830,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       for (const [i] of quotes.entries()) {
         scrolled.mockClear();
         $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
-        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.closest<HTMLElement>(".tn")?.dataset.id).toBe("8");
       }
     } finally { agent.hide(); }
   });
@@ -839,7 +852,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       }));
       $('.tn[data-id="150"] [data-act="jump-quote"]').click(); await flush();
       expect(api.agentHistoryList).toHaveBeenCalledTimes(reads);
-      expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement)?.dataset.id).toBe(String(id));
+      expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement).closest<HTMLElement>(".tn")?.dataset.id).toBe(String(id));
     } finally { agent.hide(); }
   });
 
@@ -963,9 +976,9 @@ test.each(["turn", "task", "handoff", "recording"])("Go back is disabled with it
     from_member_id: 3, stage_id: "work", reason: null, created_at_ms: 0, ready_at_ms: 0, dispatch_policy: "immediate", result: "" };
   const work = kind === "turn" ? asked(10) : kind === "handoff" ? turn(10, { handoffs: [handoff] as AgentTurn["handoffs"] })
     : kind === "task" ? turn(10, { route: "delegate", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } }) : turn(10);
-  const agent = mount([work, turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  const agent = mount([work, turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })], "toggle");
   await flush(); await pickMember(3);
-  if (kind === "recording") send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
+  if (kind === "recording") listen();
   const action = await rewindMenu(8);
   expect(action?.disabled).toBe(true);
   expect(action?.textContent).toContain(t("chat.rewindBusy"));
@@ -1070,7 +1083,9 @@ describe("the bubble stays where it stands while it is edited", () => {
     const agent = mount([8, 7, 6, 5, 4, 3, 2, 1].map(n => turn(n, { question: `message ${n}` })));
     await flush(); await pickMember(3); await frame();
     const scroller = $<HTMLElement>(".ra-scroll");
-    const height = (node: Element): number => (node.getAttribute("data-id") === "8" ? last : 400) + (node.querySelector("[data-msg-editor]") ? extra : 0);
+    const height = (node: Element): number => node.matches(".tn-command") ? 40 :
+      (node.getAttribute("data-id") === "8" ? last : 400) + (node.querySelector("[data-msg-editor]") ? extra : 0) +
+      (node.matches('[data-version="2"]') ? 20 : 0);
     const turns = (): Element[] => [...scroller.querySelectorAll(".thread > .tn")];
     const total = (): number => turns().reduce((sum, node) => sum + height(node), 0);
     let at = 0;
@@ -1121,6 +1136,36 @@ describe("the bubble stays where it stands while it is edited", () => {
     await cancel();
     expect([bubble(), scroller.scrollTop, richScrollFollows(scroller)]).toEqual([before, 2600, true]);
     agent.hide();
+  });
+
+  test.each([0, 120])("sending an edit above a running command restores following only from the end (gap %i)", async gap => {
+    api.agentHistoryList.mockImplementation(async (query: { member_id?: number }) =>
+      ({ turns: query.member_id === 3 ? rows.slice() : [], commands: [{ id: 1, description: "Checking" }] }));
+    const { agent, scroller, read } = await laidOut(400);
+    try {
+      const bottom = () => scroller.scrollHeight - scroller.clientHeight;
+      const before = bottom() - gap;
+      await read(before);
+      expect(richScrollFollows(scroller)).toBe(!gap);
+      await editMessage(8); await frame();
+      expect(richScrollFollows(scroller)).toBe(false);
+      api.agentAskText.mockImplementationOnce(async (question: string, _files: unknown[], _member: number, options: { requestId: string }) => {
+        rows[0] = turn(8, { question, session_id: options.requestId, versions: 2, version: 2, text: "Updated reply" });
+      });
+      await finish("sent", 8, { words: "Revised question" }); await frame();
+      expect(document.querySelector(".thread .tn-command")).not.toBeNull();
+      expect($(".thread").textContent).toContain("Updated reply");
+      expect([scroller.scrollTop, richScrollFollows(scroller)]).toEqual([gap ? before : bottom(), !gap]);
+      rows = [turn(9, { question: "Check", source: "routine", route: "routine", text: "One more detail" }), ...rows];
+      send({ type: "AgentTurn", turn_id: 9, member_id: 3 });
+      await vi.waitFor(() => {
+        if (gap) expect(scroller.dataset.windowLater).toBe("1");
+        else expect(scroller.querySelector('.thread .tn[data-id="9"]')?.textContent).toContain("One more detail");
+      });
+      await frame();
+      expect([scroller.scrollTop, richScrollFollows(scroller)]).toEqual([gap ? before : bottom(), !gap]);
+      if (!gap) expect($(".thread .tn-command").getBoundingClientRect().bottom).toBe(600);
+    } finally { agent.hide(); }
   });
 
   test("an editor whose buttons would lie under the message box is scrolled only as far as needed and stays there", async () => {

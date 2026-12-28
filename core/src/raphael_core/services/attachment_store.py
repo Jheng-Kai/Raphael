@@ -19,7 +19,8 @@ from ..paths import local_storage_root
 from ..worker.fit import clean_result
 from ..worker.guards import neutralize
 from ..worker.loop import keep_results_with
-from .attachments import Attachment, AttachmentError, MAX_NAME_CHARS, MAX_VIDEO_BYTES, checked, file_limit
+from .attachments import Attachment, AttachmentError, IMAGE_TYPES, MAX_NAME_CHARS, MAX_VIDEO_BYTES, checked, file_limit
+from .file_reader import TEXT_EXTENSIONS, decoded
 
 ID = re.compile(r"[a-f0-9]{32}\.[a-z0-9]{1,12}")
 FILE_REFERENCE = {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "pattern": "^" + ID.pattern + "$"}]}
@@ -58,6 +59,10 @@ GRANT_SCOPES = "SELECT ? UNION ALL SELECT ? UNION ALL SELECT 'task:' || id FROM 
 def turn_scope(turn):
     if turn is None:
         return None
+    if side := getattr(turn, "side", None):
+        return side.scope
+    if chat := getattr(turn, "chat_id", None):
+        return f"side:{chat}"
     scope = getattr(turn, "scope", None)
     if scope == "room" and turn.room_id is not None:
         return room_scope(turn.room_id, turn.thread_id)
@@ -86,7 +91,7 @@ def active_scope():
 
 def result_store():
     scope, _, _, store = _ACCESS.get()
-    return store if (scope and scope.startswith(("conversation:", "room:", "task:", "turn:"))
+    return store if (scope and scope.startswith(("conversation:", "room:", "task:", "turn:", "side:"))
                      and store is not None and store.conn is not None) else None
 
 
@@ -140,6 +145,94 @@ OPENABLE = frozenset("""
     mp4 webm mov m4v mkv avi wmv ogv
     zip 7z rar tar gz bz2 xz
 """.split())
+
+
+def openable(name):
+    return Path(name).suffix.lstrip(".").lower() in OPENABLE
+
+
+VIEW_BYTES = 2 * 1024 * 1024
+VIEW_LINES = 20_000
+SOURCE = TEXT_EXTENSIONS | frozenset("""
+    .bash .zsh .fish .ksh .bat .cmd .psm1 .cjs .mjs .mts .cts .pyi .pyw .hh .cc .cxx .hxx .m .mm .kts
+    .scala .clj .fs .fsx .vb .lua .jl .pl .pm .zig .asm .s .hs .ex .exs .erl .hrl .groovy .gradle
+    .d .nim .sol .v .sv .sass .less .graphql .gql .proto .cmake .properties .env
+""".split())
+
+
+DOCUMENTS = {
+    ".svg": "svg", ".docx": "docx", ".pptx": "pptx", ".xlsx": "xlsx",
+    ".csv": "csv", ".tsv": "tsv", ".pdf": "pdf", ".html": "html", ".htm": "html", ".md": "markdown", ".markdown": "markdown",
+}
+BYTE_VIEWS = frozenset(DOCUMENTS.values()) | {"image"}
+
+
+def picture_type(name):
+    mime, encoding = mimetypes.guess_type(name)
+    if not encoding and mime in (*IMAGE_TYPES, "image/avif", "image/bmp", "image/tiff", "image/vnd.microsoft.icon", "image/x-icon"):
+        return mime
+    return None
+
+
+def view_kind(name, *, pictures=False):
+    suffix = Path(name).suffix.lower()
+    if suffix in DOCUMENTS:
+        return DOCUMENTS[suffix]
+    if pictures and picture_type(name):
+        return "image"
+    if suffix in (".diff", ".patch"):
+        return "diff"
+    if suffix in ("", ".txt", ".log"):
+        return "text"
+    return "code" if suffix in SOURCE else None
+
+
+def view_text(data, size):
+    found = decoded(data, partial=size > len(data))
+    if not found or "\0" in found[0]:
+        return None
+    return found[0].replace("\r\n", "\n").replace("\r", "\n")
+
+
+def readable(attachment):
+    kind = view_kind(attachment.name)
+    return bool(kind) and (kind in BYTE_VIEWS or view_text(attachment.data[:VIEW_BYTES], len(attachment.data)) is not None)
+
+
+def document_kind(name):
+    kind = view_kind(name, pictures=True)
+    return kind if kind in BYTE_VIEWS else None
+
+
+def read_view(path, name, *, pictures=False):
+    kind = view_kind(name, pictures=pictures)
+    if not kind:
+        return {"kind": "external" if openable(path) else "unsupported"}
+    info = path.lstat()
+    size = info.st_size
+    if kind in BYTE_VIEWS:
+        result = {"kind": kind, "name": name, "size": size, "external": openable(path)}
+        if kind == "image":
+            result["mime"] = picture_type(name)
+        return result
+    with path.open("rb") as file:
+        if not os.path.samestat(info, os.fstat(file.fileno())):
+            raise OSError("file unavailable")
+        text = view_text(file.read(VIEW_BYTES), size)
+    if text is None:
+        return {"kind": "binary"}
+    encoded = text.encode("utf-8")
+    truncated = max(size, len(encoded)) > VIEW_BYTES
+    if len(encoded) > VIEW_BYTES:
+        text = encoded[:VIEW_BYTES].decode("utf-8", errors="ignore")
+    lines = text.split("\n", VIEW_LINES)
+    if len(lines) > VIEW_LINES and lines[-1]:
+        text = "\n".join(lines[:VIEW_LINES]) + "\n"
+        truncated = True
+    return {"kind": kind, "name": name, "language": Path(name).suffix[1:].lower(), "text": text,
+            "size": size, "truncated": truncated, "external": openable(path)}
+
+
 RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?", re.IGNORECASE)
 
 
@@ -413,6 +506,7 @@ class AttachmentStore:
     def register(self, router):
         router.register("attachments.get", self.get)
         router.register("attachments.path", self.open_path)
+        router.register("attachments.read", self.read)
         router.register("attachments.copy", self.copy_path)
         router.register("attachments.original", self.original_place)
         router.register("attachments.upload", self.upload)
@@ -570,9 +664,17 @@ class AttachmentStore:
             raise invalid_params("the original is unavailable")
         return origin
 
+    async def read(self, params):
+        path = self.owned_path(params.get("id"), owner_approved=True)
+        try:
+            name = self._metadata(path).get("name") or path.name
+            return await asyncio.to_thread(read_view, path, name)
+        except (OSError, TypeError, ValueError):
+            raise invalid_params("attachment is unavailable") from None
+
     async def open_path(self, params):
         path = self.owned_path(params.get("id"), owner_approved=True)
-        if path.suffix.lstrip(".").lower() not in OPENABLE:
+        if not openable(path):
             raise invalid_params("unreviewed attachment types cannot be opened")
         try:
             mime = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8")).get("mime")

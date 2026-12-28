@@ -3,6 +3,8 @@ from threading import get_ident
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.agent import team
 from raphael_core.agent.cli import loop
 from raphael_core.agent.cli.discovery import CliBrains
@@ -126,7 +128,8 @@ async def test_cli_turn_lists_chosen_project_skills_in_the_roster(make_rig, tmp_
 
         async def run(self, **kwargs):
             requests.append(kwargs)
-            yield Event("final", "Done.")
+            await cli_send(kwargs, "Done.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass
@@ -431,7 +434,8 @@ async def test_a_resumed_cli_member_is_told_changed_project_rules_whole_and_when
         async def run(self, **kwargs):
             requests.append(kwargs)
             yield Event("session", "native-1")
-            yield Event("final", "Done.")
+            await cli_send(kwargs, "Done.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

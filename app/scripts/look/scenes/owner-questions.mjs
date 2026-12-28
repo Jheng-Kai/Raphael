@@ -2,13 +2,17 @@ import { scene, check, click, hover, member, room, type, wait, waitGone } from "
 
 const open = [member(1), wait('[data-owner-question="owner-choice"]')];
 const LONG = "我想先把下週所有的行程整理成一份清單，再依照重要程度排好順序，最後請在週五下午之前寄給我確認，內容要包含每一場會議的時間與地點。";
+const pending = ".waiting-cards:not([hidden])";
+const readUp = { action: "conversation-position", position: "up" };
+const readDown = { action: "conversation-position", position: "down" };
+const jump = [click(pending), waitGone(pending), check("owner-question-brought")];
 export default [
-  scene("owner-question-pending", "An off-screen member question floats above the conversation", [member(1), wait('.pending-questions:not([hidden])'), check("owner-question-pending")], { ownerQuestion: "pending" }),
-  scene("owner-question-brought", "One press brings the original question to the newest turn", [member(1), wait('.pending-questions:not([hidden])'), click('.pending-question'), waitGone('.pending-questions:not([hidden])'), check("owner-question-brought")], { ownerQuestion: "pending" }),
-  scene("owner-question-pending-page", "A question outside the newest history page can still be brought back", [member(1), wait('.pending-questions:not([hidden])'), check("owner-question-pending"), click('.pending-question'), waitGone('.pending-questions:not([hidden])'), check("owner-question-brought")], { ownerQuestion: "pending-page" }),
-  scene("owner-question-pending-room", "Room questions share the floating row and bring RPC", [room(1), wait('.au-room-pane .pending-questions:not(.room-meeting-row):not([hidden])'), check("owner-question-pending"), click('.au-room-pane .pending-questions:not(.room-meeting-row) .pending-question'), waitGone('.au-room-pane .pending-questions:not(.room-meeting-row):not([hidden])'), check("owner-question-brought")], { ownerQuestion: "pending-room" }),
-  scene("owner-question-pending-room-row", "A room's question row stands below the top row, with the thread's sides", [room(1), wait('.au-room-pane .pending-questions:not(.room-meeting-row):not([hidden])'), check("owner-question-pending")], { ownerQuestion: "pending-room" }),
-  scene("owner-question-pending-many", "Several pending questions share a counted row and menu", [member(1), wait('.pending-questions:not([hidden])'), click('.pending-question'), wait('[role="menu"]'), check("owner-question-pending-many")], { ownerQuestion: "pending-many" }),
+  scene("owner-question-pending", "An off-screen question counts at the top", [member(1), wait(".tn-asked"), readUp, wait(pending), check("owner-question-pending")], { ownerQuestion: "pending" }),
+  scene("owner-question-brought", "A press jumps to the question at the end", [member(1), wait(".tn-asked"), readUp, wait(pending), ...jump], { ownerQuestion: "pending" }),
+  scene("owner-question-pending-page", "A question outside the newest history page can still be reached", [member(1), wait(".tn-asked"), readUp, wait(pending), check("owner-question-pending"), ...jump], { ownerQuestion: "pending-page" }),
+  scene("owner-question-pending-room", "The room button brings a pending question to the newest turn", [room(1), wait(`.au-room-pane ${pending}`), check("owner-question-pending"), ...jump], { ownerQuestion: "pending-room" }),
+  scene("owner-question-pending-many", "One button counts several off-screen questions", [member(1), wait(".tn-asked"), readUp, wait(pending), check("owner-question-pending-many")], { ownerQuestion: "pending-many" }),
+  ...[1, 0].map(id => scene(id ? "waiting-key" : "waiting-key-raphael", "A key above the view has a jump in the member's colour", [member(id), wait('[data-secret-card="card-key"]'), readDown, wait(pending), check("owner-question-pending"), ...jump], { keyCard: true, keyCardLater: true, keyCardMember: id })),
   ...["connect", "secret", "mail", "page"].map(kind => scene(`owner-card-room-${kind}`, "Room work uses the existing conversation card and controls", [room(1), wait(kind === "connect" ? "[data-connector]" : kind === "secret" ? "[data-secret-card]" : kind === "mail" ? "[data-mail-card]" : ".pg-body[data-state=ready] iframe"),
     ...(kind === "connect" ? [click('[data-connector] [data-act="card-connect"]'), wait('[data-connector][data-card-state="authorizing"]')] :
       kind === "secret" ? [type('[data-secret-input]', "synthetic-room-key")] :

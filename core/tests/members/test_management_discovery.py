@@ -7,6 +7,7 @@ import pytest
 from agent.test_narration import chat
 from agent.test_tools import nominatim
 from raphael_core.agent.cli.loop import CliLoop
+from cli_signin_kit import command as signed_cli
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.agent.harness_tools import REMOVE_KEY
@@ -262,7 +263,9 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
         assert "never to recover from a failure" in guidance
         assert "Tell the owner what failed" in guidance
     assert len(tools) == 40
-    assert any(item["function"]["name"] == "next_step" for item in tools)
+    [send] = [item["function"] for item in tools if item["function"]["name"] == "send_message"]
+    assert "show_options" in send["parameters"]["required"]
+    assert not any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):
         assert name not in system, name
     home = str(Path.home())
@@ -306,9 +309,7 @@ async def test_owner_request_is_carried_out_by_use_tool_with_the_list_unchanged(
             return live_said("Finished.")
         client.chats = [choose, finish]
     else:
-        (tmp_path / ".codex").mkdir()
-        (tmp_path / ".codex/auth.json").touch()
-        rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["unused-test-boundary"]})
+        rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
         rig.settings.set("agent_model", "cli:codex:test")
         async def run(driver, *, endpoint, token, **kwargs):
             async with httpx.AsyncClient(headers={"Authorization": "Bearer " + token}, trust_env=False) as http:
@@ -395,26 +396,26 @@ def test_every_answer_form_has_a_route_from_the_shared_offer():
         for form in forms:
             assert form in schema
             reached.add(form)
-    from raphael_core.agent.answers import MESSAGE_RULES
+    from raphael_core.agent.chat_messages import RULES
     from raphael_core.worker.tool_guardrails import CARD_GUIDE
     for kind in ("products", "flights", "hotels"):
         tool = found_names(offered, kind)[0]
-        assert tool == "search_" + kind and tool in CARD_GUIDE
-    assert "shopping" in MESSAGE_RULES
+        assert tool == ("read_offers" if kind == "products" else "search_" + kind) and tool in CARD_GUIDE
+    assert "shopping" in RULES
     assert reached == set(kinds)
     assert found_names(offered, "deliveries")[0] == "show_items"
 
 
 @pytest.mark.parametrize("brain", ["api", *(cli.id for cli in CLIS)])
 async def test_every_brain_can_find_and_run_offer_searches_without_expanding_the_default_list(setup, client, conn, monkeypatch, brain):
-    from services.test_offers import SHOP, product, rig as make_tools
+    from services.test_offers import URL, site
     rig, team = setup
     requests = []
-    tools = make_tools(conn, {"structuredContent": {"products": [product()]}}, requests)
+    tools = site(conn, requests)
     monkeypatch.setattr(rig.service, "_tools", tools)
     member = team.members.store.create_member(name="Writer", role="Writer", model="")
-    kinds = ("flights", "hotels", "products")
-    use = {"name": "search_products", "arguments": SHOP}
+    kinds = {"flights": "search_flights", "hotels": "search_hotels", "products": "read_offers"}
+    use = {"name": "read_offers", "arguments": {"urls": [URL]}}
     replies = []
     if brain == "api":
         client.chats = [chat("", ("find_tools", {"query": kind})) for kind in kinds] + [chat("", ("use_tool", use)), live_said("Ready.")]
@@ -422,17 +423,16 @@ async def test_every_brain_can_find_and_run_offer_searches_without_expanding_the
         rig.settings.set("agent_model", f"cli:{brain}:test")
         async def work(loop):
             for kind in kinds:
-                assert "search_" + kind not in {item["function"]["name"] for item in loop.tools}
+                assert kinds[kind] not in {item["function"]["name"] for item in loop.tools}
                 replies.append((await loop._tool(kind, "find_tools", {"query": kind})).content)
             replies.append((await loop._tool("query", "use_tool", use)).content)
             loop._queue.put_nowait(Outcome("done", final="Ready."))
         monkeypatch.setattr(CliLoop, "_work", work)
-    asked = await typed(rig, "Find a hat.", member.id, language="en")
-    assert asked["status"] == "confirm" and not requests
-    assert (await rig.confirm(asked["confirm"]["id"], True))["status"] == "done"
+    asked = await typed(rig, f"Find a hat at {URL}", member.id, language="en")
+    assert asked["status"] == "done"
     if brain == "api":
-        assert not {item["function"]["name"] for item in client.chat_calls[0]["tools"]} & {"search_" + kind for kind in kinds}
+        assert not {item["function"]["name"] for item in client.chat_calls[0]["tools"]} & set(kinds.values())
         replies = [call["messages"][-1]["content"] for call in client.chat_calls[1:]]
     for i, kind in enumerate(kinds):
-        assert "search_" + kind in replies[i]
+        assert kinds[kind] in replies[i]
     assert len(requests) == 1 and "Loom" in replies[-1] and "card_use" in replies[-1]

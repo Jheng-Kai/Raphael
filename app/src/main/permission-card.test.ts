@@ -380,3 +380,17 @@ test("a long change on a routine card can be read in full before allowing it", (
   expect(holder.querySelector(".permission-card > .card-well")?.textContent).toContain(reason);
   expect(holder.querySelector('[data-act="perm-always"]')).toBeNull();
 });
+
+test("a side approval names the member and keeps the changes on its card before and after a decision", () => {
+  setLocale("en");
+  const pending = card({ kind: "tool", source: "ask", service: "", tool: "team_admin_batch", after_seq: 0, always: false,
+    summary: "Permanently delete member and all its data\nBook keeper" });
+  for (const state of ["pending", "allowed"] as const) {
+    const item = turn({ status: state === "pending" ? "confirm" : "done", scope: "side", member_id: 4,
+      permissions: [{ ...pending, state }] });
+    const html = turnHTML(item, emptyTimelineState(), false, { face: () => "", memberName: () => "Editor" });
+    expect(html).toContain("Editor");
+    expect(html).toContain("Book keeper");
+    expect(html).not.toContain("team admin batch");
+  }
+});

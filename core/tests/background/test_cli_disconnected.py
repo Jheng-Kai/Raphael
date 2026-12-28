@@ -1,10 +1,10 @@
 import asyncio
-import json
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
 from agent.test_service import claude_child  # noqa: F401
+from cli_signin_kit import access, command
 from harness_kit import Wait
 from raphael_core.agent.cli import drivers, loop as cli
 
@@ -16,10 +16,8 @@ async def run_task(pair, child, monkeypatch, disconnect):
     rig, agent, members, _ = pair
     member = members.store.create_member(name="Alice", model="cli:codex")
     brains = agent.service._cli_brains
-    brains.commands, brains.environ = {"codex": ["codex"]}, {}
-    auth = brains.home / ".codex" / "auth.json"
-    auth.parent.mkdir(parents=True, exist_ok=True)
-    auth.write_text(json.dumps({"tokens": {"access_token": "synthetic", "id_token": "fixture"}}))
+    brains.home.mkdir(parents=True, exist_ok=True)
+    brains.commands, brains.environ = {"codex": command(brains.home, "codex")}, {}
     rig.service.use_cli(brains, agent.service.quotas.record)
     server = SimpleNamespace(url="unused", token="unused", computer_url=None, new_run=lambda: None)
     monkeypatch.setattr(cli, "RaphaelMcp", lambda *_: nullcontext(server))
@@ -29,15 +27,20 @@ async def run_task(pair, child, monkeypatch, disconnect):
         method = message["method"]
         if method == "initialize":
             child.packet(id=message["id"], result={})
+        elif method == "account/login/start":
+            assert message["params"] == {"type": "chatgptAuthTokens", "accessToken": access(), "chatgptAccountId": "test-account"}
+            child.packet(id=message["id"], result={})
         elif method in ("thread/start", "thread/resume"):
             child.packet(id=message["id"], result={"thread": {"id": "review"}})
         elif method == "turn/start":
             private = Path(child.environs[-1]["CODEX_HOME"]) / "auth.json"
-            assert json.loads(private.read_text())["tokens"]["access_token"] == "synthetic"
+            assert not private.exists()
             submitted.append(message["params"]["input"][0]["text"])
             if len(submitted) == 1:
                 child.packet(method="error", params={"error": {"message": "stream error: connection reset"}})
             else:
+                loop = rig.service._cli_loops[task]
+                assert loop.delivery.send("report", {"message": "Reviewed."}).ok
                 child.packet(method="item/completed", params={"item": {"type": "agentMessage", "text": "Reviewed."}})
                 child.packet(method="turn/completed", params={"turn": {"status": "completed"}})
 

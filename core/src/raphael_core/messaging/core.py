@@ -126,6 +126,7 @@ class Switchboard:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         find: FindLinked | None = None,
         receipts=None,
+        receipt_key=None,
         redelivered: Callable[[str, str], Awaitable["Answer | None"]] | None = None,
         waiting: WaitingMessages | None = None,
         account: str = "",
@@ -133,6 +134,7 @@ class Switchboard:
         self._waiting, self._account = waiting, account or channel.kind
         self._left = [] if waiting is None else waiting.after_a_start(self._account)
         self._receipts = receipts
+        self._receipt_key = receipt_key
         self._redelivered = redelivered
         self._telling: set[int] = set()
         self._sleep = sleep
@@ -352,18 +354,13 @@ class Switchboard:
                             len(taken),
                             chat_hash(chat),
                         )
-                        try:
-                            if not self._chat_allowed(chat):
-                                return
-                            answer = await self._ask(
-                                session, text or "", language, source, attachments=taken, **asked
-                            )
-                        finally:
-                            del taken
-                    else:
-                        if not self._chat_allowed(chat):
-                            return
-                        answer = await self._ask(session, text or "", language, source, **asked)
+                        asked["attachments"] = taken
+                    if not self._chat_allowed(chat):
+                        return
+                    key = self._receipt_key(session, message) if message is not None and self._receipt_key and self._receipts else None
+                    answer = await self._answer(chat, prefix, key, session, text or "", language, source, **asked)
+                    if answer is None:
+                        return
             except asyncio.CancelledError:
                 raise
             except _Again as again:
@@ -379,6 +376,34 @@ class Switchboard:
                 await self.tell(chat, [prefix + answer.parts[0], *answer.parts[1:]], files=answer.files, turn=answer.turn)
             else:
                 await self.tell(chat, prefix + answer)
+
+    async def _answer(self, chat, prefix, key, *args, **options):
+        if key is None:
+            return await self._ask(*args, **options)
+        from ..answer_forms import forms_plain_text
+        from .words import plain_replies
+        parts = []
+        sending = None
+
+        def publish(turn, text):
+            nonlocal sending
+            parts.append(text)
+            sending = asyncio.create_task(deliver(sending, turn, parts.copy()))
+
+        async def deliver(previous, turn, lines):
+            if previous and not await previous:
+                return False
+            messages = [forms_plain_text(line) for line in plain_replies(lines)]
+            messages[0] = prefix + messages[0]
+            return await self.tell(chat, messages, turn=turn, partial=True)
+
+        self._receipts.listeners[key] = publish
+        try:
+            answer = await self._ask(*args, **options)
+        finally:
+            self._receipts.listeners.pop(key, None)
+            delivered = sending is None or await sending
+        return answer if delivered else None
 
     async def _hear(self, voice: Attachment, language: str) -> str:
         assert self._transcribe is not None
@@ -446,7 +471,7 @@ class Switchboard:
 
     async def tell(
         self, chat: str, text: str | Sequence[str], *, files: Sequence[File] = (), member: int | None = None,
-        turn: int | None = None, file_turn: int | None = None,
+        turn: int | None = None, file_turn: int | None = None, partial: bool = False,
     ) -> bool:
         kept = self._receipts is not None and bool(turn)
         if not self._chat_allowed(chat):
@@ -467,7 +492,7 @@ class Switchboard:
                 messages, linked = await deliverable(messages, find, self._language(), sent=files)
             finally:
                 DELIVERY_TURN.reset(token)
-            files = [*files, *linked]
+            files = [] if partial else [*files, *linked]
             done = self._receipts.units(turn) if kept else 0
             step = 0
             for message in messages:
@@ -497,7 +522,7 @@ class Switchboard:
             return False
         finally:
             self._telling.discard(turn)
-        if kept:
+        if kept and not partial:
             self._receipts.finish(turn)
         return True
 

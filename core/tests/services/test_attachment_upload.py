@@ -216,3 +216,83 @@ async def test_the_copy_before_is_told_by_its_order_never_by_a_file_time_windows
         os.utime(folder, ns=(tick, tick))
     third = Path((await store.copy_path({"id": file.stored_id}))["path"])
     assert (first.exists(), second.exists(), third.exists()) == (False, True, True)
+
+
+@pytest.mark.parametrize(("name", "kind"), [
+    ("status.PY", "code"), ("app.tsx", "code"), ("task.rs", "code"), ("run.sh", "code"), ("build.ps1", "code"),
+    ("changes.diff", "diff"), ("fix.patch", "diff"), ("Makefile", "text"), ("notes.txt", "text"), ("session.log", "text"),
+    *((f"test.{ext}", "code") for ext in "json jsonl xml yaml yml toml ini cfg conf sql css".split()),
+])
+async def test_stored_source_is_read_as_text_without_opening_it_in_the_system(tmp_path, name, kind):
+    store = AttachmentStore(tmp_path)
+    value = '<b title="test">&</b>\n'
+    file = store.save(checked(name, "application/octet-stream", value.encode()))
+    result = await store.read({"id": file.stored_id})
+    assert result["kind"] == kind and result["name"] == name
+    assert result["text"] == value and result["size"] == len(value) and not result["truncated"]
+    assert "path" not in result
+    assert result["external"] == name.endswith((".txt", ".log", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf"))
+    if name.endswith((".PY", ".tsx", ".sh", ".ps1", ".diff", ".patch")) or name == "Makefile":
+        with pytest.raises(RpcError, match="cannot be opened"):
+            await store.open_path({"id": file.stored_id})
+
+
+@pytest.mark.parametrize(("name", "kind"), [
+    ("old.xls", "external"), ("old.doc", "external"), ("old.ppt", "external"), ("draft.odt", "external"),
+    ("picture.png", "external"), ("track.wav", "external"), ("movie.mp4", "external"),
+    ("archive.zip", "external"), ("run.exe", "unsupported"), ("pack.bin", "unsupported"),
+])
+async def test_only_reviewed_file_types_can_leave_the_reader(tmp_path, name, kind):
+    from raphael_core.services.attachments import Attachment
+    store = AttachmentStore(tmp_path)
+    file = store.save(Attachment(name, "text/plain", b"sample"))
+    assert await store.read({"id": file.stored_id}) == {"kind": kind}
+
+
+@pytest.mark.parametrize(("name", "kind"), [
+    ("paper.PDF", "pdf"), ("show.html", "html"), ("note.htm", "html"),
+    ("read.md", "markdown"), ("notes.Markdown", "markdown"), ("table.csv", "csv"), ("table.tsv", "tsv"), ("sheet.XLSX", "xlsx"),
+    ("draft.docx", "docx"), ("deck.pptx", "pptx"), ("image.svg", "svg"),
+])
+async def test_document_views_supply_metadata_only_and_preserve_the_reviewed_external_path(tmp_path, name, kind):
+    from raphael_core.services.attachments import Attachment
+    store = AttachmentStore(tmp_path)
+    file = store.save(Attachment(name, "application/octet-stream", b"private"))
+    params = {"id": file.stored_id}
+    assert await store.read(params) == {"kind": kind, "name": name, "size": 7, "external": True}
+    assert (await store.open_path(params))["path"] == str(store.path(file.stored_id))
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "cp1252"])
+async def test_file_reader_decodes_text_and_refuses_binary_under_a_text_name(tmp_path, encoding):
+    store = AttachmentStore(tmp_path)
+    text = "café\r\n\nend"
+    file = store.save(checked("name.txt", "text/plain", text.encode(encoding)))
+    assert (await store.read({"id": file.stored_id}))["text"] == "café\n\nend"
+    for name in ("untitled", "tool.sh", "data.txt"):
+        file = store.save(checked(name, "application/octet-stream", b"\0" + b"x" * 2000))
+        assert await store.read({"id": file.stored_id}) == {"kind": "binary"}
+
+
+async def test_the_file_reader_caps_bytes_and_lines_without_splitting_characters_and_gives_the_total(tmp_path):
+    store = AttachmentStore(tmp_path)
+    limit = 2 * 1024 * 1024
+    for value, shown in [("x\n" * 20000, "x\n" * 20000), ("x\n" * 20001, "x\n" * 20000),
+                         ("x" * limit, "x" * limit), ("x" * (limit - 1) + "€", "x" * (limit - 1))]:
+        file = store.save(checked("words.txt", "text/plain", value.encode()))
+        result = await store.read({"id": file.stored_id})
+        assert result["text"] == shown
+        assert result["truncated"] == (shown != value)
+        assert result["size"] == len(value.encode())
+
+
+async def test_the_file_reader_only_accepts_owned_stored_files(tmp_path):
+    conn = connect(":memory:")
+    store = AttachmentStore(tmp_path, conn)
+    staged = store.save(checked("name.py", "text/plain", b"1"), ownership="upload")
+    gone = store.save(checked("name.txt", "text/plain", b"2"))
+    store.path(gone.stored_id).unlink()
+    for key in (staged.stored_id, gone.stored_id, "../../name.py"):
+        for read in (store.read, store.open_path):
+            with pytest.raises(RpcError):
+                await read({"id": key})

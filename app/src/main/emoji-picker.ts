@@ -47,15 +47,7 @@ export function emojiGridHTML(sections: readonly EmojiSection[], query: string, 
     return found.length ? `<div class="emoji-cells" role="group">${found.map((emoji) => cellHTML(emoji, chosen)).join("")}</div>`
       : `<p class="emoji-none">${esc(t("chat.emojiNone"))}</p>`;
   }
-  return sections.map((section) => `<section class="emoji-sec" role="group" aria-label="${esc(section.name)}"><h4 aria-hidden="true">${esc(section.name)}</h4>${blocksHTML(section.emoji, chosen)}</section>`).join("");
-}
-
-const BLOCK_ROWS = 4;
-
-function blocksHTML(emoji: readonly Emoji[], chosen: readonly string[]): string {
-  const size = BLOCK_ROWS * COLUMNS, blocks: string[] = [];
-  for (let at = 0; at < emoji.length; at += size) blocks.push(`<div class="emoji-cells emoji-block">${emoji.slice(at, at + size).map((each) => cellHTML(each, chosen)).join("")}</div>`);
-  return blocks.join("");
+  return sections.map((section) => `<section class="emoji-sec" role="group" aria-label="${esc(section.name)}"><h4 aria-hidden="true">${esc(section.name)}</h4><div class="emoji-cells">${section.emoji.map((emoji) => cellHTML(emoji, chosen)).join("")}</div></section>`).join("");
 }
 
 export function openEmojiPicker(anchor: HTMLElement, chosen: readonly string[], onPick: (emoji: string) => void, query = ""): void {

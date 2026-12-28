@@ -327,17 +327,20 @@ async def test_a_resumed_cli_thread_is_told_the_primary_it_has_now_not_the_one_i
     rig, team = setup
     teacher = member(team, model="cli:codex")
     writer = member(team, name="Writer", role="Writes")
+    from .test_cli_brains import CODEX_CHAT
     inputs = tmp_path / "inputs.jsonl"
-    fake_brain(rig, tmp_path, '''import json, sys
+    fake_brain(rig, tmp_path, CODEX_CHAT + '''import json, sys
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)
-    if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
     elif msg.get("method") in ("thread/start", "thread/resume"):
         send({"id":msg["id"], "result":{"thread":{"id":"primary-session"}}})
     elif msg.get("method") == "turn/start":
         with open(INPUTS, "a", encoding="utf-8") as out:
             out.write(json.dumps(msg["params"]["input"][0]["text"]) + "\\n")
+        send({"id":msg["id"],"result":{"turn":{"id":"turn"}}})
+        chat_message("primary-session", "Noted.")
         send({"method":"item/completed", "params":{"item":{"type":"agentMessage", "id":"final", "phase":"final_answer", "text":"Noted."}}})
         send({"method":"turn/completed", "params":{"turn":{"status":"completed"}}})
         break

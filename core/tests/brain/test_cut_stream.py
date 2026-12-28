@@ -115,13 +115,14 @@ async def make_turn(conn, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", KINDS)
-async def test_a_stream_cut_after_a_sentence_and_half_a_call_is_asked_again_and_says_it_once(make_turn, kind):
+async def test_a_stream_cut_beside_a_call_retries_once_and_only_the_answer_is_public(make_turn, kind):
     turn = make_turn(kind, [lambda: cut_stream(kind), lambda: whole_stream(kind, text=SAID, call=True),
                             lambda: whole_stream(kind, text=FINAL)])
     outcome = await turn.loop.run()
     assert outcome.status == "done" and turn.loop.reply(outcome).text == "Dentist at ten."
     assert turn.executed == [("call_1", "calendar_read", {})]
-    assert sum(SAID in shown for shown in turn.shown()) == 1
+    assert turn.shown() == [] and SAID not in turn.loop.reply(outcome).text
+    assert turn.requests == 4
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -206,7 +207,8 @@ async def test_a_reply_cut_after_it_began_is_charged_beside_its_retry(conn, make
     turn = make_turn("openrouter", [BEGUN[begun], paid_stream])
     outcome = await turn.loop.run()
     assert turn.loop.reply(outcome).text == "Dentist at ten." and turn.executed == [] and turn.shown() == []
-    cut, paid = conn.execute("SELECT estimated, cost_usd, stop_reason, retry_of, request_id FROM spend ORDER BY id").fetchall()
+    cut, paid, reminder = conn.execute("SELECT estimated, cost_usd, stop_reason, retry_of, request_id FROM spend ORDER BY id").fetchall()
+    assert (reminder["estimated"], reminder["cost_usd"], reminder["stop_reason"], reminder["retry_of"]) == (0, .01, "stop", None)
     assert (cut["estimated"], cut["stop_reason"], cut["retry_of"]) == (1, "cut", None) and cut["cost_usd"] > 0
     assert (paid["estimated"], paid["cost_usd"], paid["stop_reason"], paid["retry_of"]) == (0, .01, "stop", cut["request_id"])
 
@@ -224,4 +226,5 @@ async def test_a_reply_that_failed_before_it_began_is_not_charged(conn, make_tur
     failed = event_stream([data_line({"error": {"code": 500, "message": "boom"}})])
     turn = make_turn("openrouter", [lambda: failed, paid_stream])
     await turn.loop.run()
-    assert [tuple(row) for row in conn.execute("SELECT estimated, retry_of FROM spend")] == [(0, None)]
+    assert [tuple(row) for row in conn.execute("SELECT estimated, retry_of, cost_usd FROM spend")] == [(0, None, .01)] * 2
+    assert turn.requests == 3

@@ -212,6 +212,7 @@ class MessagingService:
             pairing=Pairing(changed=lambda event, pairing: self.cards.event(kind, event, pairing) if self.cards else None),
             find=find,
             receipts=self._receipts,
+            receipt_key=lambda session, message: channel_key(scope(session), f"{bot}#{message}"),
             redelivered=redelivered,
             waiting=self._store.waiting,
             account=kind,

@@ -5,6 +5,8 @@ from raphael_core.brain.openrouter import Completion, Decision
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.router import Router
 
+from harness_kit import DeliveryReminders
+
 
 class AssistantModel:
     def __init__(self):
@@ -12,6 +14,7 @@ class AssistantModel:
         self.replies = []
         self.chats = []
         self.chat_calls = []
+        self.reminders = DeliveryReminders()
 
     async def decide(self, **kwargs):
         assert self.decisions, "an unexpected decide call"
@@ -22,6 +25,8 @@ class AssistantModel:
         return self.replies.pop(0)
 
     async def chat_tools(self, **kwargs):
+        if self.reminders.handles(kwargs["messages"]):
+            return await self.reminders.answer(kwargs)
         self.chat_calls.append(kwargs)
         assert self.chats, "an unexpected chat_tools call"
         turn = self.chats.pop(0)

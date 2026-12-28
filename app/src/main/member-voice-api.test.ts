@@ -1,16 +1,20 @@
 import { expect, test, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => {}) }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class { constructor(readonly onmessage: (speech: string) => void) {} } }));
-import { agentAskText, agentRetract, agentSendNow, agentVoice, agentVoiceDraft } from "./api";
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class { readonly id = 93; constructor(readonly onmessage: (speech: string) => void) {} } }));
+import { agentAskText, agentRetract, agentSendNow, composerVoice } from "./api";
 
-test("the composer carries its member through the main-window voice command", async () => {
-  await agentVoice("down", 3, 32);
-  expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { kind: "agent_down", memberId: 3, conversationId: 32 });
-  await agentVoice("up", 3, 32);
-  expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { kind: "agent_up", memberId: 3, conversationId: 32 });
-  await agentVoice("down", 0, 2);
-  expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { kind: "agent_down", memberId: 0, conversationId: 2 });
+test("one recording channel keeps the address of a private conversation across both edges", async () => {
+  for (const memberId of [3, 0]) {
+    const target = { memberId, conversationId: 32 };
+    const receive = vi.fn(), voice = composerVoice(receive, target);
+    await voice("start");
+    expect(invoke).toHaveBeenLastCalledWith("window_hotkey", {
+      kind: "agent_down", ...target, composer: { id: 93, draft: expect.objectContaining({ onmessage: receive }) },
+    });
+    await voice("up");
+    expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { kind: "agent_up", ...target, composer: { id: 93 } });
+  }
 });
 
 test("typed requests carry correlation, replacement and quote separately from the text", async () => {
@@ -26,10 +30,25 @@ test("send now names the queued message, its member and its turn in one core cal
   expect(invoke).toHaveBeenLastCalledWith("core_call", { method: "agent.history.send_now", params: { session_id: "queued-b", member_id: 3, turn_id: 12 } });
 });
 
-test("a page draft requests only the transcript for its conversation", async () => {
+test("asking for a draft and moving the meter only name the recording", async () => {
+  const voice = composerVoice(vi.fn(), { memberId: 3, conversationId: 32 });
+  for (const visible of [false, true]) {
+    await voice(visible ? "visible" : "hidden");
+    expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { composer: { id: 93, visible } });
+  }
+  await voice("keep");
+  expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { composer: { id: 93, keep: true } });
+});
+
+test("a box sends only its own reply channel and id through the window voice command", async () => {
   const receive = vi.fn();
-  await agentVoiceDraft(3, 32, receive);
-  expect(invoke).toHaveBeenLastCalledWith("agent_voice_composed", {
-    memberId: 3, conversationId: 32, text: "", draft: expect.objectContaining({ onmessage: receive }),
+  const voice = composerVoice(receive);
+  await voice("start");
+  expect(invoke).toHaveBeenLastCalledWith("window_hotkey", {
+    kind: "agent_down", composer: { id: 93, draft: expect.objectContaining({ id: 93, onmessage: receive }) },
   });
+  for (const [edge, kind] of [["up", "agent_up"], ["down", "agent_down"], ["cancel", "cancel"]] as const) {
+    await voice(edge);
+    expect(invoke).toHaveBeenLastCalledWith("window_hotkey", { kind, composer: { id: 93 } });
+  }
 });

@@ -8,6 +8,7 @@ from uuid import uuid4
 from ..worker import loop
 from ..worker.tool_results import ResultClass
 from .policy import action_digest
+from .side_place import EXCHANGES
 
 CURRENT_EFFECT_KEY = ContextVar("current_effect_key", default=None)
 
@@ -41,7 +42,7 @@ def builtin_writes(tool, tier, arguments):
 
 
 def tool_deadline(tool):
-    if tool in ("ask_member", "computer"):
+    if tool in ("ask_member", "computer", *EXCHANGES):
         return None
     return loop.TOOL_DEADLINE_S
 
@@ -200,7 +201,9 @@ class EffectReceipts:
         chain = (
             "WITH RECURSIVE replay_turns(id) AS (VALUES (?) UNION "
             "SELECT t.source_turn_id FROM agent_turns t JOIN replay_turns r ON t.id=r.id "
-            "WHERE t.source IN (?, 'continuation') AND t.source_turn_id IS NOT NULL) "
+            "WHERE t.source IN (?, 'continuation') AND t.source_turn_id IS NOT NULL UNION "
+            "SELECT json_extract(i.payload_json,'$.edit_origin') FROM agent_inbox i JOIN replay_turns r ON i.turn_id=r.id "
+            "WHERE json_extract(i.payload_json,'$.edit_origin') IS NOT NULL) "
         )
         matches = "e.turn_id IN (SELECT id FROM replay_turns) AND e.task_id IS NULL AND e.tool=? AND e.digest=? "
         arguments = (origin_turn_id, resume_source, effect.tool, effect.digest)

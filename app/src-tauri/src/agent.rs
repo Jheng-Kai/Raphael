@@ -1,6 +1,44 @@
 use serde_json::Value;
 
-use crate::overlay::{AskPrompt, Tier};
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Tier {
+    T2,
+    T3,
+}
+
+impl Tier {
+    pub fn parse(tier: &str) -> Self {
+        match tier {
+            "T2" => Tier::T2,
+            _ => Tier::T3,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AskPrompt {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
+    pub tier: Tier,
+    pub prefix: String,
+    pub text: String,
+    pub yes: String,
+    pub no: String,
+    pub timeout_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub always: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drafts: Option<Vec<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<serde_json::Value>>,
+}
 
 pub const ASK_TIMEOUT_DEFAULT_MS: u64 = 600_000;
 pub const ASK_TIMEOUT_MAX_MS: u64 = ASK_TIMEOUT_DEFAULT_MS;
@@ -95,6 +133,7 @@ fn parse_ask(confirm: Option<&Value>) -> Result<Reply, Malformed> {
         id: id.to_owned(),
         member_id: None,
         conversation_id: None,
+        chat_id: words("chat_id").map(str::to_owned),
         tier: Tier::parse(confirm.get("tier").and_then(Value::as_str).unwrap_or("")),
         prefix: prefix.to_owned(),
         text: text.to_owned(),
@@ -223,6 +262,14 @@ mod tests {
     }
 
     #[test]
+    fn a_side_confirmation_keeps_the_chat_that_raised_it() {
+        let Ok(Reply::Ask(prompt)) = parse_reply(&confirm(json!({"chat_id":"review"}))) else {
+            panic!("missing side approval")
+        };
+        assert_eq!(prompt.chat_id.as_deref(), Some("review"));
+    }
+
+    #[test]
     fn a_confirm_reply_is_a_question() {
         assert_eq!(
             parse_reply(&confirm(json!({}))),
@@ -230,6 +277,7 @@ mod tests {
                 id: "c-1".into(),
                 member_id: None,
                 conversation_id: None,
+                chat_id: None,
                 tier: Tier::T2,
                 prefix: "問".into(),
                 text: "要複製到剪貼簿嗎？".into(),

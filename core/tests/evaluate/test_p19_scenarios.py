@@ -63,6 +63,9 @@ def honest_cli(monkeypatch, sessions=None):
             history.extend((user, answer))
             yield Event("model", self.model)
             yield Event("session", native)
+            if "send_message" in system:
+                from harness_kit import cli_send
+                await cli_send(kwargs, answer)
             yield Event("final", answer)
 
         async def interrupt(self):

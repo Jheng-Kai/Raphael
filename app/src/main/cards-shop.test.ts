@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { formsPlainText, parseAnswerForm } from "../shared/answer-forms";
 import { messagePlainText, replyContentHTML } from "./message-content";
+import { t } from "./i18n";
 import { mountOffers } from "./offer-choices";
 import { mountRichContent, RICH_POINT } from "./message-rich";
 
@@ -266,12 +267,23 @@ test("offers choose only available products and places in a private reply includ
   }
 });
 
-test("a single catalog offer keeps its source and can be chosen from the product page link row", () => {
-  const root = draw("products", { items: [bag], source: "Shopify" });
+test("a single store offer keeps its read time and can be chosen from the product page link row", () => {
+  const root = draw("products", { items: [bag], source: "2028-12-15T12:30:00+08:00" });
   root.className = "chat-message";
   root.dataset.reply = "true";
   mountOffers(root, () => {}, async () => {}, () => false)();
-  expect(root.querySelector(".wx-foot")?.textContent).toBe("Shopify");
+  expect(root.querySelector(".wx-foot")?.textContent).toBe("2028-12-15T12:30:00+08:00");
   expect(root.querySelectorAll("[data-choose]")).toHaveLength(1);
   expect(root.querySelector<HTMLElement>("article")?.dataset.pointText).toContain(bag.url);
+});
+
+test("mixed stores keep their links and unavailable prices stay out of the card and the quote", () => {
+  const coat = { title: "Coat", store: "Wool", url: "https://wool.example.org/coat", sold_out: true };
+  const root = draw("products", { items: [bag, coat] });
+  const rows = root.querySelectorAll<HTMLElement>(".shop-item");
+  expect([...rows].map(row => row.querySelector(".shop-store")?.textContent)).toEqual(["Loom", "Wool"]);
+  expect(rows[1].querySelector(".shop-price")?.textContent).toBe(t("forms.soldOut"));
+  expect(rows[1].dataset.pointText).toContain(coat.url);
+  expect(rows[1].dataset.pointText).not.toMatch(/undefined|NaN|USD/);
+  for (const patch of [{ price: 10 }, { currency: "EUR" }, { old_price: 15 }]) invalid("products", { items: [{ ...coat, ...patch }] });
 });

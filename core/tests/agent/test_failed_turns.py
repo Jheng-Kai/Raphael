@@ -1,3 +1,4 @@
+from harness_kit import cli_send
 from raphael_core.agent.steps import Step
 
 from .conftest import tool_plan
@@ -48,7 +49,8 @@ async def test_cross_brain_history_rebuilds_a_legacy_cli_session_once_then_resum
         async def run(self, **kwargs):
             runs.append(kwargs)
             yield Event("session", "native-2")
-            yield Event("final", "Picking it up again.")
+            await cli_send(kwargs, "Picking it up again.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

@@ -14,7 +14,6 @@ const api = vi.hoisted(() => ({
   agentRetract: vi.fn(),
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
-  agentVoice: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
   core: vi.fn(),

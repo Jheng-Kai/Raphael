@@ -1,8 +1,8 @@
 import { scene, check, click, hover, key, member, room, wait } from "./steps.mjs";
 
 const arm = [key("Escape"), check("cancel-armed")];
-const roomTask = [room(1), wait('.au-room-pane .composer[data-task-state="running"] .cmp-voice')];
-const recording = [{action:"main-event",event:{type:"Dictation",phase:"listening",agent:true,member_id:0}}];
+const roomTask = [room(1), wait('.au-room-pane .composer[data-task-state="running"] .cmp-stop')];
+const recording = [click(".cmp-voice"), wait('.composer[data-recording="listening"]')];
 const desktop = (name, px, steps, events) => ({...scene(name, "Passive desktop confirmation and cancellation at the native window size", [
   {action:"viewport",width:540,height:Math.round(px*1.3)+(events.some(event=>event.type==="ask")?300:40)}, ...steps,
 ], {overlayEvents:[{type:"settings",px,subtitles:"on",language:"zh-TW"},...events]}),entry:"overlay.html",ready:"#ask.on, #overlay-stop:not([hidden])"});
@@ -11,10 +11,10 @@ const prompt = (long=false) => ({type:"ask",id:"round3-confirmation",tier:"T2",p
   "建立每週專案報告\n每週五下午整理進度並儲存到 Notion。",yes:"是",no:"否",timeout_ms:120000});
 
 export default [
-  scene("esc-main-armed", "First Escape arms Stop and typing disarms it", [hover('.composer .cmp-voice'),...arm,key("a"),check("cancel-cleared"),key("Backspace"),...arm], {running:true}),
-  scene("esc-member-armed", "The member reply uses the shared gesture", [member(1),hover('.composer .cmp-voice'),...arm], {running:true,runningMember:1}),
+  scene("esc-main-armed", "First Escape arms Stop and typing disarms it", [hover('.composer .cmp-stop'),...arm,key("a"),check("cancel-cleared"),key("Backspace"),...arm], {running:true}),
+  scene("esc-member-armed", "The member reply uses the shared gesture", [member(1),hover('.composer .cmp-stop'),...arm], {running:true,runningMember:1}),
   scene("esc-recording-cancel", "One Escape immediately cancels recording without arming Stop", [...recording,key("Escape"),check("cancel-recording-result"),wait('.composer[data-task-state="idle"]')], {stopVoice:true}),
-  scene("esc-room-armed", "Room Stop uses the same primary action and cancellation hint", [...roomTask,hover('.composer .cmp-voice'),...arm], {roomThinking:true}),
+  scene("esc-room-armed", "Room Stop uses the same primary action and cancellation hint", [...roomTask,hover('.composer .cmp-stop'),...arm], {roomThinking:true}),
   ...[120,150,194].flatMap(px=>[false,true].map(long=>desktop(`overlay-confirm-${long?"long":"short"}-${px}`,px,[wait('#ask.on'),check("overlay-confirmation"),check("overlay-confirmation-content"),check("overlay-confirm-without-stop"),...(!long&&px===120?[...arm,key("Escape"),check("cancel-overlay-result"),{action:"overlay-event",event:prompt(false)},wait('#ask.on')]:[]),...(long&&px===150?[...arm]:[])],[prompt(long)]))),
   desktop("overlay-confirm-expanded",194,[wait('#ask.on'),click('#ask-expand'),check("overlay-confirm-without-stop"),check("overlay-confirmation-content"),check("overlay-confirmation"),check("overlay-confirmation-expanded")],[prompt(true)]),
 ];

@@ -115,7 +115,7 @@ export function bindPlayer(player: HTMLElement): void {
   const toggle = (): void => {
     if (!media.paused) { media.pause(); return; }
     if (media.ended) media.currentTime = 0;
-    void media.play().catch(() => { update(); if (media.error) toaster.info(t("agent.fileUnavailable")); });
+    void media.play().catch(() => { update(); if (media.error) toaster.info(t("agent.fileUnsupported")); });
   };
   const jump = (seconds: number): void => {
     const total = duration();

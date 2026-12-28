@@ -43,19 +43,6 @@ logger = logging.getLogger(__name__)
 ANSWER_TIMEOUT_S = 10.0
 REPLY_MAX_TOKENS = 8192
 
-MESSAGE_RULES = """
-Your messages
-Write short, plain chat messages.
-- If you can answer now, just answer. When it takes work, say one short line back before you begin, as a colleague who was just asked would: it answers their words and mood, and never starts like your last one.
-- While you work, speak only when there is a result, a decision, something in the way or a changed plan. Steps, retries and tool trouble are never messages.
-- The answer opens with the result, then only what the owner needs to know or decide: no process, no filler, nothing you already said.
-- Usually answer in one or two sentences. Even two short paragraphs are long. Expand on request. Deliver requested writing whole.
-- List 3+ similar items, one short line each. For shopping use - [Name](https://page), price, short note. Change subject with a new message, never a heading.
-- End with any request or proposed next step in its own message.
-Separate messages with a line containing only <<<next message>>>, three at most.
-"""
-
-
 MAX_MEMORY_ITEMS = 8
 _SEARCH_CHARS = 100
 
@@ -69,6 +56,7 @@ class Reply:
     search: str = ""
     messages: list[str] = field(default_factory=list)
     explicit_messages: bool = False
+    delivered: int = 0
 
     @property
     def wants_lookup(self) -> bool:
@@ -294,31 +282,12 @@ def loose_reply(text: str) -> dict | None:
         return {"text": match[1]}
 
 
-MESSAGE_BREAK = "<<<next message>>>"
-
-
-def message_parts(text: str) -> list[str]:
-    parts, current, fenced = [], [], False
-    for line in text.splitlines(keepends=True):
-        if not fenced and line.strip() == MESSAGE_BREAK:
-            parts.append("".join(current))
-            current = []
-            continue
-        current.append(line)
-        if _REPLY_OPEN.sub("", line.lstrip()).startswith(("```", "~~~")):
-            fenced = not fenced
-    return [*parts, "".join(current)]
-
-
 _TRAILING_HEADING = re.compile(r"^(?: {0,3}#{1,6}(?:[ \t]+.*)?| {0,3}\S.*\n {0,3}(?:=+|-+))\Z", re.M)
 
 
 def split_messages(text):
     if not text:
         return []
-    parts = message_parts(text)
-    if len(parts) > 1:
-        return [message for part in parts for message in split_messages(part.strip())]
     chunks, current, fenced = [], [], False
     paragraphs = text.split("\n\n")
     block_start = 0
@@ -636,8 +605,7 @@ def _reply_input(value: str, default_prefix: str | None = None, *, literal: bool
             raise AgentFailure("error") from None
     if re.match(r'^```(?:json)?\s*[\{\[]', text) and text.count("```") == 1:
         raise AgentFailure("error")
-    parts = [part.strip() for part in message_parts(text) if part.strip()]
-    return {"prefix": default_prefix, "text": text, "messages": parts}
+    return {"prefix": default_prefix, "text": text}
 
 
 def _without_protocol_tail(text: str) -> str:
@@ -694,7 +662,7 @@ def parse_reply(data: Any, language: str, *, plain: bool = False, long: bool = F
             bodies, prefix = _outer_frames(bodies, prefix)
         messages = [text for body in bodies for text in split_messages(body)]
     words = words_of(data.get("text"))
-    explicit_messages = bool(messages) or len(message_parts(words)) > 1
+    explicit_messages = bool(messages)
     full = _plain_text(words)
     if unframe and not messages and (match := _REPLY_FRAME.fullmatch(full)):
         prefix = prefix or match[1]
@@ -711,7 +679,7 @@ def parse_reply(data: Any, language: str, *, plain: bool = False, long: bool = F
         full = f"{full}\n\n{detail}".strip()
         messages = [*messages, *split_messages(detail)] if messages else messages
         detail = ""
-    if not messages and full and (plain or long or len(message_parts(full)) > 1):
+    if not messages and full and (plain or long):
         messages = split_messages(full)
     if messages:
         full = "\n\n".join(messages)
@@ -790,62 +758,6 @@ def incomplete_reply(text: str, language: str, *, plain: bool = False, long: boo
     return replace(reply, text="\n\n".join(said), messages=said, memory=[], search="")
 
 
-def public_reply(content: str, language: str, *, plain: bool = False, explicit: bool = False) -> Reply | None:
-    text = content.strip()
-    if not text:
-        return None
-    read = _read_envelope(text)
-    if read is _CUT:
-        return None
-    if isinstance(read, dict):
-        value: Any = read
-    else:
-        envelope = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n?```", text, re.S)
-        candidate = envelope[1].strip() if envelope else text
-        try:
-            value = _LENIENT.decode(candidate)
-        except ValueError:
-            if candidate.startswith(("{", "[")) or text.startswith("```json"):
-                return None
-            value = text
-    if isinstance(value, dict) and not ("text" in value or "messages" in value):
-        return None
-    if explicit:
-        if isinstance(value, dict):
-            said = value["_objects"] if "_objects" in value else value.get("messages")
-            if not isinstance(said, list) or not said:
-                return None
-            value = {"messages": said, "prefix": value.get("prefix")}
-        elif not isinstance(value, str) or len(message_parts(value)) < 2:
-            return None
-    try:
-        reply = parse_reply(value, language, plain=plain, long=True, quiet=True)
-    except AgentFailure:
-        return None
-    return reply if reply.text else None
-
-
-def pending_replies(previous: Sequence[str], messages: Sequence[str]) -> list[str]:
-    from ..messaging.words import plain_replies
-    before, after = ([text.strip() for text in plain_replies(items)] for items in (previous, messages))
-    for overlap in range(min(len(before), len(after)), 0, -1):
-        if before[-overlap:] == after[:overlap]:
-            return list(messages[overlap:])
-    if after:
-        for overlap in range(len(before), 0, -1):
-            prefix = "\n\n".join(before[-overlap:])
-            if after[0] == prefix:
-                return list(messages[1:])
-            if after[0].startswith(prefix + "\n\n"):
-                rest = after[0][len(prefix) + 2:]
-                original = messages[0].strip()
-                frame = _REPLY_FRAME.fullmatch(original)
-                if frame:
-                    rest = original[:frame.start(2)] + rest + original[frame.end(2):]
-                return [rest, *messages[1:]]
-    return list(messages)
-
-
 def _with_sources(detail: str | None, tools: Sequence[ToolResult], language: str) -> str | None:
     pages: list[str] = []
     for result in tools:
@@ -911,7 +823,7 @@ class Voice:
             )
         else:
             system = system_prompt(route, memory_snapshot, speaker=speaker, memory_inline=False, owner_screen=owner_screen)
-        system += MESSAGE_RULES + owner
+        system += owner
         began = time.perf_counter()
         try:
             completion = await asyncio.wait_for(

@@ -58,7 +58,7 @@ async def test_a_malformed_card_in_a_real_turn_is_bad_arguments_and_opens_nothin
     client.chats = [chat("Asking.", (ASK_OWNER, {"question": "Which?", "multiple": True, "options": ["Mail"]})), chat("Never mind.")]
     await typed(agent, "Plan my week")
     [turn] = await agent.turns()
-    assert not turn.get("owner_questions") and "bad_arguments" in str(client.chat_calls[-1]["messages"])
+    assert not turn.get("owner_questions") and "ask_owner refused these arguments" in str(client.chat_calls[-1]["messages"])
 
 
 async def ask_card(agent, client, **card):

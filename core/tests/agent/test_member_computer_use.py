@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from harness_kit import cli_send
 
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.permissions import PermissionCards
@@ -208,7 +209,8 @@ async def test_cli_finds_docker_screen_tools_without_restarting(computer_owner, 
                     result = await rpc("endpoint", "tools/call", {"name": "use_tool",
                                        "arguments": {"name": alias, "arguments": arguments}})
                     assert not result["isError"]
-            yield Event("final", "Finished.")
+            await cli_send(kwargs, "Finished.")
+            yield Event("final", "Private.")
 
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
     assert (await typed(rig, "Help me"))["text"] == "Finished."

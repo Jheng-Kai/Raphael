@@ -95,13 +95,14 @@ test("a reaction keeps its own room: it covers no quote, file or bubble above it
   expect(css).toContain(`.owner-message:has(.bubble > .message-reactions) > .message-actions { padding-inline-end: ${out}px; }`);
   const room = "calc(var(--sp-5) - var(--sp-1))";
   expect(space("5")).toBeGreaterThanOrEqual(over! + 3);
-  expect(css).toContain(":is(.chat-message > .message-quote:has(+ :not(.owner-content) .message-reactions), .chat-message:has(> .message-reactions) > .message-quote) { margin-block-end: var(--sp-5); }");
+  expect(css).not.toContain(".chat-message > .message-quote");
   expect(css).toContain(".owner-content:has(> .me-files + .bubble > .message-reactions) { gap: var(--sp-5); }");
-  expect(css).toContain(`:is(.chat-message + .chat-message, [data-seq] + [data-seq] > .chat-message, .tn.is-owner-only + .tn > .me:first-child > .chat-message):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: ${room}; }`);
+  expect(css).toContain(`:is(.chat-message + .chat-message, [data-seq] + [data-seq] > .chat-message, .tn.is-owner-only + .tn > .me:first-child > .chat-message):not(.picture-row > *):not(:has(> .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: ${room}; }`);
+  expect(css).toContain(`.picture-row:has(.message-reactions) { row-gap: var(--sp-5); margin-top: ${room}; }`);
 });
 
-test("the reaction of a message that is only files stands on the corner of its first file, not on the quote above or beside the card", () => {
-  const files = '<div class="message-quote"></div><div class="owner-content"><div class="me-files"><button class="me-file"></button><button class="me-file"></button></div></div>';
+test("the reaction of a message that is only files stands on the corner of its first file", () => {
+  const files = '<div class="owner-content"><div class="me-files"><button class="me-file"></button><button class="me-file"></button></div></div>';
   const message = document.createElement("div");
   message.className = "chat-message owner-message";
   message.innerHTML = withReactions(files, ["👍"]);
@@ -130,7 +131,7 @@ test("the reaction of a message that is one picture without words stands on the 
 
 test("a reaction on a reply wrapped by its message number keeps the same clear distance after a card as after a bubble", () => {
   const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
-  const clear = [...css.matchAll(/\n([^\n{]+):not\(:has\(> \.message-quote, > \.owner-content > \.me-files \+ \.bubble\)\):has\(\.message-reactions\) \{ margin-top: calc\(var\(--sp-5\) - var\(--sp-1\)\); \}/g)].map(match => match[1]!);
+  const clear = [...css.matchAll(/\n([^\n{]+):not\(:has\(> \.owner-content > \.me-files \+ \.bubble\)\):has\(\.message-reactions\) \{ margin-top: calc\(var\(--sp-5\) - var\(--sp-1\)\); \}/g)].map(match => match[1]!);
   const bubble = `<div class="chat-message">${withReactions('<div class="ans"></div>', ["👍"])}</div>`;
   for (const before of ['<section class="conversation-card"></section>', `<div data-seq="1">${bubble}</div>`]) {
     document.body.innerHTML = `<div class="ra-body">${before}<div data-seq="2">${bubble}</div></div>`;

@@ -1,4 +1,7 @@
 import { onLocaleChange, t } from "./i18n";
+import { followRichScroll, releaseRichScroll } from "./message-rich";
+import { NEAR_BOTTOM_PX } from "./reading-area";
+import { openUnread } from "./unread-divider";
 import { unseenMessages } from "./unseen-messages";
 import { iconButton } from "./ui";
 
@@ -13,22 +16,23 @@ export function passWheelUnder(head: HTMLElement, stage: HTMLElement): void {
   }, { passive: false });
 }
 
-export const NEAR_BOTTOM_PX = 80;
-
-export function mountConversationScroll<Row extends { id: number }>(scroller: HTMLElement) {
+export function mountConversationScroll<Row extends { id: number }>(scroller: HTMLElement, shown = () => true) {
   const stage = scroller.parentElement!;
   stage.insertAdjacentHTML("beforeend", iconButton("arrowDown", t("chat.latest"), ' hidden', "conversation-latest"));
   const button = stage.lastElementChild as HTMLButtonElement;
-  const unseen = unseenMessages<Row>(scroller, button);
+  const unseen = unseenMessages<Row>(scroller, button, shown);
   const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
   scroller.tabIndex = 0;
   let nearBottom = true;
   const controller = new AbortController(), { signal } = controller;
   const observed = typeof IntersectionObserver === 'function';
+  const showButton = (): void => {
+    button.hidden = scroller.hidden || (!Number(scroller.dataset.windowLater) && nearBottom && !button.dataset.news);
+  };
   const sync = (announce = observed): void => {
     if (!observed) nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= NEAR_BOTTOM_PX;
-    button.hidden = scroller.hidden || (!Number(scroller.dataset.windowLater) && nearBottom);
     unseen.refresh();
+    showButton();
     if (announce) scroller.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: nearBottom && !Number(scroller.dataset.windowLater) }));
   };
   const position = (): void => {
@@ -47,7 +51,6 @@ export function mountConversationScroll<Row extends { id: number }>(scroller: HT
     }, { root: scroller, rootMargin: `0px 0px ${NEAR_BOTTOM_PX}px 0px` });
     intersection.observe(end);
   }
-  scroller.addEventListener("conversation-latest", unseen.clear, { signal });
   button.addEventListener("click", () => {
     scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
@@ -57,12 +60,13 @@ export function mountConversationScroll<Row extends { id: number }>(scroller: HT
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; sync(observed && !!Number(scroller.dataset.windowLater)); });
   };
-  scroller.addEventListener("scroll", () => { if (!observed || button.dataset.news) schedule(); }, { passive: true, signal });
+  scroller.addEventListener("scroll", () => { if (!observed || unseen.pending() || button.dataset.news) schedule(); }, { passive: true, signal });
+  document.addEventListener("visibilitychange", schedule, { signal });
   const changes = new MutationObserver(schedule);
   changes.observe(scroller, { attributes: true, attributeFilter: ["hidden", "data-window-later"] });
   let resize: ResizeObserver | undefined;
   if (typeof ResizeObserver === "function") {
-    resize = new ResizeObserver(() => { position(); if (!observed || button.dataset.news) schedule(); });
+    resize = new ResizeObserver(() => { position(); if (!observed || unseen.pending() || button.dataset.news) schedule(); });
     if (!observed) for (const child of scroller.children) resize.observe(child);
     resize.observe(scroller); resize.observe(stage);
     if (dock) resize.observe(dock);
@@ -74,5 +78,18 @@ export function mountConversationScroll<Row extends { id: number }>(scroller: HT
     controller.abort(); stopLocale();
     changes.disconnect(); resize?.disconnect(); intersection?.disconnect();
     cancelAnimationFrame(frame); end?.remove(); button.remove();
-  }, { track: unseen.track, reset: unseen.reset });
+  }, {
+    locate: unseen.locate, first: unseen.first, reset: unseen.reset, refresh: () => sync(false),
+    track(...args: Parameters<typeof unseen.track>) {
+      unseen.track(...args);
+      showButton();
+    },
+    open() {
+      releaseRichScroll(scroller);
+      if (!openUnread(scroller, unseen.first())) followRichScroll(scroller, true);
+      nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= NEAR_BOTTOM_PX;
+      unseen.opened();
+      sync(false);
+    },
+  });
 }

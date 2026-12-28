@@ -11,7 +11,7 @@ icon scenes include `accounts-menu`, `accounts-relogin-menu`, `server-menu`, `me
 `computer-maintenance-menu` and `safety-rules-icons`. The `raphael-skills`,
 `connector-uninstalled` and `project-folder-remove` journeys exercise the red confirmation before removing.
 The recent folder's × uses the ordinary menu icon colour and opens this confirmation (R-UI-184).
-`messaging-paired-aligned` checks the red Telegram unplug and its placement, `telegram-disconnect-ask` checks its
+`messaging-paired-aligned` checks Disconnect beside the person after opening the bot row, `telegram-disconnect-ask` checks its
 confirmation, and `telegram-disconnected` checks cancellation and return to setup. `work-messaging-pairing` shows
 Slack and Discord pairing.
 `missing-provider-repair` shows the provider's Remove button.
@@ -98,6 +98,7 @@ See [Agent and external-input security boundaries](security-boundaries.md) for c
 ## Member panel tabs
 
 R-PANEL-01 through R-PANEL-04 cover the member panel. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for Details / Library / Computer navigation, routines, messaging channels, delivered files and local Docker recovery, the selected scene matrix and native/judge limits. [Conversation](conversation.md#member-panel-destinations) and [Daily work](daily-work.md#work-and-files-in-the-member-panel) map the affected consumers.
+Side chat (R-SIDE-CHAT-01 to R-SIDE-CHAT-05) is saved per private conversation and opens in Details. See [Members](members.md#member-panel-tabs) and [Conversation](conversation.md#member-panel-destinations).
 
 ## App updates and attachment limits
 
@@ -183,7 +184,7 @@ containers are in [Member computer](member-computer.md).
 See [Conversation](conversation.md#pending-conversation-questions-and-readable-results)
 for R-OWNER-03, R-CARD-09 and R-CARD-10, page-independent pending questions, the existing
 bring RPC in private/room scope, one-line permission labels and readable result
-projection. The selected seven new scenes and representative shared consumers
+projection. The selected scenes and representative shared consumers
 are listed there. The selected look matrix and visual review apply; native and
 live-provider acceptance remain deferred. Judge requires external references and
 authorized network access.
@@ -840,9 +841,9 @@ without another layout, and newest-page reads skip the earlier-page scroll ancho
 [Members](members.md#motion-cost) maps R-PERF-01, bounded event reads, sampled loops and the mixed-state main-thread budget.
 
 
-## First unseen private turn
+## First unseen message
 
-See [Conversation](conversation.md#first-unseen-private-turn) for R-UI-96, migration 57, visit lifetime, paging, scroll and unchanged-line contracts. Selected scenes: thread-new-divider, thread-new-divider-short, thread-new-divider-stays, thread-new-divider-return, thread-new-divider-latest, chat, busy-team-thread, busy-team-follow and send-prompt, both themes at 1120,720,1920x1080.
+See [Conversation](conversation.md#first-unseen-message) for R-UI-96, the saved message, room receipts, fallback turn, first-frame count, paging and scroll contracts. Selected scenes: thread-new-divider, thread-new-divider-short, thread-new-divider-stays, thread-new-divider-return, thread-new-divider-latest, chat, busy-team-thread, busy-team-follow and send-prompt, both themes at 1120,720,1920x1080.
 
 ## Durable owner inbox
 

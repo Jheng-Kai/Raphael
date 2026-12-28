@@ -19,7 +19,7 @@ import type { LocalView } from "../local-models";
 import { type ModelPickerLook, modelDisplayName, modelRowHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
 import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
 import { type ProvidersView, providersHTML, providersAddHTML, emptyProvidersView } from "../providers";
-import { type CliBrainsView, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
+import { type CliBrainsView, cliBilling, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
 import { pricingNote } from "../pricing";
 import { type HotkeyField, shortcutCaps, shortcutsFor, speechInUse } from "../hotkey-recording";
 import type { AudioDevices, BrainSettings, DeviceSettings, LocalModel, ModelCatalog, ModelRole, SettingsPane, Status } from "../types";
@@ -148,7 +148,7 @@ const MIC_METER_SEGMENTS = 46;
 function chosenPrice(catalog: ModelCatalog, role: ModelRole, id: string): string {
   const models = modelsFor(catalog, role);
   const base = splitEffort(id, models).model;
-  if (planRef(base)) return t("brains.subscription");
+  if (planRef(base)) return cliBilling(base);
   const model = models.find((m) => m.id === base);
   return model ? priceDescription(model, role) : t("pricing.001");
 }
@@ -157,7 +157,7 @@ export function priceTexts(v: SettingsView): Record<string, string> {
   const catalog = catalogOf(v);
   const local = sttIsLocal(v) ? t("settings.sttLocalPrice") : null;
   const quick = v.brain?.quick_model || agentModel(v);
-  const quickSubscription = planRef(quick) ? t("brains.subscription") : null;
+  const quickSubscription = planRef(quick) ? cliBilling(quick, v.cliBrains?.clis) : null;
   if (v.catalog === "loading") return { model: PRICES_LOADING(), "quick-model": quickSubscription ?? PRICES_LOADING(), "stt-model": local ?? PRICES_LOADING(), note: "" };
   if (!catalog) return { model: "", "quick-model": quickSubscription ?? "", "stt-model": local ?? "", note: t("settings.030") };
   return {

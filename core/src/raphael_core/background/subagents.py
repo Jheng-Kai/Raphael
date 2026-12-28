@@ -128,7 +128,7 @@ async def conversation(service, params):
     if any(type(params.get(key)) is not int or not 0 < params[key] < 2**63 for key in keys):
         raise invalid_params("Expected a conversation, turn and subagent")
     turn = service._history.get(params["turn_id"])
-    if not turn or turn.scope != "private" or turn.status == "withdrawn" or turn.conversation_id != params["conversation_id"]:
+    if not turn or not turn.owner_chat or turn.status == "withdrawn" or turn.conversation_id != params["conversation_id"]:
         raise invalid_params("No such subagent in this conversation")
     if "key" in params:
         if "task_id" in params:

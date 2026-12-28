@@ -25,7 +25,7 @@ async def test_written_reply_boundary_after_reading_cleanup(make_rig, monkeypatc
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
     async def run(driver, **kwargs):
-        assert "Never output a JSON reply envelope" in kwargs["system"]
+        assert "send_message" in kwargs["system"]
         prompt = Path(__file__).parents[2] / "src/raphael_core/brain/prompts/cleanup_system.md"
         assert '{"text"' in prompt.read_text(encoding="utf-8")
         yield Event("tool_start", data={"id": "read", "name": "local_read"})
@@ -56,13 +56,13 @@ send({"type": "result", "subtype": "success", "result": text})
 
 @pytest.mark.parametrize("whole", ["whole", "parts"])
 @pytest.mark.parametrize("parts", [["Patch ready.", "Run the tests?"], ["Patch ready."], ["One.", "Two.", "Three."]])
-async def test_each_message_of_one_claude_answer_is_kept_once(make_rig, monkeypatch, tmp_path, parts, whole):
+async def test_a_cli_fallback_keeps_every_paragraph_once(make_rig, monkeypatch, tmp_path, parts, whole):
     rig = make_rig()
     rig.settings.set("agent_model", "cli:claude")
     script = tmp_path / "claude.py"
     script.write_text(CLAUDE_REPLY, encoding="utf-8")
     monkeypatch.setattr(rig.service._cli_brains, "command",
-                        lambda name: [sys.executable, str(script), "\n<<<next message>>>\n".join(parts), whole])
+                        lambda name: [sys.executable, str(script), "\n\n".join(parts), whole])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
     result = await rig.call("agent.ask", {"session_id": "parts", "text": "Fix the sum", "ui_language": "en", "source": "app"})
     replies = [item["text"] for item in rig.history.messages([result["turn_id"]])[result["turn_id"]] if item["kind"] == "reply"]

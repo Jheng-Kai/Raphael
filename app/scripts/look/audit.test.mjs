@@ -844,14 +844,15 @@ describe("rendered look checks", () => {
 
   it("rejects an emblem masquerading as Stop after a roster repaint", () => {
     const window = new Window();
-    window.document.body.innerHTML = '<div class="page-agent"><form class="composer" data-task-state="running"><button class="cmp-voice" aria-label="停止"><span class="av"></span></button><button class="cmp-send"></button></form></div>';
-    const voice = window.document.querySelector('.cmp-voice');
-    voice.getBoundingClientRect = () => ({ width: 32, height: 32 });
+    window.document.body.innerHTML = '<div class="page-agent"><form class="composer" data-task-state="running"><button class="cmp-voice"><svg class="i"></svg></button><button class="cmp-stop" aria-label="停止"><span class="av"></span></button><button class="cmp-send"></button></form></div>';
+    const stop = window.document.querySelector('.cmp-stop');
+    stop.getBoundingClientRect = () => ({ width: 28, height: 28 });
+    window.document.querySelector('.cmp-voice svg').getBoundingClientRect = () => ({ width: 18, height: 18 });
     vi.stubGlobal('document', window.document);
     try {
       expect(() => checkRendered('composer-stop-slot')).toThrow(/Stop is drawn/);
-      voice.innerHTML = '<svg></svg>';
-      voice.querySelector('svg').getBoundingClientRect = () => ({ width: 20, height: 20 });
+      stop.innerHTML = '<svg></svg>';
+      stop.querySelector('svg').getBoundingClientRect = () => ({ width: 18, height: 18 });
       expect(checkRendered('composer-stop-slot').state).toBe('running');
     } finally { vi.unstubAllGlobals(); }
   });
@@ -1064,6 +1065,12 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<nav class="side"><button class="btn icon sidebar-tool" style="border:0;background:gray"></button></nav><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);
   });
+  it("allows the composer action fill only on its Send and Stop buttons", () => {
+    const { audit } = productAudit('<form class="composer"><span class="cmp-pair">' +
+      ["cmp-send", "cmp-stop", "other"].map(name => `<button class="btn icon task-action ${name}" style="border:0;background:gray"></button>`).join("") +
+      '</span></form><button class="btn icon task-action cmp-stop" style="border:0;background:gray"></button>');
+    expect(audit().productRules.filter(item => item.rule === "R-UI-16")).toHaveLength(2);
+  });
   it("lets the guide's pair of round buttons keep their grey surface, and no other icon (R-UI-16)", () => {
     const { audit } = productAudit('<div class="ob-foot"><div class="action-row ob-actions ob-pair"><button class="btn icon" style="border:0;background:gray"></button><button class="btn icon pri" style="border:0;background:gray"></button></div></div><button class="btn icon" style="border:0;background:gray"></button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-16')).toHaveLength(1);
@@ -1177,15 +1184,12 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<div class="mp-resource"><button class="danger">Delete</button></div><div role="menu"><div class="mp-resource"><button class="danger">Delete</button></div></div><div class="mp-resource" hidden><button class="danger">Delete</button></div>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-11')).toHaveLength(1);
   });
-  it("permits the red Telegram unplug only in its reserved row control", () => {
-    const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === "R-UI-11");
-    const unplug = '<button class="btn icon danger" data-msg="disconnect" aria-label="Disconnect Telegram"></button>';
-    const section = (kind, row, button = unplug) => `<div class="member-msg"><section class="msg" data-msg-kind="${kind}"><div class="slist"><div class="row ${row}"><div class="ctl">${button}</div></div></div></section></div>`;
-    expect(rule(section("telegram", "msg-person"))).toEqual([]);
-    expect(rule(section("telegram", "msg-head"))).toEqual([]);
-    expect(rule(section("telegram", "msg-sub"))).toHaveLength(1);
-    expect(rule(section("slack", "msg-person"))).toHaveLength(1);
-    expect(rule(section("telegram", "msg-person", '<button class="btn icon danger" aria-label="Delete"></button>'))).toHaveLength(1);
+  it("reserves the disconnect action for the open section's action row", () => {
+    const rule = body => productAudit(`<section class="msg"><div class="row msg-sub"><div class="ctl">${body}</div></div></section>`)
+      .audit().productRules.filter(item => item.rule === "R-UI-11");
+    const button = '<button class="btn danger" data-msg="disconnect">Disconnect</button>';
+    expect(rule(`<div class="action-row">${button}</div>`)).toEqual([]);
+    expect(rule(button)).toHaveLength(1);
   });
   it("rejects a button that destroys standing open on a page (R-UI-56)", () => {
     const rule = html => productAudit(html).audit().productRules.filter(item => item.rule === 'R-UI-56').map(item => item.text || item.tag);
@@ -1275,8 +1279,8 @@ describe("rendered look checks", () => {
     const { audit } = productAudit('<div class="chat-message"><div class="routine-origin"><button class="btn routine-run-link" data-act="open-routine" style="border:0">Sample routine</button></div></div><div class="ra-body"><div class="routine-origin"><button class="btn routine-run-link" data-rz="open-task" style="border:0">Sample step</button></div></div><button class="btn routine-run-link" data-act="open-routine" style="border:0">Save</button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-18').map(item => item.text)).toEqual(['Save']);
   });
-  it("allows a soft pending-question row only in its conversation container", () => {
-    const { audit } = productAudit('<div class="pending-questions"><button class="btn sm pending-question" style="border:0">待回答</button></div><button class="btn pending-question" style="border:0">Save</button>');
+  it("the meeting board keeps its soft button in the room row only", () => {
+    const { audit } = productAudit('<div class="pending-questions room-meeting-row"><button class="btn sm pending-question" style="border:0">Board</button></div><button class="btn pending-question" style="border:0">Save</button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18']);
   });
   it("checks rendered primary and destructive action positions", () => {

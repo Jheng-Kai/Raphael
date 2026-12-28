@@ -101,6 +101,6 @@ async def test_sidebar_preview_shows_a_receipts_words_not_its_json(rig, kind, ac
     raw = json.dumps({"type": kind, "action": action, "id": 987654321, "name": "Sample orchard"})
     rig.service._history.add_message(turn_id, "event", raw)
     rows = (await rig.call("members.list"))["members"]
-    assert next(row for row in rows if row["id"] == member)["preview"] == "A report with details"
+    assert next(row for row in rows if row["id"] == member)["preview"] == "A report\nwith details"
     public = json.dumps(rows, ensure_ascii=False)
     assert "987654321" not in public and raw not in public

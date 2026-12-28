@@ -85,3 +85,10 @@ test("from the field Down enters the grid, the arrows walk it by cell and by row
   key("Enter");
   expect(picked).toHaveBeenCalledExactlyOnceWith(card.ownerDocument.defaultView ? searchEmoji(await emojiSections("zh-TW"), "愛心")[0].char : "");
 });
+
+test("an emoji never starts or ends its own line, so WebKit does not search every installed font for a part of it, and every cell is drawn before it is scrolled to", () => {
+  const css = readFileSync(resolve("src/main/agent.css"), "utf8");
+  expect(css).toContain(':is(.emoji-cell, .emoji-foot-char):not(:empty)::before, :is(.emoji-cell, .emoji-foot-char):not(:empty)::after { content: "\\200b"; }');
+  expect(css).toMatch(/\.emoji-picker \.emoji-cell \{ display: block; [^}]*text-align: center;/);
+  expect(css.match(/[^\n]*emoji[^\n]*content-visibility[^\n]*/g)).toBeNull();
+});

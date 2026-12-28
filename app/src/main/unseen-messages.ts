@@ -1,7 +1,9 @@
 import { cardKey } from "./card";
 import { t } from "./i18n";
-import { ownerBubble } from "./owner-bubble";
+import { paintCountButton } from "./owner-bubble";
 import { readingArea } from "./reading-area";
+import type { MessagePlace, MessageRow, SeenMessage } from "./message-place";
+import { windowVisible } from "./window-visibility";
 import { sameWire } from "./thread-render";
 
 const contents = ".chat-message[data-message]:not(.owner-message), [data-room-part], .conversation-card, .pg-link";
@@ -23,11 +25,26 @@ function bubbles(lines: ParentNode[]) {
   return result;
 }
 
-export function unseenMessages<Row extends { id: number }>(scroll: HTMLElement, button: HTMLButtonElement) {
-  const waiting = new Map<string, { id: number; node?: HTMLElement; color?: string }>();
+type Part<Row> = { row: Row; part: string; last: boolean; node?: HTMLElement; color?: string };
+
+export function unseenMessages<Row extends MessageRow>(scroll: HTMLElement, button: HTMLButtonElement, shown: () => boolean) {
+  const parts = new WeakMap<Row, string[]>();
+  function keysOf(row: Row, render: (row: Row) => string) {
+    const existing = parts.get(row);
+    if (existing) return existing;
+    const template = document.createElement("template");
+    template.innerHTML = render(row);
+    const keys = [...bubbles([template.content]).keys()];
+    parts.set(row, keys);
+    return keys;
+  }
   const words = document.createElement("span");
   let previous = new Map<number, Row>(), newest = 0;
-  const known = new Map<number, Set<string>>();
+  let waiting = new Map<string, Part<Row>>();
+  let place: MessagePlace<Row> | undefined, last: Part<Row> | undefined, tail: Row | undefined;
+  let boundary: SeenMessage | undefined, opening = false;
+  let first: HTMLElement | undefined, whole = false;
+
   const label = () => {
     const count = button.dataset.news;
     words.textContent = count ? t("chat.moreMessages", { p0: count }) : "";
@@ -36,73 +53,136 @@ export function unseenMessages<Row extends { id: number }>(scroll: HTMLElement, 
     button.title = [t("chat.latest"), words.textContent].filter(Boolean).join(" · ");
     button.setAttribute("aria-label", button.title);
   };
-  const refresh = () => {
-    if (button.hidden) waiting.clear();
-    const bottom = waiting.size ? readingArea(scroll).bottom : 0;
-    let color: string | undefined;
-    for (const [key, message] of waiting) {
-      const box = message.node?.getBoundingClientRect();
-      if (box && box.height > 0 && box.top < bottom) waiting.delete(key);
-      else color = message.color;
-    }
-    if (color) {
-      const { fill, words } = ownerBubble(color);
-      button.style.setProperty("--member-bubble", fill);
-      button.style.setProperty("--member-ink", "var(--on-tint-" + words + ")");
-    } else if (button.style.getPropertyValue("--member-bubble")) {
-      button.style.removeProperty("--member-bubble");
-      button.style.removeProperty("--member-ink");
-    }
-    const count = waiting.size > 99 ? "99+" : waiting.size ? String(waiting.size) : undefined;
-    if (button.dataset.news === count) return;
-    if (count) button.dataset.news = count;
+  function display(count: number, color?: string) {
+    paintCountButton(button, color);
+    const value = count > 99 ? "99+" : count ? String(count) : undefined;
+    if (button.dataset.news === value) return;
+    if (value) button.dataset.news = value;
     else delete button.dataset.news;
     label();
-  };
-  const clear = () => { waiting.clear(); refresh(); };
-  function track(rows: readonly Row[], render: (row: Row) => string, color?: (row: Row) => string | undefined) {
-    const before = previous, last = newest;
-    previous = new Map(rows.map(row => [row.id, row]));
-    for (const row of rows) newest = Math.max(newest, row.id);
-    if (!before.size || button.hidden) { known.clear(); clear(); return; }
-    const mounted = new Map<number, HTMLElement[]>();
-    for (const line of scroll.querySelectorAll<HTMLElement>(".tn[data-id], .tn[data-room-message]")) {
-      const id = Number(line.dataset.id ?? line.dataset.roomMessage);
-      const lines = mounted.get(id) ?? [];
-      lines.push(line); mounted.set(id, lines);
-    }
-    const project = (row: Row) => {
-      const template = document.createElement("template");
-      template.innerHTML = render(row);
-      return bubbles([template.content]);
-    };
-    const later = Number(scroll.dataset.windowLater) || 0;
-    const below = later ? new Set(rows.slice(-later).map(row => row.id)) : undefined;
-    const pending = new Set(waiting.keys()), unseen = new Set([...waiting.values()].map(item => item.id));
-    for (const row of rows) {
-      const id = row.id, old = before.get(id), lines = mounted.get(id);
-      if ((!old && id <= last) || (!lines && !below?.has(id))) continue;
-      if (sameWire(old, row)) {
-        if (!unseen.has(id)) continue;
-        if (!lines) {
-          for (const part of known.get(id) ?? []) {
-            const key = id + "/" + part, item = waiting.get(key);
-            if (item) { item.node = undefined; pending.delete(key); }
+  }
+  function refresh() {
+    if (opening || !shown() || !windowVisible() || !scroll.isConnected || scroll.closest("[hidden], [data-rz-view], .ra-stage.is-page")) return;
+    if (!waiting.size && !place) return;
+    const bottom = !Number(scroll.dataset.windowLater) && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight <= 2;
+    let seen: Part<Row> | undefined, color: string | undefined, count = 0;
+    if (bottom) {
+      seen = last;
+      if (!last) place?.empty?.(tail);
+      waiting.clear();
+    } else if (waiting.size) {
+      const area = readingArea(scroll);
+      const above: string[] = [];
+      for (const [key, message] of waiting) {
+        const box = message.node?.getBoundingClientRect();
+        if (box && box.height > 0 && box.top < area.bottom) {
+          if (box.top < area.top) above.push(key);
+          else {
+            seen = message;
+            waiting.delete(key);
+            for (const earlier of above) waiting.delete(earlier);
+            above.length = 0;
           }
           continue;
         }
+        count++;
+        color = message.color;
       }
-      const found = lines ? bubbles(lines) : project(row);
-      const seen = known.get(id) ?? new Set(old ? project(old).keys() : []);
-      for (const [part, node] of found) {
-        const key = id + "/" + part;
-        if (!seen.has(part) || pending.delete(key)) waiting.set(key, { id, node: lines ? node : undefined, color: color?.(row) });
-        seen.add(part);
-      }
-      known.set(id, seen);
     }
-    for (const key of pending) waiting.delete(key);
+    if (seen) place?.save(seen.row, seen.part, seen.last);
+    place?.wait?.(waiting.size > 0);
+    display(count, color);
+  }
+
+  function locate(rows: readonly Row[], render: (row: Row) => string, source: MessagePlace<Row>) {
+    place = source;
+    opening = true;
+    boundary = undefined;
+    const { cursor, from, since } = source;
+    if (from == null) return -1;
+    let index = rows.findIndex(row => row.id === from);
+    if (index < 0) index = rows.findIndex(row => row.id > from);
+    for (; index >= 0 && index < rows.length; index++) {
+      const row = rows[index]!;
+      if (since !== undefined && row.id !== cursor?.id && (since === null || row.id < since)) continue;
+      const keys = keysOf(row, render);
+      let start = 0;
+      if (cursor?.id === row.id && cursor.version === row.version && cursor.part) {
+        start = keys.indexOf(cursor.part) + 1;
+        if (!start) {
+          const seq = Number(cursor.part.split(":")[0]);
+          start = keys.findIndex(key => Number(key.split(":")[0]) > seq);
+          if (start < 0) continue;
+        }
+      }
+      const part = keys[start];
+      if (part !== undefined) {
+        boundary = { id: row.id, part };
+        whole = start === 0;
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  function mark(node: HTMLElement, part: string) {
+    const target = part.endsWith(":0") && !part.startsWith("card:") ? node.closest(".chat-message") ?? node
+      : node.closest(".ans-line") ?? node;
+    const line = whole ? target.closest(".tn")?.previousElementSibling : undefined;
+    first = line?.matches(".thread-new") ? line as HTMLElement : target as HTMLElement;
+  }
+
+  function track(rows: readonly Row[], render: (row: Row) => string, color?: (row: Row) => string | undefined) {
+    const mounted = new Map<number, HTMLElement[]>();
+    for (const line of scroll.querySelectorAll<HTMLElement>(".tn[data-id], .tn[data-room-message], .tn[data-side-message]")) {
+      const id = Math.abs(Number(line.dataset.id ?? line.dataset.roomMessage ?? line.dataset.sideMessage));
+      const lines = mounted.get(id) ?? [];
+      lines.push(line); mounted.set(id, lines);
+    }
+    const later = Number(scroll.dataset.windowLater) || 0;
+    const next = new Map<string, Part<Row>>();
+    const pending = new Set([...waiting.values()].map(item => item.row.id));
+    const before = previous, high = newest;
+    previous = new Map();
+    newest = 0;
+    let unread = false;
+    last = first = undefined;
+    tail = rows[rows.length - 1];
+    for (const [index, row] of rows.entries()) {
+      const id = row.id, old = before.get(id), lines = mounted.get(id);
+      previous.set(id, row);
+      newest = Math.max(newest, id);
+      const at = id === boundary?.id;
+      if (!lines && index < rows.length - later && !opening) continue;
+      const changed = !opening && (place || before.size) && (old ? !sameWire(old, row) : id > high);
+      if (!lines && !changed && !at && !unread && !pending.has(id)) continue;
+      const found = lines && bubbles(lines);
+      const earlier = changed && old && old.version === row.version ? new Set(keysOf(old, render)) : undefined;
+      const keys = found ? [...found.keys()] : keysOf(row, render);
+      if (found) parts.set(row, keys);
+      for (const [n, part] of keys.entries()) {
+        const key = id + "/" + part, node = found?.get(part);
+        if (at && part === boundary!.part) {
+          unread = opening;
+          if (node) mark(node, part);
+        }
+        const item = { row, part, last: n === keys.length - 1, node, color: color?.(row) };
+        if (node) last = item;
+        if (opening ? unread : waiting.has(key) || changed && !earlier?.has(part)) next.set(key, item);
+      }
+    }
+    waiting = next;
     refresh();
   }
-  return { track, refresh, clear, label, reset() { previous.clear(); newest = 0; known.clear(); clear(); } };
+  label();
+  return {
+    locate, track, refresh, label,
+    first: () => first,
+    opened() { opening = false; },
+    pending: () => waiting.size > 0,
+    reset() {
+      previous.clear(); newest = 0; place = boundary = last = tail = first = undefined; opening = false;
+      waiting.clear(); display(0);
+    },
+  };
 }

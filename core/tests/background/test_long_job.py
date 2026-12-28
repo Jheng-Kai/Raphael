@@ -31,7 +31,7 @@ async def test_a_long_task_is_shrunk_by_the_window_of_its_model_and_a_checkpoint
     last = rig.client.chat_calls[-1]["messages"]
     assert "<context_summary>" in last[1]["content"] and "LOOK the topic" in last[1]["content"]
     task = rig.task(done["task_id"])
-    assert task.model_calls == 7
+    assert task.model_calls == 8 and len(rig.client.chat_calls) == 7 and len(rig.client.reminders.calls) == 1
 
 
 async def test_a_task_on_a_model_with_a_large_window_keeps_its_results(make_rig, plugins, calls):

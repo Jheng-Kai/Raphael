@@ -4,11 +4,12 @@ import math
 import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 from uuid import uuid4
 from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger, signed_out, tool_failure, redact, scrub
 
+from .argument_shapes import shape_reminder
 from .code_check import NOTE_HEAD as CODE_NOTE, CodeCheck
 from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, failed_commands, request_output_limit
 from .fit import clean_result, fit
@@ -50,6 +51,16 @@ def called(name: str, arguments: Any) -> tuple[str, Any]:
     if name == "use_tool" and isinstance(arguments, dict) and isinstance(arguments.get("name"), str):
         return arguments["name"], arguments.get("arguments", {})
     return name, arguments
+
+
+def told_shape(outcome: "ToolOutcome", name: str, arguments: Any, tools: Sequence[dict]) -> "ToolOutcome":
+    if outcome.ok or outcome.kind != "bad_arguments" or outcome.instruction or outcome.content:
+        return outcome
+    tool, sent = called(name, arguments)
+    schema = next((item["function"].get("parameters") for item in tools if item.get("function", {}).get("name") == tool), None)
+    return replace(outcome, instruction=shape_reminder(tool, schema, sent if isinstance(sent, dict) else {})) if schema else outcome
+
+
 BAD_ARGUMENTS = "The arguments are not a JSON object. Call the tool again with a JSON object."
 CUT_OFF = (
     "Your reply reached the output limit while you wrote this call, so it was cut off and not made. "
@@ -83,6 +94,7 @@ WRAP_UP = (
     "language of the request, with the complete work result and three parts: what is done (name the files, ids or links that show it), "
     "what is not done, and the next step to take."
 )
+REMINDER_WAIT_S = 12
 FINAL_REPORT = (
     "Write your final report now from the work already done, in the requested reply language. "
     "Use no tools and do not repeat actions. Say what was completed, what remains incomplete, and any evidence. "
@@ -129,6 +141,7 @@ class Turn:
     anthropic_output: list[dict] = field(default_factory=list, repr=False)
     reasoning_output: dict = field(default_factory=dict, repr=False)
     resume_work: str = ""
+    send_note: str | None = None
 
 
 @dataclass
@@ -148,10 +161,12 @@ class ToolOutcome:
     context_limit: int | None = None
     file_preview: tuple[str, str] | None = None
     receipt_id: str | None = None
+    keep_file: bool = True
+    handed_over: bool = False
 
 
 class Host(Protocol):
-    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None) -> Turn: ...
+    async def chat(self, messages: Sequence[dict], tools: Sequence[dict], room: int = 1, *, max_tokens: int | None = None, reminder=False) -> Turn: ...
 
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome: ...
 
@@ -166,6 +181,7 @@ class Outcome:
     tool_calls: int = 0
     messages: list[dict] | None = None
     waiting_call: str | None = None
+    reminder_failed: bool = False
 
 
 ESCALATION = "escalation"
@@ -301,13 +317,19 @@ async def _run_task(
     corrective = sum(is_harness_user_message(message) and str(message.get("content")).startswith(CORRECTIVE_NOTE)
                      for message in messages)
     failed_calls = failed_commands(messages)
-    tried: set[str] = set()
+    tried: set[str] = {"send_message"}
     nudged = sum(is_harness_user_message(message) and message.get("content") == CONTINUE_NOW for message in messages)
     pieces: list[str] = []
     call_ids: set[str] = set()
+    reminded = False
+    backup = None
     loops = paused = 0
     last_failed, owner_denied = bool(failed_calls), False
     model_calls = tool_calls = 0
+
+    def failures() -> str:
+        return failure_ledger(failed_calls, [n for n in dict.fromkeys(t["function"]["name"] for t in tools) if n not in tried])
+
     keeper = ContextKeeper(getattr(host, "summarize", None), window=context_window, clock=clock)
 
     def check_before(kind: str, used: int, allowed: int) -> None:
@@ -331,8 +353,11 @@ async def _run_task(
             if (getattr(host, "reasoning_effort", "none") != "none"
                     or min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested):
                 options["max_tokens"] = max_tokens
+        if backup:
+            options["reminder"] = True
         chat = host.chat(messages, tools, **options)
-        turn = await _until(chat, cancelled, stall(), clock)
+        deadline = min(stall(), clock() + REMINDER_WAIT_S) if backup and backup[0].strip() else stall()
+        turn = await _until(chat, cancelled, deadline, clock)
         if turn.tools is not None:
             revoked.update(offered - {tool["function"]["name"] for tool in turn.tools})
             tools[:] = turn.tools
@@ -345,7 +370,7 @@ async def _run_task(
     retrying = False
     try:
         while True:
-            if owner_input:
+            if owner_input and not backup:
                 pending = owner_input.drain()
                 messages.extend(pending)
                 retrying = retrying and not pending
@@ -371,7 +396,7 @@ async def _run_task(
                 if turn.finish_reason == CONTEXT_OVERFLOW:
                     raise Stop("failed", CONTEXT_OVERFLOW)
             except Stop as stop:
-                if stop.detail == CONTEXT_OVERFLOW and await _until(keeper.overflowed(messages, stop.window), cancelled, stall(), clock):
+                if not backup and stop.detail == CONTEXT_OVERFLOW and await _until(keeper.overflowed(messages, stop.window), cancelled, stall(), clock):
                     retrying = True
                     continue
                 raise
@@ -404,26 +429,42 @@ async def _run_task(
                 if check := computer_check.finishing():
                     messages.append(harness_message(check))
                     continue
-                if tools and nudged < MAX_NUDGES and stalled(said):
+                if turn.send_note != "" and tools and nudged < MAX_NUDGES and stalled(said):
                     nudged += 1
                     messages.append(harness_message(CONTINUE_NOW))
                     continue
-                if last_failed and not owner_denied and corrective < corrective_rounds:
+                if turn.send_note != "" and last_failed and not owner_denied and corrective < corrective_rounds:
                     corrective += 1
                     last_failed = False
-                    untried = [n for n in dict.fromkeys(t["function"]["name"] for t in tools) if n not in tried]
-                    messages.append(harness_message(failure_ledger(failed_calls, untried)))
+                    messages.append(harness_message(failures()))
                     continue
-                if not owner_denied and not _missing_words(said) and (check := code_check.finishing()):
+                if not owner_denied and (turn.send_note is not None or not _missing_words(said)) and (check := code_check.finishing()):
                     unchecked = said, detail
                     messages.append(harness_message(check))
                     continue
-                pending = owner_input.drain(finishing=True) if owner_input else []
-                if pending:
-                    if (answered := getattr(host, "answered", None)) is not None:
+                if backup and _missing_words(said):
+                    said, detail = backup
+                backup = None
+                remind = bool(turn.send_note) and not reminded and (not tool_calls or not _missing_words(said))
+                if owner_input and any(not item.get("harness_note") for item in owner_input.pending):
+                    if turn.send_note != "" and said.strip() and (answered := getattr(host, "answered", None)):
                         await answered(said, incomplete=detail == INCOMPLETE)
+                pending = owner_input.drain(finishing=not remind) if owner_input else []
+                if pending:
+                    unchecked = None
                     messages.extend(pending)
                     continue
+                if remind:
+                    reminded = True
+                    backup = said, detail
+                    messages.append(harness_message(turn.send_note))
+                    continue
+                if turn.send_note is not None and (turn.send_note == "" or reminded or not _missing_words(said)):
+                    if not turn.send_note:
+                        said = ""
+                    elif _missing_words(said) and unchecked:
+                        said, detail = unchecked
+                    return Outcome("done", said, None, detail, model_calls, tool_calls)
                 if _missing_words(said):
                     said, detail = await _wrap_up(host, messages, cancelled, clock, keeper=keeper, instruction=FINAL_REPORT)
                     model_calls += 1
@@ -434,6 +475,14 @@ async def _run_task(
                     if not said:
                         return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
                 return Outcome("done", said, None, detail, model_calls, tool_calls)
+            backup = None
+            if (last_failed and not owner_denied and corrective < corrective_rounds
+                    and all(call.name == "send_message" for call in turn.calls)):
+                corrective += 1
+                last_failed = False
+                messages.extend({"role": "tool", "tool_call_id": call.id, "content": "Nothing was sent."} for call in turn.calls)
+                messages.append(harness_message(failures()))
+                continue
             last_failed = False
             dispatched = False
             images = []
@@ -450,8 +499,9 @@ async def _run_task(
                            else "This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias." if call.name in revoked
                            else _refusal(call, offered, cut=turn.finish_reason == LENGTH))
                 if refusal is None:
-                    check_before("limit_tool", tool_calls, limits.tool_calls)
-                    tool_calls += 1
+                    if call.name != "send_message":
+                        check_before("limit_tool", tool_calls, limits.tool_calls)
+                        tool_calls += 1
                     try:
                         outcome = await _until(
                             host.tool(call.id, call.name, call.arguments), cancelled, stall(), clock
@@ -472,7 +522,11 @@ async def _run_task(
                         raise
                     except Exception as error:
                         outcome = _unfinished(call, "error", type(error).__name__)
+                    outcome = told_shape(outcome, call.name, call.arguments, tools)
                     content = result_text(call.name, outcome, keeper.window, call_id=call.id)
+                    if call.name == "send_message":
+                        messages.append({"role": "tool", "tool_call_id": call.id, "content": outcome.content})
+                        continue
                     tool, arguments = called(call.name, call.arguments)
                     tried.update((call.name, tool))
                     computer_check.after(tool, arguments, outcome.ok, outcome.kind)
@@ -526,9 +580,11 @@ async def _run_task(
         _not_made(messages, STOPPED_NOT_MADE)
         raise
     except Stop as stop:
-        if stop.kind == "cancelled":
+        if stop.kind == "cancelled" or cancelled.is_set():
             _not_made(messages, STOPPED_NOT_MADE)
             return Outcome("cancelled", "", stop.kind, stop.detail, model_calls, tool_calls, messages=list(messages))
+        if backup and not _missing_words(backup[0]):
+            return Outcome("done", backup[0], None, backup[1], model_calls, tool_calls, reminder_failed=True)
         if stop.kind == "failed" and unchecked:
             return Outcome("done", unchecked[0], None, unchecked[1], model_calls, tool_calls)
         summary, detail = "", stop.detail
@@ -546,7 +602,7 @@ def _unfinished(call: Call, kind: str, said: str = "") -> ToolOutcome:
     return ToolOutcome(False, kind, said, result_class=ResultClass.FAILED_BEFORE_EFFECT, effect_tool=tool)
 
 
-def _not_made(messages: list[dict], why: str) -> None:
+def pending_calls(messages: Sequence[dict]):
     last = next(
         (n for n in range(len(messages) - 1, -1, -1)
          if messages[n].get("role") == "assistant" and messages[n].get("tool_calls")),
@@ -557,9 +613,14 @@ def _not_made(messages: list[dict], why: str) -> None:
     answered = {m.get("tool_call_id") for m in messages[last + 1 :] if m.get("role") == "tool"}
     for item in messages[last]["tool_calls"]:
         if item["id"] not in answered:
-            name = item["function"]["name"]
-            text = wrap_untrusted(name, why, ok=False) + "\n" + ResultClass.NOT_SENT.next_step(name)
-            messages.append({"role": "tool", "tool_call_id": item["id"], "content": text})
+            yield item
+
+
+def _not_made(messages: list[dict], why: str) -> None:
+    for item in pending_calls(messages):
+        name = item["function"]["name"]
+        text = wrap_untrusted(name, why, ok=False) + "\n" + ResultClass.NOT_SENT.next_step(name)
+        messages.append({"role": "tool", "tool_call_id": item["id"], "content": text})
 
 
 def _settled(messages: Sequence[dict]) -> list[dict]:
@@ -695,7 +756,7 @@ def keep_results_with(keeper: Callable[[str, str], tuple[str, str] | None]) -> N
 def preserve_result(name: str, outcome: ToolOutcome, window: int | None = None, *,
                     call_id: str | None = None) -> tuple[str, str] | None:
     call_id = outcome.receipt_id or call_id
-    if not outcome.ok or not call_id or outcome.file_preview is not None:
+    if not outcome.keep_file or not outcome.ok or not call_id or outcome.file_preview is not None:
         return outcome.file_preview
     limit = _outcome_limit(name, outcome, window)
     text = outcome.content + (SOURCE_CUT if outcome.truncated else "")

@@ -6,13 +6,13 @@ from raphael_core.agent.plugins import (
     MAX_OFFERED,
     PluginResult,
     PluginTool,
-    clean_arguments,
     make_offer,
 )
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.toolpick import CHOOSE, PICK_MAX, ToolPicker
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.spend import SpendTracker
+from raphael_core.worker.argument_shapes import clean_arguments
 
 from .conftest import tool_plan
 from .test_plugins import route, tools_offered

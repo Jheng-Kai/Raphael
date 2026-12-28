@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   }),
 }));
 const api = vi.hoisted(() => ({
+  brainsCli: vi.fn(async () => ({ clis: state.clis })),
   core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, model_favorites: { answer: state.favorites }, fast_members: state.fast_members } } : method === "brains.cli" ? { clis: state.clis } : {
     llm: state.empty ? [] : [
       state.model("global", "Global", { reasoning_efforts: ["low", "high"], default_effort: "low" }),
@@ -307,10 +308,10 @@ test("a CLI's models that arrive after the first read reach a menu already open,
   expect(q('[data-model="cli:codex:gpt-6.1"]')).not.toBeNull();
 });
 
-test("a CLI that stays silent is said to be so, with a way to try again", async () => {
+test.each([false, true])("Retry checks the current CLI sign-in and reads the models again with pay per use %s", async pay_per_use => {
   vi.useFakeTimers();
   try {
-    state.clis = [CODEX([])];
+    state.clis = [{ ...CODEX([]), pay_per_use }];
     const { open } = mount();
     await vi.advanceTimersByTimeAsync(0);
     open();
@@ -318,8 +319,10 @@ test("a CLI that stays silent is said to be so, with a way to try again", async 
     toModels("cli:codex");
     await vi.advanceTimersByTimeAsync(41_000);
     expect(q(".cb-body")!.textContent).toContain("讀不到模型");
-    state.clis = [CODEX([RUNNABLE])];
+    state.clis = [{ ...CODEX([RUNNABLE]), pay_per_use }];
+    expect(api.brainsCli).not.toHaveBeenCalled();
     q('[data-cb-act="retry"]')!.click();
+    expect(api.brainsCli).toHaveBeenCalledWith(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(q('[data-model="cli:codex:gpt-6.1"]')).not.toBeNull();
   } finally { vi.useRealTimers(); }

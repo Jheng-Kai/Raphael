@@ -69,6 +69,11 @@ def _write(conn, turn_id, call_id, tool, prepared, ok, kind, external, *, in_tra
         AgentHistory(conn).reindex(turn_id)
 
 
+def unfinished(conn, turn_id):
+    latest = dict(conn.execute("SELECT tool,outcome FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,)))
+    return any(outcome != "ok" for outcome in latest.values())
+
+
 def read(conn, turn_id):
     return [dict(row) for row in conn.execute(
         "SELECT id,tool,redacted_args,redacted_result,outcome,external FROM turn_tool_events WHERE turn_id=? ORDER BY id", (turn_id,))]

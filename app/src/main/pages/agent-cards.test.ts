@@ -10,7 +10,6 @@ const api = vi.hoisted(() => ({
   agentAskText: vi.fn(),
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
-  agentVoice: vi.fn(),
   workerCancel: vi.fn(),
   workerRerun: vi.fn(),
   openLink: vi.fn(),
@@ -77,7 +76,6 @@ beforeEach(() => {
   document.body.innerHTML = "";
   for (const fn of Object.values(api)) fn.mockReset();
   api.agentQuestionOpen.mockResolvedValue(null);
-  api.agentVoice.mockResolvedValue(undefined);
   api.agentQuestionAnswer.mockResolvedValue(undefined);
   api.core.mockResolvedValue(null);
 });
@@ -566,36 +564,57 @@ test("long permission messages keep order and survive a restart without replay",
   expect(calls).toEqual([first, second]);
 });
 
-test("waiting commands share one quiet line that lists them and stops only the chosen job", async () => {
-  setLocale("en");
-  const commands = [4, 5, 6, 7, 8].map(id => ({ id, description: "Check <" + id + ">" }));
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands });
+test("a native subagent opens from the end and returns to its turn on interruption", async () => {
+  const native = (status: "running" | "done") => turn(1, { status, conversation_id: 7,
+    messages: [{ seq: 1, kind: "event", text: JSON.stringify({ type: "subagent", key: "child", name: "Reviewer", state: "running" }), at_ms: AT }] });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(2), native("running")], commands: [{ id: 4, description: "A job" }] });
   const agent = mount();
   await flush();
-  const lines = [...agent.el.querySelectorAll(".tn-command")];
-  expect(lines).toHaveLength(1);
-  expect(lines[0]!.textContent).toBe("Waiting in the background · 5");
-  expect(agent.el.querySelector(".tn-command .face")).toBeNull();
-  lines[0]!.querySelector("button")!.click();
-  const panel = document.querySelector(".waiting-commands")!;
-  expect([...panel.querySelectorAll("li")].map(row => row.textContent)).toEqual(commands.map(command => command.description));
-  const second = (): HTMLButtonElement => panel.querySelector('[data-task="5"]')!;
-  api.workerCancel.mockRejectedValueOnce(new Error("offline"));
-  second().click();
-  await flush();
-  expect(second().disabled).toBe(false);
-  api.workerCancel.mockClear();
-  api.workerCancel.mockResolvedValue({ cancelled: true });
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)], commands: [commands[0]] });
-  second().click();
-  await flush();
-  expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(5);
-  expect(panel.querySelectorAll("li")).toHaveLength(4);
-  expect(agent.el.querySelector(".tn-command")!.textContent).toBe("Waiting in the background");
-  api.agentHistoryList.mockResolvedValue({ turns: [turn(1)] });
-  for (const button of panel.querySelectorAll<HTMLButtonElement>("[data-task]")) { button.click(); await flush(); }
-  expect(document.querySelector(".waiting-commands")).toBeNull();
+  const end = () => agent.el.querySelector<HTMLButtonElement>('.tn-delegates [data-subagent-turn="1"]');
+  expect(agent.el.querySelector('.tn-command .ra-body > *')?.textContent).toBe("1 個指令在背景執行");
+  expect(agent.el.querySelector('[data-id="1"] [data-subagent-turn]')).toBeNull();
+  expect(end()).not.toBeNull();
+  end()!.click();
+  expect(agent.el.querySelector(".peer-thread")).not.toBeNull();
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(2), native("done")] });
+  send({ type: "AgentTurn", turn_id: 1, member_id: 0 });
+  await vi.waitFor(() => expect(end()).toBeNull());
+  expect(agent.el.querySelector('[data-id="1"] [data-subagent-turn="1"]')).not.toBeNull();
   expect(agent.el.querySelector(".tn-command")).toBeNull();
+  agent.hide();
+});
+
+test("running subagents and command counts follow newer replies before the waiting question", async () => {
+  setLocale("en");
+  const commands = [1, 2, 3].map(id => ({ id, description: "Private command " + id }));
+  const piece = (id: number, state: "running" | "done") => turn(id, { delegates: [{
+    task_id: id, source_turn_id: id, member_id: 0, state, reason: null, model: "", model_name: "", created_at_ms: id, waiting_owner: 0,
+  }] });
+  const first = turn(1, { owner_questions: [{ id: "pick", kind: "ask_owner", state: "asked", question: "Which day?",
+    options: [], free_text: true, task_id: 12, turn_id: 1, member_id: 0, card_id: "", result: null }] });
+  api.agentHistoryList.mockResolvedValue({ turns: [piece(3, "running"), piece(2, "running"), first], commands });
+  const agent = mount();
+  await flush();
+  const rows = () => [...agent.el.querySelectorAll(".thread > li:not(.tn-presence)")].map(li => li.getAttribute("data-key"));
+  const count = () => agent.el.querySelector(".tn-command");
+  expect(rows().slice(-4)).toEqual(["delegates:2", "delegates:3", "commands", "asked:pick"]);
+  expect(count()?.textContent).toBe("3 commands running in the background");
+  expect(count()?.querySelector("button, [data-act], .face")).toBeNull();
+  expect(agent.el.querySelectorAll("[data-subagent-turn]")).toHaveLength(2);
+  const question = agent.el.querySelector(".tn-asked");
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(4), piece(3, "running"), piece(2, "done"), first], commands: commands.slice(0, 1) });
+  send({ type: "AgentTurn", turn_id: 4, member_id: 0 });
+  await vi.waitFor(() => expect(count()?.textContent).toBe("1 command running in the background"));
+  expect(rows().slice(-4)).toEqual(["turn:4", "delegates:3", "commands", "asked:pick"]);
+  expect(agent.el.querySelector('[data-id="2"] [data-subagent-turn="2"]')).not.toBeNull();
+  expect(agent.el.querySelectorAll("[data-subagent-turn]")).toHaveLength(2);
+  expect(agent.el.querySelector(".tn-asked")).toBe(question);
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(4), piece(3, "done"), piece(2, "done"), first] });
+  send({ type: "AgentTurn", turn_id: 3, member_id: 0 });
+  await vi.waitFor(() => expect(count()).toBeNull());
+  expect(agent.el.querySelector('[data-id="3"] [data-subagent-turn="3"]')).not.toBeNull();
+  expect(rows().slice(-2)).toEqual(["turn:4", "asked:pick"]);
   agent.hide();
 });
 

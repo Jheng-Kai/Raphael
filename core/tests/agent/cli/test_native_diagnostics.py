@@ -80,10 +80,13 @@ async def test_native_codex_state_stays_in_run_while_login_source_stays_owner(mo
     auth = owner / ".codex" / "auth.json"
     original = json.dumps({"tokens": {"access_token": "synthetic-access", "id_token": "synthetic-id", "refresh_token": "never-copy"}})
     auth.write_text(original)
-    home, environ, borrowed = await codex_home(tmp_path / "workspace", {}, owner=owner)
+    legacy = tmp_path / "workspace" / "home" / "auth.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(original)
+    home, environ = await codex_home(tmp_path / "workspace", {"CODEX_HOME": str(auth.parent)})
     assert home == tmp_path / "workspace" / "home"
     assert environ["CODEX_HOME"] == str(home)
-    assert borrowed["tokens"]["access_token"] == "synthetic-access"
-    assert borrowed["tokens"]["refresh_token"] == ""
+    assert not legacy.exists()
+    assert not any(path.name == "auth.json" for path in home.rglob("*"))
     assert auth.read_text() == original
     assert not (owner / ".raphael").exists()

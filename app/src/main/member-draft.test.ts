@@ -193,7 +193,7 @@ describe("settled draft summary in timeline", () => {
     ] };
     const html = turnHTML(turn, emptyTimelineState(), false, { face: () => "FACE" });
     expect(html).toContain('class="bot-renamed" role="status"');
-    expect(html.match(/已重新命名為 晨星/g)).toHaveLength(1);
+    expect(html.match(/改名為晨星/g)).toHaveLength(1);
     expect(html).not.toContain("FACE");
     expect(html).not.toContain('data-message="1"');
   });

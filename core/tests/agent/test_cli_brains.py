@@ -6,6 +6,9 @@ import json
 import tomllib
 
 import pytest
+from cli_signin_kit import calls, command as signed_cli
+from raphael_core.agent.cli.codex_server import file_login
+from raphael_core.agent.cli.signin import Login, run_login
 
 from raphael_core.agent.cli.discovery import CliBrains, cli_available, resolve_command
 
@@ -94,18 +97,16 @@ sys.exit(1)
     assert "synthetic-private-credential" not in caplog.text + json.dumps(error.data)
 
 
-async def test_discovery_uses_fake_process_and_auth_existence_only(tmp_path, monkeypatch):
+async def test_codex_discovery_uses_the_app_server_even_when_the_file_is_unreadable(tmp_path, monkeypatch):
     monkeypatch.setattr("raphael_core.agent.cli.discovery.VERSION_CHECK_S", 60)
-    script = tmp_path / "fake.py"
-    script.write_text("print('fake 1.2.3')", encoding="utf-8")
     home = tmp_path / "home"
     (home / ".codex").mkdir(parents=True)
     (home / ".codex" / "auth.json").write_text("not readable JSON", encoding="utf-8")
-    brains = CliBrains(home=home, environ={}, commands={"codex": [sys.executable, str(script)]})
+    brains = CliBrains(home=home, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
     result = await brains.list()
     codex = next(cli for cli in result["clis"] if cli["id"] == "codex")
     assert codex["installed"] and codex["logged_in"]
-    assert codex["version"] == "fake 1.2.3"
+    assert codex["version"] == "synthetic 1.0"
     assert all(not cli["installed"] for cli in result["clis"] if cli["id"] != "codex")
     await brains.aclose()
 
@@ -148,11 +149,14 @@ from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
 record = {"command": sys.argv[2:], "environment": dict(os.environ), "cwd": os.getcwd()}
 home = Path(os.environ["CODEX_HOME"])
-record["auth"] = json.loads((home / "auth.json").read_text(encoding="utf-8"))
+assert not (home / "auth.json").exists()
 record["home_files"] = sorted(p.name for p in home.iterdir())
 for line in sys.stdin:
     msg = json.loads(line)
     if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    elif msg.get("method") == "account/login/start":
+        record["auth"] = msg["params"]
+        send({"id":msg["id"], "result":{}})
     elif msg.get("method") in ("thread/start", "thread/resume"):
         record["thread"] = msg
         send({"id":msg["id"], "result":{"thread":{"id":"isolated-thread"}}})
@@ -167,6 +171,7 @@ for line in sys.stdin:
         "OPENAI_API_KEY": "private-key", "CODEX_API_KEY": "private-key", "CODEX_ACCESS_TOKEN": "private-token"}
     (tmp_path / "workspace").mkdir()
     driver = Driver("codex", [sys.executable, str(script), str(record)], environ=environment)
+    driver.login = file_login(credentials)
     events = [event async for event in driver.run(user="Create COO and PM", system="Raphael persona",
         endpoint="http://127.0.0.1:1/mcp", token="ephemeral", session="owner-thread", permission=None,
         cwd=str(tmp_path / "workspace"))]
@@ -201,7 +206,7 @@ for line in sys.stdin:
         assert overrides[f"features.{feature}"] == "false"
     assert overrides["memories.generate_memories"] == overrides["memories.use_memories"] == "false"
     assert overrides["web_search"] == '"disabled"'
-    assert overrides["history.persistence"] == '"none"'
+    assert overrides["history.persistence"] == '"none"' and overrides["agents.enabled"] == "false"
     assert overrides["tools.update_plan.enabled"] == overrides["tools.experimental_request_user_input.enabled"] == "false"
     assert set(overrides) == {
         "project_doc_max_bytes", "skills.include_instructions", "features.skip_host_skill_discovery",
@@ -212,15 +217,14 @@ for line in sys.stdin:
         "features.workspace_dependencies", "features.goals", "features.sleep_tool", "memories.generate_memories",
         "memories.use_memories", "include_apps_instructions", "tools.update_plan.enabled",
         "tools.experimental_request_user_input.enabled", "web_search", "history.persistence",
-        "cli_auth_credentials_store",
+        "cli_auth_credentials_store", "agents.enabled",
         "mcp_servers.raphael.omit_tools_from", "mcp_servers.raphael.url",
         "mcp_servers.raphael.bearer_token_env_var",
         "mcp_servers.raphael.required", "mcp_servers.raphael.startup_readiness", "mcp_servers.raphael.tool_timeout_sec",
     }
-    assert result["auth"]["tokens"] == {"id_token": "synthetic-id", "access_token": "synthetic-access",
-                                        "refresh_token": "", "account_id": "account"}
-    assert "OPENAI_API_KEY" not in result["auth"]
-    assert result["auth"]["last_refresh"] != "2020-01-01T00:00:00Z"
+    assert result["auth"] == {"type": "chatgptAuthTokens", "accessToken": "synthetic-access", "chatgptAccountId": "account"}
+    assert overrides["cli_auth_credentials_store"] == '"ephemeral"'
+    assert "auth.json" not in result["home_files"]
     assert "config.toml" not in result["home_files"] and "AGENTS.md" not in result["home_files"]
     assert not (home / "auth.json").exists()
     assert credentials.read_text(encoding="utf-8") == original
@@ -237,13 +241,14 @@ for line in sys.stdin:
     updated["tokens"]["access_token"] = "next-access"
     credentials.write_text(json.dumps(updated), encoding="utf-8")
     resumed = Driver("codex", [sys.executable, str(script), str(record)], environ=environment)
+    resumed.login = file_login(credentials)
     events = [event async for event in resumed.run(user="Continue", system="Raphael persona",
         endpoint="http://127.0.0.1:1/mcp", token="next-ephemeral", session="raphael-codex-v1:isolated-thread",
         permission=None, cwd=str(tmp_path / "workspace"))]
     assert events[-1].kind == "final"
     result = json.loads(record.read_text(encoding="utf-8"))
     assert result["environment"]["CODEX_HOME"] == str(home)
-    assert result["auth"]["tokens"]["access_token"] == "next-access"
+    assert result["auth"]["accessToken"] == "next-access"
     assert result["thread"]["method"] == "thread/resume"
     assert result["thread"]["params"]["threadId"] == "isolated-thread"
     assert not (home / "auth.json").exists()
@@ -339,7 +344,7 @@ send({"type":"result", "subtype":"success", "is_error":False, "num_turns":0, "re
 
 
 @pytest.mark.parametrize("cancel", [False, True])
-async def test_codex_auth_snapshot_is_removed_on_exit_or_cancellation(tmp_path, cancel):
+async def test_codex_has_no_private_login_file_even_during_a_turn_or_on_cancellation(tmp_path, cancel):
     from pathlib import Path
     from raphael_core.agent.cli.drivers import Driver
 
@@ -354,11 +359,12 @@ async def test_codex_auth_snapshot_is_removed_on_exit_or_cancellation(tmp_path, 
     script.write_text('''import os, sys, time
 from pathlib import Path
 auth = Path(os.environ["CODEX_HOME"]) / "auth.json"
-assert auth.is_file()
+assert not auth.exists()
 Path(sys.argv[1]).write_text(str(auth), encoding="utf-8")
 if sys.argv[2] == "True": time.sleep(300)
 ''', encoding="utf-8")
     driver = Driver("codex", [sys.executable, str(script), str(marker), str(cancel)])
+    driver.login = file_login(credentials)
     async def consume():
         return [event async for event in driver.run(user="Hi", system="Persona", endpoint="http://127.0.0.1:1/mcp",
             token="ephemeral", cwd=str(tmp_path), permission=None)]
@@ -368,7 +374,7 @@ if sys.argv[2] == "True": time.sleep(300)
             while not (marker.is_file() and marker.read_text(encoding="utf-8")):
                 await asyncio.sleep(.01)
         if cancel:
-            assert Path(marker.read_text(encoding="utf-8")).is_file()
+            assert not Path(marker.read_text(encoding="utf-8")).exists()
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task
@@ -385,17 +391,14 @@ if sys.argv[2] == "True": time.sleep(300)
 
 @pytest.mark.parametrize("content", ["not-json", "[]", '{"tokens":{"access_token":"secret"}}'])
 async def test_codex_malformed_login_fails_without_launching_child_or_logging_content(tmp_path, caplog, content):
-    from raphael_core.agent.cli.drivers import Driver
-
     owner = tmp_path / ".codex"
     owner.mkdir()
     auth = owner / "auth.json"
     auth.write_text(content, encoding="utf-8")
-    driver = Driver("codex", ["must-not-start"])
-    events = [event async for event in driver.run(user="Hi", system="Persona", endpoint="http://127.0.0.1:1/mcp",
-        token="ephemeral", cwd=str(tmp_path), permission=None)]
-    assert driver.child is None
-    assert events[-1].kind == "error" and events[-1].text == ("tool_broken" if content == "not-json" else "auth_expired")
+    command = signed_cli(tmp_path, "codex", "old")
+    brains = CliBrains(home=tmp_path, commands={"codex": command}, environ={})
+    assert await run_login(brains, "codex", command) is None
+    assert calls(tmp_path, "codex") == ["probe stored"]
     assert "secret" not in caplog.text
     assert auth.read_text(encoding="utf-8") == content
 
@@ -465,6 +468,8 @@ def send(value):
 assert all(key not in os.environ for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"))
 if name == "claude":
     assert sys.argv[sys.argv.index("--setting-sources") + 1] == ""
+    assert os.environ["CLAUDE_CODE_SILENT_TURN_REMINDER_TURNS"] == "100000"
+    assert os.environ["CLAUDE_CODE_SILENT_TURN_REMINDER_SECONDS"] == "100000"
     assert os.environ["MCP_TOOL_TIMEOUT"] == "7200000"
     assert os.environ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"] == "7200000"
     assert "--disable-slash-commands" in sys.argv
@@ -702,15 +707,15 @@ send({"type":"result", "subtype":"success", "is_error":True, "terminal_reason":"
 
 async def test_discovery_reports_changes_without_reading_credentials(tmp_path, monkeypatch):
     from pathlib import Path
-    script = tmp_path / "version.py"
-    script.write_text("print('fake 1.0')", encoding="utf-8")
+    command = signed_cli(tmp_path, "codex", "signed_out")
     changed = []
-    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": [sys.executable, str(script)]}, notify=lambda *args: changed.append(args))
+    brains = CliBrains(home=tmp_path, environ={}, commands={"codex": command}, notify=lambda *args: changed.append(args))
     monkeypatch.setattr(brains, "_needs_models", lambda _name: False)
     assert (await brains.list())["clis"][1]["logged_in"] is False
     (tmp_path / ".codex").mkdir()
     credentials = tmp_path / ".codex" / "auth.json"
     credentials.touch()
+    signed_cli(tmp_path, "codex")
     read_text = Path.read_text
     def forbid_read(path, *args, **kwargs):
         assert path.name not in ("auth.json", "oauth_creds.json", "google_accounts.json", ".credentials.json", "credentials.json")
@@ -894,8 +899,6 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
     from raphael_core.agent.cli import discovery
     from raphael_core.brain.settings import SettingsStore
 
-    script = tmp_path / "version.py"
-    script.write_text("print('fake 1.0.0')", encoding="utf-8")
     home = tmp_path / "home"
     claude_cred = home / ".claude" / ".credentials.json"
     codex_cred = home / ".codex" / "auth.json"
@@ -919,11 +922,11 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
 
     events = []
     settings = SettingsStore(conn)
-    cmd = [sys.executable, str(script)]
+    commands = {name: signed_cli(tmp_path, name) for name in ("claude", "codex", "gemini")}
     brains = CliBrains(
         home=home,
         environ={},
-        commands={"claude": cmd, "codex": cmd, "gemini": cmd},
+        commands=commands,
         notify=lambda method, payload: events.append((method, payload)),
         settings=settings,
         credentials=lambda: gemini_item[0],
@@ -939,7 +942,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         for name in ("codex", "claude", "gemini"):
             assert brains.disconnect(name) == {"disconnected": True}
         assert settings.get("disconnected_clis") == ["codex", "claude", "gemini"]
-        restarted = CliBrains(home=home, environ={}, commands={"codex": cmd}, settings=SettingsStore(conn))
+        restarted = CliBrains(home=home, environ={}, commands={"codex": commands["codex"]}, settings=SettingsStore(conn))
         assert restarted.disconnected("codex") and not restarted.available("codex")
         assert not copied_auth.exists() and copied_cfg.exists()
         assert not copied_mcp.exists()
@@ -968,6 +971,9 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         assert reconnected["codex"]["available"] is True
 
         gemini_item[0] = None
+        signed_cli(tmp_path, "gemini", "signed_out")
+        brains.invalidate("gemini")
+        assert await asyncio.to_thread(brains.logged_in, "gemini") is False
         if os.name == "nt":
             monkeypatch.setattr(discovery.subprocess, "Popen", fake_popen)
             assert brains.login("gemini") == {"started": True}
@@ -976,7 +982,7 @@ async def test_disconnect_purges_raphael_credentials_hides_models_and_reconnects
         elif sys.platform == "darwin":
             monkeypatch.setattr(discovery, "TerminalSignIn", lambda argv: popen_calls.append(argv) or SignInProcess(held=False))
             assert brains.login("gemini") == {"started": True}
-            assert popen_calls == [cmd]
+            assert popen_calls == [[*commands["gemini"], "login"]]
             assert settings.get("disconnected_clis") == []
     finally:
         await brains.aclose()
@@ -996,6 +1002,7 @@ def test_failed_login_does_not_reconnect_or_launch_an_uninstalled_cli(tmp_path, 
     def fail(*args, **kwargs):
         raise OSError("login window unavailable")
     monkeypatch.setattr(discovery.subprocess, "Popen", fail)
+    monkeypatch.setattr(discovery, "TerminalSignIn", fail)
     with pytest.raises((OSError, ValueError)):
         brains.login("codex")
     assert brains.disconnected("codex")
@@ -1017,6 +1024,7 @@ def antigravity_sign_in(tmp_path, monkeypatch, *, signed_in, item, look_s=0.01, 
     monkeypatch.setattr(discovery, "SIGNIN_LOOK_S", look_s)
     brains = CliBrains(home=tmp_path, environ={}, commands={"gemini": fake_agy(tmp_path, signed_in=signed_in, delay=delay)},
                        credentials=lambda: item[0], **({"clock": clock} if clock else {}))
+    brains.signins._answers["gemini"] = Login(False, legacy=True)
     back = []
     brains.on_back.append(back.append)
     return brains, made, back
@@ -1060,17 +1068,19 @@ async def test_antigravitys_sign_in_is_found_in_the_system_store_while_its_windo
 @WINDOWS_OR_MAC
 async def test_an_item_already_there_is_no_sign_in_until_it_is_written_anew(tmp_path, monkeypatch):
     item = ["20261125090000Z"]
-    brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=False, item=item)
+    marker = tmp_path / "changed"
+    brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=marker, item=item)
     try:
         assert brains.login("gemini", again=True) == {"started": True}
         deadline = asyncio.get_running_loop().time() + 10
-        while "gemini" not in brains._verdict:
+        while "gemini" not in brains.signins._cache:
             assert asyncio.get_running_loop().time() < deadline, "agy was never asked"
             await asyncio.sleep(0.01)
         await asyncio.sleep(0.1)
         assert brains._signing_in("gemini") and brains._signed.get("gemini") is None and back == []
-        assert brains._verdict["gemini"][0] is False
+        assert brains.logged_in("gemini") is False
         item[0] = "20261125114948Z"
+        marker.touch()
         assert await _settled(brains) == "done" and back == ["gemini"]
     finally:
         await brains.aclose()
@@ -1083,7 +1093,7 @@ async def test_antigravitys_sign_in_kept_where_no_item_says_is_found_by_asking_a
         brains.login("gemini")
         assert await _settled(brains) == "done"
         assert made[0].released and not made[0].stopped and back == ["gemini"]
-        assert brains.logged_in("gemini") is True and brains._verdict["gemini"] == (True, None)
+        assert brains.logged_in("gemini") is True and brains.signins.current("gemini").legacy
     finally:
         await brains.aclose()
 
@@ -1093,10 +1103,12 @@ async def test_antigravitys_sign_in_kept_where_no_item_says_is_found_by_asking_a
 @pytest.mark.parametrize("signed", [True, False])
 async def test_antigravitys_window_closed_is_judged_by_its_sign_in_not_its_exit(tmp_path, monkeypatch, signed, code):
     item = [None]
-    brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=False, item=item, look_s=60, delay=0.3)
+    marker = tmp_path / "changed"
+    brains, made, back = antigravity_sign_in(tmp_path, monkeypatch, signed_in=marker, item=item, look_s=60, delay=0.3)
     try:
         brains.login("gemini")
         if signed:
+            marker.touch()
             item[0] = "20261125114948Z"
         made[0].finish(code)
         if not signed:
@@ -1168,7 +1180,7 @@ async def test_agy_is_asked_less_often_the_longer_its_window_stays_open(tmp_path
 
     async def ask(command):
         asks.append(now[0])
-        return None
+        return [] if item[0] else None
 
     monkeypatch.setattr(brains, "_ask_antigravity", ask)
 

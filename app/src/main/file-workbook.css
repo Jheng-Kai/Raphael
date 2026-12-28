@@ -1,0 +1,6 @@
+.file-workbook { display: flex; flex-direction: column; padding-top: var(--row-lead, var(--pa-top)); --focus: var(--on-tint-dark); --ooxml-xlsx-focus-ring: var(--focus); }
+.file-workbook > .tabs { --text: var(--paper-text); --text-2: var(--paper-secondary); --wash: color-mix(in srgb, var(--text) 6%, transparent); flex: none; flex-wrap: nowrap; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; padding: var(--sp-1) var(--sp-3) var(--sp-3); }
+.file-sheet-area { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.file-sheet-area::after { content: ""; display: block; height: var(--pgv-under); }
+.file-sheet-grid { position: relative; height: 100%; min-width: 0; overflow: hidden; }
+.file-sheet-grid canvas { display: block; }

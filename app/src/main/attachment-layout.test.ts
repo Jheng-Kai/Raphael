@@ -94,7 +94,7 @@ test("the actions of a message with pictures stand against its bubble, never aga
 test("the buttons beside a sent message take no width from its bubble, so one that comes or goes never wraps its words again (R-UI-159)", () => {
   const css = readFileSync("src/main/agent.css", "utf8");
   expect(css).toContain(".owner-message { grid-template-columns: 0 fit-content(var(--pa-bw)); column-gap: 0;");
-  expect(css).toContain(".owner-message:has(> .message-quote) { grid-template-columns: minmax(0, 1fr) 0 fit-content(var(--pa-bw)); }");
+  expect(css).not.toContain(".owner-message:has(> .message-quote)");
   expect(css).toContain(".owner-message > .message-actions { grid-column: 1; max-width: none; padding-inline-end: var(--sp-1); }");
   expect(css).not.toMatch(/\.owner-message[^{}]*\{[^}]*grid-template-columns:[^;]*\bauto\b/);
 });
@@ -111,16 +111,30 @@ test("pictures and video have no visible filename, size, or separate information
   expect(player.querySelector('.mp[data-mp="video"] [data-mp-act="toggle"]')).not.toBeNull();
 });
 
-test("a quote stands above the owner's media and the text bubble, never inside the bubble", () => {
+test("a quote stays inside the bubble with the words below it and files just above", () => {
   const root = parse(pendingTurnHTML("Question", "app", { face: () => "" }, [image], {
     id: "pending", time: 1000, quote: { text: "Selected passage", author: "You" },
   }));
   const owner = root.querySelector(".owner-content")!;
   expect([...owner.children].map(node => node.className)).toEqual(["me-files", "bubble"]);
-  expect(owner.previousElementSibling?.className).toBe("message-quote");
+  expect(owner.querySelector(".bubble > .message-quote + .message-text")).not.toBeNull();
   expect(root.querySelectorAll(".message-quote")).toHaveLength(1);
-  expect(root.querySelector(".message-quote")!.textContent).toBe("YouSelected passage");
+  expect(root.querySelector(".message-quote")!.textContent).toBe("Selected passage");
   expect(owner.querySelector(".bubble .message-text")!.textContent).toBe("Question");
+  const only = parse(pendingTurnHTML("", "app", { face: () => "" }, [image], {
+    id: "pending", time: 1000, quote: { text: "Only a passage", author: "You" },
+  }));
+  expect(only.querySelector(".me-files + .bubble > .message-quote:only-child")?.textContent).toBe("Only a passage");
+  expect(only.querySelector(".message-text")).toBeNull();
+});
+
+test("a member's pictures in a row share one height, wrap, and lay their actions over the picture instead of between two", () => {
+  const css = readFileSync("src/main/agent.css", "utf8");
+  expect(css).toContain("--pa-row-pic: calc(11 * var(--sp-4));");
+  expect(css).toMatch(/\.picture-row \{ display: flex; flex-wrap: wrap; gap: var\(--sp-2\); width: var\(--reply-width\); max-width: 100%; \}/);
+  expect(css).toContain(".picture-row > .chat-message[data-picture] { grid-template-columns: minmax(0, 1fr); max-width: calc((100% - var(--sp-2)) / 2); }");
+  expect(css).toMatch(/\.picture-row \.chat-message\[data-picture\] \.attachment-picture img \{ height: var\(--pa-row-pic\);[^}]*object-fit: cover; \}/);
+  expect(css).toMatch(/\.picture-row > \.chat-message > \.message-actions \{ position: absolute;/);
 });
 
 test("a file's card draws its page and keeps the end of a long name in sight, with the whole name in its words", () => {
@@ -149,4 +163,15 @@ test("audio has one card with controls; documents open from their whole card", (
   const document = parse(sentFileHTML(file));
   expect(document.querySelector("button.attachment-file[data-act='attachment-open']")).not.toBeNull();
   expect(document.textContent).toContain("2 KB · PDF");
+});
+
+test("quotes use the ink of their bubble for up to three lines and one filled line in the box", () => {
+  const css = readFileSync("src/main/agent.css", "utf8");
+  expect(css).toMatch(/\.message-quote \{[^}]*border-inline-start: 2px solid color-mix\(in srgb, currentColor 42%, transparent\)[^}]*font: inherit/);
+  expect(css).toContain("currentColor 84%");
+  expect(css).toContain("currentColor 66%");
+  expect(css).toMatch(/\.quote-passage \{[^}]*-webkit-line-clamp: 3/);
+  expect(css).toMatch(/\.cmp-quote \{[^}]*height: var\(--h-ctl-lg\);[^}]*border-radius: var\(--r-row\);[^}]*var\(--text\) 8%/);
+  expect(css).toMatch(/\.cmp-quote > \.btn \{[^}]*width: var\(--h-tab\); height: var\(--h-tab\)/);
+  expect(css).not.toContain(".chat-message > .message-quote");
 });

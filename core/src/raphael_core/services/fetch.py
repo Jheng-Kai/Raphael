@@ -49,6 +49,12 @@ class Fetched:
     body: bytes
 
 
+class PageError(ServiceError):
+    def __init__(self, status):
+        super().__init__("http_error")
+        self.status = status
+
+
 def checked_url(url: str) -> httpx.URL:
     try:
         parsed = httpx.URL(url.strip())
@@ -183,7 +189,7 @@ class PageFetcher:
                         raise ServiceError("http_error")
                     return None, location
                 if reply.status_code >= 400:
-                    raise ServiceError("http_error")
+                    raise PageError(reply.status_code)
                 kind, charset = _content_type(reply.headers.get("content-type", ""))
                 if kind not in (*PAGE_TYPES, PDF_TYPE) and not (
                     self._media and kind in self._media_types

@@ -1,5 +1,6 @@
 import asyncio
 import json
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,7 @@ FINAL = json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""})
 
 @pytest.fixture
 def skip_time(monkeypatch):
+    @contextmanager
     def install():
         loop = asyncio.get_running_loop()
         skipped = [0.0]
@@ -35,8 +37,10 @@ def skip_time(monkeypatch):
                 skipped[0] += timeout
             return events
 
-        monkeypatch.setattr(loop, "time", lambda: real_time() + skipped[0])
-        monkeypatch.setattr(loop._selector, "select", select)
+        with monkeypatch.context() as clock:
+            clock.setattr(loop, "time", lambda: real_time() + skipped[0])
+            clock.setattr(loop._selector, "select", select)
+            yield
 
     return install
 
@@ -56,8 +60,8 @@ async def test_a_model_may_think_for_hours(make_rig, client, skip_time):
         return chat(FINAL)
 
     client.chats = [thinks]
-    skip_time()
-    result = await typed(rig)
+    with skip_time():
+        result = await typed(rig)
     assert result["text"] == "Done."
     assert (await rig.turns())[0]["status"] == "done"
 
@@ -181,8 +185,8 @@ async def test_a_cli_brain_may_work_for_hours(monkeypatch, tmp_path, skip_time):
         member_id=5, model="cli:codex:fake", ledger=SimpleNamespace(add=lambda **kwargs: None), language="en", plain=True,
         system="", user="", tools=[], progress=lambda text: None, thinking=lambda text: None,
         event=lambda text: None, execute=None, conversation_id=7)
-    skip_time()
-    await loop._work()
+    with skip_time():
+        await loop._work()
     assert loop.failure is None
     assert loop._queue.get_nowait().final == "Finished."
 
@@ -331,12 +335,3 @@ def test_an_envelope_that_was_cut_off_before_its_words_is_no_answer_and_never_sh
     with pytest.raises(AgentFailure) as failure:
         incomplete_reply(text, "en", plain=plain, long=True)
     assert "look" not in str(failure.value)
-
-
-@pytest.mark.parametrize("incomplete", [False, True])
-async def test_words_shown_before_the_owners_next_message_is_read_say_when_they_were_cut_off(client, conn, incomplete):
-    shown = []
-    loop = narrated(client, conn)
-    loop.publish_reply = shown.append
-    await loop.answered("The garden is green, and", incomplete=incomplete)
-    assert shown[0].messages == ["The garden is green, and", *[phrase("en", "reply_incomplete")] * incomplete]

@@ -2,6 +2,7 @@ import json
 import sqlite3
 
 import pytest
+from harness_kit import message_args
 
 from agent.conftest import FakeActions, FakeOpenRouter, completion, decision, tool_plan
 from agent.test_service import Rig
@@ -418,7 +419,8 @@ async def test_a_cli_member_stuck_repeating_a_step_tells_the_member_that_asked_n
         if not nested:
             [owner] = rig.service._owner_loops.values()
             answers.append(await owner._tool("ask", "ask_member", {"member": "Researcher", "request": "Compare the reports"}))
-            yield Event("final", "Researcher could not finish.")
+            await owner._tool("report", "send_message", message_args("Researcher could not finish."))
+            yield Event("final", "")
             return
         [loop] = nested
         for number in range(7):
@@ -452,10 +454,11 @@ async def test_a_colleague_whose_turn_failed_is_a_failed_result_to_the_member_th
         if not any(loop.to_asker for loop in rig.service._cli_loops):
             [owner] = rig.service._owner_loops.values()
             answers.append(await owner._tool("ask", "ask_member", {"member": "Researcher", "request": "Check the patch"}))
-            yield Event("final", "Researcher could not check it.")
+            await owner._tool("report", "send_message", message_args("Researcher could not check it."))
+            yield Event("final", "")
             return
         if progress:
-            yield Event("text_delta", progress + "\n<<<next message>>>\n")
+            yield Event("text_delta", progress)
             yield Event("tool_start", data={"id": "step", "name": "read_attachment"})
             yield Event("tool_end", data={"id": "step"})
         yield Event("final", "")
@@ -738,8 +741,8 @@ async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):
 async def test_the_fast_tier_separates_durable_handoffs_from_bounded_consultation(setup):
     rig, team = setup
     a, b = (member(team, name=n).speaker() for n in ("小財務", "小研究"))
-    assert team_tools_for(team.members, a) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "set_alarm", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
-    assert team_tools_for(team.members, b.asked_by(a)) == ["skill_read", "skills_list", "skill_manage", "handoff", "set_alarm", "answer_work", "room_list", "room_post", "ask_member"]
+    assert team_tools_for(team.members, a) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "stop_work", "set_alarm", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
+    assert team_tools_for(team.members, b.asked_by(a)) == ["skill_read", "skills_list", "skill_manage", "handoff", "stop_work", "set_alarm", "answer_work", "room_list", "room_post", "ask_member"]
 
 
 async def test_the_meeting_tool_is_offered_at_the_top_level(setup):

@@ -5,26 +5,26 @@ import { pageAnswers, type SentAnswer } from "./page-answers";
 import { cancelGesture } from "../shared/cancel-gesture";
 import "../shared/cancel-gesture.css";
 import "../shared/task-action.css";
+import { bindComposerVoice, type ComposerTaskState } from "./composer-voice";
 import { bindComposerHistory } from "./composer-history";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { bindComposerLearning, learnComposerCorrections } from "./composer-learning";
 import { cancelFile, composerFiles, filePreview, filesReady, type DraftAttachment } from "./composer-files";
-import { base64Of, bindFilePaste, draftFileHTML, fileKind } from "./attachments";
+import { bindFilePaste, draftFileHTML, fileKind } from "./attachments";
 import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
-import { getLocale, onLocaleChange, t } from "./i18n";
+import { onLocaleChange, t } from "./i18n";
 import type { WireAttachment } from "./types";
-import { CHECK, closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sendGlyph, toaster } from "./ui";
+import { CHECK, closeMenu, esc, ico, iconButton, openPopover, pointMenu, sendGlyph, toaster } from "./ui";
 import { SEP, openActions, type ActionItem } from "./member-column";
 import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
 import { appendSpeech } from "./spoken-draft";
+import { mountComposerPlus } from "./composer-plus";
 import { pendingSend } from "./composer-send";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
 import "./agent.css";
-
-export type ComposerTaskState = "idle" | "ack" | "running" | "waiting" | "recording";
 
 export function bindComposerPrediction(input: HTMLTextAreaElement) {
   const field = richFieldOf(input)!;
@@ -114,20 +114,6 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
   };
 }
 
-export function drawTaskSlot(el: HTMLElement, state: ComposerTaskState, stopping = false): void {
-  el.dataset.taskState = state;
-  const button = el.querySelector<HTMLButtonElement>(".cmp-voice")!, sends = state === "recording";
-  button.classList.toggle("task-action", state !== "idle");
-  button.dataset.tooltip = state === "idle" ? button.getAttribute("aria-label") ?? t("agent.voice") : t(sends ? "chat.send" : "rooms.stop");
-  if (state !== "idle") {
-    patchHTML(button, sends ? sendGlyph() : ico("stop"));
-    button.setAttribute("aria-label", t(sends ? "chat.send" : stopping ? "rooms.stopping" : "rooms.stop"));
-    button.removeAttribute("title");
-    button.disabled = stopping && !sends;
-  }
-  cancelGesture(el.ownerDocument).sync();
-}
-
 export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: number }, file: WireAttachment & { pending?: boolean }, remove: () => void): void {
   const anchor = chip.querySelector<HTMLButtonElement>("button")!, ready = !file.pending && !!(file.data || file.stored_id);
   const composer = chip.closest<HTMLElement>(".composer") ?? undefined;
@@ -161,16 +147,18 @@ export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: numbe
   });
 }
 
-export function composerHTML(folder = false): string {
+export function composerHTML(folder = false, plus = folder): string {
   return `<div class="cmp-quote" hidden></div><div class="cmp-files" data-chip-row><div class="cmp-file" data-chip-scroll hidden></div>${chipSteps()}</div><div class="cmp-row">` +
     `<div class="cmp-field"><div class="cmp-input"></div></div>` +
-    `<div class="cmp-bar"><button type="button" class="btn cmp-attach"${folder ? ' aria-haspopup="menu" aria-expanded="false"' : ' data-act="attach"'}>${ico("plus")}</button>` +
+    `<div class="cmp-bar"><button type="button" class="btn cmp-attach"${plus ? ' aria-haspopup="menu" aria-expanded="false"' : ' data-act="attach"'}>${ico("plus")}</button>` +
+    `<canvas class="cmp-wave" aria-hidden="true"></canvas><button type="button" class="btn cmp-keep" hidden>${ico("stop")}</button>` +
     `<button type="button" class="btn sm cmp-mode" aria-haspopup="dialog" aria-expanded="false" data-mode="direct">${ico(MODES.direct.icon)}<span></span></button>` +
     (folder ? `<button type="button" class="btn sm cmp-work cmp-folder" aria-haspopup="menu" aria-expanded="false" hidden>${ico("folder")}<span class="owner-data"></span></button>` : "") +
     `<span class="cmp-model"></span>` +
-    `<span class="cmp-pair">` +
-    iconButton("send", t("chat.send"), " disabled", "cmp-send task-action").replace('type="button"', 'type="submit"').replace(" title=", " data-tooltip=").replace(ico("send"), sendGlyph()) +
-    `<button type="button" class="btn cmp-voice" data-act="voice"></button></span></div></div><p class="cmp-page-note hint" role="status" hidden></p><input class="cmp-picker" type="file" multiple hidden>`;
+    `<span class="cmp-pair"><button type="button" class="btn cmp-voice" data-act="voice"></button>` +
+    iconButton("send", t("chat.send"), " hidden disabled", "cmp-send task-action").replace('type="button"', 'type="submit"').replace(" title=", " data-tooltip=").replace(ico("send"), sendGlyph()) +
+    iconButton("stop", t("rooms.stop"), " hidden disabled", "cmp-stop task-action").replace(" title=", " data-tooltip=") +
+    `</span></div></div><p class="cmp-page-note hint" role="status" hidden></p><span class="cmp-voice-state" role="status"></span><input class="cmp-picker" type="file" multiple hidden>`;
 }
 
 const MODE_CHANGED = "raphael:action-mode";
@@ -270,7 +258,7 @@ function fitComposerRow(bar: HTMLElement): () => void {
   const wide = (button: HTMLElement, label: HTMLElement, hidden: boolean): number =>
     width(button) + (hidden && width(button) > 0 ? (parseFloat(getComputedStyle(button).columnGap) || 0) + width(label) : 0);
   const fit = (): void => {
-    if (!bar.isConnected || !bar.clientWidth) return;
+    if (!bar.isConnected || !bar.clientWidth || bar.closest("[data-recording]")) return;
     const hidden = mode.hasAttribute("data-word-hidden");
     const modeWide = wide(mode, word, hidden) + work.reduce((sum, button, index) => sum + wide(button, labels[index], hidden), 0);
     const trigger = model.querySelector<HTMLElement>(".mp-trigger"), name = trigger?.querySelector<HTMLElement>(".mp-tname");
@@ -287,7 +275,7 @@ function fitComposerRow(bar: HTMLElement): () => void {
     for (const button of work) button.toggleAttribute("data-word-hidden", !fits);
   };
   const sizes = new ResizeObserver(fit);
-  for (const element of [bar, word, model, ...work, ...labels]) sizes.observe(element);
+  for (const element of [bar, bar.querySelector(".cmp-pair")!, word, model, ...work, ...labels]) sizes.observe(element);
   const changes = new MutationObserver(fit);
   for (const element of [mode, model, ...work]) changes.observe(element, { childList: true, subtree: true, characterData: true, attributes: work.includes(element), attributeFilter: work.includes(element) ? ["hidden"] : undefined });
   return () => { sizes.disconnect(); changes.disconnect(); };
@@ -300,14 +288,6 @@ export function bindComposerRow(form: HTMLElement): () => void {
   form.addEventListener("keydown", engage);
   form.addEventListener("focusout", event => { if (!form.contains(event.relatedTarget as Node | null)) delete form.dataset.engaged; });
   return dispose;
-}
-
-export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8Array {
-  const length = channels[0]?.length ?? 0, bytes = new Uint8Array(44 + length * 2), view = new DataView(bytes.buffer);
-  const text = (at: number, value: string): void => { for (let i=0;i<value.length;i++) bytes[at+i]=value.charCodeAt(i); };
-  text(0,"RIFF"); view.setUint32(4,bytes.length-8,true); text(8,"WAVEfmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);text(36,"data");view.setUint32(40,length*2,true);
-  for(let i=0;i<length;i++){const sample=Math.max(-1,Math.min(1,channels.reduce((sum,c)=>sum+c[i],0)/channels.length));view.setInt16(44+i*2,sample*(sample<0?32768:32767),true);}
-  return bytes;
 }
 
 export function composerFailure(el: HTMLElement, failure: { reason: string | null; retry?(): void } | undefined, dismiss: () => void): void {
@@ -329,22 +309,21 @@ interface ComposerPages {
   settled(refresh: boolean): void;
 }
 
-export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
-  const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML();
-  const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
+export function createChatComposer(options: { placeholder(): string; sideChat?: boolean; holdToTalk?(): boolean; history?(): Promise<readonly string[]>; voiceScope?(): string | object | undefined; handOver?(keep: boolean): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | object | undefined; stopTask?(): Promise<void> }) {
+  const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML(false, options.sideChat);
+  const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning = bindComposerLearning(input), pageDraft = bindPageComposer(input);
   bindComposerHistory(input, () => options.history?.() ?? Promise.resolve([]), pageDraft);
   const answerPage = () => pageDraft.pageId ?? options.pages?.opened();
   let disposed = false;
-  let taskRun=0, discardVoice=false, transcribing=false;
-  let speaking: { handed?(speech: string): void } = {};
   let revision=0, taskState: ComposerTaskState = "idle", stoppingTask = false;
+  let resumeSend: (() => void) | undefined;
   el.addEventListener("click",e=>e.stopPropagation());
   type DraftFile = { id: number; wire: DraftAttachment; readonly pending?: boolean };
   let fileId = 0;
   const identify = (wire: DraftAttachment): DraftFile => ({ wire, id: ++fileId, get pending() { return wire.pending; } });
   const attachments = () => files.map(file => file.wire);
-  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
+  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null;
   const reads = composerFiles(el, (wire, failed) => {
     if (failed) files = files.filter(file => file.wire !== wire);
     drawnFiles = null;
@@ -352,11 +331,19 @@ export function createChatComposer(options: { placeholder(): string; history?():
   });
   const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), draftPage: pageDraft.pageId, openPage: options.pages?.opened() }));
   const syncSend = (): void => {
-    const disabled = busy || !!answers?.pending || recording || starting || (!input.value.trim() && !files.length);
-    if (send.disabled !== disabled) send.disabled = disabled;
+    speech.setSendable(!answers?.pending && !!(input.value.trim() || files.length));
     pending.sync();
   };
-  const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);syncSend();if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
+  const draw = (): void => {
+    if (disposed) return;
+    speech.draw(taskState, stoppingTask);
+    const label = options.placeholder();
+    input.placeholder = speech.hint() || label;
+    input.setAttribute("aria-label", label);
+    syncSend();
+    attach.setAttribute("aria-label", options.sideChat ? t("composerPlus.label") : t("agent.attach"));
+    drawFiles();
+  };
   const fileChips = new Map<number, HTMLElement>();
   const releaseChip = (id: number, chip: HTMLElement): void => {
     if (chip.dataset.preview) URL.revokeObjectURL(chip.dataset.preview);
@@ -428,17 +415,21 @@ export function createChatComposer(options: { placeholder(): string; history?():
   });
   el.addEventListener("submit", e => {
     e.preventDefault();
-    if (disposed || send.disabled || pending.defer(filesReady(attachments()), () => el.requestSubmit())) return;
+    if (speech.submit()) return;
+    if (disposed || send.disabled || pending.busy) return;
+    const idle = options.sideChat && (taskState === "running" || taskState === "ack") ? new Promise<void>(resolve => { resumeSend = resolve; }) : undefined;
+    if (pending.defer(filesReady(attachments()), () => el.requestSubmit(), idle)) return;
     settleFailure();
     const text = input.value, snapshot = attachments(), submitted = revision;
     const sourcePage = pageDraft.pageId, page = answerPage();
     if (page && !snapshot.length && !options.quoteId?.() && answers?.send(page, wholeLinks(text).trim())) return;
     const dictation = learning.snapshot(), corrections = learning.take(text);
+    if (options.stopTask) taskState = "ack";
+    const delivery = options.send(wholeLinks(text).trim(), snapshot);
     input.value = ""; files = [];
     input.dispatchEvent(new Event("composer-draft-restored"));
-    if (options.stopTask) taskState = "ack";
     fit();
-    void options.send(wholeLinks(text).trim(), snapshot).then(() => {
+    void delivery.then(() => {
       void learnComposerCorrections(corrections);
     }).catch(() => {
       if (submitted !== revision) return;
@@ -448,8 +439,13 @@ export function createChatComposer(options: { placeholder(): string; history?():
   });
   input.addEventListener("input", syncSend);
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
-  el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});
-  const stopMode = bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!), stopRow = bindComposerRow(el);
+  const attach = el.querySelector<HTMLElement>(".cmp-attach")!;
+  const pickFiles = () => { picker.value = ""; picker.click(); };
+  const plus = options.sideChat ? mountComposerPlus(attach, { input, pickFiles }) : undefined;
+  if (!plus) attach.addEventListener("click", pickFiles);
+  const mode = el.querySelector<HTMLElement>(".cmp-mode")!;
+  if (options.sideChat) mode.hidden = true;
+  const stopMode = options.sideChat ? undefined : bindActionMode(mode), stopRow = bindComposerRow(el);
   const chips = el.querySelector<HTMLElement>(".cmp-file")!;
   const removeFile = (id: number): void => {
     const removed = files.find(file => file.id === id);
@@ -476,67 +472,48 @@ export function createChatComposer(options: { placeholder(): string; history?():
     event.preventDefault();
     openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, { ...file.wire, pending: file.pending }, () => removeFile(id));
   });
-  picker.addEventListener("change",()=>addFiles([...picker.files??[]]));bindFilePaste(input,addFiles,fit,()=>files.map(file=>file.wire.name));
-  const release=():void=>{stream?.getTracks().forEach(track=>track.stop());stream=undefined;recording=false;draw();};
-  const stop=():void=>{if(recorder?.state==="recording")recorder.stop();};
-  const cancelVoice=():void=>{if(!starting&&!recording&&!transcribing)return;taskRun++;discardVoice=true;starting=false;transcribing=false;busy=false;stop();release();};
-  const leaveVoice = (): void => {
-    if (!transcribing || !options.handOver) { cancelVoice(); return; }
-    taskRun++; busy = transcribing = false;
-    speaking.handed = options.handOver();
-    draw();
-  };
+  picker.addEventListener("change", () => addFiles([...picker.files ?? []]));
+  bindFilePaste(input, addFiles, fit, () => files.map(file => file.wire.name));
   const say = (text: string): void => {
     appendSpeech(input, text);
     learning.seed(input.value, text);
   };
-  voice.addEventListener("click",()=>{
-    if(transcribing)return;
-    if(taskState!=="idle"){if(stoppingTask)return;stoppingTask=true;draw();void options.stopTask?.().catch(error=>toaster.info(describeError(error),el)).finally(()=>{stoppingTask=false;draw();});return;}
-    if(recording){stop();return;}if(starting)return;
-    starting=true;const run=++taskRun, destinationRevision=revision;
-    draw();void(async()=>{
-      const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
-      if(run!==taskRun||destinationRevision!==revision){acquired.getTracks().forEach(track=>track.stop());return;}
-      stream=acquired;
-      const chunks:Blob[]=[];recorder=new MediaRecorder(stream);
-      recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-      recorder.onerror=()=>{if(run!==taskRun)return;discardVoice=true;stop();release();toaster.info(t("rooms.voiceFailed"),el);};
-      recorder.onstop=()=>{
-        if(run!==taskRun)return;
-        release();if(discardVoice){discardVoice=false;return;}
-        let handedOff=false;
-        const speech: typeof speaking = speaking = {}, cancelled = (): boolean => run !== taskRun && !speech.handed;
-        busy=true;transcribing=true;draw();
-        void(async()=>{
-          const audio=new AudioContext();
-          try{
-            const decoded=await audio.decodeAudioData(await new Blob(chunks).arrayBuffer());
-            if(cancelled())return;
-            const data=wavBytes(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i)),decoded.sampleRate);
-            const result=await api.roomTranscribe(base64Of(data),getLocale());
-            if(cancelled())return;
-            if(speech.handed){speech.handed(result.text.trim());if(!result.text.trim())toaster.info(t("chat.voiceEmpty"),el);return;}
-            if(result.text.trim()){say(result.text);fit();}
-            busy=false;transcribing=false;draw();
-            if(result.text.trim()){handedOff=true;if(!pageDraft.pageId)el.requestSubmit();}else toaster.info(t("chat.voiceEmpty"),el);
-          }finally{await audio.close();}
-        })().catch(error=>{if(cancelled())return;speech.handed?.("");toaster.info(t("chat.voiceFailed",{p0:describeError(error)}),el);}).finally(()=>{if(run===taskRun){if(!handedOff)busy=false;transcribing=false;draw();}});
-      };
-      discardVoice=false;recorder.start(1000);recording=true;
-    })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error),el);}).finally(()=>{if(run===taskRun)starting=false;draw();});
+  const speech = bindComposerVoice(el, {
+    scope: options.voiceScope,
+    hold: () => options.holdToTalk?.() ?? false,
+    draw, handOver: options.handOver,
+    deliver(words, keep) {
+      say(words);
+      fit();
+      if (keep || pageDraft.pageId) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      } else el.requestSubmit();
+    },
+    stopTask() {
+      if (stoppingTask || !options.stopTask) return;
+      pending.cancel();
+      stoppingTask = true;
+      draw();
+      void options.stopTask().catch(error => toaster.info(describeError(error), el)).finally(() => {
+        stoppingTask = false;
+        draw();
+      });
+    },
   });
-  const stopCancel = cancelGesture().register(() => !pending.busy && (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
+  const stopCancel = cancelGesture().register(() => (options.sideChat ? el.contains(document.activeElement) : !pending.busy) && !speech.phase && taskState !== "idle" ? {
+    key: `composer:${revision}:${taskState}`, button: speech.stop, hint: t("common.cancelAgain"), cancel: () => speech.stop.click(),
+  } : null);
   const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); });
   draw();
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     pending.cancel();
-    leaveVoice(); answers?.restore(); revision++;
+    speech.dispose(); answers?.restore(); revision++;
     reads.watch([]);
     for (const [id, chip] of fileChips) releaseChip(id, chip);
-    stopCancel(); stopLocale(); stopRow(); stopMode(); pageDraft.dispose();
+    stopCancel(); stopLocale(); stopRow(); stopMode?.(); plus?.destroy(); pageDraft.dispose();
     richFieldOf(input)?.destroy();
   };
   function snapshot() {
@@ -548,7 +525,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
     };
   }
   function setDraft(text: string, draftFiles: WireAttachment[] = [], pageId?: string, failed = false, answer?: SentAnswer): void {
-    leaveVoice();
+    if (!options.voiceScope) speech.leave();
     learning.clear();
     revision++;
     settleFailure();
@@ -564,14 +541,15 @@ export function createChatComposer(options: { placeholder(): string; history?():
   return {
     el, input, draw, dispose, addFiles, giveBack, placePageText: pageDraft.place, snapshot, setDraft, say,
     get visit() { return revision; },
+    get voicing() { return !!speech.phase; },
     setTaskState(state: ComposerTaskState) {
-      if (taskState === "idle" && state !== "idle") cancelVoice();
       taskState = state;
+      if (state === "idle" || state === "waiting") { resumeSend?.(); resumeSend = undefined; }
       draw();
     },
-    stopVoice: leaveVoice, pageChanged: pending.sync,
+    stopVoice: speech.leave, pageChanged: pending.sync,
     leave() {
-      leaveVoice(); answers?.restore(); pending.cancel(); reads.watch([]);
+      speech.leave(); answers?.restore(); pending.cancel(); reads.watch([]);
       files = [];
       drawFiles();
     },

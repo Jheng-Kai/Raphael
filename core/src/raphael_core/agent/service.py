@@ -47,13 +47,12 @@ from ..memory.terms import estimate_tokens
 from ..memory.store import MemorySnapshot
 from ..memory.growth import TOOLS as GROWTH_TOOLS
 from ..services.attachment_store import AttachmentStore
-from .attachment_inputs import earlier_files, text_context
+from .attachment_inputs import composer_files, previous_inputs, read_input, text_context
 from ..services.attachment_store import TRANSFER_NOTE, attachment_access, files_to_pass, turn_scope
 from ..worker import loop as worker_loop
 from ..worker.computer_verification import NON_ACTION_RESULTS
 from ..worker.guards import neutralize, wrap_untrusted
-from ..services.attachments import MAX_ATTACHMENTS, Attachment, AttachmentError, from_wire
-from ..services.file_reader import index_refusal, read_window, window_refusal
+from ..services.attachments import MAX_ATTACHMENTS, Attachment
 from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.video import video_notes
 from ..memory import tool_events
@@ -64,9 +63,9 @@ from ..worker.loop import ESCALATION, Stop, ToolOutcome, WAITING, preserve_resul
 from ..worker.tool_results import ResultClass
 from .effects import Effect, EffectReceipts, builtin_writes, replay_arguments, tool_deadline
 from ..worker.guards import MAX_ARGUMENT_CHARS, argument_refusal, canonical, schema_of
-from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, parse_reply, turn_text
+from .answers import Reply, Voice, build_user_message, history_blocks, owner_script, turn_text
 from .attribution import labelled_lines, owner_lines, owner_words, performer, relayed_answer
-from . import first_word
+from .chat_messages import SEND, pass_marker
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
@@ -80,7 +79,7 @@ from .cli.discovery import CliBrains, brain_ref
 from .cli.loop import CLI_SILENCE_S, CLI_TOOL_S, COMPUTER_CHANGED, CliLoop, Sessions as CliSessions
 from .persona import cli_system_prompt, memory_files
 from .persona import (FIRST_MESSAGE_LANGUAGE, FULL_PERMISSION, NEW_MEMBER, NEW_MEMBER_STEP, PLAN_MODE, SETUP_ANSWER,
-                      SETUP_AFTER_CONNECT, SETUP_STEPS, TOUR_ANSWER, TOUR_WORDS_FIRST)
+                      SETUP_AFTER_CONNECT, SETUP_STEPS, TOUR_ANSWER)
 from ..brain.owner import owner_context
 from ..folders import choice, default_folders
 from .cities import cities_in
@@ -90,6 +89,10 @@ from .failure import AgentFailure, failure_kind, provider_of, skill_failure, ski
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, WEB_ACTIONS, ToolGate
 from . import interruption, prediction, rewind
+from .one_off import bare_loop
+from .side_chat import SideChats
+from . import side_exchange
+from .side_place import EXCHANGES, SidePlace, lane
 from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, silent_sql
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
@@ -97,16 +100,16 @@ from .quota import Quotas
 from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
 from . import member_reactions, colleague_notes, typed_permission
-from .reactions import private_reactions_for_turns
+from .turn_views import RESUMED, SETUP_PREFIX, TurnViews
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
 from .drafts import DRAFT_FIRST_NOTE, DraftError, clean_field, sends_message
-from .card_context import viewing_text
+from .card_context import setup_closed, viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
-    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, PROACTIVE_TOOLS, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
+    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, PROACTIVE_TOOLS, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, SHOW_TAKES_AN_ADDRESS, HarnessToolError,
     tool as harness_tool,
 )
 from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS, own_memory
@@ -158,7 +161,7 @@ from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, action_name, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
 from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
-from .steps import Step, reason_of, step_view as _step_view
+from .steps import Step, reason_of
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
 from .team import (
@@ -183,7 +186,8 @@ from .team import (
 )
 from .card_tools import CARD_TOOLS, data_card
 from .tools import ToolResult, Tools
-from .offer_search import SEARCHES, failed as search_failed, search_offers
+from .offer_search import SEARCHES, failed as search_failed, read_offers, search_offers
+from ..services import PAGE_READS, page_urls
 from .trip import show_trip
 
 if TYPE_CHECKING:
@@ -206,8 +210,6 @@ HISTORY_SENT_DEFAULT_LIMIT = 50
 HISTORY_SENT_MAX_LIMIT = 200
 _SOURCE = re.compile(r"[a-z]{1,20}")
 TYPED = "app"
-SETUP_PREFIX = "setup-"
-RESUMED = "connector"
 _NO_OWNER_WORDS = ("greeting", "reaction")
 _QUICK_SOURCES = (VOICE, "overlay")
 _AT_THIS_COMPUTER = frozenset({*_QUICK_SOURCES, TYPED})
@@ -232,12 +234,10 @@ _UNSPOKEN = ("denied", "expired", "cancelled")
 _WRAPPED = re.compile(r'<tool_result untrusted="true" tool="[^"]*" status="(ok|error)"[^>]*>\n(.*)\n</tool_result>(.*)', re.S)
 _READ_CHARS = 6000
 _FAILURE_CHARS = 600
-_FULL_CONTEXT_ROUTES = ("discuss",)
 PLUGIN_IDLE_S = 120.0
 _DAY_MS = 86_400_000
 CARD_PREVIEW_CHARS = 240
 _LOOK_AT_THIS = with_ui_words({"zh-TW": "看這個", "en": "Look at this", "ja": "これを見て"})
-_READING_ROUTES = ("answer", "discuss", "chat")
 _ANSWER_ROUTES = ("answer", "discuss")
 _DONE_PHRASE = {"copy_text": "copied"}
 _QUOTES = (
@@ -362,6 +362,7 @@ class _Ask:
     history_generation: int = field(default=0, kw_only=True)
     started_at_ms: int = field(default_factory=wall_clock_ms)
     call_base: int = 0
+    edit_origin: int | None = None
     effect_replay_turn: int = 0
     effect_replay_limit: int | None = None
     replay_effect_positions: dict[tuple[str, str], int] = field(default_factory=dict)
@@ -415,8 +416,7 @@ class _Ask:
     background_owner: bool = False
     setup: str = ""
     owner_question: tuple | None = None
-    greeting_asks: int = 0
-    greeting_words: str = ""
+    card_shown: bool = False
     owner_card_ids: list[str] = field(default_factory=list)
     computer_digest: str = ""
     computer_effect: tuple[Effect, dict] | None = None
@@ -426,6 +426,11 @@ class _Ask:
     floor_refusals: int = 0
     silent: bool = False
     seen_urls: SeenUrls | None = None
+    side: SidePlace | None = None
+
+    @property
+    def lane(self):
+        return lane(self.speaker.id, self.conversation_id, self.side.place if self.side else None)
 
     @property
     def resume_turn_id(self):
@@ -535,11 +540,6 @@ REPLACED_NOTE = (
     "Read the owner's new message that follows and do what it asks."
 )
 GREETING_NOW = "Write your greeting now. " + FIRST_MESSAGE_LANGUAGE
-GREETING_WORDS_ASKS = 2
-GREETING_WORDS_FIRST = (
-    "Your greeting is missing: words was empty, and a card alone is no first message. Write your greeting now: call "
-    "ask_owner again with the same card and your greeting in words (who you are, at most two sentences, no question in it)."
-)
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
                "with what you can: say in one plain sentence what you could not do, and go on with the rest of what they asked.")
@@ -631,7 +631,7 @@ def native_context(context):
             "context_owner_words": owner_words(context.turns)}
 
 
-class AgentService:
+class AgentService(TurnViews):
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -735,6 +735,7 @@ class AgentService:
                            project_folder=lambda member: choice(self._settings, member))
         self.pages.tool_call = self._page_tool_call
         self.conversations = Conversations(conn, now_ms)
+        self.side_chats = SideChats(self)
         self.proactive = None
         self.quotas = Quotas(conn, now_ms, notify)
         self._allowance_read: asyncio.Task | None = None
@@ -783,7 +784,7 @@ class AgentService:
         self._history_clear_lock = asyncio.Lock()
         self._inflight: dict[str, asyncio.Task[dict]] = {}
         self._inflight_members: dict[str, int] = {}
-        self._inflight_scopes: dict[str, tuple[int, int | None]] = {}
+        self._inflight_scopes: dict[str, tuple] = {}
         self._owner_loops = {}
         from .inbox import AgentInbox
         self._inbox = AgentInbox(conn, self._history, now_ms)
@@ -818,7 +819,8 @@ class AgentService:
         return normalize_language(self._owner_language() or DEFAULT_LANGUAGE)
 
     def _owner_request(self, ask: "_Ask") -> str:
-        if not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_TEXT_SOURCES | set(_QUICK_SOURCES):
+        if (not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_TEXT_SOURCES | set(_QUICK_SOURCES)
+                or ask.side and not ask.side.typed):
             return ""
         said = (ask.draft_text if ask.draft_text is not None else ask.original_text if ask.original_text is not None else ask.text).strip()
         return "" if ask.attachments and said in _LOOK_AT_THIS.values() else said
@@ -890,6 +892,7 @@ class AgentService:
         }
         for method, handler in methods.items():
             router.register(method, handler)
+        self.side_chats.register(router)
         self.pages.register(router)
         if self._connection_proposals:
             router.register("integrations.proposal", self._connection_proposals.act)
@@ -944,7 +947,7 @@ class AgentService:
         try:
             if params.get("cancel") is True:
                 return self._cli_brains.cancel_login(name)
-            return await self._cli_brains.sign_in(name, again=params.get("again") is True)
+            return await self._cli_brains.sign_in(name, again=params.get("again") is True, profile=params.pop("_cli_profile", None))
         except (OSError, ValueError):
             raise invalid_params("Install the CLI before signing in") from None
 
@@ -1003,12 +1006,11 @@ class AgentService:
         origin = self._history.get(ask.source_turn_id) if ask.source_turn_id else None
         return origin is not None and origin.session_id.startswith(SETUP_PREFIX)
 
-    def computer_scope_busy(self, member_id, conversation_id):
-        return ((member_id, conversation_id) in self._inflight_scopes.values()
-            or any(loop.member_id == member_id and loop.conversation_id == conversation_id
-                   and loop.task is not None and not loop.task.done() for loop in self._cli_loops)
-            or any(followup.ask.speaker.id == member_id and followup.ask.conversation_id == conversation_id
-                   for followup in self._followups.values()))
+    def computer_scope_busy(self, member_id, conversation_id, chat=None):
+        key = lane(member_id, conversation_id, chat)
+        return (key in self._inflight_scopes.values()
+                or any(loop.lane == key and loop.task is not None and not loop.task.done() for loop in self._cli_loops)
+                or any(followup.ask.lane == key for followup in self._followups.values()))
 
     async def aclose(self) -> None:
         self._closing = True
@@ -1020,6 +1022,7 @@ class AgentService:
             if not task.cancelling():
                 task.cancel()
         await asyncio.gather(*drains, return_exceptions=True)
+        await self.side_chats.aclose()
         await self.pages.host.aclose()
         if self._connection_proposals:
             await self._connection_proposals.aclose()
@@ -1067,12 +1070,7 @@ class AgentService:
             return None
 
     async def _ask(self, params: dict) -> dict:
-        try:
-            attachments = from_wire(params.get("attachments"), self._attachment_store.resolve if self._attachment_store else None)
-        except AttachmentError as error:
-            raise RpcError(
-                INVALID_PARAMS, f"Invalid params: attachments ({error.kind})", {"kind": error.kind}
-            ) from None
+        attachments = composer_files(params.get("attachments"), self._attachment_store)
         target_app = params.get("target_app")
         if target_app is not None and not isinstance(target_app, str):
             raise invalid_params("target_app must be a string or null")
@@ -1166,11 +1164,8 @@ class AgentService:
     def _earlier_files(self, turns, ask) -> list[dict[str, str]]:
         if self._attachment_store is None:
             return []
-        current = {file.stored_id for file in ask.attachments}
-        entries = self._attachment_store.earlier_entries(turn_scope(ask), ask.turn_id, current)
-        entries.extend(earlier_files(turns, ask.attachments))
-        unique = {item["id"]: item for item in reversed(entries)}
-        return [{**item, **found} for item in reversed(unique.values()) if (found := self._stored_path(item["id"], ask))]
+        entries = previous_inputs(self._attachment_store, turns, ask.attachments, turn_scope(ask), ask.turn_id)
+        return [{**item, **found} for item in entries if (found := self._stored_path(item["id"], ask))]
 
     def _speaker(self, member_id: int) -> Speaker | None:
         if member_id == 0:
@@ -1370,7 +1365,7 @@ class AgentService:
             if await active.steer(text, **options) if isinstance(active, CliLoop) else active.owner_input.add(text, **options):
                 return True
         steer = getattr(self._background, "steer", None)
-        return bool(steer is not None and await steer(*scope, text, **options))
+        return bool(len(scope) == 2 and steer is not None and await steer(*scope, text, **options))
 
     async def computer_view_problem(self, member, conversation, transport, problem):
         recovery = ("Check whether your Chrome tab still exists and reopen it if needed." if transport == "host" else
@@ -1405,7 +1400,10 @@ class AgentService:
                     if old is None or old.session_id != ask.replacing_session or old.status == "withdrawn":
                         raise invalid_params("the message being edited has changed")
                     ask.keep_answer = self._history.answered(old.id)
-                    await self._stop_retracted_turn(old)
+                    host = self._history.edit_target(old)
+                    if host.id != old.id and host.status == "running":
+                        ask.edit_origin = host.id
+                    await self._stop_retracted_turn(host, supersede=bool(ask.edit_origin))
                     if ask.admission_stopped or self._was_cancelled(ask.session_id):
                         return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                     if ask.history_generation != self._history_generation:
@@ -1428,6 +1426,7 @@ class AgentService:
                                source=ask.source, quick=ask.quick, quote=ask.quote, memory_untrusted=ask.memory_untrusted,
                                skill_notices=ask.skill_notices,
                                **({"resume_turn_id": ask.resume_turn_id} if ask.resume_turn_id else {}),
+                               **({"edit_origin": ask.edit_origin} if ask.edit_origin else {}),
                                attachments=[a.metadata() for a in ask.attachments])
                 row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._claim_inputs(ask, turn_id))
                 if ask.place and row['turn_id'] != old.id:
@@ -1452,7 +1451,7 @@ class AgentService:
             active = None
         self._release_steering(scope)
         older = self._next_words(scope, before=row['seq'])
-        may_steer = ask.resume_turn_id is None and not older and not ask.attachments and not self._compacts(ask)
+        may_steer = not (ask.resume_turn_id or ask.edit_origin) and not older and not ask.attachments and not self._compacts(ask)
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
             return self._steering_receipt(ask)
@@ -1524,7 +1523,7 @@ class AgentService:
             ask = self._queued_asks.get(row['turn_id'])
             if ask is None:
                 ask = self._queued_asks[row['turn_id']] = await self._restore_queued_ask(row)
-            if ask.resume_turn_id or not await self._hand_words(ask, loop):
+            if ask.resume_turn_id or ask.edit_origin or not await self._hand_words(ask, loop):
                 return
 
     def _steering_receipt(self, ask):
@@ -1617,7 +1616,7 @@ class AgentService:
             self._turn_changed(effect.turn_id, turn.member_id)
 
     def _start_drain(self, scope):
-        if self._closing or scope in self._drains:
+        if self._closing or len(scope) != 2 or scope in self._drains:
             return None
         if any(self._inflight_scopes.get(session) == scope and not task.done() for session, task in self._inflight.items()):
             return None
@@ -1653,7 +1652,7 @@ class AgentService:
             data = await asyncio.to_thread(path.read_bytes)
             files.append(Attachment(item['name'], item['mime'], data, item['id']))
         return _Ask(history_generation=generation, session_id=payload.get('session_id', row['request_id']), turn_id=row['turn_id'], text=payload['text'],
-                    effect_replay_turn=row['turn_id'],
+                    effect_replay_turn=row['turn_id'], edit_origin=payload.get('edit_origin'),
                     source_turn_id=payload.get("resume_turn_id"),
                     resumption=Resumption(payload["resume_turn_id"], (), frozenset(), interrupted=True) if payload.get("resume_turn_id") else None,
                     language=payload['language'], source=payload['source'], quick=payload.get('quick', False), speaker=speaker,
@@ -1831,12 +1830,11 @@ class AgentService:
                                     Ledger(self._spend), status="cancelled")
             return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
         self._expire(self._confirmations.sweep())
-        if ask.source in _AT_THIS_COMPUTER and not self._compacts(ask):
+        if ask.source in _AT_THIS_COMPUTER and not self._compacts(ask) and not ask.resumption:
             self._deny(self._confirmations.cancel_where(
-                lambda pending: (getattr(self.turn(pending.turn_id), "member_id", None),
-                                 getattr(self.turn(pending.turn_id), "conversation_id", None)) == (ask.speaker.id, ask.conversation_id)))
+                lambda pending: (turn := self.turn(pending.turn_id)) is not None and turn.lane == ask.lane))
             if self._computer is not None:
-                self._computer.stop_scope(ask.speaker.id, ask.conversation_id, "replaced")
+                self._computer.stop_scope(ask.speaker.id, ask.conversation_id, "replaced", lane=ask.lane)
         else:
             self._deny(self._confirmations.cancel_session(ask.session_id))
         self._prune_if_due()
@@ -1847,12 +1845,12 @@ class AgentService:
         if ask.history_generation != self._history_generation:
             return self._done(0, ask.language, "understood", "", silent=True)
         from ..computer.vm_tools import vm_scope
-        with vm_scope(("turn", ask.speaker.id, ask.conversation_id)):
+        with vm_scope(("turn", *ask.lane)):
             task = asyncio.ensure_future(self._voice_answer(ask) if ask.source in _QUICK_SOURCES and ask.quick else self._answer(ask))
         self._running_requests[ask.session_id] = ask
         self._inflight[ask.session_id] = task
         self._inflight_members[ask.session_id] = ask.speaker.id
-        self._inflight_scopes[ask.session_id] = (ask.speaker.id, ask.conversation_id)
+        self._inflight_scopes[ask.session_id] = ask.lane
         try:
             result = await task
             if ask.quick and result.get("status") == "confirm":
@@ -1880,7 +1878,7 @@ class AgentService:
                 ask.trace_logged = True
             if ask.resumption is not None:
                 ask.resumption.made.extend(ask.made)
-            self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
+            self._leave(ask.session_id, task, ask.lane)
 
     def _cancel_status(self, ask):
         return "expired" if self._closing and not ask.superseded else "cancelled"
@@ -1912,11 +1910,11 @@ class AgentService:
         ledger.job, ledger.member_id = "chat", ask.speaker.id
         ledger.conversation_id, ledger.turn_id = ask.conversation_id, ask.turn_id
         ask.ledger = ledger
-        if not ask.text.strip():
+        if not ask.text.strip() and not ask.attachments:
             return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
         off = self._files_off(ask)
         if off is not None:
-            return self._finish(ask, "chat", "negative", phrase(ask.language, off), ledger)
+            return self._finish(ask, "chat", "negative", phrase(ask.language, off), ledger, status="error" if ask.side else "done")
         settings = self._ask_settings(ask)
         blocked = self._blocked(settings)
         if self._compacts(ask):
@@ -1992,7 +1990,7 @@ class AgentService:
     @classmethod
     def _compacts(cls, ask: _Ask) -> bool:
         said = ask.original_text if ask.original_text is not None else ask.text
-        return cls._says_compact(said, ask.attachments) and not ask.nested and ask.source not in _NO_OWNER_WORDS
+        return not ask.side and cls._says_compact(said, ask.attachments) and not ask.nested and ask.source not in _NO_OWNER_WORDS
 
     async def _fold_all(self, ask: _Ask, model: str, ledger: Ledger):
         member_id = ask.speaker.id
@@ -2084,13 +2082,6 @@ class AgentService:
         if self._memory is None or not reply.wants_lookup:
             return reply, tools
         shown = [turn.id for turn in context.turns if turn.id is not None]
-        if reply.text:
-            if not ask.turn_id:
-                self._record(ask, route, "", "", "running", None, ledger)
-            if reply.explicit_messages:
-                self._publish_reply(ask, reply)
-            else:
-                self._message(ask, "progress", reply.text)
         found = [*tools, *await self._look_up(ask, reply, shown)]
         again = await word(found, True)
         if not again.memory:
@@ -2145,8 +2136,12 @@ class AgentService:
         return applied
 
     def _finish_reply(
-        self, ask: _Ask, route: str, reply: Reply, seen: list[ToolResult], ledger: Ledger
+        self, ask: _Ask, route: str, reply: Reply, seen: list[ToolResult], ledger: Ledger, *, delivery=None
     ) -> dict:
+        if pass_marker(reply.text) and not reply.detail:
+            if tool_events.unfinished(self._conn, ask.turn_id):
+                return self._failed(ask, route, "error", ledger)
+            return _Silent(self._finish(ask, route if ask.nested else "silent", "", "", ledger))
         reply = owner_script(reply, chinese_variant(self._settings.get("languages")))
         language = ask.language
         if (self._gate.ask_first and reply.memory and self._memory is not None and not ask.nested
@@ -2167,13 +2162,14 @@ class AgentService:
             which = "negative"
             secret = any(kind == "secret" for kind in applied.refused)
             text = phrase(language, "secret_not_kept" if secret else "not_remembered")
-        if not text:
+        if not text and not (ask.card_shown or ask.waiting_apps or ask.waiting_secrets or ask.waiting_computer):
             raise AgentFailure("error")
         if not ask.turn_id and reply.text:
             self._record(ask, route, "", "", "running", None, ledger)
-        self._publish_reply(ask, reply, final=True)
-        ask.replies = reply.messages
-        result = self._finish(ask, route, which, text, ledger, detail=reply.detail)
+        ask.replies = reply.messages or ([text] if text else [])
+        if delivery and delivery.offer and not delivery.waiting() and not self._was_cancelled(ask.session_id):
+            self._message(ask, "event", json.dumps(delivery.offer, ensure_ascii=False))
+        result = self._finish(ask, route, which, text, ledger, detail=reply.detail, delivered=reply.delivered)
         if notice is not None:
             result["notice"] = notice
         return result
@@ -2373,7 +2369,7 @@ class AgentService:
                 card_id=question.id, turn_id=run.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="step", service="", tool="", summary=question.text, reason="",
                 digest=question.digest, always=False, language=language, wait_ms=question.timeout_ms, context_only=True)
-        return {"status": "confirm", "turn_id": run.turn_id, "confirm": confirm}
+        return self._confirmation(ask, run.turn_id, confirm)
 
     def _settle_computer_effect(self, run: ComputerRun, final: Final, *, handback: bool = False) -> dict:
         ask = run.context
@@ -2457,7 +2453,7 @@ class AgentService:
                                          status=run.final.status, detail=run.final.detail)
                 if isinstance(run.narration, CliLoop):
                     run.narration.cancel(final)
-                    self._start_drain((ask.speaker.id, ask.conversation_id))
+                    self._start_drain(ask.lane)
 
     def _over_budget(self, limit_usd: float | None) -> bool:
         return self._spend.is_over(limit_usd)
@@ -2552,24 +2548,21 @@ class AgentService:
         if ask.quick and ask.latency.get(stage) is None:
             ask.latency[stage] = round(float(ask.latency.get("transcript") or 0) + (time.perf_counter() - ask.began) * 1000, 3)
 
-    def _publish_reply(self, ask: _Ask, reply: Reply, *, final: bool = False) -> None:
-        from .answers import pending_replies
-        if member_reactions.emoji_of(reply.text):
-            return
+    def _publish_reply(self, ask: _Ask, reply: Reply) -> bool:
         current = self._history.get(ask.turn_id) if ask.turn_id else None
-        if current is None or current.status not in ("running", "confirm") or self._was_cancelled(ask.session_id):
-            return
-        reply = owner_script(reply, chinese_variant(self._settings.get("languages")))
-        lines = reply.messages or ([reply.text] if reply.text else [])
-        if final:
-            saved = [item["text"] for item in self._history.messages([ask.turn_id]).get(ask.turn_id, [])
-                     if item["kind"] == "reply"]
-            lines = pending_replies(saved, lines)
-        for number, line in enumerate(lines):
-            self._message(ask, "reply", line, reply.prefix if ask.speaker.is_raphael else "",
-                          first=number == 0, last=number == len(lines) - 1)
+        if (current is None or current.status not in ("running", "confirm")
+                or self._was_cancelled(ask.session_id) or ask.history_generation != self._history_generation):
+            return False
+        text = reply.text if ask.source == "greeting" else authored_chinese(reply.text, chinese_variant(self._settings.get("languages")))
+        if not self._history.add_message(ask.turn_id, "reply", text):
+            return False
+        self._quick_step(ask, text)
+        if ask.channel_key:
+            self.channel_receipts.published(ask.channel_key, ask.turn_id, text)
+        self._turn_changed(ask.turn_id, ask.speaker.id)
+        return True
 
-    def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True, replace_event: str | None = None) -> None:
+    def _message(self, ask: _Ask, kind: str, text: str, prefix: str = "", *, first: bool = True, last: bool = True) -> None:
         if ask.history_generation != self._history_generation or not ask.turn_id or not text.strip():
             return
         if kind == "reply":
@@ -2592,20 +2585,24 @@ class AgentService:
             if any(m["kind"] == kind and m["text"] == line
                    for m in self._history.messages([ask.turn_id]).get(ask.turn_id, ())):
                 return
-        self._write(lambda: self._history.add_message(ask.turn_id, kind, line, replace_event=replace_event))
+        self._write(lambda: self._history.add_message(ask.turn_id, kind, line))
         if kind in ("progress", "thinking"):
+            self._quick_step(ask, line)
+        self._turn_changed(ask.turn_id, ask.speaker.id)
+
+    def _quick_step(self, ask: _Ask, line: str) -> None:
+        if ask.quick:
             self._mark_latency(ask, "first_step")
-            if self._notify and ask.quick:
+            if self._notify:
                 self._notify("agent.progress", {"session_id": ask.session_id, "turn_id": ask.turn_id,
                     "member_id": ask.speaker.id, "text": line, "language": ask.language})
-        self._turn_changed(ask.turn_id, ask.speaker.id)
 
     @staticmethod
     def _loop_result(result: ToolResult) -> ToolOutcome:
         status = (result.data or {}).get("status")
         kind = status if result.ok and status in NON_ACTION_RESULTS else result.error
         return ToolOutcome(result.ok, kind, "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False),
-                           instruction=result.instruction or "", blocks=result.blocks or [], note=result.note,
+                           instruction=result.instruction or "", blocks=result.blocks or [], note=result.note, handed_over=result.handed_over,
                            result_class=result.result_class, effect_tool=result.name,
                            context_limit=result.context_limit, file_preview=result.file_preview)
 
@@ -2614,7 +2611,7 @@ class AgentService:
             return ToolOutcome(True, "handback", content=json.dumps({
                 "paused": True, "card": "shown", "note": (
                     "The task reached a sign-in, a password or a payment, which is the owner's to do. A card in this "
-                    "chat hands them the computer and the task is paused. End this turn now with one short sentence. "
+                    "chat hands them the computer and the task is paused. End the turn now. "
                     "The task carries on by itself, once, when the owner gives the computer back; never claim its "
                     "result now."),
             }))
@@ -2639,15 +2636,7 @@ class AgentService:
             if prepare is not None:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick)
-            previous = []
-            resumed = set()
-            interrupted_model = None
-            if ask.resume_turn_id is not None:
-                chain = interruption.attempts(self._history, self._history.get(ask.resume_turn_id))
-                interrupted_model = chain[-1].model
-                previous = interruption.transcript(self._conn, chain)
-                resumed = {t.id for t in chain}
-                context = replace(context, turns=[t for t in context.turns if t.id not in resumed])
+            context, previous, resumed, interrupted_model = interruption.prepare(self._conn, self._history, context, ask)
             native = brain_ref(settings.model)
             visible = () if native and context.summary else context.turns
             skills = await attach_skills(self._team, ask.speaker.id, context.skill_loads, visible)
@@ -2712,7 +2701,7 @@ class AgentService:
             )
             user = build_user_message(**message_args)
             native_base = user
-            ask.pending_notes, notes = colleague_notes.pending(self, ask)
+            ask.pending_notes, notes = ((), "") if ask.side else colleague_notes.pending(self, ask)
             user += notes
             native_turn = build_user_message(**{**message_args, "context": [], "summary": "", "skills": ()}) if brain_ref(settings.model) else None
             native_sections = {}
@@ -2727,6 +2716,8 @@ class AgentService:
             if member_reactions.eligible(ask):
                 user += "\n" + member_reactions.GUIDANCE
             user += intent_instruction(ask.intent)
+            if ask.edit_origin:
+                user += interruption.EDIT_NOTE
             if self.proactive is not None and ask.scope == "private" and not ask.nested and ask.exchange_speakers is None:
                 user += self.proactive.task_note(ask.conversation_id)
             if ask.resumption is not None:
@@ -2738,9 +2729,9 @@ class AgentService:
                 if rules := (await project_rules_prompt(self._team, ask.speaker.id, known_window(settings.model))).strip():
                     native_sections[PROJECT_RULES] = rules
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
-            earlier = self._earlier_files(context.turns, ask)
+            earlier = ask.side.earlier if ask.side else self._earlier_files(context.turns, ask)
             ask.attachment_indexes = (*[a.stored_id for a in ask.attachments], *[f["id"] for f in earlier])
-            if earlier:
+            if earlier and not ask.side:
                 user += "\nFiles attached earlier in this conversation, newest first: " + json.dumps([
                     {"index": len(ask.attachments) + n, "id": f["id"], "name": neutralize(f["name"]), "mime": f["mime"], "path": f["path"]}
                     for n, f in enumerate(earlier, 1)
@@ -2767,8 +2758,6 @@ class AgentService:
                 interactive=True, owner_management=leadership, owner_screen=self._owner_screen(ask),
                 turned_off=() if self._on_its_service(settings.model) else ("computer",),
                 desktop=bool(brain_ref(settings.model)),
-                next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
-                           and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
             )
             urls = SeenUrls([ask.text, context.summary, *[
                 "\n".join([turn.question, turn.text, turn.detail or "", *turn.messages])
@@ -2776,7 +2765,7 @@ class AgentService:
             ]])
             for turn_id in [*(turn.id for turn in context.turns if turn.id), *resumed]:
                 for event in tool_events.read(self._conn, turn_id):
-                    if event["tool"] in ("web_search", *SEARCHES) and event["outcome"] == "ok":
+                    if event["tool"] in ("web_search", "read_offers", *SEARCHES) and event["outcome"] == "ok":
                         urls.add_found(event["redacted_result"])
             ask.seen_urls = urls
             checked_batch = None
@@ -2800,7 +2789,7 @@ class AgentService:
                     return self._web_call(name, args)
                 if name in TEAM_TOOLS:
                     return PlannedCall(team_tool(name), args)
-                if name in HARNESS_TOOLS and name not in ("show", "computer", NEXT_STEP):
+                if name in HARNESS_TOOLS and name not in ("show", "computer"):
                     return PlannedCall(harness_tool(name), own_memory(name, args, ask.speaker.id))
                 return None
 
@@ -2813,16 +2802,6 @@ class AgentService:
                 ref = snapshot.ref(name)
                 if ref is None:
                     return ToolOutcome(False, "unavailable", instruction="This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias.")
-                if name == NEXT_STEP:
-                    question, options = args.get("question"), args.get("options")
-                    if (args.keys() != {"question", "options"} or not isinstance(question, str)
-                            or not question.strip() or len(question) > 100
-                            or not isinstance(options, list) or not 1 <= len(options) <= 2
-                            or any(not isinstance(option, str) or not option.strip() or len(option) > 24 for option in options)):
-                        return ToolOutcome(False, "bad_arguments", "Use a question of 1–100 characters and one or two answers of 1–24 characters each.")
-                    self._message(ask, "event", json.dumps({"type": NEXT_STEP, "question": question.strip(),
-                                                          "options": [option.strip() for option in options]}), replace_event=NEXT_STEP)
-                    return ToolOutcome(True, content="The card is shown under your reply. Write your whole answer now, as text, without pointing at the card.")
                 if name == "ask_owner":
                     from .owner_questions import question_input
                     try:
@@ -2831,6 +2810,8 @@ class AgentService:
                         return ToolOutcome(False, "bad_arguments")
                     if ask.nested:
                         return ToolOutcome(False, "conversation_required")
+                    if loop.delivery and (first := loop.delivery.passes()):
+                        return ToolOutcome(False, "not_made", instruction=first)
                     ask.owner_question = (call_id, args)
                     if isinstance(loop, CliLoop):
                         loop.approval_wait_s = float("inf")
@@ -2884,9 +2865,9 @@ class AgentService:
                 planned = plan(name, args)
                 if planned is not None:
                     planned = replace(planned, call_id=receipt_id)
-                if planned is not None and planned.tool.key == "web_read":
-                    url = planned.arguments.get("url")
-                    if not isinstance(url, str) or not urls.seen(url):
+                if planned is not None and planned.tool.key in PAGE_READS:
+                    pages = page_urls(planned.tool.key, planned.arguments)
+                    if not pages or not all(urls.seen(url) for url in pages):
                         ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "blocked", time.perf_counter(), "url_not_seen"))
                         return ToolOutcome(False, "url_not_seen", instruction="Use a URL supplied by the owner or seen in a tool result.")
                 if (planned is not None and planned.tool.key == CONNECT_APP and isinstance(guide := planned.arguments.get("guide"), dict)
@@ -2934,11 +2915,13 @@ class AgentService:
                             raise Stop(WAITING)
                         raise Stop("finished")
                     result = outcome[-1]
-                    if name in ("web_search", *SEARCHES):
+                    if name in ("web_search", "read_offers", *SEARCHES):
                         urls.add_searched(result.data)
                         if not result.ok and (url := (result.data or {}).get("search_url")):
                             urls.add(url)
                 else:
+                    if name == "show" and not str(args.get("url", "")).lower().startswith(("http://", "https://")):
+                        return ToolOutcome(False, "bad_arguments", instruction=SHOW_TAKES_AN_ADDRESS)
                     self._gate.check(Action(ref.key, args), None)
                     if name == "local_time":
                         began = time.perf_counter()
@@ -2969,29 +2952,10 @@ class AgentService:
                         from .tools import read_result_attachment
                         result = read_result_attachment(self._attachment_store, args)
                     elif name == "read_attachment":
-                        number = args.get("index")
-                        if type(number) is not int or not 1 <= number <= len(ask.attachments) + len(earlier):
-                            names = [neutralize(a.name) for a in ask.attachments] + [neutralize(f["name"]) for f in earlier]
-                            return ToolOutcome(False, "bad_arguments", instruction=index_refusal(number, names))
-                        if number <= len(ask.attachments):
-                            attachment = ask.attachments[number - 1]
-                            if attachment.stored_id and not self._stored_path(attachment.stored_id, ask):
-                                return ToolOutcome(False, "unavailable")
-                        else:
-                            item = earlier[number - len(ask.attachments) - 1]
-                            try:
-                                path = self._attachment_store.owned_path(item["id"], turn_scope(ask), turn_id=ask.turn_id)
-                                data = await asyncio.to_thread(path.read_bytes)
-                            except (OSError, RpcError):
-                                return ToolOutcome(False, "unavailable")
-                            attachment = Attachment(item["name"], item["mime"], data, item["id"])
-                        window = read_window(args)
-                        if window is None:
-                            return ToolOutcome(False, "bad_arguments", instruction=window_refusal(args))
-                        result = await self._tool(ask, self._tools.read_attachment(
-                            attachment, str(args.get("question") or ask.text), ledger, number=number,
-                            model=settings.model, language=ask.language, **window
-                        ), name)
+                        result = await read_input(self, ask.attachments, earlier, args, ask.text, ledger, settings.model,
+                                                  ask.language, scope=turn_scope(ask), ask=ask)
+                        if isinstance(result, ToolOutcome):
+                            return result
                     elif name == "history_search":
                         reply = Reply("", "", None, search=str(args.get("query", "")))
                         found = await self._look_up(ask, reply, [t.id for t in context.turns if t.id is not None])
@@ -3013,13 +2977,18 @@ class AgentService:
                 waiting = "apps" if ask.waiting_apps else "secrets" if ask.waiting_secrets else "computer" if ask.waiting_computer else None
                 if waiting is not None and {CONNECT_APP: "apps", REQUEST_SECRET: "secrets", CONNECT_MESSAGING: "secrets"}.get(name) != waiting:
                     return ToolOutcome(False, "waiting_for_connection", instruction=_WAITING_NOTES[waiting])
+                if ask.side:
+                    ask.side.acted = True
+                if name in EXCHANGES and name in snapshot.work:
+                    ask.memory_untrusted = True
+                    return await side_exchange.consult(self.side_chats, ask, args)
                 ref = snapshot.ref(name)
                 key = ref.key if ref is not None else name
                 writes = ref is not None and (not self._gate.reads_only(ref.server, ref.name, args) if ref.kind == MCP
                                               else builtin_writes(ref.key, ref.tier, args))
                 planned = plan(name, args)
                 label = _label(planned) if planned is not None else name
-                replay_turn = ask.effect_replay_turn
+                replay_turn = ask.effect_replay_turn or ask.edit_origin
                 if ask.resumption is not None and ask.resumption.turn_id != ask.turn_id:
                     replay_turn = ask.resumption.turn_id
                 replay_desktop = ref is None and desktop_replay(name)
@@ -3053,7 +3022,7 @@ class AgentService:
                 effect = None
                 if (refusal := argument_refusal(name, args, schema_of(snapshot.definitions, name))) is not None:
                     result = ToolOutcome(False, "bad_arguments", refusal)
-                elif planned is not None or name == NEXT_STEP:
+                elif planned is not None:
                     result = await execute(call_id, name, args, receipt_id)
                 else:
                     effect = Effect.of(ask.turn_id, receipt_id, name, args) if writes and ask.turn_id else None
@@ -3095,12 +3064,18 @@ class AgentService:
                     schema = next((item["function"]["parameters"] for item in [*loop.tools, *snapshot.catalog().values()]
                                    if item["function"]["name"] == name), None)
                     self._tool_observer(name, args, result, ask.speaker.id, ask.conversation_id, schema)
+                ended_work = getattr(self._background, "ended_work", None)
+                if ended_work and (ended := ended_work(ask_context(ask)[0], ask.turn_id)):
+                    result.note = "\n\n".join(filter(None, (result.note, ended)))
+                    ask.memory_untrusted = True
                 return result
 
             def desktop_replay(name: str) -> bool:
                 return name == "computer" and ask.resumption is not None and ask.resumption.report is not None
 
             def unwrap(name: str, args: dict) -> tuple[str, dict] | ToolOutcome:
+                if name in ("find_tools", USE_TOOL, *EXCHANGES) and ask.source in _AT_THIS_COMPUTER:
+                    self.side_chats.offer(snapshot, ask)
                 if ask.nested:
                     from ..management import MANAGEMENT_TOOLS, only_reads
                     target, values = (args.get("name"), args.get("arguments", {})) if name == USE_TOOL else (name, args)
@@ -3138,7 +3113,9 @@ class AgentService:
                 system=system, user=user, tools=snapshot.definitions,
                 progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
                 thinking=lambda text: self._message(ask, "thinking", text),
-                reply=lambda value: self._publish_reply(ask, value),
+                reply=None if ask.nested or ask.exchange_speakers else lambda value: self._publish_reply(ask, value),
+                offers=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
+                        and ask.exchange_speakers is None and ask.source in _AT_THIS_COMPUTER),
                 execute=bridged_execute,
                 updates=ProgressUpdates(self._clock) if ask.scope == "private" and not ask.nested else None,
             )
@@ -3164,13 +3141,14 @@ class AgentService:
                     tool_conversation=previous,
                     context_sections=native_sections, turn_id=ask.turn_id, refold=refold, **native_context(context),
                     restore_skills=restore_skills,
-                    attachments=ask.attachments, resume_session=not ask.nested,
+                    attachments=ask.attachments, resume_session=not ask.nested and not ask.side, ephemeral=bool(ask.side),
                     rate_limit_waits=() if ask.quick else None,
                     conversation_id=ask.conversation_id, quota=self.quotas.record,
                     member_id=ask.speaker.id, event=lambda text: self._message(ask, "event", text),
                     expire=lambda: self._expire(self._confirmations.sweep()), owner_language=self._words_language(ask),
                     acted=lambda: bool(ask.made or ask.resumption is not None and ask.resumption.done),
                     stall_s=CLI_SILENCE_S, tool_s=CLI_TOOL_S, **common)
+                loop.lane = ask.lane
                 self._cli_loops.add(loop)
                 loop.on_done = self._cli_loops.discard
                 loop.connected = connected
@@ -3189,7 +3167,7 @@ class AgentService:
                 loop.sections = {"memory": memory_files(memory) if memory is not None else "",
                                  "skills": skills_text(standing[0] if standing else "")}
                 loop.connected = connected
-                if cache_format:
+                if cache_format and not ask.side:
                     history = history_blocks(context.summary, context.turns, skills)
                     if cache_format == "chatgpt":
                         history = self._plan_history(context, history, loop, user)
@@ -3206,8 +3184,8 @@ class AgentService:
                     loop.messages.extend(previous)
                     loop.messages.append({"role": "user", "content": interruption.RESUME_NOTE, "harness_note": True})
             def listed():
-                extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve")]
-                loop.tools[:] = [*snapshot.definitions, *extra]
+                extra = [item for item in loop.tools if item["function"]["name"] in ("cli_permission", "approve", SEND)]
+                loop.tools[:] = sorted([*snapshot.definitions, *extra], key=lambda item: item["function"]["name"])
                 return loop.tools
             def refresh_computer():
                 if not snapshot.refresh_computer(self._plugins, ask.speaker.id):
@@ -3220,16 +3198,27 @@ class AgentService:
             def refresh_tools():
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
                 return listed()
-            loop.snapshot = snapshot
-            loop.refresh_tools = refresh_tools
+            loop.snapshot, loop.refresh_tools = snapshot, refresh_tools
+            listed()
+            if ask.side:
+                ask.side.bind(self, loop, native=native, resumption=ask.resumption)
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
-            loop.opening = first_word.opening(ask, self._history)
+            if loop.delivery:
+                if resumed:
+                    loop.delivery.previous.update(row["text"] for rows in self._history.messages(resumed).values()
+                                                  for row in rows if row["kind"] == "reply")
+                loop.delivery.waiting = lambda: bool(ask.card_shown or ask.owner_question or ask.admin_pending or ask.management_pending or ask.waiting_apps or ask.waiting_secrets or ask.waiting_computer)
         if isinstance(loop, CliLoop):
-            loop.prompt_suggestions = bool(ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
+            loop.prompt_suggestions = bool(not ask.side and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))
         try:
             return await self._run_narrated(ask, settings, ledger, loop)
+        except AgentFailure:
+            if not ask.side or not ask.side.can_retry(loop):
+                raise
+            ask.side.branch = None
+            return await self._narrated(ask, settings, ledger)
         finally:
             if isinstance(loop, CliLoop) and loop.prediction is not None:
                 loop.prediction.cancel()
@@ -3259,20 +3248,22 @@ class AgentService:
             keep()
 
     async def _run_narrated(self, ask, settings, ledger, loop):
-        scope = (ask.speaker.id, ask.conversation_id)
+        scope = ask.lane
         owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
         if owned:
             from ..worker.turn_waits import TurnWaits
             if not getattr(loop, "waits", None):
                 loop.waits = TurnWaits(self._conn, turn_id=ask.turn_id, unread=loop.owner_input.unread)
-            loop.owner_turn_id = ask.turn_id
+            loop.owner_turn_id, loop.waiting_secrets = ask.turn_id, ask.waiting_secrets
             loop.owner_input.on_read = lambda ticket: self._steered(ticket, scope[0], ask.turn_id)
             if isinstance(loop, CliLoop):
                 loop.steer_refused = lambda ticket: self._steer_refused(ticket, scope)
             self._owner_loops[scope] = loop
+            if not ask.side and ask.scope == "private" and isinstance(loop, NarratedLoop):
+                self.side_chats.follow(scope, loop)
         outcome = None
         try:
-            if owned:
+            if owned and not ask.side:
                 await self._take_queued(scope, loop)
             with attachment_access(turn_scope(ask), ask.turn_id, store=self._attachment_store):
                 outcome = await loop.run()
@@ -3290,7 +3281,8 @@ class AgentService:
                 finally:
                     if self._owner_loops.get(scope) is loop:
                         self._owner_loops.pop(scope, None)
-                    self._release_steering(scope)
+                    if not ask.side:
+                        self._release_steering(scope)
             if isinstance(loop, CliLoop) and loop.task and loop.task.done():
                 self._cli_loops.discard(loop)
         if outcome.kind != ESCALATION and not getattr(loop, "failure", None):
@@ -3300,24 +3292,19 @@ class AgentService:
         if ask.owner_question:
             call_id, arguments = ask.owner_question
             greeting = ask.source == "greeting"
-            said = self._said_with_card(loop, call_id, ask) if greeting or ask.setup else ""
-            if greeting and not said:
-                if isinstance(loop, CliLoop):
-                    await loop.aclose()
-                raise AgentFailure("error")
-            if said:
-                if not greeting:
-                    said = authored_chinese(said, chinese_variant(self._settings.get("languages")))
-                self._message(ask, "reply", said)
-                ask.replies = [said]
-            self._background.park_owner_turn(ask, settings.model, loop, call_id, arguments,
-                                             None if greeting else loop.owner_seen_urls)
+            said = "\n\n".join(loop.delivery.sent) if loop.delivery else ""
+            if not greeting or not self._queued((ask.speaker.id, ask.conversation_id)):
+                self._background.park_owner_turn(ask, settings.model, loop, call_id, arguments,
+                                                 None if greeting else loop.owner_seen_urls)
             ask.owner_question = None
             if isinstance(loop, CliLoop):
                 await loop.aclose()
             if greeting:
-                return self._finish(ask, "greeting", "", said, ledger)
-            return self._finish(ask, "delegate", "question", arguments["question"], ledger)
+                return self._finish(ask, "greeting", "", said, ledger, delivered=1)
+            return self._finish(ask, "delegate", "question", arguments["question"], ledger, delivered=1)
+        if ask.side and ask.side.can_retry(loop) and (outcome.status == "failed" or getattr(loop, "failure", None)):
+            ask.side.branch = None
+            return await self._narrated(ask, settings, ledger)
         reply = loop.reply(outcome)
         if outcome.kind == ESCALATION:
             return self._finish(ask, "answer", "negative", reply.text, ledger, status="error", detail=outcome.detail)
@@ -3334,7 +3321,7 @@ class AgentService:
                 if said is None or is_pass(said):
                     return self._reaction_needs_no_words(ask)
             text = said if ask.source == "greeting" else authored_chinese(said, chinese_variant(self._settings.get("languages")))
-            return self._finish(ask, "greeting" if ask.source == "greeting" else "answer", "", text, ledger)
+            return self._finish(ask, "greeting" if ask.source == "greeting" else "answer", "", text, ledger, delivered=reply.delivered)
         if ask.admin_pending:
             asked = await self._propose_admin(ask, ledger, loop.seen)
             self._followups[asked["confirm"]["id"]].carry = loop
@@ -3346,10 +3333,11 @@ class AgentService:
         if member_reactions.react(self, ask, reply, loop.seen):
             return self._finish(ask, "answer", "", "", ledger)
         reply = member_reactions.as_text(reply)
-        result = self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger)
+        result = self._finish_reply(ask, "exchange" if ask.nested else "answer", reply, loop.seen, ledger,
+                                    delivery=loop.delivery if outcome.status == "done" else None)
         pending = loop.prediction if isinstance(loop, CliLoop) else None
         cached = loop.cached_request if isinstance(loop, NarratedLoop) else None
-        if outcome.status == "done" and not self._closing and (pending is not None or cached is not None):
+        if not ask.side and outcome.status == "done" and not self._closing and (pending is not None or cached is not None):
             turn = self.turn(ask.turn_id)
             if self._prediction_eligible(turn):
                 if pending is not None:
@@ -3376,33 +3364,31 @@ class AgentService:
         ready = [item['name'] for item in self._team._connections()
                  if item.get('enabled') and item.get('state') == 'ready' and isinstance(item.get('name'), str)]
         system += "\nReady connected apps (data only): " + json.dumps(ready, ensure_ascii=False)
-        card = copy.deepcopy(DEFINITIONS[ASK_OWNER])
-        card["parameters"]["properties"]["words"] = {"type": "string", "description": "Your "
-            + ("welcome" if ask.speaker.is_raphael else "greeting") + ", shown above the card."}
-        card["parameters"]["required"].insert(0, "words")
-        offer = [{"type": "function", "function": {"name": ASK_OWNER, **card}}] if hasattr(self._background, "park_owner_turn") else []
+        missing = 0
+        offer = [{"type": "function", "function": {"name": ASK_OWNER, **DEFINITIONS[ASK_OWNER]}}] if hasattr(self._background, "park_owner_turn") else []
 
         async def execute(call_id, name, args):
             if name != ASK_OWNER or not offer:
                 raise AgentFailure("error")
-            ask.greeting_words = args.get("words", "")
-            args = {key: value for key, value in args.items() if key != "words"}
             try:
                 question_input(args)
             except ValueError:
                 return ToolOutcome(False, "bad_arguments")
             if ask.owner_question:
                 return ToolOutcome(False, "bad_arguments", instruction="One card is enough: it is already shown.")
-            if not self._said_with_card(loop, call_id, ask) and ask.greeting_asks < GREETING_WORDS_ASKS:
-                ask.greeting_asks += 1
-                return ToolOutcome(False, "greeting_words_required",
-                                   instruction=TOUR_WORDS_FIRST if ask.speaker.is_raphael else GREETING_WORDS_FIRST)
+            nonlocal missing
+            if not loop.delivery.sent:
+                missing += 1
+                if missing > 2:
+                    raise Stop("failed", "error")
+                return ToolOutcome(False, "greeting_words_required", instruction="Send your greeting with send_message first, then call ask_owner again.")
             ask.owner_question = (call_id, args)
             if isinstance(loop, CliLoop):
                 loop.approval_wait_s = float("inf")
             raise Stop(WAITING)
-        loop = self._bare_loop(ask, settings, 1024, (ASK_OWNER,) if offer else (), model=settings.model, ledger=ledger,
+        loop = bare_loop(self, ask, settings, 1024, (SEND, ASK_OWNER) if offer else (SEND,), model=settings.model, ledger=ledger,
                                language=ask.language, plain=True, system=system, user=ask.text, tools=offer,
+                               reply=lambda value: self._publish_reply(ask, value),
                                progress=lambda text: None, thinking=lambda text: None, execute=execute)
         return loop
 
@@ -3411,35 +3397,10 @@ class AgentService:
 
         async def execute(call_id, name, args):
             raise AgentFailure("error")
-        return self._bare_loop(ask, settings, 512, (), model=settings.model, ledger=ledger, language=ask.language,
+        return bare_loop(self, ask, settings, 512, (), model=settings.model, ledger=ledger, language=ask.language,
                                plain=True, system=reaction_prompt(ask.speaker) + self._owner_context(ask.speaker.id),
                                user=ask.text, tools=[], progress=lambda text: None, thinking=lambda text: None,
                                execute=execute)
-
-    def _bare_loop(self, ask, settings, max_tokens, only, **common):
-        if brain_ref(settings.model):
-            loop = CliLoop(brains=self._cli_brains, sessions=self._cli_sessions, member_id=ask.speaker.id, owner_text=ask.text,
-                           conversation_id=ask.conversation_id, quota=self.quotas.record, resume_session=False,
-                           no_tools=True, only=only, rate_limit_waits=(), event=lambda text: None,
-                           stall_s=CLI_SILENCE_S, tool_s=CLI_TOOL_S, **common)
-            self._cli_loops.add(loop)
-            loop.on_done = self._cli_loops.discard
-            return loop
-        loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), fallbacks=(), **common)
-        loop.system, loop.max_tokens = common["system"], max_tokens
-        return loop
-
-    @staticmethod
-    def _said_with_card(loop, call_id: str, ask: _Ask) -> str:
-        said = ask.greeting_words or (loop.last_speech if isinstance(loop, CliLoop) else next((
-            message.get("content") for message in reversed(loop.messages or loop.live or [])
-            if message.get("role") == "assistant" and any(call.get("id") == call_id for call in message.get("tool_calls") or [])), ""))
-        if not isinstance(said, str) or not said.strip():
-            return ""
-        try:
-            return parse_reply(said, ask.language, plain=True, long=True).text.strip()
-        except AgentFailure:
-            return ""
 
     def _asks(self, call: PlannedCall, screening: Screening) -> bool:
         if screening.automatic:
@@ -3512,11 +3473,15 @@ class AgentService:
                            "A reading you proposed gives its result after their yes, in the note you go on from; do not guess it.")
 
     def _propose_management(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult]) -> dict:
+        from ..management_words import heading
+        from ..ui_languages import fixed_language
+
         operations = [{"name": call.tool.key, "arguments": dict(call.arguments)} for call in ask.management_pending]
         text = self._team.admin_batch_confirmation(operations, ask.language, asker=self._asker(ask))
         lines = [self._team.admin_line(op["name"], op["arguments"], ask.language) for op in operations]
         text = asked_batch(ask.language, ask.management_screenings, text)
-        result = self._open_question(ask, Action("management_batch", {"operations": operations, "lines": lines}), "answer", text, ledger)
+        result = self._open_question(ask, Action("management_batch", {"operations": operations, "lines": lines}), "answer", text, ledger,
+                                     heading=heading(lines, fixed_language(ask.language)))
         self._followups[result["confirm"]["id"]] = _Followup(ask, ask.management_pending[0], seen, management_batch=True,
                                                              batch=list(ask.management_pending))
         return result
@@ -4029,7 +3994,7 @@ class AgentService:
                 self._gate.record_unrun(call.tool.key, outcome="blocked")
                 return ToolResult(_label(call), False, None, kind)
         with attachment_access(turn_scope(ask), ask.turn_id, ask.attachment_indexes,
-                               store=self._attachment_store if not ask.page_call else None), vm_scope(("turn", ask.speaker.id, ask.conversation_id), turn_id=ask.turn_id,
+                               store=self._attachment_store if not ask.page_call else None), vm_scope(("turn", *ask.lane), turn_id=ask.turn_id,
                       private=ask.scope == "private" and not ask.nested and not ask.quick and ask.source in _AT_THIS_COMPUTER,
                       task=self._inflight.get(ask.session_id), language=ask.language, window=known_window(self._ask_settings(ask).model),
                       notice=lambda text: self._message(ask, "reply", text),
@@ -4148,6 +4113,8 @@ class AgentService:
             self._gate.check_for(action or Action(key, args), key, args, approval)
             if key in SEARCHES:
                 job = search_offers(self._tools, key, args, self._chat_language(ask))
+            elif key == "read_offers":
+                job = read_offers(self._tools, args, ask.seen_urls)
             elif key == "web_search":
                 query = args.get("query")
                 if not isinstance(query, str) or not query.strip():
@@ -4422,8 +4389,10 @@ class AgentService:
         else:
             page_id = args.get("page_id")
             page = self.pages.store.get(page_id) if isinstance(page_id, str) else None
-            if page is None or page["member_id"] != ask.speaker.id or page["conversation_id"] != ask.conversation_id:
-                here = [item for item in self.pages.store.listed(ask.speaker.id, ask.conversation_id) if item["source"] == "html"]
+            chat = ask.side.chat if ask.side and not ask.side.relay else None
+            if (page is None or page["member_id"] != ask.speaker.id or page["conversation_id"] != ask.conversation_id
+                    or self.turn(page["turn_id"]).chat_id != chat):
+                here = [item for item in self.pages.store.listed(ask.speaker.id, ask.conversation_id, chat=chat) if item["source"] == "html"]
                 named = "; ".join(f"page_id={item['id']} {json.dumps(item['title'], ensure_ascii=False)}" for item in here)
                 raise PageError("gone", "There is no page with that id in this conversation. " + (
                     f"Its pages: {named}. Use update_page with one of these ids, show_page only for a new page." if here
@@ -4475,8 +4444,10 @@ class AgentService:
         arguments = params.get("arguments", {})
         if not isinstance(arguments, dict) or len(json.dumps(arguments).encode("utf-8")) > 16000:
             raise invalid_params("arguments must be an object of at most 16000 bytes")
-        ask = _Ask(history_generation=self._history_generation, session_id="page-" + uuid.uuid4().hex, text=tool.name, language=self._last_language,
-                   conversation_id=page["conversation_id"], source="app", speaker=speaker, page_call=page["id"])
+        side = self.side_chats.page_place(page["turn_id"])
+        key = side.session() if side else "page-" + uuid.uuid4().hex
+        ask = _Ask(history_generation=self._history_generation, session_id=key, text=tool.name, language=self._last_language,
+                   conversation_id=page["conversation_id"], source="app", speaker=speaker, page_call=page["id"], side=side)
         ledger = Ledger(self._spend)
         self._record(ask, "answer", "", "", "running", None, ledger)
         reason = take_question(arguments, tool.schema)
@@ -4810,6 +4781,7 @@ class AgentService:
                                        "them change it, so choose the likelier one when they did not say.") from None
             raise HarnessToolError("unknown_member") from None
         self._turn_changed(ask.turn_id, ask.speaker.id)
+        ask.card_shown = True
         note = ("The draft is shown to the owner in this chat as an editable card. The owner edits it and sends it from the "
                 "card; you cannot send it, and never say the mail was sent.")
         if not draft.send_via:
@@ -4845,7 +4817,9 @@ class AgentService:
     async def background_owner_tool(self, task, name, arguments, *, approval=None, action=None):
         from .owner_questions import BACKGROUND_TOOLS
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_management
-        if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS | {"proposal_create"} or not task.turn_id:
+        if name in EXCHANGES:
+            return await self.side_chats.from_task(task, name, arguments)
+        if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS | {"proposal_create"} or not task.conversation_turn_id:
             return ToolResult(name, False, None, "blocked")
         if name == "proposal_create" and task.scope != "private":
             return ToolResult(name, False, None, "blocked")
@@ -4853,16 +4827,16 @@ class AgentService:
             return ToolResult(name, False, None, "blocked")
         if name in BACKGROUND_MEMBER_TOOLS and task.scope != "private":
             return ToolResult(name, False, None, "blocked")
-        origin = self._history.get(task.turn_id)
+        origin = self._history.get(task.conversation_turn_id)
         speaker = self._speaker(task.member_id)
         if origin is None or speaker is None:
             return ToolResult(name, False, None, "conversation_required")
         if name in ROUTINE_TOOLS and arguments.get("member_id", task.member_id) != task.member_id:
             return ToolResult(name, False, None, "own_routines_only")
         sender = getattr(task, "from_member_id", origin.peer_id)
-        ask = _Ask(task.session_id, "" if origin.source == "alarm" else task.text, task.language, history_generation=self._history_generation, conversation_id=origin.conversation_id,
+        ask = _Ask(task.session_id, "" if origin.source == "alarm" or task.mode == "delegate" else task.text, task.language, history_generation=self._history_generation, conversation_id=origin.conversation_id,
             peer=sender if name in BACKGROUND_MEMBER_TOOLS and sender != task.member_id else None,
-            turn_id=task.turn_id, speaker=speaker, scope=task.scope, room_id=task.room_id,
+            turn_id=task.conversation_turn_id, speaker=speaker, scope=task.scope, room_id=task.room_id,
             source=RESUMED, background_owner=True)
         with background_management(task.member_id):
             result = await self._harness_call(ask, PlannedCall(harness_tool(name), arguments), approval, action)
@@ -4872,12 +4846,12 @@ class AgentService:
         if name in (CONNECT_APP, REQUEST_SECRET, CONNECT_MESSAGING) and ask.owner_card_ids:
             card = {"kind": name, "id": ask.owner_card_ids[0], "ids": ask.owner_card_ids}
         elif name in (EMAIL_DRAFT, SLACK_DRAFT):
-            drafts = self._drafts.store.shown_in([task.turn_id]).get(task.turn_id, [])
+            drafts = self._drafts.store.shown_in([origin.id]).get(origin.id, [])
             card = {"kind": name, "id": drafts[-1].id}
         elif name == "add_mcp_server" and ask.owner_card_ids:
             card = {"kind": name, "id": ask.owner_card_ids[0]}
         elif name == "manage_connection" and ask.owner_card_ids:
-            kind = "add_mcp_server" if self._connection_proposals.pending(task.turn_id) else CONNECT_APP
+            kind = "add_mcp_server" if self._connection_proposals.pending(origin.id) else CONNECT_APP
             card = {"kind": kind, "id": ask.owner_card_ids[0]}
         if card:
             result.data = {**result.data, "owner_card": card}
@@ -4886,18 +4860,19 @@ class AgentService:
     def _closable_card_services(self):
         return (("connect_cards", self._cards), ("secret_cards", self._secret_cards), ("handback_cards", self._handbacks))
 
-    def _close_card(self, cards, card, *, error=""):
-        closed = cards.close(card, error=error)
-        if closed is not None and (questions := getattr(self._background, "owner_questions", None)) is not None:
-            questions.close_for_card(card.id)
-        return closed
-
     async def close_waiting_card(self, params):
         identifier = params.get("id")
         if isinstance(identifier, str) and identifier:
             for _, cards in self._closable_card_services():
                 if cards is not None and (card := cards.store.get(identifier)) is not None:
-                    return {"closed": self._close_card(cards, card) is not None}
+                    if cards.close(card) is None:
+                        return {"closed": False}
+                    if questions := getattr(self._background, "owner_questions", None):
+                        questions.close_for_card(card.id)
+                    if cards is self._secret_cards:
+                        if turn := self.turn(card.turn_id):
+                            await setup_closed(self._owner_loops.get(turn.lane), card)
+                    return {"closed": True}
         raise invalid_params("There is no such card")
 
     async def cancel_owner_card(self, question):
@@ -4996,9 +4971,12 @@ class AgentService:
                                 report=report, failure=failure, composio_key_saved=composio is not None,
                                 composio_app=composio.server_id.partition(":")[2] if composio else "")
         language = report.language if report is not None else (apps or keys)[0].language if apps or keys else proposed[0]["language"]
-        session = (f"failure-{turn_id}" if failure else f"connect-{turn_id}") + (f"-{attempt}" if attempt > 1 else "")
-        result = await self.ask(session, origin.question, language, RESUMED, member_id=origin.member_id, conversation_id=origin.conversation_id, resumption=resumption)
-        tell_asked(self._notify, session, origin.member_id, origin.conversation_id, result)
+        if origin.chat_id or origin.source == "side":
+            result = await self.side_chats.resume(origin, resumption)
+        else:
+            session = (f"failure-{turn_id}" if failure else f"connect-{turn_id}") + (f"-{attempt}" if attempt > 1 else "")
+            result = await self.ask(session, origin.question, language, RESUMED, member_id=origin.member_id, conversation_id=origin.conversation_id, resumption=resumption)
+            tell_asked(self._notify, session, origin.member_id, origin.conversation_id, result)
         written = self._history.get(result["turn_id"]) if type(result.get("turn_id")) is int and result["turn_id"] else None
         return Resumed(written is not None and written.status != "error", tuple(resumption.made))
 
@@ -5167,9 +5145,9 @@ class AgentService:
                 question=ask.original_text if ask.original_text is not None else ask.text,
                 route="delegate",
                 prefix=_prefix(language, "understood") if speaker.is_raphael else "",
-                text=phrase(language, "handoff"),
-                status="done",
-                source=EXCHANGE_SOURCE,
+                text="",
+                status="running",
+                source=ask.source,
                 member_id=speaker.id, conversation_id=ask.conversation_id,
                 scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id,
                 source_turn_id=ask.turn_id or ask.source_turn_id,
@@ -5343,7 +5321,7 @@ class AgentService:
             return ToolResult(name,True,rooms.speech_context(source.room_id,source.thread_id))
         if name == "room_meeting":
             source = self._history.get(source_turn_id) if source_turn_id else None
-            if (not source or source.scope != 'private' or performer(source) != speaker.id
+            if (not source or not source.owner_chat or performer(source) != speaker.id
                     or not (owner_interactive or current.is_chief)):
                 return ToolResult(name,False,None,'blocked')
             rooms = getattr(team, 'rooms', None)
@@ -5457,7 +5435,8 @@ class AgentService:
             respondent = target.name or "Raphael"
             origin = self._history.get(source_turn_id) if source_turn_id else next(
                 (t for t in reversed(self._history.for_session(session_id)) if t.member_id == asker.id and t.scope != "quarantine"), None)
-            sources = owner_lines(self._conversation_of(target.id).context().turns)
+            conversation_id = self.conversations.main(target.id)
+            sources = owner_lines(self._conversation_of(target.id, conversation_id).context().turns)
             ask = _Ask(
                 history_generation=self._history_generation,
                 session_id=session_id,
@@ -5465,7 +5444,7 @@ class AgentService:
                 language=self.language,
                 source=EXCHANGE_SOURCE,
                 speaker=target.asked_by(asker),
-                conversation_id=self.conversations.main(target.id),
+                conversation_id=conversation_id,
                 source_turn_id=origin.id if origin else None,
                 scope="exchange",
                 peer=asker.id,
@@ -5483,6 +5462,9 @@ class AgentService:
                     if not self._record(ask, "exchange", "", "", "running", None, ledger, shared_files=files):
                         return False, relayed_answer(respondent, phrase(ask.language, "error"), sources), ""
                     result = await self._narrated(ask, settings, ledger)
+                except asyncio.CancelledError:
+                    self._finish(ask, "exchange", "understood", "", ledger, status=self._cancel_status(ask))
+                    raise
                 except AgentFailure as error:
                     failure = error
                 except Exception as exc:
@@ -5506,7 +5488,7 @@ class AgentService:
                 followup.loop.owner_input.closed = True
                 if isinstance(followup.loop, CliLoop):
                     followup.loop.cancel()
-                self._start_drain((followup.ask.speaker.id, followup.ask.conversation_id))
+                self._start_drain(followup.ask.lane)
 
     async def _go_on_after_admin(
         self, followup: _Followup, step: Step, made: list[dict], text: str, detail: str | None, ledger: Ledger,
@@ -5685,7 +5667,7 @@ class AgentService:
         if followup.loop is not None:
             loop = followup.loop
             loop.seen.append(result)
-            if result.name in ("web_search", *SEARCHES) and followup.ask.seen_urls is not None:
+            if result.name in ("web_search", "read_offers", *SEARCHES) and followup.ask.seen_urls is not None:
                 followup.ask.seen_urls.add_searched(result.data)
             if result.ok and call.tool.key == CREATE_MEMBER:
                 self._message(followup.ask, "event", phrase(
@@ -5880,7 +5862,7 @@ class AgentService:
         return _copy_text(last), "copy_last"
 
     def _open_question(
-        self, ask: _Ask, action: Action, route: str, text: str, ledger: Ledger, *, card: _CardSpec | None = None
+        self, ask: _Ask, action: Action, route: str, text: str, ledger: Ledger, *, card: _CardSpec | None = None, heading: str = ""
     ) -> dict:
         language = ask.language
         tier = max(Tier.T2, self._gate.tier(action.tool, action.args))
@@ -5926,10 +5908,16 @@ class AgentService:
             self._confirmation_cards.open(
                 card_id=pending.id, turn_id=turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="step" if local else "tool", service="", tool="local_exec" if local else action.tool,
-                summary=command if local else text, reason=card.reason if local and card else "", explain=card.explain if local and card else "",
+                summary=command if local else text, reason=card.reason if local and card else "", explain=card.explain if local and card else heading,
                 digest=pending.digest, always=False, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000),
-                context_only=not (local and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)))
+                context_only=not ask.side and not (local and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)))
+        return self._confirmation(ask, turn_id, confirm)
+
+    def _confirmation(self, ask, turn_id, confirm):
+        if ask.side and not ask.side.relay:
+            confirm["chat_id"] = ask.side.chat
+            self.side_chats.changed(turn_id)
         return {"status": "confirm", "turn_id": turn_id, "confirm": confirm}
 
     def _owner_decides_at_leisure(self, ask: _Ask, action: Action) -> bool:
@@ -6075,7 +6063,7 @@ class AgentService:
         self._running_requests[ask.session_id] = ask
         self._inflight[ask.session_id] = task
         self._inflight_members[ask.session_id] = ask.speaker.id
-        self._inflight_scopes[ask.session_id] = (ask.speaker.id, ask.conversation_id)
+        self._inflight_scopes[ask.session_id] = ask.lane
         try:
             return await task
         except asyncio.CancelledError:
@@ -6086,7 +6074,7 @@ class AgentService:
             if task.cancelled():
                 self._finish(ask, "answer", "understood", phrase(ask.language, "denied"), run.ledger,
                              status=self._cancel_status(ask))
-            self._leave(ask.session_id, task, (ask.speaker.id, ask.conversation_id))
+            self._leave(ask.session_id, task, ask.lane)
 
     async def _resume_narrated(
         self,
@@ -6121,7 +6109,7 @@ class AgentService:
         self._running_requests[session_id] = followup.ask
         self._inflight[session_id] = task
         self._inflight_members[session_id] = followup.ask.speaker.id
-        self._inflight_scopes[session_id] = (followup.ask.speaker.id, followup.ask.conversation_id)
+        self._inflight_scopes[session_id] = followup.ask.lane
         def finished(done):
             if done.cancelled():
                 if isinstance(followup.loop, CliLoop):
@@ -6134,7 +6122,7 @@ class AgentService:
                 self._failed(followup.ask, "answer", "error", followup.loop.ledger)
             elif (expired or replaced) and done.exception() is None:
                 tell_asked(self._notify, session_id, followup.ask.speaker.id, followup.ask.conversation_id, done.result())
-            self._leave(session_id, task, (followup.ask.speaker.id, followup.ask.conversation_id))
+            self._leave(session_id, task, followup.ask.lane)
         task.add_done_callback(finished)
         return task
 
@@ -6314,7 +6302,7 @@ class AgentService:
                 self._forget_removed_turns(member, removed, stopped_turn=turn.id)
         except Exception as error:
             logger.warning("Stop could not finish every step: %s", type(error).__name__)
-        returned = taken + returned
+        returned = [item for item in (*taken, *returned) if item]
         for ask in preparing:
             if self._attachment_store and any(not file.stored_id for file in ask.attachments):
                 await ask.files_ready.wait()
@@ -6484,11 +6472,12 @@ class AgentService:
         member = self._member_param(params)
         conversation = self.conversations.resolve(member, _opt_int(params, "conversation_id"))
         turn = self._history.get(_opt_int(params, "turn_id"))
-        if turn is None or turn.scope != "private" or turn.member_id != member or turn.conversation_id != conversation:
+        if (turn is None or not (turn.scope == "private" or turn.chat_id) or turn.member_id != member
+                or turn.conversation_id != conversation or turn.chat_id != params.get("chat_id")):
             raise invalid_params("there is no such message in this conversation")
         carried = set_reaction(self._conn, params, turn_id=turn.id)
         self._turn_changed(turn.id, member)
-        if params["message_key"] != "owner":
+        if not turn.chat_id and params["message_key"] != "owner":
             await self._reaction_asks.changed("turn", (turn.id, params["message_key"]), carried)
         return {"ok": True}
 
@@ -6650,22 +6639,24 @@ class AgentService:
             await cached.aclose()
         self._forget_cli_thread(conversation_id)
         with self._conn:
+            self.side_chats.clear(member, conversation_id)
             self._conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id = ?", (conversation_id,))
             self._conn.execute("DELETE FROM email_draft_versions WHERE draft_id IN (SELECT id FROM email_drafts WHERE conversation_id = ?)", (conversation_id,))
             for table in ("connect_cards", "secret_cards", "handback_cards", "permission_cards", "email_drafts"):
                 self._conn.execute(f"DELETE FROM {table} WHERE conversation_id = ?", (conversation_id,))
 
-    async def _stop_retracted_turn(self, turn):
+    async def _stop_retracted_turn(self, turn, *, supersede=False):
         session = turn.session_id
         running = self._running_requests.get(session)
         if running is not None and running.turn_id == turn.id:
+            running.superseded |= supersede
             task = self._inflight[session]
             await self._cancel({"session_id": session}, turn_id=turn.id)
             await asyncio.gather(task, return_exceptions=True)
         else:
             self._cancel_session_cards(session, turn.id)
             self._deny(self._confirmations.cancel_session(session, turn_id=turn.id))
-        if self._conn.execute("SELECT 1 FROM worker_tasks WHERE session_id=? AND turn_id=?", (session, turn.id)).fetchone():
+        if self._conn.execute("SELECT 1 FROM worker_tasks WHERE session_id=? AND ? IN (turn_id, source_turn_id)", (session, turn.id)).fetchone():
             await self._background.cancel_session(session, turn_id=turn.id)
 
     async def _history_retract(self, params: dict) -> dict:
@@ -6869,131 +6860,10 @@ class AgentService:
         member_id = self._member_param(params) if "member_id" in params else None
         return {"texts": self._history.sent(limit, member_id=member_id, room_id=room_id)}
 
-    def _turn_views(self, turns: list[Turn]) -> list[dict]:
-        ids = [turn.id for turn in turns if turn.id is not None]
-        from ..members.store import run_triggers
-        triggers = run_triggers(self._conn, ids)
-        steps = self._history.steps(ids)
-        held, acknowledgements = set(), {}
-        messages = self._history.messages(ids, held=held, acknowledgements=acknowledgements)
-        tasks = self._background.tasks_for_turns(ids)
-        asked = self._history.asked_from(ids)
-        resumed = [turn.source_turn_id for turn in turns if turn.source == RESUMED and turn.source_turn_id]
-        cards = self._cards.views([*ids, *resumed]) if self._cards is not None else {}
-        keys = self._secret_cards.views([*ids, *resumed]) if self._secret_cards is not None else {}
-        proposals = self._connection_proposals.views(ids) if self._connection_proposals else {}
-        hands = self._handbacks.views([*ids, *resumed]) if self._handbacks is not None else {}
-        permitted = self._permissions.views(ids) if self._permissions is not None else {}
-        drafted = self._drafts.views(ids) if self._drafts is not None else {}
-        template_cards = getattr(self._team, "template_cards", None)
-        templates = template_cards.views(ids) if template_cards else {}
-        messaging = getattr(self._secret_cards, "messaging", None)
-        pairings = messaging.cards.views(ids) if messaging and messaging.cards else {}
-        pages = self.pages.store.shown_in(ids)
-        reactions = private_reactions_for_turns(self._conn, ids)
-        questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
-        handoffs_by_turn = self._background.handoff_views_for_turns(ids)
-        delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
-        edited = self._history.version_counts(ids)
-        steps_of_tasks = self.proactive.step_origins(turns) if self.proactive is not None else {}
-        messages = self.proactive.current_cards(messages, turns) if self.proactive is not None else messages
-        work_ids = {int(turn.session_id.removeprefix("handoff:")) for turn in turns
-                    if turn.scope == "exchange" and turn.session_id.startswith("handoff:")
-                    and turn.session_id.removeprefix("handoff:").isdigit()}
-        works = self._history.get_many(work_ids)
-        views = []
-        for turn in turns:
-            task, task_steps = tasks.get(turn.id or 0, (None, []))
-            turn_steps = task_steps if turn.route == "routine" and task else (
-                [_step_view(step) for step in steps.get(turn.id or 0, [])] + task_steps)
-            handoffs = colleague_notes.events(self, turn, asked.get(turn.id or 0, []), handoffs_by_turn.get(turn.id, []))
-            shown = cards.get(turn.id or 0)
-            successful_resume = turn.source == RESUMED and not turn.session_id.startswith("failure-")
-            waited = [card for card in cards.get(turn.source_turn_id or 0, [])
-                      if card["state"] == "connected"] if successful_resume else None
-            asked_keys = keys.get(turn.id or 0)
-            saved_keys = [card for card in keys.get(turn.source_turn_id or 0, [])
-                          if card["state"] in {"saved", "resuming", "resumed"}] if successful_resume else None
-            asked_hands = hands.get(turn.id or 0)
-            given_back = hands.get(turn.source_turn_id or 0) if successful_resume else None
-            views.append(
-                {
-                    "id": turn.id,
-                    "created_at_ms": turn.created_at_ms,
-                    **({"rewind_candidate": True} if rewind.candidate(turn) else {}),
-                    **({"steering": True} if turn.steering else {}),
-                    **({"queue_seq": turn.queue_seq} if turn.queue_seq is not None else {}),
-                    **({"read_id": turn.read_id} if turn.read_id is not None else {}),
-                    **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
-                    "session_id": turn.session_id,
-                    "source": turn.source,
-                    "question": "" if turn.source == interruption.CONTINUATION else turn.question,
-                    **({"setup": True} if turn.session_id.startswith(SETUP_PREFIX) else {}),
-                    **({"routine": triggers[turn.id]} if triggers.get(turn.id) else {}),
-                    "route": turn.route,
-                    "prefix": turn.prefix,
-                    "text": turn.text,
-                    "detail": turn.detail,
-                    "status": "running" if turn.status == "queued" and turn.read_id is not None else turn.status,
-                    "failure": turn.failure,
-                    **({"unfinished_cause": why} if not task and (why := interruption.cause(turn)) else {}),
-                    "cost_usd": turn.cost_usd,
-                    "model": turn.model,
-                    "member_id": turn.member_id,
-                    "conversation_id": turn.conversation_id,
-                    "scope": turn.scope,
-                    "room_id": turn.room_id,
-                    "thread_id": turn.thread_id,
-                    "reactions": reactions.get(turn.id, {}),
-                    **({"member_reactions": acknowledgements[turn.id]} if turn.id in acknowledgements else {}),
-                    "peer_id": turn.peer_id,
-                    "attachments": list(turn.attachments or []),
-                    **({"quote": turn.quote} if turn.quote else {}),
-                    **({"version": edited[turn.id], "versions": edited[turn.id]} if edited.get(turn.id) else {}),
-                    "steps": turn_steps,
-                    "task": task,
-                    **({"handoffs": handoffs} if handoffs else {}),
-                    **({"delegates": delegates_by_turn[turn.id]} if delegates_by_turn.get(turn.id) else {}),
-                    **({"connectors": shown} if shown else {}),
-                    **({"resumed_apps": [card["app"] for card in waited]} if waited else {}),
-                    **({"resumed_app_names": [card["name"] for card in waited]} if waited else {}),
-                    **({"resumed_app_logos": [card["logo"] for card in waited]} if waited else {}),
-                    **({"secrets": asked_keys} if asked_keys else {}),
-                    **({"connection_proposals": proposals[turn.id]} if proposals.get(turn.id) else {}),
-                    **({"resumed_secrets": list(dict.fromkeys(card["name"] for card in saved_keys))} if saved_keys else {}),
-                    **({"computers": asked_hands} if asked_hands else {}),
-                    **({"resumed_computers": list(dict.fromkeys(card["app"] for card in given_back))} if given_back else {}),
-                    **({"permissions": permitted[turn.id or 0]} if permitted.get(turn.id or 0) else {}),
-                    **({"drafts": drafted[turn.id or 0]} if drafted.get(turn.id or 0) else {}),
-                    "pages": pages.get(turn.id or 0, []),
-                    **({"templates": templates[turn.id]} if templates.get(turn.id) else {}),
-                    **({"pairings": pairings[turn.id]} if pairings.get(turn.id) else {}),
-                    **({"owner_questions": questions[turn.id]} if questions.get(turn.id) else {}),
-                    **({"task_step": steps_of_tasks[turn.id]} if turn.id in steps_of_tasks else {}),
-                    **({"held_media": True} if turn.id in held else {}),
-                    "messages": messages.get(turn.id or 0, []),
-                }
-            )
-        return views
-
-    def _exchange_order(self, turn, *, works=None, messages=None):
-        if turn.scope != "exchange" or not turn.session_id.startswith("handoff:"):
-            return {}
-        work_id = turn.session_id.removeprefix("handoff:")
-        if not work_id.isdigit():
-            return {}
-        work = self._history.get(int(work_id)) if works is None else works.get(int(work_id))
-        if work is not None and (work.scope != "private" or work.source != "worker"
-                or work.member_id != turn.member_id or work.source_turn_id != turn.source_turn_id):
-            work = None
-        messages = self._history.messages([turn.id]).get(turn.id, []) if messages is None else messages
-        return {"brief_at_ms":turn.created_at_ms,"work_turn_id":work.id if work else None,
-                "work_created_at_ms":work.created_at_ms if work else None,
-                "report_at_ms":max((m["at_ms"] for m in messages if m["kind"] == "reply"), default=None)}
-
     async def stop_member(self, member_id: int) -> None:
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
+        await self.side_chats.aclose(member_id)
         await self._discard_inbox(member_id=member_id)
         sessions = {session for session, unfinished in self._history.sessions_of(member_id).items()
                     if unfinished or self._inflight_members.get(session, member_id) == member_id}
@@ -7026,6 +6896,7 @@ class AgentService:
                 if conversation.member_id == member_id:
                     conversation.clear_summary()
             with self._conn:
+                self.side_chats.clear(member_id)
                 self._conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id IN (SELECT id FROM conversations WHERE member_id = ?)", (member_id,))
             if self._memory is not None:
                 self._memory.forget_member_turns(member_id)
@@ -7058,6 +6929,8 @@ class AgentService:
                 task.cancel()
             await asyncio.gather(*background_writers, return_exceptions=True)
         self._cli_sessions.clear()
+        with self._conn:
+            self.side_chats.clear()
         deleted = self._history.clear()
         try:
             self._conversation.clear_summary()
@@ -7217,6 +7090,7 @@ class AgentService:
         detail: str | None = None,
         status: str = "done",
         failure: dict | None = None,
+        delivered: int = 0,
     ) -> dict:
         prefix = _prefix(ask.language, which) if ask.speaker.is_raphael else ""
         if status == "expired" and self._closing:
@@ -7237,11 +7111,9 @@ class AgentService:
             self._gate.clear_session(ask.session_id)
             self._close_turn_browser(turn_id, keep_page=status == "done")
         replies = []
-        if (ask.source != VOICE or not ask.speaker.is_raphael) and status != "confirm":
+        if status != "confirm" and (ask.replies or ask.source != VOICE or not ask.speaker.is_raphael):
             replies = ask.replies or ([text] if text and status != "superseded" else [])
-            from .answers import pending_replies
-            saved = [item["text"] for item in self._history.messages([turn_id]).get(turn_id, []) if item["kind"] == "reply"]
-            pending = pending_replies(saved, replies)
+            pending = replies[delivered:] if status != "superseded" else []
             for number, line in enumerate(pending):
                 self._message(ask, "reply", line, prefix, first=number == 0, last=number == len(pending) - 1)
             ask.replies = []
@@ -7257,12 +7129,7 @@ class AgentService:
 
     @staticmethod
     def _done(turn_id: int, language: str, which: str, text: str, *, silent: bool = False) -> dict:
-        reply = {
-            "status": "done",
-            "turn_id": turn_id,
-            "prefix": _prefix(language, which),
-            "text": text,
-        }
+        reply = {"status": "done", "turn_id": turn_id, "prefix": _prefix(language, which), "text": text}
         return _Silent(reply) if silent else reply
 
     def _traced(self, reply: dict) -> dict:
@@ -7304,13 +7171,15 @@ class AgentService:
             said = '\n\n'.join(saved or ask.replies)
             if said and said != text:
                 text = '\n\n'.join(filter(None, (said, text)))
+        if ask.side and ask.side.relay:
+            route = "exchange"
         if ask.exchange_speakers is not None:
             text = "\n\n".join(ask.replies) if ask.replies and status != 'cancelled' else text
             ask.exchange_answer = relayed_answer(ask.exchange_speakers[1], text, ask.exchange_owner_sources)
         try:
             cost = max(ledger.total - ask.cost_base, 0.0)
             if ask.turn_id and self._history.get(ask.turn_id) is None:
-                if ask.source in _NO_OWNER_WORDS:
+                if ask.side or ask.source in _NO_OWNER_WORDS:
                     return 0
                 ask.turn_id = 0
                 ask.recorded_steps = 0
@@ -7336,15 +7205,17 @@ class AgentService:
                         session_id=ask.session_id, question=question,
                         route="exchange" if ask.nested else route, prefix=prefix, text=text,
                         detail=detail, status=status, cost_usd=cost,
-                        source=ask.source, model=ledger.model, steps=ask.steps,
+                        source=ask.side.source if ask.side else ask.source, model=ledger.model, steps=ask.steps,
                         attachments=[a.metadata() for a in ask.attachments],
                         quote=ask.quote,
-                        member_id=member_id, peer_id=ask.peer,
+                        member_id=member_id, peer_id=member_id if ask.side and ask.side.relay else ask.peer,
                         conversation_id=ask.conversation_id,
                         source_turn_id=ask.source_turn_id,
-                        scope=ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
+                        scope="exchange" if ask.side else ask.scope, room_id=ask.room_id, thread_id=ask.thread_id, failure=failure,
                         in_transaction=True,
                     )
+                    if ask.side:
+                        self.side_chats.link(ask.side, turn_id)
                     if ask.channel_key:
                         self._inbox.receipts.claim(ask.channel_key, turn_id)
                     if shared_files:
@@ -7375,7 +7246,7 @@ class AgentService:
         if turn_id in self._consulting and status not in ("running", "confirm"):
             self._consulting.discard(turn_id)
             self._background.settle_asker(turn_id, answered=status == "done")
-        if self._memory is not None and not ask.nested and ask.source not in _NO_OWNER_WORDS and status not in ("running", "confirm"):
+        if self._memory is not None and not ask.side and not ask.nested and ask.source not in _NO_OWNER_WORDS and status not in ("running", "confirm"):
             try:
                 model = self._ask_settings(ask).model
                 if ask.conversation_id != self.conversations.main(member_id) and self._memory.may_spend(member_id):
@@ -7393,13 +7264,17 @@ class AgentService:
         return turn_id
 
     def _action_changed(self, ask: _Ask) -> None:
+        if ask.side and not ask.side.relay:
+            return self.side_chats.changed(ask.turn_id)
         if self._notify and ask.turn_id:
             self._notify("agent.turn", {"turn_id": ask.turn_id, "member_id": ask.speaker.id, "activity_only": True})
 
     def _turn_changed(self, turn_id: int, member_id: int | None = None) -> None:
-        if not turn_id or (self._notify is None and not self._predictions):
+        if not turn_id:
             return
         turn = self.turn(turn_id)
+        if turn and turn.source == "panel":
+            return self.side_chats.changed(turn_id)
         for saved, _ in list(self._predictions.values()):
             if (saved.id == turn_id and turn != saved or turn is not None and turn.scope == "private"
                     and turn.conversation_id == saved.conversation_id and turn.id != saved.id

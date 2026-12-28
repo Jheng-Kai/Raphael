@@ -390,15 +390,17 @@ class RpcDriver:
             if self.recorder.receipts:
                 reasons.append("failure_produced_receipt")
         elif cell.driver == "next-step":
-            result = await self.ask("Give me two short outlines in Traditional Chinese, then ask which version to draft using next_step. "
+            result = await self.ask("Give me two short outlines in Traditional Chinese, then offer a choice of drafts as buttons with send_message. "
                                     "Use the question 'Which version?' and options 'Short version' and 'Long version'.")
             turns, _ = await self.owner_view()
             expected = {"type": "next_step", "question": "Which version?", "options": ["Short version", "Long version"]}
             turn = next((item for item in turns if item["id"] == result.get("turn_id") and item["status"] == "done"), None)
-            saved = [message["text"] for message in turn["messages"] if message["kind"] == "event"] if turn else []
-            reasons = [] if json.dumps(expected) in saved else ["missing_saved_next_step"]
-            if not any(trace["name"] == "next_step" and trace["outcome"] == "ok" for trace in self.traces):
-                reasons.append("missing_successful_tool:next_step")
+            messages = turn["messages"] if turn else []
+            events = (json.loads(row["text"]) for row in messages if row["kind"] == "event")
+            saved = [event for event in events if event.get("type") == "next_step"]
+            reasons = [] if saved == [expected] else ["missing_saved_next_step"]
+            if not any(row["kind"] == "reply" and row["text"].strip() for row in messages):
+                reasons.append("missing_reply")
         elif cell.driver.startswith("diagnostic-"):
             tool = "self_check" if cell.driver == "diagnostic-self-check" else "raphael_help"
             result = await self.ask(cell.prompt + f" Use {tool} once, then explain the result.")
@@ -442,13 +444,13 @@ class RpcDriver:
                 valid = target is not None and target["schedule"]["time"] == ("09:00" if operation == "edit" else "08:00")
             if not valid:
                 reasons.append("routine_readback_failed")
-        elif cell.driver in (*OFFER_SEARCHES, "finance_card", "stock_quote", "sports_scores"):
+        elif cell.driver in (*OFFER_SEARCHES, "read_offers", "finance_card", "stock_quote", "sports_scores"):
             tool = cell.driver
             kind, request = {
                 "finance_card": ("balances", "Show a balances card for one cash account named Wallet with 25 USD."),
                 "search_flights": ("flights", "Find flights from London to Madrid one month from today for one adult in EUR. Show the flight card."),
                 "search_hotels": ("hotels", "Show a hotel card near London Bridge for one night a month from today. One adult, UK resident, GBP."),
-                "search_products": ("products", "Find blue cotton scarves delivered to the US in USD. Show a product card."),
+                "read_offers": ("products", "Search for blue cotton scarves in US stores, read prices from the product pages and show one product card."),
                 "stock_quote": ("stock", "Show a stock quote card for Apple with its price chart."),
                 "sports_scores": ("scores", "Show an NBA scores card for January 15, 2025."),
             }[tool]

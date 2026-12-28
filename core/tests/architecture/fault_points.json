@@ -173,8 +173,8 @@
     },
     {
       "point": "stream cut mid-tool call",
-      "end_state": "No half call runs; the reply is asked again and its words are said once.",
-      "tests": ["core/tests/brain/test_cut_stream.py::test_a_stream_cut_after_a_sentence_and_half_a_call_is_asked_again_and_says_it_once"]
+      "end_state": "No partial call runs. The stream retries once. Text beside the call stays private and the answer appears once.",
+      "tests": ["core/tests/brain/test_cut_stream.py::test_a_stream_cut_beside_a_call_retries_once_and_only_the_answer_is_public"]
     },
     {
       "point": "tool that never returns",
@@ -306,7 +306,7 @@
       "core/tests/brain/test_stream_fuzz.py::test_a_packet_with_choices_in_a_shape_nobody_sends_is_skipped"
     ],
     "IO-5": [
-      "core/tests/brain/test_cut_stream.py::test_a_stream_cut_after_a_sentence_and_half_a_call_is_asked_again_and_says_it_once",
+      "core/tests/brain/test_cut_stream.py::test_a_stream_cut_beside_a_call_retries_once_and_only_the_answer_is_public",
       "core/tests/agent/test_cut_reply_history.py::test_a_cut_reply_is_stored_once_with_the_words_the_owner_is_shown"
     ],
     "IO-11": ["core/tests/brain/test_adapter_conformance.py::test_every_adapter_tells_a_call_its_result_and_an_answer_the_same_way"],

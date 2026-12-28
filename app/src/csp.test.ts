@@ -37,26 +37,22 @@ describe("content security policy", () => {
     expect(scripts).not.toContain("'unsafe-inline'");
   });
 
-  test("sources are the app itself, its IPC, loopback desktop and allowed media/YouTube embeds: no wildcard host", () => {
-    const allowed = new Set(["'self'", "'none'", "data:", "ipc:", "http://ipc.localhost"]);
-    const mediaSources = new Set([...allowed, "https:", "blob:", "asset:", "http://asset.localhost", "raphael-media:", "http://raphael-media.localhost"]);
-    const frameHosts = new Set(["'self'", "http://127.0.0.1:*", "https://www.youtube-nocookie.com", "https://www.youtube.com"]);
-    for (const [name, sources] of policy()) {
-      for (const source of sources) {
-        if (source === "'unsafe-inline'") {
-          expect(name, "'unsafe-inline' is for style attributes only").toBe("style-src");
-        } else if (name === "frame-src") {
-          expect(frameHosts, `${name} ${source}`).toContain(source);
-        } else if (name === "img-src" || name === "media-src") {
-          expect(mediaSources, `${name} ${source}`).toContain(source);
-        } else {
-          expect(allowed, `${name} ${source}`).toContain(source);
-        }
-      }
-    }
-    expect(policy().get("frame-src")).toEqual(
-      expect.arrayContaining(["https://www.youtube-nocookie.com", "https://www.youtube.com"]),
-    );
+  test("document workers, local decoders and IPC are the only file reader exceptions", () => {
+    const media = ["'self'", "data:", "blob:", "https:", "asset:", "http://asset.localhost", "raphael-media:", "http://raphael-media.localhost"];
+    expect(Object.fromEntries(policy())).toEqual({
+      "default-src": ["'self'"],
+      "script-src": ["'self'", "'wasm-unsafe-eval'"],
+      "worker-src": ["'self'", "blob:"],
+      "style-src": ["'self'", "'unsafe-inline'"],
+      "img-src": media,
+      "media-src": media,
+      "frame-src": ["'self'", "http://127.0.0.1:*", "https://www.youtube-nocookie.com", "https://www.youtube.com"],
+      "connect-src": ["'self'", "ipc:", "http://ipc.localhost"],
+      "object-src": ["'none'"],
+      "base-uri": ["'none'"],
+      "frame-ancestors": ["'none'"],
+      "form-action": ["'none'"],
+    });
   });
 
   test("stored attachments load from the app's own media protocol as pictures and media only, never as scripts, frames or connections", () => {

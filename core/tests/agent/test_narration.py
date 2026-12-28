@@ -3,6 +3,7 @@ import json
 import threading
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 from raphael_core.agent.actions import is_action
@@ -15,6 +16,10 @@ from .test_plugins import plugins, calls  # noqa: F401
 def chat(text, *calls, call_id=None):
     return ChatTurn(text, [ChatToolCall(call_id or f"unnamed_call_{n}", name, args, json.dumps(args))
                            for n, (name, args) in enumerate(calls)], "fake/model", 0.3, 10, 10, 1)
+
+
+def send(text):
+    return ("send_message", message_args(text))
 
 
 def use(name, arguments):
@@ -88,8 +93,8 @@ async def test_a_failing_pending_write_does_not_fail_the_turn_and_the_charge_is_
     client.chats = [chat('{"prefix": "Answer", "text": "It is noon."}')]
     result = await typed(rig)
     assert result["status"] == "done" and result["text"] == "It is noon."
-    assert len(client.chat_calls) == 1
-    assert [tuple(row) for row in conn.execute("SELECT cost_usd, request_id, estimated FROM spend")] == [(0.3, None, 0)]
+    assert len(client.chat_calls) == len(client.reminders.calls) == 1
+    assert [tuple(row) for row in conn.execute("SELECT cost_usd, request_id, estimated FROM spend")] == [(0.3, None, 0), (0.0, None, 0)]
 
 
 async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig, client, conn):
@@ -103,7 +108,7 @@ async def test_a_viewer_note_and_cancelled_handoff_add_no_chat_messages(make_rig
         ready.set()
         await asyncio.Future()
 
-    client.chats = [chat(spoken, ("local_time", {})), pause]
+    client.chats = [chat("", send(spoken), ("local_time", {})), pause]
     task = asyncio.create_task(typed(rig, asked))
     try:
         await asyncio.wait_for(ready.wait(), 5)
@@ -147,7 +152,7 @@ def test_interrupted_write_requires_checking_but_interrupted_read_does_not(kind)
     assert result_class(False, kind, writes=False) == "failed_before_effect"
 
 
-async def test_the_first_tool_narration_is_a_message_and_later_ones_are_progress(make_rig, client):
+async def test_a_send_arrives_before_work_and_other_text_is_private(make_rig, client):
     notes = []
     rig = make_rig(notify=lambda method, data: notes.append((method, data)))
     client.decisions.append(decision("answer", time=0.95))
@@ -158,20 +163,20 @@ async def test_the_first_tool_narration_is_a_message_and_later_ones_are_progress
         assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply"]
         assert "I will check the current time." in next(m["text"] for m in turn["messages"] if m["kind"] == "reply")
         assert kwargs["messages"][-1]["role"] == "tool"
-        assert any(m.get("content") == "I will check the current time." for m in kwargs["messages"])
+        assert any(m.get("content") == "Private opening." for m in kwargs["messages"])
         return chat("I will confirm the date too.", ("local_time", {}), call_id="0")
 
     client.chats = [
-        chat("I will check the current time.", ("local_time", {}), call_id="0"), second,
-        chat(json.dumps({"prefix": "Answer", "text": "It is Friday.", "detail": ""})),
+        chat("Private opening.", send("I will check the current time."), ("local_time", {}), call_id="0"), second,
+        chat("", send("It is Friday.")), chat("Private ending."),
     ]
     result = await typed(rig)
-    assert result["text"] == "It is Friday."
+    assert result["messages"] == ["I will check the current time.", "It is Friday."]
     [turn] = await rig.turns()
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply", "progress", "reply"]
-    assert turn["messages"][-1]["text"] == "《Answer. It is Friday.》"
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply", "reply"]
+    assert turn["messages"][-1]["text"] == "It is Friday."
     assert len({data["turn_id"] for method, data in notes if method == "agent.turn"}) == 1
-    assert turn["cost_usd"] == pytest.approx(0.9)
+    assert turn["cost_usd"] == pytest.approx(1.2)
     events = rig.conn.execute('SELECT turn_id,tool,outcome FROM turn_tool_events ORDER BY id').fetchall()
     assert [tuple(event) for event in events] == [(turn['id'], 'local_time', 'ok')] * 2
 
@@ -285,7 +290,7 @@ async def test_a_permission_pauses_the_sequence_and_yes_continues_the_same_turn(
     assert calls == ["look", "note"]
     [turn] = await rig.turns()
     assert turn["status"] == "done"
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply", "progress", "reply"]
+    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["reply"]
     assert turn["cost_usd"] == pytest.approx(0.9)
     assert [m["role"] for m in client.chat_calls[1]["messages"]][-2:] == ["tool", "tool"]
 
@@ -355,7 +360,7 @@ async def test_a_resumed_turn_can_be_cancelled(make_rig, plugins, client):
         await asyncio.Event().wait()
 
     client.decisions.append(decision("answer"))
-    client.chats = [chat("I will save the example.", use("Notes__note", {"text": "example"})), slow]
+    client.chats = [chat("", send("I will save the example."), use("Notes__note", {"text": "example"})), slow]
     asked = await typed(rig)
     task = asyncio.create_task(rig.confirm(asked["confirm"]["id"]))
     await asyncio.wait_for(waiting.wait(), 2)
@@ -363,7 +368,7 @@ async def test_a_resumed_turn_can_be_cancelled(make_rig, plugins, client):
     await task
     [turn] = await rig.turns()
     assert turn["status"] == "cancelled"
-    assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == ["《Answer. I will save the example.》"]
+    assert [message["text"] for message in turn["messages"] if message["kind"] == "reply"] == ["I will save the example."]
     assert not turn["prefix"] and "cancel" not in json.dumps(turn["messages"]).lower() and "已取消" not in json.dumps(turn, ensure_ascii=False)
     assert turn["cost_usd"] >= 0.3
 

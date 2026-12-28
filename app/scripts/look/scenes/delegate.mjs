@@ -16,7 +16,7 @@ const group = states => ({
   delegateSteps: steps,
 });
 const view = (name, description, states) => scene(name, description, [
-  wait(line), click(line), wait(".peer-thread [data-subagent-steps]"), check(name),
+  wait(line), click(line), wait(".peer-thread [data-subagent-reply]"), check(name),
 ], group(states));
 
 export default [

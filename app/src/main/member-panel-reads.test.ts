@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AppContext, Member } from "./types";
 import { createMembers } from "./members-shell";
 import { setLocale } from "./i18n";
+import { clearRoomSelection, openGroupChat } from "./group-chats";
+import { closeMenu } from "./ui";
 
 const api = vi.hoisted(() => ({
   membersList: vi.fn(), membersViewing: vi.fn(), memberMessagingStatus: vi.fn(), memberMessagingSetEnabled: vi.fn(), telegramStatus: vi.fn(),
@@ -21,7 +23,11 @@ function mount(width: number, onSelect = vi.fn()) {
   api.core.mockResolvedValue({files: [], has_more: false});
   const app = {onEvent: () => () => {}, go: vi.fn(), device: () => ({})} as unknown as AppContext;
   let visible = true;
+  const listen = vi.spyOn(window, "addEventListener");
   const shell = createMembers({app, onSelect, visible: () => visible});
+  const keys = listen.mock.calls.filter(([type]) => type === "keydown");
+  listen.mockRestore();
+  onTestFinished(() => { for (const [type, handler, options] of keys) window.removeEventListener(type, handler, options); });
   document.body.append(shell.details, shell.settings.el);
   return {shell, hide() { visible = false; shell.hide(); }, show() { visible = true; shell.show(); }};
 }
@@ -29,6 +35,7 @@ function mount(width: number, onSelect = vi.fn()) {
 const library = () => api.core.mock.calls.filter(([method]) => method === "members.library").map(([, params]) => params.member_id);
 
 afterEach(() => {
+  closeMenu();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -273,5 +280,29 @@ test("the palette lists the people before the commands", async () => {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, metaKey: false, cancelable: true }));
   const rows = [...document.querySelectorAll<HTMLElement>("#app-popover [data-command]")].map(row => row.dataset.command!);
   expect(rows.slice(0, 3)).toEqual(["person:1", "person:2", "find"]);
+  expect(rows).toContain("side-chat");
+  expect(document.querySelector('[data-command="side-chat"]')?.textContent).toContain(";");
   expect([...document.querySelectorAll("#app-popover .side-search-label")].map(label => label.textContent)).toEqual(["團隊", "指令"]);
+});
+
+test("a group offers no side command and the built-in member has its own side chats", async () => {
+  const { shell, hide } = mount(1120);
+  await shell.load();
+  const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, cancelable: true }));
+  await openGroupChat(17);
+  try {
+    expect(press(";")).toBe(true);
+    expect(document.querySelector(".side-chat")).toBeNull();
+    press("k");
+    expect(document.querySelector('[data-command="find"]')).toBeTruthy();
+    expect(document.querySelector('[data-command="side-chat"]')).toBeNull();
+    closeMenu();
+  } finally {
+    clearRoomSelection();
+  }
+  shell.select(0);
+  expect(press(";")).toBe(false);
+  expect(document.activeElement).toBe(shell.details.querySelector(".side-chat .cmp-input"));
+  expect(api.core).toHaveBeenCalledWith("agent.history.side.list", expect.objectContaining({ member_id: 0 }));
+  hide();
 });

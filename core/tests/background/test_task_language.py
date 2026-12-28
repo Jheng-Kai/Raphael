@@ -4,7 +4,7 @@ import pytest
 
 from raphael_core.agent.history import AgentHistory
 from raphael_core.messaging.words import plain_replies
-from .conftest import Clock, call, report, turn, until
+from .conftest import Clock, call, report, say, turn, until
 
 ENGLISH = "I will read the notes one by one."
 CHINESE = "我先把筆記一份一份讀過"
@@ -33,26 +33,27 @@ async def test_an_api_tasks_notes_in_another_language_are_not_shown_and_its_repo
     turn_id = owner_turn(rig, question)
     rig.client.replies = [
         lambda **kwargs: turn(hidden, [call("local_time", {"n": 0}, "call-0")]),
-        lambda **kwargs: turn(shown, [call("local_time", {"n": 1}, "call-1")]),
-        lambda **kwargs: report("The notes are read.", prefix="Notice"),
+        turn("Private.", [say(shown, "start"), call("local_time", {"n": 1}, "call-1")]),
+        turn("", [say("The notes are read.", "report")]), turn("Private."),
     ]
     task_id = rig.service.submit(session_id="long", language="en", text=question, model="fake/model")
     rig.service.attach_turn(task_id, turn_id)
     await until(lambda: rig.task(task_id).state in ("done", "failed"), timeout=15)
     assert rig.task(task_id).state == "done"
-    assert any(shown in line for line in progress(rig)) and not any(hidden in line for line in progress(rig))
+    assert spoken(rig, turn_id) == [shown, "The notes are read."]
+    assert not any(hidden in line or shown in line for line in progress(rig))
     assert spoken(rig, turn_id)[-1] == "The notes are read."
 
 
 async def test_a_task_of_a_conversation_whose_language_is_not_known_holds_nothing_back(make_rig):
     rig = make_rig(clock=Clock())
     turn_id = owner_turn(rig, "ok")
-    rig.client.replies = [lambda **kwargs: turn(ENGLISH, [call("local_time", {"n": 0}, "call-0")]),
-                          lambda **kwargs: report("Done.", prefix="Notice")]
+    rig.client.replies = [turn("", [say(ENGLISH, "start"), call("local_time", {"n": 0}, "call-0")]),
+                          turn("", [say("Done.", "report")]), turn("Private.")]
     task_id = rig.service.submit(session_id="long", language="en", text="ok", model="fake/model")
     rig.service.attach_turn(task_id, turn_id)
     await until(lambda: rig.task(task_id).state in ("done", "failed"), timeout=15)
-    assert any(ENGLISH in line for line in progress(rig))
+    assert spoken(rig, turn_id) == [ENGLISH, "Done."] and not progress(rig)
 
 
 async def test_a_cli_tasks_notes_are_held_to_the_owners_language_too(make_rig, monkeypatch, tmp_path):
@@ -77,6 +78,9 @@ async def test_a_cli_tasks_notes_are_held_to_the_owners_language_too(make_rig, m
             yield Event("tool_start", data={"id": str(index), "name": "local_time"})
             await loop._tool(f"call-{index}", "local_time", {"n": index})
             yield Event("tool_end", data={"id": str(index), "ok": True})
+        assert not spoken(rig, turn_id) and not progress(rig)
+        await loop._tool("start", "send_message", {"message": CHINESE})
+        await loop._tool("result", "send_message", {"message": "筆記讀完了。"})
         yield Event("message", "筆記讀完了。", data={"id": "answer", "final": True})
         yield Event("final", "筆記讀完了。")
 

@@ -186,7 +186,7 @@ async def test_a_routine_refuses_a_rule_card_at_once_and_reports_it(make_rig, co
     from .test_members import ended
     finished = await ended(rig, task)
     assert finished.state != "waiting" and rig.service.waiting_questions() == []
-    assert calls == [] and finished.model_calls == 2
+    assert calls == [] and finished.model_calls == 3 and len(rig.client.reminders.calls) == 1
     assert "Notes" in finished.full_report and "approval" in finished.full_report
     assert "try again" in finished.full_report and "Notes__note" not in finished.full_report
     assert "The note is public." in str(rig.client.chat_calls[-1]["messages"])
@@ -298,7 +298,7 @@ async def test_routine_handoff_keeps_the_unattended_origin(conn, make_rig, plugi
         first = handoff
         if via == "room_post":
             room = (await rooms._create({"name": "Reports", "member_ids": [0, target.id]}))["room"]
-            first = call("room_post", {"room_id": room["id"], "text": "Please save the news."}, "post")
+            first = use("room_post", {"room_id": room["id"], "text": "Please save the news."}, "post")
         rig.client.replies = [turn(calls=[first])] + [respond] * 6
         if via == "ask_member":
             editor = member(team, name="Editor")

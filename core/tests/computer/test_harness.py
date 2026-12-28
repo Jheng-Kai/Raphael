@@ -1,6 +1,8 @@
 import asyncio
 import json
 
+from raphael_core.messaging.words import plain_replies
+
 from agent.test_narration import chat, use
 from .test_operate import operating, shell, PRESS_SEVEN  # noqa: F401
 
@@ -88,7 +90,9 @@ async def test_desktop_permission_resumes_the_same_harness_turn(operating, clien
     assert done['status'] == 'done' and done['turn_id'] == asked['turn_id']
     assert done['text'] == '已按下七。'
     [turn] = await operating.turns()
-    assert [m['kind'] for m in turn['messages']] == ['progress', 'event', 'event', 'event', 'reply']
+    assert [m['kind'] for m in turn['messages']] == ['event', 'event', 'event', 'reply']
+    assert plain_replies([turn["messages"][-1]["text"]]) == [done["text"]]
+    assert len(client.reminders.calls) == 1
     steps = [json.loads(m['text']) for m in turn['messages'] if m['kind'] == 'event']
     assert all(step['type'] == 'action' for step in steps) and len({step['id'] for step in steps}) == 1
     assert [step['state'] for step in steps] == ['running', 'paused', 'done'] and steps[-1]['outcome'] == 'ok'
@@ -126,7 +130,8 @@ async def test_cancel_a_desktop_permission_finishes_the_existing_turn_once(opera
     [turn] = await operating.turns()
     assert turn["status"] == "denied"
     assert len([m for m in turn["messages"] if m["kind"] == "reply"]) == 1
-    assert "Checking the calculator." in next(m["text"] for m in turn["messages"] if m["kind"] == "progress")
+    assert all(m["kind"] != "progress" and "Checking the calculator." not in m["text"] for m in turn["messages"])
+    assert not client.reminders.calls
     assert not any(op == "act" for op, args in shell.requests)
 
 

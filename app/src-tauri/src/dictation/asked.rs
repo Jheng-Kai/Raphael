@@ -1,6 +1,30 @@
 use super::*;
+use crate::commands::MainEvent;
+
+impl From<QuestionNews> for MainEvent {
+    fn from(news: QuestionNews) -> Self {
+        match news {
+            QuestionNews::Open(prompt) => Self::AgentQuestion(*prompt),
+            QuestionNews::Closed(id) => Self::AgentQuestionClosed { id },
+        }
+    }
+}
 
 impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<C, O, P, S> {
+    pub fn open_question(&self) -> Option<AskPrompt> {
+        let own = lock(&self.state).ask.as_ref().map(PendingAsk::remaining);
+        own.or_else(|| {
+            self.voice
+                .is_none()
+                .then(|| {
+                    self.typed_contexts()
+                        .iter()
+                        .find_map(|turn| turn.open_question())
+                })
+                .flatten()
+        })
+    }
+
     #[cfg(test)]
     pub fn on_answer(&self, id: &str, approved: bool, always: bool, in_app: bool) {
         self.on_answer_with_drafts(Confirmation {

@@ -3,6 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.agent.speaker import Speaker
 from raphael_core.agent.team import SKILL_ENTRY_CHARS, roster_prompt, skill_report
 from raphael_core.memory.terms import estimate_tokens
@@ -92,7 +94,8 @@ async def test_a_cli_turn_lists_the_same_skills_as_an_api_turn(make_rig, client,
             response = await servers[-1]._dispatch({"method": "tools/call", "id": 1, "params": {
                 "name": "use_tool", "arguments": {"name": "skill_read", "arguments": {"name": "code-review"}}}})
             seen.append((kwargs, response))
-            yield Event("final", "Done.")
+            await cli_send(kwargs, "Done.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

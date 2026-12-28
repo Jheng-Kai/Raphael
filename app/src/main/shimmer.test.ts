@@ -118,7 +118,8 @@ test("dimmed words under a light stay readable on every surface of both themes (
   const shareIn = (selector: string): number => Number(/--shimmer-dim: color-mix\(in srgb, currentColor (\d+)%, transparent\);/.exec(rule(selector))![1]) / 100;
   const block = (selector: string): string => new RegExp(`\\n${escape(selector)} \\{([\\s\\S]*?)\\r?\\n\\}`).exec(tokens)![1]!;
   const hex = (declarations: string, name: string): number[] => {
-    const value = new RegExp(`--${name}: #([0-9a-f]{6});`).exec(declarations)![1]!;
+    const [, value, alias] = new RegExp(`--${name}: (?:#([0-9a-f]{6})|var\\(--([a-z-]+)\\));`).exec(declarations)!;
+    if (!value) return hex(declarations, alias!);
     return [0, 2, 4].map(at => parseInt(value.slice(at, at + 2), 16));
   };
   const lightness = (rgb: number[]): number => rgb.map(c => c / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);

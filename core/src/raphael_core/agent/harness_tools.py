@@ -182,16 +182,6 @@ DEFINITIONS = {
          "revise": {"type": "boolean"}},
         ["to", "subject", "body"]),
 }
-NEXT_STEP = "next_step"
-DEFINITIONS[NEXT_STEP] = definition(
-    "Call it only if the owner has a decision or step, never to ask if they need anything else. Recommend the first option. "
-    "Call it before you answer, then write your whole answer as text; the card shows under it, so never point at the card.",
-    {"question": {"type": "string", "minLength": 1, "maxLength": 100},
-     "options": {"type": "array", "minItems": 1, "maxItems": 2,
-                 "items": {"type": "string", "minLength": 1, "maxLength": 24}}},
-    ["question", "options"],
-)
-DEFINITIONS[NEXT_STEP]["parameters"]["additionalProperties"] = False
 
 _PLAN_STEPS = {
     "type": "array", "maxItems": 8,
@@ -258,11 +248,14 @@ for name, command in COMMANDS.items():
     DEFINITIONS[name] = definition(command.guidance + " It acts on the owner's own computer, not yours. Open a browser only when explicitly asked to open it.", properties, required)
 
 DEFINITIONS.update(MEMORY_DEFINITIONS)
+SHOW_TAKES_AN_ADDRESS = ("show takes the url of a web page, picture or video seen in this conversation. "
+                         "To send a file from a computer into the chat, call attach_file with its path.")
+
 TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "show", "routine_list", "computer", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SHOW_PAGE, UPDATE_PAGE, SET_MY_JOB) or name in MEMORY_DEFINITIONS and name not in GROWTH_WRITES else Tier.T1 for name in DEFINITIONS if name not in COMMANDS}
 ROUTINE_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("routine_"))
 DEFINITIONS.update(ADMIN_TOOLS)
 TIERS.update(ADMIN_TIERS)
-TIERS.update({"connections_list": Tier.T0, NEXT_STEP: Tier.T0, **{name: Tier.T0 for name in PROACTIVE_TOOLS}})
+TIERS.update({"connections_list": Tier.T0, **{name: Tier.T0 for name in PROACTIVE_TOOLS}})
 
 
 def definitions_for(speaker):

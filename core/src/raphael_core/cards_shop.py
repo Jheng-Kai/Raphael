@@ -12,7 +12,7 @@ _LINK_FIELD = {"type": "string", "maxLength": 2000,
 _WORD = {"$ref": "#/$defs/text"}
 _URL = {"$ref": "#/$defs/https"}
 _SCORE = {"type": "number", "minimum": 0, "maximum": 5}
-_PRODUCT = record("title price currency store url", title=_WORD, photo=_URL, store=_WORD, url=_URL,
+_PRODUCT = record("title store url", title=_WORD, photo=_URL, store=_WORD, url=_URL,
                    price=PRICE, currency={"type": "string", "pattern": "^[A-Z]{3}$", "maxLength": 3},
                    old_price=PRICE, sold_out={"type": "boolean"}, rating=record("value count", value=_SCORE, count=COUNT),
                    sizes=rows(_WORD, 24), colours=rows(_WORD, 24), about=_WORD)
@@ -57,7 +57,9 @@ def _rating(rating):
 
 
 def _product(p):
-    parts = [p["title"], f'{p["currency"]} {p["price"]}']
+    parts = [p["title"]]
+    if "price" in p:
+        parts.append(f'{p["currency"]} {p["price"]}')
     if "old_price" in p:
         off = floor(100 * (p["old_price"] - p["price"]) / p["old_price"] + 0.5)
         parts.append(f'was {p["currency"]} {p["old_price"]} ({off}% off)')
@@ -84,7 +86,9 @@ def _products(v):
         if title:
             lines.append(title)
         for item in v[field]:
-            if "old_price" in item and item["old_price"] <= item["price"]:
+            if ("price" in item) != ("currency" in item):
+                return None
+            if "old_price" in item and ("price" not in item or item["old_price"] <= item["price"]):
                 return None
             lines.append(_product(item))
         if field == "items" and "verdict" in v:

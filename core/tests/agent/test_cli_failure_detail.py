@@ -63,7 +63,7 @@ async def test_early_exit_keeps_redacted_stderr_for_every_cli(tmp_path, monkeypa
     from raphael_core.agent.cli import drivers
     async def home(*args, **kwargs):
         (tmp_path / "workspace").mkdir(exist_ok=True)
-        return tmp_path, {}, None
+        return tmp_path, {}
     monkeypatch.setattr(drivers, "codex_home", home)
     monkeypatch.setattr(drivers, "antigravity_home", lambda *args, **kwargs: tmp_path)
     monkeypatch.setattr(drivers, "forget_antigravity_server", lambda *args: None)
@@ -139,7 +139,7 @@ async def test_tool_error_before_eof_is_not_classified_as_no_response(tmp_path, 
     from raphael_core.agent.cli import drivers
     async def home(*args, **kwargs):
         (tmp_path / 'workspace').mkdir(exist_ok=True)
-        return tmp_path, {}, None
+        return tmp_path, {}
     monkeypatch.setattr(drivers, 'codex_home', home)
     monkeypatch.setattr(drivers, 'antigravity_home', lambda *args, **kwargs: tmp_path)
     monkeypatch.setattr(drivers, 'forget_antigravity_server', lambda *args: None)

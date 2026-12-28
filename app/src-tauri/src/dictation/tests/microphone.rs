@@ -59,11 +59,11 @@ async fn the_first_press_after_the_microphone_was_allowed_records_in_both_modes_
             .with_microphone_gate(Arc::new(move || {
                 (!gate.load(std::sync::atomic::Ordering::SeqCst)).then_some(MIC_ASKED)
             }));
-            run(&c, down, 0).await;
+            run(&c, down.clone(), 0).await;
             run(&c, up, 900).await;
             assert_eq!(c.core().count("dictation.start"), 0);
             allowed.store(true, std::sync::atomic::Ordering::SeqCst);
-            run(&c, down, 5_000).await;
+            run(&c, down.clone(), 5_000).await;
             assert_eq!(c.core().count("dictation.start"), 1, "{mode:?} {down:?}");
             assert_eq!(c.phase(), Phase::Recording);
         }

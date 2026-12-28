@@ -3,6 +3,7 @@ import json
 import httpx
 
 import pytest
+from harness_kit import cli_send
 
 from agent.test_narration import chat, use
 from agent.test_service import until
@@ -94,13 +95,12 @@ async def test_api_turn_creates_the_requested_company_roles(setup, client):
 @pytest.mark.parametrize("mode,approved", [("ask", True), ("ask", False), ("plan", True)])
 @pytest.mark.parametrize("operation", ["member_create", "member_update"])
 async def test_cli_turn_applies_or_denies_the_whole_batch_through_http_mcp(setup, tmp_path, monkeypatch, mode, approved, operation):
+    from cli_signin_kit import command as signed_cli
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.agent.cli.drivers import Driver, Event
 
     rig, team = setup
-    (tmp_path / ".codex").mkdir()
-    (tmp_path / ".codex/auth.json").touch()
-    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["unused-test-boundary"]})
+    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
     rig.settings.set("agent_model", "cli:codex:test")
     rig.settings.set("action_mode", mode)
 
@@ -113,12 +113,14 @@ async def test_cli_turn_applies_or_denies_the_whole_batch_through_http_mcp(setup
         if kwargs.get("no_tools"):
             greetings.append(kwargs)
             assert kwargs["session"] is None
-            yield Event("final", "Hello, I am ready to help.")
+            await cli_send(kwargs, "Hello, I am ready to help.")
+            yield Event("final", "Private.")
             return
         runs.append(kwargs["user"])
         if len(runs) > 1:
             assert approved and "team_changes" in kwargs["user"]
-            yield Event("final", "Created COO, PM and RD.")
+            await cli_send(kwargs, "Created COO, PM and RD.")
+            yield Event("final", "Private.")
             return
         assert "COO, PM, RD" in kwargs["user"]
         assert "Discover tools to create and change members" in kwargs["system"]
@@ -225,11 +227,15 @@ async def test_nonprimary_keeps_work_tools_and_can_manage_in_the_owner_chat(setu
     result = await typed(rig, "Create an assistant called Added", one.id, language="en")
     offered = {item["function"]["name"] for item in client.chat_calls[0]["tools"]}
     assert "member_create" not in offered and "use_tool" in offered
-    assert {"routine_create", "memory_update", "connect_app", "request_secret", "ask_member", "handoff", "room_post"} <= offered
+    assert {"routine_create", "memory_update", "connect_app", "request_secret", "ask_member", "handoff", "delegate_task"} <= offered
     assert result["status"] == "done" and len(team.members.store.members()) == 3
     assert team.members.find("Added").role == "COO"
     with pytest.raises(RpcError, match="member-management"):
         await team.members.routine_tool(one.id, "routine_create", {"member_id": other.id, "title": "Denied", "prompt": "X", "schedule": {"kind": "daily", "time": "08:00"}})
+
+
+def greeting(call):
+    return {tool["function"]["name"] for tool in call["tools"]} <= {"send_message", "ask_owner"}
 
 
 @pytest.mark.parametrize("mode", ["ask", "direct"])
@@ -238,8 +244,9 @@ async def test_admin_turn_enforces_ten_creates_and_leaves_faces_to_the_app(setup
     rig.settings.set("action_mode", mode)
     calls = chat("Creating the team.", *(use("member_create", {"name": f"Member {i}", "role": "RD"}) for i in range(11)))
     replies = [calls, live_said("Draft ready."), live_said("Created ten members.")] if mode == "ask" else [calls, live_said("Created ten members.")]
+
     def answer(**kwargs):
-        return replies.pop(0) if kwargs["tools"] else live_said("Hello, I am ready to help.")
+        return live_said("Hello, I am ready to help.") if greeting(kwargs) else replies.pop(0)
     client.chats = [answer] * (len(replies) + 10)
     asked = await typed(rig, "Create eleven members", 0, language="en")
     if mode == "ask":
@@ -249,8 +256,8 @@ async def test_admin_turn_enforces_ten_creates_and_leaves_faces_to_the_app(setup
     assert len(roster) == 10
     assert all(item["avatar"] == "" for item in roster)
     await until(lambda: not rig.service._greeting_tasks)
-    management_calls = [call for call in client.chat_calls if call["tools"]]
-    greeting_calls = [call for call in client.chat_calls if not call["tools"]]
+    management_calls = [call for call in client.chat_calls if not greeting(call)]
+    greeting_calls = [call for call in client.chat_calls if greeting(call)]
     assert "member_create_limit" in management_calls[1]["messages"][-1]["content"]
     assert len(greeting_calls) == 10
 

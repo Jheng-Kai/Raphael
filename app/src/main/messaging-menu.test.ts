@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 test("right-clicking the Telegram bot, person or unplug opens no menu", () => {
-  document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), status });
+  document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), status, expanded: true });
   const section = document.querySelector(".msg")!;
   expect(section.querySelector("[data-overflow], [aria-haspopup=menu]")).toBeNull();
 
@@ -32,8 +32,9 @@ test("right-clicking the Telegram bot, person or unplug opens no menu", () => {
   }
 });
 
-test.each(["slack", "discord"] as const)("the paired person in %s is removed by a red trash, with no menu", kind => {
-  document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), kind, status, expanded: true });
+test.each(["telegram", "slack", "discord"] as const)("each of several paired people in %s has a red bin and no menu", kind => {
+  document.body.innerHTML = messagingHTML({ ...emptyMessagingView(), kind, status: { ...status, allowed: [...status.allowed, { name: "Bo", user_id: "43" }] }, expanded: true });
+  expect(document.querySelectorAll('[data-msg="user-remove"]')).toHaveLength(2);
   const button = document.querySelector('[data-msg="user-remove"]')!;
   expect(button.classList.contains("danger")).toBe(true);
   expect(button.getAttribute("aria-label")).toBe("移除 Ann");

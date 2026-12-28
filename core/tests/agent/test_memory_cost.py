@@ -3,6 +3,7 @@ from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
+from harness_kit import cli_send
 
 from raphael_core.agent import service as agent_module
 from raphael_core.agent.cli import loop as cli
@@ -88,7 +89,8 @@ def fake_cli(monkeypatch, rig, calls, *, overflow=None):
             return
         yield Event("session", kwargs["session"] or f"synthetic-native-{len(calls)}")
         yield Event("usage", data={"input_tokens": 1000, "context_window": 1000000})
-        yield Event("final", "Synthetic answer. " + "The planned review preserves the recorded scope and schedule. " * 8)
+        await cli_send(kwargs, "Synthetic answer. " + "The planned review preserves the recorded scope and schedule. " * 8)
+        yield Event("final", "Private.")
 
     monkeypatch.setattr(cli.Driver, "run", run)
 

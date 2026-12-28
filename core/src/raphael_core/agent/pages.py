@@ -419,6 +419,24 @@ def document(page, theme, state=None):
             + theme_script(theme) + _HELPER + content)
 
 
+def file_frame(theme):
+    policy = {"source": "mcp", "network": {}}
+    start = document({**policy, "html": "", "title": ""}, theme)
+    prefix = json.dumps(start).replace("<", "\\u003c")
+    body = """<!DOCTYPE html><meta charset="utf-8"><script>
+const data = new MessageChannel();
+data.port1.onmessage = ({data: bytes}) => {
+  data.port1.close();
+  const body = new TextDecoder().decode(bytes);
+  document.open();
+  document.write(""" + prefix + """ + body);
+  document.close();
+};
+parent.postMessage({raphaelPage:1, type:"file-ready"}, "*", [data.port2]);
+</script>"""
+    return body, page_csp(policy)
+
+
 def page_file(page):
     text = document(page, "light").replace(_HELPER, "", 1).replace(theme_script("light"), "", 1)
     policy = "; ".join(part for part in page_csp(page).split("; ") if not part.startswith("sandbox"))
@@ -505,11 +523,14 @@ class PageStore:
         self.conn.execute("DELETE FROM page_revisions WHERE page_id=? AND rev <="
                           " (SELECT rev-10 FROM pages WHERE id=?)", (page_id, page_id))
 
-    def listed(self, member_id, conversation_id, limit=5):
+    def listed(self, member_id, conversation_id, limit=5, *, chat=None):
+        place = ("p.turn_id IN (SELECT turn_id FROM agent_side_chat WHERE chat_id=?)" if chat
+                 else "t.source!='panel'")
         return [dict(row) for row in self.conn.execute(
-            "SELECT id, title, rev, source FROM pages WHERE member_id=? AND conversation_id IS ? AND version IS NULL"
-            " ORDER BY updated_at_ms DESC, rowid DESC LIMIT ?",
-            (member_id, conversation_id, limit))]
+            "SELECT p.id,p.title,p.rev,p.source FROM pages p JOIN agent_turns t ON t.id=p.turn_id "
+            f"WHERE p.member_id=? AND p.conversation_id IS ? AND p.version IS NULL AND {place} "
+            "ORDER BY p.updated_at_ms DESC,p.rowid DESC LIMIT ?",
+            (member_id, conversation_id, *((chat,) if chat else ()), limit))]
 
     def shown_in(self, turn_ids, version=None):
         found = {}
@@ -614,10 +635,14 @@ class PageHost:
                     token = url.path.removeprefix("/p/") if url.path.startswith("/p/") else ""
                     page_id = next((key for key, value in self.tokens.items() if secrets.compare_digest(value, token)), None)
                     page = self.store.get(page_id) if page_id else None
-                    if page is not None and not url.scheme and not url.netloc:
+                    if (page is not None or page_id == "") and not url.scheme and not url.netloc:
                         theme = parse_qs(url.query).get("theme", ["light"])[0]
                         theme = "dark" if theme == "dark" else "light"
-                        status, body, csp = 200, document(page, theme, self.store.state(page_id)).encode("utf-8"), page_csp(page)
+                        if page_id == "":
+                            text, csp = file_frame(theme)
+                        else:
+                            text, csp = document(page, theme, self.store.state(page_id)), page_csp(page)
+                        status, body = 200, text.encode("utf-8")
                 response = (f"HTTP/1.1 {status} { {200:'OK', 403:'Forbidden', 404:'Not Found'}[status]}\r\n"
                             "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n"
                             f"Referrer-Policy: {referrer}\r\nX-Content-Type-Options: nosniff\r\n"
@@ -645,6 +670,7 @@ class Pages:
 
     def register(self, router):
         router.register("pages.open", self.open)
+        router.register("pages.file_frame", self.file_frame)
         router.register("pages.video_base", self.video_base)
         router.register("pages.viewing", self.viewing)
         router.register("pages.state", self.keep_state)
@@ -665,11 +691,19 @@ class Pages:
             raise RpcError(NOT_FOUND, "The page is gone", {"kind": "page_gone"})
         return page
 
-    async def open(self, params):
-        page = self.of(params)
+    @staticmethod
+    def theme(params):
         theme = params.get("theme", "light")
         if theme not in ("dark", "light"):
             raise invalid_params("theme must be dark or light")
+        return theme
+
+    async def file_frame(self, params):
+        return {"url": await self.host.url("", self.theme(params))}
+
+    async def open(self, params):
+        page = self.of(params)
+        theme = self.theme(params)
         result = card(page)
         result.pop("fallback")
         result.pop("id")

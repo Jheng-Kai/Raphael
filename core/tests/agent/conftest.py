@@ -1,12 +1,15 @@
 import asyncio
 import inspect
+import json
 import threading
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.commands import NONE
 from raphael_core.background.tasks import Refused
-from raphael_core.brain.openrouter import Completion, Decision, ToolCall, ToolPlan
+from raphael_core.brain.meter import Usage
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Completion, Decision, ToolCall, ToolPlan
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +23,21 @@ def unseen_run(conn, turn_id):
     with conn:
         conn.execute("INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,turn_id,schedule_provenance)"
                      " VALUES(1,'running','routine:1','en','Look',?,'{\"silent\": true}')", (turn_id,))
+
+
+def prediction_reply(text="The outline is ready.", *, cache_read=300, calls=()):
+    usage = Usage(input=17, cache_read=cache_read, cache_write=7, output=8)
+    return ChatTurn(text, list(calls), "openai/gpt-6-luna", 0.001, usage.prompt, usage.output, 1, usage=usage)
+
+
+def prediction_args():
+    return message_args("The outline is ready.")
+
+
+def prediction_delivery(cache_read=300):
+    args = prediction_args()
+    sent = prediction_reply("", calls=[ChatToolCall("answer", "send_message", args, json.dumps(args))])
+    return sent, prediction_reply("Private.", cache_read=cache_read)
 
 
 class FakeBackground:
@@ -119,6 +137,8 @@ def actions():
 
 class FakeOpenRouter:
     def __init__(self):
+        from harness_kit import DeliveryReminders
+        self.reminders = DeliveryReminders()
         self.decisions = []
         self.replies = []
         self.texts = []
@@ -158,6 +178,8 @@ class FakeOpenRouter:
         return await self._answer(self.plans, self.plan_calls, kwargs, "plan_tools")
 
     async def chat_tools(self, **kwargs):
+        if self.reminders.handles(kwargs["messages"]):
+            return await self.reminders.answer(kwargs)
         return await self._answer(self.chats, self.chat_calls, kwargs, "chat_tools")
 
     @property

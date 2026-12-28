@@ -52,15 +52,17 @@ def pytest_configure(config):
 @pytest.fixture(autouse=True)
 def private_default_cli_home(tmp_path, monkeypatch):
     from raphael_core.agent.cli.discovery import CliBrains
+    from raphael_core.agent.cli.signin import scoped
     from raphael_core.integrations.imports import McpImports
 
+    monkeypatch.setattr("raphael_core.agent.cli.brains.codex.BUNDLED_BIN", tmp_path / "desktop" / "bin")
     original_brains, original_imports = CliBrains.__init__, McpImports.__init__
 
     def brains_init(self, *, home=None, environ=None, **kwargs):
         if home is None:
             home = tmp_path / "default-cli-home"
             if environ is None:
-                environ = {key: value for key, value in os.environ.items() if key != "CODEX_HOME"}
+                environ = {**scoped(os.environ, ""), "HOME": str(home), "USERPROFILE": str(home)}
         original_brains(self, home=home, environ=environ, **kwargs)
 
     def imports_init(self, home=None):

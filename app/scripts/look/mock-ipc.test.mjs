@@ -523,9 +523,41 @@ it("a member recording returns speech to its draft without adding a turn", async
   const count = data.turns.length, heard = vi.fn();
   const draft = {};
   Object.defineProperty(draft, "onmessage", { value: heard, enumerable: false });
-  await invoke("window_hotkey", { kind: "agent_down", memberId, conversationId });
-  await invoke("agent_voice_composed", { memberId, conversationId, text: "", draft });
-  await invoke("window_hotkey", { kind: "agent_up", memberId, conversationId });
-  expect(heard).toHaveBeenCalledExactlyOnceWith(data.conversationSamples.voiceReply.question);
+  await invoke("window_hotkey", { kind: "agent_down", memberId, conversationId, composer: { id: 1, draft } });
+  await invoke("window_hotkey", { kind: "agent_up", memberId, conversationId, composer: { id: 1 } });
+  await invoke("window_hotkey", { composer: { id: 1, keep: true } });
+  expect(heard.mock.calls.flat()).toEqual([{ phase: "listening" }, { phase: "processing" }, data.conversationSamples.voiceReply.question]);
   expect(data.turns).toHaveLength(count);
+});
+
+it("a group recording shows listening only on its own composer channel", async () => {
+  const target = {}, { data } = installMock(fixture, {}, target);
+  const { invoke } = target.__TAURI_INTERNALS__;
+  const count = data.turns.length, heard = vi.fn(), events = vi.fn();
+  const draft = Object.defineProperty({}, "onmessage", { value: heard });
+  const channel = Object.defineProperty({}, "onmessage", { value: events });
+  await invoke("main_events", { channel });
+  await invoke("window_hotkey", { kind: "agent_down", composer: { id: 14, draft } });
+  await invoke("window_hotkey", { kind: "agent_up", composer: { id: 14 } });
+  expect(heard).toHaveBeenCalledExactlyOnceWith({ phase: "listening" });
+  expect(events).not.toHaveBeenCalled();
+  expect(data.turns).toHaveLength(count);
+});
+
+it("a visible composer answers only after Send and keeps its original conversation", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: { ownerVoice: "answer" } }, target);
+  const { invoke } = target.__TAURI_INTERNALS__;
+  const { id: conversationId, member_id: memberId } = data.conversations[0];
+  const count = data.turns.length, heard = vi.fn();
+  const draft = Object.defineProperty({}, "onmessage", { value: heard });
+  const press = (kind, start) => invoke("window_hotkey", { kind, memberId, conversationId, composer: { id: 5, ...(start ? { draft } : {}) } });
+  await press("agent_down", true);
+  await press("agent_up");
+  for (const visible of [false, true]) await invoke("window_hotkey", { composer: { id: 5, visible } });
+  expect(data.turns).toHaveLength(count);
+  await press("agent_down");
+  await press("agent_up");
+  expect(data.turns).toHaveLength(count + 1);
+  expect(data.turns.at(-1)).toMatchObject({ member_id: memberId, conversation_id: conversationId });
+  expect(heard.mock.calls.flat()).toEqual([{ phase: "listening" }, { phase: "processing" }, { phase: "pasted" }]);
 });

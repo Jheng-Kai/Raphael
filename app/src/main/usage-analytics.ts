@@ -25,7 +25,7 @@ export interface UsageAnalyticsMount {
 
 const time = (ms: number): string => new Date(ms).toLocaleString(getLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-const WINDOW_NAMES = { fiveHour: "usage.fiveHour", weekly: "usage.weekly", weeklyOpus: "usage.weeklyOpus", weeklySonnet: "usage.weeklySonnet" } as const;
+const WINDOW_NAMES = { fiveHour: "usage.fiveHour", weekly: "usage.weekly", weeklyOpus: "usage.weeklyOpus", weeklySonnet: "usage.weeklySonnet", monthly: "usage.monthly" } as const;
 
 export function untilText(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
@@ -60,12 +60,14 @@ function windowHTML(name: string, source: string | undefined, w: CliAllowanceWin
 }
 
 export function allowanceCardsHTML(allowance: CliAllowances, now = Date.now()): string {
+  const periods = Object.keys(WINDOW_NAMES);
   return allowance.brains.map((brain) => {
     const cli = CLIS.find((c) => c.id === brain.id), name = subscriptionName(brain.id, brain.name);
+    const windows = [...brain.windows].sort((a, b) => periods.indexOf(a.period) - periods.indexOf(b.period));
     const quota = allowance.quotas?.find((q) => q.provider === brain.id);
     return `<article class="run-subscription" data-allowance="${esc(brain.id)}">${head(cli?.mark ?? brain.id, name, t("brains.subscription"))}` +
       (quota ? `<p class="run-quota"><strong>${t("runs.exhausted")}</strong><small>${quota.reset_at_ms ? `${t("runs.resets")} ${esc(time(quota.reset_at_ms))}` : t("runs.resetUnknown")}</small></p>` : "") +
-      (!brain.windows.length ? `<p class="run-allowance-unavailable">${t("missing.allowanceUnknown")}</p>` : brain.windows.map((w) => windowHTML(name, brain.source, w, now, drawsCredits(brain.credits))).join("")) +
+      (!windows.length ? `<p class="run-allowance-unavailable">${t("missing.allowanceUnknown")}</p>` : windows.map((w) => windowHTML(name, brain.source, w, now, drawsCredits(brain.credits))).join("")) +
       (creditsText(brain.credits) ? `<p class="run-credits">${esc(creditsText(brain.credits))}</p>` : "") +
       `</article>`;
   }).join("");

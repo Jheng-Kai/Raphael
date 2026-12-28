@@ -1,6 +1,7 @@
 import json
 from typing import Any
 
+from ..agent.history import hidden_sql
 from ..worker.guards import neutralize
 
 LAST_REPORT_CHARS = 1500
@@ -50,6 +51,10 @@ def manual(conn, task):
 
 def check_result(run, ref, alias, args, ok, denials=None):
     if not run.from_routine:
+        if ok:
+            run.unfinished.pop(alias, None)
+        else:
+            run.unfinished[alias] = []
         return
     from .routine_report import refusals, app_calls
     from .snapshot import USE
@@ -86,27 +91,35 @@ def incomplete(language, run):
 
 
 def quiet_result(conn, task, run, report, patrol):
+    from ..agent.chat_messages import pass_marker
     from .final import ends_silent
-    passed = patrol and ends_silent(report.detail or report.text)
-    personal = task.routine_id and not patrol and report.text.strip() == "(pass)" and manual(conn, task) is not None
+    marker = pass_marker(report.text) and not report.detail
+    if marker and not task.routine_id:
+        if run.denials or run.last_refused:
+            return False, "blocked"
+        if run.unfinished:
+            return False, "failed"
+        return True, None
+    personal = task.routine_id and not patrol and marker and manual(conn, task) is not None
+    passed = marker or patrol and ends_silent(report.detail or report.text)
     if personal or passed and (run.unfinished or run.owner_joined or failure(run.succeeded, run.last_refused, run.tool_calls)):
-        if not may_withhold(conn, task, run, report):
+        if not may_withhold(run, report):
             return False, "routine_refused" if run.last_refused or run.routine_denials else "routine_nothing"
         return True, None
     return passed, None
 
 
-def may_withhold(conn, task, run, report):
-    return (manual(conn, task) == 0 and report.text.strip() == "(pass)" and not report.detail
+def may_withhold(run, report):
+    return (report.text.strip() == "(pass)" and not report.detail
             and all(line.strip() == "(pass)" for line in report.messages) and len(report.messages) <= 1
-            and run.succeeded and not run.unfinished and not run.owner_joined
+            and not failure(run.succeeded, run.last_refused, run.tool_calls) and not run.unfinished and not run.owner_joined
             and not run.routine_denials and not run.attachment_outputs and not run.handoff_receipts)
 
 
 def last_run(self, task) -> str:
     from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
-    runs = ("SELECT r.turn_id, r.started, r.status, t.status IS 'withdrawn' AS passed FROM routine_runs r"
+    runs = (f"SELECT r.turn_id, r.started, r.status, {hidden_sql('t')} AS passed FROM routine_runs r"
             " LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=? AND r.finished IS NOT NULL AND r.turn_id IS NOT ?")
     row = self._metrics_conn.execute(f"{runs} ORDER BY r.id DESC LIMIT 1", (task.routine_id, task.turn_id)).fetchone()
     zone_name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")

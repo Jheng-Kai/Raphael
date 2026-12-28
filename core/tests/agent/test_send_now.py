@@ -4,6 +4,7 @@ import httpx
 from types import SimpleNamespace
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
@@ -50,7 +51,12 @@ def cli_rig(make_rig, monkeypatch, tmp_path, brain, *, reads=False, block=1):
                 await state.release.wait()
                 if reads:
                     state.results.append(await loop._tool("t1", "local_time", {}))
-            yield Event("final", f"Answer {number}")
+            [loop] = rig.service._cli_loops
+            if reads or loop._responding:
+                await loop._tool("answer", "send_message", message_args(f"Answer {number}"))
+            else:
+                assert loop.delivery.send("answer", message_args(f"Answer {number}")).ok
+            yield Event("final", "Private.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
     rig.service._cli_brains.home = tmp_path
@@ -201,7 +207,9 @@ async def test_send_now_ends_a_turn_whose_tool_is_waiting_for_the_owner(make_rig
                     name = listed.json()["result"]["tools"][0]["name"]
                     await client.post(kwargs["endpoint"], headers=headers, json={
                         "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": {}}})
-            yield Event("final", f"Answer {len(calls)}")
+            [loop] = rig.service._cli_loops
+            await loop._tool("answer", "send_message", message_args(f"Answer {len(calls)}"))
+            yield Event("final", "Private.")
 
     monkeypatch.setattr(cli, "Driver", Driver)
     rig.service._cli_brains.home = tmp_path

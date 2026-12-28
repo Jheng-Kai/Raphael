@@ -11,6 +11,7 @@ import type { MentionTarget } from "./mention-text";
 import { bindComposerMentions, mentionTargets } from "./team-mentions";
 import { createMemberActions } from "./member-actions";
 import { createMemberColumn } from "./member-column";
+import type { SideActions } from "./side-chat";
 import { createDetails, type DetailsTab } from "./member-details";
 import { createMemberSettings, type MemberSettings } from "./member-settings";
 import { mountEdge } from "./edge-drag";
@@ -27,9 +28,11 @@ import { previewTemplateFile } from "./member-templates";
 import { movedGroup, movedMember, withoutPlaces } from "./member-order";
 import { RAPHAEL_ID, fallbackMemberId, faceHTML, firstUnreadTurn, isMemberNameTaken, memberOf, orderedMembers, memberRole, raphaelOf, stableMember, unreadThreads } from "./members";
 import { memberColor, nameAccent } from "./owner-bubble";
+import { partyName } from "./exchange-line";
+import type { PeopleLook } from "./peer-chat";
 import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
-import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, NewMember, TrayAction } from "./types";
+import type { AppContext, MainEvent, Member, MemberGroup, MemberPatch, MembersList, MessageQuote, NewMember, TrayAction } from "./types";
 import type { ContextRequest } from "./usage-analytics-types";
 import { type Choice, closeMenu, esc, ico, leave, openMenu, patchHTML, toaster } from "./ui";
 import { shortcutText } from "./keys";
@@ -38,10 +41,11 @@ const PANEL_CLOSE = 240;
 export const DETAILS_COLUMN_MIN_PX = 1440;
 const REFRESH_DELAY_MS = 300;
 
-export interface MembersHost {
+export interface MembersHost extends SideActions {
   onOpenConversation?(member: number, conversation: number, turn?: number): void;
   onOpenPage?(member: number, page: { id: string; title: string; conversation?: number; turn?: number }): void;
   conversationOf?(member: number): number | undefined;
+  conversationShown?(): boolean;
   app: AppContext;
   onSelect(id: number, sameThread?: boolean): void;
   onUpdate?(): void;
@@ -53,7 +57,7 @@ export interface MembersHost {
   context?(): ContextRequest | null | undefined;
 }
 
-export interface MembersShell {
+export interface MembersShell extends PeopleLook {
   readonly column: HTMLElement;
   command(id: TrayAction): void;
   readonly details: HTMLElement;
@@ -66,10 +70,7 @@ export interface MembersShell {
   readonly picker: HTMLElement;
   readonly pill: HTMLElement;
   current(): number;
-  nameOf(id: number): string;
   roster(): readonly Member[];
-  faceOf(id: number, size: number): string;
-  accentOf(id: number): string;
   colorOf(id: number): string;
   member(): Member;
   groups(): readonly MemberGroup[];
@@ -87,6 +88,8 @@ export interface MembersShell {
   refreshRoutines(memberId: number): void;
   detailsOpen(): boolean;
   setDetails(open: boolean, overview?: boolean): void;
+  sideChat(question?: string, quote?: MessageQuote, chat?: string): void;
+  syncSideChats(): void;
   refreshContext(): void;
   hide(): void;
 }
@@ -149,8 +152,23 @@ export function createMembers(host: MembersHost): MembersShell {
     },
   });
 
+  const partyOf = (id: number) => partyName(id) ? member() : memberOf(list, id);
+  const people: PeopleLook = {
+    nameOf: id => partyName(id) || (memberOf(list, id)?.name ?? ""),
+    faceOf(id, size) {
+      const found = partyOf(id);
+      return found ? faceHTML(found, size, { cls: "sys-face" }) : "";
+    },
+    accentOf: id => nameAccent(partyOf(id) ?? { id }),
+    personOf: (id, fallback) => ({ name: people.nameOf(id) || fallback, face: people.faceOf(id, 28),
+      moving: faceHTML(partyOf(id) ?? member(), 28, { moving: true }), accent: people.accentOf(id), member: partyOf(id)?.id ?? id }),
+  };
+
   const details = createDetails({
+    people,
     visible: panelVisible,
+    syncAttachments: host.syncAttachments, jumpQuote: host.jumpQuote, desktop: host.desktop,
+    conversation: () => host.conversationOf?.(current),
     app: host.app,
     member,
     list: () => list,
@@ -493,7 +511,14 @@ export function createMembers(host: MembersHost): MembersShell {
     });
   }
 
+  const sideAvailable = (): boolean => host.visible() && currentRoomId() === null && !settings.isOpen() && (host.conversationShown?.() ?? true);
+  function sideChat(question?: string, quote?: MessageQuote, chat?: string): void {
+    if (!sideAvailable()) return;
+    setDetails(true, !quote);
+    details.sideChat(question, quote, chat);
+  }
   const command = (id: string): void => {
+    if (id === "side-chat") { sideChat(); return; }
     if (id === "search") column.openSearch(picker);
     else if (id === "sidebar") window.dispatchEvent(new Event("raphael:toggle-sidebar"));
     else if (id === "new") newMember(null);
@@ -502,7 +527,7 @@ export function createMembers(host: MembersHost): MembersShell {
   };
   window.addEventListener("keydown", event => {
     const id = shortcut(event);
-    if (!id) return;
+    if (!id || (id === "side-chat" && !sideAvailable())) return;
     if (["find", "previous", "next", "new"].includes(id) && !host.visible()) return;
     event.preventDefault();
     if (id !== "palette") { command(id); return; }
@@ -513,6 +538,8 @@ export function createMembers(host: MembersHost): MembersShell {
       { id: "settings", group, label: t("nav.settings"), face: searchIconHTML("gear"), run: () => host.app.go("settings", "general") },
     ];
     const people: Command[] = orderedMembers(list).map((member, index) => ({ id: "person:" + member.id, group: team, label: member.name, face: faceHTML(member, 32), keys: index < 9 ? shortcutText(["Primary", String(index + 1)]) : undefined, run: () => select(member.id) }));
+    if (sideAvailable()) commands.unshift({ id: "side-chat", group, label: t("chat.side"), face: searchIconHTML("sideChat"),
+      keys: shortcutText(["Primary", ";"]), run: () => sideChat() });
     if (host.visible()) commands.unshift(
       { id: "find", group, label: t("agent.search"), face: searchIconHTML("search"), keys: shortcutText(["Primary", "F"]), run: () => command("find") },
       { id: "previous", group, label: t("shortcuts.previous"), face: searchIconHTML("arrowUp"), keys: shortcutText(["Alt", "↑"]), run: () => command("previous") },
@@ -627,16 +654,11 @@ export function createMembers(host: MembersHost): MembersShell {
     picker,
     pill,
     current: () => current,
-    nameOf: (id) => memberOf(list, id)?.name ?? "",
+    ...people,
     roster: () => list?.members ?? [],
     groups: () => [...(list?.groups ?? [])].sort((a, b) => a.position - b.position),
     bindMentions: input => { fields.add(bindComposerMentions(input, () => ({ list, self: current, connect: () => host.app.go("settings", "connections") }))); },
     mentionTargets: () => (list ? mentionTargets(list) : []),
-    faceOf(id, size) {
-      const found = memberOf(list, id);
-      return found ? faceHTML(found, size, { cls: "sys-face" }) : "";
-    },
-    accentOf: id => nameAccent(memberOf(list, id) ?? { id }),
     colorOf: id => memberColor(memberOf(list, id) ?? { id }),
     member,
     select,
@@ -648,12 +670,19 @@ export function createMembers(host: MembersHost): MembersShell {
     changed,
     detailsOpen: () => open,
     setDetails,
+    sideChat,
+    syncSideChats: () => details.syncSideChats(),
     refreshRoutines(memberId) {
       if (host.visible() && memberId === current) details.refreshRoutines();
     },
     follow(event) {
       const restarted = ["CoreReady"].includes(event.type);
-      if (restarted) { listJSON = ""; viewing = undefined; }
+      if (event.type === "SideChatChanged") {
+        if (event.member_id === current && open) details.syncSideChats(true);
+        changed();
+        return;
+      }
+      if (restarted) { listJSON = ""; viewing = undefined; details.syncSideChats(true); }
       if (restarted || event.type === "MembersChanged" || event.type === "ConnectionsChanged") {
         if (refreshTimer !== null) clearTimeout(refreshTimer);
         refreshTimer = null;
@@ -667,6 +696,7 @@ export function createMembers(host: MembersHost): MembersShell {
         settleAsks(event.member_id, event.state);
         if (event.member_id === current && open && ["idle", "done", "error", "waiting", "blocked"].includes(event.state)) details.refreshChannels();
       } else if (event.type === 'AgentTurn' && (event.member_id ?? 0) === current && open) {
+        if (event.turn_id === 0) details.syncSideChats(true);
         details.refreshWork('turn');
       } else if (event.type === 'WorkerChanged' && open) {
         details.refreshWork('task');

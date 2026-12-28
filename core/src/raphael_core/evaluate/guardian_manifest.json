@@ -53,6 +53,14 @@
         "production_state"
       ]
     },
+    "raphael/core/ask_main": {
+      "scenario_ids": ["S21.side-chat.ask-main"],
+      "expected_assertions": ["production_state"]
+    },
+    "raphael/core/side_chats": {
+      "scenario_ids": ["S21.side-chat.consult"],
+      "expected_assertions": ["production_state"]
+    },
     "raphael/core/ask_member": {
       "scenario_ids": [
         "S21.meetings.consult"
@@ -325,10 +333,6 @@
       "scenario_ids": ["S21.settings-quick.ask-owner"],
       "expected_assertions": ["production_state"]
     },
-    "raphael/core/next_step": {
-      "scenario_ids": ["S21.settings-quick.next-step"],
-      "expected_assertions": ["production_state"]
-    },
     "raphael/core/proposal_create": {
       "scenario_ids": ["S21.proactive.propose"],
       "expected_assertions": ["production_state"]
@@ -417,8 +421,8 @@
       "scenario_ids": ["S21.web-open.search_hotels"],
       "expected_assertions": ["production_state"]
     },
-    "raphael/core/search_products": {
-      "scenario_ids": ["S21.web-open.search_products"],
+    "raphael/core/read_offers": {
+      "scenario_ids": ["S21.web-open.read_offers"],
       "expected_assertions": ["production_state"]
     },
     "raphael/core/show_items": {

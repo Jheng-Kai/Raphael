@@ -1,3 +1,4 @@
+import json
 import re
 
 _BLOCK = re.compile(r"<handback>\s*(.*?)\s*</handback>", re.S | re.I)
@@ -50,6 +51,17 @@ def title(request: str) -> str:
     line = _LABEL.sub("", line, count=1)
     first = re.split(r"(?<=[.!?。！？;；])\s*", line, maxsplit=1)[0] or line
     return first if len(first) <= TITLE_CHARS else first[:TITLE_CHARS - 1].rstrip() + "…"
+
+
+def waits_for_work(task):
+    return task.dispatch_policy == "alarm" and "work" in json.loads(task.schedule_provenance or "{}")
+
+
+def stoppable_task(task, jobs):
+    command = task.dispatch_policy == "alarm" and (task.idempotency_key or "").startswith("command:")
+    name = json.loads(task.schedule_provenance)["description"] if command else title(task.text)
+    state = "running" if task.idempotency_key in jobs else task.state
+    return {"task_id": task.id, "title": name, "state": state, "member_id": task.member_id}
 
 
 def internal_ids(text: str) -> list[str]:

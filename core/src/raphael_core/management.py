@@ -334,6 +334,8 @@ OWNER_ONLY = {
     **dict.fromkeys(("folders.info", "folders.switch_branch", "folders.member"), "Project folders belong to the owner."),
     "pages.export": "Only the owner's press saves a report or an HTML page as a file, through the shell, which names no folder the window gives.",
     "pages.state": "What the owner left on a page is kept only from the frame the owner's window shows; a model never writes it.",
+    **dict.fromkeys(("agent.history.side.list", "agent.history.side.read", "agent.history.side.ask", "agent.history.side.stop", "agent.history.side.delete"),
+                    "Only the owner opens, reads or changes a private side chat."),
     "agent.history.rewind": "Only the owner can go back to an earlier message.",
     "agent.history.version": "Only the owner reads an earlier version of a message they edited; a model reads the newest alone.",
     "agent.predict_next": "The owner's composer can request a prediction for its private conversation.",
@@ -362,7 +364,8 @@ OWNER_ONLY = {
     **dict.fromkeys(("computer.viewer_clipboard", "computer.viewer_put_file"),
                    "The owner's own paste, copy and files through the computer's screen they view."),
     "computer.lifecycle": "Restarting, updating, repairing or resetting a member computer is the owner's maintenance; reset removes a workspace.",
-    "computer.message_paths": "The owner's press on a path in a reply opens or reveals it on the owner's PC, inside trusted folders only.",
+    **dict.fromkeys(("computer.message_paths", "computer.file_view"),
+                   "A file opens for the owner only inside trusted folders or by a verified delivery."),
     **dict.fromkeys(("audio.monitor", "models.ensure", "models.local_use", "models.local_cancel", "models.local_delete"),
                    "Device and downloaded speech-model settings belong to the owner."),
 }
@@ -377,8 +380,8 @@ INTERACTION_RPCS = {
                    "Owner composer file selection and bounded upload; not model management tools."),
     "routines.run": "Only the owner's explicit routine test starts a manual run through the existing worker.",
     "skills.library.cancel_import": "The owner's cancel of the import their own dialog started; it stops work and changes nothing.",
-    **dict.fromkeys(("members.viewing", "members.greet", "rooms.send", "rooms.transcribe", "agent.history.stop", "agent.history.retract", "agent.history.send_now",
-                     "worker.cancel", "worker.rerun", "pages.open", "pages.viewing", "pages.video_base"),
+    **dict.fromkeys(("members.viewing", "members.greet", "rooms.send", "agent.history.stop", "agent.history.retract", "agent.history.send_now",
+                     "worker.cancel", "worker.rerun", "pages.open", "pages.file_frame", "pages.viewing", "pages.video_base"),
                    "Existing owner conversation, work or presentation entry; not team administration."),
 }
 OWNER_ONLY_SETTINGS = {
@@ -412,11 +415,11 @@ OWNER_ONLY_SETTINGS = {
 
 READ_ONLY_RPCS = frozenset("""
 agent.history.list agent.history.search agent.history.sent agent.history.subagent
-attachments.get audio.devices background.questions.list background.waiting.list
+attachments.get attachments.read audio.devices background.questions.list background.waiting.list
 brains.cli chatgpt.models chatgpt.status computer.viewer_status computer.wallpaper
 connectors.catalog connectors.categories connectors.status connectors.toolkit connectors.tools
 history.list integrations.audit integrations.catalog integrations.discover
-integrations.inventory integrations.preview languages.list links.preview members.list members.library members.library_file
+integrations.inventory integrations.preview languages.list links.preview members.list members.library
 members.picture members.tool_choices members.unread messages.search messaging.discord.status
 messaging.slack.status messaging.telegram.status messaging.member.status messaging.accounts models.catalog models.local models.status
 proactive.overview

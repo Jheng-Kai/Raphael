@@ -136,6 +136,7 @@ def cells(registry=(), catalog=(), *, servers=()):
         "skills": ("save-trigger", "edit", "run", "delete", "read", "list", "manage"),
         "memory": ("show", "save-global", "forget", "private-global", "history-search", "update", "log", "session-search", "session-read"),
         "members-groups": ("draft-confirm", "rename", "regroup", "archive", "delete", "overview", "command-save", "skill-import", "set-my-job"),
+        "side-chat": ("ask-main", "consult"),
         "meetings": ("create-reuse", "list", "post", "roles", "agenda", "mentions", "dispatch", "result", "chief-wrapup", "consult"),
         "web-open": ("search", "read", "show", "show-page", "update-page", "url", "app", "settings", "weather", "map", "show-items", "show-trip", "local-time", "finance_card", "stock_quote", "sports_scores"),
         "files": ("create-html", "create-xlsx", "create-pdf", "attachment-inventory"),
@@ -146,7 +147,7 @@ def cells(registry=(), catalog=(), *, servers=()):
     }
     from ..agent.commands import COMMANDS
     from ..services import OFFER_SEARCHES
-    operations["web-open"] += OFFER_SEARCHES
+    operations["web-open"] += (*OFFER_SEARCHES, "read_offers")
     operations["commands"] = tuple(COMMANDS)
     for family, names in operations.items():
         for operation in names:
@@ -155,7 +156,7 @@ def cells(registry=(), catalog=(), *, servers=()):
                                       ("production_state",), "P21a" if family in ("routines", "skills", "memory") else "P21b-c",
                                       "routine-" + operation if implemented else "diagnostic-" + operation if family == "diagnostics"
                                       else "next-step" if operation == "next-step"
-                                      else operation if operation in (*OFFER_SEARCHES, "map", "show-items", "show-trip", "finance_card", "stock_quote", "sports_scores") else ""))
+                                      else operation if operation in (*OFFER_SEARCHES, "read_offers", "map", "show-items", "show-trip", "finance_card", "stock_quote", "sports_scores") else ""))
     from ..management import ACTIONS, SETTINGS_TOOL, GROUPED_TOOLS
     for action in (*ACTIONS, SETTINGS_TOOL, *GROUPED_TOOLS.values()):
         result.append(ScenarioCell("S21.management." + action.name, action.description,

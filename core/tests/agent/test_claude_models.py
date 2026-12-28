@@ -199,6 +199,9 @@ async def test_when_the_program_cannot_be_read_the_menu_still_has_the_cli_models
     script = tmp_path / "claude.py"
     script.write_text('''import json, sys
 if "--version" in sys.argv: print("2.1.323"); raise SystemExit
+if sys.argv[1:] == ["--setting-sources", "", "auth", "status", "--json"]:
+    print(json.dumps({"loggedIn": True}))
+    raise SystemExit
 sys.stdin.readline()
 print(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": {"models": json.loads(%r)}}}), flush=True)
 ''' % json.dumps(INITIALIZE), encoding="utf-8")

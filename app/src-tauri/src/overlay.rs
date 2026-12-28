@@ -54,41 +54,7 @@ impl Progress {
     };
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Tier {
-    T2,
-    T3,
-}
-
-impl Tier {
-    pub fn parse(tier: &str) -> Self {
-        match tier {
-            "T2" => Tier::T2,
-            _ => Tier::T3,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct AskPrompt {
-    pub id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub member_id: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<u64>,
-    pub tier: Tier,
-    pub prefix: String,
-    pub text: String,
-    pub yes: String,
-    pub no: String,
-    pub timeout_ms: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub always: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub drafts: Option<Vec<serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub groups: Option<Vec<serde_json::Value>>,
-}
+pub use crate::agent::{AskPrompt, Tier};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -1502,6 +1468,7 @@ mod tests {
         AskPrompt {
             member_id: None,
             conversation_id: None,
+            chat_id: None,
             always: None,
             drafts: None,
             groups: None,

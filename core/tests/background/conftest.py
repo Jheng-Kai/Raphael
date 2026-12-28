@@ -105,6 +105,10 @@ def turn(content="", calls=(), cost=0.001, model="fake/model", usage_known=True)
     return ChatTurn(content, list(calls), model, cost, 100, 10, 50, usage_known)
 
 
+def say(text, identifier):
+    return call("send_message", {"message": text}, identifier)
+
+
 def report(text="All looked up.", prefix="告", detail="", cost=0.001):
     import json
 

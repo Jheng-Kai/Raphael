@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.permissions import PermissionCards, qualifies
@@ -992,10 +993,10 @@ async def test_a_model_decision_cannot_outlive_or_change_a_permission(owner, cli
 
 
 def search_script(owner, client, monkeypatch, requests):
-    from services.test_offers import SHOP, product, rig
-    tools = rig(owner.conn, {"structuredContent": {"products": [product()]}}, requests)
+    from services.test_offers import FLIGHT, flights, rig
+    tools = rig(owner.conn, flights(), requests)
     monkeypatch.setattr(owner.rig.service, "_tools", tools)
-    return [chat("", ("find_tools", {"query": "products"})), chat("", use("search_products", SHOP)), finished("Checked.")]
+    return [chat("", ("find_tools", {"query": "flights"})), chat("", use("search_flights", FLIGHT)), finished("Checked.")]
 
 
 @pytest.mark.parametrize("mode", ["direct", "plan", "ask", "bypass"])
@@ -1008,37 +1009,66 @@ async def test_search_consent_precedes_cached_results_and_always_is_one_revocabl
     requests = []
     sequence = search_script(owner, client, monkeypatch, requests)
     client.chats = list(sequence)
-    asked = await typed(owner.rig, "Find a hat")
+    asked = await typed(owner.rig, "Find a flight")
     card, = owner.cards_of(asked["turn_id"])
-    assert card.service == "Shopify" and "Shopify" in card.summary and card.always and not requests
+    assert card.service == "Kiwi.com" and "Kiwi.com" in card.summary and card.always and not requests
     owner.rig.clock.now += 0.61
     response = await owner.rig.call("agent.permission_input", dict(id=card.id, member_id=0, digest=card.digest,
                                     language="en", text="Yes", armed=True))
     assert response["route"] == "ask"
     await owner.confirm(asked, typed={"token": response["token"]})
-    assert len(requests) == 1
+    assert len(requests) == 3
     client.chats = list(sequence)
-    again = await typed(owner.rig, "Find that hat again")
+    again = await typed(owner.rig, "Find that flight again")
     assert again["status"] == "confirm"
     await owner.confirm(again, always=True, digest=again["confirm"]["digest"])
-    assert len(requests) == 1
+    assert len(requests) == 3
     other = offline_gate(owner.conn)
-    assert other.permission("search_products", {"query": "bag"}) == "runs"
+    assert other.permission("search_flights", {"to": "CCC"}) == "runs"
     assert other.permission("search_hotels", {}) == "card"
-    rule, = owner.rules.scoped(owner.gate.scopes("search_products", {})[0][0])
+    rule, = owner.rules.scoped(owner.gate.scopes("search_flights", {})[0][0])
     assert owner.rules.delete(rule.id)
-    assert other.permission("search_products", {}) == "card"
+    assert other.permission("search_flights", {}) == "card"
 
 
 async def test_declining_a_search_redirects_to_the_web_and_blocks_a_changed_query_in_the_turn(owner, client, monkeypatch):
-    from services.test_offers import SHOP
+    from services.test_offers import FLIGHT
     requests = []
     search = search_script(owner, client, monkeypatch, requests)
-    client.chats = [*search[:2], chat("", use("search_products", dict(SHOP, query="another hat"))), search[-1]]
-    asked = await typed(owner.rig, "Find a hat")
+    client.chats = [*search[:2], chat("", use("search_flights", dict(FLIGHT, to="CCC"))), search[-1]]
+    asked = await typed(owner.rig, "Find a flight")
     answered = await owner.confirm(asked, False)
     assert answered["status"] == "done" and not requests
     assert len(owner.cards_of(asked["turn_id"])) == 1
     assert len(client.chat_calls) == 4
     for call in client.chat_calls[2:]:
-        assert "show_items" in call["messages"][-1]["content"]
+        assert "show_trip" in call["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("mode", ["direct", "plan", "ask", "bypass"])
+async def test_offer_pages_require_exactly_the_page_reader_permissions_for_all_domains(owner, client, monkeypatch, mode):
+    from services.test_offers import URL, site
+    SettingsStore(owner.conn).set("action_mode", mode)
+    requests = []
+    monkeypatch.setattr(owner.rig.service, "_tools", site(owner.conn, requests))
+    urls = [URL, "https://example.com/tags"]
+    args = {"urls": urls}
+    gate = owner.gate
+    domain = gate.scopes("web_read", {"url": URL})
+    with owner.conn:
+        owner.conn.execute("INSERT INTO safety_rules(action, verdict, position, scope) VALUES (?, 'allow', 1, ?)",
+                           ("Old catalog", "search_products:service"))
+    assert not any(rule.action == "Old catalog" for rule in owner.rules.rules())
+    assert "search_products" not in gate._registry._tiers
+    assert gate.scopes("read_offers", args) == domain + gate.scopes("web_read", {"url": urls[1]})
+    assert gate.permission("read_offers", args) == gate.permission("web_read", {"url": URL})
+    assert gate.remember("web_read", {"url": URL}, "en", None, domain)
+    client.chats = [chat("", ("find_tools", {"query": "products"})), chat("", use("read_offers", args)),
+                    chat("", ("send_message", message_args("Checked."))), chat("Private.")]
+    answer = await typed(owner.rig, "Compare " + " and ".join(urls))
+    if gate.permission("web_read", {"url": urls[1]}) == "card":
+        assert answer["status"] == "confirm" and not requests
+        answer = await owner.confirm(answer, always=True, digest=answer["confirm"]["digest"])
+        assert gate.permission("web_read", {"url": urls[1]}) == "runs"
+    assert answer["status"] == "done" and len(requests) == 2
+    assert "card_use" in str(client.chat_calls[-2]["messages"])

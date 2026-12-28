@@ -161,6 +161,7 @@ class PermissionCard:
     descriptor_change: bool = False
     explain: str = ""
     save_failed: bool = False
+    after_seq: int | None = None
 
     def view(self) -> dict:
         kind = ("local_access" if self.kind == "app" else "local_command") if self.tool == "local_exec" and self.kind in ("app", "step") else self.kind
@@ -169,6 +170,7 @@ class PermissionCard:
         return {"id": self.id, "source": self.source, "kind": kind, "service": self.service, "tool": self.tool,
                 "summary": self.summary, "reason": self.reason or None, "digest": self.digest, "always": self.always,
                 "state": self.state, "expires_at_ms": self.expires_at_ms,
+                **({"after_seq": self.after_seq} if self.after_seq is not None else {}),
                 **({"save_failed": True} if self.save_failed else {}),
                 **({"message": dict(self.message)} if self.message else {}), **({"explain": self.explain} if self.explain else {})}
 
@@ -179,7 +181,8 @@ def _card(row: sqlite3.Row) -> PermissionCard:
                           row["kind"], row["service"], row["tool"], row["summary"], row["reason"], row["digest"],
                           bool(row["always"]), row["language"], row["state"], row["created_at_ms"], row["expires_at_ms"],
                           _message_fields(message), bool(row["context_only"]), bool(row["descriptor_change"]), row["explain"],
-                          isinstance(message, dict) and message.get("save_failed") is True)
+                          isinstance(message, dict) and message.get("save_failed") is True,
+                          message.get("after_seq") if isinstance(message, dict) else None)
 
 
 class PermissionCardStore:
@@ -193,14 +196,19 @@ class PermissionCardStore:
              wait_ms: int, message: dict[str, str] | None = None, context_only: bool = False,
              descriptor_change: bool = False, explain: str = "") -> PermissionCard:
         now = self._now_ms()
+        fields = _message_fields(message) or {}
         with self._conn:
+            if position := self._conn.execute(
+                    "SELECT coalesce((SELECT max(seq) FROM agent_messages WHERE turn_id=t.id), 0)"
+                    " FROM agent_turns t WHERE id=? AND source IN ('panel','side')", (turn_id,)).fetchone():
+                fields["after_seq"] = position[0]
             self._conn.execute(
                 "INSERT OR IGNORE INTO permission_cards (id, turn_id, member_id, conversation_id, source, kind, service,"
                 " tool, summary, reason, digest, always, language, state, created_at_ms, updated_at_ms, expires_at_ms,"
                 " message, context_only, descriptor_change, explain)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
                 (card_id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest,
-                 int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(_message_fields(message) or {}),
+                 int(always), language, now, now, now + wait_ms if wait_ms else 0, json.dumps(fields),
                  int(context_only), int(descriptor_change), explain[:500]))
         return self.get(card_id)  # type: ignore[return-value]
 
@@ -215,6 +223,10 @@ class PermissionCardStore:
         self.expire_due()
         row = self._conn.execute(f"SELECT {_COLUMNS} FROM permission_cards WHERE id=?", (card_id,)).fetchone()
         return None if row is None else _card(row)
+
+    def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
+        return {turn_id: views for turn_id, cards in self.for_turns(turn_ids).items()
+                if (views := [card.view() for card in cards if not card.context_only])}
 
     def for_turns(self, turn_ids: Iterable[int]) -> dict[int, list[PermissionCard]]:
         self.expire_due()
@@ -294,13 +306,12 @@ class PermissionCards:
             self._changed(moved)
         return moved
 
+    def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
+        return self.store.views(turn_ids)
+
     def settle(self, turn_id: int, state: str) -> None:
         for card in self.store.settle_turn(turn_id, state):
             self._changed(card)
-
-    def views(self, turn_ids: Iterable[int]) -> dict[int, list[dict]]:
-        return {turn_id: views for turn_id, cards in self.store.for_turns(turn_ids).items()
-                if (views := [card.view() for card in cards if not card.context_only])}
 
     def get(self, card_id: str) -> PermissionCard | None:
         return self.store.get(card_id)

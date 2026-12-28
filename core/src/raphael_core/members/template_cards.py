@@ -40,7 +40,7 @@ class TemplateCards:
         text = description(text)
         member = self.service.store.member(member_id)
         turn = self.service._history.get(turn_id)
-        if not member_id or member is None or turn is None or turn.member_id != member_id or turn.scope != "private":
+        if not member_id or member is None or turn is None or turn.member_id != member_id or not turn.owner_chat:
             raise invalid_params("Only a member's own conversation can share its template")
         def current():
             latest = self.service._history.get(turn_id)

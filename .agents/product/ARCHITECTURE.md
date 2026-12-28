@@ -348,11 +348,14 @@ intents once, without replaying uncertain private work.
 
 The room status row shares pending-question styling outside ra-scroll and opens the
 shared popover. Reports share conversation-card and message-content's fileChipHTML.
-A task-artifact:<task>:<evidence> handle crosses the existing main-window-only
-open_team_file command. DesktopViewer resolves it through BackgroundService and
-TaskStore, never a caller-supplied filesystem path. The recorded workspace, containment,
-file size and current digest are checked before returning the native path. Readable
-extensions open; executables retain the existing show-in-folder policy.
+A task-artifact:<task>:<evidence> handle identifies a file for the same page as an
+attachment. DesktopViewer resolves it through BackgroundService and TaskStore, checking
+the recorded workspace, containment, file size and current digest. The core checks
+message and team paths against their grants and Library handles against the member’s
+deliveries. The window receives the view through computer.file_view. For raw bytes
+the main-window-only attachment_bytes command checks the source again with the core,
+without exposing the resolved path. The external action keeps the existing native
+open or show-in-folder policy.
 
 Speech and room-scope tool work are not sequential.
 
@@ -1031,9 +1034,12 @@ BackgroundService.delegate runs it. A call writes its pieces as `worker_tasks` r
 `TaskStore.accept_delegates`: `text` the goal, `done_when` the member's context, `source_turn_id` the turn that asked,
 `parent_task_id` the task that asked when one did, no turn of their own) and queues them on the one pump. The pump counts them
 apart from ordinary work (R-DELEGATE-03): `delegate_parallel` places, one for an API model and two for a CLI, never the three
-ordinary places and never their member's one place. `_execute_scoped` runs them as any task, with the differences a sub-worker
-has: no memory, conversation, persona, team or roster, `take_snapshot(child=True)` for its tools, its own model before the
-member's, the member's own `owner_context` for its folder, and the member's gate, cards and permission mode unchanged. Its end
+ordinary places and never their member's one place. `_execute_scoped` runs them as the member's own background work, with its
+memory, persona, team, roster, tools, `owner_context`, gate, cards and permission mode. A sub-worker differs in four things: it
+has no conversation, its own model comes before the member's, `STAYS_WITH_THE_CONVERSATION` and `take_snapshot(child=True)` leave
+out what belongs to the conversation, and `Task.conversation_turn_id` files what its tools do under the turn that asked. From
+the owner's chat the call returns at once and the result waits in an alarm row: `Alarms.ended_work` hands it to a running turn
+with that turn's next tool call, else the alarm wakes the member. Everywhere else the call waits: its end
 (`_conclude`) wakes the one call that waits (`_delegate_ended`), which reads the row, the tokens and the files its run counted
 (`TaskRun.files_changed`) and answers the member's tool call with `ToolResult.untrusted`. The call is a held tool call, as
 `ask_member` is: it touches its task's run while it waits (a task's stall time must not end it), it ends at 25 minutes (the worker

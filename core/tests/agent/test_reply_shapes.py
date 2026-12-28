@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from raphael_core.agent.answers import AgentFailure, parse_reply, public_reply
+from raphael_core.agent.answers import AgentFailure, parse_reply
 from raphael_core.background.service import report_from
 from raphael_core.brain.textnorm import public_line
 from .conftest import decision
@@ -99,7 +99,6 @@ def parsed(raw, **kwargs):
 PATHS = {
     "reply, Raphael": (lambda raw: read(parsed(raw)), 1),
     "reply, a member": (lambda raw: read(parsed(raw, plain=True)), 1),
-    "speech, whole": (lambda raw: (reply.text if (reply := public_reply(raw, "en", plain=True)) else FAILS), 1),
     "CLI, written reply": (lambda raw: read(parsed(raw, plain=True, literal=True)), 2),
     "background report": (lambda raw: (report.text if (report := report_from(raw, "en", plain=True, long=True)) else FAILS), 1),
     "background report, a member's CLI": (
@@ -114,21 +113,11 @@ def test_every_shape_reads_the_same_on_every_path_that_makes_a_reply(shape, path
     run, column = PATHS[path]
     shown = run(raw)
     expected = reads[column - 1]
-    if path == "speech, whole" and shape == "the reply cut off":
-        expected = FAILS
     if expected == WRITTEN:
         assert shown == raw.strip()
     else:
         assert shown == expected
         assert shown is FAILS or isinstance(expected, Authored) or not leaks(shown)
-
-
-@pytest.mark.parametrize("shape", SHAPES)
-def test_speech_while_a_turn_works_never_shows_the_protocol(shape):
-    raw = SHAPES[shape][0]
-    for explicit in (False, True):
-        reply = public_reply(raw, "en", plain=True, explicit=explicit)
-        assert reply is None or not any(leaks(message) for message in [reply.text, *reply.messages])
 
 
 @pytest.mark.parametrize("language", ["auto", "zh-TW", "ja", "en"])

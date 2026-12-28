@@ -187,10 +187,11 @@ async def test_sign_in_and_run_write_the_scorecard_and_enforce_thresholds(
     assert isinstance(result["first_activity_ms"], int)
     assert isinstance(result["first_visible_text_ms"], int)
     assert result["compactions"] == 0
-    assert result["turns_used"] == 2
+    assert len(model.chat_calls) == 2 and len(model.reminders.calls) == 1
+    assert result["turns_used"] == 3
     assert model.json_calls == []
     assert (result["repeated_runs"], result["wrong_answerers"], result["tokens"]) == (0, 0, 210)
-    assert all(request["reasoning_effort"] == "low" for request in model.chat_calls)
+    assert all(request["reasoning_effort"] == "low" for request in model.chat_calls + model.reminders.calls)
     table = card.with_suffix(".md").read_text(encoding="utf-8")
     assert DIAGNOSTIC.id in table and "45/200" in table
     assert "reliability: not measured" in table

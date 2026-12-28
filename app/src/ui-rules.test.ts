@@ -8,6 +8,7 @@ import { ja } from "./main/i18n/ja";
 import { zhTW } from "./main/i18n/zh-TW";
 import { localListHTML } from "./main/local-models";
 import { emptyProvidersView, providersAddHTML } from "./main/providers";
+import { ICON } from "./main/icon-set";
 import { actionRow, btn } from "./main/ui";
 
 const SRC = __dirname;
@@ -94,7 +95,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|cs-acct-add|conn-icon|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|mc-inherit|mc-add|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|waiting-cards|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|cs-acct-add|conn-icon|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|mc-inherit|mc-add|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|cmp-keep|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -160,6 +161,8 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "member-actions.ts: confirmDelete(m.name)",
     'member-column.ts: confirmDelete("")',
     "members-shell.ts: confirmDelete(group.name)",
+    "side-chat.ts: confirmDelete(item.question)",
+    'side-chat.ts: danger for iconButton("trash", t("rules.delete", { p0: question }), ` data-side-delete="${esc(chat_id)}"`, "side-chat-delete", { danger: true }) = true',
     "message-rewind.ts: danger for t(\"chat.rewind\") = true",
     "messaging.ts: confirmDelete(name)",
     "member-settings.ts: confirmDelete(name)",
@@ -185,7 +188,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     'member-profile-resources.ts: danger for t("members.profile.delete") = true',
     "local-models.ts: danger for iconButton(\"trash\", t(\"local.deleteLabel\", { p0: model.title }), ` data-act=\"local-delete\" data-name=\"${esc(model.name)}\"`, \"\", { danger: true }) = true",
-    "messaging.ts: danger for iconButton(\"trash\", t(\"msg.tg.removeUser\", { p0: name }), ` data-msg=\"user-remove\" data-user=\"${u.user_id}\"${off}`, \"\", { danger: true }) = true",
+    "messaging.ts: danger for iconButton(\"trash\", t(\"msg.tg.removeUser\", { p0: name }), ` data-msg=\"user-remove\" data-user=\"${esc(String(u.user_id))}\"${off}`, \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"command-delete\"', \"\", { danger: true }) = true",
     "member-settings.ts: danger for iconBtn(\"trash\", t(\"members.profile.delete\"), ' data-ms=\"skill-delete\"', \"\", { danger: true }) = true",
     "pages/dictionary.ts: danger for iconBtn(\"trash\", t(\"dictionary.006\", { p0: entry.word }), ' data-act=\"word-delete\"', \"\", { danger: true }) = true",
@@ -395,7 +398,7 @@ describe("buttons", () => {
     expect(shared).toMatch(/width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
     expect(shared).not.toMatch(/background|box-shadow|border:/);
     expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; stroke-width: 1\.6; \}/m);
-    expect(styles).toContain(".store-dialog) .btn.icon:not(.back-button, .close-button) .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }");
+    expect(styles).toContain(".store-dialog) .btn.icon:not(.back-button, .close-button) .i, .page-agent .cmp-bar .btn:is(.cmp-attach, .cmp-voice) .i { width: 18px; height: 18px; }");
     expect(read(join(MAIN, "members.css"))).not.toContain(".close-button .i {");
   });
 
@@ -406,7 +409,7 @@ describe("buttons", () => {
     expect(styles).toMatch(/\.btn\.icon:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus\)/);
     const classes = new Set(["icon", "cmp-attach", "cmp-send", "cmp-voice", "mp-star", "chip-x", "window-button", "window-close"]);
     const composer = strip(read(join(MAIN, "agent.css")));
-    expect(composer).toMatch(/\.composer \.cmp-bar \.cmp-pair \.btn \{[^}]*background: var\(--round-fill, var\(--accent\)\);[^}]*color: var\(--round-ink, var\(--on-accent\)\);/);
+    expect(composer).toMatch(/\.composer \.cmp-bar \.cmp-pair \.btn\.task-action \{[^}]*background: var\(--round-fill, var\(--accent\)\);[^}]*color: var\(--round-ink, var\(--on-accent\)\);/);
     for (const file of sources) {
       const source = read(file);
       for (const call of source.matchAll(/\bicon(?:Button|Btn)\(/g)) {
@@ -432,11 +435,11 @@ describe("buttons", () => {
       "sidebar.css: .side .btn.icon.mb-tool[data-col]:hover:not(:disabled)", "sidebar.css: .side .btn.icon.mb-tool[data-col]:active:not(:disabled)",
       'sidebar.css: :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn):is(:hover, :active):not(:disabled)',
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
-        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .peer-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon${state}`,
-        `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
+        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .peer-chat > header, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon${state}`,
+        `styles.css: .page-agent .cmp-bar .btn:is(.cmp-attach, .cmp-voice)${state}`,
       ]),
-      'agent.css: .composer .cmp-bar .cmp-pair .btn:is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
-      'agent.css: .composer .cmp-bar .cmp-pair .btn:active:not(:disabled)',
+      'agent.css: .composer .cmp-bar .cmp-pair .btn.task-action:is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
+      'agent.css: .composer .cmp-bar .cmp-pair .btn.task-action:active:not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:hover:not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled)',
       "agent.css: .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):hover:not(:disabled)",
@@ -447,8 +450,8 @@ describe("buttons", () => {
       "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-prev:hover:not(:disabled)", "styles.css: .ob-foot .ob-pair .btn.icon.ob-prev:active:not(:disabled)",
       "styles.css: .field .btn.icon.field-go:hover:not(:disabled)", "styles.css: .field .btn.icon.field-go:active:not(:disabled)",
       "styles.css: .btn.icon:is(.back-button, .close-button):hover:not(:disabled)", "styles.css: .btn.icon:is(.back-button, .close-button):active:not(:disabled)",
-      "agent.css: .page-agent .btn.conversation-latest:hover:not(:disabled)",
-      "agent.css: .page-agent .mb-chat .btn.conversation-latest[data-news]:is(:hover, :active):not(:disabled)",
+      ...["hover", "active"].map(state => `agent.css: .page-agent .btn:is(.quote-action, .conversation-latest, .attachment-video .attachment-open):${state}:not(:disabled)`),
+      "agent.css: .page-agent :is(.mb-chat, .room-side-thread) .btn:is(.conversation-latest[data-news], .waiting-cards):is(:hover, :active):not(:disabled)",
       "conversations.css: .peer-chat > .btn.peer-latest:hover:not(:disabled)",
     ];
     const violations = (css: string): string[] => [...strip(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) => {
@@ -600,7 +603,7 @@ describe("icons", () => {
 
   test("an icon is shown at 16 to 20 px, in a menu at 15, never smaller but for the marks named here", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
-    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"], [".sys.event-line .event-lead > .i", "var(--fs-xs)"], [".cb-pick-name .i", "14px"], [".cmp-model .mp-trigger .cb-zap .i", "14px"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".cb-pick-name .i", "14px"], [".cmp-model .mp-trigger .cb-zap .i", "14px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
         .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
@@ -641,8 +644,8 @@ describe("selection and arrival", () => {
   const rules = sheets.flatMap((file) =>
     [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ file: rel(file), selectors: selectors!.trim(), body: body! })));
   const SELECTABLE = new Set([
-    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail", ".exchange-message",
-    ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
+    ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail",
+    ".file-source, .file-table, .pdf-text :is(span, br)", ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
     ":is(.sr-card, .rp-doc, .pgv-reply, .rv-dialog, .mb-tab-body, .skl-page, .cs-page, .template-preview, [data-room-board], .conversation-card, .ms-name, .ms-meta, .startup-update-result), :is(.mb-dialog, .cs-dialog) p",
   ]);
 
@@ -995,5 +998,26 @@ test("every round mark up to 16 px is a whole number of device pixels", () => {
   for (const [token, px] of styles.matchAll(/--dot-(\d+)/g)) {
     expect(styles).toContain(`${token}: ${px}px;`);
     expect(styles).toContain(`${token}: round(nearest, ${px}px, var(--px));`);
+  }
+});
+
+test("all chat boxes use one shell control, one level canvas and one Stop square (R-VC-06)", async () => {
+  const files = walk(SRC).filter(file => /\.(?:[cm]?[jt]s|html|css)$/.test(file) && !file.endsWith(".test.ts"));
+  const code = await Promise.all(files.map(async file => [rel(file), await readFile(file, "utf8")] as const));
+  const matching = (pattern: RegExp) => code.filter(([, text]) => pattern.test(text)).map(([path]) => path).sort();
+  expect(matching(/\b(?:getUserMedia|MediaRecorder|AudioContext|webkitAudioContext)\b|rooms\.transcribe/)).toEqual([]);
+  expect(matching(/\bbindComposerVoice\(/)).toEqual(["chat-composer.ts", "composer-voice.ts", "pages/agent.ts"]);
+  expect(matching(/\bcomposerVoice\(/)).toEqual(["api.ts", "composer-voice.ts"]);
+  expect(matching(/<canvas\b[^>]*(?:wave|voice|record|level)/i)).toEqual(["chat-composer.ts"]);
+  expect(matching(/\b(?:composerWave|waveColumns)\(|getContext\(["']2d["']\)[\s\S]{0,3000}\blevels?\b/)).toEqual(["composer-voice.ts", "composer-wave.ts"]);
+  expect(matching(/\b(?:getContext|requestAnimationFrame|setPointerCapture|MediaStream)\b.*(?:voice|recording|wave)/i)).toEqual([]);
+  expect(ICON.stop).toBe('<rect width="15" height="15" x="4.5" y="4.5" rx="3.5" fill="currentColor" stroke="none"/>');
+  expect(Object.values(ICON).filter(icon => icon === ICON.stop)).toHaveLength(1);
+  const extraSquare = /[■◼⏹]|<rect\b(?=[^>]*\bwidth=["']([6-9]|\d{2,}(?:\.\d+)?)["'])(?=[^>]*\bheight=["']\1["'])[^>]*\/?>|(?:stop|cmp-keep)[^{}]*(?:::(?:after|before)|\s(?:svg|\.i|rect))\s*\{[^}]*(?:width|height|transform|background|content):/i;
+  const overrides = code.filter(([path, text]) => path !== "icon-set.ts" && extraSquare.test(text)).map(([path]) => path);
+  expect(overrides).toEqual([]);
+  expect(code.find(([path]) => path === "chat-composer.ts")?.[1]).toMatch(/iconButton\("stop", [^\n]*"cmp-stop task-action"\)/);
+  for (const path of ["chat-composer.ts", "reply-speech.ts", "timeline.ts", "desktop-viewer.ts", "../overlay/overlay.ts"]) {
+    expect(code.find(([file]) => path === file)?.[1], path).toMatch(/ico\([^)]*"stop"/);
   }
 });

@@ -44,6 +44,27 @@ const ruleOf = (file: string, selector: string): string => {
 };
 
 describe("everything that floats", () => {
+  test("buttons floating above text or media keep an opaque surface on hover and press", () => {
+    const actions = ".page-agent .btn:is(.quote-action, .conversation-latest, .attachment-video .attachment-open)";
+    for (const [state, name] of [["hover", "float-hover"], ["active", "float-pressed"]] as const) {
+      const rule = ruleOf("agent.css", `${actions}:${state}:not(:disabled)`);
+      expect(rule).toContain(`background: var(--${name});`);
+      for (const theme of [light, dark]) expect(token(theme, name)).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(ruleOf("agent.css", ".page-agent .quote-pill")).toContain("background: var(--float);");
+    const found = new Set<string>();
+    for (const file of readdirSync(__dirname).filter(name => name.endsWith(".css"))) {
+      for (const [, selectors, body] of strip(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/position:\s*(fixed|absolute)/.test(body!) || !/background:\s*var\(--(panel|rise|float)\)/.test(body!)) continue;
+        for (const { last } of parts(selectors!)) {
+          const button = /\.btn(\.[\w-]+)/.exec(last);
+          if (button && !last.includes("::")) found.add(button[1]!);
+        }
+      }
+    }
+    expect([...found].sort()).toEqual([".attachment-open", ".conversation-latest", ".waiting-cards"]);
+  });
+
   test("the tokens are fixed greys in the dark theme and a white surface in the light one", () => {
     expect(token(dark, "dialog")).toBe("#121212");
     expect(token(dark, "float")).toBe("#1f1f1f");

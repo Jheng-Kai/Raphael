@@ -5,11 +5,12 @@ import { expect, test, vi } from "vitest";
 import { inlineMarkdownHTML, messageClipboardHTML, messageHTML, messagePlainText, messageUrls, ownerMessageHTML, ownerTextHTML, partOfReply, replyContentHTML, replyTextParts, shortUrl } from "./message-content";
 import { peerChatHTML } from "./peer-chat";
 import type { HandoffView } from "./types";
+import { mountPages } from "./page-card";
 import { mountMessagePaths } from "./message-paths";
 import { toaster } from "./ui";
 import { t } from "./i18n";
 
-const api = vi.hoisted(() => ({ checkMessagePaths: vi.fn(), openMessagePath: vi.fn() }));
+const api = vi.hoisted(() => ({ checkMessagePaths: vi.fn(), core: vi.fn(), openTeamFile: vi.fn() }));
 vi.mock("./api", () => api);
 vi.mock("../shared/platform", async importOriginal => ({
   ...await importOriginal<typeof import("../shared/platform")>(),
@@ -57,14 +58,24 @@ test("a file linked under its own name shows that name, with its whole path as t
   expect(el.textContent).not.toMatch(/\]\(|file:|%20|`/);
 });
 
+function checkedPaths(root: HTMLElement) {
+  const stage = document.body.appendChild(document.createElement("div"));
+  stage.className = "ra-stage";
+  stage.append(root);
+  const pages = mountPages(root, { place: () => false });
+  mountMessagePaths(root)([root]);
+  return { stage, dispose() { pages.dispose(); stage.remove(); } };
+}
+
 test("only a checked path becomes a plain-looking keyboard link with a quiet failure notice", async () => {
   const root = document.createElement("div");
-  const path = "/Users/me/allowed/report.md";
-  const outside = "/Users/me/elsewhere/report.md";
+  const path = "/sample/allowed/report.zip";
+  const outside = "/sample/elsewhere/report.zip";
   root.innerHTML = `<div data-path-member="7">${messageHTML(`Report ${path} or ${outside}`, "report", true)}</div>`;
   api.checkMessagePaths.mockResolvedValue({ allowed: [path] });
-  api.openMessagePath.mockResolvedValue(undefined);
-  mountMessagePaths(root)([root]);
+  api.core.mockResolvedValue({ kind: "external" });
+  api.openTeamFile.mockResolvedValue(undefined);
+  const { dispose } = checkedPaths(root);
   const [inside, external] = root.querySelectorAll("code");
   expect(inside.getAttribute("role")).toBeNull();
   await Promise.resolve();
@@ -77,19 +88,19 @@ test("only a checked path becomes a plain-looking keyboard link with a quiet fai
   expect(external.getAttribute("role")).toBeNull();
   expect(external.hasAttribute("tabindex")).toBe(false);
   external.click();
-  expect(api.openMessagePath).not.toHaveBeenCalled();
+  expect(api.openTeamFile).not.toHaveBeenCalled();
   inside.click();
-  expect(api.openMessagePath).toHaveBeenCalledExactlyOnceWith(7, path);
+  await vi.waitFor(() => expect(api.openTeamFile).toHaveBeenCalledExactlyOnceWith(path, 7));
 
   const notice = vi.spyOn(toaster, "info").mockImplementation(() => {});
   try {
-    api.openMessagePath.mockRejectedValueOnce(new Error("file unavailable"));
+    api.openTeamFile.mockRejectedValueOnce(new Error("file unavailable"));
     inside.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await Promise.resolve();
-    expect(api.openMessagePath).toHaveBeenCalledTimes(2);
-    expect(notice).toHaveBeenCalledExactlyOnceWith(t("agent.pathUnavailable"));
+    await vi.waitFor(() => expect(api.openTeamFile).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledExactlyOnceWith(t("agent.pathUnavailable"), inside));
   } finally {
     notice.mockRestore();
+    dispose();
   }
 
   const css = readFileSync(join(import.meta.dirname, "agent.css"), "utf8");
@@ -119,13 +130,17 @@ test("a file URL line range is shown in a reply and opens the checked path, and 
   expect(owner.querySelector("code")).toBeNull();
 
   api.checkMessagePaths.mockClear().mockResolvedValue({ allowed: [path] });
-  api.openMessagePath.mockClear().mockResolvedValue(undefined);
-  mountMessagePaths(root)([root]);
+  api.core.mockClear().mockResolvedValueOnce({ kind: "code", name: "config.yml", text: "count: 5", language: "yaml", reveal: true });
+  api.openTeamFile.mockClear();
+  const { stage, dispose } = checkedPaths(root);
   await Promise.resolve();
   expect(api.checkMessagePaths).toHaveBeenCalledExactlyOnceWith(7, [path]);
   expect(code?.getAttribute("role")).toBe("link");
-  code?.click();
-  expect(api.openMessagePath).toHaveBeenCalledExactlyOnceWith(7, path);
+  code!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(api.core).toHaveBeenCalledExactlyOnceWith("computer.file_view", { member_id: 7, path });
+  await vi.waitFor(() => expect(stage.querySelector(".file-source")?.textContent).toContain("count: 5"));
+  expect(api.openTeamFile).not.toHaveBeenCalled();
+  dispose();
 });
 
 test("a file URL with one line shows the file name and line", () => {

@@ -371,10 +371,11 @@ test("an open page runs under the composer: the view says how tall the composer'
 
 test("the page runs to the window's foot under a floating composer: the dock is no band and takes no pointer, and the page's frame runs to the foot with nothing painted behind it", () => {
   const css = readFileSync(join(__dirname, "page-view.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).toContain(".ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }");
+  expect(css).toContain(".ra-stage.is-page > .pgv { position: absolute; inset: 0; }");
   expect(css).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*z-index: 2;[^}]*background: none;[^}]*pointer-events: none;/);
   expect(css).toContain(".ra-stage.is-page > .ra-dock > * { pointer-events: auto; }");
-  expect(css).toContain(".ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }");
+  expect(css.match(/^\.ra-stage\.is-page \{[^}]*\}/m)?.[0]).not.toContain("display:");
+  expect(css).toContain(".ra-stage.is-page > .ra-scroll { visibility: hidden; }");
   expect(css).toMatch(/\.pgv-page \{[^}]*overflow: hidden;[^}]*padding: 0;/);
   expect(css).not.toMatch(/\.pgv-page \{[^}]*padding:[^;}]*(--pgv-under|--row-lead)/);
   expect(css).toContain(".pgv-frame-box { position: relative; width: 100%; height: 100%; }");
@@ -434,7 +435,7 @@ test("an open page takes the whole area: the details panel is folded while it st
 test("a page in the conversation's place has no dialog: its css has no scrim, no × and no dialog box", () => {
   const css = readFileSync(join(__dirname, "page-card.css"), "utf8") + readFileSync(join(__dirname, "page-view.css"), "utf8");
   expect(css).not.toMatch(/pg-view|mb-scrim|mb-dialog|mb-dlg|modal-x/);
-  const source = readFileSync(join(__dirname, "page-card.ts"), "utf8");
+  const source = ["page-card.ts", "page-frame.ts", "file-html.ts"].map(file => readFileSync(join(__dirname, file), "utf8")).join("\n");
   expect(source.match(/openDialog\(/g)).toHaveLength(1);
 });
 

@@ -19,7 +19,6 @@ test("a turn wants words while it works, a bare face while it waits, and nothing
   expect(presenceWant(turn(1, { task: task(1, { state: "waiting" }) }))).toBe("bare");
   expect(presenceWant(turn(1, { status: "confirm" }))).toBe("bare");
   expect(presenceWant(turn(1, { task: task(1, { state: "done" }) }))).toBeNull();
-  expect(presenceWant(turn(1), { revealing: () => true })).toBe("words");
   expect(presenceWant(turn(1, { status: "running" }), { waitingForOwner: () => true })).toBe("bare");
 });
 

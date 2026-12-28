@@ -217,6 +217,8 @@ class EchoClient:
         task = " ".join(
             str(message.get("content")) for message in messages if message.get("role") == "user"
         )
+        if "<task>\n" in task:
+            task = task.rpartition("<task>\n")[2].partition("\n</task>")[0]
 
         def calling(name: str, arguments: dict) -> ChatTurn:
             raw = json.dumps(arguments)
@@ -252,7 +254,8 @@ class EchoClient:
 
         answers = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
         searches = [answer for answer in answers if 'tool="find_tools"' in answer]
-        results = len(answers) - len(searches)
+        sent = any(call["function"]["name"] == "send_message" for message in messages for call in message.get("tool_calls") or [])
+        results = len(answers) - len(searches) - sent
         reachable = sorted(offered | _found(searches))
         look = next((name for name in reachable if name.endswith("__look")), None)
         slow = next((name for name in reachable if name.endswith("__slow")), None)
@@ -269,7 +272,17 @@ class EchoClient:
             return using(look, {"topic": _SCRIPT_TOPICS[results]})
         if look is None and "local_time" in offered and results == 0:
             return calling("local_time", {})
-        report = {"prefix": "告", "text": f"The scripted task saw {results} results.", "detail": ""}
+        if sent:
+            return ChatTurn("", [], "fake/echo", 0.0, 0, 0, 0)
+        words = f"The scripted task saw {results} results."
+        if "send_message" in offered:
+            from .worker.guards import schema_of
+            schema = schema_of(tools, "send_message")
+            arguments = {"message": words, "end_turn": True}
+            if isinstance(schema, dict) and "show_options" in schema.get("required", ()):
+                arguments.update(question="Continue?", options=["Continue"], show_options=False)
+            return calling("send_message", arguments)
+        report = {"prefix": "告", "text": words, "detail": ""}
         return ChatTurn(json.dumps(report), [], "fake/echo", 0.0, 0, 0, 0)
 
     async def chat_text(self, **kwargs: Any) -> TextCompletion:
@@ -628,6 +641,9 @@ async def _messaging_answer(app: "App", reply: dict, language: str) -> str:
     from .services.artifacts import turn_files
     from .answer_forms import forms_plain_text
     shown = [m for m in (reply.get("messages") or []) if isinstance(m, str) and m.strip()]
+    if reply.get("turn_id") and (history := getattr(app.agent, "_history", None)):
+        rows = history.messages([reply["turn_id"]]).get(reply["turn_id"], ())
+        shown = [m["text"] for m in rows if m["kind"] == "reply"] or shown
     parts = [forms_plain_text(m) for m in plain_replies(shown or [reply.get("text", "")])]
     if reply.get("status") == "done" and type(reply.get("turn_id")) is int:
         from .messaging.words import question_text
@@ -808,8 +824,9 @@ class App(Router):
         from .services.attachments import MAX_FILE_BYTES
         from .agent.cli.images import CodexImages
         from .agent.cli.discovery import CliBrains
+        cli_brains = CliBrains(commands={} if fake_llm else None, notify=self._agent_notice, settings=self.providers.settings)
         self.generation = Generation(self.providers, self.attachment_store,
-            subscription_images=CodexImages(brains=CliBrains(commands={}) if fake_llm else None, settings=self.providers.settings),
+            subscription_images=CodexImages(brains=cli_brains),
             fetcher=PageFetcher(media=True, media_types=("image/png", "image/jpeg", "image/webp", "video/mp4"), max_bytes=MAX_FILE_BYTES, max_seconds=120,
                                 transport=offline_transport() if fake_llm else None))
         self.tool_hub = GenerationTools(self.tool_hub, self.generation, self._conn,
@@ -881,7 +898,7 @@ class App(Router):
         self.desktop_viewer.teaching = Teaching(self.desktop_viewer, self.members, self.memory)
         self.desktop_viewer.teaching.register(self)
         self.rooms = RoomsService(self._conn, members=self.members, background=self.background,
-                                  notify=self.notify, transcribe=self._transcribe_room,
+                                  notify=self.notify,
                                   attachment_store=self.attachment_store)
         self.rooms.register(self)
         self.rooms.summaries.summarize = self.memory.summarize_room
@@ -891,6 +908,7 @@ class App(Router):
             self.client,
             self.keys,
             actions=agent_actions,
+            cli_brains=cli_brains,
             plugins=self.tool_hub,
             models=self.brain.known_models,
             gate=self.gate,
@@ -944,7 +962,7 @@ class App(Router):
         self.members.timezone_seen = self.zone.note
         self.agent.member_folders = self.background.member_folders = self.members.member_folders = self.vm.local_folders
         self.background.use_team(self.members, self.agent.team_tool)
-        self.background.use_owner_tools(self.agent.background_owner_tool)
+        self.background.use_owner_tools(self.agent.background_owner_tool, self.agent.side_chats.offer_task)
         self.background.use_attachment_store(self.attachment_store)
         self.background.owner_questions.on_cancel = self.agent.cancel_owner_card
         self.agent.sync_owner_cards()
@@ -964,6 +982,7 @@ class App(Router):
         self.members.add_waiting_source(self.proactive.waiting_cards)
         self.handbacks.needs_owner = self.members.needs_input
         self.background.use_member_names(self.members.name_of)
+        self.desktop_viewer.library_path = self.members.library_path
         self.desktop_viewer.task_artifact = self.background.artifact_path
         def panel_workspaces(member):
             own, team = self.vm.local_folders(member)
@@ -1362,10 +1381,7 @@ class App(Router):
         reply = self.agent.stored_reply(turn_id)
         return None if reply is None else await _messaging_answer(self, reply, language)
 
-    async def _transcribe_room(self, audio: bytes, language: str) -> str:
-        return await self._transcribe_from_messaging(audio, language, cleanup=True)
-
-    async def _transcribe_from_messaging(self, audio: bytes, language: str, *, cleanup: bool = False) -> str:
+    async def _transcribe_from_messaging(self, audio: bytes, language: str) -> str:
         from .device.dictation import dictionary_hints
         from .messaging import voice
 
@@ -1383,24 +1399,6 @@ class App(Router):
         heard = await asyncio.to_thread(hear)
         if not heard.strip():
             return ""
-        if cleanup:
-            import io
-            import wave
-
-            try:
-                with wave.open(io.BytesIO(audio)) as clip:
-                    seconds = clip.getnframes() / clip.getframerate()
-            except (wave.Error, EOFError):
-                seconds = 0
-            try:
-                result = await self.call("brain.finalize_dictation", {
-                    "raw_text": heard, "audio_seconds": seconds, "stt_ms": 0,
-                    "purpose": "agent", "target_app": None,
-                })
-                if isinstance(result.get("text"), str):
-                    return result["text"]
-            except Exception as exc:
-                logger.warning("Could not finalize room speech: %s", type(exc).__name__)
         try:
             text = (await self.call("brain.normalize_transcript", {"raw_text": heard}))["text"]
             return text if isinstance(text, str) else heard
@@ -1414,8 +1412,11 @@ class App(Router):
 
     def notify(self, method: str, params: dict) -> None:
         if method == "agent.turn" and (row := self._conn.execute(
-                "SELECT member_id FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
-            params = {**params, "member_id": row[0] or 0}
+                "SELECT member_id,conversation_id,session_id,source FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
+            params = {**params, "member_id": row["member_id"] or 0}
+            if row["source"] == "panel":
+                from .agent.side_place import panel_id
+                params.update(chat_id=panel_id(row["session_id"]), conversation_id=row["conversation_id"])
         super().notify(method, params)
 
     def _agent_notice(self, method: str, params: dict) -> None:
@@ -1444,15 +1445,19 @@ class App(Router):
 
     def _worker_notice(self, method: str, params: dict) -> None:
         self.notify(method, params)
+        task = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
+        if task and task.conversation_turn_id and method in ("background.question", "worker.changed"):
+            if self.agent.side_chats.changed(task.conversation_turn_id):
+                return
         if method == "background.question" and params.get("state") == "waiting":
-            if type(params.get("member_id")) is int and not self.background.of_task(self.background.task(params.get("task_id"))):
+            if type(params.get("member_id")) is int and not self.background.of_task(task):
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
             return
         if method == "worker.changed":
             self._tell_proactive("worker_changed", params.get("task_id"), params.get("state"))
         if method == "worker.changed" and params.get("state") in FINAL_STATES:
-            ended = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
+            ended = task
             if ended is not None and ended.turn_id:
                 self.members.turn_arrived(ended.turn_id)
                 self.rooms.turn_arrived(ended.turn_id)
@@ -1461,7 +1466,6 @@ class App(Router):
                 method = "worker.report"
         if method != "worker.report" or type(params.get("task_id")) is not int:
             return
-        task = self.background.task(params["task_id"])
         if task is None or not self.messaging.handles(task.session_id):
             return
         if task.report_text is None:

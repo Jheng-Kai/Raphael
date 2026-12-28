@@ -1,4 +1,6 @@
 mod asked;
+mod composer;
+pub use composer::{ComposerEdge, VoiceBox};
 mod microphone;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -161,7 +163,6 @@ pub struct VoiceExtra {
     pub text: String,
     pub attachments: Vec<Value>,
     pub quote: Option<Value>,
-    pub draft: Option<tauri::ipc::Channel<String>>,
 }
 
 struct AgentQuestion<'a> {
@@ -235,6 +236,7 @@ struct State {
     drafts: Option<Vec<Value>>,
     group_drafts: Option<Vec<Value>>,
     voice_extra: Option<VoiceExtra>,
+    composer: Option<VoiceBox>,
     started_ms: u64,
     paste_generation: u64,
     shown: Vec<Notice>,
@@ -295,8 +297,6 @@ impl State {
 
 pub type PhaseReport = Arc<dyn Fn(DictationPhase, bool, Option<u64>) + Send + Sync>;
 
-pub type VoiceLevelReport = Arc<dyn Fn(f32) + Send + Sync>;
-
 pub struct DictationController<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> {
     core: Arc<C>,
     overlay: Arc<O>,
@@ -312,7 +312,6 @@ pub struct DictationController<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSw
     transitions: Arc<Mutex<()>>,
     after_paste: Option<Arc<dyn AfterPaste>>,
     phase_report: Option<PhaseReport>,
-    voice_level: Option<VoiceLevelReport>,
     front: Option<AppFront>,
     quick: Arc<QuickLedger>,
     microphone: Option<MicrophoneGate>,
@@ -337,7 +336,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Clone
             transitions: self.transitions.clone(),
             after_paste: self.after_paste.clone(),
             phase_report: self.phase_report.clone(),
-            voice_level: self.voice_level.clone(),
             front: self.front.clone(),
             quick: self.quick.clone(),
             microphone: self.microphone.clone(),
@@ -370,6 +368,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 drafts: None,
                 group_drafts: None,
                 voice_extra: None,
+                composer: None,
                 started_ms: 0,
                 paste_generation: 0,
                 shown: Vec::new(),
@@ -389,7 +388,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             cancel_owner: String::new(),
             after_paste: None,
             phase_report: None,
-            voice_level: None,
             front: None,
             quick: Arc::new(QuickLedger::default()),
             microphone: None,
@@ -600,17 +598,15 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         self
     }
 
-    pub fn with_voice_level(mut self, report: VoiceLevelReport) -> Self {
-        self.voice_level = Some(report);
-        self
-    }
-
     pub fn with_question_report(self, report: QuestionReport) -> Self {
         lock(&self.state).questions = Some(report);
         self
     }
 
     fn tell(&self, phase: DictationPhase, agent: bool) {
+        if agent && self.report_composer(phase) {
+            return;
+        }
         if let Some(report) = &self.phase_report {
             let member = lock(&self.state)
                 .session
@@ -647,6 +643,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     pub fn on_hotkey(&self, ev: HotkeyEvent, now_ms: u64) -> Option<JoinHandle<()>> {
         let _transition = lock(&self.transitions);
         match ev {
+            HotkeyEvent::Composer(edge) => self.composer_edge(edge, now_ms),
             HotkeyEvent::DictationDisabled => {
                 let mut state = lock(&self.state);
                 state.paste_generation += 1;
@@ -684,22 +681,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 let action = lock(&self.state).holdtap.on_up();
                 self.act(action, now_ms)
             }
+            HotkeyEvent::AgentUp if lock(&self.state).composer.is_some() => None,
             HotkeyEvent::AgentDown => self.agent_down(now_ms, 0, None),
-            HotkeyEvent::ConversationDown {
-                member,
-                conversation,
-                quick,
-            } => self.agent_down(now_ms, member, Some((conversation, quick))),
-            HotkeyEvent::AgentUp => {
-                let action = lock(&self.state).agent_holdtap.on_up();
-                match action {
-                    Action::StopRecording => {
-                        log::info!("agent: stopping");
-                        self.stop_agent(now_ms)
-                    }
-                    Action::StartRecording | Action::None => None,
-                }
-            }
+            HotkeyEvent::AgentUp => self.agent_up(now_ms),
             HotkeyEvent::Cancel => self.cancel_current(),
             HotkeyEvent::PasteLast => {
                 if self.chord_question_waits(now_ms) {
@@ -744,13 +728,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
 
     pub fn on_level(&self, level: f32) {
         let _transition = lock(&self.transitions);
-        if self.phase() == Phase::Recording {
-            let question = lock(&self.state).kind() == Some(Kind::Agent);
-            self.overlay.level(level);
-            if let (true, Some(report)) = (question, &self.voice_level) {
-                report(level);
-            }
-        }
+        self.on_voice_level(level);
     }
 
     pub fn on_notification(&self, notification: &Notification, now_ms: u64) {
@@ -816,12 +794,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             return;
         };
         let _transition = lock(&self.transitions);
+        self.sync_composer(None);
         let current = {
             let state = lock(&self.state);
             state.phase == Phase::Processing
+                && (state.composer.is_none() || state.on_overlay)
                 && state.session.as_ref().is_some_and(|current| {
                     current.id == session
-                        && (current.kind == Kind::Dictation || current.conversation_id.is_some())
+                        && (current.kind == Kind::Dictation
+                            || current.conversation_id.is_some()
+                            || state.composer.is_some())
                 })
         };
         if current {
@@ -872,6 +854,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             return;
         };
         let _transition = lock(&self.transitions);
+        self.sync_composer(None);
         {
             let state = lock(&self.state);
             let current = state.phase == Phase::Recording
@@ -885,7 +868,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 None => false,
             };
             if !current || !shown {
-                log::debug!("dictation.sound ignored: not a recording on the emblem");
                 return;
             }
         }
@@ -1006,7 +988,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 Kind::Agent => hook.stop_watching(),
             }
         }
-        let desktop = destination.is_none();
+        let desktop = lock(&self.state).composer.is_none();
         match kind {
             Kind::Agent if desktop => {
                 lock(&self.state).notify_overlay = true;
@@ -1014,12 +996,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 self.question_on_overlay(|overlay| overlay.greet(greeting));
             }
             Kind::Agent => {
-                {
-                    let mut state = lock(&self.state);
-                    state.notify_overlay = false;
-                    state.on_overlay = true;
-                }
-                self.overlay.show(Mode::Listening);
+                lock(&self.state).notify_overlay = false;
+                self.sync_composer(None);
             }
             Kind::Dictation => self.overlay.show(Mode::Listening),
         }
@@ -1638,11 +1616,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     }
 
     fn show_failure(&self, err: &RpcError, agent: bool) {
-        self.tell(DictationPhase::Failed, agent);
-        match self.failure_notice(err) {
-            Some(notice) => self.show(notice),
-            None => self.overlay.hide(),
-        }
+        self.recording_failed(agent, self.failure_notice(err));
     }
 
     fn failure_notice(&self, err: &RpcError) -> Option<Notice> {
@@ -1717,84 +1691,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    fn agent_down(
-        &self,
-        now_ms: u64,
-        member: u64,
-        destination: Option<(u64, bool)>,
-    ) -> Option<JoinHandle<()>> {
-        self.end_speaking();
-        let recording_question = {
-            let state = lock(&self.state);
-            state.phase == Phase::Recording && state.kind() == Some(Kind::Agent)
-        };
-        if !recording_question
-            && self.typed_contexts().iter().any(|turn| {
-                let state = lock(&turn.state);
-                state.quick_order.is_some() && state.agent == Some(AgentStage::Asking)
-            })
-        {
-            log::debug!("agent key ignored: Raphael is asking");
-            return None;
-        }
-        let mode = self.mode.get();
-        let action = {
-            let mut state = lock(&self.state);
-            if state.phase == Phase::Processing {
-                log::debug!("agent key ignored: still processing the last one");
-                return None;
-            }
-            if state.phase == Phase::Recording
-                && state.kind() == Some(Kind::Dictation)
-                && (!state.holdtap.is_held()
-                    || now_ms.saturating_sub(state.started_ms) >= CHORD_CANCELS_WITHIN_MS)
-            {
-                log::debug!("agent key ignored: a dictation is under way");
-                return None;
-            }
-            state.agent_holdtap.on_down(mode)
-        };
-        match action {
-            Action::StartRecording => {
-                log::info!("agent: listening ({} mode)", mode.as_str());
-                self.start_in(Kind::Agent, now_ms, member, destination)
-            }
-            Action::StopRecording => {
-                log::info!("agent: stopping");
-                self.stop_agent(now_ms)
-            }
-            Action::None => None,
-        }
-    }
-
-    fn stop_agent(&self, now_ms: u64) -> Option<JoinHandle<()>> {
-        let (session, wait) = {
-            let mut state = lock(&self.state);
-            if state.phase != Phase::Recording || state.kind() != Some(Kind::Agent) {
-                return None;
-            }
-            let session = state.session.clone()?;
-            state.phase = Phase::Processing;
-            self.set_cancel(false);
-            state.agent = Some(AgentStage::Transcribing);
-            state.media.end();
-            (session, stop_timeout(&state, now_ms))
-        };
-        let target = self.paster.foreground();
-        if session.conversation_id.is_some() {
-            self.overlay.set_mode(Mode::Thinking);
-        } else {
-            self.question_on_overlay(|overlay| overlay.think_quietly(&[]));
-        }
-        self.tell(DictationPhase::Processing, true);
-
-        let released = std::time::Instant::now();
-        let this = self.clone();
-        Some(tokio::spawn(async move {
-            this.agent_turn(session, target, wait, released).await;
-        }))
-    }
-
     async fn agent_turn(
         &self,
         session: Session,
@@ -1812,14 +1708,12 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
         let id = session.id;
         let target_app = target.map(|target| target.process_name);
-        let transcript = self
-            .core
-            .call_within(
-                "dictation.stop",
-                json!({ "session_id": id, "target_app": target_app, "member_id": session.member }),
-                wait,
-            )
-            .await;
+        let params = if session.conversation_id.is_none() && lock(&self.state).composer.is_some() {
+            json!({ "session_id": id })
+        } else {
+            json!({ "session_id": id, "target_app": target_app, "member_id": session.member })
+        };
+        let transcript = self.core.call_within("dictation.stop", params, wait).await;
         if !self.is_current(&id) {
             log::info!("dropping the transcript of a question that was cancelled");
             return;
@@ -1845,9 +1739,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             if silent {
                 log::info!("the question has no text and the microphone was silent");
                 self.finish(&id, |this| {
-                    this.tell(DictationPhase::Failed, true);
-                    this.show(notices::NO_SOUND);
+                    this.recording_failed(true, Some(notices::NO_SOUND));
                 });
+            } else if lock(&self.state).composer.is_some() {
+                self.question_or_draft(&id, "");
             } else {
                 log::info!("the question has no text; nothing to ask");
                 self.finish(&id, |this| {
@@ -1857,19 +1752,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             }
             return;
         }
-        if !self.set_stage(&id, AgentStage::Thinking) {
+        let Some(extra) = self.question_or_draft(&id, question) else {
             return;
-        }
+        };
         let transcript_ms = released.elapsed().as_secs_f64() * 1000.0;
-        let extra = lock(&self.state).voice_extra.take().unwrap_or_default();
-        if let Some(draft) = extra.draft {
-            self.finish(&id, |this| {
-                this.overlay.hide();
-                let _ = draft.send(question.to_owned());
-                this.tell(DictationPhase::Pasted, true);
-            });
-            return;
-        }
         let question = match (extra.text.trim(), question) {
             ("", spoken) => spoken.to_owned(),
             (typed, spoken) => format!("{typed} {spoken}"),
@@ -2388,20 +2274,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         self.on_answer(id, approved, false, true);
     }
 
-    pub fn open_question(&self) -> Option<AskPrompt> {
-        let own = lock(&self.state).ask.as_ref().map(PendingAsk::remaining);
-        own.or_else(|| {
-            self.voice
-                .is_none()
-                .then(|| {
-                    self.typed_contexts()
-                        .iter()
-                        .find_map(|turn| turn.open_question())
-                })
-                .flatten()
-        })
-    }
-
     fn speak(&self, id: &str, prefix: &str, text: &str) -> bool {
         let (order, round) = {
             let mut state = lock(&self.state);
@@ -2474,20 +2346,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             state.go_idle();
             self.set_cancel(false);
         }
-    }
-
-    fn set_stage(&self, id: &str, stage: AgentStage) -> bool {
-        let _transition = lock(&self.transitions);
-        let mut state = lock(&self.state);
-        if state
-            .session
-            .as_ref()
-            .is_none_or(|current| current.id != id)
-        {
-            return false;
-        }
-        state.agent = Some(stage);
-        true
     }
 
     fn deny_in_background(&self, confirm: String) {
@@ -2929,11 +2787,6 @@ mod app {
                 .with_question_report(Arc::new(|news| {
                     crate::commands::tell_main_window(crate::commands::MainEvent::from(news));
                 }))
-                .with_voice_level(Arc::new(|value| {
-                    crate::commands::tell_main_window(crate::commands::MainEvent::VoiceLevel {
-                        value: value.clamp(0.0, 1.0),
-                    });
-                }))
                 .with_after_paste(Arc::new(learner))
                 .with_media(Arc::new(SystemMedia::start()));
                 #[cfg(target_os = "macos")]
@@ -3042,18 +2895,21 @@ mod app {
                             }
                             continue;
                         }
-                        let acts = crate::commands::report_hotkey(event);
+                        let acts = crate::commands::report_hotkey(event.clone());
                         match &controller {
                             Some(controller) if acts => drop(controller.on_hotkey(event, now_ms())),
-                            Some(_) => log::debug!("hotkey {event:?} only reported: the guide practises"),
+                            Some(_) => event.discard(),
                             None => {
+                                if let HotkeyEvent::Composer(edge) = &event {
+                                    edge.unavailable(notices::CORE_DOWN.text(&language.get()));
+                                    continue;
+                                }
                                 log::info!("hotkey {event:?} ignored: the core is not running");
                                 if matches!(
                                     event,
                                     HotkeyEvent::DictationDown
                                         | HotkeyEvent::AgentDown
                                         | HotkeyEvent::Tidy
-                                        | HotkeyEvent::ConversationDown { .. }
                                 ) && !told_no_core
                                 {
                                     told_no_core = true;
@@ -3126,7 +2982,7 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
     use tokio::sync::Notify;
-    use voice_draft::composed;
+    use voice_draft::{composed, member_box};
 
     #[derive(Default)]
     struct FakeCore {
@@ -5618,7 +5474,7 @@ mod tests {
     async fn global_escape_ends_at_recording_release_for_dictation_and_questions() {
         for key in [HotkeyEvent::DictationDown, HotkeyEvent::AgentDown] {
             let c = controller(FakeCore::default(), FakePaster::pasting("notepad.exe"));
-            run(&c, key, 0).await;
+            run(&c, key.clone(), 0).await;
             assert_eq!(c.cancel().last(), Some(true), "recording: {key:?}");
             let release = if key == HotkeyEvent::DictationDown {
                 HotkeyEvent::DictationUp
@@ -6668,6 +6524,7 @@ mod tests {
         AskPrompt {
             member_id: None,
             conversation_id: None,
+            chat_id: None,
             always: None,
             drafts: None,
             groups: None,
@@ -7009,17 +6866,8 @@ mod tests {
     async fn composer_voice_keeps_its_named_conversation_for_raphael_and_members() {
         for member in [0, 3] {
             let c = agent(answer("", "A conversation's answer"));
-            run(
-                &c,
-                HotkeyEvent::ConversationDown {
-                    member,
-                    conversation: 42,
-                    quick: false,
-                },
-                0,
-            )
-            .await;
-            run(&c, AgentUp, 900).await;
+            run(&c, member_box(member, 42, false), 0).await;
+            run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
             let params = c.core().call_params("agent.ask");
             assert_eq!(params["conversation_id"], 42);
             assert_eq!(params.get("destination"), None);
@@ -7029,17 +6877,8 @@ mod tests {
             );
         }
         let c = agent(answer("", "Quick answer"));
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 0,
-                conversation: 4,
-                quick: true,
-            },
-            0,
-        )
-        .await;
-        run(&c, AgentUp, 900).await;
+        run(&c, member_box(0, 4, true), 0).await;
+        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["conversation_id"], 4);
         assert_eq!(params["destination"], QUICK_DESTINATION);
@@ -7049,18 +6888,9 @@ mod tests {
     async fn a_composers_voice_message_carries_its_words_files_and_quote_to_the_agent() {
         for (member, conversation, quick) in [(3, 42, false), (0, 4, true)] {
             let c = agent(answer("", "Done"));
-            run(
-                &c,
-                HotkeyEvent::ConversationDown {
-                    member,
-                    conversation,
-                    quick,
-                },
-                0,
-            )
-            .await;
+            run(&c, member_box(member, conversation, quick), 0).await;
             assert!(c.voice_composed(member, conversation, composed("Typed first")));
-            run(&c, AgentUp, 900).await;
+            run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
             let params = c.core().call_params("agent.ask");
             assert_eq!(params["text"], "Typed first 幫我複製這句話");
             assert_eq!(
@@ -7079,22 +6909,13 @@ mod tests {
     #[tokio::test]
     async fn a_composers_files_alone_go_with_the_words_said() {
         let c = agent(answer("", "Done"));
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
+        run(&c, member_box(3, 42, false), 0).await;
         let extra = VoiceExtra {
             text: String::new(),
             ..composed("")
         };
         assert!(c.voice_composed(3, 42, extra));
-        run(&c, AgentUp, 900).await;
+        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["text"], "幫我複製這句話");
         assert_eq!(params["attachments"].as_array().map(Vec::len), Some(1));
@@ -7107,19 +6928,10 @@ mod tests {
             !c.voice_composed(3, 42, composed("none")),
             "nothing is recording"
         );
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
+        run(&c, member_box(3, 42, false), 0).await;
         assert!(!c.voice_composed(4, 42, composed("another member")));
         assert!(!c.voice_composed(3, 43, composed("another conversation")));
-        run(&c, AgentUp, 900).await;
+        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["text"], "幫我複製這句話");
         assert_eq!(params.get("attachments"), None);
@@ -7134,29 +6946,11 @@ mod tests {
     #[tokio::test]
     async fn a_cancelled_recording_forgets_the_composer_it_was_given() {
         let c = agent(answer("", "Done"));
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
+        run(&c, member_box(3, 42, false), 0).await;
         assert!(c.voice_composed(3, 42, composed("Typed first")));
         run(&c, Cancel, 100).await;
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            1000,
-        )
-        .await;
-        run(&c, AgentUp, 1900).await;
+        run(&c, member_box(3, 42, false), 1000).await;
+        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 1900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["text"], "幫我複製這句話");
         assert_eq!(params.get("attachments"), None);
@@ -7172,17 +6966,9 @@ mod tests {
             },
         ));
         opt_in(&c);
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
-        run(&c, AgentUp, 900).await;
+        let (start, received) = voice_draft::destination(1, Some((3, 42, false)));
+        run(&c, start, 0).await;
+        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["member_id"], json!(3));
         assert_eq!(params["conversation_id"], json!(42));
@@ -7194,16 +6980,14 @@ mod tests {
         );
         assert_eq!(c.agent_stage(), None);
         assert_eq!(
-            *phases.lock().unwrap(),
+            *received.lock().unwrap(),
             [
-                (DictationPhase::Listening, true, Some(3)),
-                (DictationPhase::Processing, true, Some(3)),
+                json!({"phase":"listening"}),
+                json!({"phase":"processing"}),
+                json!({"phase":"pasted"}),
             ]
         );
-        assert_eq!(
-            c.overlay().events().last().map(String::as_str),
-            Some("hide")
-        );
+        assert!(phases.lock().unwrap().is_empty());
         assert!(
             c.overlay()
                 .events()
@@ -7226,27 +7010,11 @@ mod tests {
                 let (core, gate) = agent_core(answer("Answer", "Done")).gated("agent.ask");
                 core.script("dictation.stop", Ok(stop_result("Dictated text", None)));
                 let c = controller_in(mode, core, FakePaster::pasting("notepad.exe"));
-                run(
-                    &c,
-                    HotkeyEvent::ConversationDown {
-                        member,
-                        conversation: 42,
-                        quick: false,
-                    },
-                    0,
-                )
-                .await;
+                run(&c, member_box(member, 42, false), 0).await;
                 assert_eq!(c.phase(), Phase::Recording);
-                let turn = c.on_hotkey(AgentUp, 900).or_else(|| {
-                    c.on_hotkey(
-                        HotkeyEvent::ConversationDown {
-                            member,
-                            conversation: 42,
-                            quick: false,
-                        },
-                        950,
-                    )
-                });
+                let turn = c
+                    .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
+                    .or_else(|| c.on_hotkey(HotkeyEvent::Composer(ComposerEdge::Down(1)), 950));
                 let turn = turn.expect("the question ends");
                 for _ in 0..200 {
                     if lock(&c.typed).len() == 1 {
@@ -7619,17 +7387,10 @@ mod tests {
             core,
             FakePaster::pasting("notepad.exe"),
         );
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
-        let turn = c.on_hotkey(AgentUp, 900).unwrap();
+        run(&c, member_box(3, 42, false), 0).await;
+        let turn = c
+            .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
+            .unwrap();
         for _ in 0..200 {
             if lock(&c.typed).len() == 1 {
                 break;
@@ -7657,17 +7418,10 @@ mod tests {
     #[tokio::test]
     async fn a_members_voice_confirmation_carries_its_recipient_when_reopened() {
         let (c, heard) = questioning(question("c-1", 30_000));
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
-        let turn = c.on_hotkey(AgentUp, 900).unwrap();
+        run(&c, member_box(3, 42, false), 0).await;
+        let turn = c
+            .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
+            .unwrap();
         until_stage(&c, AgentStage::Asking).await;
         let prompt = c.open_question().unwrap();
         assert_eq!(prompt.member_id, Some(3));
@@ -7956,7 +7710,7 @@ mod tests {
             until_stage(&c, AgentStage::Asking).await;
             run(&c, DictationDown, 0).await;
             assert!(
-                c.on_hotkey(chord, 100).is_none(),
+                c.on_hotkey(chord.clone(), 100).is_none(),
                 "{chord:?} ran over a typed question"
             );
             settle().await;
@@ -8269,28 +8023,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_main_window_hears_the_loudness_of_a_question_only() {
-        let heard = Arc::new(Mutex::new(Vec::new()));
-        let sink = heard.clone();
-        let c = agent(answer("答", "好"))
-            .with_voice_level(Arc::new(move |level| sink.lock().unwrap().push(level)));
-        c.on_level(0.5);
-        run(&c, AgentDown, 0).await;
-        c.on_level(0.25);
-        run(&c, AgentUp, 900).await;
-        c.on_level(0.75);
-        assert_eq!(*heard.lock().unwrap(), [0.25]);
-
-        let heard = Arc::new(Mutex::new(Vec::new()));
-        let sink = heard.clone();
-        let c = controller(FakeCore::default(), FakePaster::pasting("chrome.exe"))
-            .with_voice_level(Arc::new(move |level| sink.lock().unwrap().push(level)));
-        run(&c, DictationDown, 0).await;
-        c.on_level(0.5);
-        assert!(
-            heard.lock().unwrap().is_empty(),
-            "a dictation's loudness is the overlay's alone"
-        );
+    async fn global_dictation_and_questions_send_their_levels_to_the_overlay_alone() {
+        for (down, up) in [(AgentDown, AgentUp), (DictationDown, DictationUp)] {
+            let c = agent(answer("", "Done"));
+            c.on_level(0.5);
+            run(&c, down, 0).await;
+            c.on_level(0.25);
+            run(&c, up, 900).await;
+            c.on_level(0.75);
+            let levels = c
+                .overlay()
+                .timeline()
+                .into_iter()
+                .filter(|event| event.starts_with("level:"))
+                .collect::<Vec<_>>();
+            assert_eq!(levels, ["level:0.25"]);
+        }
     }
 
     #[tokio::test]
@@ -8572,7 +8320,7 @@ mod tests {
             let c = agent(answer("答", "好"));
             run(&c, DictationDown, 0).await;
             run(&c, AgentDown, 150).await;
-            for event in release {
+            for event in release.clone() {
                 run(&c, event, 900).await;
             }
             assert_eq!(
@@ -10894,17 +10642,10 @@ mod tests {
             );
         }
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 0,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
-        let turn = c.on_hotkey(AgentUp, 900).expect("the turn runs in a task");
+        run(&c, member_box(0, 42, false), 0).await;
+        let turn = c
+            .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
+            .expect("the turn runs in a task");
         settle().await;
         assert_eq!(c.core().count("agent.ask"), 1);
         set_front(&front, false);
@@ -10916,7 +10657,7 @@ mod tests {
     #[tokio::test]
     async fn an_opted_out_composer_voice_answer_stays_in_the_conversation_with_the_window_behind() {
         let events = composer_voice_answered_with_the_window_behind(Some(false)).await;
-        assert_eq!(events, vec!["show:listening", "mode:thinking", "hide"]);
+        assert!(events.is_empty());
     }
 
     #[tokio::test]
@@ -10961,44 +10702,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_focused_quick_composer_hears_on_the_corner_emblem_and_answers_inside_the_conversation()
-     {
-        let (c, _front) = with_front(agent(answer("答", "好")), true);
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 0,
-                conversation: 42,
-                quick: true,
-            },
-            0,
-        )
-        .await;
-        run(&c, AgentUp, 900).await;
+    async fn a_focused_private_recording_and_its_answer_stay_in_the_conversation() {
+        let (c, _front) = with_front(agent(answer("", "Done")), true);
+        run(&c, member_box(0, 42, true), 0).await;
+        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         assert_eq!(c.core().count("agent.ask"), 1);
-        assert_eq!(
-            c.overlay().events(),
-            vec!["show:listening", "mode:thinking", "hide"]
-        );
-        assert_eq!(*c.overlay().completions.lock().unwrap(), 1);
+        assert!(c.overlay().events().is_empty());
+        assert_eq!(*c.overlay().completions.lock().unwrap(), 0);
     }
 
     #[tokio::test]
-    async fn composer_voice_shows_its_transcription_on_the_corner_emblem_as_dictation_does() {
-        let (core, gate) = agent_core(answer("答", "好")).gated("dictation.stop");
-        let (c, _front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
-        run(
-            &c,
-            HotkeyEvent::ConversationDown {
-                member: 3,
-                conversation: 42,
-                quick: false,
-            },
-            0,
-        )
-        .await;
+    async fn the_overlay_shows_only_the_hidden_composers_own_transcription_and_completion() {
+        let (core, gate) = agent_core(answer("", "Done")).gated("dictation.stop");
+        let (c, front) = with_front(controller(core, FakePaster::pasting("editor")), true);
+        run(&c, member_box(3, 42, false), 0).await;
+        set_front(&front, false);
+        c.on_level(0.4);
         let id = session_of(&c);
-        let turn = c.on_hotkey(AgentUp, 900).expect("the turn runs in a task");
+        let turn = c
+            .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
+            .expect("the turn runs in a task");
         settle().await;
         c.on_progress(&progress_params(&id, "transcribing", 1, 3));
         c.on_progress(&progress_params("an-old-session", "transcribing", 2, 3));
@@ -11008,6 +10731,7 @@ mod tests {
             c.overlay().timeline(),
             vec![
                 "show:listening",
+                "level:0.4",
                 "mode:thinking",
                 "progress:transcribing:1/3:4.5",
                 "hide",

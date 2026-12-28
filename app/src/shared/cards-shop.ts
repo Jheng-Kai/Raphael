@@ -2,7 +2,7 @@ import { amount as price, currency, date, fields, integer, rows, type Check } fr
 
 type Rating = { value: number; count: number; source?: string };
 export type Product = {
-  title: string; store: string; url: string; photo?: string; currency: string; price: number; old_price?: number;
+  title: string; store: string; url: string; photo?: string; currency?: string; price?: number; old_price?: number;
   sold_out?: boolean; rating?: Rating; sizes?: string[]; colours?: string[]; about?: string;
 };
 export const deliverySteps = ["ordered", "shipped", "in_transit", "out_for_delivery", "delivered"] as const;
@@ -27,9 +27,9 @@ const url: Check = v => typeof v === "string" && [...v].length <= 2000 &&
 const number = (max: number, min = 0): Check => v => typeof v === "number" && v >= min && v <= max;
 const score = { value: number(5), count: integer(0, 1e9) };
 const heading = { title: word, source: word };
-const products = rows(v => fields(v, { title: word, store: word, url, price, currency },
-  { photo: url, old_price: price, sold_out: s => typeof s === "boolean", rating: r => fields(r, score),
-    sizes: rows(word, 24), colours: rows(word, 24), about: word }) && (!("old_price" in v) || Number(v.old_price) > Number(v.price)), 12);
+const products = rows(v => fields(v, { title: word, store: word, url },
+  { price, currency, photo: url, old_price: price, sold_out: s => typeof s === "boolean", rating: r => fields(r, score),
+    sizes: rows(word, 24), colours: rows(word, 24), about: word }) && ("price" in v) === ("currency" in v) && (!("old_price" in v) || Number(v.old_price) > Number(v.price)), 12);
 
 const shipment = rows(v => fields(v, { store: word, order: word, status: s => s === "problem" || deliverySteps.some(step => step === s) },
   { arrival: date, photos: rows(url, 4), tracking: url }), 1);
@@ -54,8 +54,8 @@ export function parseShopForm(kind: string, v: Record<string, unknown>): ShopFor
 
 export const discount = (price: number, earlier: number): number => Math.round(100 * (earlier - price) / earlier);
 const ratingLine = (r: Rating): string => `${r.value}/5 (${r.count})${r.source ? " · " + r.source : ""}`;
-export const productLine = (p: Product): string => [p.title, `${p.currency} ${p.price}`,
-  p.old_price && `was ${p.currency} ${p.old_price} (${discount(p.price, p.old_price)}% off)`, p.sold_out && "Sold out",
+export const productLine = (p: Product): string => [p.title, p.price !== undefined && `${p.currency} ${p.price}`,
+  p.old_price && p.price !== undefined && `was ${p.currency} ${p.old_price} (${discount(p.price, p.old_price)}% off)`, p.sold_out && "Sold out",
   p.rating && ratingLine(p.rating), p.store, p.sizes && "Sizes: " + p.sizes.join(", "), p.colours && "Colours: " + p.colours.join(", "), p.about,
 ].filter(Boolean).join(" · ");
 

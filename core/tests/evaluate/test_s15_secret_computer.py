@@ -139,6 +139,9 @@ def cli_brain(monkeypatch, seen, **behaviour):
                         result = response.json()["result"]["content"][0]["text"]
                         seen.append(result)
                         results.append(result)
+            if "send_message" in tools and text:
+                from harness_kit import cli_send
+                await cli_send({"endpoint": endpoint, "token": token}, text)
             yield Event("final", text)
 
         async def interrupt(self):

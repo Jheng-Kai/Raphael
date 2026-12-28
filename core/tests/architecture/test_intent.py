@@ -6,10 +6,10 @@ import pytest
 SRC = Path(__file__).resolve().parents[2] / "src/raphael_core"
 PARSERS = {
     "agent/answers.py", "agent/card_context.py", "agent/cli/models.py", "agent/data_floor.py",
-    "agent/owner_questions.py", "agent/plugins.py", "background/final.py", "background/handback.py",
+    "agent/owner_questions.py", "background/final.py", "background/handback.py",
     "brain/openrouter.py", "brain/reasoning.py", "computer/syntax.py", "evaluate/cleanup_compare.py", "evaluate/guardian.py",
     "evaluate/guardian_driver.py", "failures.py", "members/routine_tools.py", "memory/scan.py", "native_journeys.py",
-    "worker/stall_guards.py",
+    "worker/argument_shapes.py", "worker/stall_guards.py",
 }
 PROSE = {"owner_text", "owner_message", "user_text", "user_message", "question", "utterance", "prompt", "routine_prompt",
          "report", "report_text", "full_report", "answer", "reply", "said", "done_when", "note"}

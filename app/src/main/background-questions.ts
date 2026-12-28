@@ -35,6 +35,7 @@ export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, name
 
 export interface BackgroundQuestionsHost {
   memberId(): number;
+  chatId?(): string | undefined;
   roomId?(): number | undefined;
   threadId?(): number | undefined;
   asker?(question: BackgroundQuestion): string | null;
@@ -104,8 +105,8 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
     if (disposed) return;
     const mine = ++loads;
     try {
-      const room = host.roomId?.();
-      const next = await core<{ questions: BackgroundQuestion[] }>("background.questions.list", room === undefined ? { member_id: host.memberId() } : { room_id: room, ...(host.threadId?.() === undefined ? {} : { thread_id: host.threadId!() }) });
+      const room = host.roomId?.(), chat = host.chatId?.();
+      const next = await core<{ questions: BackgroundQuestion[] }>("background.questions.list", room === undefined ? { member_id: host.memberId(), ...(chat ? { chat_id: chat } : {}) } : { room_id: room, ...(host.threadId?.() === undefined ? {} : { thread_id: host.threadId!() }) });
       if (mine !== loads) return;
       shown = next?.questions ?? [];
     } catch {
