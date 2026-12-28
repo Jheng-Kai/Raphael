@@ -334,11 +334,6 @@ export function installMock(fixture, config = {}, target = window) {
     data.turns = [0,1].flatMap(member=>Array.from({length:205},(_,i)=>({...structuredClone(data.turns.find(t=>(t.member_id??0)===member)), id:1000+member*1000+i, question:`Synthetic ${i} needle`, text:'needle and needle', messages:[], attachments:[], steps:[], session_id:`polish-${member}-${i}`, status:'done', member_id:member})));
     data.messages = Array.from({length:105},(_,i)=>({...structuredClone(data.messages[0]), id:3000+i, room_id:1, text:`Synthetic ${i} needle and needle`, status:'done'}));
   }
-  if (variant.polishVoice) {
-    Object.defineProperty(target.navigator, 'mediaDevices', {configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
-    target.MediaRecorder = class { state='inactive'; start(){this.state='recording';} stop(){this.state='inactive';this.onstop?.();} };
-    target.AudioContext = class { async decodeAudioData(){return {numberOfChannels:1,sampleRate:16000,getChannelData:()=>new Float32Array([0])};} async close(){} };
-  }
   if (variant.servicePages) {
     const keyed = variant.servicePages === "keyed";
     const option = (id, extra = {}) => ({ id, needs_key: false, has_key: false, key_optional: false, ...extra });
@@ -1569,8 +1564,8 @@ export function installMock(fixture, config = {}, target = window) {
         return { url: `data:text/html;charset=utf-8,${encodeURIComponent(data.pageProductHtml.replace("__THEME__", p.theme === "dark" ? "dark" : "").replace("NT$ 1,280", (state.pageRevs[p.id] ?? 1) > 1 ? "NT$ 990（已降價）" : "NT$ 1,280"))}`, title: "輕量後背包", rev: state.pageRevs[p.id] ?? 1, height: 320, source: "html", server: null };
       case "pages.viewing": state.viewing.push(p.id ?? null); return { viewing: p.id ?? null };
       case "pages.state": return { kept: true };
-      case "computer.message_paths":
-        return { allowed: variant.richReply === "clickablePaths" && p.member_id === 1
+      case "computer.file_view": return p.library_id === "delivered-file:bundle" ? { kind: "external" } : { kind: "text", name: "Report", text: "Report", external: true };
+      case "computer.message_paths": return { allowed: variant.richReply === "clickablePaths" && p.member_id === 1
           ? p.paths.filter(path => path === "D:\\Reports\\2026-11-23.md" || path === "/D:/Reports/2026-11-23.md") : [] };
       case "computer.wallpaper": return variant.ownWallpaper ? { image: variant.ownWallpaper } : {};
       case "computer.lifecycle": {
@@ -2612,7 +2607,7 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "overlay_frame") return;
       if (command === "overlay_confirm") return;
       if (command === "overlay_cancel") { state.overlayChannel?.onmessage({type:"hide"});return; }
-      if (command === "agent_voice_composed") { state.voiceDraft = args.draft; return true; }
+      if (command === "agent_voice_composed") return true;
       if (command === "agent_retract") {
         data.turns=data.turns.filter(turn=>turn.session_id!==args.sessionId&&turn.id!==args.turnId);
         pendingReplies.get(args.sessionId)?.();pendingReplies.delete(args.sessionId);
@@ -2620,30 +2615,33 @@ export function installMock(fixture, config = {}, target = window) {
       }
       if (command === "main_events") { state.channel = args.channel; return; }
       if (command === "main_window_forward") return;
-      if (command === "window_hotkey" && variant.tourQuickAsk && args.memberId === undefined) {
-        if (args.kind === "agent_down" || args.kind === "agent_up") {
-          notify("Dictation", { phase: args.kind === "agent_down" ? "listening" : "processing", agent: true });
-          return;
+      if (command === "window_hotkey" && args.composer) {
+        const { id, draft, keep } = args.composer, member = args.memberId;
+        if (draft) {
+          if (member !== undefined && !data.conversations.some(c => c.id === args.conversationId && c.member_id === member)) throw new Error("Composer voice must name its own conversation");
+          state.recording = { id, draft };
+          return draft.onmessage({ phase: "listening" });
         }
-        if (args.kind === "dictation_prefix_down" || args.kind === "dictation_prefix_up" || args.kind === "dictation_blur") return;
-      }
-      if (command === "window_hotkey" && variant.ownerVoice && ["agent_down", "agent_up"].includes(args.kind)) {
-        const member = args.memberId ?? 0;
-        if (!data.conversations.some(c => c.id === args.conversationId && c.member_id === member)) throw new Error("Composer voice must name its own conversation");
-        notify("Dictation", { phase: args.kind === "agent_down" ? "listening" : "processing", agent: true, member_id: member });
-        if (args.kind === "agent_up" && state.voiceDraft) { state.voiceDraft.onmessage(data.conversationSamples.voiceReply.question); state.voiceDraft = null; return notify("Dictation", { phase: "pasted", agent: true, member_id: member }); }
-        if (args.kind === "agent_up" && variant.ownerVoice === "answer") {
+        const release = data.device.dictation_mode === "hold" ? "agent_up" : "agent_down";
+        if (state.recording?.id !== id || !(keep || args.kind === release || args.kind === "cancel")) return;
+        const reply = state.recording.draft;
+        state.recording = null;
+        if (args.kind === "cancel") return reply.onmessage({ phase: "cancelled" });
+        reply.onmessage({ phase: "processing" });
+        if (keep || member === undefined) return reply.onmessage(data.conversationSamples.voiceReply.question);
+        reply.onmessage({ phase: "pasted" });
+        if (variant.ownerVoice === "answer") {
           const turn = { ...copy(data.conversationSamples.voiceReply), id: Math.max(0, ...data.turns.map(item => item.id)) + 1, created_at_ms: Date.now(), member_id: member, conversation_id: args.conversationId };
           data.turns.push(turn); notify("AgentTurn", { turn_id: turn.id, member_id: member });
         } return;
       }
+      if (command === "window_hotkey" && variant.tourQuickAsk && args.memberId === undefined) {
+        if (args.kind === "agent_down" || args.kind === "agent_up") return notify("Dictation", { phase: args.kind === "agent_down" ? "listening" : "processing", agent: true });
+        if (["dictation_prefix_down", "dictation_prefix_up", "dictation_blur"].includes(args.kind)) return;
+      }
       if (command === "window_hotkey" && (args.kind === "cancel" || args.kind === "cancel_key")) {
         if (variant.stopVoice) notify("Dictation", { phase: "cancelled", agent: true, member_id: variant.stopVoiceMember ?? 0 });
         return;
-      }
-      if (command === "window_hotkey" && variant.voicePress) {
-        if (args.kind === "down" || args.state === "down") notify("Dictation", { phase: "listening", agent: true, member_id: args.memberId ?? 0 });
-        return null;
       }
       if (command === "agent_ask_text" && args.intent === "import-skill") {
         const base = structuredClone(data.turns.find(turn => (turn.member_id ?? 0) === 0 && turn.conversation_id === 1));
@@ -2757,6 +2755,7 @@ export function installMock(fixture, config = {}, target = window) {
         throw new Error("attachment unavailable");
       }
       if (command === "device_settings_get") return copy(data.device);
+      if (command === "attachment_bytes") return new ArrayBuffer(0);
       if (command === "device_settings_set") { Object.assign(data.device, args.patch); notify("DeviceSettings", { settings: copy(data.device) }); return copy(data.device); }
       if (command === "avatar_get") return copy(data.avatar);
       if (command === "avatar_clear") { data.avatar = null; return null; }

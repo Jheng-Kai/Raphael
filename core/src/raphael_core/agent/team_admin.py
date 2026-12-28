@@ -82,6 +82,8 @@ DELEGATED_MANAGEMENT_GUIDANCE = (
 )
 
 LEADERSHIP = (
+    "\nDo the work yourself. Use delegate_task, unasked, only for large separate parts that can run at once, a bulky "
+    "search or when the owner asks. Meanwhile go on with your own part."
     "\nDiscover tools to create and change members, "
     "groups, routines, skills, commands, ideas and tasks. Change a model or effort only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. "
     "For pending approval, collect every requested change before your final reply. Pending creates lack IDs. "

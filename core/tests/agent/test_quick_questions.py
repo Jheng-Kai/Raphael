@@ -5,12 +5,14 @@ from dataclasses import replace
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.agent.conversations import Conversations
 from raphael_core.brain.db import connect
 from raphael_core.brain.openrouter import ChatTurn
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from .test_service import make_rig  # noqa: F401
-from .test_narration import chat
+from .test_narration import chat, send
 from .conftest import decision
 
 
@@ -69,7 +71,7 @@ async def test_a_quick_question_is_written_to_raphaels_one_conversation_and_read
     rig.seed("typed earlier", "private project", conversation_id=main)
     for n in range(2):
         client.decisions.append(decision("unclear"))
-        client.chats.append(chat('{"progress":"Checking the clock.","text":"Noon","prefix":"Answer"}'))
+        client.chats.extend([chat("", send("Noon")), chat("Private.")])
         result = await rig.call("agent.ask", {"session_id": f"quick-{n}", "text": f"question {n}",
             "ui_language": "en", "destination": "quick"})
         assert result["status"] == "done"
@@ -126,7 +128,7 @@ async def test_overlay_retains_full_quick_history_below_half_window(make_rig, cl
 async def test_latency_logs_only_timings(make_rig, client, caplog):
     rig = make_rig()
     client.decisions.append(decision("unclear"))
-    client.chats.append(chat('{"progress":"Public step","prefix":"Answer","text":"PRIVATE_WORD_SENTINEL"}'))
+    client.chats.extend([chat("", send("Public step")), chat("PRIVATE_WORD_SENTINEL")])
     caplog.set_level("INFO", logger="raphael_core.agent.service")
     await rig.call("agent.ask", {"session_id": "timed", "text": "QUESTION_SENTINEL", "ui_language": "en", "transcript_ms": 25,
                                  "destination": "quick"})
@@ -153,7 +155,8 @@ async def test_quick_cli_passes_effort_rebuilds_a_legacy_session_then_resumes(ma
         async def run(self, **kwargs):
             calls.append({**kwargs, "effort": self.effort})
             yield Event("session", "new-native-session")
-            yield Event("final", "Quick answer.")
+            await cli_send(kwargs, "Quick answer.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass
@@ -198,7 +201,8 @@ async def test_cli_turns_record_the_model_that_answered_and_keep_separate_sessio
             runs.append((self.model, self.effort, session))
             yield Event("model", {"fast": "fast-2026"}.get(self.model, self.model))
             yield Event("session", session or f"thread-{len(runs)}")
-            yield Event("final", "Answer.")
+            await cli_send(kwargs, "Answer.")
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

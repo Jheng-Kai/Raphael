@@ -4,6 +4,7 @@ import pytest
 
 from raphael_core.agent.cli import discovery
 from raphael_core.agent.cli.discovery import CliBrains
+from raphael_core.agent.cli.signin import Login
 
 
 async def test_executable_and_version_cache_expires_and_keeps_auth_fresh(tmp_path, monkeypatch):
@@ -19,6 +20,10 @@ async def test_executable_and_version_cache_expires_and_keeps_auth_fresh(tmp_pat
         probes.append(name)
         return {"version": "synthetic 1.0"}
 
+    async def status(cli, command, environ, tokens):
+        return Login((tmp_path / ".codex" / "auth.json").exists())
+
+    monkeypatch.setattr(discovery.brain("codex"), "probe", status)
     monkeypatch.setattr(brains, "_read_version", version)
     try:
         first = await brains.list()

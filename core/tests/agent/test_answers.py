@@ -95,7 +95,7 @@ async def test_the_model_is_asked_for_json_with_a_little_reasoning(voice, client
     call = client.json_calls[0]
     assert call["model"] == "openai/gpt-6-luna"
     assert call["fallbacks"] == []
-    assert call["system"] == persona.system_prompt("answer") + answers_module.MESSAGE_RULES
+    assert call["system"] == persona.system_prompt("answer")
     assert call["schema_name"] == "raphael_reply"
     assert call["reasoning_effort"] == "none"
     assert call["max_tokens"] == REPLY_MAX_TOKENS
@@ -115,7 +115,7 @@ def test_the_schema_offers_the_fixed_reply_kinds_and_requires_every_field():
 async def test_the_system_prompt_is_the_one_of_the_route(voice, client, ledger, route):
     client.replies.append(completion(spoken()))
     await reply(voice, ledger, route=route, language="ja")
-    assert client.json_calls[0]["system"] == persona.system_prompt(route) + answers_module.MESSAGE_RULES
+    assert client.json_calls[0]["system"] == persona.system_prompt(route)
 
 
 async def test_the_fast_voice_answer_keeps_raphaels_owner_instructions(voice, client, ledger):

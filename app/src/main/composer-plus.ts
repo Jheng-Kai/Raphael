@@ -51,8 +51,10 @@ const switchRow = (attr: string, id: string | number, lead: string, name: string
   `<button type="button" role="menuitemcheckbox" tabindex="-1" class="pm-switch" ${attr}="${esc(id)}" aria-checked="${on}"><span class="mlead" aria-hidden="true">${lead}</span>` +
   `<span class="mt">${esc(name)}</span><span class="tg" aria-hidden="true"></span></button>`;
 
-export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): { destroy(): void } {
-  let menu: HTMLElement | null = null, sub: HTMLElement | null = null, subKind: Sub | null = null;
+const leave = (go: () => void): void => { closeMenu(); go(); };
+
+function memberChoices(button: HTMLElement, host: ComposerPlusHost, menu: () => HTMLElement | null) {
+  let sub: HTMLElement | null = null, subKind: Sub | null = null;
   let choices: ToolChoices | null = null, skills: MemberSkill[] | null = null, skillsOf = -1;
   let asked = 0;
   const composer = button.closest("form") ?? undefined;
@@ -69,7 +71,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   }
 
   const rootHTML = (): string =>
-    row("files", "attach", t("composerPlus.files"), { trail: filesShortcut() }) +
     row("slash", "slash", t("composerPlus.slash")) +
     `<div class="menu-sep" role="separator"></div>` +
     row("apps", "plug", t("conn.apps"), { popup: true }) +
@@ -129,7 +130,7 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
 
   async function toggleApp(id: string): Promise<void> {
     if (!choices) return;
-    const opened = menu, done = switches.toggle(host.member(), choices, id);
+    const opened = menu(), done = switches.toggle(host.member(), choices, id);
     paintApps();
     const saved = await done.catch(error => { toaster.info(describeError(error), composer); return false; });
     drawSub();
@@ -145,7 +146,7 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   async function toggleSkill(id: number): Promise<void> {
     const skill = mySkills()?.find(item => item.id === id);
     if (!skill) return;
-    const opened = menu, member = host.member().id, enabled = !skill.enabled;
+    const opened = menu(), member = host.member().id, enabled = !skill.enabled;
     skill.enabled = enabled; paintSkills();
     try { await api.membersSkillsUpdate(member, id, enabled); host.skillsChanged?.(); }
     catch (error) {
@@ -162,9 +163,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     sub?.querySelectorAll<HTMLElement>("[data-skill]").forEach(button => button.setAttribute("aria-checked", String(mine?.find(item => item.id === Number(button.dataset.skill))?.enabled ?? false)));
     if (sub && subKind === "skills") sub.dataset.drawn = skillsHTML();
   }
-
-  const leave = (go: () => void): void => { closeMenu(); go(); };
-  const form = composer ?? host.input;
 
   function openSub(anchor: HTMLElement, kind: Sub): void {
     subKind = kind;
@@ -185,24 +183,34 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     sub.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
 
+  host.onEvent?.(event => { if ((event.type === "MembersChanged" || event.type === "ConnectionsChanged") && sub?.isConnected) void read(); });
+  return { read, rootHTML, openSub };
+}
+
+export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost | Pick<ComposerPlusHost, "input" | "pickFiles">): { destroy(): void } {
+  const form = button.closest("form") ?? host.input;
+  let menu: HTMLElement | null = null;
+  const choices = "member" in host ? memberChoices(button, host, () => menu) : undefined;
+
   function atComposerEdge(): DOMRect {
     return flushAnchor(composerEdge(button, button.getBoundingClientRect()));
   }
 
   function open(): void {
-    menu = openPopover(button, rootHTML(), { className: "menu composer-plus", role: "menu", label: t("composerPlus.label"), placement: "start", anchorRect: atComposerEdge, onClose: () => { menu = null; } });
+    const html = row("files", "attach", t("composerPlus.files"), { trail: filesShortcut() }) + (choices?.rootHTML() ?? "");
+    menu = openPopover(button, html, { className: "menu composer-plus", role: "menu", label: t("composerPlus.label"), placement: "start", anchorRect: atComposerEdge, onClose: () => { menu = null; } });
     menu.addEventListener("click", press => {
       const item = (press.target as Element).closest<HTMLElement>("[data-plus]");
       if (!item) return;
       switch (item.dataset.plus) {
         case "files": leave(() => host.pickFiles()); break;
         case "slash": leave(() => insertSlash(host.input)); break;
-        case "apps": openSub(item, "apps"); break;
-        case "skills": openSub(item, "skills"); break;
+        case "apps": choices?.openSub(item, "apps"); break;
+        case "skills": choices?.openSub(item, "skills"); break;
       }
     });
     menu.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-    void read();
+    void choices?.read();
   }
 
   button.addEventListener("click", event => {
@@ -219,6 +227,5 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   };
   form.addEventListener("keydown", key as EventListener);
 
-  host.onEvent?.(event => { if ((event.type === "MembersChanged" || event.type === "ConnectionsChanged") && sub?.isConnected) void read(); });
-  return { destroy() { form.removeEventListener("keydown", key as EventListener); closeMenu(); } };
+  return { destroy() { form.removeEventListener("keydown", key as EventListener); if (menu?.isConnected) closeMenu(); } };
 }

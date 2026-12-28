@@ -54,7 +54,11 @@ def validate_terminal(text, *, names=None, wrapup=False):
 
 
 def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False,
-                cut: bool = False) -> Reply | None:
+                cut: bool = False, delivery=None, reminder_failed=False) -> Reply | None:
+    if delivery and not delivery.piece:
+        final = delivery.answer(final, language=language, plain=plain, cut=cut, literal=literal, reminder_failed=reminder_failed)
+        if isinstance(final, Reply):
+            return final
     try:
         if cut:
             return incomplete_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice)

@@ -1,5 +1,7 @@
 import asyncio
 
+from cli_signin_kit import command
+
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import AgentHistory
@@ -87,7 +89,7 @@ async def test_a_place_that_frees_goes_to_the_owners_task_before_a_waiting_routi
 def claude_brains(tmp_path):
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude" / ".credentials.json").write_text("{}")
-    return CliBrains(home=tmp_path, environ={}, commands={"claude": ["never-spawn-real-CLI"]})
+    return CliBrains(home=tmp_path, environ={}, commands={"claude": command(tmp_path, "claude")})
 
 
 def with_turn(rig, task, text="Morning check", member_id=0):

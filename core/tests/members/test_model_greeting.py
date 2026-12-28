@@ -127,8 +127,8 @@ async def test_creation_returns_while_its_own_brain_writes_hidden_greeting(setup
     await asyncio.wait_for(entered.wait(), 1)
     call = client.chat_calls[0]
     prompt = json.dumps(call['messages'], ensure_ascii=False)
-    assert call['model'] == 'test/member-model' and not call['fallbacks'] and call['tools'] == []
-    for text in ('explicit saved preference', 'Filia', 'gardening', 'Manage appointments', 'Gmail', 'call ask_owner once'):
+    assert call['model'] == 'test/member-model' and not call['fallbacks'] and [tool['function']['name'] for tool in call['tools']] == ['send_message']
+    for text in ('explicit saved preference', 'Filia', 'gardening', 'Manage appointments', 'Gmail', 'then ask_owner once'):
         assert text in prompt
     instruction = call['messages'][0]['content']
     assert '- Owner enjoys gardening\n' in instruction
@@ -145,7 +145,7 @@ async def test_creation_returns_while_its_own_brain_writes_hidden_greeting(setup
     assert not rig.history.search('gardening', member_id=new['id'])
     client.chats = [live_said('Ready for your goal.')]
     await typed(rig, 'Help me with a goal', new['id'])
-    assert 'call ask_owner once' not in client.chat_calls[-1]['messages'][-1]['content']
+    assert 'then ask_owner once' not in client.chat_calls[-1]['messages'][-1]['content']
     assert saved.text in json.dumps(client.chat_calls[-1]['messages'], ensure_ascii=False)
 
 
@@ -215,8 +215,9 @@ async def test_failed_greeting_is_replaced_on_retry_and_owner_input_closes_retry
 
 
 @pytest.mark.parametrize('brain', ['codex', 'claude', 'gemini'])
-async def test_cli_greeting_has_no_tools_native_permission_or_persisted_instruction(setup, client, monkeypatch, brain):
+async def test_cli_greeting_allows_only_sending_and_no_native_permission_or_persisted_instruction(setup, client, monkeypatch, brain):
     import httpx
+    from harness_kit import cli_send
     from raphael_core.agent.cli.drivers import Driver, Event
     rig, team = setup
     monkeypatch.setattr(rig.service._cli_brains, 'command', lambda name: ['unused-test-boundary'])
@@ -229,9 +230,10 @@ async def test_cli_greeting_has_no_tools_native_permission_or_persisted_instruct
         assert await kwargs['permission']({'method': 'synthetic_action'}) == 'deny'
         async with httpx.AsyncClient(headers={'Authorization': 'Bearer ' + kwargs['token']}, trust_env=False) as http:
             result = await http.post(kwargs['endpoint'], json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list', 'params': {}})
-            assert result.json()['result']['tools'] == []
+            assert [tool['name'] for tool in result.json()['result']['tools']] == ['send_message']
         yield Event('session', 'synthetic-greeting-session')
-        yield Event('final', '私はミアです。何をお手伝いしましょうか。')
+        await cli_send(kwargs, '私はミアです。何をお手伝いしましょうか。')
+        yield Event('final', '')
 
     monkeypatch.setattr(Driver, 'run', run)
     new = (await rig.call('members.create', {'name': 'Mia', 'greet': True, 'model': f'cli:{brain}:test', 'ui_language': 'zh-TW', 'instructions': 'Always speak Japanese.'}))['member']
@@ -274,7 +276,7 @@ async def test_owner_message_during_greeting_waits_for_a_separate_normal_turn(se
     release.set()
     await until(lambda: rig.history.get(result['turn_id']).status == 'done')
     assert len(client.chat_calls) == 2
-    assert 'call ask_owner once' not in client.chat_calls[1]['messages'][-1]['content']
+    assert 'then ask_owner once' not in client.chat_calls[1]['messages'][-1]['content']
 
 
 async def test_stop_before_the_greeting_task_starts_settles_its_running_turn(setup, client):

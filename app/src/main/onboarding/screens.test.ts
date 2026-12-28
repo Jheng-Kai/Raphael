@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { emptyCliBrainsView, type CliBrainsView } from "../cli-brains";
-import { setLocale } from "../i18n";
+import { setLocale, t } from "../i18n";
 import type { CliBrain, ModelProvider, ProviderKind, StoreService } from "../types";
 import { emptyProvidersView } from "../providers";
 import { ownServerApps } from "../connections";
@@ -135,6 +135,21 @@ describe("step 1: the AI tools", () => {
     expect(signed.line).toContain("me@example.test");
     const signing = toolCards(accounts({ chatgpt: { signed_in: false, signing_in: true } }))[0];
     expect(signing.action?.attrs).toContain('data-chatgpt="cancel"');
+  });
+
+  test("the first setup discloses a CLI key before connecting and keeps unknown status distinct", () => {
+    const [, key, unknown] = toolCards(accounts({ clis: [
+      cli("claude", { pay_per_use: true, available: false }),
+      cli("codex", { logged_in: null, available: false }),
+    ] }));
+    expect(key.line).toBe(t("brains.payPerUse"));
+    expect(key.ready).toBe(false);
+    expect(key.action?.label).toBe(t("providers.connect"));
+    expect(unknown.line).toBe(t("brains.statusUnknown"));
+    const connected = toolCards(accounts({ clis: [cli("claude", { pay_per_use: true })] }))[1];
+    expect(connected.ready).toBe(true);
+    expect(connected.line).toContain(t("brains.payPerUse"));
+    expect(connected.action).toBeNull();
   });
 
   test("nothing can be pressed while the accounts are still being read", () => {

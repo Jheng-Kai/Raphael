@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -236,3 +237,26 @@ def test_a_file_the_member_hands_over_from_its_own_background_work_is_in_the_lib
     files = snapshot(conn, 3)['files']
     assert sorted((item['name'], item['kind'], item['turn_id']) for item in files) == [
         ('Shot list', 'page', work), ('Storyboard', 'document', work), ('launch-film.mp4', 'video', work)]
+
+
+async def test_the_file_page_revalidates_a_library_handle_and_its_member(rig, tmp_path):
+    from raphael_core.computer.viewer import DesktopViewer
+    output = tmp_path.resolve() / "out"
+    output.mkdir()
+    document = output / "notes.pdf"
+    document.write_bytes(b"sample")
+    rig.service._settings.set("project_folders", [str(output)])
+    rig.service._settings.set("member_work_folder", {"0": str(output)})
+    turn(rig.conn, text=f"[Notes](<{document}>)")
+    [file] = (await rig.call("members.library", {"member_id": 0}))["files"]
+    viewer = DesktopViewer(SimpleNamespace(), member_exists=lambda member: member == 0)
+    viewer.library_path = rig.service.library_path
+    request = {"member_id": 0, "library_id": file["id"]}
+    assert await viewer.file_view(request) == {"kind": "pdf", "name": "notes.pdf", "size": 6, "external": True}
+    assert (await viewer.file_path(request))["path"] == str(document)
+    for params in ({**request, "member_id": 1}, {**request, "library_id": str(document)}, {**request, "path": str(document)}):
+        with pytest.raises(RpcError):
+            await viewer.file_view(params)
+    document.unlink()
+    with pytest.raises(RpcError):
+        await viewer.file_path(request)

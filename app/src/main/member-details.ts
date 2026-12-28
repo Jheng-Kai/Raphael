@@ -5,6 +5,8 @@ import { holdForSave } from "./member-save";
 import { openRoutineView } from "./routine-view";
 import * as api from "./api";
 import "./member-panel.css";
+import { createSideChats, type SideActions } from "./side-chat";
+import type { PeopleLook } from "./peer-chat";
 import { getLocale, t } from "./i18n";
 import { openMemberAvatarMenu } from "./member-avatar-menu";
 import {
@@ -12,7 +14,7 @@ import {
   faceHTML,
   routineSentenceHTML, routineStatusHTML, stableMember,
 } from "./members";
-import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
+import type { AppContext, Member, MemberPatch, MembersList, MessageQuote, Routine } from "./types";
 import { esc, ico, headerCloseButton, iconButton, patchHTML, tg, toaster } from "./ui";
 import { eventRead } from './event-read';
 import { chipEdges, revealChip } from "./chip-scroll";
@@ -36,11 +38,13 @@ const FACE = 68;
 const TAB_WORDS = { details: "members.panelTab.details", library: "members.panelTab.library", computer: "members.panelTab.computer", analysis: "analysis.tab" } as const;
 const detailsTabs = (analysis: boolean): DetailsTab[] => ["details", "library", "computer", ...(analysis ? ["analysis" as const] : [])];
 
-export interface DetailsHost {
+export interface DetailsHost extends SideActions {
   app: AppContext;
   member(): Member;
+  people: PeopleLook;
   list(): MembersList | null;
   visible?(): boolean;
+  conversation?(): number | undefined;
   update(id: number, patch: MemberPatch): Promise<boolean>;
   close(): void;
   openSettings?(): void;
@@ -53,6 +57,8 @@ export interface DetailsPanel {
   readonly el: HTMLElement;
   draw(): void;
   overview(): void;
+  sideChat(question?: string, quote?: MessageQuote, chat?: string): void;
+  syncSideChats(refresh?: boolean): void;
   select(tab: DetailsTab): void;
   showMember(keepTab?: boolean): void;
   suspend(): void;
@@ -69,6 +75,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   el.innerHTML =
     `<div class="mb-det-head" data-window-drag>${iconButton("gear", t("computer.settings"), ' data-det="gear"', "mb-tool")}<span class="mb-det-fill"></span>${headerCloseButton(t("members.close"), ' data-det="close"')}</div>` +
     `<div class="mb-det-scroll"><div class="mb-who"></div><div class="mb-tabs"></div><div class="mb-tab-body" role="tabpanel" id="member-panel-body"></div></div>`;
+  const side = createSideChats(el, host.member, host.people, () => host.conversation?.(), () => host.app.device().dictation_mode === "hold", host, () => host.app.go("settings", "repair:store:composio"), () => host.list()?.groups ?? []);
   const who = el.querySelector<HTMLElement>(".mb-who")!;
   const tabBar = el.querySelector<HTMLElement>(".mb-tabs")!;
   const body = el.querySelector<HTMLElement>(".mb-tab-body")!;
@@ -106,6 +113,8 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
   function select(page: DetailsTab): void {
     if (!shownTabs().includes(page)) page = "details";
+    if (page !== "details") side.suspend();
+    else side.leave();
     const changed = tab !== page;
     if (changed) clearLayerForward();
     if (changed && tab === "library") libraryMedia.reset();
@@ -153,6 +162,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     for (const channel of Object.values(channelsOf(host.member().id))) void channel.load();
   }
   function suspend(): void {
+    side.suspend();
     libraryMedia.reset();
     clearTimeout(workTimer);
     workTimer = undefined;
@@ -189,6 +199,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const pages = shownTabs();
     if (!pages.includes(tab)) { select("details"); return; }
     const member = host.member();
+    if (tab === "details") side.sync();
     const sameMember = drawnFor === member.id;
     const focused = document.activeElement as HTMLElement | null;
     const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
@@ -236,7 +247,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       const suggest = body.querySelector<HTMLElement>('.mb-panel-suggest');
       if (suggest) patchHTML(suggest, suggestHTML());
     } else if (tab === 'library') {
-      patchHTML(body, panelLibraryHTML(work, workFailed, Date.now(), libraryFilter)); libraryMedia.sync();
+      patchHTML(body, panelLibraryHTML(work, workFailed, Date.now(), libraryFilter, member.id)); libraryMedia.sync();
       const chips = body.querySelector<HTMLElement>('.lib-filters > [data-chip-scroll]');
       if (chips) chipEdges(chips);
     } else if (tab === 'analysis') {
@@ -272,7 +283,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const fileButton = target.closest<HTMLElement>('[data-panel-file]');
     if (fileButton) {
       const file = work?.files.find(file => file.id === fileButton.dataset.panelFile);
-      const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
+      const unavailable = (): void => { toaster.info(t('agent.pathUnavailable')); };
       if (!file) return;
       if (file.kind === 'image' && file.attachment_id) {
         fileButton.dataset.title = file.title || file.name || "";
@@ -283,8 +294,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
         else if (page.turn !== undefined) host.openTurn?.(host.member().id, page.conversation, page.turn);
       }
       else if (file.kind === 'link' && file.url) void api.openExternalUrl(file.url).catch(unavailable);
-      else if (file.attachment_id) void api.openAttachment(file.attachment_id).catch(unavailable);
-      else void api.openLibraryFile(host.member().id, file.id).catch(unavailable);
       return;
     }
     const channelKind = target.closest<HTMLElement>(".member-msg [data-msg-kind]")?.dataset.msgKind as MessagingKind | undefined;
@@ -353,6 +362,13 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     el,
     draw,
     overview() { select('details'); },
+    sideChat(question, quote, chat) { if (tab !== "details") select("details"); side.open(question, chat, quote); },
+    syncSideChats(refresh) {
+      if (visible() && tab === "details") {
+        side.sync();
+        if (refresh) void side.load(true);
+      }
+    },
     select,
     refreshRoutines() { void loadRoutines(); },
     refreshChannels,

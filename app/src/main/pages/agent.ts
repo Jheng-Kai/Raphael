@@ -1,11 +1,12 @@
-import { typedPermission, openQuestion, askLabels, answerRow, hasOffer, refreshOffers } from "../typed-permission";
+import { sideChatAt } from "../side-chat";
+import { typedPermission, openQuestion, askLabels, hasOffer, refreshOffers } from "../typed-permission";
 export { openQuestion, askLabels };
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { appendSpeech, withSpeech } from "../spoken-draft";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText, holdCard, showDisclosure } from "../card";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText, showDisclosure } from "../card";
 import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
@@ -21,7 +22,6 @@ import { FindRecords } from "../find-records";
 import { mountConversationFind } from "../conversation-find";
 import { mountStatusLight } from "../status-light";
 import { liveStates } from "../slime";
-import { mountCardFloat } from "../card-float";
 import { openRoutineView } from "../routine-view";
 import { createAttachmentMedia } from "../attachment-media";
 import { adoptPicture } from "../media-cache";
@@ -32,7 +32,7 @@ import { keepReadingPlace } from "../reading-place";
 import { pendingSend } from "../composer-send";
 import { wholeLinks } from "../composer-links";
 import { mountSlashMenu } from "../slash-menu";
-import { appCommandOf, runAppCommand, sentAsMessage } from "../app-commands";
+import { appCommandOf, runAppCommand, submitAppCommand } from "../app-commands";
 import { skillReportHTML } from "../skill-report";
 import { getLocale, onLocaleChange, t } from "../i18n";
 
@@ -41,18 +41,18 @@ import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messageSelection } from "../message-selection";
-import { disclosureQuoteTexts, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
+import { quotedTurn, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, holdRichPlace, richScrollFollows, followRichScroll, releaseRichScroll } from "../message-rich";
 import { mountOffers } from "../offer-choices";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
-import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
+import { messagePlace } from "../message-place";
+import { unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
 import { messageTooltip } from "../message-tooltip";
-import { quoteMatch, quoteHTML, selectionQuote } from "../message-quote";
+import { mountComposerQuote, selectionQuote, showQuoted } from "../message-quote";
 import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
-import { ReplyPacing } from "../reply-pacing";
 import { onAvatarChange } from "../avatar";
 import "../background-questions.css";
 import type { BackgroundQuestions } from "../background-questions";
@@ -63,22 +63,18 @@ import { cardTurns, livePlan, outHTML, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
-import { carryTyped, saveSecret, syncSecretSave } from "../secret-card";
+import { carryCardInputs, mountConversationCardActions } from "../conversation-card-actions";
 import { carryMoved } from "../typed-carry";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
-import { chatCardAction } from "../chat-cards";
-import { carryInlineSetup, mountInlineConnectionSetup } from "../connection-setup";
-import { carryMail } from "../mail-card";
 import { mountPages } from "../page-card";
 import { menuReactionsHTML, mountMessageMetadata, ownReaction } from "../message-metadata";
 import { MORE_EMOJI, openEmojiPicker } from "../emoji-picker";
-import { mountMailActions } from "../mail-actions";
 import { keepPageAnswer, pageAnswers } from "../page-answers";
 import { mountOwnerQuestions, questionWaits } from "../owner-questions";
-import { endThread, standingQuestions } from "../standing-question"; import { openWaitingCommands } from "../waiting-commands";
-import { mountPendingQuestions } from "../pending-questions";
+import { endThread, standingQuestions } from "../standing-question";
+import { mountWaitingCards } from "../waiting-cards";
 import { approvalCopy, permissionFor } from "../permission-card";
-import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
+import { memberAccent, memberColor, memberSwitch, paintOwnerBubble } from "../owner-bubble";
 import type { PeerChatView } from "../peer-chat";
 import { openMemberConversation } from "../subagent-chat";
 import { dayLabel, describeError } from "../format";
@@ -122,7 +118,8 @@ import { isTrayAction } from "../tray-open";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
-import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerFailure, composerHTML, drawTaskSlot, openWaitingFileMenu } from "../chat-composer";
+import { bindComposerVoice } from "../composer-voice";
+import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerFailure, composerHTML, openWaitingFileMenu } from "../chat-composer";
 import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountComposerBrain } from "../composer-brain";
 import { mountComposerFolder } from "../composer-folder";
@@ -229,7 +226,7 @@ export function createAgent(app: AppContext, places?: {
   backgroundSlot.dataset.mount = "background-questions";
 
   let visible = false;
-  let unreadFrom: number | null = null;
+  let unreadFrom: number | null = null, lineFrom: number | null = null;
   let unreadCaptured = false;
   let openingThread = true;
   let composerBrain: ReturnType<typeof mountComposerBrain> | undefined;
@@ -237,12 +234,16 @@ export function createAgent(app: AppContext, places?: {
   const chosenConversations = new Map<number, number>();
   let unreadStatusVisit: number | undefined;
   const contextReading = createContextReading({ usageContext: async id => api.usageContext(id), changed: () => members.refreshContext() });
+  const conversationShown = (): boolean => !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded() && !pagesHost.shown() && !peer;
   const members = createMembers({
+    conversationShown,
     app,
     context: () => contextReading.current(),
     onOpenConversation: (member, conversation, turn) => openConversation(member, conversation, turn),
     onOpenPage: (_member, page) => void openLibraryPage(page),
     conversationOf: member => chosenConversations.get(member),
+    syncAttachments: () => attachmentMedia.sync(), desktop: () => desktop,
+    jumpQuote: quote => { void jumpQuote(quote).catch(err => toaster.info(describeError(err))); },
     visible: () => visible,
     onReadThread: member => {
       if (unreadStatusVisit === member.id) {
@@ -253,10 +254,8 @@ export function createAgent(app: AppContext, places?: {
       unreadCaptured = true;
       unreadFrom = unreadFromIn(member, conversationId());
       if (loadedThread) {
-        if (unreadFrom !== null) {
-          render();
-          if (needsUnreadHistory()) { void load(true); return; }
-        }
+        render();
+        if (needsUnreadHistory()) { void load(true); return; }
         finishOpening();
       }
       holdOpening();
@@ -282,13 +281,11 @@ export function createAgent(app: AppContext, places?: {
       if (visible && !scroller.hidden) drawThread();
     },
   });
-  const cardFloat = mountCardFloat({ stage, scroller, thread, memberOfCard: () => members.member() });
   el.prepend(members.column);
-  el.append(members.details);
-  el.append(members.settings.el);
+  el.append(members.details, members.settings.el);
   let screenOf = (): number => members.current();
   const desktop = mountDesktopViewer(members.details, () => screenOf(), {
-    timeline: el.querySelector<HTMLElement>(".thread")!, conversation: () => conversationId(),
+    timeline: el, conversation: () => conversationId(),
     name: () => members.nameOf(screenOf()),
     closePanel: () => members.setDetails(false),
     openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => !members.settings.isOpen() && members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
@@ -296,7 +293,12 @@ export function createAgent(app: AppContext, places?: {
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => void send({ text }),
     showConversation: () => app.go("agent"),
-    stop: turnId => { const turn = turns.find(turn => turn.id === turnId); return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve(); },
+    stop: (turnId, button) => {
+      const side = sideChatAt(button);
+      if (side) return side.stop(turnId);
+      const turn = turns.find(turn => turn.id === turnId);
+      return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve();
+    },
   });
   members.settings.attachComputerSettings(desktop.computerSettings, desktop.settingsShown);
   members.details.addEventListener('member-panel-tab', () => { if (visible && !roomPane.active) desktop.show(); desktop.sync(); });
@@ -327,10 +329,7 @@ export function createAgent(app: AppContext, places?: {
     face: member => faceHTML(member, 22, { moving: true }),
     task: conversation => proactive.taskOf(conversation ?? undefined)?.title,
     out: member => proactive.outIn(member)?.conversation_id,
-    open: (member, conversation) => {
-      if (conversation === null) members.select(member);
-      else openConversation(proactive.taskOf(conversation) ? RAPHAEL_ID : member, conversation);
-    },
+    open: openWaiting,
   });
   const raphaelMember = () => members.roster().find(member => member.id === RAPHAEL_ID);
   const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
@@ -442,6 +441,16 @@ export function createAgent(app: AppContext, places?: {
     } catch { }
   }
 
+  function openWaiting(member: number, conversation: number | null, chat?: string): void {
+    if (roomPane.active) roomPane.close();
+    if (conversation === null) members.select(member);
+    else openConversation(proactive.taskOf(conversation) ? RAPHAEL_ID : member, conversation);
+    if (chat) {
+      proactive.leavePane();
+      members.sideChat(undefined, undefined, chat);
+    }
+  }
+
   function openConversation(member: number, id: number, turnId?: number, quiet = false, keepDetailsTab = false): void {
     const changed = memberId() !== member;
     if (!changed && !roomPane.active && conversationId() === id && turnId === undefined) {
@@ -538,12 +547,14 @@ export function createAgent(app: AppContext, places?: {
   window.addEventListener("raphael:open-room", event => {
     if (!el.isConnected) return;
     prediction.clear();
-    unreadFrom = null;
+    latestMessages.reset();
+    unreadFrom = lineFrom = null;
     unreadCaptured = false;
     openingThread = true;
     reading.cancel();
     if (!roomPane.active) input.value = input.value;
     desktop.hide(true);
+    if (pagesHost.shown()?.kind === "file") pagesHost.close();
     hideDrop(); el.classList.add("is-room"); memberChat.hidden = true;
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
@@ -563,7 +574,7 @@ export function createAgent(app: AppContext, places?: {
   let predictionSettingsRead = 0, predictionEnabled = false, predictionTurn = 0, predictionBaseline = 0;
   const pageDraft = bindPageComposer(input);
   const correctionLearning = bindComposerLearning(input);
-  const commandRunner = { go: (page: "settings", argument: PageArgument) => app.go(page, argument),
+  const commandRunner = { sideChat: members.sideChat, go: (page: "settings", argument: PageArgument) => app.go(page, argument),
     send: (text: string) => { input.value = text; void send(); }, skillReport: () => void showSkillReport() };
   async function showSkillReport(): Promise<void> {
     const id = memberId(), conversation = conversationId();
@@ -587,7 +598,6 @@ export function createAgent(app: AppContext, places?: {
   bindComposerRow(composer);
   composerBrain = mountComposerBrain(composer.querySelector<HTMLElement>(".cmp-model")!, () => members.member(), { onEvent: handler => app.onEvent(handler), changed: () => { drawModelLine(); greetIfSilent(); drawQuotas(); } });
   modelHost.addEventListener("click", event => { if ((event.target as Element).closest("[data-model-missing]")) composer.querySelector<HTMLButtonElement>(".cmp-model .mp-trigger")?.click(); });
-  const voiceButton = composer.querySelector<HTMLButtonElement>(".cmp-voice")!;
   const sendButton = composer.querySelector<HTMLButtonElement>(".cmp-send")!;
   const fileChip = composer.querySelector<HTMLElement>(".cmp-file")!;
   const picker = composer.querySelector<HTMLInputElement>(".cmp-picker")!;
@@ -606,9 +616,9 @@ export function createAgent(app: AppContext, places?: {
     onEvent: handler => app.onEvent(handler),
   });
   const hideTooltip = messageTooltip(el);
-  const quoteCard = composer.querySelector<HTMLElement>(".cmp-quote")!;
+  const paintQuote = mountComposerQuote(composer, () => { composerQuote = undefined; drawQuote(); focusComposer(); });
   const onQuote = (quote: MessageQuote) => { composerQuote = quote; drawQuote(); focusComposer(); };
-  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible, onQuote,
+  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible && conversationShown(), onQuote, side: quote => members.sideChat(undefined, quote),
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
   });
   const drawOffers = mountOffers(thread, onQuote, send,
@@ -636,7 +646,7 @@ export function createAgent(app: AppContext, places?: {
   });
 
   let turns: AgentTurn[] = [];
-  let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[]; commands?: { id: number; description: string }[] } | undefined;
+  let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[]; commands?: number } | undefined;
   const pendingHere = (): OwnerQuestion[] => pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.questions : [];
   let canLoadEarlier = false, loadingEarlier = false;
   let failure: (() => string) | null = null;
@@ -648,9 +658,6 @@ export function createAgent(app: AppContext, places?: {
   let shownThread = "";
   const greetAsked = new Set<number>();
   let hadTurns = false;
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const pacing = new ReplyPacing(() => { if (visible) render(); }, () => reducedMotion?.matches ?? false);
-  reducedMotion?.addEventListener("change", () => { pacing.flush(); if (visible) render(); });
   const details = new Set<number>();
   const state: TimelineState = emptyTimelineState();
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
@@ -753,7 +760,7 @@ export function createAgent(app: AppContext, places?: {
   const drawNotSent = (key = composerKey): void => composerFailure(composer, notSent.get(key), () => { answers.dismiss(); setNotSent(key); });
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
-  let bubbleEdit: { key: string; draft: ComposerDraft } | null = null, rewinding = false, rewinds = 0;
+  let bubbleEdit: { key: string; draft: ComposerDraft; followingFrom?: number } | null = null, rewinding = false, rewinds = 0;
   const shownVersions = new Map<string, { version: number; versions: number }>();
   const versionTurns = new Map<string, AgentTurn>();
   const versionKey = (turnId: number): string => `${draftKey()}:${turnId}`;
@@ -782,15 +789,18 @@ export function createAgent(app: AppContext, places?: {
   let questionOwner = RAPHAEL_ID;
   let searching = false;
   const drawnHTML = new WeakMap<Element, string>();
-  const pagesHost = mountPages(thread, { place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
+  const pagesHost = mountPages(thread, { fileRoot: el, place: pageDraft.place, people: () => ({ nameOf: id => members.nameOf(id), colorOf: id => members.colorOf(id) }),
     shell: { fold() { fileSend.sync(); members.foldForPage(); }, unfold() { fileSend.sync(); members.unfoldAfterPage(); }, face: size => members.faceOf(memberId(), size) } });
   mountOwnerQuestions(thread, () => { void load(false); }, () => { const member = memberId(), conversation = conversationId(); return { origin: composer, giveBack: text => giveBack({ text, files: [], missing: [] }, member, conversation, false) }; });
-  const floatingQuestions = mountPendingQuestions(thread, scroller, () => { proactive.leavePane(); return load(false); }, () => standingQuestions(turns, pendingHere()), revealTurn, true);
   let newestDrawn = 0;
   let drewOnce = false;
 
   const own = (): AgentTurn[] => startedTurns(turns).filter((turn) => !exchangeTurn(turn));
-  const latestMessages = mountConversationScroll<AgentTurn>(scroller);
+  const latestMessages = mountConversationScroll<AgentTurn>(scroller, () => visible && !openingThread && conversationShown());
+  const waitingCards = mountWaitingCards({ thread, scroller, changed: () => load(false), leavePane: proactive.leavePane,
+    questions: () => standingQuestions(turns, pendingHere()), reveal: revealTurn, memberOfCard: () => members.member() });
+  const openingPlace = () => messagePlace<AgentTurn>("member:" + threadKey(), unreadFrom);
+  const projectTurn = (turn: AgentTurn) => turnHTML(turn, { ...state, cardsShown: new Set() }, false, { ...look(), cardsStand: true });
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-chat > .mb-head")!, scroller.parentElement!);
   const turnWindow = new TranscriptWindow();
   const windowMount = mountTranscriptWindow(scroller, thread, turnWindow, { draw: () => render(), older: () => load(true), canOlder: () => canLoadEarlier && !loadingEarlier && !searching });
@@ -805,10 +815,10 @@ export function createAgent(app: AppContext, places?: {
   const latestAnsweredId = (): number => turns.filter(turn => (turn.question.trim() || sourceOf(turn) === "continuation") && sourceOf(turn) !== "routine" && sourceOf(turn) !== "member" && turn.route !== "exchange" && !delegatedTurn(turn) && (turn.text.trim() || turn.messages?.some(m => m.kind === "reply"))).reduce((id, turn) => Math.max(id, turn.id), 0);
   const look = (): TurnLook => {
     const latest = latestAnsweredId();
-    const busy = pacing.active || regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
+    const busy = regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
     const last = newestMatch(turns, turn => turn.route !== "owner_input" || !!turn.steering);
     const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
-    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
+    const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
       answerable: (cardId: string) => question?.id === cardId && !answering, taskState: proactive.taskState, proposalOf: proactive.proposalOf };
     const member = members.member();
@@ -816,6 +826,7 @@ export function createAgent(app: AppContext, places?: {
   };
   const person = (id: number | undefined): Member => members.roster().find(one => one.id === id) ?? members.member();
   function setQuestion(next: AgentQuestion | null): void {
+    if (next?.chat_id) return;
     if (next) questions.set(next.id, { prompt: next, owner: next.member_id ?? questions.get(next.id)?.owner ?? askingMember ?? RAPHAEL_ID });
     else if (question) { questions.delete(question.id); answeringQuestions.delete(question.id); }
     selectQuestion();
@@ -830,12 +841,10 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function drawFaces(): void {
-    cardFloat.sync();
+    waitingCards.sync();
     drawComposerTask();
     const member = members.member(), color = memberColor(member);
-    const bubble = ownerBubble(color);
-    memberChat.dataset.memberBubble = bubble.words;
-    memberChat.style.setProperty("--member-bubble", bubble.fill);
+    paintOwnerBubble(memberChat, color);
     memberChat.style.setProperty("--member-accent", memberAccent(color));
     const { track, knob } = memberSwitch(color), tint = { "--member-accent": memberAccent(color), "--member-switch": track, "--member-knob": knob };
     for (const place of [members.details, members.settings.el]) {
@@ -856,7 +865,8 @@ export function createAgent(app: AppContext, places?: {
     const brand: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
     const asked = questionWaits(turns, pendingHere());
     const words = setup ? t("chat.askAboutSetup", { p0: brand[setup] ?? setup }) : asked ? t("ownerQuestion.type") : inRaphael() && proactive.taskOf(conversationId()) ? t("proactive.replyTask") : named ? memberPlaceholder(members.member().name) : "";
-    if (input.placeholder !== words) input.placeholder = words;
+    const hint = voiceControls.hint() || words;
+    if (input.placeholder !== hint) input.placeholder = hint;
     if (!words) input.removeAttribute("aria-label");
     else if (input.getAttribute("aria-label") !== words) input.setAttribute("aria-label", words);
   }
@@ -871,9 +881,6 @@ export function createAgent(app: AppContext, places?: {
 
   function drawWords(): void {
     heading.textContent = t("agent.title");
-    sendButton.setAttribute("aria-label", t("chat.send"));
-    sendButton.dataset.tooltip = t("chat.send");
-    voiceButton.setAttribute("aria-label", t("agent.voice"));
     for (const [button, label] of [
       [attachButton, t("composerPlus.label")],
     ] as const) {
@@ -930,10 +937,8 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function drawQuote(): void {
-    quoteCard.hidden = !composerQuote;
-    quoteCard.innerHTML = composerQuote ? quoteHTML(composerQuote) +
-      iconButton("x", t("chat.removeQuote"), ' data-act="remove-quote"').replace(" title=", " data-tooltip=") : "";
-    if (quoteCard.querySelector("img[data-attachment]")) attachmentMedia.sync();
+    paintQuote(composerQuote);
+    if (composer.querySelector(".cmp-quote [data-attachment]")) attachmentMedia.sync();
   }
 
   function fileChipElement(file: ComposerFile): HTMLElement {
@@ -1071,12 +1076,14 @@ export function createAgent(app: AppContext, places?: {
     const hearingHere = hearingBelongs();
     const latestTurnId = newestMatch(chronological, turn => turn.source !== "proactive")?.id;
     const nextStepTurnId = outgoing.some(belongs) || hearingHere || searching || latestTurnId === answeredNextSteps.get(draftKey()) ? undefined : latestTurnId;
-    const unseen = openingThread && unreadFrom !== null ? chronological.findIndex(turn => turn.id >= unreadFrom!) : -1;
+    const locating = openingThread && loadedThread && unreadCaptured && !needsUnreadHistory() && targetTurn === undefined;
+    const unseen = locating ? latestMessages.locate(chronological, projectTurn, openingPlace()) : -1;
+    if (locating) lineFrom = unseen >= 0 && unreadFrom !== null ? Math.max(chronological[unseen]!.id, unreadFrom) : null;
     const openingTarget = targetTurn ?? (unseen >= 0 && !unreadInTail(unseen, chronological.length) ? chronological[unseen]!.id : undefined);
     if (openingTarget !== undefined && openingTarget !== openingWindowTarget && chronological.some(turn => turn.id === openingTarget)) {
       turnWindow.focus(String(openingTarget), chronological.map(turn => String(turn.id))); openingWindowTarget = openingTarget;
     }
-    const mounted = turnWindow.select(chronological, turn => String(turn.id), drawingFollows && !searching);
+    const mounted = turnWindow.select(chronological, turn => String(turn.id), drawingFollows && !searching && openingTarget === undefined);
     const items = threadItems(mounted, state.nowMs);
     const last = newestMatch(items, item => item.kind === "turn" && !waitingTurn(item.turn));
     const standing = standingPresence(chronological.filter(turn => !parkedQuestion(turn, pendingHere())), shape);
@@ -1088,7 +1095,7 @@ export function createAgent(app: AppContext, places?: {
       standingWants === "words" && mounted.some(turn => turn.id === standing.id));
     const tail = tailPresence || sentHere.length > 0 || hearingHere;
     const cardTurn = cardTurns(turns, proactive.proposalOf), cards = turnWindow.after ? [] : standingQuestions(turns, pendingHere()), under = cards.length > 0 && !tail && standingWants !== "words";
-    const turnLook = { ...shape, cardTurn, cardsStand: true, deferPresence: tailPresence, presenceTurnId: tail ? null : under ? -1 : standing?.id ?? null };
+    const turnLook = { ...shape, cardTurn, cardsStand: true, delegatesStand: true, deferPresence: tailPresence, presenceTurnId: tail ? null : under ? -1 : standing?.id ?? null };
     const compacting = sentHere.some(sent => appCommandOf(sent.text) === "compact");
     const tailWords = { progress: compacting ? t("work.compacting") : standing ? latestProgress(standing) : undefined, words: compacting || !standing || standingWants === "words", doer: standing?.task_step?.member_id };
     const latestFailedTurnId = newestMatch(chronological, turn => turn.status === "error" || !!turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
@@ -1104,14 +1111,14 @@ export function createAgent(app: AppContext, places?: {
             return pendingTurnHTML(waiting.text, TYPED, shape, waiting.files, { id: waiting.requestId, time: waiting.sentAt, quote: waiting.quote }, state.nowMs, state.expandedMessages.has(`pending:${waiting.requestId}:question`), !tail && turnLook.presenceTurnId === null, tailWords);
           }
           const shown = shownTurn(turn);
-          const view = shown === turn ? pacing.view(turn) : shown, task = turn.task?.id;
+          const view = shown, task = turn.task?.id;
           const nextStep = shown === turn && turn.id === nextStepTurnId;
           const editing = state.bubbleEditing?.turnId === turn.id ? `${state.bubbleEditing.missing.length}:${state.bubbleEditing.sendable}:${state.bubbleEditing.text}` : "";
           const expanded = [...state.expandedMessages].filter(key => key.startsWith(`${turn.id}:`)).join("\0");
-          const live = stoppableWork(turn, pendingHere()) || pacing.waiting(turn.id);
+          const live = stoppableWork(turn, pendingHere());
           return renderedTurns.line(item.key, shown === turn ? historyRevisions.get(turn) ?? turn : shown, [presentationVersion, getLocale(), shape.mentions, turnLook.query ?? "", details.has(turn.id),
             state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), state.sendingNow.has(turn.id), task !== undefined && state.rerunning.has(task),
-            state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
+            state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, desktop.waitingForOwner(turn.id),
             turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? person(turnDoer(turn)).activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId, turn.id === shape.unfinishedTurnId, turn.id === shape.unfinishedTurnId && shape.unfinishedError,
             item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
             editing, shown.version ?? 0, nextStep, proactive.stamp(turn, cardTurn),
@@ -1120,18 +1127,17 @@ export function createAgent(app: AppContext, places?: {
         })(), turnId: item.turn.id },
     ).filter(line => line.html !== "");
     renderedTurns.retain(new Set(out.map(line => line.key)));
-    const boundary = unreadFrom;
-    if (boundary !== null) {
-      const firstUnread = chronological.find(turn => turn.id >= boundary)?.id;
-      const at = out.findIndex(line => line.turnId !== undefined && line.turnId === firstUnread);
-      if (at >= 0) out.splice(at, 0, unreadLine(boundary));
+    if (lineFrom !== null) {
+      const from = chronological.find(turn => turn.id >= lineFrom!)?.id;
+      const at = out.findIndex(line => line.turnId !== undefined && line.turnId === from);
+      if (at >= 0) out.splice(at, 0, unreadLine(lineFrom));
     }
     const pendingAt = sentHere[0]?.sentAt ?? (hearingBelongs() ? hearing!.since : undefined);
     const lastAt = newestMatch(chronological, visibleTurn)?.created_at_ms;
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    endThread(out, { commands: !turnWindow.after && pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.commands : undefined, cards, items, sent: sentHere, plan: plan ? { key: `plan:${kept!.id}`, body: plan } : undefined,
+    endThread(out, { turns: turnWindow.after ? undefined : chronological, commands: !turnWindow.after && pendingQuestions?.member === memberId() && pendingQuestions.conversation === conversationId() ? pendingQuestions.commands : undefined, cards, items, sent: sentHere, plan: plan ? { key: `plan:${kept!.id}`, body: plan } : undefined,
       presence: { key: `presence:${memberId()}:${conversationId()}`, live: tailPresence ? livePresenceHTML(shape, tailWords.progress, tailWords.words, tailWords.doer) : undefined,
         after: !plan && mounted.some(waitingTurn) ? last?.key : undefined, under: under ? livePresenceHTML(shape, undefined, false, tailWords.doer) : undefined } });
     return out;
@@ -1158,8 +1164,9 @@ export function createAgent(app: AppContext, places?: {
           if (!bubble.isEqualNode(next)) bubble.replaceChildren(...next.childNodes);
           next.replaceWith(bubble);
         }
-        const restore = carryTyped(node, made), restoreMail = carryMail(node, made), restorePages = pagesHost.carry(node, made), restoreSetup = carryInlineSetup(node, made), restoreEditor = carryEditor(node, made);
-        return () => { node.before(made); restorePages(); restoreSetup(); desktop.carry(node); node.remove(); restore(); restoreMail(); restoreEditor(); };
+        const restoreEditor = carryEditor(node, made);
+        const carry = carryCardInputs(node, made, pagesHost, () => desktop.carry(node));
+        return () => { carry(); restoreEditor(); };
       },
     });
     newestDrawn = Math.max(newestDrawn, ...wanted.map((line) => line.turnId ?? 0));
@@ -1225,6 +1232,10 @@ export function createAgent(app: AppContext, places?: {
       thread.replaceChildren();
       renderedThread = [];
       scroller.hidden = false;
+      if (loadedThread && !pending && !failure) {
+        if (openingThread && unreadCaptured) latestMessages.locate([], projectTurn, openingPlace());
+        latestMessages.track([], projectTurn);
+      }
       none.textContent = failure ? `${t("agent.loadFailed")} ${failure()}` : "";
       none.hidden = failure === null;
       drawDock();
@@ -1246,7 +1257,7 @@ export function createAgent(app: AppContext, places?: {
       preserveRichScroll(scroller, () => drawThread(wanted)); renderedThread = wanted;
     } else showLastEdit();
     drawDock();
-    latestMessages.track(shown.map(turn => pacing.view(turn)), turn => turnHTML(turn, { ...state, cardsShown: new Set() }, false, { ...look(), cardsStand: true }));
+    latestMessages.track(shown, projectTurn);
     markSeen(shown, state);
     none.hidden = true;
     finder.refresh();
@@ -1304,13 +1315,16 @@ export function createAgent(app: AppContext, places?: {
   const wholeReadDue = (member: number): void => { staleHistory.set(member, (staleHistory.get(member) ?? 0) + 1); };
   let newestReadId = 0;
   let readAgain = false;
-  const needsUnreadHistory = (): boolean => openingThread && unreadFrom !== null && canLoadEarlier && (oldestId(turns) ?? 0) > unreadFrom;
+  const needsUnreadHistory = (): boolean => {
+    if (!openingThread || !canLoadEarlier) return false;
+    const { from, since } = openingPlace();
+    return (oldestId(turns) ?? 0) > ((since === undefined ? from : since) ?? Infinity);
+  };
   function finishOpening(): void {
     if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || targetTurn !== undefined || members.settings.isOpen()) return;
     openingThread = false;
-    releaseRichScroll(scroller);
-    if (!memberChat.dataset.rzView && !openUnread(scroller)) followRichScroll(scroller);
     holdOpening();
+    if (!memberChat.dataset.rzView) latestMessages.open();
   }
   const OPEN_HOLD_MS = 1500;
   let openedAt = 0;
@@ -1322,7 +1336,11 @@ export function createAgent(app: AppContext, places?: {
     holdTimer = undefined;
     if (waiting) holdTimer = setTimeout(() => {
       holdTimer = undefined;
-      if (!unreadCaptured) { unreadCaptured = true; unreadFrom = null; }
+      if (!unreadCaptured) {
+        unreadCaptured = true; unreadFrom = lineFrom = null;
+        render();
+        if (needsUnreadHistory()) { void load(true); return; }
+      }
       holdOpening();
       finishOpening();
     }, OPEN_HOLD_MS - (Date.now() - openedAt) + 1);
@@ -1340,6 +1358,7 @@ export function createAgent(app: AppContext, places?: {
     latestMessages.reset();
     const known = members.loaded();
     unreadFrom = known ? unreadFromIn(members.member(), conversationId()) : null;
+    lineFrom = null;
     unreadCaptured = known;
     openingThread = true;
     openingWindowTarget = undefined;
@@ -1406,9 +1425,9 @@ export function createAgent(app: AppContext, places?: {
       if (mine === loads) {
         newestReadId = delta && history.next_after_id !== undefined ? history.next_after_id : Math.max(newestReadId, ...history.turns.map(turn => turn.id));
         if (!earlier && !delta && staleVersion !== undefined && staleHistory.get(member) === staleVersion) staleHistory.delete(member);
-        pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [], commands: history.commands };
+        pendingQuestions = { member, conversation: chosen, questions: history.pending_questions ?? [], commands: history.commands?.length };
         proactive.keepPlan(chosen, history.plan);
-        floatingQuestions.sync();
+        waitingCards.sync();
         drawComposer();
         contextReading.read(roomPane.active ? undefined : chosen ?? conversationCache.get(member)?.find(item => item.is_default)?.id,
           history.turns.map(turn => `${turn.id}:${turn.status}:${turn.steps?.length ?? 0}`).join(","));
@@ -1436,7 +1455,6 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     const openingHistory = !loadedThread;
-    pacing.observe(turns, got, visible && loadedThread && !earlier && !searching, new Set(outgoing.filter(belongs).map(item => item.requestId)));
     loadedThread = true;
     shownThread = threadKey();
     let routinesChanged = false, newRoutineEvent = false;
@@ -1478,7 +1496,7 @@ export function createAgent(app: AppContext, places?: {
       predictAfterReply(predictionReads);
     }
     failure = null;
-    if (earlier || renderedPage !== pageStamp()) render();
+    if (earlier || openingThread || renderedPage !== pageStamp()) render();
     else { stage.setAttribute("aria-busy", "false"); updateLiveTimes(thread); drawDock(); }
     if (earlier) scroller.scrollTop = scroller.scrollHeight - fromBottom;
     if (needsUnreadHistory()) {
@@ -1522,7 +1540,7 @@ export function createAgent(app: AppContext, places?: {
 
   function predictionAllowed(): boolean {
     return predictionEnabled && visible && !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded()
-      && !pagesHost.shown() && !peer && !composer.hidden && !listening && !hearing && !voiceRequested
+      && !pagesHost.shown() && !peer && !composer.hidden && !listening && !hearing && !voiceControls.phase
       && !files.length && !missingFiles.length && !composerQuote && !outgoing.some(belongs);
   }
 
@@ -1616,15 +1634,10 @@ export function createAgent(app: AppContext, places?: {
     if (nextStep === undefined && sendable() && fileSend.defer(filesReady(files), () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
-    const command = nextStep === undefined && !files.length && !composerQuote ? appCommandOf(input.value) : null;
-    if (command && !sentAsMessage(command)) {
-      clearTimeout(draftTimer); discardComposerDraft(composerKey);
-      input.value = "";
-      input.dispatchEvent(new Event("composer-draft-restored"));
-      fit();
-      runAppCommand(command, commandRunner);
-      return;
-    }
+    const command = nextStep === undefined ? appCommandOf(input.value, !!files.length || !!composerQuote) : null;
+    if (command && submitAppCommand(command, input, commandRunner, () => {
+      saveComposerDraft(); fit();
+    })) return;
     const text = nextStep?.text ?? typedQuestion(wholeLinks(input.value), files.length > 0);
     if (text === null) {
       if (input.value.trim() !== "") toaster.info(t("agent.tooLong"));
@@ -1694,8 +1707,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function fit(): void {
-    const disabled = !sendable();
-    if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
+    voiceControls.setSendable(sendable());
     fileSend.sync();
   }
 
@@ -1734,10 +1746,9 @@ export function createAgent(app: AppContext, places?: {
     input.focus();
   }
 
-  let listening = false, listeningRun = 0;
+  let listening = false;
   let voiceMember = RAPHAEL_ID;
   let voiceConversation: number | undefined;
-  let voiceRequested = false;
   let listeningAfter = 0;
   let listeningKnown = false;
   function rememberVoiceBoundary(member: number, conversation = voiceConversationId(member)): void {
@@ -1745,55 +1756,30 @@ export function createAgent(app: AppContext, places?: {
     listeningKnown = member === memberId() && conversationId() === conversation;
     listeningAfter = newestId();
   }
-  let pressedMember = RAPHAEL_ID;
-  let voiceHandOver: Promise<void> | undefined;
-  let handedRun = 0;
   let voiceDraft: { draft: ComposerDraft; member: number; conversation: number } | null = null;
-  const sendVoice = (edge: "down" | "up", member: number): Promise<void> => {
-    const send = (): Promise<void> => voiceConversation === undefined ? (member === RAPHAEL_ID ? api.agentVoice(edge) : api.agentVoice(edge, member)) :
-      api.agentVoice(edge, member, voiceConversation);
-    return voiceHandOver ? voiceHandOver.then(send) : send();
-  };
-
-  function handOverComposer(member: number): void {
-    const conversation = voiceConversation;
-    if (!listening || voiceMember !== member || conversation === undefined || handedRun === listeningRun) return;
+  function preparingVoice(): Promise<void> | undefined {
+    const member = voiceMember, conversation = voiceConversation;
+    if (conversation === undefined) return;
     const key = draftKey(member, conversation);
-    const fromPage = () => key === composerKey ? pageDraft.pageId : savedDraft(key)?.pageId;
-    if (!fromPage()) {
-      if (key !== composerKey || missingFiles.length > 0) return;
-      if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
-      if (!input.value.trim() && !files.length && !composerQuote) return;
-    }
-    handedRun = listeningRun;
-    const handing = (async (): Promise<void> => {
-      if (!fromPage() && files.some(file => file.pending)) await filesReady(files);
-      if (fromPage()) {
-        try {
-          await api.agentVoiceDraft(member, conversation, speech => {
-            if (key !== composerKey) keepDraft(key, withSpeech(savedDraft(key) ?? { text: "", files: [], missing: [] }, speech));
-            else { appendSpeech(input, speech); correctionLearning.seed(input.value, speech); saveComposerDraft(); }
-          });
-        } catch (error) {
-          await api.cancelSession().catch(() => {});
-          toaster.info(describeError(error));
-        }
-        return;
-      }
-      if (key !== composerKey) return;
+    if (key !== composerKey || missingFiles.length > 0) return;
+    if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
+    if (!input.value.trim() && !files.length && !composerQuote) return;
+    const run = voiceControls.session;
+    return (async () => {
+      if (files.some(file => file.pending)) await filesReady(files);
+      if (key !== composerKey || run !== voiceControls.session) return;
       const sending = files, quote = composerQuote, draft: ComposerDraft = { text: input.value, files: sending, missing: [], quote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
       let taken = false;
       try { taken = await api.agentVoiceComposed(typedQuestion(wholeLinks(input.value), true) ?? "", wireAttachments(sending), member, conversation, quote); }
       catch (err) { toaster.info(describeError(err)); }
-      if (!taken || key !== composerKey || pageDraft.pageId || draft.text !== input.value || sending !== files || quote !== composerQuote) return;
+      if (!taken || run !== voiceControls.session || key !== composerKey || pageDraft.pageId || draft.text !== input.value || sending !== files || quote !== composerQuote) return;
       voiceDraft = { draft, member, conversation };
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       correctionLearning.clear();
       files = []; composerQuote = undefined; input.value = "";
       input.dispatchEvent(new Event("composer-draft-restored"));
       drawQuote(); drawFile(); fit();
-    })().finally(() => { if (voiceHandOver === handing) voiceHandOver = undefined; });
-    voiceHandOver = handing;
+    })();
   }
 
   function takeBackVoiceDraft(): void {
@@ -1801,43 +1787,6 @@ export function createAgent(app: AppContext, places?: {
     voiceDraft = null;
     if (!back) return;
     giveBack(back.draft, back.member, back.conversation, false);
-  }
-
-  let taskStopPressed=false;
-  function voiceDown(member = memberId(), conversation = conversationId()): void {
-    if (rewinding) return;
-    const here = member === memberId() && conversation === conversationId();
-    if(here && !(listening && voiceMember === memberId()) && composer.dataset.taskState && composer.dataset.taskState!=="idle"){taskStopPressed=true;void stopComposerTask().catch(error=>toaster.info(describeError(error)));return;}
-    if (here && question) return;
-    if (here) prediction.clear();
-    pressedMember = member;
-    const starting = !listening;
-    if (starting) {
-      voiceMember = pressedMember;
-      rememberVoiceBoundary(pressedMember, conversation);
-      voiceRequested = true;
-    }
-    if (starting) listening = false;
-    if (!starting && app.device().dictation_mode !== "hold") handOverComposer(pressedMember);
-    void sendVoice("down", pressedMember).catch((err) => {
-      voiceRequested = false;
-      toaster.info(describeError(err));
-    });
-  }
-  const voiceUp = (): void => {
-    if(taskStopPressed){taskStopPressed=false;return;}
-    if (app.device().dictation_mode === "hold") handOverComposer(pressedMember);
-    void sendVoice("up", pressedMember).catch(() => {});
-  };
-
-  async function endVoice(): Promise<void> {
-    if (app.device().dictation_mode === "hold") return;
-    handOverComposer(voiceMember);
-    try {
-      await sendVoice("down", voiceMember);
-      await sendVoice("up", voiceMember);
-    } catch {
-    }
   }
 
   async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[], action?: HTMLElement): Promise<void> {
@@ -1884,7 +1833,6 @@ export function createAgent(app: AppContext, places?: {
     changed: open => {
       if (open === searching) return;
       searching = open;
-      if (open) pacing.flush();
       render();
     }, load: async current => {
     const member = memberId(), conversation = conversationId();
@@ -1923,7 +1871,6 @@ export function createAgent(app: AppContext, places?: {
   });
 
   function forgetTurns(): void {
-    pacing.flush();
     turns = [];
     findRecords.clear();
     state.stopping.clear();
@@ -1946,12 +1893,14 @@ export function createAgent(app: AppContext, places?: {
 
   function toggleSteps(button: HTMLElement): void {
     const id = Number(button.closest<HTMLElement>(".tn")?.dataset.id);
-    const turn = turns.find((candidate) => candidate.id === id);
+    const side = sideChatAt(button);
+    const turn = (side?.turns() ?? turns).find((candidate) => candidate.id === id);
     const box = button.closest<HTMLElement>(".steps");
     const steps = box?.querySelector<HTMLElement>(".steps-body");
     if (!turn || !box || !steps) return;
-    const open = !stepsOpen(turn, state);
-    state.open.set(id, open);
+    const place = side?.state ?? state;
+    const open = !stepsOpen(turn, place);
+    place.open.set(id, open);
     box.dataset.open = String(open);
     button.setAttribute("aria-expanded", String(open));
     steps.toggleAttribute("inert", !open);
@@ -1976,6 +1925,8 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function switchThread(): void {
+    if (pagesHost.shown()?.kind === "file") pagesHost.close();
+    members.syncSideChats();
     reading.cancel();
     rememberThread();
     drawQuotas();
@@ -1983,18 +1934,14 @@ export function createAgent(app: AppContext, places?: {
     predictionNotices.clear();
     predictionTurn = 0;
     stopReplySpeech(el);
-    latestMessages.reset(); turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
-    unreadFrom = unreadFromIn(members.member(), conversationId());
-    unreadCaptured = true;
-    openingThread = true;
-    openedAt = Date.now();
+    turnWindow.reset(); renderedTurns.clear(); findRecords.clear(); renderedThread = [];
+    beginOpening();
     const early = named ? "" : input.value;
     if (named && composerKey !== "deleted") saveComposerDraft();
     drawConversation();
     if (roomPane.active) roomPane.close();
     hideTooltip();
     hideSelection();
-    pacing.flush();
     loadedThread = false;
     dirtyTurnIds.clear();
     newestReadId = 0;
@@ -2030,7 +1977,7 @@ export function createAgent(app: AppContext, places?: {
     drawFaces();
     delete askCard.dataset.id;
     render();
-    if (listening && voiceMember === memberId() && !question) drawComposerTask();
+    drawComposerTask();
     if (visible) {
       const generation = loads + 1;
       const loading = load(false);
@@ -2116,7 +2063,8 @@ export function createAgent(app: AppContext, places?: {
 
   function messageSource(control: HTMLElement): { turn: AgentTurn; key: string; text: string; markdown: boolean; picture?: TurnAttachment; video?: TurnAttachment; file?: TurnAttachment } | null {
     const id = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id);
-    const live = turns.find(item => item.id === id), turn = live && shownTurn(live);
+    const side = sideChatAt(control);
+    const live = (side?.turns() ?? turns).find(item => item.id === id), turn = live && (side ? live : shownTurn(live));
     const key = control.closest<HTMLElement>("[data-message]")?.dataset.message;
     if (!turn || !key) return null;
     if (key === "question") return { turn, key, text: turn.question, markdown: false };
@@ -2155,9 +2103,11 @@ export function createAgent(app: AppContext, places?: {
     const source = messageSource(control);
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
-    composerQuote = { text: source ? messagePlainText(source.text, source.markdown) : pending!.text,
+    const quote = { text: source ? messagePlainText(source.text, source.markdown) : pending!.text,
       author: !source || source.key === "question" ? t("chat.you") : members.nameOf(source.turn.task_step?.member_id ?? source.turn.member_id ?? memberId()) };
-    drawQuote(); focusComposer();
+    const side = sideChatAt(control);
+    if (side) { side.setQuote(quote); return; }
+    onQuote(quote);
   }
 
   function messageMenu(control: HTMLElement): void {
@@ -2185,15 +2135,16 @@ export function createAgent(app: AppContext, places?: {
     if (!source?.video && !source?.file) items.push({ id: "copy", label: t(source?.picture ? "chat.copyImage" : "chat.copy"), icon: "copy" });
     if (owner ? selected || piece : source?.markdown && (selected ? selected.partial : partOfReply(piece, message))) items.push({ id: "copy-whole", label: t("chat.copyWhole"), icon: "copy" });
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
-    const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
+    const side = sideChatAt(control);
+    const ownerAct = side ? undefined : pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1];
-    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || voiceHandOver !== undefined || voiceRequested || turns.some(item => item.status === "running"
+    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || !!voiceControls.phase || turns.some(item => item.status === "running"
       || item.status === "confirm" || isLive(item.task) || item.task?.state === "waiting" || waitingTurn(item) || !!item.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state)));
-    if (owner && source && last && !state.bubbleEditing && !rewinding && earlierMessage(source.turn, turns)) items.push(rewindItem(working()));
+    if (!side && owner && source && last && !state.bubbleEditing && !rewinding && earlierMessage(source.turn, turns)) items.push(rewindItem(working()));
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
     const reactionKey = owner ? "owner" : source?.key ?? "";
-    const reactions = source && !source.file ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
+    const reactions = source && !source.file && source.turn.id > 0 ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
     if (!items.length && !reactions) return;
     openActions(control, items, pick => {
       if (pick === "copy-attachment") {
@@ -2214,6 +2165,7 @@ export function createAgent(app: AppContext, places?: {
             const gone = new Set(turns.filter(item => (item.read_id ?? item.id) >= from).map(item => item.id));
             turns = turns.filter(item => !gone.has(item.id));
             if (unreadFrom !== null && gone.has(unreadFrom)) unreadFrom = null;
+            if (lineFrom !== null && gone.has(lineFrom)) lineFrom = null;
           }
           giveBack(await draftFor(returned, true), member, conversation);
         }).catch(error => toaster.info(rewindRefusal(error) ?? describeError(error)))
@@ -2226,9 +2178,8 @@ export function createAgent(app: AppContext, places?: {
       else void copyMessage(whole, true);
     }, reactions && source ? { html: menuReactionsHTML(reactions), onPick: lead => {
       const react = (emoji: string): void => {
-        const scope = { member_id: source.turn.member_id ?? 0, conversation_id: source.turn.conversation_id, turn_id: source.turn.id };
-        void api.core("agent.react", { ...scope, message_key: reactionKey, emoji, active: !reactions.includes(emoji) })
-          .then(() => { if (visible) void load(false); }).catch(err => toaster.info(describeError(err)));
+        void reactToMessage(source.turn, reactionKey, side?.id(), emoji, !reactions.includes(emoji))
+          .then(() => { if (side) void side.read(); else if (visible) void load(false); }).catch(err => toaster.info(describeError(err)));
       };
       if (lead === MORE_EMOJI) openEmojiPicker(control, reactions, react);
       else react(lead);
@@ -2374,7 +2325,7 @@ export function createAgent(app: AppContext, places?: {
 
   function openEditor(turnId: number, draft: ComposerDraft): void {
     const carried: ComposerDraft = { ...draft, files: [...draft.files], missing: draft.missing.map(file => ({ ...file })) };
-    bubbleEdit = { key: draftKey(), draft: carried };
+    bubbleEdit = { key: draftKey(), draft: carried, followingFrom: richScrollFollows(scroller) ? scroller.scrollTop : undefined };
     bindNavLayer(thread, () => cancelGesture().pressTarget(bubbleEditTarget(false)), {
       active: () => bubbleEdit !== null && state.bubbleEditing != null && !roomPane.active && visible,
     });
@@ -2414,7 +2365,7 @@ export function createAgent(app: AppContext, places?: {
       files: outgoingFiles(sending), replaces: turns.find(turn => turn.id === editing.turnId) };
     outgoing.push(mine);
     closeEditor(false);
-    render();
+    render(held.followingFrom !== undefined && scroller.scrollTop >= held.followingFrom - 1);
     askingMember = member;
     try {
       await api.agentAskText(text, wireAttachments(sending), member, { requestId, ...destinationOf(member, sentConversation), replaceTurnId: editing.turnId, ...(draft.quote ? { quote: draft.quote } : {}) });
@@ -2459,7 +2410,6 @@ export function createAgent(app: AppContext, places?: {
 
   function composerTask() {
     const member = memberId();
-    if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
     const turn = newestMatch(own(), turn => stoppableWork(turn, pendingHere()) && (turn.status === "running" || turn.status === "confirm" || turn.task?.state === "running" || !proactive.outIn(member)));
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
@@ -2475,11 +2425,8 @@ export function createAgent(app: AppContext, places?: {
 
   function drawComposerTask(): void {
     const task = composerTask();
-    if (!task) patchHTML(voiceButton, ico("mic"));
-    voiceButton.setAttribute("aria-label", t("agent.voice"));
-    voiceButton.disabled = !task && conversationId() === undefined;
-    drawTaskSlot(composer, task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key));
-    const out = task ? undefined : proactive.outIn(memberId());
+    voiceControls.draw(task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key), conversationId() === undefined);
+    const out = task || voiceControls.phase ? undefined : proactive.outIn(memberId());
     composer.inert = !!out;
     patchHTML(outHost, out ? outHTML(out) : "");
     if (!out) outHost.remove();
@@ -2489,7 +2436,7 @@ export function createAgent(app: AppContext, places?: {
 
   function watchStop(): void {
     const task = composerTask();
-    if (!task || task.state === "recording" || !visible) { clearTimeout(stopRecheck); stopRecheck = undefined; return; }
+    if (!task || !visible) { clearTimeout(stopRecheck); stopRecheck = undefined; return; }
     if (stopRecheck !== undefined) return;
     stopRecheck = setTimeout(() => {
       stopRecheck = undefined;
@@ -2508,7 +2455,7 @@ export function createAgent(app: AppContext, places?: {
     if (!task || stoppingComposerTasks.has(task.key)) return;
     stoppingComposerTasks.add(task.key);
     drawComposerTask();
-    const member = memberId(), conversation = conversationId(), asked = task.state === "recording" ? null : question;
+    const member = memberId(), conversation = conversationId(), asked = question;
     try {
       const result = await task.stop() as Awaited<ReturnType<typeof api.agentStop>> | undefined;
       declineLeftQuestion(asked);
@@ -2575,85 +2522,26 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  async function cardAction(act: HTMLElement): Promise<void> {
-    const failed = cardAttempt(thread, act), answered = holdCard(thread, act);
-    const id = act.dataset.card ?? "";
-    (act as HTMLButtonElement).disabled = true;
-    try {
-      if (act.dataset.act === "card-cancel") await api.cardCancel(id);
-      else {
-        const result = await api.cardConnect(id);
-        if (!result.started && ["pending", "failed", "cancelled"].includes(result.card.state)) {
-          toaster.info(t("card.busy"));
-          (act as HTMLButtonElement).disabled = false;
-        }
-      }
-    } catch (err) {
-      if (!failed(cardFailureReason(err))) toaster.info(describeError(err));
-      (act as HTMLButtonElement).disabled = false;
-    } finally { answered(); }
-  }
-
-  mountInlineConnectionSetup(thread, async (id, fields) => {
-    const result = await api.cardConnect(id, fields);
-    return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state), error: result.card.error ?? undefined };
+  mountConversationCardActions(thread, () => app.go("settings", "repair:store:composio"), {
+    takeover: () => desktop.takeover(), refresh: () => load(false, true),
+    async answer(act, approved, always) {
+      if (question?.id === act.dataset.card) await answer(approved, always, undefined, undefined, act);
+    },
   });
 
-  async function taskCardAction(act: HTMLElement): Promise<void> {
-    const failed = cardAttempt(thread, act), answered = holdCard(thread, act);
-    const id = act.dataset.card ?? "";
-    const buttons = [...(act.closest(".connector-card")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-    for (const button of buttons) button.disabled = true;
-    try {
-      if (act.dataset.act === "card-takeover") { desktop.takeover(); for (const button of buttons) button.disabled = false; return; }
-      if (act.dataset.act === "card-resume") await api.cardResume(id);
-      else if (act.dataset.act === "card-done") await api.cardDone(id);
-      else await api.cardStop(id);
-    } catch (err) {
-      const card = act.closest(".conversation-card");
-      const message = card?.classList.contains("computer-card") ? t(act.dataset.act === "card-stop" ? "memberComputer.stopFailed" : "memberComputer.returnFailed") : undefined;
-      failed(message ?? cardFailureReason(err));
-      for (const button of buttons) button.disabled = false;
-    } finally { answered(); }
+  function reactToMessage(turn: AgentTurn, message_key: string, chat: string | undefined, emoji: string, active: boolean) {
+    return api.core("agent.react", { member_id: turn.member_id ?? 0, conversation_id: turn.conversation_id, turn_id: turn.id,
+      ...(chat ? { chat_id: chat } : {}), message_key, emoji, active });
   }
-
-  async function permissionAnswer(act: HTMLElement): Promise<void> {
-    if (act.dataset.source === "background") return;
-    const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
-    if (act.dataset.source === "run" || act.dataset.source === "routine") {
-      const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act), answered = holdCard(thread, act);
-      const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-      for (const button of buttons) button.disabled = true;
-      try {
-        await answerRow(act, choice, () => load(false, true));
-      } catch (err) {
-        failed(cardFailureReason(err));
-        for (const button of buttons) button.disabled = false;
-      } finally { answered(); }
-      return;
-    }
-    if (!question || question.id !== act.dataset.card) return;
-    if (act.dataset.act === "perm-never") {
-      try { await api.settingsSet("local_commands_mode", "never"); }
-      catch (err) { toaster.info(describeError(err)); return; }
-      await answer(false, false, undefined, undefined, act);
-    } else await answer(choice !== "deny", choice === "always", undefined, undefined, act);
-  }
-
-  mountMessageMetadata(thread, control => {
+  mountMessageMetadata(el, control => {
+    const side = sideChatAt(control);
+    if (!side && !thread.contains(control)) return null;
     const source = messageSource(control);
     if (!source) return null;
     const { turn, key } = source, messageKey = key === "question" ? "owner" : key;
-    const scope = { member_id: turn.member_id ?? 0, conversation_id: turn.conversation_id, turn_id: turn.id };
     return { reactions: turn.reactions?.[messageKey] ?? [],
-      react: (emoji, active) => api.core("agent.react", { ...scope, message_key: messageKey, emoji, active }) };
-  }, () => { if (visible) void load(false); }, error => toaster.info(describeError(error)));
-  mountMailActions(thread, (err) => toaster.info(describeError(err)), (words) => toaster.info(words));
-
-  thread.addEventListener("input", (e) => {
-    const field = (e.target as Element).closest<HTMLInputElement>("input[data-secret-input], input[data-login-user]");
-    if (field) syncSecretSave(field);
-  });
+      react: (emoji, active) => reactToMessage(turn, messageKey, side?.id(), emoji, active) };
+  }, button => { const side = sideChatAt(button); if (side) void side.read(); else if (visible) void load(false); }, error => toaster.info(describeError(error)));
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLTextAreaElement>("[data-edit-input]");
     if (!field || !state.bubbleEditing || !bubbleEdit) return;
@@ -2668,14 +2556,6 @@ export function createAgent(app: AppContext, places?: {
     e.preventDefault();
     void sendBubbleEdit();
   });
-  thread.addEventListener("keydown", (e) => {
-    const field = (e.target as Element).closest<HTMLInputElement>("input[data-secret-input]");
-    if (!field || e.key !== "Enter" || e.isComposing) return;
-    e.preventDefault();
-    const save = field.closest(".secret-card")?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
-    if (save && !save.disabled) save.click();
-  });
-
   const openSkillLink = (event: MouseEvent): boolean => {
     const link = (event.target as Element).closest<HTMLElement>('[data-act="open-owner-skill"]');
     if (!link) return false;
@@ -2696,14 +2576,14 @@ export function createAgent(app: AppContext, places?: {
     const act = (e.target as Element).closest<HTMLElement>("[data-act]");
     if (!act || (act as HTMLButtonElement).disabled) return;
     switch (act.dataset.act) {
-      case "waiting-commands": openWaitingCommands(act, pendingQuestions?.commands ?? [], id => api.workerCancel(id).then(() => { void load(false); return true; }, error => { toaster.info(describeError(error)); return false; })); break;
       case "next-step": {
         const card = act.closest(".next-step");
         const buttons = card?.querySelectorAll("button");
         const turnId = Number(card?.closest<HTMLElement>(".tn")?.dataset.id);
-        if (!thread.contains(act) || !buttons || !act.textContent || !Number.isSafeInteger(turnId)) break;
+        const side = sideChatAt(act);
+        if ((!side && !thread.contains(act)) || !buttons || !act.textContent || !Number.isSafeInteger(turnId)) break;
         buttons.forEach(button => { button.disabled = true; });
-        void send({ turnId, text: act.textContent }).finally(() => buttons.forEach(button => { button.disabled = false; }));
+        void (side ? side.send(act.textContent) : send({ turnId, text: act.textContent })).finally(() => buttons.forEach(button => { button.disabled = false; }));
         break;
       }
       case "open-routine":
@@ -2734,8 +2614,7 @@ export function createAgent(app: AppContext, places?: {
         break;
       case "peer-chat": case "subagent-chat":
         peer?.close();
-        peer = openMemberConversation(memberChat, act, () => turns, (id, fallback) => ({ name: members.nameOf(id) || fallback,
-          face: members.faceOf(id, 28), moving: faceHTML(person(id), 28, { moving: true }), accent: members.accentOf(id) }), waiting, () => state.files, () => { peer = null; });
+        peer = openMemberConversation(memberChat, act, () => turns, members.personOf, waiting, () => state.files, () => { peer = null; });
         break;
       case "copy-message":
         void copyMessage(act);
@@ -2788,10 +2667,6 @@ export function createAgent(app: AppContext, places?: {
         missingFiles.splice(Number(act.dataset.index), 1);
         drawFile();
         break;
-      case "remove-quote":
-        composerQuote = undefined;
-        drawQuote(); focusComposer();
-        break;
       case "copy-code": {
         const code = act.closest(".message-code")?.querySelector("code")?.textContent;
         if (code !== undefined && code !== null) void copyButton(act, code).catch(err => toaster.info(describeError(err)));
@@ -2810,21 +2685,16 @@ export function createAgent(app: AppContext, places?: {
         const session = act.closest<HTMLElement>('.tn[data-session]')?.dataset.session;
         if (!source && !session) break;
         const key = source ? `${source.turn.id}:${source.key}` : `pending:${session}:question`;
-        if (state.expandedMessages.has(key)) state.expandedMessages.delete(key);
-        else state.expandedMessages.add(key);
-        render();
+        const side = sideChatAt(act), expanded = (side?.state ?? state).expandedMessages;
+        if (expanded.has(key)) expanded.delete(key);
+        else expanded.add(key);
+        if (side) side.draw(); else render();
         break;
       }
       case "attachment-image": {
         attachmentMedia.show(act, src => openLightbox(act, src));
         break;
       }
-      case "attachment-open":
-        void api.openAttachment(act.dataset.id ?? "").catch(() => toaster.info(t("agent.fileUnavailable")));
-        break;
-      case "team-file-open":
-        void api.openTeamFile(act.dataset.path ?? "").catch(() => toaster.info(t("agent.fileUnavailable")));
-        break;
       case "lightbox":
         openLightbox(act);
         break;
@@ -2859,41 +2729,6 @@ export function createAgent(app: AppContext, places?: {
         input.focus();
         break;
       }
-      case "card-connect":
-      case "card-cancel":
-        void cardAction(act);
-        break;
-      case "card-setup":
-        act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
-        break;
-      case "card-settings":
-        app.go("settings", "repair:store:composio");
-        break;
-      case "bot-link":
-      case "pairing-allow":
-      case "pairing-deny":
-      case "template-view":
-      case "template-save":
-      case "template-share":
-      case "template-copy-link":
-      case "template-unshare":
-        chatCardAction(act);
-        break;
-      case "card-save":
-        void saveSecret(thread, act);
-        break;
-      case "card-resume":
-      case "card-takeover":
-      case "card-done":
-      case "card-stop":
-        void taskCardAction(act);
-        break;
-      case "perm-deny":
-      case "perm-never":
-      case "perm-always":
-      case "perm-once":
-        void permissionAnswer(act);
-        break;
       case "no":
         void answer(false);
         break;
@@ -2907,9 +2742,7 @@ export function createAgent(app: AppContext, places?: {
   });
 
   const sendOrEndRecording = (): void => {
-    const holding = input.value.trim() !== "" || files.length > 0 || composerQuote !== undefined;
-    if (holding && listening && voiceMember === memberId() && voiceConversation === conversationId() && app.device().dictation_mode !== "hold") void endVoice();
-    else void send();
+    if (!voiceControls.submit()) void send();
   };
   composer.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -2922,9 +2755,9 @@ export function createAgent(app: AppContext, places?: {
   });
   cancelGesture().register(() => {
     const task = composerTask();
-    return visible && !roomPane.active && !fileSend.busy && task ? {
-      key: task.key, immediate: task.key.startsWith("listening:") || task.key.startsWith("voice:"), button: voiceButton, hint: t("common.cancelAgain"),
-      cancel: () => { void (listening ? api.cancelSession() : stopComposerTask()).catch(error => toaster.info(describeError(error))); },
+    return visible && !roomPane.active && !fileSend.busy && task && !document.activeElement?.closest(".side-chat") ? {
+      key: task.key, immediate: task.key.startsWith("voice:"), button: voiceControls.stop, hint: t("common.cancelAgain"),
+      cancel: () => { void stopComposerTask().catch(error => toaster.info(describeError(error))); },
     } : null;
   });
   const bubbleEditTarget = (focused: boolean) => {
@@ -2945,50 +2778,44 @@ export function createAgent(app: AppContext, places?: {
   });
   bindFilePaste(input, pasted => { void attachAll(pasted); }, fit, () => files.map(file => file.name));
 
-  let voicePointer: { id: number; member: number; conversation?: number } | null = null;
-  let suppressVoiceClick = false;
-  const holdsToTalk = (): boolean => app.device().dictation_mode === "hold" && (composer.dataset.taskState ?? "idle") === "idle";
-  voiceButton.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || voicePointer) return;
-    suppressVoiceClick = false;
-    if (!holdsToTalk()) return;
-    voiceButton.setPointerCapture(e.pointerId);
-    suppressVoiceClick = true;
-    voicePointer = { id: e.pointerId, member: memberId(), conversation: conversationId() };
-    voiceDown(voicePointer.member, voicePointer.conversation);
-  });
-  const releasePointer = (): void => {
-    if (!voicePointer) return;
-    voicePointer = null;
-    voiceUp();
-  };
-  for (const end of ["pointerup", "pointercancel", "lostpointercapture"] as const)
-    voiceButton.addEventListener(end, e => { if (e.pointerId === voicePointer?.id) releasePointer(); });
-  voiceButton.addEventListener("click", e => {
-    if (e.detail > 0 && suppressVoiceClick) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-    if (!voicePointer && heldKey === null) { voiceDown(); voiceUp(); }
-  }, { capture: true });
-  let heldKey: string | null = null;
-  const releaseKey = (): void => {
-    heldKey = null;
-    voiceUp();
-  };
-  voiceButton.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      if (e.repeat || heldKey !== null || voicePointer) return;
-      heldKey = e.key;
-      voiceDown();
-    }
-  });
-  document.addEventListener("keyup", (e) => {
-    if (heldKey !== null && e.key === heldKey) releaseKey();
+  const voiceControls = bindComposerVoice(composer, {
+    hold: () => app.device().dictation_mode === "hold",
+    scope: () => visible && !roomPane.active && conversationId() !== undefined ? draftKey() : undefined,
+    canStart: () => !rewinding && !listening,
+    stopTask() {
+      if (!rewinding && composerTask()) void stopComposerTask().catch(error => toaster.info(describeError(error)));
+    },
+    start() {
+      prediction.clear();
+      voiceMember = memberId();
+      const conversation = conversationId()!;
+      rememberVoiceBoundary(voiceMember, conversation);
+      return { memberId: voiceMember, conversationId: conversation };
+    },
+    keep() {
+      const key = draftKey(voiceMember, voiceConversation);
+      return !!(key === composerKey ? pageDraft.pageId : savedDraft(key)?.pageId);
+    },
+    prepare: preparingVoice,
+    draw() { drawComposerTask(); drawComposer(); fit(); },
+    deliver(words) {
+      const key = draftKey(voiceMember, voiceConversation);
+      if (key !== composerKey) keepDraft(key, withSpeech(savedDraft(key) ?? { text: "", files: [], missing: [] }, words));
+      else {
+        appendSpeech(input, words);
+        correctionLearning.seed(input.value, words);
+        saveComposerDraft();
+        focusComposer();
+      }
+    },
+    finished(sent) {
+      if (sent) {
+        startHearing(voiceMember);
+        if (visible) render(true);
+      } else takeBackVoiceDraft();
+    },
   });
   window.addEventListener("focus", () => { if (lows.some(w => w.until === undefined)) drawQuotas(); });
-  window.addEventListener("blur", () => {
-    releasePointer();
-    if (heldKey !== null) releaseKey();
-  });
 
   let libraryReturn: { member: number; conversation: number | undefined; bottom: boolean; top: number; window: ReturnType<typeof turnWindow.snapshot>; spoke: boolean } | null = null;
   async function openLibraryPage(page: { id: string; title: string; conversation?: number; turn?: number }): Promise<void> {
@@ -3037,14 +2864,12 @@ export function createAgent(app: AppContext, places?: {
     if (turnWindow.focus(String(id), keys)) { drawingFollows = false; render(); }
   }
 
-  async function jumpQuote(control: HTMLElement): Promise<void> {
-    const quotedAt = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id), quote = turns.find(turn => turn.id === quotedAt)?.quote;
+  async function jumpQuote(control: HTMLElement | MessageQuote): Promise<void> {
+    const quotedAt = control instanceof HTMLElement ? Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id) : Infinity;
+    const quote = control instanceof HTMLElement ? turns.find(turn => turn.id === quotedAt)?.quote : control;
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
-    const source = (items: AgentTurn[]) => quoteMatch(items.filter(turn => turn.id < quotedAt), turn =>
-      [turn.question, ...disclosureQuoteTexts(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
-        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true), ...disclosureQuoteTexts(text, composioAction(turn))]),
-        ...turnMessageOrder(turn).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
+    const source = (items: AgentTurn[]) => quotedTurn(items.filter(turn => turn.id < quotedAt), quote.text);
     let target = source(turns), pagesPastMatch = 1;
     while (canLoadEarlier && (!target || target.rank < 3 && pagesPastMatch-- > 0)) {
       const before = oldestId(turns), page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
@@ -3052,13 +2877,18 @@ export function createAgent(app: AppContext, places?: {
       turns = mergeTurns(turns, page.turns); canLoadEarlier = page.turns.length === PAGE_SIZE && oldestId(turns) !== before;
       const older = source(threadOrder(page.turns)); if (older && older.rank > (target?.rank ?? 0)) target = older;
     }
-    if (target) { await revealTurn(target.turn.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.turn.id}"]`)?.scrollIntoView({block:"center"}); }
+    if (target) { await revealTurn(target.turn.id); showQuoted(thread.querySelector(`.tn[data-id="${target.turn.id}"]`), quote.text); }
   }
 
   onReplySpeechChanged(() => { presentationVersion++; render(); });
   app.onEvent((event) => {
     if (event.type === "Hotkey" && event.kind === "cancel_key" && visible ) cancelGesture().press();
     if (event.type === "Hotkey" && event.kind === "cancel_reset") cancelGesture().clear();
+    if (event.type === "OpenSideChat") {
+      app.go("agent");
+      void members.ready().then(() => openWaiting(event.member_id, event.conversation_id, event.chat_id));
+      return;
+    }
     members.follow(event);
     proactive.follow(event);
     if (routineRead && (event.type === "RoutinesChanged" || event.type === "CoreReady")) refreshRoutineLinks();
@@ -3110,32 +2940,20 @@ export function createAgent(app: AppContext, places?: {
       redrawCards();
       members.changed();
     } else if (event.type === "Dictation" && event.agent) {
-      if (event.phase === "listening" || event.phase === "processing") prediction.clear();
-      if (event.phase === "listening") {
-        const member = event.member_id ?? RAPHAEL_ID;
-        if ((!listening && !voiceRequested) || voiceMember !== member) rememberVoiceBoundary(member);
+      const member = event.member_id ?? RAPHAEL_ID;
+      if (event.phase === "listening" || event.phase === "processing") {
+        prediction.clear();
+        if (!listening || voiceMember !== member) rememberVoiceBoundary(member);
         voiceMember = member;
-        if(!listening)listeningRun++;
-        listening = true;
-        if (visible && !question && voiceMember === memberId()) drawComposerTask();
-      } else {
-        if (event.phase === "processing") {
-          const member = event.member_id ?? RAPHAEL_ID;
-          if ((!listening && !voiceRequested) || voiceMember !== member) rememberVoiceBoundary(member);
-          voiceMember = member;
-        }
-        listening = false;
-        voiceRequested = false;
-        if (event.phase === "cancelled" || event.phase === "failed") takeBackVoiceDraft();
-        drawComposerTask();
-        if (event.phase === "processing") {
-          startHearing(voiceMember);
-          if (visible) render(true);
-        } else if (hearing) {
-          stopHearing();
-          if (visible) render();
-        }
       }
+      listening = event.phase === "listening";
+      if (event.phase === "processing") startHearing(member);
+      else if (!listening) {
+        if (event.phase === "cancelled" || event.phase === "failed") takeBackVoiceDraft();
+        stopHearing();
+      }
+      drawComposerTask();
+      if (visible) render(event.phase === "processing");
     }
   });
 
@@ -3220,7 +3038,7 @@ export function createAgent(app: AppContext, places?: {
     sidebar: members.column,
     loadSidebar: () => members.load(),
     settingsOf: () => members.settings.isOpen() ? members.current() : null,
-    conversationShown: () => !memberChat.hidden && !members.settings.isOpen() && !desktop.expanded() && !pagesHost.shown() && !peer,
+    conversationShown,
     keepNavigationPlace,
     placeKnown: () => named,
     currentChatPlace,
@@ -3247,9 +3065,9 @@ export function createAgent(app: AppContext, places?: {
       void load(false).then(() => {
         if (visible && !scroller.hidden && (!wasVisible || draft !== null)) {
           if (openingThread) finishOpening();
-          else if (unreadFrom === null && !memberChat.dataset.rzView) scroller.scrollTop = scroller.scrollHeight;
+          else if (draft !== null && !memberChat.dataset.rzView) scroller.scrollTop = scroller.scrollHeight;
         }
-        if (visible && listening && voiceMember === memberId() && !question) drawComposerTask();
+        if (visible) drawComposerTask();
         refocus();
       });
       if (slashStale) { slashStale = false; void slashMenu.refresh(); }
@@ -3286,15 +3104,14 @@ export function createAgent(app: AppContext, places?: {
       predictionNotices.clear();
       stopReplySpeech(el);
       unreadStatusVisit = undefined;
-      releasePointer();
-      if (heldKey !== null) releaseKey();
+      voiceControls.release();
       saveComposerDraft();
       desktop.hide();
       hideTooltip();
       hideSelection();
-      pacing.flush();
       loadedThread = false;
       visible = false;
+      drawComposerTask();
       fileSend.cancel();
       cancelGesture().sync();
       closeMediaLightbox();

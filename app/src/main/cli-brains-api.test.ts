@@ -8,6 +8,11 @@ test("CLI discovery crosses only the named main-window RPC", async () => {
   expect(await brainsCli()).toEqual({ clis: [] });
   expect(invoke).toHaveBeenLastCalledWith("core_call", { method: "brains.cli", params: {} });
 });
+test("an explicit CLI retry asks the shell for a fresh reading without sending any credentials", async () => {
+  invoke.mockResolvedValueOnce({ clis: [] });
+  expect(await brainsCli(true)).toEqual({ clis: [] });
+  expect(invoke).toHaveBeenLastCalledWith("core_call", { method: "brains.cli", params: { refresh: true } });
+});
 test("login sends only the selected CLI id", async () => {
   invoke.mockResolvedValueOnce({ started: true });
   expect(await brainsCliLogin("claude")).toEqual({ started: true });

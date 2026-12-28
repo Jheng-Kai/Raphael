@@ -36,6 +36,9 @@ BACKGROUND_WAIT_S = UNATTENDED_WAIT_S
 DEFAULT_TIMEOUT_S = 600
 MAX_TIMEOUT_S = 3600
 FOREGROUND_S = 120
+BESIDE_BACKGROUND_S = 20
+WAKES = ("This command keeps running after your turn and wakes you here with its result. "
+         "Say when you expect it and finish the turn without waiting or checking in between.")
 _CONTEXT = ContextVar("local_command_context", default=(None, True, False, "", False, 0))
 ON_SCREEN = ("Nothing was run: this command would show something on the owner's screen, and only a quick question shows "
              "anything there. Open pages, programs and files on your own computer with its tools. To run a program and "
@@ -210,7 +213,8 @@ def _prefix(words):
 def ask_context(ask, results=()):
     external = bool(ask.memory_untrusted or ask.attachments or ask.nested or any(getattr(r, "untrusted", False) for r in results)
                     or any(s.tool in (*WEB_ACTIONS, "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
-    return (("chat", ask.speaker.id, ask.conversation_id), external,
+    place = getattr(ask, "lane", (ask.speaker.id, ask.conversation_id))
+    return (("chat", *place), external,
             qualifies(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope), ask.session_id,
             reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id, getattr(ask, "turn_id", None))
 
@@ -453,7 +457,7 @@ class LocalTools:
             if (not present and not self._full_permission()) or owner is None:
                 return PluginResult(False, "presence_required", NO_CARD)
             source = self.wakes.command_source(owner, turn[0] if turn else None) if self.wakes and present else None
-            conversation = (source.member_id, source.conversation_id) if source else None
+            conversation = source.lane if source else None
             if key.endswith("/local_job"):
                 job = self.jobs.get(arguments["job_id"])
                 if job is None or (job["owner"] != owner and (not conversation or job.get("conversation") != conversation)):
@@ -466,6 +470,8 @@ class LocalTools:
                 data = {"job_id": arguments["job_id"], "state": "stopped" if job["task"].cancelled() else "done" if job["task"].done() else "running", "stdout": job["output"].text(), "stderr": job["errors"].text(), "truncated": job["output"].truncated or job["errors"].truncated}
                 if job["task"].done() and not job["task"].cancelled():
                     data.update(job["task"].result())
+                elif job.get("wake") and data["state"] == "running":
+                    data["message"] = WAKES
                 if waits and job["task"].done():
                     waits.commands.pop(arguments["job_id"], None)
                 result = PluginResult(True, text=json.dumps(data))
@@ -505,11 +511,14 @@ class LocalTools:
             task = asyncio.create_task(self._execute(arguments["command"], output=output, errors=errors, audit=audit_id, **params))
             running = {"job_id": job_id, "state": "running"}
             if not arguments.get("background"):
+                beside = conversation and any(
+                    job.get("wake") and job["conversation"] == conversation and not job["task"].done() for job in self.jobs.values())
+                limit = BESIDE_BACKGROUND_S if beside else FOREGROUND_S
                 try:
                     if waits and len(self.jobs) < 64:
-                        interrupted = await waits.wait(task, FOREGROUND_S)
+                        interrupted = await waits.wait(task, limit)
                     else:
-                        await asyncio.wait({task}, timeout=FOREGROUND_S)
+                        await asyncio.wait({task}, timeout=limit)
                 except asyncio.CancelledError:
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
@@ -522,7 +531,7 @@ class LocalTools:
                         data["message"] = "The command timed out and was stopped. Output may be partial. Use background:true for long commands."
                     return PluginResult(outcome == "ok", kind=data.get("error"), text=json.dumps(data), truncated=data.get("truncated", False))
                 running |= {"stdout": output.text(), "stderr": errors.text(), "message": (
-                    f"Still running after {FOREGROUND_S} s, so it moved to the background and keeps running. "
+                    f"Still running after {limit} s, so it moved to the background and keeps running. "
                     "Do not run it again: read its output or stop it with local_job.")}
                 if interrupted:
                     waits.commands[job_id] = task
@@ -536,8 +545,7 @@ class LocalTools:
                     description = logins.redact_credentials(description)
                 self.wakes.watch_command(source, job_id, task, description, started)
                 self.jobs[job_id].update(conversation=conversation, wake=job_id)
-                running["message"] = ("This command keeps running after your turn and wakes you here with its result. "
-                                      "Say when you expect it and finish the turn without waiting or checking in between.")
+                running["message"] = WAKES
             return PluginResult(True, text=json.dumps(running))
         except asyncio.CancelledError:
             outcome = "denied"

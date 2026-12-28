@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import re
 import subprocess
 import sys
@@ -8,8 +7,8 @@ from pathlib import Path
 
 from .. import discovery, drivers
 from ..drivers import Event
-from ..models import CURSOR_INVOKED, cursor_models
-from ..process import subscription_env
+from ..models import ANSI, CURSOR_INVOKED, cursor_models
+from ..signin import Login, output, scoped
 from ..records import workspace_root
 from .base import PROJECT, Brain
 from ....brain.meter import cursor as cursor_usage
@@ -41,14 +40,21 @@ def cursor_command(root, environ):
     return [node, str(latest / "index.js")] if node else None
 
 
-def cursor_status(command, environ):
+def cursor_verdict(text):
+    said = ANSI.sub("", text or "")
+    start, end = said.find("{"), said.rfind("}")
     try:
-        done = subprocess.run([*command, "status", "--format", "json"], env={**subscription_env(environ), **CURSOR_INVOKED},
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=STATUS_S,
-                              **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
-    except (OSError, subprocess.SubprocessError):
+        value = json.loads(said[start:end + 1]) if 0 <= start < end else None
+    except ValueError:
         return None
-    return discovery.cursor_verdict(done.stdout.decode("utf-8", errors="replace"))
+    if not isinstance(value, dict) or value.get("status") == "error" or not isinstance(value.get("isAuthenticated"), bool):
+        return None
+    return value["isAuthenticated"]
+
+
+async def cursor_status(command, environ, login=None):
+    _, text, _ = await output([*command, "status", "--format", "json"], {**environ, **CURSOR_INVOKED}, login, timeout=STATUS_S)
+    return cursor_verdict(text)
 
 
 class Cursor(Brain):
@@ -67,34 +73,29 @@ class Cursor(Brain):
         if sys.platform == "win32":
             return (Path(brains.environ.get("APPDATA") or brains.home / "AppData" / "Roaming") / "Cursor" / "auth.json",)
         if sys.platform == "darwin":
-            return (brains.home / ".cursor" / "auth.json",)
-        return (Path(brains.environ.get("XDG_CONFIG_HOME") or brains.home / ".config") / "cursor" / "auth.json",)
+            return (Path(brains.home) / ".cursor" / "auth.json",)
+        return (Path(brains.environ.get("XDG_CONFIG_HOME") or Path(brains.home) / ".config") / "cursor" / "auth.json",)
 
-    def logged_in(self, brains):
-        stamp = brains._credential_stamp(self.id)
-        if stamp == (None,):
-            return False
-        seen = brains._status_seen.get(self.id)
-        if seen is not None and seen[0] == stamp:
-            return seen[1]
-        command = brains.command(self.id)
-        verdict = cursor_status(command, brains.environ) if command else False
-        if verdict is not None:
-            brains._status_seen[self.id] = (stamp, verdict)
-        return verdict
+    async def probe(self, brains, command, environ, tokens):
+        login = Login(True)
+        result = await cursor_status(command, environ)
+        if result is False and tokens:
+            login = Login(True, "CURSOR_API_KEY", tokens["CURSOR_API_KEY"])
+            result = await cursor_status(command, environ, login)
+        return login if result is True else Login(result)
 
     async def list_models(self, brains, command):
         folder = workspace_root(brains.home) / "models" / "cursor"
         await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
-        return await cursor_models(command, brains.environ, cwd=folder)
+        return await cursor_models(command, scoped(brains.environ, self.id), cwd=folder, login=brains.signins.current(self.id))
 
     def spent(self, usage):
         return cursor_usage(usage)
 
     async def prepare(self, driver, launch):
         root = Path(launch.root)
-        launch.command += ["-p", "--output-format", "stream-json", "--stream-partial-output", "--trust", "--approve-mcps",
-                           "--workspace", str(root / "workspace")]
+        launch.command += ["-p", "--output-format", "stream-json", "--stream-partial-output", "--trust",
+                           *(["--approve-mcps"] if launch.endpoint else []), "--workspace", str(root / "workspace")]
         if driver.model:
             launch.command += ["--model", driver.model]
         if launch.session:
@@ -109,7 +110,14 @@ class Cursor(Brain):
         launch.command += ["--", prompt]
         profile = root / "profile"
         profile.mkdir(exist_ok=True)
-        launch.environ.update(CURSOR_CONFIG_DIR=str(config), CURSOR_DATA_DIR=str(config), HOME=str(profile), USERPROFILE=str(profile), **CURSOR_INVOKED)
+        launch.environ.update(CURSOR_CONFIG_DIR=str(config), CURSOR_DATA_DIR=str(config), **CURSOR_INVOKED)
+        if driver.login and not driver.login.variable and driver.home and sys.platform != "win32":
+            source, = self.credential_files(driver)
+            if source.is_file():
+                profile = launch.files.path / "profile"
+                local = profile / (".cursor" if sys.platform == "darwin" else ".config/cursor")
+                launch.files.login(source, local)
+        launch.environ.update(HOME=str(profile), USERPROFILE=str(profile))
         launch.cwd = str(project)
         return ()
 

@@ -267,7 +267,8 @@ class Running:
         if job.state not in WORKING_STATES:
             return
         task = self._background.task(worker_task_id)
-        if state == "cancelled" or state == "done" and task is not None and (task.full_report or "").strip():
+        if state == "cancelled" or state == "done" and task is not None and (
+                (task.full_report or "").strip() or self._history.silent(job.report_turn_id)):
             self.review(job, notice=False)
         else:
             self.plain_report(job)
@@ -303,7 +304,8 @@ class Running:
             self.store.set_job(job.id, state="review")
         found = self.store.job(job.id)
         assert found is not None
-        self.feed(found, "review", self.outcome(found), notice=notice)
+        if not self._history.silent(found.report_turn_id):
+            self.feed(found, "review", self.outcome(found), notice=notice)
         self.changed(found)
 
     async def delete(self, job: Job) -> None:

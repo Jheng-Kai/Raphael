@@ -5,6 +5,8 @@ import pytest
 from raphael_core.agent.actions import action_scope, end_waiting_step, is_action, said_before, sentence
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.steps import Step
+from raphael_core.background.tasks import TaskStore
+from raphael_core.ui_languages import LANGUAGES
 
 
 @pytest.mark.parametrize("tool,args,present,past", [
@@ -194,7 +196,7 @@ def test_a_step_the_owner_refuses_ends_as_refused_and_is_never_an_error(conn):
     assert len(steps_of(history, turn)) == 1
 
 
-@pytest.mark.parametrize("tool", ["next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
+@pytest.mark.parametrize("tool", ["ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
                                   "proposal_create", "task_plan"])
 def test_a_step_that_is_a_card_is_not_told_twice(conn, tool):
     history = AgentHistory(conn)
@@ -214,3 +216,23 @@ def test_the_line_said_right_before_a_call_is_found_and_an_older_one_is_not(conn
     assert said_before(history, turn) == ""
     history.add_message(turn, "progress", "x" * 201)
     assert said_before(history, turn) == ""
+
+
+def test_stopping_a_command_has_its_own_activity_in_every_language(conn):
+    history = AgentHistory(conn)
+    turn = history.add(session_id="test", question="Stop it", route="answer", prefix="", text="", status="running")
+    task = TaskStore(conn).create(session_id="background", language="en", text="Build")
+    with conn:
+        conn.execute("UPDATE worker_tasks SET dispatch_policy='alarm', idempotency_key='command:sample' WHERE id=?", (task,))
+    for language in LANGUAGES:
+        checking = sentence("local_job", {"job_id": "sample"}, language)
+        stopping = sentence("local_job", {"job_id": "sample", "stop": True}, language)
+        assert checking == sentence("local_job", {"stop": False}, language)
+        assert all(text and text != old for text, old in zip(stopping, checking))
+        assert sentence("stop_work", {}, language) != stopping
+        with action_scope(history, turn, language, "stop_work", {"task_id": task}):
+            step = list(steps_of(history, turn).values())[-1]
+            assert step["state"] == "running" and step["present"] == stopping[0]
+        assert steps_of(history, turn)[step["id"]]["past"] == stopping[1]
+    assert sentence("local_job", {"stop": True}, "en")[0] == "Stopping a background command"
+    assert sentence("local_job", {"stop": True}, "zh-TW")[0] == "正在停止背景指令"

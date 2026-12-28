@@ -1,4 +1,19 @@
+import re
+
 PROJECT = "\n\n# Project\n\nThe project folder of this work is {}."
+
+
+def latest_executable(root, pattern):
+    choices = []
+    for path in root.glob("*/" + pattern):
+        try:
+            if path.is_file():
+                folder = path.relative_to(root).parts[0]
+                version = tuple(map(int, re.findall(r"[0-9]+", folder)))
+                choices.append((version, path.stat().st_mtime_ns, path))
+        except OSError:
+            continue
+    return max(choices)[2] if choices else None
 
 
 class Brain:
@@ -7,7 +22,6 @@ class Brain:
     login = ()
     low_priority = True
     sandbox = None
-    listing_signs_in = False
     searches = False
     purge = None
     rewind_marker = None
@@ -28,17 +42,6 @@ class Brain:
 
     def store(self, brains):
         return None
-
-    def logged_in(self, brains):
-        try:
-            if any(path.is_file() for path in self.credential_files(brains)):
-                return True
-        except OSError:
-            return None
-        return self.stored(brains, brains._store_item(self.id, fresh=False))
-
-    def stored(self, brains, item):
-        return False
 
     def models(self, brains):
         return []

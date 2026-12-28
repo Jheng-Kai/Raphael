@@ -7,7 +7,7 @@ import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
 import { esc, ico, iconButton } from "./ui";
 
-const surfaces = ".bubble, .ans, .conversation-card, .media-card, .me-file, .attachment-file, .team-file, .rich-block, .message-quote, .pg-card";
+const surfaces = ".bubble, .ans, .conversation-card, .media-card, .me-file, .attachment-file, .team-file, .rich-block, .pg-card";
 
 export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElement; thread: HTMLElement; scroll: HTMLElement; load(current: () => boolean): Promise<void>; changed?(open: boolean): void;
   records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void;

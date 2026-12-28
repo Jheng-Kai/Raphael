@@ -298,6 +298,52 @@ async def test_the_column_shows_what_the_member_last_said_once_it_spoke_after_th
     assert await line() == "onetake 下載好了。"
     history.publish_terminal(turn_id, prefix="", text="準備齊了。", detail=None, status="done", cost_usd=0, replies=[], model=None)
     assert await line() == "準備齊了。"
+    woken = history.add(session_id="s", question="", route="worker", prefix="", text="", status="running", source="alarm", member_id=member)
+    assert await line() == "準備齊了。"
+    history.publish_terminal(woken, prefix="", text="比較如下：\n\n| 方案 |   費用 |\n|---|---|\n| A | 10 |", detail=None, status="done", cost_usd=0, replies=[], model=None)
+    assert await line() == "比較如下：\n| 方案 | 費用 |\n|---|---|\n| A | 10 |"
+
+
+async def test_the_column_shows_the_last_of_several_messages_once_the_work_ends(rig, conn):
+    member = (await rig.call("members.create", {"name": "A"}))["member"]["id"]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="s", question="Run three steps", route="answer", prefix="", text="", status="running", member_id=member)
+    history.add_message(turn_id, "reply", "Starting now.")
+    history.add_message(turn_id, "reply", "All three are done.")
+    history.publish_terminal(turn_id, prefix="", text="Starting now.\n\nAll three are done.", detail=None, status="done", cost_usd=0, replies=[], model=None)
+    listed = next(m for m in (await rig.call("members.list"))["members"] if m["id"] == member)
+    assert rig.service.view_of(rig.service.store.member(member))["preview"] == listed["preview"] == "All three are done."
+
+
+async def test_the_column_never_shows_the_apps_own_line_for_work_cut_by_closing(rig, conn):
+    from raphael_core.agent.interruption import CLOSED
+    member = (await rig.call("members.create", {"name": "A"}))["member"]["id"]
+    history = AgentHistory(conn)
+    turn_id = history.add(session_id="s", question="Run three steps", route="answer", prefix="", text="", status="running", member_id=member)
+
+    async def line():
+        return next(m for m in (await rig.call("members.list"))["members"] if m["id"] == member)["preview"]
+
+    with conn:
+        conn.execute("UPDATE agent_turns SET status='expired', failure=?, text='Interrupted after 0 tool calls.' WHERE id=?", (CLOSED, turn_id))
+    assert await line() == "Run three steps"
+    history.add_message(turn_id, "reply", "Starting now.")
+    assert await line() == "Starting now."
+
+
+async def test_the_column_shows_the_answer_to_a_message_added_to_running_work(rig, conn):
+    member = (await rig.call("members.create", {"name": "A"}))["member"]["id"]
+    history = AgentHistory(conn)
+    host = history.add(session_id="s", question="Run three steps", route="answer", prefix="", text="", status="running", member_id=member)
+    added = history.add(session_id="s", question="End with done", route="owner_input", prefix="", text="", status="done", member_id=member)
+    with conn:
+        conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,outcome,steered_into,payload_json,created_at_ms)"
+                     " SELECT ?,'added',member_id,conversation_id,1,'terminal','steered',?,'{}',0 FROM agent_turns WHERE id=?", (added, host, host))
+    assert rig.service.view_of(rig.service.store.member(member))["preview"] == "End with done"
+    history.publish_terminal(host, prefix="", text="done", detail=None, status="done", cost_usd=0, replies=[], model=None)
+    listed = next(m for m in (await rig.call("members.list"))["members"] if m["id"] == member)
+    for viewed in (rig.service.view_of(rig.service.store.member(member)), listed):
+        assert viewed["preview"] == "done" and viewed["last_at"] == history.get(added).created_at_ms
 
 
 async def test_an_unseen_members_voice_reply_is_unread_because_it_is_text_only(rig, conn):

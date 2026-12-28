@@ -2148,11 +2148,9 @@ async def test_a_task_for_the_background_goes_through_the_whole_app_with_the_fak
         "delegate", "Notice", "The scripted task saw 1 results.", "done",
     )  # fmt: skip
     assert (turn["task"]["id"], turn["task"]["state"]) == (report["task_id"], "done")
-    assert [(step["kind"], step["tool"], step["server"]) for step in turn["steps"]] == [
-        ("model", None, None),
-        ("tool", "local_time", "Raphael"),
-        ("model", None, None),
-    ]
+    model_call = ("model", None, None)
+    calls = [(step["kind"], step["tool"], step["server"]) for step in turn["steps"]]
+    assert calls == [model_call, ("tool", "local_time", "Raphael"), model_call, model_call]
     audit = (await app.call("integrations.audit", {}))["entries"]
     assert [(e["server"], e["tool"], e["approver"], e["task_id"]) for e in audit] == [
         ("Raphael", "local_time", "auto", report["task_id"]),

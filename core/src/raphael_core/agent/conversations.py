@@ -79,7 +79,7 @@ class Conversations:
     def list(self, member_id: int, query: str = "", *, tasks: bool = False) -> list[dict]:
         self.main(member_id)
         rows = self.conn.execute(
-            "SELECT c.*, (SELECT COUNT(*) FROM agent_turns t WHERE t.conversation_id = c.id AND t.member_id = c.member_id) AS turn_count"
+            "SELECT c.*, (SELECT COUNT(*) FROM agent_turns t WHERE t.conversation_id = c.id AND t.member_id = c.member_id AND t.source != 'panel') AS turn_count"
             " FROM conversations c WHERE member_id = ? AND (task = 0 OR ?) ORDER BY updated_at_ms DESC, id DESC", (member_id, int(tasks)),
         )
         return [dict(row) for row in rows if query.casefold() in row["title"].casefold()]

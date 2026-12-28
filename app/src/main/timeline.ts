@@ -6,7 +6,7 @@ import { fileKind, sentFileHTML } from "./attachments";
 import { videoPlayerHTML } from "./media-player";
 import { computerCardsHTML } from "./computer-card";
 import { connectorCardsHTML, resumedLineHTML } from "./connector-card";
-import { COUNT, NAME, eventLineHTML, eventPeopleHTML } from "./event-line";
+import { publicEventsHTML } from "./timeline-events";
 import { delegateGroupHTML } from "./delegate-line";
 import { handoffGroupHTML } from "./handoff-line";
 import { reactionRowHTML, withReactions } from "./message-metadata";
@@ -27,7 +27,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 
 import { plainReplies } from "../shared/anime";
 import { messageExpandHTML } from "./message-preview";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, sentMessages, turnLineArrival, turnMessageOrder, type TurnPart } from "./conversation";
+import { delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, sentMessages, turnLineArrival, turnMessageOrder, type TurnPart } from "./conversation";
 import { receivedLineHTML } from "./exchange-line";
 import { isBotRename, isSettledDraftTurn, settledDraftHTML } from "./member-draft";
 import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentHTML, type KnownFiles } from "./message-content";
@@ -35,9 +35,9 @@ import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
-import { formatNumber, formatUsd, listText } from "./format";
+import { formatNumber, formatUsd } from "./format";
 import { formatPerMtok } from "./pricing";
-import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
+import { brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 import { appLogo } from "./app-logos";
 import { pluginLogoURL } from "./plugins-data";
 import { genericGlyph } from "./service-mark";
@@ -53,7 +53,7 @@ const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(ke
 const RAPHAEL = "Raphael";
 
 const BUILTIN_TITLES: Record<string, MessageKey> = {
-  search_flights: "forms.flights", search_hotels: "forms.hotels", search_products: "forms.products",
+  search_flights: "forms.flights", search_hotels: "forms.hotels", read_offers: "forms.products",
   weather: "agent.tool.weather",
   map: "agent.tool.map",
   stock_quote: "forms.stock",
@@ -389,7 +389,20 @@ export function hasConversationCards(turn: AgentTurn): boolean {
 export function conversationCardsHTML(turn: AgentTurn, memberName?: string, pictureActions?: string): string {
   return connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + permissionCardsHTML(turn, () => false, memberName) +
     mailCardsHTML(turn) + pageCardsHTML(turn) + ownerQuestionsHTML(turn) +
-    sentMessages(turn).filter(message => message.kind === "media").map(message => artifactHTML(message.text, message.seq, replySpeaks(turn), pictureActions === undefined ? undefined : { actions: pictureActions })).join("");
+    sentMediaHTML(sentMessages(turn).filter(message => message.kind === "media").map(message => ({ picture: pictureActions !== undefined && !!mediaPicture(message.text),
+      html: artifactHTML(message.text, message.seq, replySpeaks(turn), pictureActions === undefined ? undefined : { actions: pictureActions }) })));
+}
+
+interface SentMedia { html: string; picture: boolean }
+
+function sentMediaHTML(items: readonly SentMedia[]): string {
+  let html = "";
+  for (let start = 0, end = 1; start < items.length; start = end++) {
+    if (items[start]!.picture) while (items[end]?.picture) end++;
+    const run = items.slice(start, end).map(item => item.html).join("");
+    html += end - start > 1 ? `<div class="picture-row">${run}</div>` : run;
+  }
+  return html;
 }
 
 const replySpeaks = (turn: AgentTurn): boolean => !!turn.text?.trim() || (turn.messages ?? []).some(message => message.kind === "reply" && message.text.trim());
@@ -456,7 +469,7 @@ function taskCardHTML(turn: AgentTurn, state: TimelineState): string {
   );
   const stopping = (live || waiting) && state.stopping.has(task.id);
   const stop = live || waiting
-    ? `<button type="button" class="btn sm stop" data-act="stop" data-task="${esc(task.id)}"${stopping ? " disabled" : ""}>${esc(stopping ? t("agent.stopping") : t("agent.stop"))}</button>`
+    ? `<button type="button" class="btn sm stop" data-act="stop" data-task="${esc(task.id)}"${stopping ? " disabled" : ""}>${ico("stop")}${esc(stopping ? t("agent.stopping") : t("agent.stop"))}</button>`
     : "";
   const again = RERUNNABLE.has(task.state)
     ? `<button type="button" class="btn sm rerun" data-act="rerun" data-task="${esc(task.id)}"${state.rerunning.has(task.id) ? " disabled" : ""}>${esc(t("agent.rerun"))}</button>`
@@ -516,22 +529,6 @@ export function markSeen(turns: readonly AgentTurn[], state: TimelineState): voi
   for (const turn of turns) shownSteps(turn).forEach((_, index) => state.seen.add(stepKey(turn, index)));
 }
 
-export const sourceIcon = (source: string): string =>
-  source === VOICE
-    ? ico("mic")
-    : source === "telegram"
-      ? `<svg class="i tg-i" viewBox="0 0 24 24" aria-hidden="true"><path d="${SERVICE_ICONS.telegram.path}"/></svg>`
-      : source === TYPED
-        ? ico("keyboard")
-        : ico("send");
-
-export function sourceName(source: string): string {
-  if (source === VOICE) return t("agent.sourceVoice");
-  if (source === "telegram") return t("agent.sourceTelegram");
-  if (source === TYPED) return t("agent.sourceTyped");
-  return source.charAt(0).toUpperCase() + source.slice(1);
-}
-
 export function answerMeta(turn: AgentTurn): string {
   const parts: string[] = [];
   if (turn.status === "confirm") parts.push(t("agent.waiting"));
@@ -545,7 +542,6 @@ export interface TurnLook {
   deferPresence?: boolean;
   readOnlyTail?: string;
   presenceTurnId?: number | null;
-  revealing?: (turnId: number) => boolean;
   waitingForOwner?: (turnId: number) => boolean;
   regenerateTurnId?: number;
   latestFailedTurnId?: number;
@@ -568,6 +564,7 @@ export interface TurnLook {
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
   cardsStand?: boolean;
+  delegatesStand?: boolean;
 }
 
 export const turnDoer = (turn: AgentTurn): number => turn.task_step?.member_id ?? turn.member_id ?? 0;
@@ -605,9 +602,10 @@ export function waitsAtCard(turn: AgentTurn): boolean {
   return !!(turn.permissions?.some(card => card.state === "pending") || turn.secrets?.some(card => card.state === "pending" || card.state === "failed") || turn.connectors?.some(card => !card.suggested && (card.state === "pending" || card.state === "authorizing")) || turn.computers?.some(card => card.state === "control") || turn.owner_questions?.some(question => question.state === "asked"));
 }
 
-function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote?: MessageQuote | null, expand = "", actions = "", jump = true): string {
-  const bubble = words ? `<div class="bubble"><div class="message-text">${words}</div>${expand}</div>` : "";
-  return (quote ? quoteHTML(quote, jump) : "") + withFilesHTML(files, bubble + actions);
+export function ownerBubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote = "", expand = "", actions = ""): string {
+  const text = words ? `<div class="message-text">${words}</div>${expand}` : "";
+  const bubble = text || quote ? `<div class="bubble">${quote}${text}</div>` : "";
+  return withFilesHTML(files, bubble + actions);
 }
 
 export function messageActionsHTML(_time: number, regenerate = false, owner?: "own" | "cancel", actionable = true, extra = "", edit = false): string {
@@ -649,7 +647,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const finished = reply && !!text.trim() && turn.status !== "running";
   const actions = state.readOnly ? "" : messageActionsHTML(time, regenerate, undefined, reply && !earlier, retry);
   const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
-  const content = reply ? replyContentHTML(text, query, undefined, state.files, state.readOnly ? "" : partActionsHTML(finished), firstActions, mentions, !finished && last) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
+  const content = reply ? replyContentHTML(text, query, undefined, state.files, state.readOnly ? "" : partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turnDoer(turn)}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" && !turn.task_step ? routineLineHTML(turn, state.hasRoutine) : "") +
     withReactions(content, turn.reactions?.[key]) +
@@ -810,13 +808,6 @@ export function parseMediaPayload(raw: string): MediaPayload | null {
   }
 }
 
-function meetingEvent(text: string): { room_id: number; name: string } | null {
-  try {
-    const event = JSON.parse(text);
-    return event?.type === "meeting" && Number.isSafeInteger(event.room_id) && event.room_id > 0 && typeof event.name === "string" ? event : null;
-  } catch { return null; }
-}
-
 const plainLine = (text: string): string => plainReplies([text])[0];
 
 export function latestProgress(turn: AgentTurn): string | undefined {
@@ -827,14 +818,14 @@ export function latestProgress(turn: AgentTurn): string | undefined {
   return words && composioText(words, composioAction(turn));
 }
 
-function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, revealing = false, waitingForOwner = false): string {
+function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, waitingForOwner = false): string {
   const messages = (turn.messages ?? []).filter(m => m.kind !== "reply" && m.kind !== "media" && m.kind !== "event" && m.text.trim())
     .map(m => ({ ...m, text: composioText(plainLine(m.text), composioAction(turn)) }));
   const prerequisites = prerequisitesHTML(turn);
   const live = !waitingForOwner && !waitsAtCard(turn) && turn.task?.state !== "waiting" && (turn.status === "running" || isLive(turn.task));
   if (live && !state.readOnly) return prerequisites;
-  const events = [...publicEventsHTML(turn, false, "after", state.hasRoutine).values()].join("");
-  if (!messages.length && !events && !hasDetail(turn) && !workActions(turn).length && !(turn.steps?.length) && !turn.model && !revealing) return prerequisites;
+  const events = [...publicEventsHTML(turn, "work", state.hasRoutine).values()].join("");
+  if (!messages.length && !events && !hasDetail(turn) && !workActions(turn).length && !(turn.steps?.length) && !turn.model) return prerequisites;
   const open = state.thinkingOpen.get(turn.id) ?? false;
   const actions = workActions(turn).filter(action => action.state === "done").map(action => ({ ...action, past: composioText(action.past, composioAction(turn)) }));
   const steps = shownSteps(turn).filter(step => step.kind !== "model");
@@ -843,7 +834,7 @@ function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, r
   const detail = hasDetail(turn) && (!sentMessages(turn).length || turn.status === "error" || turn.task?.state === "failed");
   const body = (rows ? `<ol class="work-sentences">${rows}</ol>` : "") + events + (detail ? `<pre class="failure-detail">${highlightHTML(turn.detail, query)}</pre>` : "") + (meta ? `<p class="work-meta">${meta}</p>` : "");
   if (!body) return prerequisites;
-  return prerequisites + (state.readOnly ? `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:steps">${eventPeopleHTML(COUNT, [], "", { words: actionsText(steps.length), attrs: ` data-subagent-steps aria-expanded="${open}"` })}</div>` : "") + `<div class="work-section think-box${open ? " is-open" : ""}" data-thinking-turn="${turn.id}">` +
+  return prerequisites + `<div class="work-section think-box${open ? " is-open" : ""}" data-thinking-turn="${turn.id}">` +
     `<div class="work-body think-body" id="work-${turn.id}"${open ? "" : " hidden"}>${body}</div></div>`;
 }
 
@@ -939,19 +930,19 @@ function turnReplies(turn: AgentTurn) {
   return { ordered, replies, said, lastReply };
 }
 
-function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = [], held = false): string {
+function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = [], held = false, memberName?: string): string {
   const { ordered, replies, said, lastReply } = turnReplies(turn);
   const until = part?.until, ends = until === undefined;
-  const work = ends ? workSectionHTML(turn, state, query, revealing, waitingForOwner) : "";
+  const work = ends ? workSectionHTML(turn, state, query, waitingForOwner) : "";
   const settledDraft = isSettledDraftTurn(turn);
   const inStretch = (line: { after_turn_id?: number }): boolean => {
     const arrival = turnLineArrival(turn, line);
     return (part?.from === undefined || arrival >= part.from) && (until === undefined || arrival < until);
   };
-  const asked = settledQuestions(turn, inStretch, replies.filter(reply => inStretch(reply) && said.get(reply.seq)));
-  const inline = publicEventsHTML(turn, true, "inline");
-  const files: string[] = [];
-  const filesHere = (): string => files.splice(0).join("");
+  const asked = settledQuestions(turn, inStretch, replies.filter(reply => inStretch(reply) && said.get(reply.seq)), memberName);
+  const inline = publicEventsHTML(turn, "inline");
+  const files: SentMedia[] = [];
+  const filesHere = (): string => sentMediaHTML(files.splice(0));
   const settled = (seq: number): string => { const cards = asked(seq); return cards && filesHere() + cards; };
   const told = ordered.filter(message => inStretch(message) && ((message.kind === "reply" && !(settledDraft && said.get(message.seq) === turn.text.trim())) || message.kind === "media" || (message.kind === "event" && inline.has(message.seq)))).map(message => {
     const cards = settled(message.seq);
@@ -962,7 +953,7 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
       if (replySpeaks(turn) && mediaMissing(text)) return cards;
       const artifact = artifactHTML(text, message.seq, false, { actions: messageActionsHTML(message.at_ms, false, undefined, !earlierVersion(turn)), reactions: turn.reactions?.[String(message.seq)] });
       const media = artifact ? null : parseMediaPayload(text);
-      files.push(artifact || (media ? `<div class="chat-message" data-message="${message.seq}">${mediaCardHTML(media, query, message.seq)}</div>` : ""));
+      files.push({ picture: !!artifact && !!mediaPicture(text), html: artifact || (media ? `<div class="chat-message" data-message="${message.seq}">${mediaCardHTML(media, query, message.seq)}</div>` : "") });
       return cards;
     }
     return cards + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure, mentions)}</div>` + filesHere();
@@ -970,30 +961,10 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
   return told + (ends && held ? "" : filesHere()) + work;
 }
 
-function learnedSkillEvent(text: string): string | null {
-  try { const event = JSON.parse(text); return event?.type === "skill_learned" && typeof event.name === "string" ? event.name : null; }
-  catch { return null; }
-}
-
-function jobSetEvent(text: string): string | null {
-  try { const event = JSON.parse(text); return event?.type === "job_set" && typeof event.name === "string" && event.name.trim() ? event.name.trim() : null; }
-  catch { return null; }
-}
-
-function renamedEvent(text: string): { name: string; words: string } | null {
-  try { const event = JSON.parse(text); return event?.type === "renamed" && typeof event.name === "string" && typeof event.text === "string" ? { name: event.name, words: event.text.trim() } : null; }
-  catch { return null; }
-}
-
-function computerWokeEvent(text: string): string | null {
-  try { const event = JSON.parse(text); return event?.type === "computer_woke" && typeof event.text === "string" && event.text.trim() ? event.text.trim() : null; }
-  catch { return null; }
-}
-
 function turnEventsHTML(turn: AgentTurn, look: TurnLook): string {
   return handoffGroupHTML((turn.handoffs ?? []).map(task => ({ task, face: look.memberFace?.(task.member_id) ?? "", accent: look.memberAccent?.(task.member_id),
     name: look.memberName?.(task.member_id) || task.member_name }))) +
-    delegateGroupHTML(turn);
+    delegateGroupHTML(turn, look.delegatesStand ? "turn" : undefined);
 }
 
 function nextStepHTML(turn: AgentTurn): string {
@@ -1014,53 +985,6 @@ function nextStepHTML(turn: AgentTurn): string {
   return `<div class="conversation-card connector-card next-step"><p>${esc(nextStep.question)}</p><div class="card-actions">${buttons}</div></div>`;
 }
 
-function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline" | "after" = "after", hasRoutine?: TimelineState["hasRoutine"]): Map<number, string> {
-  const labels = {
-    "routine.created": "event.routine.created", "routine.updated": "event.routine.updated", "routine.deleted": "event.routine.deleted",
-    "calendar.created": "event.calendar.created", "calendar.updated": "event.calendar.updated", "calendar.deleted": "event.calendar.deleted",
-  } as const satisfies Record<string, MessageKey>;
-  const groups: { kind: string; lines: string[]; names: Map<string, {name: string; face: string}>; seq: number }[] = [];
-  const skillsShown = new Set<string>();
-  for (const message of turnMessageOrder(turn)) {
-    if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
-    let event: {type?: string; action?: string; id?: number; name?: string; member_id?: number; nothing?: boolean} = {};
-    try { event = JSON.parse(message.text); } catch { }
-    if (event?.type === "action" || event?.type === "subagent" || event?.type === "skill_unavailable" || event?.type === "next_step" || event?.type === "task_card" || event?.type === "proposal_card" || event?.type === "context_compacted" && turn.route !== "compact") continue;
-    const plain = plainLine(message.text);
-    if (plain && (plain === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plain))) continue;
-    const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;
-    const meeting = meetingEvent(message.text), skill = learnedSkillEvent(message.text), job = jobSetEvent(message.text), renamed = renamedEvent(message.text);
-    const woke = computerWokeEvent(message.text), compacted = event?.type === "context_compacted";
-    if ((!!meeting || !!skill || !!job || !!renamed || !!woke || compacted) !== conversation) continue;
-    if (conversation && (!!job || !!renamed || !!woke || compacted) !== (place === "inline")) continue;
-    if (skill) { if (skillsShown.has(skill)) continue; skillsShown.add(skill); }
-    if (renamed || woke || compacted) {
-      const mark = woke ? " data-computer-woke" : compacted ? " data-context-compacted" : "";
-      const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}"><p class="bot-renamed" role="status"${mark}>${esc(compacted ? t(event.nothing === true ? "event.compactNothing" : "event.compacted") : renamed?.words ?? woke ?? "")}</p></div>`;
-      groups.push({kind: `${renamed ? "renamed" : woke ? "woke" : "compacted"}:${message.seq}`, lines: [line], names: new Map(), seq: message.seq});
-      continue;
-    }
-    const kind = known ? `${event.type}.${event.action}` : meeting ? "meeting" : skill ? "skill" : job ? "job" : `notice:${plainLine(message.text)}`;
-    const words = job ? eventLineHTML(t("members.jobSetNotice", {p0: NAME}), ico("check"), job) : known ? eventLineHTML(t(labels[`${event.type}.${event.action}` as keyof typeof labels], {p0: NAME}), ico(event.type === "routine" ? "clock" : "calendar"), event.name!) : meeting ? eventLineHTML(t("rooms.meetingOpened", {p0: NAME}), ico("chat"), meeting.name) : skill ? eventLineHTML(t(event?.action === "updated" ? "skills.updatedNotice" : "skills.learnedNotice", {p0: NAME}), ico(event?.action === "updated" ? "pencil" : "check"), skill) : `<span class="sys event-line">${esc(plainLine(message.text.trim().startsWith("{") || message.text.trim().startsWith("[") ? t("event.changed") : message.text))}</span>`;
-    const attrs = meeting ? `data-meeting-room="${meeting.room_id}"` : event?.type === "routine" ? `data-act="open-routine" data-routine="${event.id}"${Number.isSafeInteger(event.member_id) && event.member_id! >= 0 ? ` data-routine-member="${event.member_id}"` : ""}` : "";
-    const openable = meeting || known && event?.action !== "deleted" && event.type === "routine" && hasRoutine?.(event.id!) !== false;
-    const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}">${openable ? btn(words, "event-open", ` ${attrs}`) : words}</div>`;
-    const target = job ? {key: "job", name: job, face: ico("check")} : known ? {key: `${event.type}:${event.id}`, name: event.name!, face: ico(event.type === "routine" ? "clock" : "calendar")} : meeting ? {key: `meeting:${meeting.room_id}`, name: meeting.name, face: ico("chat")} : {key: kind, name: skill || t("event.changed"), face: ico("check")};
-    let group = groups[groups.length - 1];
-    if (group?.kind !== kind) { group = {kind, lines: [], names: new Map(), seq: message.seq}; groups.push(group); }
-    group.lines.push(line);
-    group.names.set(target.key, {name: target.name, face: target.face});
-  }
-  return new Map(groups.map(group => {
-    if (group.lines.length < 2) return [group.seq, group.lines.join("")];
-    const people = [...group.names.values()].slice(0, 3);
-    const shown = people.map(person => person.name);
-    if (group.names.size > 3) shown.push(t(group.names.size === 4 ? "event.groupOthersOne" : "event.groupOthers", {p0: group.names.size - 3}));
-    const names = listText(shown, (name, index) => index < people.length ? `\u0000${index}\u0000` : name);
-    return [group.seq, `<details class="handoff-event event-group" data-event-group="${turn.id}:${group.seq}"><summary>${eventPeopleHTML(t("event.group", {p0: group.lines.length, p1: names}), people)}</summary><div class="handoff-detail">${group.lines.join("")}</div></details>`];
-  }));
-}
-
 export function parkedQuestion(turn: AgentTurn, pending: AgentTurn["owner_questions"]): boolean {
   const task = turn.task;
   if (task?.state !== "waiting") return false;
@@ -1073,14 +997,14 @@ export function stoppableWork(turn: AgentTurn, pending: AgentTurn["owner_questio
 }
 
 export type PresenceWant = "words" | "bare" | null;
-export function presenceWant(turn: AgentTurn, look: Pick<TurnLook, "revealing" | "waitingForOwner"> = {}): PresenceWant {
+export function presenceWant(turn: AgentTurn, look: Pick<TurnLook, "waitingForOwner"> = {}): PresenceWant {
   const waitingForOwner = look.waitingForOwner?.(turn.id) ?? false;
   const live = !waitingForOwner && !waitsAtCard(turn) && turn.task?.state !== "waiting" && (turn.status === "running" || isLive(turn.task));
-  if (live || look.revealing?.(turn.id)) return "words";
+  if (live) return "words";
   return waitingForOwner || waitsAtCard(turn) || turn.task?.state === "waiting" || turn.status === "confirm" ? "bare" : null;
 }
 
-export function standingPresence(turns: readonly AgentTurn[], look: Pick<TurnLook, "revealing" | "waitingForOwner"> = {}): AgentTurn | undefined {
+export function standingPresence(turns: readonly AgentTurn[], look: Pick<TurnLook, "waitingForOwner"> = {}): AgentTurn | undefined {
   let bare: AgentTurn | undefined;
   for (let i = turns.length - 1; i >= 0; i--) {
     const want = presenceWant(turns[i]!, look);
@@ -1123,7 +1047,8 @@ const BUBBLE_FIRST = /^<div class="me"><div class="chat-message owner-message[^>
 
 function joinClasses(body: string, mine: string, ra: string, below: string, ownerOnly: boolean): string {
   const last = ownerOnly && !below && mine.includes('<div class="bubble"') && !UNDER_THE_BUBBLE.test(mine + ra);
-  return (BUBBLE_FIRST.test(body) ? " bubble-first" : "") + (last ? " bubble-last" : "");
+  const first = BUBBLE_FIRST.test(body) && !mine.includes('class="message-quote');
+  return (first ? " bubble-first" : "") + (last ? " bubble-last" : "");
 }
 
 export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: boolean, look: TurnLook): string {
@@ -1131,22 +1056,26 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const query = look.query ?? "";
   const hasMsgs = sentMessages(turn).length > 0;
   const settledDraft = isSettledDraftTurn(turn);
-  const resumed = sourceOf(turn) === "connector";
+  const resumed = sourceOf(turn) === "connector" ? [resumedLineHTML(turn), secretResumedLineHTML(turn)].filter(Boolean).join(" · ") : "";
   const handed = exchangeTurn(turn);
   const said = hasOwnerWords(turn);
-  const asked = sourceOf(turn) !== "continuation" && (said || (turn.attachments?.length ?? 0) > 0);
+  const asked = sourceOf(turn) !== "continuation" && (said || !!turn.quote || (turn.attachments?.length ?? 0) > 0);
   const waitingForOwner = look.waitingForOwner?.(turn.id) ?? false;
   const live = !waitingForOwner && !waitsAtCard(turn) && turn.task?.state !== "waiting" && (turn.status === "running" || isLive(turn.task));
-  const revealing = look.revealing?.(turn.id) ?? false;
   const want = presenceWant(turn, look);
   const asRun = `${turn.id}:${turn.session_id ?? ""}`;
-  if (!live && !revealing && turn.status !== "queued") state.cardsShown.add(asRun);
+  if (!live && turn.status !== "queued") state.cardsShown.add(asRun);
   const held = !state.cardsShown.has(asRun);
   const carded: AgentTurn = held ? { ...turn, connectors: turn.connectors?.filter(card => !card.suggested), connection_proposals: [], pairings: [], templates: [], drafts: [], pages: [] } : turn;
+  const name = turnDoer(turn) ? look.memberName?.(turnDoer(turn)) : raphaelName();
+  const connections = (cancel = false) => connectorCardsHTML(carded) + mcpProposalsHTML(carded) +
+    secretCardsHTML(turn, cancel) + chatCardsHTML(carded) + computerCardsHTML(turn);
+  const actions = () => permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) +
+    (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) + ownerQuestionsHTML(turn, false, look.cardsStand);
+  const question = turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "";
   if (handed) {
-    const name = turnDoer(turn) ? look.memberName?.(turnDoer(turn)) : raphaelName();
-    const cards = ownerQuestionsHTML(turn, true, look.cardsStand) + connectorCardsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + computerCardsHTML(turn) +
-      permissionCardsHTML(turn, look.answerable, name) + ownerQuestionsHTML(turn, false, look.cardsStand);
+    const cards = ownerQuestionsHTML(turn, true, look.cardsStand) + connections() +
+      settledQuestions(turn, () => false, [], name)(Infinity) + actions() + question;
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
@@ -1156,16 +1085,15 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
         actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
   const textAnswer = !hasTextAnswer(turn)
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
-  const name = turnDoer(turn) ? look.memberName?.(turnDoer(turn)) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
   const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn) && !state.sendingNow.has(turn.id);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
   const takesBack = cancellable && !gaveTurn(turn);
-  const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
+  const secretCancel = asked && turn.status !== "running" && !queued && !earlierVersion(turn) && !!turn.session_id &&
     !!turn.secrets?.some(card => secretNeedsInput(card) && (card.key || cancellable));
   const versioned = (turn.versions ?? 1) > 1 ? ` data-version="${turn.version ?? turn.versions}"${earlierVersion(turn) ? " data-earlier" : ""}` : "";
   const lead = !first ? "" :
-    (resumed ? resumedLineHTML(turn) + secretResumedLineHTML(turn) : "") +
+    (resumed ? `<div class="conversation-event-line sys" data-resumed="${turn.id}">${resumed}</div>` : "") +
     (delegatedTurn(turn) && turn.question.trim() ? receivedLineHTML(turn, look) : "");
   const mine = !first ? "" :
     asked && state.bubbleEditing?.turnId === turn.id && !earlierVersion(turn)
@@ -1173,34 +1101,32 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
       : asked
       ? `<div class="me">` +
         `<div class="chat-message owner-message${state.expandedMessages.has(`${id}:question`) ? " is-expanded" : ""}" data-message="question" data-expandable="true">` +
-        withReactions(bubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote, state.readOnly ? "" : messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : "", sourceOf(turn) !== "proactive"), turn.reactions?.owner, turn.member_reactions) +
+        withReactions(ownerBubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote ? quoteHTML(turn.quote, sourceOf(turn) !== "proactive") : "", state.readOnly ? "" : messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : ""), turn.reactions?.owner, turn.member_reactions) +
         (state.readOnly ? "" : earlierVersion(turn) ? messageActionsHTML(turn.created_at_ms, false, undefined, false)
-          : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && takesBack ? "cancel" : "own", true, "", ownerEditable(turn, true))) +
+          : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && takesBack ? "cancel" : "own", true, "", turn.scope !== "side" && ownerEditable(turn, true))) +
         versionPagerHTML(turn) + `</div>` +
         `</div>`
       : "";
   const events = !first ? "" : turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
   const head = lead + mine + events;
-  const below = ends && !held ? [...publicEventsHTML(turn, true).values()].join("") : "";
+  const below = ends && !held ? [...publicEventsHTML(turn, "after").values()].join("") : "";
   const line = (classes: string, body: string, ra = ""): string => `<li class="tn${classes}${joinClasses(body, mine, ra, events + below, classes.includes("is-owner-only"))}" data-id="${id}" data-status="${esc(turn.status)}"${versioned}${live && part?.owner !== "question" ? ' data-live="true"' : ""}` +
     `${part?.after !== undefined ? ` data-after="${esc(part.after)}"` : ""}>${body}</li>`;
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
   const stepLine = turn.task_step && part?.from === undefined ? routineLineHTML(turn, undefined, look) : "";
   if (!ends) {
-    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions) : "";
+    const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, false, name) : "";
     if (!stretch && !head) return "";
     return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stepLine}${stretch}</div></div>` : ""));
   }
   const answered = turn.route === "owner_input" || turn.status === "queued" ? null : [
-    stepLine + (hasMsgs
-      ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held)
-      : ownerQuestionsHTML(turn, true, look.cardsStand) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
-    (turn.id === look.nextStepTurnId && turn.status === "done" && !revealing ? nextStepHTML(turn) : "") +
+    stepLine + (hasMsgs || turn.permissions?.some(card => card.after_seq !== undefined)
+      ? turnMessagesHTML(turn, state, query, regenerate, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held, name)
+      : ownerQuestionsHTML(turn, true, look.cardsStand) + textAnswer + workSectionHTML(turn, state, query, waitingForOwner)) +
+    (turn.id === look.nextStepTurnId && turn.status === "done" ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
-    connectorCardsHTML(carded) + mcpProposalsHTML(carded) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(carded) + computerCardsHTML(turn),
-    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) +
-    ownerQuestionsHTML(turn, false, look.cardsStand) + unfinished +
-    (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
+    connections(secretCancel),
+    actions() + unfinished + question +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words", turn.task_step?.member_id) : "") + (look.readOnlyTail ?? ""),
   ] as const;
   const silent = !answered || !answered.join("");
@@ -1218,7 +1144,7 @@ export function pendingTurnHTML(question: string | null, _source: string, look: 
   void nowMs;
   const words =
     question === null ? `<span class="shimmer">${esc(t("agent.hearing"))}</span>` : question.trim() === "" ? "" : ownerMessageHTML(question.trim(), "", look.mentions ?? [], look.skills);
-  const mine = `<div class="me"><div class="chat-message owner-message${expanded ? " is-expanded" : ""}" data-message="question" data-expandable="true">${bubbleHTML(words, files, request?.quote, messageExpandHTML(question ?? "", expanded))}${request?.id ? messageActionsHTML(request.time, false, "cancel") : ""}</div></div>`;
+  const mine = `<div class="me"><div class="chat-message owner-message${expanded ? " is-expanded" : ""}" data-message="question" data-expandable="true">${ownerBubbleHTML(words, files, request?.quote ? quoteHTML(request.quote, true) : "", messageExpandHTML(question ?? "", expanded))}${request?.id ? messageActionsHTML(request.time, false, "cancel") : ""}</div></div>`;
   const ra = showPresence ? `<div class="ra"><div class="ra-body">${livePresenceHTML(look, tail?.progress, tail?.words ?? true, tail?.doer)}</div></div>` : "";
   return `<li class="tn is-pending is-owner-only${joinClasses(mine, mine, ra, "", true)}"${request?.id ? ` data-session="${esc(request.id)}"` : ""}>${mine}${ra}</li>`;
 }

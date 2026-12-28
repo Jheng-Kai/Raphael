@@ -1,0 +1,26 @@
+.file-source, .file-table, .pdf-text :is(span, br) { -webkit-user-select: text; user-select: text; }
+.file-source { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-block: var(--row-lead, var(--pa-top)) var(--pgv-under); scroll-padding-block: var(--row-lead, var(--pa-top)) var(--pgv-under); }
+.file-source > .rp-sub { margin: 0 var(--sp-4) var(--sp-3); }
+.file-source h2 { display: flex; gap: var(--sp-3); align-items: baseline; margin: 0; padding: var(--sp-2) var(--sp-5); border-block: var(--hair) solid var(--edge); font: var(--weight-medium) var(--fs-sm)/1.5 var(--ui); }
+.file-source h2 > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.file-lines { box-sizing: border-box; max-width: 100%; overflow-x: auto; padding-block: var(--sp-3); font: var(--fs-sm)/24px var(--mono); tab-size: 4; }
+.file-lines pre { display: flex; width: max-content; min-width: 100%; margin: 0; padding-inline: var(--sp-4); font: inherit; white-space: pre; }
+.file-lines code { font: inherit; }
+.file-numbers, .diff-row > :nth-child(-n+2) { min-width: 3ch; margin-right: var(--sp-3); text-align: right; color: var(--text-3); user-select: none; }
+.diff-lines { display: grid; grid-template-columns: repeat(2, minmax(44px, max-content)) 22px auto; width: max-content; min-width: 100%; white-space: pre; }
+.diff-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding-inline-end: var(--sp-4); }
+.diff-row > :nth-child(3) { text-align: center; }
+.diff-meta { grid-column: 3 / -1; padding: var(--sp-1) var(--sp-4) var(--sp-1) 0; color: var(--text-3); }
+.diff-add { color: var(--ok); }
+.diff-remove { color: var(--err); }
+.diff-row.diff-add { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.diff-row.diff-remove { background: color-mix(in srgb, var(--err) 13%, transparent); }
+.diff-row > :last-child { color: var(--text); }
+
+.file-view { display: grid; position: relative; min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.file-view.is-paper { color-scheme: light; background: var(--on-tint-light); color: var(--on-tint-dark); }
+.file-reader { min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.file-view > .page-loading { position: absolute; z-index: 1; pointer-events: none; inset: var(--row-lead, var(--pa-top)) 0 auto; width: min(var(--layout-thread-max), calc(100% - 2 * var(--sp-6))); margin-inline: auto; }
+.file-problem { margin: auto; padding-inline: var(--sp-6); font-size: var(--fs-sm); text-align: center; }
+.file-pages { scrollbar-width: none; overscroll-behavior: contain; }
+.file-pages > :first-child { box-sizing: content-box; padding-bottom: var(--pgv-under); }

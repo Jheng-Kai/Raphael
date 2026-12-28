@@ -38,7 +38,8 @@ async def test_a_background_cli_task_finishes_with_the_members_answer_after_two_
             await loop._tool("check", "computer__vm_exec", {"command": "ls /home/team"})
             yield Event("final", "The team folder holds both files.")
         else:
-            yield Event("final", ANSWER)
+            await loop._tool("last", "send_message", {"message": ANSWER})
+            yield Event("final", "Private.")
 
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
     await until(lambda: rig.task(task).state not in ("queued", "running"))

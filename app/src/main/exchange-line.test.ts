@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
-import { exchangeView, receivedLineHTML } from "./exchange-line";
+import { MAIN_CHAT, SIDE_CHAT, exchangeView, exchangesOf, partyName, receivedLineHTML } from "./exchange-line";
 import { setLocale } from "./i18n";
 import { openPeerChat, peerChatHTML, peerCount, peerLines } from "./peer-chat";
 import type { TurnLook } from "./timeline";
@@ -53,6 +53,22 @@ describe("what a colleague said to a member, in that member's own chat", () => {
     expect(visible(receivedLineHTML(HANDED, LOOK))).toContain("PM");
     expect(visible(receivedLineHTML(HANDED, LOOK))).not.toContain("與");
   });
+});
+
+test("a side chat and its main conversation use the line and page two members use", () => {
+  setLocale("zh-TW");
+  const look: TurnLook = { face: () => "", memberName: partyName, memberFace: id => `<i class="face-${id}"></i>` };
+  const asked: AgentTurn = { ...HANDED, id: 7, source: "side", peer_id: null, question: "查一下來源", text: "來源正確" };
+  const wanted: AgentTurn = { ...HANDED, id: -8, source: "main", scope: "private", route: "answer", peer_id: null, question: "整理一下", text: "整理好了" };
+  expect(visible(receivedLineHTML(asked, look))).toBe("與 側邊對話 的 2 則訊息");
+  expect(visible(receivedLineHTML(wanted, look))).toBe("與 主對話 的 2 則訊息");
+  const stopped = exchangeView({ ...asked, status: "cancelled", text: "" });
+  expect(visible(peerChatHTML(SIDE_CHAT, [stopped], id => ({ name: partyName(id), face: "", accent: "" }), 6000))).toContain("已停止");
+  const people = (id: number) => ({ name: partyName(id), face: "", accent: "" });
+  expect(visible(peerChatHTML(SIDE_CHAT, [exchangeView(asked)], people, 6000))).toContain("側邊對話 主對話");
+  expect(peerLines(exchangesOf([wanted, asked])).map(line => [line.from, line.text])).toEqual([
+    [SIDE_CHAT, "查一下來源"], [MAIN_CHAT, "來源正確"], [MAIN_CHAT, "整理一下"], [SIDE_CHAT, "整理好了"],
+  ]);
 });
 
 test("a note opens as one message from its sender on both sides", () => {

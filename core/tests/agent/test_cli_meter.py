@@ -2,6 +2,7 @@ import sys
 from types import SimpleNamespace
 
 from raphael_core.agent.cli.drivers import Driver, Event
+from raphael_core.agent.cli.signin import Login, record_call
 from raphael_core.agent.ledger import Ledger
 from raphael_core.brain import db
 from raphael_core.brain.meter import Usage
@@ -104,3 +105,13 @@ def test_the_spend_keeps_each_calls_cache_reasoning_job_billing_and_member(tmp_p
         ("anthropic/claude-sonnet-5.5", 500, 30, "memory", "api", 0, 0, 0, 0, None, 7)]
     assert [call["tokens"] for call in ledger.calls] == [9570, 530]
     conn.close()
+
+
+def test_an_api_key_cli_records_api_use_and_marks_only_catalog_prices_as_estimates(conn, monkeypatch):
+    monkeypatch.setattr("raphael_core.brain.windows.price_of", lambda model: SimpleNamespace(input_per_mtok=2, output_per_mtok=10))
+    ledger = Ledger(SpendTracker(conn, now_ms=lambda: 1_800_000_000_000))
+    for model, cost in (("cli:claude", 0.05), ("cli:codex", None)):
+        record_call(ledger, Login(True, paid=True), model=model, usage=Usage(input=1000, output=200, reported_cost=cost))
+    record_call(ledger, Login(True), model="cli:codex", usage=Usage(input=1000, output=200))
+    assert [tuple(row) for row in conn.execute("SELECT model,billing,cost_usd,estimated FROM spend ORDER BY id")] == [
+        ("cli:claude", "api", 0.05, 0), ("cli:codex", "api", 0.004, 1), ("cli:codex", "subscription", 0, 0)]

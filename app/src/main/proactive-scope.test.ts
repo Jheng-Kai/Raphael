@@ -23,8 +23,8 @@ test("Raphael's tabs and their space touch the member's pane only, never a group
   expect(mask).toBeTruthy();
   page.querySelector<HTMLElement>(".ra-find")!.hidden = false;
   expect(scroll.matches(mask)).toBe(true);
-  scroll.insertAdjacentHTML("beforebegin", '<div class="pending-questions"></div>');
-  expect(scroll.matches(mask)).toBe(false);
+  scroll.insertAdjacentHTML("beforebegin", '<button class="btn waiting-cards"></button>');
+  expect(scroll.matches(mask)).toBe(true);
   member.removeAttribute("data-rz-mode");
   for (const selector of spaced) expect(document.querySelectorAll(selector), selector).toHaveLength(0);
 });

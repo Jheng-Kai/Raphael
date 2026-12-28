@@ -150,7 +150,8 @@ async def test_legacy_creation_alias_keeps_permission_changes_behind_exact_yes(s
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-async def test_nonprimary_can_start_a_meeting_from_the_owner_private_chat(setup, client, monkeypatch, brain):
+@pytest.mark.parametrize("panel", [False, True])
+async def test_nonprimary_can_start_a_meeting_from_the_owner_private_chat(setup, client, monkeypatch, brain, panel):
     from raphael_core.members.rooms import RoomsService
     rig, team = setup
     actor = team.members.store.create_member(name="Coordinator", role="Coordinate")
@@ -167,8 +168,16 @@ async def test_nonprimary_can_start_a_meeting_from_the_owner_private_chat(setup,
             assert (await loop._tool("meet", "room_meeting", args)).ok
             loop._queue.put_nowait(Outcome("done", final="The discussion is open."))
         monkeypatch.setattr(CliLoop, "_work", work)
-    result = await typed(rig, "Start a meeting to review the release", actor.id, language="en")
-    assert result["status"] == "done"
+    question = "Start a meeting to review the release"
+    if panel:
+        from agent.test_side_chat import ask, read
+        key = await ask(rig, question, member_id=actor.id)
+        [message] = await read(rig, key, member_id=actor.id)
+        assert message["state"] == "done"
+        assert any('"meeting"' in item["text"] for item in message["turn"]["messages"] if item["kind"] == "event")
+    else:
+        result = await typed(rig, question, actor.id, language="en")
+        assert result["status"] == "done"
     room = rig.conn.execute("SELECT id FROM rooms WHERE name='Review'").fetchone()
     assert room is not None
     assert {row[0] for row in rig.conn.execute("SELECT member_id FROM room_members WHERE room_id=?", (room[0],))} == set(args["member_ids"])

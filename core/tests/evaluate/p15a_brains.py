@@ -7,6 +7,7 @@ from raphael_core.evaluate.guardian import Budget
 from raphael_core.evaluate.guardian_driver import RpcDriver
 
 from card_brains import API, CLI, Brain, FakeBrains
+from harness_kit import cli_send
 
 
 class Stage:
@@ -67,6 +68,8 @@ class Stage:
                             body = (await http.post(routes.get(name, endpoint), json={"jsonrpc": "2.0", "id": f"{step}-{index}", "method": "tools/call",
                                                                     "params": {"name": name, "arguments": arguments}})).json()
                             results.append(body["result"]["content"][0]["text"] if "result" in body else "error: " + body["error"]["message"])
+                if "send_message" in tools and text:
+                    await cli_send({"endpoint": endpoint, "token": token}, text)
                 yield Event("final", text)
 
             async def interrupt(self):

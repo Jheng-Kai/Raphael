@@ -13,7 +13,7 @@ import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
 import { lightHTML, lightName } from "./sidebar-light";
 import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
-import { backButton as backHTML, closeMenu, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
+import { backButton as backHTML, closeMenu, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, tabTarget, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
@@ -386,15 +386,8 @@ export function createProactive(host: ProactiveHost): Proactive {
   }
 
   tabs.addEventListener("keydown", event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
-        !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    const items = [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')], at = items.indexOf(event.target as HTMLElement);
-    if (at < 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
-      : (at + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
-    go(items[next].dataset.view as ProactiveView);
+    const next = tabTarget(event, tabs);
+    if (next) go(next.dataset.view as ProactiveView);
   });
   for (const pane of Object.values(panes)) pane.addEventListener("keydown", event => {
     const row = (event.target as Element).closest<HTMLElement>('.rz-row[role="button"]');

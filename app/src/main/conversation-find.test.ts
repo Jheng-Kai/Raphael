@@ -320,7 +320,7 @@ test("Find moves only the surfaces it would cover and undoes that move on an unt
     ["attachment-file", 300, 103.5, 0.5], ["team-file", 300, 104, 0], ["bubble", 300, 128, 0],
     ["rich-block", 300, 60, 44], ["message-quote", 300, 96, 8], ["pg-card", 300, 85, 19],
   ] as const) {
-    document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind}"></div></li></ol></main>`;
+    document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind === "message-quote" ? "bubble" : kind}">${kind === "message-quote" ? '<button class="message-quote"></button>' : ""}</div></li></ol></main>`;
     const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!;
     scroll.scrollTop = 200;
     scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);

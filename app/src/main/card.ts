@@ -91,7 +91,6 @@ export function cardFailureReason(error: unknown): string | undefined {
   return message === t("missing.unknown") ? undefined : message;
 }
 
-export const CARD_CLOSE = ":scope > .card-head .card-close";
 const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "desktopWork", "pairingCard", "templateCardId"] as const;
 const CONTROL_KEYS = ["act", "ownerOption", "ownerSkip", "ownerAnswer", "mcpOperation", "mcpChoice", "rz", "member", "bgq", "inlineSubmit", "dlg", "secretGuideOpen"] as const;
 
@@ -100,7 +99,7 @@ export function cardKey(card: HTMLElement): string | undefined {
   const question = card.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard;
   const kind = CARD_KEYS.find(key => card.dataset[key] !== undefined);
   if (kind || step || question) return JSON.stringify([step, question, kind, kind && card.dataset[kind]]);
-  const close = card.querySelector<HTMLElement>(CARD_CLOSE)?.dataset.cardClose;
+  const close = card.querySelector<HTMLElement>(":scope > .card-head .card-close")?.dataset.cardClose;
   if (close) return JSON.stringify(["close", close]);
   const line = card.closest<HTMLElement>("[data-key]");
   if (line) return JSON.stringify(["line", line.dataset.key, [...line.querySelectorAll(".conversation-card")].indexOf(card)]);
@@ -142,7 +141,7 @@ export function watchCardAnswers(scroll: HTMLElement, answer: (card: HTMLElement
     if (!card || !button || button.disabled || card.closest("[hidden]")) return;
     if (!scroll.contains(card) && !card.closest(".ra-dock, .room-thread-dock")) return;
     if (button.matches('[role="checkbox"], [data-card-disclosure], [data-act="card-settings"], [data-act="card-setup"], [data-act="template-view"]')) return;
-    if (button.matches(".card-close") && card.matches(".is-floating, :has(> .card-failure)")) return;
+    if (button.matches(".card-close") && card.querySelector(":scope > .card-failure")) return;
     if (button.matches(".card-actions button, .card-close, [data-owner-option], [data-owner-skip], [data-owner-answer], [data-act][data-card], [data-card-desktop], [data-card-retry], [data-rz=assign], [data-mcp-operation]")) answer(card);
   }, { capture: true, signal });
 }
@@ -249,21 +248,14 @@ export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure[
   };
 }
 
-const closeNames = new WeakMap<Element, { label: string | null; title: string | null; collapse: boolean; dismiss: boolean }>();
-
-export function nameCardClose(button: HTMLElement, action: "collapse" | "dismiss"): () => void {
-  const names = closeNames.get(button) ?? { label: button.getAttribute("aria-label"), title: button.getAttribute("title"), collapse: false, dismiss: false };
-  closeNames.set(button, names);
-  const set = (on: boolean): void => {
-    names[action] = on;
-    const label = names.dismiss ? t("common.close") : names.collapse ? t("cardFloat.collapse") : null;
-    for (const [key, value] of [["aria-label", label ?? names.label], ["title", label ?? names.title]] as const) {
+function nameDismiss(button: HTMLElement): () => void {
+  const original = ["aria-label", "title"].map(key => [key, button.getAttribute(key)] as const);
+  for (const [key] of original) button.setAttribute(key, t("common.close"));
+  return () => {
+    for (const [key, value] of original) {
       if (value === null) button.removeAttribute(key); else button.setAttribute(key, value);
     }
-    if (!names.dismiss && !names.collapse) closeNames.delete(button);
   };
-  set(true);
-  return () => set(false);
 }
 
 const clearFailures = new WeakMap<Element, () => void>();
@@ -287,7 +279,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   let dismissButton = head?.querySelector<HTMLElement>(".card-close") ?? null;
   const added = !dismissButton;
-  const restoreName = dismissButton && nameCardClose(dismissButton, "dismiss");
+  const restoreName = dismissButton && nameDismiss(dismissButton);
   const previous = card.querySelector(":scope > .card-failure-note");
   let note: HTMLElement | null = null;
   if (message !== null) {

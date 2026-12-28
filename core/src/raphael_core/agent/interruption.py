@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from dataclasses import replace
 
 from ..failures import is_retry_notice
 from ..messaging.words import compose, plain_replies
@@ -9,7 +10,10 @@ from ..worker.owner_input import harness_message
 from .quotes import quote_context
 
 CONTINUATION = "continuation"
-RESUME_NOTE = "First check what was already done. Do not redo finished work."
+EDIT_NOTE = ("\nThe latest message revises a follow-up during work. Continue the unfinished request with the revised "
+             "words. Keep what you already sent and do not repeat completed actions.")
+SAME_LANGUAGE = "Write in the language you use with the owner."
+RESUME_NOTE = f"First check what was already done. Do not redo finished work. {SAME_LANGUAGE}"
 CLOSED = '{"unfinished":"closed"}'
 
 
@@ -45,6 +49,19 @@ def attempts(history, turn):
         chain.append(parent)
         turn = parent
     return chain[::-1]
+
+
+def prepare(conn, history, context, ask):
+    origin = ask.resume_turn_id or ask.edit_origin
+    if not origin:
+        return context, [], set(), None
+    chain = attempts(history, history.get(origin))
+    previous = transcript(conn, chain)
+    resumed = {turn.id for turn in chain}
+    if ask.edit_origin:
+        work = [item for item in previous if item.get("tool_calls") or item["role"] == "tool" or item.get("harness_note")]
+        return context, work, resumed, None
+    return replace(context, turns=[turn for turn in context.turns if turn.id not in resumed]), previous, resumed, chain[-1].model
 
 
 def _tool_exchange(row):

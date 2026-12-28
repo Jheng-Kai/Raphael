@@ -11,6 +11,11 @@ def channel_key(session, message):
 class ChannelReceipts:
     def __init__(self, conn, now_ms):
         self.conn, self.now_ms = conn, now_ms
+        self.listeners = {}
+
+    def published(self, key, turn_id, text):
+        if (receive := self.listeners.get(key)) and (row := self.find(key)) and row["turn_id"] == turn_id and row["state"] == "pending":
+            receive(turn_id, text)
 
     def find(self, key):
         return self.conn.execute("SELECT * FROM channel_receipts WHERE channel_key=?", (key,)).fetchone()

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from cli_signin_kit import calls, command
 
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.images import CodexImages, REFERENCE, environment
@@ -42,7 +43,7 @@ class Children:
         self.home, self.state, self.made = home, state, []
 
     def __call__(self, command, *, environ=None, cwd=None):
-        status = 'status' in command
+        assert 'exec' in command
         stdout = asyncio.StreamReader()
         packets = [{'type': 'thread.started', 'thread_id': THREAD}]
         if self.state == 'refusal':
@@ -50,20 +51,15 @@ class Children:
         elif self.state == 'quota':
             packets.append({'type': 'turn.failed', 'error': {'message': 'usage limit reached'}})
         packets.append({'type': 'turn.completed', 'usage': {'input_tokens': 12, 'output_tokens': 8}})
-        if not status and self.state != 'timeout':
+        if self.state != 'timeout':
             stdout.feed_data(('\n'.join(json.dumps(p) for p in packets) + '\n').encode())
-        if status or self.state != 'timeout':
             stdout.feed_eof()
-        line, code = {
-            'signed-out': (b'Not logged in', 1), 'api-key': (b'Logged in using an API key - private-key', 0),
-            'check-failed': (b'private error from launcher', 1),
-        }.get(self.state, (b'Logged in using ChatGPT', 0)) if status else (b'', 0)
-        process = SimpleNamespace(stdout=stdout, stdin=Input(), returncode=code, wait=AsyncMock(return_value=code))
+        process = SimpleNamespace(stdout=stdout, stdin=Input(), returncode=0, wait=AsyncMock(return_value=0))
         child = SimpleNamespace(process=process, command=command, environ=environ, cwd=cwd,
-                                stderr_tail=line, kill=AsyncMock())
+                                stderr_tail=b'', kill=AsyncMock())
         async def start():
             child._stderr = asyncio.create_task(asyncio.sleep(0))
-            if not status and self.state in ('success', 'oversize', 'invalid', 'multiple'):
+            if self.state in ('success', 'oversize', 'invalid', 'multiple'):
                 folder = self.home / '.codex' / 'generated_images' / THREAD
                 folder.mkdir(parents=True, exist_ok=True)
                 raw = PNG if self.state != 'invalid' else b'not an image'
@@ -76,8 +72,9 @@ class Children:
 
 
 def backend(tmp_path, state='success'):
+    source = {'api-key': 'api', 'check-failed': 'unclear', 'signed-out': 'signed_out'}.get(state, 'stored')
     brains = CliBrains(home=tmp_path, environ={'PATH': '', 'OPENAI_API_KEY': 'fake-secret',
-        'OPENAI_BASE_URL': 'https://forbidden.example', 'ACCESS_TOKEN': 'fake-token'}, commands={'codex': ['fake-codex']})
+        'OPENAI_BASE_URL': 'https://forbidden.example', 'ACCESS_TOKEN': 'fake-token'}, commands={'codex': command(tmp_path, 'codex', source)})
     children = Children(tmp_path, state)
     return CodexImages(brains=brains, child=children), children
 
@@ -98,7 +95,7 @@ async def test_codex_success_reads_only_its_thread_and_never_copies_credentials(
     assert 'features.code_mode_host=true' in turn.command and 'forced_login_method="chatgpt"' in turn.command
     assert 'cli_auth_credentials_store="keyring"' in turn.command
     assert '1:1' in turn.process.stdin.raw.decode()
-    assert turn.environ == {'PATH': ''}
+    assert turn.environ == {'PATH': '', 'AGY_CLI_DISABLE_AUTO_UPDATE': 'true'}
     assert not Path(turn.cwd).exists()
     assert all(child.kill.await_count == 1 for child in children.made)
 
@@ -119,7 +116,7 @@ async def test_codex_failures_never_fallback_or_publish(tmp_path, state, kind):
     with pytest.raises(ServiceError) as caught:
         await service.generate('One image')
     assert caught.value.kind == kind and caught.value.service == 'codex'
-    assert len(children.made) == (1 if state == 'signed-out' else 2)
+    assert len(children.made) == (0 if state == 'signed-out' else 1)
     assert not service.choices() if state == 'signed-out' else True
     assert all(child.kill.await_count == 1 for child in children.made)
 
@@ -127,7 +124,7 @@ async def test_codex_failures_never_fallback_or_publish(tmp_path, state, kind):
 async def test_codex_stop_kills_own_child_and_releases_turn(tmp_path):
     service, children = backend(tmp_path, 'timeout')
     task = asyncio.create_task(service.generate('One image'))
-    while len(children.made) < 2:
+    while not children.made:
         await asyncio.sleep(0)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -138,8 +135,7 @@ async def test_codex_stop_kills_own_child_and_releases_turn(tmp_path):
 
 
 async def test_catalog_requires_subscription_login_not_a_key_or_file_alone(conn, tmp_path):
-    subscription, children = backend(tmp_path)
-    children.state = 'api-key'
+    subscription, children = backend(tmp_path, 'api-key')
     keys = MemoryKeyStore()
     client = OpenRouterClient(lambda: None)
     registry = ProviderRegistry(conn, client, keys, credential=lambda pid: MemoryKeyStore())
@@ -150,8 +146,9 @@ async def test_catalog_requires_subscription_login_not_a_key_or_file_alone(conn,
         assert (await brain._models_catalog({}))['image'] == []
         await brain._provider_refresh
         assert subscription.choices() == []
-        children.state = 'success'
-        assert not subscription.brains.logged_in('codex')
+        assert subscription.brains.signins.current('codex').paid
+        command(tmp_path, "codex")
+        subscription.brains.invalidate("codex")
         assert (await brain._models_catalog({}))['image'] == []
         await brain._provider_refresh
         view = await brain._models_catalog({})
@@ -185,7 +182,11 @@ async def test_codex_unavailable_logs_one_reason_without_cli_output(tmp_path, ca
         assert not await subscription.refresh()
     assert subscription.choices() == []
     assert [record.getMessage() for record in caplog.records] == [f'Codex subscription drawing unavailable: {reason}']
-    assert len(children.made) == (0 if state in ('missing', 'disconnected') else 2)
+    assert children.made == []
+    if state in ('missing', 'disconnected'):
+        assert not (tmp_path / 'codex.calls').exists()
+    else:
+        assert calls(tmp_path, "codex").count("unclear stored" if state == "check-failed" else "probe stored") == 1
 
 
 async def test_member_tool_and_ledger_record_subscription_not_a_price(conn, tmp_path):
@@ -217,12 +218,12 @@ async def test_signed_out_member_tool_has_existing_repair_shape(conn, tmp_path):
     result = await tools.call('mcp:media/image_generate', {'prompt': 'A fox'}, approver='user')
     assert result.kind == 'auth_expired'
     assert json.loads(result.text)['missing'] == {'resource': 'codex', 'requirement': 'cli', 'state': 'missing', 'repair': 'models'}
-    assert len(children.made) == 1 and not list(conn.execute('SELECT * FROM spend'))
+    assert children.made == [] and not list(conn.execute('SELECT * FROM spend'))
 
 
 def test_environment_removes_key_and_endpoint_overrides():
     assert environment({'OPENAI_API_KEY': 'x', 'OPENAI_BASE_URL': 'x', 'OTHER_ACCESS_TOKEN': 'x',
-                        'RAPHAEL_ENDPOINT': 'https://openrouter.ai', 'CODEX_HOME': 'safe'}) == {'CODEX_HOME': 'safe'}
+                        'RAPHAEL_ENDPOINT': 'https://openrouter.ai', 'CODEX_HOME': 'safe'}) == {'CODEX_HOME': 'safe', 'AGY_CLI_DISABLE_AUTO_UPDATE': 'true'}
 
 
 async def test_usage_analytics_preserves_codex_image_subscription_identity(conn):

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from harness_kit import MESSAGE_SCRIPT
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
@@ -171,7 +172,7 @@ async def test_an_api_model_finds_and_calls_an_ordinary_plugin_for_raphael_and_a
     assert len(offered) == 2 and offered[1] == offered[0], "finding and calling a tool never changes the list"
 
 
-CLI = '''import json, sys, time, urllib.request
+CLI = MESSAGE_SCRIPT + '''import json, sys, time, urllib.request
 from pathlib import Path
 config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config") + 1]).read_text())["mcpServers"]["raphael"]
 json.loads(sys.stdin.readline())
@@ -183,7 +184,9 @@ def rpc(method, params=None):
     request = urllib.request.Request(config["url"], data=json.dumps(packet).encode(),
                                      headers={**config["headers"], "Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(request, timeout=15))["result"]
-def finish(text): send({"type": "result", "subtype": "success", "session_id": "thread-1", "result": text})
+def finish(text):
+    assert not rpc("tools/call", {"name": "send_message", "arguments": message_args(text)})["isError"]
+    send({"type": "result", "subtype": "success", "session_id": "thread-1", "result": "Private."})
 def ended(): send({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t"}]}})
 send({"type": "system", "session_id": "thread-1"})
 listed = [tool["name"] for tool in rpc("tools/list")["tools"]]

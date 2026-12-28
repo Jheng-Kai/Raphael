@@ -85,9 +85,12 @@ tool snapshots and the single CLI driver.
   stopped before it did anything (`conversation.ts` `stoppedQuietly`). Crashes and lost workers keep their one line.
   A turn that ends without its answer (`settle_asker`, answered false) ends the pieces it handed on that wait as Stop does
   (`_waits`, `_end_later`), their card closed.
-- A member ends its own work by `stop_work` (R-STOP-02; `agent/team.py`, `BackgroundService.stop_own_work`): no `task_id`
-  lists its unfinished tasks (it does or handed on; not another member's, a room's or the one it runs in), with one it stops
-  that task and what waits on it. Checks: `core/tests/background/test_stop_work.py`.
+- A member lists its unfinished work with `stop_work` (R-STOP-02, `agent/team.py` and `BackgroundService.stop_own_work`).
+  Use actual private and background tool lists. Find it by name and by “stop the long one” without changing the initial
+  definitions. Check listing, checking progress and stopping as distinct activities in all languages with
+  `core/tests/agent/test_action_sentences.py::test_stopping_a_command_has_its_own_activity_in_every_language`.
+  A background command appears by description even during a later turn. Give its `task_id` to end that command and prevent its wake.
+  Check `core/tests/background/test_stop_work.py` and `core/tests/background/test_command_wakes.py`.
 - A member answers a plain question of work it handed to a colleague by `answer_work` (R-STOP-04; `agent/team.py`,
   `BackgroundService.answer_work`): no arguments lists the questions waiting (`task_id`, `ref`, the question, its options;
   untrusted text), with the `task_id`, the `ref` of a listed question and an answer it gives that answer, refused for a `ref`
@@ -113,6 +116,11 @@ tool snapshots and the single CLI driver.
   `_earlier_attempt` with the restart note, and the cut task ends `interrupted` with reason
   `restart_resumed` and no report. A resume cut again ends interrupted with the usual report.
 - R-WORK-25 uses independent command keys in the same alarm queue. Local completion wakes the private chat after its current turn ends. The result is outside data. A restart reports an unknown end for a command cut off at shutdown. See background/alarms.py and tests/background/test_command_wakes.py.
+  Check the instruction outside the result data. Report an outcome the reader has yet to hear, including a failure.
+  A wake may return `(pass)` after mixed exits. Check that it ends as done without a message, notification or unread mark.
+  A refusal or incomplete step in the wake itself still requires a visible result (R-WORK-25, R-REPORT-SILENCE-01).
+  Check `passed` in the task schedule, done status and the date on the routine page. Verify absence from history as
+  speech, room lists, the digest, search, briefs, unread marks, notifications and channel output (R-REPORT-SILENCE-01).
 - `set_alarm` writes one queued `worker_tasks` row per member and conversation (`dispatch_policy='alarm'`,
   `ready_at_ms` the due time, `idempotency_key` the destination). The queue pump skips it until due and
   wakes on a timer; when it rings it gets a turn with source `alarm` and runs as outside data, so its note
@@ -310,8 +318,12 @@ earlier round an id of its own, before `SnapshotTools.prepare_calls` and the app
 
 R-LOOP-09: after `MAX_PIECES` continuations a text that is still cut off ends the turn as done with the detail
 `INCOMPLETE`; `agent/answers.incomplete_reply` closes a cut envelope, keeps its words and adds `reply_incomplete` in the
-language of the turn, for `NarratedLoop.reply`, for a reply shown before waiting words are read (`answered`) and for a
-background report (`report_from`). Other JSON and code stay as written (`_cut_input`). `_wrap_up` says whether its one last
+language of the turn for a recovered answer or background report. At the end of a plain answer `answered` delivers it
+once with its cut status before reading new input. A command program that finishes first leaves unread input queued.
+Check `tests/worker/test_owner_input.py` and `tests/background/test_steering.py`. A blank ending after work still gets
+one tool-free request for a report. In API and command-line work, fail the delivery reminder after a sent opening
+and check the recovered result. If the reminder finishes silently, a plain closing note stays private.
+Other JSON and code stay as written (`_cut_input`). `_wrap_up` says whether its one last
 report was cut. Offline: `core/tests/worker/test_stalls.py`, `core/tests/worker/test_loop.py`,
 `core/tests/agent/test_long_turn.py`, `core/tests/background/test_live_replies.py`, `core/tests/background/test_hardening.py`.
 

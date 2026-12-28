@@ -16,5 +16,5 @@ export default [
     type(kind === 'room' ? '.au-room-pane .ra-find-input' : '.page-agent .ra-find-input', 'needle'),
     { action: 'polish-search', total: kind === 'room' ? 210 : 615 }, check('polish-search'),
   ], { polishSearch: true })),
-  scene('polish-room-recording', 'Group recording uses the same send glyph and state as a member', [room(1), click('.au-room-pane .cmp-voice'), wait('.au-room-pane .composer[data-task-state]'), check('polish-room-recording')], { polishVoice: true }),
+  scene('polish-room-recording', 'Group recording uses the same send glyph and state as a member', [room(1), click('.au-room-pane .cmp-voice'), wait('.au-room-pane .composer[data-task-state="recording"]'), check('polish-room-recording')]),
 ];

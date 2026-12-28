@@ -72,9 +72,11 @@ class TurnWaits:
             if batch.work.done():
                 self.batches.pop(identifier, None)
 
-    async def finish(self):
+    async def finish(self, delivery=None):
         if not self.pending():
             return ""
+        if delivery:
+            delivery.worked()
         for work in self.pending():
             if await self.wait(work):
                 return "Work is still running. Read the new message and continue."

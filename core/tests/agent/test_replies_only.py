@@ -2,80 +2,70 @@ import json
 from datetime import timedelta
 
 import pytest
+from harness_kit import message_args
 
-from raphael_core.agent.answers import public_reply
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from .test_service import make_rig  # noqa: F401
 from .test_service import LOCAL_NOW
-from .test_narration import chat, typed
+from .test_narration import chat, send, typed
 from .test_live_replies import bodies
 from .test_memory_turns import memory  # noqa: F401
 
 
-async def test_five_narrated_tool_rounds_write_one_opening_before_a_real_message(make_rig, client):
+async def test_private_text_and_old_envelopes_around_tools_never_become_messages(make_rig, client):
     wall_time = LOCAL_NOW
     rig = make_rig(now=lambda: wall_time)
     note = "Checking another source and routing around a file error."
     async def narration(**kwargs):
         nonlocal wall_time
         wall_time += timedelta(seconds=1)
-        assert bodies(rig) in ([], [note])
+        assert bodies(rig) == []
         return chat(note, ("local_time", {}))
     async def important(**kwargs):
-        assert bodies(rig) == [note]
+        assert bodies(rig) == []
         return chat(json.dumps({"progress": "Checking.", "messages": ["The source confirms the deadline."]}), ("local_time", {}))
     async def final(**kwargs):
-        assert bodies(rig) == [note, "The source confirms the deadline."]
-        return chat("The complete result.")
-    client.chats = [narration] * 5 + [important, final]
+        assert bodies(rig) == []
+        return chat("", send("The complete result."))
+    client.chats = [narration] * 5 + [important, final, chat("Private.")]
     await typed(rig)
-    assert bodies(rig) == [note, "The source confirms the deadline.", "The complete result."]
-    assert rig.conn.execute("SELECT COUNT(*) FROM agent_messages WHERE kind='progress'").fetchone()[0] >= 5
+    assert bodies(rig) == ["The complete result."]
+    assert rig.conn.execute("SELECT COUNT(*) FROM agent_messages WHERE kind='progress'").fetchone()[0] == 0
 
 
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
-async def test_cli_completed_narration_stays_progress_and_final_is_written_once(make_rig, monkeypatch, brain):
+async def test_cli_text_between_steps_is_private_and_a_send_is_shown_once(make_rig, monkeypatch, brain):
     rig = make_rig()
     rig.settings.set("agent_model", f"cli:{brain}:fake")
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
     async def run(driver, **kwargs):
-        assert "Steps, retries and tool trouble are never messages" in kwargs["system"]
+        [loop] = rig.service._cli_loops
         for index in range(5):
             text = f"Checking source {index}."
             yield Event("text_delta", text)
             yield Event("message", text, data={"id": str(index)})
-            assert bodies(rig) == (["Checking source 0."] if index else [])
+            assert bodies(rig) == []
             yield Event("tool_start", data={"id": str(index), "name": "local_time"})
             yield Event("tool_end", data={"id": str(index), "ok": True})
-            assert bodies(rig) == ["Checking source 0."]
+            assert bodies(rig) == []
+        await loop._tool("answer", "send_message", message_args("The result."))
         yield Event("message", "The result.", data={"id": "answer", "final": True})
-        assert bodies(rig) == ["Checking source 0.", "The result."]
+        assert bodies(rig) == ["The result."]
         yield Event("final", "The result.")
     monkeypatch.setattr(cli.Driver, "run", run)
     await typed(rig)
-    assert bodies(rig) == ["Checking source 0.", "The result."]
-
-
-@pytest.mark.parametrize("content", ["Checking.", '{"text":"Checking."}', '{"progress":"Checking."}', '{"messages":[],"text":"Checking."}'])
-def test_tool_narration_is_not_an_explicit_message(content):
-    assert public_reply(content, "en", explicit=True) is None
-
-
-def test_explicit_message_cannot_publish_other_envelope_fields():
-    reply = public_reply('{"messages":["Important."],"text":"Retrying.","detail":"Receipt"}', "en", explicit=True)
-    assert reply.text == "Important." and reply.detail is None
+    assert bodies(rig) == ["The result."]
 
 
 @pytest.mark.parametrize("messages", [None, [], [""], [None]])
-async def test_structured_lookup_narration_stays_progress(make_rig, client, memory, messages):
+async def test_structured_lookup_narration_is_private(make_rig, client, memory, messages):
     from .conftest import completion, decision
     rig = make_rig(memory=memory)
     async def final(**kwargs):
         assert bodies(rig) == []
-        assert rig.conn.execute("SELECT 1 FROM agent_messages WHERE kind='progress'").fetchone()
-        assert "Steps, retries and tool trouble are never messages" in kwargs["system"]
+        assert not rig.conn.execute("SELECT 1 FROM agent_messages WHERE kind='progress'").fetchone()
         return completion({"text": "The result."})
     client.decisions.append(decision("chat"))
     client.replies = [completion({"text": "Checking earlier messages.", "need": {"search": "earlier"},
@@ -83,21 +73,6 @@ async def test_structured_lookup_narration_stays_progress(make_rig, client, memo
     try:
         await rig.ask("Check the earlier discussion", language="en")
         assert bodies(rig) == ["The result."]
-    finally:
-        await memory.aclose()
-
-
-async def test_structured_lookup_can_explicitly_finish_an_interim_message(make_rig, client, memory):
-    from .conftest import completion, decision
-    rig = make_rig(memory=memory)
-    async def final(**kwargs):
-        assert bodies(rig) == ["The deadline is confirmed."]
-        return completion({"text": "The final result."})
-    client.decisions.append(decision("chat"))
-    client.replies = [completion({"text": "The deadline is confirmed.\n<<<next message>>>\n", "need": {"search": "earlier"}}), final]
-    try:
-        await rig.ask("Check the earlier discussion", language="en")
-        assert bodies(rig) == ["The deadline is confirmed.", "The final result."]
     finally:
         await memory.aclose()
 

@@ -66,6 +66,25 @@ async def test_repeated_owner_cli_tool_loop_escalates_after_warning(monkeypatch,
     assert rig.loop.task.done() and rig.loop._queue.empty()
 
 
+@pytest.mark.parametrize("brain", ["claude", "codex", "gemini"])
+async def test_a_cli_member_that_sends_wrong_arguments_is_told_the_names_the_tool_takes(monkeypatch, tmp_path, brain):
+    results = []
+
+    async def play(loop, attempt):
+        results.append(await loop._tool("1", "ask_member", {"member": "Ann", "question": "Which area?"}))
+        yield Event("final", "Everything is done.")
+
+    async def refuse(identifier, name, arguments):
+        return ToolOutcome(False, "bad_arguments")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain=brain)
+    rig.loop.execute = refuse
+    rig.loop.tools.append({"type": "function", "function": {"name": "ask_member", "parameters": {
+        "type": "object", "required": ["member", "request"], "properties": {"member": {"type": "string"}, "request": {"type": "string"}}}}})
+    await asyncio.wait_for(rig.loop.run(), timeout=10)
+    assert "it needs request at the top level" in results[0].content and "request (string, required)" in results[0].content
+
+
 async def test_a_cli_loop_that_does_not_escalate_is_reminded_at_every_repeat_from_the_third(monkeypatch, tmp_path):
     results = []
 
@@ -513,16 +532,18 @@ async def checked_turn(monkeypatch, tmp_path, second_answer):
     async def play(loop, attempt):
         if attempt == 1:
             await loop._tool("press", "computer__click", {})
+            await loop._tool("answer", "send_message", {"message": "Saved."})
             yield Event("message", "Saved.", {"id": "first", "final": True})
             yield Event("final", "Saved.")
         else:
             await loop._tool("look", "computer__get_window_state", {})
+            await loop._tool("verified", "send_message", {"message": second_answer})
             yield Event("message", second_answer, {"id": "second", "final": True})
             yield Event("final", second_answer)
 
     rig = recovery_rig(monkeypatch, tmp_path, play, reply=lambda reply: shown.extend(reply.messages))
     outcome = await rig.loop.run()
-    assert outcome.status == "done" and outcome.final == second_answer
+    assert outcome.status == "done" and not outcome.final
     assert len(rig.calls) == 2 and "Before finishing computer work" in rig.calls[1]["user"]
     return shown
 
@@ -541,11 +562,12 @@ async def test_a_page_that_was_opened_needs_no_second_read_before_the_answer(mon
 
     async def play(loop, attempt):
         await loop._tool("open", "computer__browser_open", {"url": "https://example.com"})
+        await loop._tool("answer", "send_message", {"message": "Example Domain"})
         yield Event("message", "Example Domain", {"id": "answer", "final": True})
         yield Event("final", "Example Domain")
 
     rig = recovery_rig(monkeypatch, tmp_path, play, reply=lambda reply: shown.extend(reply.messages))
-    assert (await rig.loop.run()).final == "Example Domain"
+    assert rig.loop.reply(await rig.loop.run()).text == "Example Domain"
     assert len(rig.calls) == 1 and shown == ["Example Domain"]
 
 
@@ -653,3 +675,60 @@ async def test_try_again_with_only_another_effort_goes_on_in_the_session(monkeyp
                            interrupted_turn=2, interrupted_model=before, turn_id=3)
         assert (await rig.loop.run()).final == "Done."
         assert rig.calls[0]["session"] == ("kept" if kept else None)
+
+
+@pytest.mark.parametrize("second,expected", [("tool", "New answer."), ("Last answer.", "Last answer."), ("", "First answer.")])
+async def test_a_forgotten_send_is_requested_once_in_the_same_session(monkeypatch, tmp_path, second, expected):
+    sent = []
+
+    async def play(loop, attempt):
+        if attempt == 1:
+            yield Event("session", "native")
+            yield Event("final", "First answer.")
+        else:
+            if second == "tool":
+                await loop._tool("answer", "send_message", {"message": expected})
+            yield Event("final", second)
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, reply=sent.append)
+    result = rig.loop.reply(await rig.loop.run())
+    first, reminder = rig.calls
+    assert not first["session"] and reminder["session"] == "native"
+    assert cli.SEND in reminder["user"]
+    assert result.text == expected and [r.text for r in sent] == ([expected] if second == "tool" else [])
+
+
+async def test_an_old_session_learns_to_send_only_on_its_first_resumed_turn(monkeypatch, tmp_path):
+    sessions, model = RoomCliSessions(), "cli:codex:fake"
+    sessions.put(5, model, "native", 7)
+    sessions.put_context(5, model, "native", {"turn": 2, "sections": {}}, 7)
+
+    async def play(loop, attempt):
+        await loop._tool("answer", "send_message", {"message": "Sent."})
+        yield Event("final", "Private.")
+
+    for number in (3, 4):
+        sent = []
+        rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, turn_id=number, owner_text="Next",
+                           resume_user="Next", reply=sent.append)
+        assert rig.loop.reply(await rig.loop.run()).text == "Sent."
+        [request] = rig.calls
+        assert request["session"] == "native" and (cli.MIGRATION in request["user"]) is (number == 3)
+        assert [r.text for r in sent] == ["Sent."]
+
+
+async def test_retry_after_a_lost_connection_keeps_a_message_once_and_ignores_a_cancelled_send(monkeypatch, tmp_path):
+    sent = []
+
+    async def play(loop, attempt):
+        loop._abandoned.add("withdrawn")
+        assert not (await loop._tool("withdrawn", "send_message", {"message": "Lost."})).ok
+        assert (await loop._tool(str(attempt), "send_message", {"message": "Here."})).ok
+        if attempt == 1:
+            yield Event("error", "network")
+        else:
+            yield Event("final", "Private.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play, reply=sent.append)
+    assert rig.loop.reply(await rig.loop.run()).text == "Here."
+    assert len(rig.calls) == 2 and [r.text for r in sent] == ["Here."]

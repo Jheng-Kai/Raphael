@@ -5,14 +5,14 @@ import httpx
 import pytest
 
 from agent.conftest import FakeActions
-from agent.test_narration import chat, use
+from agent.test_narration import chat, send, use
 from agent.test_service import Rig
 from background.conftest import Rig as BackgroundRig, calls, plugins, report, until  # noqa: F401
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.agent.harness_tools import DEFINITIONS
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from .test_answering import Team, client, live_said  # noqa: F401
-from .test_cli_brains import fake_brain
+from .test_cli_brains import CODEX_CHAT, fake_brain
 
 FIRST_CARD = {"question": "What should I take on first?", "options": ["Mail", "Schedule and reminders", "Research"], "free_text": True}
 TASK_CARD = {"question": "Which first task?", "options": ["Sort today's mail", "Draft replies"], "free_text": True}
@@ -39,7 +39,7 @@ async def chain(conn, tmp_path, client, plugins):
 
 
 async def greet(rig, client, *, name="Mia", line="Hi, I'm Mia, your new colleague.", card=FIRST_CARD, language="en", **fields):
-    client.chats.append(chat(line, ("ask_owner", card)))
+    client.chats.append(chat("", send(line), ("ask_owner", card)))
     new = (await rig.call("members.create", {"name": name, "greet": True, "ui_language": language, **fields}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: rig.history.get(turn["id"]).status != "running")
@@ -81,12 +81,33 @@ async def test_the_greeting_is_the_members_own_line_with_one_question_card(chain
     [line] = [item for item in turn["messages"] if item["kind"] == "reply"]
     assert question["created_at_ms"] >= line["at_ms"]
     assert rig.background.task(question["task_id"]).text == ""
-    assert offered(client.chat_calls[0]) == ["ask_owner"]
+    assert offered(client.chat_calls[0]) == ["ask_owner", "send_message"]
     system = client.chat_calls[0]["messages"][0]["content"]
-    assert "call ask_owner once" in system and "<new_member" not in system
+    assert "then ask_owner once" in system and "<new_member" not in system
     assert not client.chat_calls[0]["fallbacks"]
     page = await rig.call("agent.history.list", {"member_id": new["id"]})
     assert [item["id"] for item in page["pending_questions"]] == [question["id"]]
+
+
+async def test_no_question_card_is_shown_when_the_owner_wrote_during_the_greeting(chain, client):
+    rig = chain
+    release, entered = asyncio.Event(), asyncio.Event()
+
+    async def writes(**kwargs):
+        entered.set()
+        await release.wait()
+        return chat("", send("Hi, I'm Mia."), ("ask_owner", FIRST_CARD))
+
+    client.chats.extend([writes, live_said("Which mail first?")])
+    new = (await rig.call("members.create", {"name": "Mia", "greet": True}))["member"]
+    await asyncio.wait_for(entered.wait(), 1)
+    [turn] = await rig.turns(member_id=new["id"])
+    asked = await say(rig, "Help me with my mail", new["id"])
+    release.set()
+    await until(lambda: rig.history.get(asked["turn_id"]).status == "done")
+    greeting = step_view(await rig.turns(member_id=new["id"]), turn["id"])
+    assert (greeting["status"], greeting["text"]) == ("done", "Hi, I'm Mia.")
+    assert not rig.background.service.owner_questions.for_turn(turn["id"]) and not rig.background.service.owner_questions.pending()
 
 
 async def test_the_card_is_the_everyday_question_card_and_nothing_else_is_offered(chain, client):
@@ -95,7 +116,7 @@ async def test_the_card_is_the_everyday_question_card_and_nothing_else_is_offere
     new = (await rig.call("members.create", {"name": "Mia", "greet": True}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: rig.history.get(turn["id"]).status == "error")
-    assert offered(client.chat_calls[0]) == ["ask_owner"]
+    assert offered(client.chat_calls[0]) == ["ask_owner", "send_message"]
     assert not rig.background.service.owner_questions.for_turn(turn["id"])
     assert rig.history.get(turn["id"]).text != "Hello."
 
@@ -103,7 +124,7 @@ async def test_the_card_is_the_everyday_question_card_and_nothing_else_is_offere
 @pytest.mark.parametrize("card", [{"question": ""}, {"question": "Which?", "options": ["a", "a"]}, {"question": "Which?", "options": list("abcde")}])
 async def test_a_card_the_question_tool_refuses_is_no_card(chain, client, card):
     rig = chain
-    client.chats.append(chat("Hello.", ("ask_owner", card)))
+    client.chats.append(chat("", send("Hello."), ("ask_owner", card)))
     new = (await rig.call("members.create", {"name": "Mia", "greet": True}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: len(client.chat_calls) >= 2 or rig.history.get(turn["id"]).status == "error")
@@ -113,7 +134,7 @@ async def test_a_card_the_question_tool_refuses_is_no_card(chain, client, card):
 async def test_a_card_without_the_members_words_is_sent_back_and_the_greeting_goes_on(chain, client):
     rig = chain
     client.chats.append(chat("", ("ask_owner", FIRST_CARD)))
-    client.chats.append(chat("Hi, I'm Mia, your new colleague.", ("ask_owner", FIRST_CARD)))
+    client.chats.append(chat("", send("Hi, I'm Mia, your new colleague."), ("ask_owner", FIRST_CARD)))
     new = (await rig.call("members.create", {"name": "Mia", "greet": True}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: rig.history.get(turn["id"]).status == "done")
@@ -121,17 +142,17 @@ async def test_a_card_without_the_members_words_is_sent_back_and_the_greeting_go
     assert saved["text"] == "Hi, I'm Mia, your new colleague." and [item["state"] for item in saved["owner_questions"]] == ["asked"]
     assert len(client.chat_calls) == 2
     sent_back = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"]
-    assert len(sent_back) == 1 and "Write your greeting now" in sent_back[0]
+    assert len(sent_back) == 1 and "send_message" in sent_back[0]
 
 
-async def test_the_greeting_travels_in_the_call_of_its_card_so_a_model_that_writes_nothing_before_it_still_greets(chain, client):
+async def test_the_greeting_and_the_ordinary_question_use_separate_tools_in_one_call(chain, client):
     rig = chain
-    new, turn = await greet(rig, client, line="", card={"words": " Hi, I'm Mia, your new colleague. ", **FIRST_CARD})
+    new, turn = await greet(rig, client, line="Hi, I'm Mia, your new colleague.")
     assert (turn["status"], turn["text"], len(client.chat_calls)) == ("done", "Hi, I'm Mia, your new colleague.", 1)
     [question] = turn["owner_questions"]
     assert question["state"] == "asked" and question["options"] == FIRST_CARD["options"] and "words" not in question
     schema = client.chat_calls[0]["tools"][0]["function"]["parameters"]
-    assert schema["required"] == ["words", "question"] and "words" not in DEFINITIONS["ask_owner"]["parameters"]["properties"]
+    assert schema == DEFINITIONS["ask_owner"]["parameters"] and "words" not in DEFINITIONS["ask_owner"]["parameters"]["properties"]
 
 
 async def test_a_card_without_the_members_words_is_a_failed_greeting_that_is_written_again(chain, client):
@@ -143,7 +164,7 @@ async def test_a_card_without_the_members_words_is_a_failed_greeting_that_is_wri
     assert len(client.chat_calls) == 3
     assert not rig.background.service.owner_questions.for_turn(turn["id"])
     assert rig.conn.execute("SELECT count(*) FROM worker_tasks WHERE state='waiting'").fetchone()[0] == 0
-    client.chats.append(chat("Hi again, I'm Mia.", ("ask_owner", FIRST_CARD)))
+    client.chats.append(chat("", send("Hi again, I'm Mia."), ("ask_owner", FIRST_CARD)))
     retry = await rig.call("members.greet", {"id": new["id"]})
     await until(lambda: rig.history.get(retry["turn_id"]).status == "done")
     [saved] = await rig.turns(member_id=new["id"])
@@ -156,7 +177,7 @@ async def test_a_greeting_that_failed_is_written_again_with_its_card(chain, clie
     new = (await rig.call("members.create", {"name": "Mia", "greet": True}))["member"]
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: rig.history.get(turn["id"]).status == "error")
-    client.chats.append(chat("I'm Mia.", ("ask_owner", FIRST_CARD)))
+    client.chats.append(chat("", send("I'm Mia."), ("ask_owner", FIRST_CARD)))
     retry = await rig.call("members.greet", {"id": new["id"]})
     await until(lambda: rig.history.get(retry["turn_id"]).status == "done")
     [saved] = await rig.turns(member_id=new["id"])
@@ -187,8 +208,7 @@ async def test_what_is_known_goes_into_the_greeting_for_the_options(chain, clien
     assert "gaps in other members' roles" in system and "mail, schedule and reminders, research, documents" in system
 
 
-@pytest.mark.parametrize("in_the_call", [False, True])
-async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypatch, in_the_call):
+async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypatch):
     rig = chain
     seen = {}
 
@@ -203,9 +223,8 @@ async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypa
             seen["other"] = await rpc("tools/call", {"name": "local_time", "arguments": {}})
             yield Event("session", "synthetic-greeting-session")
             line = "Hi, I'm Mia, your new colleague."
-            if not in_the_call:
-                yield Event("text_delta", line)
-            await rpc("tools/call", {"name": "ask_owner", "arguments": {**FIRST_CARD, **({"words": line} if in_the_call else {})}})
+            await rpc("tools/call", {"name": "send_message", "arguments": {"message": line}})
+            await rpc("tools/call", {"name": "ask_owner", "arguments": FIRST_CARD})
 
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["unused-test-boundary"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
@@ -214,7 +233,7 @@ async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypa
     [turn] = await rig.turns(member_id=new["id"])
     await until(lambda: rig.history.get(turn["id"]).status == "done")
     [saved] = await rig.turns(member_id=new["id"])
-    assert seen["no_tools"] is True and seen["tools"] == ["ask_owner"] and seen["other"]["isError"] is True
+    assert seen["no_tools"] is True and seen["tools"] == ["ask_owner", "send_message"] and seen["other"]["isError"] is True
     assert saved["text"] == "Hi, I'm Mia, your new colleague." and saved["route"] == "greeting"
     [question] = saved["owner_questions"]
     assert question["state"] == "asked" and question["options"] == FIRST_CARD["options"]
@@ -222,7 +241,7 @@ async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypa
     assert not rig.service._cli_loops
 
 
-CODEX_CARD_FIRST = '''import json, os, sys, urllib.request
+CODEX_CARD_FIRST = CODEX_CHAT + '''import json, os, sys, urllib.request
 from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
 url = json.loads(next(arg for arg in sys.argv if arg.startswith("mcp_servers.raphael.url=")).partition("=")[2])
@@ -232,23 +251,20 @@ def ask():
     packet = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ask_owner", "arguments": CARD}}
     request = urllib.request.Request(url, data=json.dumps(packet).encode(), headers=headers)
     return json.load(urllib.request.urlopen(request, timeout=30))["result"]
-def say(text, phase):
-    send({"method": "item/agentMessage/delta", "params": {"delta": text}})
-    send({"method": "item/completed", "params": {"item": {"type": "agentMessage", "id": "words-" + phase, "phase": phase, "text": text}}})
 for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
-    if method == "initialize":
+    if method in ("initialize", "account/login/start"):
         send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
     elif method == "thread/start":
         send({"jsonrpc": "2.0", "id": msg["id"], "result": {"thread": {"id": "greeting-thread"}}})
     elif method == "turn/start":
-        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"turn": {"id": "turn-1"}}})
-        send({"method": "turn/started", "params": {"turn": {"id": "turn-1"}}})
-        first = ask()  # the card, no words before it: the call is held at the owner's question, or refused
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"turn": {"id": "turn"}}})
+        send({"method": "turn/started", "params": {"turn": {"id": "turn"}}})
+        first = ask()
         Path(RECORD).write_text(json.dumps(first), encoding="utf-8")
         if first["isError"]:
-            say("Hi, I'm Mia, your new colleague.", "commentary" if AGAIN else "final_answer")
+            chat_message("greeting-thread", "Hi, I'm Mia, your new colleague.")
             if AGAIN:
                 ask()
         send({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
@@ -266,7 +282,7 @@ async def test_a_codex_that_calls_the_card_before_any_words_still_greets(chain, 
     await until(lambda: rig.history.get(turn["id"]).status != "running", timeout=30)
     [saved] = await rig.turns(member_id=new["id"])
     assert saved["status"] == "done" and saved["text"] == "Hi, I'm Mia, your new colleague."
-    assert "Write your greeting now" in json.loads(record.read_text(encoding="utf-8"))["content"][0]["text"]
+    assert "send_message" in json.loads(record.read_text(encoding="utf-8"))["content"][0]["text"]
     if again:
         [question] = saved["owner_questions"]
         assert question["state"] == "asked" and question["options"] == FIRST_CARD["options"] and saved["task"]["state"] == "waiting"
@@ -287,13 +303,13 @@ async def test_a_cli_member_goes_through_the_same_steps(chain, monkeypatch):
                 return reply.get("result") or {"isError": True, **reply}
             yield Event("session", f"synthetic-session-{len(runs)}")
             if len(runs) == 1:
-                yield Event("text_delta", "Hi, I'm Mia, your new colleague.")
+                await rpc("tools/call", {"name": "send_message", "arguments": {"message": "Hi, I'm Mia, your new colleague."}})
                 await rpc("tools/call", {"name": "ask_owner", "arguments": FIRST_CARD})
             else:
                 assert "set_my_job" in [tool["name"] for tool in (await rpc("tools/list", {}))["tools"]]
                 saved = await rpc("tools/call", {"name": "set_my_job", "arguments": {"role": "Inbox colleague", "instructions": "Answer my mail daily"}})
                 assert saved["isError"] is False
-                yield Event("text_delta", "Got it, I keep your inbox answered.")
+                await rpc("tools/call", {"name": "send_message", "arguments": {"message": "Got it, I keep your inbox answered."}})
                 await rpc("tools/call", {"name": "ask_owner", "arguments": TASK_CARD})
 
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["unused-test-boundary"])
@@ -329,10 +345,10 @@ async def test_words_typed_under_a_cli_members_first_card_answer_it(chain, monke
                 return reply.get("result") or {"isError": True, **reply}
             yield Event("session", f"synthetic-session-{len(runs)}")
             if len(runs) == 1:
-                yield Event("text_delta", "Hi, I'm Mia, your new colleague.")
+                await rpc("tools/call", {"name": "send_message", "arguments": {"message": "Hi, I'm Mia, your new colleague."}})
                 await rpc("tools/call", {"name": "ask_owner", "arguments": FIRST_CARD})
             else:
-                yield Event("text_delta", "Got it, mail first.")
+                await rpc("tools/call", {"name": "send_message", "arguments": {"message": "Got it, mail first."}})
                 await rpc("tools/call", {"name": "ask_owner", "arguments": TASK_CARD})
 
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["unused-test-boundary"])
@@ -356,7 +372,7 @@ async def test_the_answer_starts_a_turn_that_saves_the_job_says_so_and_asks_the_
     new, turn = await greet(rig, client)
     [question] = turn["owner_questions"]
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Keep my inbox answered every day"})),
-                     chat("Got it, I keep your inbox answered.", ("ask_owner", TASK_CARD))]
+                     chat("", send("Got it, I keep your inbox answered."), ("ask_owner", TASK_CARD))]
     await answer(rig, question, ANSWER)
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
@@ -384,7 +400,7 @@ async def test_the_first_task_answer_starts_that_task(chain, client):
     rig = chain
     new, turn = await greet(rig, client)
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Keep my inbox answered"})),
-                     chat("Inbox it is.", ("ask_owner", TASK_CARD))]
+                     chat("", send("Inbox it is."), ("ask_owner", TASK_CARD))]
     await answer(rig, turn["owner_questions"][0], ANSWER)
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
@@ -497,7 +513,7 @@ async def test_a_new_name_given_in_the_answer_is_taken_with_the_rename_path_and_
     new, turn = await greet(rig, client)
     client.chats += [chat("", use("member_update", {"id": new["id"], "name": name})),
                      chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
-                     chat(f"{name} here, the inbox is mine.", ("ask_owner", TASK_CARD))]
+                     chat("", send(f"{name} here, the inbox is mine."), ("ask_owner", TASK_CARD))]
     await answer(rig, turn["owner_questions"][0], request_text)
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
@@ -551,7 +567,7 @@ async def test_setup_instructs_the_member_to_keep_its_name_without_a_new_one(cha
     rig.settings.set("action_mode", "bypass")
     new, turn = await greet(rig, client)
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
-                     chat("Staying Mia.", ("ask_owner", TASK_CARD))]
+                     chat("", send("Staying Mia."), ("ask_owner", TASK_CARD))]
     await answer(rig, turn["owner_questions"][0], "Answer my mail daily")
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
@@ -581,7 +597,7 @@ async def test_a_missing_app_is_asked_once_and_then_the_first_task(chain, client
         [shown] = step["connectors"]
         assert shown["app"] == "gmail" and shown["state"] == "pending" and step["setup"] is True
         assert not step.get("owner_questions")
-        client.chats += [chat("The mail is connected.", ("ask_owner", TASK_CARD))]
+        client.chats += [chat("", send("The mail is connected."), ("ask_owner", TASK_CARD))]
         await connectors.connect(connectors.cards.store.get(shown["id"]))
         await until(lambda: any(item.source == "connector" for item in rig.history.list(member_id=new["id"])))
         resumed = next(item for item in rig.history.list(member_id=new["id"]) if item.source == "connector")
@@ -609,7 +625,7 @@ async def test_a_restart_keeps_the_card_and_the_chain_goes_on_from_the_answer(ch
         pending = (await restarted.call("agent.history.list", {"member_id": new["id"]}))["pending_questions"]
         assert [item["id"] for item in pending] == [question["id"]] and not client.chat_calls[1:]
         client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
-                         chat("On it.", ("ask_owner", TASK_CARD))]
+                         chat("", send("On it."), ("ask_owner", TASK_CARD))]
         await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": ANSWER})
         step = await setup_turn(restarted, new["id"])
         await until(lambda: restarted.history.get(step["id"]).status == "done")
@@ -642,7 +658,7 @@ async def test_an_answer_given_while_the_member_is_out_in_a_task_is_carried_on_o
             conversation_id=rig.service.conversations.main(0), in_transaction=True))
     await asyncio.wait_for(reached.wait(), 30)
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
-                     chat("On it.", ("ask_owner", TASK_CARD))]
+                     chat("", send("On it."), ("ask_owner", TASK_CARD))]
     await answer(rig, question, ANSWER)
     await asyncio.sleep(0.1)
     assert service.out(new["id"]) and len(await rig.turns(member_id=new["id"])) == 1 and len(client.chat_calls) == 1
@@ -663,7 +679,7 @@ async def test_an_answer_given_before_the_agent_took_over_is_carried_on_when_it_
     await answer(rig, question, ANSWER)
     assert rig.background.task(question["task_id"]).state == "waiting" and len(client.chat_calls) == 1
     client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
-                     chat("On it.", ("ask_owner", TASK_CARD))]
+                     chat("", send("On it."), ("ask_owner", TASK_CARD))]
     service.use_setup(rig.service.begin_setup)
     service.recover_owner_waits()
     step = await setup_turn(rig, new["id"])
@@ -679,3 +695,45 @@ def test_the_question_tool_says_when_to_ask_in_the_words_of_the_rule():
     text = DEFINITIONS["ask_owner"]["description"]
     assert "fits two to four choices" in text and "decide the rest yourself" in text and "never ask what the app or you can find out" in text
     assert "One card at a time" in text and "Prefer deciding routine details" not in text
+
+
+async def test_the_exchange_and_task_of_each_handoff_count_as_one_finished_job(chain, client):
+    from datetime import timezone
+
+    from background.test_handoff import WRITTEN_REPORT, args
+    from raphael_core.agent.speaker import RAPHAEL
+    from raphael_core.home_digest import _ended
+    from raphael_core.members import team_work
+
+    background = chain.background
+    background.wall.now = chain.wall.now
+    new, welcome = await greet(chain, client, name="Writer", role="Editor")
+    [pending] = welcome["owner_questions"]
+    member = chain.team.members.store.member(new["id"])
+    roster = {"groups": [], "members": [{"id": 0, "name": "Lead", "role": "Lead", "group_id": None},
+                                        {"id": member.id, "name": member.name, "role": "Editor", "group_id": None}]}
+
+    def snapshot():
+        result = team_work.read(chain.conn, roster, timezone.utc, background.wall.now + 100, member_id=member.id, days=2)
+        return result["members"][0]
+
+    before = snapshot()
+    expected = set()
+    for count in (1, 2):
+        source = chain.seed("Check the figures", "", status="running")
+        background.client.replies = [report(WRITTEN_REPORT + "\n<handback>Figures checked.</handback>")]
+        accepted = background.service.handoff(RAPHAEL, args(member, request="Check the figures", stage_id=f"figures-{count}"),
+                                              source_turn_id=source, language="en")
+        task = accepted.data["task_id"]
+        await until(lambda: background.task(task).state == "done" and task not in background.service._active, timeout=10)
+        done = background.task(task)
+        assert done.state == "done" and len(background.client.chat_calls) == count
+        assert chain.conn.execute("SELECT COUNT(*) FROM task_outbox WHERE task_id=? AND type='result'"
+                                  " AND disposition='delivered'", (task,)).fetchone()[0] == 1
+        expected.add(done.turn_id)
+        rows = [row for row in _ended(chain.conn, 0, background.wall.now + 101) if row["member_id"] == member.id]
+        assert {row["turn_id"] for row in rows} == expected and len(rows) == count
+        after = snapshot()
+        assert after["finished"]["count"] == before["finished"]["count"] + count
+        assert [edge["count"] for edge in after["received_from"]] == [count]
+        assert background.service.owner_questions.get(pending["id"])["state"] == "asked"

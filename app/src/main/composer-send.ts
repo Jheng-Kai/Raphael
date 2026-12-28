@@ -30,16 +30,16 @@ export function pendingSend(button: HTMLButtonElement, draft: () => Draft) {
   return {
     cancel, sync,
     get busy() { return !!waiting; },
-    defer(reads: Promise<void>, submit: () => void): boolean {
+    defer(reads: Promise<void>, submit: () => void, idle?: Promise<void>): boolean {
       if (waiting) return true;
       const pressed = draft();
-      if (!pressed.files.some(file => file.pending)) return false;
+      if (!idle && !pressed.files.some(file => file.pending)) return false;
       waiting = pressed;
       button.setAttribute("aria-busy", "true");
       button.setAttribute("aria-disabled", "true");
       patchHTML(button, '<span class="spin" aria-hidden="true"></span>');
       cancelGesture(button.ownerDocument).sync();
-      void reads.then(() => {
+      void Promise.all([reads, idle]).then(() => {
         sync();
         if (waiting !== pressed) return;
         cancel();

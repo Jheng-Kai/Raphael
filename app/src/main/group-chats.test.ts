@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /// <reference types="node" />
+import { recording } from "./test-support/voice";
 import { toaster } from "./ui";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +11,7 @@ import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
 import * as timeline from "./timeline";
-const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomTranscribe:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
+const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),composerVoice:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
 import { getLocale, setLocale, t } from "./i18n";
@@ -81,28 +82,20 @@ test.each([
   ["pairing", 2, { pairings: [{ id: "pair", member_id: 2, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] }],
   ["key request", 1, { secrets: [{ id: "room-key", name: "Notes", secret: "NOTES_KEY", state: "pending" }] }],
 ])("a room pill uses the card's speaker or asking member for a %s", async (_kind, memberId, turn) => {
-  type Intersection = (entries: Pick<IntersectionObserverEntry, "target" | "isIntersecting">[]) => void;
-  const callbacks = new Map<Element, Intersection>();
-  vi.stubGlobal("IntersectionObserver", class {
-    constructor(private callback: Intersection) {}
-    observe(target: Element) { callbacks.set(target, this.callback); }
-    unobserve(target: Element) { callbacks.delete(target); }
-    disconnect() {}
-  });
-  let view: Awaited<ReturnType<typeof pane>> | undefined;
-  try {
-    api.roomMessages.mockResolvedValue({ messages: [{ id: 22, member_id: 1, text: "Question", created: 1, status: "done", turn }] });
-    view = await pane();
-    const card = view.el.querySelector<HTMLElement>(".conversation-card")!;
-    const pill = view.el.querySelector<HTMLElement>(".card-float")!;
-    await vi.waitFor(() => expect(callbacks.has(card)).toBe(true));
-    callbacks.get(card)!([{ target: card, isIntersecting: false }]);
-    const { members } = await api.membersList();
-    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(ownerBubble(memberColor(members.find((m: Member) => m.id === memberId)!)).fill);
-  } finally {
-    view?.close();
-    vi.unstubAllGlobals();
-  }
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 22, member_id: 1, text: "Question", created: 1, status: "done", turn }] });
+  const view = await pane();
+  const card = view.el.querySelector<HTMLElement>(".conversation-card")!;
+  const pill = view.el.querySelector<HTMLButtonElement>(".waiting-cards")!;
+  const { members } = await api.membersList();
+  await vi.waitFor(() => expect(pill.hidden).toBe(false));
+  const { fill, words } = ownerBubble(memberColor(members.find((m: Member) => m.id === memberId)!));
+  expect(pill.style.getPropertyValue("--member-bubble")).toBe(fill);
+  expect(pill.style.getPropertyValue("--member-ink")).toBe(`var(--on-tint-${words})`);
+  card.scrollIntoView = vi.fn();
+  pill.click();
+  expect(card.scrollIntoView).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(card);
+  view.close();
 });
 
 test("the up arrow in a room brings back only what the owner typed in that room", async () => {
@@ -143,7 +136,7 @@ test("bringing a room question releases queued scroll corrections before reveali
  const question={id:'pending-room',kind:'ask_owner',state:'asked',question:'Choose a date',turn_id:10};
  api.roomMessages.mockResolvedValue({messages:[],pending_questions:[question]});
  const view=await pane();
- const pending = '.pending-questions:not(.room-meeting-row) .pending-question';
+ const pending = '.waiting-cards:not([hidden])';
  await vi.waitFor(()=>expect(view.el.querySelector(pending)).not.toBeNull());
  const released=vi.spyOn(richScroll,'releaseRichScroll');
  api.ownerQuestionBring.mockResolvedValue({turn_id:99});
@@ -469,9 +462,9 @@ test("a deleted room drops its stored words and reply target", async () => {
  api.roomMessages.mockResolvedValue({messages:[{id:12,member_id:1,text:'Quoted sample',created:1,status:'done'}]});
  const view=await pane();document.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();draft('Unsent sample');
  view.close();await view.open(1);
- expect(view.el.querySelector('.cmp-quote')!.textContent).toContain('Reply to Alice');
+ expect(view.el.querySelector('.cmp-quote')!.querySelector('.quote-author')!.textContent).toBe('Alice');
  view.close();view.el.remove();
- const next=await pane();expect(next.el.querySelector('.cmp-quote')!.textContent).toContain('Reply to Alice');
+ const next=await pane();expect(next.el.querySelector('.cmp-quote')!.querySelector('.quote-author')!.textContent).toBe('Alice');
  api.roomsList.mockResolvedValue({rooms:[]});await next.refresh();
  expect(JSON.parse(localStorage.getItem('raphael.composer.drafts')??'{}')['room:1']).toBeUndefined();
 });
@@ -611,9 +604,14 @@ test("deletion racing the history request rechecks existence before reporting an
 test("a hidden room keeps unread messages until its visible history is acknowledged", async () => {
  const hidden = document.createElement("div"); hidden.hidden = true; document.body.append(hidden);
  const view = createRoomPane(app, vi.fn()); hidden.append(view.el);
- api.roomsList.mockResolvedValue({rooms:[{...room,unread:true}]});
- api.roomMessages.mockResolvedValue({messages:[{id:12,member_id:1,text:"Ready",created:1,status:"done"}]});
+ api.roomsList.mockResolvedValue({rooms:[{...room,unread:true,read_message_id:24}]});
+ api.roomMessages.mockResolvedValue({messages:[
+   {id:10,arrival_id:24,member_id:2,text:"Seen",created:1,status:"done"},
+   {id:11,arrival_id:25,member_id:null,text:"What changed?",created:2,status:"done"},
+   {id:12,arrival_id:26,member_id:1,text:"Ready",created:3,status:"done"},
+ ]});
  await view.open(1);
+ expect(view.el.querySelector(".thread-new")).toBeNull();
  expect(api.roomsUpdate).not.toHaveBeenCalled();
  hidden.hidden = false; await view.refresh();
  expect(api.roomsUpdate).toHaveBeenCalledWith(1, {read:true,read_through:12});
@@ -633,7 +631,7 @@ test("the sidebar offers no everyone group: an empty former team room is gone, o
  expect(await rows([room,{...room,id:2,is_team:1,last_at:5}])).toEqual(["Launch","Everyone"]);
  expect(api.roomsCreate).not.toHaveBeenCalled();
 });
-beforeEach(()=>{ localStorage.clear();document.body.innerHTML="";vi.clearAllMocks();setLocale("en");const members=[{id:0,name:"Raphael",avatar:"",raphael:true},{id:1,name:"Alice",avatar:""},{id:2,name:"Bob",avatar:""}] as unknown as Member[];api.membersList.mockResolvedValue({members,groups:[],team_context:{primary_id:1,chief_id:1}});api.roomsCreate.mockResolvedValue({room});api.roomsList.mockResolvedValue({rooms:[room]});api.roomMessages.mockResolvedValue({messages:[]});api.roomSend.mockResolvedValue({message_id:1,duplicate:false});app={go:vi.fn(),onEvent:(fn:any)=>{event=fn;return()=>{};}} as unknown as AppContext;clearRoomSelection();configureRooms(app);api.roomsUpdate.mockResolvedValue({room});});
+beforeEach(()=>{ localStorage.clear();document.body.innerHTML="";vi.clearAllMocks();setLocale("en");const members=[{id:0,name:"Raphael",avatar:"",raphael:true},{id:1,name:"Alice",avatar:""},{id:2,name:"Bob",avatar:""}] as unknown as Member[];api.membersList.mockResolvedValue({members,groups:[],team_context:{primary_id:1,chief_id:1}});api.roomsCreate.mockResolvedValue({room});api.roomsList.mockResolvedValue({rooms:[room]});api.roomMessages.mockResolvedValue({messages:[]});api.roomSend.mockResolvedValue({message_id:1,duplicate:false});app={device:()=>({dictation_mode:"toggle"}),go:vi.fn(),onEvent:(fn:any)=>{event=fn;return()=>{};}} as unknown as AppContext;clearRoomSelection();configureRooms(app);api.roomsUpdate.mockResolvedValue({room});});
 test("a primary changes room picker order and becomes the required chief", async () => {
  const { members } = await api.membersList();
  api.membersList.mockResolvedValue({ members, groups: [], team_context: { primary_id: 2 } });
@@ -662,7 +660,7 @@ test("Stop during send acknowledgement also cancels the exchange once accepted",
  api.roomStop.mockResolvedValue({stopped:true});await pane();draft("Start work");
  document.querySelector<HTMLElement>('.cmp-send')!.click();
  expect(document.querySelector<HTMLElement>('.composer')!.dataset.taskState).toBe('ack');
- document.querySelector<HTMLButtonElement>('.cmp-voice')!.click();await flush();
+ document.querySelector<HTMLButtonElement>('.cmp-stop')!.click();await flush();
  expect(api.roomStop).toHaveBeenCalledOnce();
  accept({message_id:1,duplicate:false});await flush();
  expect(api.roomStop).toHaveBeenCalledTimes(2);
@@ -682,18 +680,18 @@ test("generated room names preserve owner edits and creation retries reuse the r
  expect(api.roomsCreate.mock.calls[1][0].name).toBe('Owner name');
 });
 
-test("a reply quotes its source just above its bubble: who said it and its first words, or that it is gone",async()=>{
+test("a room reply names its source inside the bubble or says that it is gone",async()=>{
  api.roomMessages.mockResolvedValue({messages:[
   {id:1,member_id:null,text:'Please **check** the [launch list](https://example.test) today',created:0,status:'done'},
   {id:2,member_id:1,text:'Answer',created:1,status:'done',reply_reference:{message_id:1,author_kind:'owner',author_member_id:null}},
   {id:3,member_id:1,text:'Kept reply',created:1,status:'done',reply_reference:{message_id:9,unavailable:true}},
  ]});await pane();
- const quote=document.querySelector<HTMLElement>('[data-room-message="2"] .chat-message > .room-quote.message-quote')!;
+ const quote=document.querySelector<HTMLElement>('[data-room-message="2"] .ans > .room-quote.message-quote')!;
  expect([quote.querySelector('.quote-author')!.textContent,quote.querySelector('.quote-text')!.textContent]).toEqual(['You','Please check the launch list today']);
  expect(quote.matches('button[data-room-act="jump-reply"][data-message="1"]')).toBe(true);
  expect(quote.getAttribute('aria-label')).toBe('Reply to You: Please check the launch list today');
- expect(quote.nextElementSibling!.matches('.ans-line')).toBe(true);
- expect(document.querySelector('.ans .message-quote, .bubble .message-quote')).toBeNull();
+ expect(quote.nextElementSibling!.matches('.message-text')).toBe(true);
+ expect(document.querySelector('.chat-message > .message-quote')).toBeNull();
  const gone=document.querySelector('[data-room-message="3"] .room-quote.is-missing')!;
  expect([gone.tagName,gone.textContent]).toEqual(['SPAN','Source unavailable']);
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
@@ -726,7 +724,7 @@ test("a quote of a message not loaded says it is an earlier one, and the name be
  const quote=document.querySelector<HTMLElement>('[data-room-message="4"] .room-quote')!;
  expect([quote.querySelector('.quote-author')!.textContent,quote.querySelector('.quote-text')!.textContent]).toEqual(['You','Earlier message']);
  const css=(await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname,"agent.css"),"utf8");
- expect(css).toContain(".chat-message > .message-quote > .quote-author { flex: 0 0 auto; max-width: 100%; color: inherit;");
+ expect(css).toContain(".quote-author { font-weight: var(--weight-medium);");
 });
 
 test("the room voice target seeds correction learning while preserving reply delivery",async()=>{
@@ -944,14 +942,22 @@ test("a member that waits for an answer elsewhere still reads as thinking while 
 
 test("each working member has a live action row which disappears when completed",async()=>{
  const replies=[{id:1,member_id:1,text:'',created:1,status:'running'},{id:2,member_id:0,text:'',created:2,status:'running'}];
- api.roomMessages.mockResolvedValue({messages:replies});await pane();
+ api.roomMessages.mockResolvedValue({messages:replies});const view=await pane();
  expect(document.querySelectorAll('.au-room-thinking')).toHaveLength(2);
  expect(document.querySelector('.au-room-thinking')!.textContent).toBe('AliceThinking');
  expect(document.querySelector('.au-room-thinking .av')).not.toBeNull();
  expect(document.querySelectorAll('.au-room-message')).toHaveLength(0);
- api.roomMessages.mockResolvedValue({messages:replies.map(m=>({...m,status:'done',text:'Finished'}))});
+ const parts = ["First.", "Second.\n\nMore."];
+ const turn = { id: 44, messages: parts.map((text, seq) => ({ kind: "reply", seq, text, at_ms: seq + 1 })) };
+ const lines = () => [...document.querySelectorAll("[data-room-part] .ans")].map(node => node.textContent);
+ api.roomMessages.mockResolvedValue({ messages: [{ ...replies[0], turn }, replies[1]] });
+ await view.refresh();
+ expect(lines()).toEqual(["First.", "Second.More."]);
+ expect(document.querySelectorAll('.live-presence')).toHaveLength(2);
+ api.roomMessages.mockResolvedValue({messages:[{...replies[0],turn,status:'done',text:parts.join("\n\n")},{...replies[1],status:'done',text:'Finished'}]});
  event({type:'RoomsChanged',room_id:1});await flush();
  expect(document.querySelector('.au-room-thinking')).toBeNull();
+ expect(lines()).toEqual(["First.", "Second.More.", "Finished"]);
  expect(document.querySelectorAll('.au-room-message')).toHaveLength(2);
 });
 
@@ -972,10 +978,10 @@ test("new room saves a selected default responder and resets it when that member
 test("reply controls target a member message and can be cancelled",async()=>{
  api.roomMessages.mockResolvedValue({messages:[{id:12,member_id:1,text:'Ready',created:1,status:'done'}]});await pane();
  document.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();
- expect(document.querySelector('.cmp-quote')!.textContent).toContain('Reply to Alice');
+ expect(document.querySelector('.cmp-quote')!.querySelector('.quote-author')!.textContent).toBe('Alice');
  draft('More details');document.querySelector<HTMLElement>('.cmp-send')!.click();await flush();
  expect(api.roomSend.mock.calls[0][5]).toBe(12);
- document.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();document.querySelector<HTMLElement>('[data-room-act="cancel-reply"]')!.click();
+ document.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();document.querySelector<HTMLElement>('[data-act="remove-quote"]')!.click();
  expect((document.querySelector('.cmp-quote') as HTMLElement).hidden).toBe(true);
 });
 
@@ -989,9 +995,9 @@ test("active exchanges expose stop, and the chief's wrap-up is its ordinary mess
  expect(wrapup.querySelector('h3')).toBeNull();
  expect(document.querySelector('.au-room-crown')!.getAttribute('aria-label')).toBe('Chief of staff');
  expect(document.querySelector('.au-room-crown')!.childElementCount).toBe(0);
- document.querySelector<HTMLElement>('.au-room-pane .composer[data-task-state="running"] .cmp-voice')!.click();await flush();expect(api.roomStop).toHaveBeenCalledWith(1);
+ document.querySelector<HTMLElement>('.au-room-pane .composer[data-task-state="running"] .cmp-stop')!.click();await flush();expect(api.roomStop).toHaveBeenCalledWith(1);
  api.roomMessages.mockResolvedValue({messages:[],exchange:{state:'stopped',stop_requested:1}});event({type:'RoomsChanged',room_id:1});await flush();
- expect(document.querySelector('.au-room-pane .composer[data-task-state="running"] .cmp-voice')).toBeNull();
+ expect(document.querySelector('.au-room-pane .composer[data-task-state="running"] .cmp-stop')).toBeNull();
 });
 
 test("a blocked reply is a line of the thread after its exchange, with its reason in words",async()=>{
@@ -1096,8 +1102,9 @@ test("concurrent speech stays visible beside the board and a report opens its re
  expect(document.querySelector('#app-popover [data-room-board]')?.textContent).toContain('One stage owner');
  expect(document.querySelector('#app-popover .card-status')).not.toBeNull();
  row.querySelector<HTMLButtonElement>('button')!.click();
- view.el.querySelector<HTMLButtonElement>('[data-room-act="artifact-open"]')!.click();
- expect(api.openTeamFile).toHaveBeenCalledWith('task-artifact:42:51');
+ api.core.mockResolvedValueOnce({kind:"text",name:"review.txt",text:"Approved artifact"});
+ view.el.querySelector<HTMLButtonElement>('[data-room-act="artifact-open"]')!.click(); await flush();
+ expect(view.el.querySelector('.file-source')?.textContent).toBe("Approved artifact"); view.el.querySelector<HTMLButtonElement>('[data-page-back]')!.click();
  expect(view.el.querySelectorAll('[data-room-report="42"]')).toHaveLength(1);
  expect(view.el.querySelector('[data-handoff="42"]')).toBeNull();
  const opened=vi.fn();window.addEventListener('raphael:open-member',opened);
@@ -1879,23 +1886,13 @@ test("a file removed after reopening a thread stays removed when its read finish
 });
 
 async function finishRecording(form: HTMLFormElement) {
-  let finish!: (result: { text: string }) => void;
-  api.roomTranscribe.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [] }) } });
-  vi.stubGlobal("MediaRecorder", class {
-    state = "inactive";
-    onstop?: () => void;
-    start() { this.state = "recording"; }
-    stop() { this.state = "inactive"; this.onstop?.(); }
-  });
-  vi.stubGlobal("AudioContext", class {
-    decodeAudioData = async () => ({ numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array([0]) });
-    close = async () => {};
-  });
+  const voice = recording();
+  api.composerVoice.mockImplementationOnce(voice.open);
   const button = form.querySelector<HTMLButtonElement>(".cmp-voice")!;
-  button.click(); await flush(); button.click(); await flush();
-  expect(api.roomTranscribe).toHaveBeenCalledOnce();
-  return async () => { finish({ text: "spoken words" }); await flush(); };
+  button.click(); voice.send({ phase: "listening" }); button.click();
+  voice.send({ phase: "processing" }); await flush();
+  expect(voice.edge.mock.calls.flat()).toEqual(["start", "up", "down", "up"]);
+  return async () => { voice.send("spoken words"); await flush(); };
 }
 
 test.each([
@@ -1988,4 +1985,16 @@ test.each([false, true])("an answer that comes too late goes back to the message
     expect(composer.querySelector(".composer-failure")).toBeNull();
     expect(said).toHaveBeenCalledWith(t("backend.questionGone"), composer);
   } finally { said.mockRestore(); view.close(); }
+});
+
+test("a room opens a stored file as a page and closes it when leaving the room", async () => {
+  const file = { id: "c".repeat(32) + ".txt", name: "log.txt", mime: "text/plain" };
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 24, text: "", member_id: null, created: 30, status: "done", attachments: [file] }] });
+  const view = await pane();
+  api.core.mockResolvedValueOnce({ kind: "text", name: file.name, text: "Room file" });
+  view.el.querySelector<HTMLElement>(".attachment-file")!.click(); await flush();
+  expect(view.el.querySelector(".is-page .pgv")?.textContent).toContain("Room file");
+  expect(view.el.querySelector(".pgv-pill")?.textContent).toBe("log.txt");
+  view.close();
+  expect(view.el.querySelector(".is-page")).toBeNull();
 });

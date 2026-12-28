@@ -62,7 +62,7 @@ const endingTurn = { ...memberWork, id: 503, status: "cancelled", question: "核
   steps: ["approval_required", "memory_refused", "secret_store", "url_not_seen"].map((reason, index) => ({
     kind: "tool", tool: ["local_exec", "memory_update", "local_exec", "show"][index], server: "Raphael",
     outcome: "blocked", reason, ms: 20, at_ms: 1792807155000 + index * 800 })) };
-const stopSlot = [wait('.composer[data-task-state]:not([data-task-state="idle"]) .cmp-voice svg'), check("composer-stop-slot")];
+const stopSlot = [wait('.composer[data-task-state]:not([data-task-state="idle"]) .cmp-stop svg'), check("composer-stop-slot")];
 const pendingReply = [type('.cmp-input', "請整理這週的研究重點。"), key("Enter"), rosterRefresh, ...stopSlot, check("pending-work")];
 const voiceReply = [{ action: "main-event", event: { type: "Dictation", phase: "listening", agent: true, member_id: 0 } },
   { action: "main-event", event: { type: "Dictation", phase: "processing", agent: true, member_id: 0 } }, ...quickOpen, rosterRefresh, ...stopSlot, check("pending-work")];
@@ -74,7 +74,7 @@ export default [
 
   scene("composer-stop-roster", "Roster refresh cannot repaint a restored running reply's Stop as an emblem", [rosterRefresh, ...stopSlot], { running: true }),
   { ...scene("composer-stop-pending", "A typed CLI request shares the running work line before its first turn", [...pendingReply, { action: "freeze-motion", at: 600 }, check("work-dots")], { stopPending: true }), motion: true },
-  scene("composer-stop-pending-result", "Stop cancels the pending request once without starting voice", [...pendingReply, click('.cmp-voice'), wait('.composer[data-task-state="idle"] .cmp-voice svg.i'), check("composer-stop-pending-result")], { stopPending: true }),
+  scene("composer-stop-pending-result", "Stop cancels the pending request once without starting voice", [...pendingReply, click('.cmp-stop'), wait('.composer[data-task-state="idle"] .cmp-voice svg.i'), check("composer-stop-pending-result")], { stopPending: true }),
   scene("composer-stop-voice", "Alt+Space processing remains stoppable as its transcript replaces recognition",
     [...voiceReply, { action: "main-event", event: { type: "AgentTurn", turn_id: 91, member_id: 0 } },
       wait('.tn[data-id="91"] .live-presence'), check("quick-question-transcript")],
@@ -103,7 +103,7 @@ export default [
     { action: "send-probe", throttle, measure: { name, enforce: false }, limits }], { askUntilAnswered: true, linkedThread: 60, linkedThreadURL: "https://x.com/someone/status/2115841281049940460" })),  scene("busy-team-room", "A room stays still while other members work", [room(1), wait('.au-room-thread .tn'),
     { action: "event-storm", selector: ".au-room-pane .ra-scroll", compareQuiet: true, limits: { replacedLines: 0, replacedCards: 0, replacedFaces: 0, fromBottom: 80, allReads: 6, memberReads: 6, longTaskMs: 600 } }], { linkedRoom: 24, linkedRoomText: "Sample reference", linkedRoomURL: "https://x.com/someone/status/2115841281049940460" }),
   scene("composer-stop-background", "A completed turn's live background task keeps Stop after roster refresh", [rosterRefresh, ...stopSlot], { running: true, stopBackground: true }),
-  scene("composer-stop-background-result", "The slot cancels its background worker and returns to voice", [rosterRefresh, ...stopSlot, key("Escape"), check("cancel-armed"), key("Escape"), wait('.composer[data-task-state="idle"] .cmp-voice svg.i'), check("composer-stop-background-result")], { running: true, stopBackground: true }),
+  scene("composer-stop-background-result", "Stop cancels its background worker and leaves the microphone", [rosterRefresh, ...stopSlot, key("Escape"), check("cancel-armed"), key("Escape"), wait('.composer[data-task-state="idle"] .cmp-voice svg.i'), check("composer-stop-background-result")], { running: true, stopBackground: true }),
   scene("admin-cli-draft-edit", "The common draft edits and removes sequential CLI proposals", adminDraftEdits, { adminApproval: "draft" }),
   scene("admin-draft-cancel", "Cancel discards every proposal without changing the roster", [wait('.draft-panel:not([hidden])'), click('[data-draft-act="cancel"]'), wait('.composer:not([hidden])'), check("admin-draft-cancel")], { adminApproval: "draft" }),
   scene("admin-draft-apply-result", "Apply settles once and updates the member column", [...adminDraftEdits, click('[data-draft-act="confirm"]'), wait('.draft-done'), click('[data-act="draft-done"]'), check("admin-edited-result")], { adminApproval: "draft" }),
@@ -115,8 +115,8 @@ export default [
   scene("raphael-typed-asks", "Typed questions name Raphael's one conversation and no quick destination, and the thread holds them with the Alt+Space question",
     [type(".composer .cmp-input", "整理這週的研究重點"), click(".cmp-send"),
       ...quickOpen, type(".composer .cmp-input", "那明天呢？"), click(".cmp-send"), check("raphael-typed-asks")]),
-  scene("quick-stop", "Stop in the gold slot takes back a running quick question no bubble answered yet and leaves what was typed before it alone",
-    [...quickOpen, wait('.composer[data-task-state="running"] .cmp-voice'), click('.composer[data-task-state="running"] .cmp-voice'),
+  scene("quick-stop", "Stop beside the microphone takes back a running quick question no bubble answered yet and leaves what was typed before it alone",
+    [...quickOpen, wait('.composer[data-task-state="running"] .cmp-stop'), click('.composer[data-task-state="running"] .cmp-stop'),
       waitGone('.tn[data-id="90"]'), check("quick-stop")], { quickRunning: true }),
   scene("chat-connect-gmail", "A task in Raphael's chat that needs Gmail shows Gmail's connector card below its reply",
     [wait('[data-connector="card-gmail"]'), check("connector-card")], { connectorCard: "gmail" }),
@@ -315,7 +315,7 @@ export default [
   scene("slash-after-words", "Slash menu opens on the message box's left edge for a slash typed after other words", [type(".composer .cmp-input", "請幫我整理這份報告"), type(".composer .cmp-input", "請幫我整理這份報告 /"), wait(".slash-menu"), check("slash-after-words")], slashAfterWords),
   scene("slash-after-words-pick", "Picking a name after words puts it where the slash was", [type(".composer .cmp-input", "請幫我整理這份報告 /"), wait(".slash-menu"), key("ArrowDown"), key("Tab"), check("slash-after-words-picked")], slashAfterWords),
   scene("slash-inside-word", "A slash inside an address or a word closes the menu and opens none", [type(".composer .cmp-input", "請看 /"), wait(".slash-menu"), type(".composer .cmp-input", "請看 https://example.com/review 或 a/b"), waitGone("#app-popover"), check("slash-inside-word")], slashAfterWords),
-  scene("composer-task-stop","Running private task uses the same composer slot", [wait('.composer[data-task-state="running"] .cmp-voice'), check('p04-task-slot')], {running:true}),
+  scene("composer-task-stop","A running private task shows Stop beside the microphone", [wait('.composer[data-task-state="running"] .cmp-stop'), check('p04-task-slot')], {running:true}),
   scene("running", "Conversation while a reply is being prepared", [wait('.live-presence'), check("conversation-running")], { running: true }),
   { ...scene("running-motion", "A reply that has just started: its dots move inside their row, held at the top of their bounce, and it says once what is happening", [wait('.live-presence'), { action: "freeze-motion", at: 600 }, check("work-dots")], { running: "fresh" }), motion: true },
   scene("admin-approval", "Raphael's approval survives a concurrent member question", [

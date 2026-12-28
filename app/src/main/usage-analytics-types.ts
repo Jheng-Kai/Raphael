@@ -1,5 +1,5 @@
 export interface CliAllowanceWindow {
-  period: "fiveHour" | "weekly" | "weeklyOpus" | "weeklySonnet";
+  period: "fiveHour" | "weekly" | "weeklyOpus" | "weeklySonnet" | "monthly";
   remaining_percent: number | null; resets_at: number | null;
   status?: "allowed" | "allowed_warning" | "rejected"; updated_at_ms?: number;
 }

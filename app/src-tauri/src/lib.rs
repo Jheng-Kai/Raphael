@@ -222,6 +222,7 @@ pub fn run() {
             commands::open_external_url,
             commands::clipboard_text,
             commands::open_attachment,
+            commands::attachment_bytes,
             commands::copy_attachment,
             commands::save_attachment,
             commands::save_picture,

@@ -64,7 +64,7 @@ export async function followProbe(page, { selector = ".mb-chat:not([hidden]) .ra
       }
       for (const [name, wait] of [["thinking", 400], ["working", 350], ["progress", 350], ["banner", 200]]) { await phase(name); await step(name); await pause(wait); }
       await phase("words");
-      for (let index = 1; index <= 8; index++) { await step(`words:${index}`); await pause(140); }
+      for (const start of [0, 3, 6]) { await step(`words:${start}`); await pause(370); }
       await phase("picture"); await step("picture"); await pause(300);
       await phase("done"); await step("done"); await pause(400);
       await phase("reaction"); await step("reaction");
@@ -140,14 +140,13 @@ function replyStep({ name, member }) {
     seen.turn.messages.push({ seq: seen.turn.messages.length + 1, kind: "media", text: JSON.stringify({ attachment: banner }), at_ms: now });
     emit({ type: "AgentTurn", turn_id: seen.turn.id, member_id: member });
   } else if (name.startsWith("words:")) {
-    seen.turn.text = words.slice(0, Number(name.slice(6))).join("\n\n");
+    const start = Number(name.slice(6)), text = words.slice(start, start + 3).join("\n\n");
+    seen.turn.messages.push({ seq: seen.turn.messages.length + 1, kind: "reply", text, at_ms: now });
     emit({ type: "AgentTurn", turn_id: seen.turn.id, member_id: member });
   } else if (name === "picture") {
     seen.turn.messages.push({ seq: seen.turn.messages.length + 1, kind: "media", text: JSON.stringify({ attachment: picture }), at_ms: now });
     emit({ type: "AgentTurn", turn_id: seen.turn.id, member_id: member });
   } else if (name === "done") {
-    const replies = [words.slice(0, 3).join("\n\n"), words.slice(3, 6).join("\n\n"), words.slice(6).join("\n\n")];
-    for (const text of replies) seen.turn.messages.push({ seq: seen.turn.messages.length + 1, kind: "reply", text, at_ms: now });
     Object.assign(seen.turn, { status: "done", prefix: "答", text: words.join("\n\n") });
     emit({ type: "AgentTurn", turn_id: seen.turn.id, member_id: member });
     emit({ type: "MemberActivity", member_id: member, state: "done" });

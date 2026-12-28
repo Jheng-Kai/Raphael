@@ -2,15 +2,16 @@ import asyncio
 import json
 import logging
 import re
-from pathlib import Path
 
 from ...failures import classify
 from ...services.attachments import Attachment, MAX_IMAGE_BYTES, sniff_ok
 from ...services.common import ServiceError
+from .codex_server import folder
 from .discovery import CliBrains
 from .drivers import CODEX_ISOLATION, toml_value
 from .models import read_settings
 from .process import Child, PrivateFiles
+from .signin import scoped
 
 REFERENCE = "@codex:gpt-image-2"
 NAME = "Codex (subscription)"
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def environment(source):
-    return {key: value for key, value in source.items()
+    return {key: value for key, value in scoped(source, "codex").items()
             if not any(word in key.upper() for word in (
                 "API_KEY", "ACCESS_TOKEN", "AUTH_TOKEN", "BASE_URL", "API_BASE", "API_KEY_HELPER"))
             and "openrouter" not in value.lower()}
@@ -35,14 +36,14 @@ class CodexImages:
         self._lock = asyncio.Lock()
 
     def choices(self):
-        if self._status != "ready" or self.brains.disconnected("codex"):
+        if self._status != "ready" or self.brains.disconnected("codex") or not self.brains.signins.current("codex").account:
             return []
         return [{"reference": REFERENCE, "id": "gpt-image-2", "name": NAME, "provider": "codex",
                  "media": ["image"], "image_input": False, "generation_only": True,
                  "billing_source": "subscription"}]
 
     def _home(self):
-        return Path(self.brains.environ.get("CODEX_HOME") or self.brains.home / ".codex")
+        return folder(self.brains.home, self.brains.environ)
 
     async def refresh(self):
         async with self._probe_lock:
@@ -61,28 +62,10 @@ class CodexImages:
         command = await asyncio.to_thread(self.brains.command, "codex")
         if not command:
             return "cli_missing"
-        child = self.child([*command, "login", "status"],
-                           environ=environment(self.brains.environ))
-        try:
-            async with asyncio.timeout(15):
-                await child.start()
-                raw = await child.process.stdout.read(65536)
-                code = await child.process.wait()
-                await child._stderr
-                lines = [line.strip() for line in (raw.lower() + b"\n" + child.stderr_tail.lower()).splitlines()]
-                if code == 0:
-                    if b"logged in using chatgpt" in lines:
-                        return "ready"
-                    if any(line.startswith((b"logged in using an api key", b"logged in using api key")) for line in lines):
-                        return "api_key_login"
-                    return "not_a_chatgpt_login"
-                return "signed_out" if b"not logged in" in lines else "login_status_failed"
-        except TimeoutError:
-            return "login_status_timeout"
-        except (OSError, ValueError):
-            return "cli_launch_failed"
-        finally:
-            await child.kill()
+        signed = await asyncio.to_thread(self.brains.logged_in, "codex")
+        if not signed:
+            return "signed_out" if signed is False else "login_status_failed"
+        return "api_key_login" if self.brains.signins.current("codex").paid else "ready"
 
     async def generate(self, prompt, *, square=False, charge=None):
         async with self._lock:

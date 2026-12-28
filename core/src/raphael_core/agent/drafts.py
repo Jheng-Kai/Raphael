@@ -261,12 +261,14 @@ class DraftStore:
                     found.setdefault(turn_id, []).append(draft)
         return found
 
-    def open_in_chat(self, holder_id: int, conversation_id: int | None, kind: str | None = None) -> Draft | None:
+    def open_in_chat(self, holder_id: int, conversation_id: int | None, kind: str | None = None, chat_id=None) -> Draft | None:
+        place = ("turn_id IN (SELECT turn_id FROM agent_side_chat WHERE chat_id=?)" if chat_id else
+                 "NOT EXISTS (SELECT 1 FROM agent_turns WHERE id=email_drafts.turn_id AND (scope='room' OR source='panel'))")
         row = self._conn.execute(
             f"SELECT {_COLUMNS} FROM email_drafts WHERE holder_id=? AND conversation_id IS ? AND state='draft'"
             " AND (? IS NULL OR kind=?)"
-            " AND NOT EXISTS (SELECT 1 FROM agent_turns WHERE id=email_drafts.turn_id AND scope='room')"
-            " ORDER BY created_at_ms DESC, rowid DESC LIMIT 1", (holder_id, conversation_id, kind, kind)).fetchone()
+            f" AND {place} ORDER BY created_at_ms DESC, rowid DESC LIMIT 1",
+            (holder_id, conversation_id, kind, kind, *([chat_id] if chat_id else []))).fetchone()
         return None if row is None else _draft(row)
 
     def open_in_room(self, holder_id: int, room_id: int, thread_id: int | None) -> Draft | None:
@@ -405,7 +407,7 @@ class EmailDrafts:
     def write(self, *, author_id: int, turn_id: int, conversation_id: int | None, language: str, to: str, cc: str, subject: str,
               body: str, via: str | None, hand_to: str | None, revise: bool, kind: str = "email") -> tuple[Draft, str]:
         origin = self._history.get(turn_id)
-        if kind not in ('email', 'slack') or (kind == 'slack' and (origin is None or origin.scope != 'private')):
+        if kind not in ('email', 'slack') or (kind == 'slack' and (origin is None or not origin.owner_chat)):
             raise DraftError('private_chat_only')
         offer = None
         if hand_to:
@@ -414,10 +416,9 @@ class EmailDrafts:
                 raise DraftError("unknown_member")
         existing = None
         if revise:
-            origin = self._history.get(turn_id)
             existing = (self.store.open_in_room(author_id, origin.room_id, origin.thread_id)
                         if origin is not None and origin.scope == "room"
-                        else self.store.open_in_chat(author_id, conversation_id, kind))
+                        else self.store.open_in_chat(author_id, conversation_id, kind, origin.chat_id if origin else None))
         draft = None
         if existing is not None and (existing.author_id != author_id or existing.kind != kind):
             existing = None
@@ -466,7 +467,7 @@ class EmailDrafts:
         if draft is None or self._conn.execute("SELECT 1 FROM agent_turns WHERE id=?", (draft.turn_id,)).fetchone() is None:
             raise invalid_params("There is no such draft")
         origin = self._history.get(draft.turn_id)
-        if draft.kind == 'slack' and origin.scope != 'private':
+        if draft.kind == 'slack' and not origin.owner_chat:
             raise invalid_params('Slack drafts require a private conversation')
         return draft
 

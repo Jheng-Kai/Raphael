@@ -50,7 +50,7 @@ async def test_self_lane_reads_private_context_and_reports_a_short_card_once(mee
     history.add(session_id='old',question='PRIVATE-CONTEXT',route='answer',prefix='',text='Known privately.',status='done')
     request = {'member_id':0,'stage_id':'review','request':'Review this in private.','done_when':'A written review; no file required.'}
     written = 'The review confirms the sequence and documents its evidence and remaining limits. ' * 12
-    rig.client.replies.extend([turn(calls=[call('handoff',request)]),report(written)])
+    rig.client.replies.extend([turn("Private plan.", [call('handoff',request)]),report(written)])
     await rooms._send({'room_id':room['id'],'text':'@Raphael review','request_id':'self','ui_language':'en'})
     await until(lambda:rig.conn.execute("SELECT 1 FROM room_messages WHERE kind='report'").fetchone())
     task = rig.service._store.get(rig.conn.execute("SELECT id FROM worker_tasks WHERE mode='work'").fetchone()[0])
@@ -59,11 +59,12 @@ async def test_self_lane_reads_private_context_and_reports_a_short_card_once(mee
     assert task.room_id is None and private.room_id is None and task.report_room_id == room['id']
     assert task.parent_task_id is None and task.quiet
     assert 'PRIVATE-CONTEXT' in str(rig.client.chat_calls[1]['messages'])
-    assert {t['function']['name'] for t in rig.client.chat_calls[0]['tools']} == {'handoff','room_post','ask_member','work_status','set_alarm'}
+    assert {t['function']['name'] for t in rig.client.chat_calls[0]['tools']} == {'handoff','room_post','ask_member','work_status','set_alarm','send_message'}
     response = await rooms._messages({'room_id':room['id']})
     card = next(m for m in response['messages'] if m['kind']=='report')
     assert card['member_id']==0 and card['status']=='done' and len(card['text'])<=600
     assert 'turn' not in card and card['report']['work_turn_id']==private.id
+    assert not rig.conn.execute("SELECT 1 FROM room_messages WHERE text LIKE '%Private plan.%'").fetchone()
     rig.service._deliver_handoffs()
     await rooms.wait_idle()
     assert rig.conn.execute("SELECT COUNT(*) FROM room_messages WHERE kind='report'").fetchone()[0]==1
@@ -438,19 +439,46 @@ async def test_a_room_member_can_finish_with_a_reaction_on_the_original_message(
 
 
 async def test_a_room_offer_search_uses_the_same_private_work_path_as_web_search(meeting):
-    from services.test_offers import SHOP, product, rig as make_tools
+    from services.test_offers import URL, site
     rig, members, rooms, room, member = meeting
     requests = []
-    rig.tools.services = make_tools(rig.conn, {"structuredContent": {"products": [product()]}}, requests).services
-    assert rig.gate.remember("search_products", SHOP, "en", None, rig.gate.scopes("search_products", SHOP))
-    request = {"member_id": 0, "stage_id": "compare", "request": "Find a hat.", "done_when": "Give the offer."}
+    rig.tools.services = site(rig.conn, requests).services
+    request = {"member_id": 0, "stage_id": "compare", "request": f"Find a hat at {URL}", "done_when": "Give the offer."}
     rig.client.replies.extend([turn(calls=[call("handoff", request)]),
                                turn(calls=[call("find_tools", {"query": "products"})]),
-                               turn(calls=[call("use_tool", {"name": "search_products", "arguments": SHOP})]),
+                               turn(calls=[call("use_tool", {"name": "read_offers", "arguments": {"urls": [URL]}})]),
                                report("Loom has a linen hat.")])
-    await rooms._send({"room_id": room["id"], "text": "@Raphael find a hat", "request_id": "offer", "ui_language": "en"})
+    await rooms._send({"room_id": room["id"], "text": f"@Raphael find a hat at {URL}", "request_id": "offer", "ui_language": "en"})
     await until(lambda: rig.conn.execute("SELECT 1 FROM room_messages WHERE kind='report'").fetchone())
     assert len(requests) == 1
-    assert "search_products" in str(rig.client.chat_calls[2]["messages"])
+    assert "read_offers" in str(rig.client.chat_calls[2]["messages"])
     assert "card_use" in str(rig.client.chat_calls[3]["messages"]) and "Loom" in str(rig.client.chat_calls[3]["messages"])
     await rooms.wait_idle()
+
+
+async def test_room_messages_arrive_whole_before_the_turn_finishes(meeting):
+    rig, members, rooms, room, alice = meeting
+    release = asyncio.Event()
+    entered = asyncio.Event()
+
+    async def finish(**request):
+        entered.set()
+        await release.wait()
+        return turn("Private last words.")
+
+    rig.client.replies = [turn("Private.", [call("send_message", {"message": "First."}),
+                                           call("send_message", {"message": "Second.", "end_turn": True}),
+                                           call("send_message", {"message": "Once more."})]), finish]
+    await rooms._send({"room_id": room["id"], "text": "@" + alice.name + " check status", "request_id": "early"})
+    try:
+        await asyncio.wait_for(entered.wait(), 4)
+        history = AgentHistory(rig.conn)
+        [origin] = rig.conn.execute("SELECT turn_id FROM room_messages WHERE member_id=?", (alice.id,)).fetchone()
+        assert history.get(origin).status == "running"
+        assert [m["text"] for m in history.messages([origin])[origin] if m["kind"] == "reply"] == ["First.", "Second."]
+    finally:
+        release.set()
+    await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
+    assert not rig.client.reminders.calls
+    assert history.get(origin).text == "First.\n\nSecond."
+    assert len([m for m in history.messages([origin])[origin] if m["kind"] == "reply"]) == 2

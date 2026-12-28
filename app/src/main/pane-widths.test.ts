@@ -214,6 +214,35 @@ test("a panel held off centre stays open at 240 and closes below it at fractiona
   expect(document.querySelector(".edge-shield")).toBeNull();
 });
 
+test("a side chat keeps the Details width through opening, resizing, back and close", () => {
+  setPixelGrid(1.4);
+  const { shell, shown, panel } = mount(1500);
+  const details = shown();
+  expect(details[1] * 1.4).toBeCloseTo(422);
+  windowWidth(660);
+  const narrow = shown();
+  windowWidth(1500);
+  shell.sideChat();
+  expect(shell.details.querySelector(".side-chat")).toBeTruthy();
+  expect(shown()).toEqual(details);
+  windowWidth(660);
+  expect(shown()).toEqual(narrow);
+  windowWidth(1500);
+  expect(shown()).toEqual(details);
+  shell.details.querySelector<HTMLButtonElement>(".side-chat .back-button")!.click();
+  expect(shown()).toEqual(details);
+  expect(localStorage.getItem(panelKey)).toBeNull();
+  drag(panel, 1199, 1080);
+  const custom = shown();
+  expect(custom[1]).toBeGreaterThan(details[1]);
+  shell.sideChat();
+  expect(shown()).toEqual(custom);
+  shell.setDetails(false);
+  shell.setDetails(true);
+  expect(shell.details.querySelector(".side-chat")).toBeNull();
+  expect(shown()).toEqual(custom);
+});
+
 test("the unsaved panel follows the 301 px default on every grid and after clearing a drag", () => {
   const { panel, shown } = mount(1500);
   for (const [scale, pixels] of [[1, 302], [1.4, 422], [1.25, 376], [2, 602]]) {

@@ -3,7 +3,7 @@ import type { MessageKey } from "../i18n/zh-TW";
 
 import { type InventoryView, appOf, isConnected } from "../apps-inventory";
 import { spinnerHTML } from "../loading";
-import { CLIS, type CliBrainsView } from "../cli-brains";
+import { CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
 import { composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
 import { popularServices } from "./helpers";
@@ -130,12 +130,12 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
     const cli = v.clis.find((c) => c.id === known.id);
     const ready = !waiting && !!cli?.available;
     const label = t(cli?.installed ? "providers.connect" : "brains.install");
-    const version = versionOf(cli?.version);
+    const version = ready ? versionOf(cli?.version) : "";
     cards.push({
       id: known.id,
       mark: providerMark(known.mark),
       name: known.name,
-      line: waiting ? waitLine : ready ? [t("brains.ready"), version].filter(Boolean).join(" · ") : t(cli?.disconnected ? "brains.disconnected" : !cli?.installed ? "brains.missing" : "brains.signedOut"),
+      line: waiting ? waitLine : [cliStatus(cli), version].filter(Boolean).join(" · "),
       ready,
       action: waiting || ready ? null : { label, attrs: ` data-cli="${known.id}" data-k="cli:${known.id}" aria-label="${esc(`${label} ${known.name}`)}"${v.busy ? " disabled" : ""}` },
     });

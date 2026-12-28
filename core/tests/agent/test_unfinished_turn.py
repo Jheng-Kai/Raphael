@@ -21,14 +21,14 @@ from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.services.attachments import checked
 from raphael_core.worker.tool_results import ResultClass
 from .test_cli_recovery import recovery_rig
-from .test_narration import chat, use
+from .test_narration import chat, send, use
 from .test_permission_cards import finished, owner, typed
 from .test_plugins import plugins
 from .test_service import make_rig
 
 
 QUESTION = "Check the delivery record."
-RESUME = "First check what was already done. Do not redo finished work."
+RESUME = "First check what was already done. Do not redo finished work. Write in the language you use with the owner."
 
 
 def retry(rig, turn, **fields):
@@ -379,3 +379,16 @@ async def test_try_again_replays_a_completed_write_and_asks_again_for_the_pendin
     assert "Saved entry 1." in str(client.chat_calls[-1]["messages"])
     await restarted.confirm(new["confirm"]["id"])
     assert written == ["first", "second"]
+
+
+async def test_resuming_after_restart_does_not_send_the_committed_message_again(make_rig, client):
+    rig = make_rig()
+    turn = rig.seed(QUESTION, "", status="running")
+    rig.history.add_message(turn, "reply", "I found the depot.")
+    restarted = make_rig()
+    client.chats = [chat("Private.", send("I found the depot."), send("It arrived.")), chat("Private again.")]
+    await retry(restarted, turn)
+    turns = await restarted.turns()
+    assert len(turns) == 2
+    assert [m["text"] for row in reversed(turns) for m in row["messages"] if m["kind"] == "reply"] == [
+        "I found the depot.", "It arrived."]

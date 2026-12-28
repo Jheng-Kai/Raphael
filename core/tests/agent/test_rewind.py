@@ -4,6 +4,7 @@ import json
 import re
 
 import pytest
+from harness_kit import cli_send
 
 from raphael_core.agent import rewind as going_back
 from raphael_core.agent.cli import loop as cli
@@ -84,7 +85,8 @@ async def test_after_restart_the_next_request_has_only_kept_history(make_rig, cl
     async def run(driver, **kwargs):
         calls.append(kwargs)
         yield Event("session", "new")
-        yield Event("final", "Ready.")
+        await cli_send(kwargs, "Ready.")
+        yield Event("final", "Private.")
 
     if brain:
         model = f"cli:{brain}"
@@ -315,7 +317,7 @@ async def test_every_column_that_points_at_a_message_is_decided_for_going_back(m
                "room_exchanges.active_turn", "room_messages.turn_id", "room_reply_intents.turn_id", "secret_cards.turn_id",
                "proactive_tasks.plan_turn_id", "proactive_tasks.report_turn_id", "proactive_tasks.run_turn_id",
                "task_outbox.destination_turn_id", "worker_tasks.source_turn_id", "worker_tasks.turn_id"}
-    removed_or_kept = {"agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
+    removed_or_kept = {"agent_side_chat.through_turn", "agent_side_chat.turn_id", "agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
                        "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id", "agent_inbox.steered_into",
                        "attachment_owners.source_turn", "member_unread.unread_from", "run_metrics.run_id",
                        "conversation_summaries.through_turn_id", "message_reactions.turn_id", "messaging_card_accounts.turn_id",

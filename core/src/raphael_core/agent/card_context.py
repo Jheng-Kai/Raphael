@@ -79,6 +79,21 @@ def _label(value):
     return json.dumps(str(value)[:240], ensure_ascii=False)
 
 
+async def setup_closed(loop, card):
+    if loop is None or loop.owner_turn_id != card.turn_id or loop.owner_input.closed:
+        return
+    name = card.server_id if card.kind == "key" else card.name
+    if name not in loop.waiting_secrets:
+        return
+    loop.waiting_secrets.remove(name)
+    note = (f"[App update: The setup card for {_label(name)} was closed without saving. "
+            "Do not wait for it or ask again. Continue the rest of the work.]")
+    if hasattr(loop, "setup_closed"):
+        await loop.setup_closed(note)
+    else:
+        loop.owner_input.add(note, harness_note=True)
+
+
 def _fact(table, row, now_ms):
     state = row["state"] if "state" in row.keys() else ""
     if (state in ("pending", "waiting", "authorizing", "control") and "expires_at_ms" in row.keys()

@@ -3,7 +3,7 @@ import { esc } from "./ui";
 import { waitingTurn, type ThreadItem } from "./conversation";
 import { ownerQuestionHTML, standsLast } from "./permission-card";
 import type { ThreadLine } from "./thread-diff";
-import type { WaitingCommand } from "./waiting-commands";
+import { delegateGroupHTML } from "./delegate-line";
 import type { AgentTurn, OwnerQuestion } from "./types";
 
 export function standingQuestions(turns: readonly AgentTurn[], pending: readonly OwnerQuestion[]): OwnerQuestion[] {
@@ -15,7 +15,8 @@ export function standingQuestions(turns: readonly AgentTurn[], pending: readonly
 const row = (kind: string, body: string): string => `<li class="tn ${kind}"><div class="ra"><div class="ra-body">${body}</div></div></li>`;
 
 export function endThread(out: ThreadLine[], end: {
-  commands?: readonly WaitingCommand[];
+  turns?: readonly AgentTurn[];
+  commands?: number;
   plan?: { key: string; body: string };
   presence: { key: string; live?: string; after?: string; under?: string };
   cards: readonly OwnerQuestion[];
@@ -28,10 +29,13 @@ export function endThread(out: ThreadLine[], end: {
     const at = presence.after === undefined ? out.length : out.findIndex(line => line.key === presence.after) + 1;
     out.splice(at, 0, { key: presence.key, html: row("tn-presence", presence.live) });
   }
-  const waiting = end.commands?.length ?? 0;
-  if (waiting) {
-    const count = waiting > 1 ? ` · ${waiting}` : "";
-    out.push({ key: "commands", html: row("tn-command", `<button type="button" class="btn event-count" data-act="waiting-commands" data-k="waiting-commands" aria-haspopup="dialog">${esc(t("chat.waitingCommand"))}${count}</button>`) });
+  for (const turn of end.turns ?? []) {
+    const body = delegateGroupHTML(turn, "bottom");
+    if (body) out.push({ key: `delegates:${turn.id}`, html: row("tn-delegates", body) });
+  }
+  if (end.commands) {
+    const words = end.commands === 1 ? t("chat.commandRunning") : t("chat.commandsRunning", { p0: end.commands });
+    out.push({ key: "commands", html: row("tn-command", `<span>${esc(words)}</span>`) });
   }
   if (!cards.length) return;
   const unread = new Set(["hearing", ...end.sent.map(sent => sent.key), ...end.items.flatMap(item => item.kind === "turn" && waitingTurn(item.turn) ? [item.key] : [])]);

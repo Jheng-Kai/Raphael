@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
 import { cardFailure } from "./card";
-import { carryTyped, secretCardHTML, secretResumedLineHTML } from "./secret-card";
+import { carryTyped, secretCardHTML, secretResumedLineHTML, secretStateText } from "./secret-card";
 import { mcpProposalHTML } from "./mcp-proposal";
 import { SERVICE_ICONS } from "./service-icons";
 import { emptyTimelineState, turnHTML, type TurnLook } from "./timeline";
@@ -68,11 +68,30 @@ describe("a secret card", () => {
   test("expired service, key and bot requests say Expired with a neutral status and no actions", () => {
     const host = document.createElement("div");
     for (const extra of [{}, { key: true }, { platform: "slack" as const }]) {
+      const closed = card({ ...extra, state: "cancelled" });
+      host.innerHTML = secretCardHTML(closed);
+      expect(secretStateText(closed)).toBe(t("ownerQuestion.left"));
+      expect(host.querySelector(".card-status.is-ready")?.textContent).toBe(t("ownerQuestion.left"));
+      expect(host.querySelector(".is-done, .card-actions, input")).toBeNull();
+      host.innerHTML = secretCardHTML(card({ ...extra, state: "saved" }));
+      expect(host.querySelector(".card-status.is-done")?.textContent).toBe(t("cards.done"));
       host.innerHTML = secretCardHTML(card({ ...extra, state: "expired" }));
       expect(host.querySelector(".card-status.is-ready")?.textContent).toBe(t("cards.expired"));
       expect(host.querySelector(".is-done, .card-actions, input")).toBeNull();
       host.innerHTML = secretCardHTML(card({ ...extra, state: "resumed" }));
       expect(host.querySelector(".card-status.is-done")?.textContent).toBe(t("cards.done"));
+    }
+  });
+
+  test("closing a setup card during work leaves the request running and shows a neutral outcome", () => {
+    for (const extra of [{ key: true }, { login: true }, {}]) {
+      const active = turn({ session_id: "active", status: "running", text: "", secrets: [card(extra)] });
+      document.body.innerHTML = turnHTML(active, emptyTimelineState(), false, LOOK);
+      expect(document.querySelector('[data-card-close="k1"]')).not.toBeNull();
+      expect(document.querySelector('[data-act="cancel-secret-turn"]')).toBeNull();
+      document.body.innerHTML = turnHTML({ ...active, secrets: [card({ ...extra, state: "cancelled" })] }, emptyTimelineState(), false, LOOK);
+      expect(document.querySelector(".secret-card .card-status.is-ready")?.textContent).toBe(t("ownerQuestion.left"));
+      expect(document.querySelector(".secret-card .is-done, .secret-card input")).toBeNull();
     }
   });
 
@@ -99,7 +118,7 @@ describe("a secret card", () => {
     expect(notResumed).not.toContain("<input");
     expect(visible(secretCardHTML(card({ state: "failed", error: "unheard-of" })))).toContain(t("card.keyVault"));
     expect(visible(secretCardHTML(card({ state: "expired" })))).toContain("已逾時，這項工作沒有繼續");
-    expect(visible(secretCardHTML(card({ state: "cancelled" })))).toContain("已停止，這項工作沒有繼續");
+    expect(visible(secretCardHTML(card({ state: "cancelled" })))).toContain(t("ownerQuestion.left"));
     const skipped = secretCardHTML(card({ state: "cancelled", error: "skipped" }));
     expect(visible(skipped)).toBe("Notion 未回答");
     expect(skipped).not.toContain("<input");
@@ -132,7 +151,7 @@ describe("a turn with a secret card", () => {
     const html = turnHTML(resumed, emptyTimelineState(), false, LOOK);
     expect(html).not.toContain("owner-message");
     expect(html).toContain('data-resumed="10"');
-    expect(visible(secretResumedLineHTML(resumed))).toBe("Notion 的金鑰已儲存，繼續原本的工作");
+    expect(visible(secretResumedLineHTML(resumed))).toBe("已儲存 Notion 的金鑰");
     expect(html).toContain(SERVICE_ICONS.notion.path);
     expect(secretResumedLineHTML(turn())).toBe("");
   });

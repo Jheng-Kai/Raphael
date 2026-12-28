@@ -37,9 +37,8 @@ including ruler pairs and the member/group recording buttons at equal widths/the
 
 ## Gotchas
 
-The group retains its browser capture boundary because native hotkey voice routing captures
-a private member/conversation destination and its shell/overlay event lifecycle. Reusing it
-for a group would require a separate destination and delivery/cancellation protocol. Both
-paths use brain.finalize_dictation with purpose=agent; group retries retain composer
-correction evidence until successful delivery. No native permission or microphone is used
-in look: audio input is fake at its browser boundary.
+Private, side, group and thread composers share the shell recording path and recording row (R-VC-05, R-VC-06).
+The group scene simulates listening on the requesting channel. Check the wave, the neutral draft Stop in toggle mode
+and the filled Send control at the same position in both themes. Release in hold mode sends without a draft button.
+A failed group send keeps correction evidence until successful delivery. A real microphone and the native overlay
+need a separate device check.

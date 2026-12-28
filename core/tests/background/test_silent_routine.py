@@ -7,7 +7,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.background.final import ends_silent
 from raphael_core.background.service import ROUTINE_REPORT, ROUTINE_SILENT
 
-from .conftest import report, turn, until, use
+from .conftest import call, report, turn, until, use
 from .test_members import ended
 from .test_room_cli import scripted_cli
 from .test_routine_places import EXPIRED, claude_brains, cleaned, reruns
@@ -63,7 +63,8 @@ def patrol(make_rig, conn):
 @pytest.mark.parametrize("words", ["(pass)", "Checked three lists.\n\n(pass)"])
 async def test_a_silent_run_with_nothing_new_leaves_only_its_cost(patrol, words):
     task, said = await patrol.runs(report(words))
-    assert (task.state, task.report_text, said.status, said.text, said.detail) == ("done", "", "withdrawn", "", None)
+    assert (task.state, task.report_text, said.status, said.text, said.detail) == ("done", "", "done", "", None)
+    assert patrol.history.silent(said.id)
     assert said.cost_usd > 0 and patrol.shown() == [] and patrol.rig.reports() == []
     assert patrol.rig.service._store.for_brief(0, 5) == []
 
@@ -75,9 +76,15 @@ async def test_a_silent_run_with_something_new_is_shown(patrol):
 
 
 async def test_a_run_that_is_not_silent_is_asked_for_its_report_and_always_shown(patrol):
-    _, said = await patrol.runs(report("(pass)"), silent=False)
-    assert said.status == "done" and patrol.shown() == [said.id]
+    _, said = await patrol.runs(report("Nothing changed."), silent=False)
+    assert said.status == "done" and patrol.shown() == [said.id] and said.text == "Nothing changed."
     assert ROUTINE_REPORT in patrol.told() and ROUTINE_SILENT not in patrol.told()
+
+
+async def test_a_pass_is_never_spoken_even_when_the_report_was_requested(patrol):
+    task, said = await patrol.runs(report("(pass)"), silent=False)
+    assert task.state == "done" and not task.full_report
+    assert said.status == "done" and not said.text and not patrol.shown() and not patrol.rig.reports()
 
 
 async def test_a_silent_run_that_is_stopped_leaves_nothing(patrol):
@@ -126,7 +133,7 @@ async def test_a_silent_run_a_sign_in_refused_runs_again_in_silence_once_the_sig
     assert patrol.shown() == []
     [again] = reruns(patrol.rig).values()
     task = await ended(patrol.rig, again)
-    assert task.state == "done" and patrol.shown() == [] and patrol.history.get(task.turn_id).status == "withdrawn"
+    assert task.state == "done" and patrol.shown() == [] and patrol.history.get(task.turn_id).status == "done" and patrol.history.silent(task.turn_id)
 
 
 async def test_a_run_after_silent_ones_is_told_what_the_last_one_that_spoke_said(patrol):
@@ -140,16 +147,39 @@ async def test_a_run_after_silent_ones_is_told_what_the_last_one_that_spoke_said
     assert after_silence["last_run"]["report"] == "(pass)" and "Two lists changed." in after_silence["last_report"]["report"]
 
 
-@pytest.mark.parametrize('manual,refused,quiet', [(False, False, True), (True, False, False), (False, True, False)])
-async def test_personal_runs_can_withhold_only_complete_automatic_checks(patrol, manual, refused, quiet):
-    from .conftest import call
+@pytest.mark.parametrize("refused", [True, False])
+async def test_personal_runs_can_withhold_only_complete_automatic_checks(patrol, refused):
+    await personal_check(patrol, False, refused)
+
+
+@pytest.mark.parametrize("refused", [True, False])
+async def test_a_manual_run_is_asked_to_report_but_never_publishes_the_marker(patrol, refused):
+    from raphael_core.background.routine_outcome import MANUAL
+    await personal_check(patrol, True, refused)
+    assert MANUAL in patrol.told()
+
+
+@pytest.mark.parametrize("manual", [False, True])
+async def test_a_quiet_result_that_needed_no_call_finishes_normally(patrol, manual):
+    task, shown = patrol.starts(report("(pass)"), silent=False)
+    with patrol.conn:
+        patrol.conn.execute("UPDATE routine_runs SET trigger_json=? WHERE turn_id=?", (json.dumps({"manual": manual}), shown))
+    work = await ended(patrol.rig, task)
+    assert work.state == "done" and not work.full_report
+    assert patrol.history.get(shown).status == "done" and patrol.history.silent(shown)
+    assert not patrol.shown() and not patrol.rig.reports()
+
+
+async def personal_check(patrol, manual, refused):
+    quiet = not refused
     steps = [turn('', [use('nothing_like_it', {}, 'c0')])] if refused else []
     task, shown = patrol.starts(*steps, turn('', [call('local_time', {}, 'c1')]), report('(pass)'), silent=False)
     with patrol.conn:
         patrol.conn.execute('UPDATE routine_runs SET trigger_json=? WHERE turn_id=?', (json.dumps(dict(manual=manual)), shown))
     work = await ended(patrol.rig, task)
     said = patrol.history.get(shown)
-    assert (said.status == 'withdrawn') == quiet
+    assert said.status == ("done" if quiet else "error")
+    assert patrol.history.silent(shown) == quiet
     assert (work.state == 'done') == quiet
     assert bool(said.text) != quiet and '(pass)' not in said.text
     assert bool(patrol.shown()) != quiet
@@ -168,7 +198,8 @@ async def test_a_check_needs_only_the_last_result_of_each_step(patrol, corrected
         patrol.conn.execute("UPDATE routine_runs SET trigger_json=? WHERE turn_id=?", (json.dumps(dict(manual=False)), shown))
     work = await ended(patrol.rig, task)
     said = patrol.history.get(shown)
-    assert (said.status == "withdrawn") == corrected
+    assert said.status == ("done" if corrected else "error")
+    assert patrol.history.silent(shown) == corrected
     assert (work.state == "done") == corrected
     if not corrected:
         from raphael_core.background.routine_words import INCOMPLETE
@@ -193,4 +224,13 @@ async def test_a_failed_check_can_recover_only_on_the_same_tool(patrol, recovere
     result = await ended(patrol.rig, task)
     assert lookup.await_count == (2 if recovered else 1)
     assert (result.state == "done") == recovered
-    assert (patrol.history.get(shown).status == "withdrawn") == recovered
+    assert patrol.history.get(shown).status == ("done" if recovered else "error")
+    assert patrol.history.silent(shown) == recovered
+
+
+async def test_a_sent_report_stands_once_and_the_routines_final_text_stays_private(patrol):
+    first = turn("Hidden", [call("send_message", {"message": "Two lists changed."})])
+    task, shown = await patrol.runs(first, turn("Private note."))
+    assert shown.text == task.report_text == "Two lists changed."
+    assert [m["text"] for m in patrol.history.messages([shown.id])[shown.id] if m["kind"] == "reply"] == [shown.text]
+    assert task.tool_calls == 0

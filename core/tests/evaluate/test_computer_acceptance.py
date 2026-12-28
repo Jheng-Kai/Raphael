@@ -2007,6 +2007,15 @@ async def test_the_image_update_commands_pass_only_while_it_runs_and_only_for_it
             await guard.authorize(args)
 
 
+def isolate_image_update(run, monkeypatch):
+    from unittest.mock import AsyncMock
+    async def computer(count, largest):
+        run.record(f"{count} screens fake", "ok", "fake computer only")
+    monkeypatch.setattr(run, "computer", computer)
+    monkeypatch.setattr(run, "previous", AsyncMock(return_value=None))
+    monkeypatch.setattr(run, "relocation", AsyncMock(return_value="fake move only"))
+
+
 async def test_the_image_update_check_never_touches_an_image_outside_its_own_repository(tmp_path, monkeypatch):
     runner = FakeDocker()
     owners = {f"raphael/cua-local-vm:driver-0.37.0-v{layer}": {"Id": "sha256:" + str(layer % 10) * 64,
@@ -2014,15 +2023,7 @@ async def test_the_image_update_check_never_touches_an_image_outside_its_own_rep
     runner.images.update({**owners, "someone/else:latest": {"Id": "sha256:" + "f" * 64, "Config": {"Labels": {}}}})
     before = {tag: dict(image) for tag, image in runner.images.items()}
     run = acceptance.Acceptance(runner)
-    async def computer(count, largest):
-        run.record(f"{count} screens fake", "ok", "fake computer only")
-    async def no_previous():
-        pass
-    async def relocation():
-        return "fake move only"
-    monkeypatch.setattr(run, "computer", computer)
-    monkeypatch.setattr(run, "previous", no_previous)
-    monkeypatch.setattr(run, "relocation", relocation)
+    isolate_image_update(run, monkeypatch)
     original = vm.IMAGE, vm.REPOSITORY
     assert await run.run([1], shared=False) == 0
     rows = {row["name"]: row for row in run.results if row["name"].startswith("image update")}
@@ -2050,9 +2051,7 @@ async def test_a_failed_image_update_check_skips_the_rest_and_still_tidies_and_r
         return await runner(args, **kwargs)
 
     run = acceptance.Acceptance(no_record)
-    async def computer(count, largest):
-        run.record(f"{count} screens fake", "ok", "fake computer only")
-    monkeypatch.setattr(run, "computer", computer)
+    isolate_image_update(run, monkeypatch)
     original = vm.IMAGE, vm.REPOSITORY
     assert await run.run([1], shared=False) == 1
     results = {row["name"]: row["result"] for row in run.results if row["name"].startswith("image update")}

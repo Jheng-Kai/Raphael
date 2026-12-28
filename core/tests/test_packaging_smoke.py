@@ -154,7 +154,7 @@ def test_the_second_pass_hands_a_task_to_a_worker_the_core_starts(report):
     assert [h["text"] for h in handed] == ["Handed to the background."]
     histories = [c["response"]["result"] for c in report["calls"] if c["method"] == "agent.history.list"]
     [delegated] = [t for t in histories[-1]["turns"] if t["route"] == "delegate"]
-    assert [s["kind"] for s in delegated["steps"]] == ["model", "tool", "model"]
+    assert [s["kind"] for s in delegated["steps"]] == ["model", "tool", "model", "model"]
 
 
 def test_the_third_pass_starts_the_worker_by_itself_and_it_ends_with_its_stdin(report):

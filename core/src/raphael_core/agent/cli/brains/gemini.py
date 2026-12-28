@@ -1,6 +1,8 @@
 from pathlib import Path
 
 from .. import drivers
+from ..models import ANSI
+from ..signin import Login, output
 from .base import Brain
 from ....brain.meter import antigravity as antigravity_usage
 
@@ -10,18 +12,34 @@ class Gemini(Brain):
     searches = True
     executable = "agy"
     low_priority = False
-    listing_signs_in = True
+    login = ("login",)
     purge = "*/cli/*/gemini/home/.gemini/config/mcp_config.json"
 
     def roots(self, brains):
         return [Path(brains.environ["LOCALAPPDATA"]) / "agy" / "bin"] if brains.environ.get("LOCALAPPDATA") else []
 
+    def credential_files(self, brains):
+        return (Path(brains.home) / ".gemini" / "antigravity-cli" / "antigravity-oauth-token",)
+
     def store(self, brains):
         return brains._credentials
 
-    def stored(self, brains, item):
-        verdict = brains._verdict.get(self.id)
-        return verdict[0] if verdict is not None and verdict[1] == item else item is not None
+    async def probe(self, brains, command, environ, tokens):
+        code, raw, error = await output([*command, "login", "--status"], environ)
+        text = ANSI.sub("", raw + "\n" + error).strip().casefold()
+        if code == 0 and "signed in as " in text:
+            return Login(True)
+        if code == 1 and "not signed in" in text:
+            return Login(False)
+        if not any(part in text for part in ("unknown command", "unknown flag", "unrecognized", "unknown option", "unexpected argument")):
+            return Login(None)
+        try:
+            models = await self.list_models(brains, command)
+        except ValueError as error:
+            if str(error) != "signed_out":
+                return Login(None, legacy=True)
+            models = None
+        return Login(models is not None, legacy=True, models=models)
 
     async def list_models(self, brains, command):
         return await brains._ask_antigravity(command)
@@ -39,6 +57,8 @@ class Gemini(Brain):
     async def prepare(self, driver, launch):
         home = drivers.antigravity_home(launch.root, launch.endpoint, launch.token, launch.system,
                                         computer_endpoint=launch.computer_endpoint, native_search=launch.native_search)
+        if driver.home and driver.login:
+            launch.files.login(self.credential_files(driver)[0], home / ".gemini" / "antigravity-cli")
         launch.command += [f"--gemini_dir={home / '.gemini'}", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "-p="]
         if driver.model:
             launch.command += ["--model", driver.model]

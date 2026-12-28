@@ -430,32 +430,35 @@ def bot_homes_brain(fake_llm: bool, data: Path):
         return None
     from .agent.cli.discovery import CliBrains
     home = data / "native-cli"
-    auth = home / ".codex/auth.json"
-    auth.parent.mkdir(parents=True, exist_ok=True)
-    auth.write_text("{}", encoding="utf-8")
+    home.mkdir(parents=True, exist_ok=True)
     child = home / "codex.py"
-    child.write_text('''import json, sys
+    child.write_text('''import base64, json, sys
 from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
 if "--version" in sys.argv:
     print("native-fake-codex 1"); sys.exit()
+claims = {"https://api.openai.com/auth":{"chatgpt_account_id":"native-home"}}
+access = "native." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode() + ".example"
 for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
     if method == "initialize": send({"id":msg["id"], "result":{}})
+    elif method == "getAuthStatus": send({"id":msg["id"], "result":{"authMethod":"chatgpt","authToken":access}})
+    elif method == "account/login/start":
+        assert msg["params"]["accessToken"] == access
+        send({"id":msg["id"], "result":{}})
     elif method == "model/list": send({"id":msg["id"], "result":{"data":[]}})
     elif method in ("thread/start", "thread/resume"):
         assert "Review" in msg["params"].get("developerInstructions", "")
         send({"id":msg["id"], "result":{"thread":{"id":"native-home"}}})
     elif method == "turn/start":
-        # The member's own file comes with every turn, so that a resumed thread reads it as it is now.
         assert "private-review" in msg["params"]["input"][0]["text"]
         Path(sys.argv[1]).write_text(json.dumps({"member_home":True,"skills":True}), encoding="utf-8")
         send({"method":"item/completed", "params":{"item":{"type":"agentMessage", "id":"final", "phase":"final_answer", "text":"Native Codex home verified."}}})
         send({"method":"turn/completed", "params":{"turn":{"status":"completed"}}})
         break
 ''', encoding="utf-8")
-    return CliBrains(home=home, environ={**os.environ, "CODEX_HOME": str(auth.parent), "PYTHONUTF8": "1"},
+    return CliBrains(home=home, environ={**os.environ, "CODEX_HOME": str(home / ".codex"), "PYTHONUTF8": "1"},
                      commands={"codex": [sys.executable, str(child), str(home / "receipt.json")]})
 
 

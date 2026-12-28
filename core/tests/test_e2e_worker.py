@@ -155,6 +155,7 @@ def test_a_task_is_handed_over_carried_out_by_the_worker_and_reported(spawn):
         ("model", None, None, "ok"),
         ("tool", "look", "Notes", "ok"),
         ("model", None, None, "ok"),
+        ("model", None, None, "ok"),
     ]
     task = turn["task"]
     assert (task["id"], task["cost_usd"], task["tool_calls"]) == (report["task_id"], 0, 3)

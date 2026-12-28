@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ core: vi.fn(), roomTranscribe: vi.fn(), attachmentStage: vi.fn(), attachmentsDiscard: vi.fn(), attachmentsGet: vi.fn() }));
+const api = vi.hoisted(() => ({ core: vi.fn(), attachmentStage: vi.fn(), attachmentsDiscard: vi.fn(), attachmentsGet: vi.fn() }));
 vi.mock("./api", () => api);
 
 import { createChatComposer } from "./chat-composer";

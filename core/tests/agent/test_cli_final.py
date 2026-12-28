@@ -73,19 +73,18 @@ for line in sys.stdin:
     assert events[-1].kind == "final" and events[-1].text == expected
 
 
-async def test_opening_before_work_is_never_the_missing_final(monkeypatch, tmp_path):
+async def test_private_text_before_work_is_never_the_missing_final(monkeypatch, tmp_path):
     from raphael_core.agent.cli.drivers import Event
     from .test_cli_recovery import recovery_rig
 
     spoken = []
     async def play(loop, attempt):
         if attempt == 1:
-            yield Event("text_delta", "Checking now.\n<<<next message>>>\n")
+            yield Event("text_delta", "Checking now.")
             yield Event("tool_start", data={"id": "step", "name": "read_attachment"})
             yield Event("tool_end", data={"id": "step"})
         yield Event("final", "")
     rig = recovery_rig(monkeypatch, tmp_path, play, reply=spoken.append)
     result = await rig.loop.run()
-    assert [reply.text for reply in spoken] == ["Checking now."]
-    assert (result.status, result.kind, result.final) == ("stopped", "missing_terminal", "")
+    assert not spoken and not result.final
     assert len(rig.calls) == 2

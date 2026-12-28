@@ -8,6 +8,7 @@ import pytest
 
 from raphael_core.messaging import voice
 
+from test_app import WORDS
 from test_app import FakeEngine, dictate, loud, make_app, make_kit, openrouter_mock, wait_until  # noqa: F401
 
 COUGH = 0.5
@@ -61,6 +62,24 @@ async def test_a_word_in_every_part_is_pasted_whole(make_app, openrouter_mock, r
     openrouter_mock(app, cloud_hears_a_word_in_every_part)
     result = await dictate(app)
     assert result["text"] == "明天下午三點開會好記得帶合約" and not result["incomplete"]
+
+
+async def test_composer_dictation_uses_the_chosen_microphone_and_returns_words_without_a_turn(make_app):
+    kit = make_kit()
+    app = make_app(kit)
+    await app.call("audio.set_device", {"name": "Array"})
+    await app.call("dictionary.add", {"word": "Greeting", "misheard": [WORDS]})
+    await app.call("dictation.start", {"session_id": "draft", "purpose": "agent", "ui_language": "en"})
+    assert kit.mics[-1].device == "Array" and kit.mics[-1].open
+    result = await app.call("dictation.stop", {"session_id": "draft"})
+    assert not kit.mics[-1].open
+    assert result["purpose"] == "agent" and result["text"].count("Greeting") == 2
+    assert all("Greeting" in call["hints"] for call in kit.transcriptions)
+    [record] = (await app.call("history.list"))["items"]
+    assert record["kind"] == "ask" and record["target_app"] is None
+    assert record["raw_text"] == record["text"] == result["text"]
+    assert (await app.call("history.latest"))["item"] is None
+    assert (await app.call("agent.history.list", {"conversation_id": app.agent.conversations.main(0)}))["turns"] == []
 
 
 async def ask_aloud(app):

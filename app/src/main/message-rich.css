@@ -9,10 +9,8 @@
   .au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1) + var(--sp-3)); }
   .au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--sp-3)); }
   .au-room-pane .ra-body > .chat-message:has(> .ans-line > .ans > .message-reactions) { --reaction-clear: calc(15px - var(--sp-1)); }
-  .au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }
   .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)):has(> .message-quote) { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px))); }
   .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block)) > .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions::after { margin-inline-start: 0; }
   .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions:has(:focus-visible) { z-index: 1; clip-path: none; }

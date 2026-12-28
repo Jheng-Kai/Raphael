@@ -1317,9 +1317,9 @@ undelivered screenshots), split into all, pages, media and files. member-panel-w
   for the look audit's language check (`.lib-title`).
 - Everything at once up to the core's bound of 100, scrolling inside the panel; there is no "Show more" control.
   The empty and failed sentences stand under the four chips.
-- A press opens a picture in the lightbox, a page itself, whole, in the area beside the sidebar (R-PAGE-08: not the reply that published the page, where the card is pressed; see Conversation), an attachment with `open_attachment`, and a
-  delivered file with the `open_library_file` command, which hands the member id and the Library handle to
-  `members.library_file` (never a path, never `computer.team_file`).
+- A press opens a picture in the lightbox, a page itself, whole, in the area beside the sidebar (R-PAGE-08: not the reply that published the page, where the card is pressed; see Conversation), and readable files in the conversation’s file page.
+  For a delivery without an attachment id, `computer.file_view` checks the member id and Library handle.
+  The outside action keeps `open_library_file` and its check through `members.library_file`. See R-FILE-11 and R-FILE-12.
 
 Scenes: `member-panel-library` (`members.libraryAll`), one per chip (`-pages`, `-media`, `-files`), `-single` (the `single` fixture: a member whose
 deliverables are all media; the four chips still show, `members.libraryAll` lists the five) and `-single-pages` (its `members.libraryPages` chip: one quiet line),
@@ -1350,7 +1350,7 @@ cover the absent computer's bare screen and the SSH editor opened from the setti
 ## Three-tab member panel and local engine recovery
 
 R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and offline states.
-Open Details from the conversation title for routines and messaging. Library filters up to 100 delivered items
+Open Details from the conversation title for routines, messaging and any saved side chats. Library filters up to 100 delivered items
 by kind and groups them by recency. It keeps pages and recorded files available without a running computer.
 Computer is the third tab. The gear opens member settings, including computer location and maintenance.
 
@@ -1795,7 +1795,7 @@ the XFCE loader or guest time zone.
 
 ## Three computer levels
 
-Details opens on routines and messaging. Open the gear for the profile, skills and commands.
+Details opens on routines, messaging and any saved side chats. Open the gear for the profile, skills and commands.
 The switch beside a routine changes whether it runs. Open the row to read it.
 Use the Computer tab for the preview and enlarge the screen to take control.
 
@@ -1932,6 +1932,7 @@ every permission mode. The fast router (Jev) is asked about a quick question alo
 (a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so.
 
 In private chats a local background job wakes its member on completion (R-WORK-25). The member can finish the turn and later read or stop that job in the same conversation. A leading long sleep is refused in a foreground command.
+Distinguish listing work, checking a command and stopping one. Check both `stop_work` with a command ID and `local_job` with stop set in `core/tests/agent/test_action_sentences.py`.
 
 The local commands (`mcp:local/local_exec`, `mcp:local/local_job`, its background jobs, and a CLI brain's own command)
 run hidden on the owner's PC from every turn and task, through the approval machinery: the
@@ -2259,8 +2260,7 @@ The UI side is R-PANEL-06 (the computer is the third tab only; Details has no co
 
 ## The computer is the third tab only, and the quiet thread
 
-R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds routines, including presets for Raphael, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
-member and in every state of the computer; no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
+R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details shows routines including Raphael’s presets, then chat platforms (`settings.paneMessaging`) and any saved side chats of the selected conversation. New computer activity leaves an open side chat and its draft intact. Check `new computer activity leaves an open side chat and its draft in place` in `pages/agent-written-words.test.ts`. In every computer state there is no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
 no `computer-row.ts` (the model the viewer published and the row drew), no `rowShown` (the stream the viewer opened unseen while
 Details was open), no `member-computer-open` event or download / start words of a row, no `woken`
 note in the state's place and no `computer.row.*`, `computer.woke.*` or `desktop.event` words. A PC that cannot give a
@@ -2454,9 +2454,9 @@ grant/target before and after the final observation; revoked reads return no tre
 ## A key for a program on the owner's computer or a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
 
 A member that needs the owner's key for a script in its computer calls `request_secret` with `key` (an environment
-variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): on the owner's own message the × takes the message back, on work the member handed itself it answers that work's waiting question
-(Credential Manager, a `vault_entries` row of kind `key`, never the conversation, a row or a log). The member then
-is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `local_exec` on the owner's own computer, or `vm_exec` on the Docker computer, with `keys: [NAME]`: the core
+variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): during the opening turn, × closes the card, shows `ownerQuestion.left` and tells the member once, leaving unrelated work running. Compare `cards.done` after a save. After the turn parks, × takes back the initiating message or answers the waiting question in background work. Save sends the value straight to the vault
+(Credential Manager or a `vault_entries` row of kind `key`). The conversation and logs never receive it.
+The tool tells the member to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `local_exec` on the owner's own computer, or `vm_exec` on the Docker computer, with `keys: [NAME]`: the core
 hands the values to that one process's environment (the PowerShell or zsh process `local_exec` starts; `docker exec -e NAME`
 with the value in the docker process's own environment; never an argument) and replaces them in everything returned,
 including a background job's log and a file read later. No key needs Docker (R-KEY-02). The Keys tab of the safety pane's saved-entries list (`vault.ts`) shows

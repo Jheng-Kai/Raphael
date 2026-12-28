@@ -19,7 +19,7 @@ def cut(conn, turn):
     return conn.execute(
         "SELECT t.id,t.source,t.status,t.scope,t.peer_id,COALESCE(json_extract(i.payload_json,'$.read_id'),t.id) AS position"
         " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
-        f" WHERE t.conversation_id=? AND t.scope IN ('private','exchange') AND position>=? AND NOT {silent_sql('t')} ORDER BY position",
+        f" WHERE t.conversation_id=? AND t.scope IN ('private','exchange') AND t.source!='panel' AND position>=? AND NOT {silent_sql('t')} ORDER BY position",
         (turn.conversation_id, turn.read_id or turn.id)).fetchall()
 
 
@@ -34,7 +34,7 @@ def rewind_blocker(service, turn, rows):
     if conn.execute("SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state!='terminal'", scope).fetchone():
         return "queued"
     ids = json.dumps([row["id"] for row in rows])
-    if any(row["source"] in PLATFORMS or row["scope"] == "exchange" for row in rows) or conn.execute(
+    if any(row["source"] in PLATFORMS or row["scope"] == "exchange" and row["source"] != "side" for row in rows) or conn.execute(
             "WITH cut(id) AS (SELECT value FROM json_each(?))"
             " SELECT 1 FROM channel_receipts WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM member_template_cards WHERE turn_id IN cut"
@@ -134,6 +134,7 @@ async def rewind(service, params):
         conn.execute("UPDATE worker_tasks SET text='' WHERE source_turn_id IN (SELECT value FROM json_each(?))", (removed,))
         conn.execute("DELETE FROM member_unread WHERE conversation_id=? AND unread_from IN (SELECT value FROM json_each(?))",
                      (conversation, removed))
+        service.side_chats.clear(member, conversation, since=turn.read_id or turn.id)
         for row in rows:
             forget_request(conn, row["id"])
             service._history._delete(row["id"])

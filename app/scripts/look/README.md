@@ -33,9 +33,8 @@ in `.native/build.json` and pass `--config .native/build.json` to the build comm
 
 `npm run native -- typing` seeds 150 rich turns and eight offline fake members,
 checks the shared 25/20/100-turn window (including a prepend across a core page),
-then types 200 keys at 120ms intervals while seven members work and authored
-multi-message replies use normal reply pacing. This exercises offline pacing,
-not live provider token streaming. The report retains Event Timing, frames over
+then types 200 keys at 120ms intervals while seven members work and send
+complete messages offline. The report retains Event Timing, frames over
 50ms, per-key second-rAF timings and CPU self time; raw entries and the 1ms sampled `typing.cpuprofile` live
 under `typing/`. Events omitted below the 16ms reporting floor remain censored,
 never zero. A second-rAF median >=16ms, worst >=50ms or a frame >100ms fails the journey.
@@ -404,7 +403,7 @@ request and `--brain openrouter`; its dollar admission limits still apply.
 Ordinary verify/look and fake-model tests remain offline. Missing subscription
 login or external references is blocked/SKIP, never design acceptance.
 
-The nine `composer-stop-*` scenes cover roster repaints, typed requests before the first turn, native voice processing, quick/member navigation and a live background task. Result scenes press the same slot and assert the exact cancellation boundary, no voice key, and the returned idle emblem. `composer-task-stop` also rejects an emblem mislabeled as Stop.
+The nine `composer-stop-*` scenes cover roster repaints, typed requests before the first turn, native voice processing, quick/member navigation and a live background task. Result scenes press Stop beside the microphone and assert the exact cancellation boundary, no voice key, and the microphone still available afterwards. `composer-task-stop` also rejects an emblem mislabeled as Stop.
 
 ### Designed main viewport
 

@@ -30,7 +30,8 @@ from pathlib import Path
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)
-    if msg.get("method") == "initialize": send({"id":msg["id"], "result":{}})
+    if msg.get("method") in ("initialize", "account/login/start"): send({"id":msg["id"], "result":{}})
+    elif msg.get("method") == "thread/resume": break
     elif msg.get("method") == "thread/start": send({"id":msg["id"], "result":{"thread":{"id":"video"}}})
     elif msg.get("method") == "turn/start":
         Path(RECORD).write_text(json.dumps(msg["params"]["input"]), encoding="utf-8")

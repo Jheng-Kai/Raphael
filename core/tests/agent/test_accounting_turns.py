@@ -90,8 +90,10 @@ async def test_accounting_an_owner_turn_names_its_conversation_and_turn(make_rig
     result = await rig.call("agent.ask", {"session_id": "s", "text": "What time is it?", "ui_language": "en",
                                           "source": "app", "member_id": 0})
     main = rig.service.conversations.main(0)
-    assert rows(conn, "job, member_id, conversation_id, turn_id, grain") == [("chat", 0, main, result["turn_id"], "request")] * 2
-    first, second = (json.loads(text) for (text,) in rows(conn, "makeup"))
+    assert rows(conn, "job, member_id, conversation_id, turn_id, grain") == [("chat", 0, main, result["turn_id"], "request")] * 3
+    assert len(client.chat_calls) == 2 and len(client.reminders.calls) == 1
+    first, second, reminder = (json.loads(text) if text else None for (text,) in rows(conn, "makeup"))
+    assert reminder is None and rows(conn, "cost_usd") == [(0.2,), (0.3,), (0.0,)]
     assert total(first) == 1000 and total(second) == 1900
     assert list(second["tool_results"]) == ["local_time"] and second["tool_results"]["local_time"] > 0
     assert second["system"] > 0 and second["messages"] > 0 and second["tools"]["builtin"] > 0

@@ -1,3 +1,5 @@
+import { mountFilePages } from "./file-page";
+import { mountPageView, type PageView } from "./page-view";
 import { t } from "./i18n";
 import { followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll } from "./message-rich";
 import { bindNavLayer } from "./nav-layers";
@@ -8,7 +10,7 @@ export interface ConversationPage { key: string; title: string; head: string; ro
 export interface ConversationView { readonly el: HTMLElement; update(): void; close(): void; changed?(taskId: number): void }
 
 export function conversationHTML(page: ConversationPage): string {
-  return `<div class="peer-head" data-window-drag>${page.head}</div>` +
+  return `<header data-window-drag><div class="peer-head">${page.head}</div></header>` +
     `<div class="peer-scroll"><ol class="thread peer-thread">${page.rows}</ol></div>` +
     iconButton("arrowDown", t("chat.latest"), ' data-peer="latest" hidden', "conversation-latest peer-latest") +
     `<div class="peer-foot"><button type="button" class="btn peer-close" data-peer="close">${esc(t("peer.close"))}</button></div>`;
@@ -49,6 +51,8 @@ export function openConversation(container: HTMLElement, trigger: HTMLElement, o
     el.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: latest.hidden }));
   };
   const stopRich = mountRichContent(scroll);
+  let filePage: PageView | undefined;
+  const stopFiles = mountFilePages(thread, () => filePage ??= mountPageView(el));
   const stopReading = keepReadingPlace(scroll, ".thread > li");
   const observer = new ResizeObserver(sync);
   observer.observe(thread);
@@ -62,6 +66,8 @@ export function openConversation(container: HTMLElement, trigger: HTMLElement, o
     openViews.delete(container);
     observer.disconnect();
     stopReading();
+    stopFiles();
+    filePage?.dispose();
     stopRich();
     document.removeEventListener("keydown", key, true);
     el.remove();
@@ -94,7 +100,7 @@ export function openConversation(container: HTMLElement, trigger: HTMLElement, o
     sync();
   };
   const key = (event: KeyboardEvent): void => {
-    if (!el.isConnected || event.isComposing) return;
+    if (!el.isConnected || event.isComposing || filePage?.shown()) return;
     if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation();
       close();

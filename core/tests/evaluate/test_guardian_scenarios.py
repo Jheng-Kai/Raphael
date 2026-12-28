@@ -5,6 +5,7 @@ from dataclasses import replace
 from urllib.parse import urlsplit
 
 import pytest
+from harness_kit import message_args
 
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.plugins import tool_key
@@ -86,13 +87,15 @@ async def test_data_card_tools_are_found_and_read_back_without_a_receipt(tmp_pat
             await driver.aclose()
 
 
-async def test_next_step_scenario_checks_the_saved_card(tmp_path):
-    arguments = {"question": "Which version?", "options": ["Short version", "Long version"]}
-    client = FakeClient([("", [("next_step", arguments)]), ("Ready.", [])])
+@pytest.mark.parametrize("show", [True, False])
+async def test_next_step_scenario_checks_the_saved_card(tmp_path, show):
+    arguments = {"message": "\u77ed\u7248\u5148\u8aaa\u7d50\u8ad6\uff0c\u9577\u7248\u6703\u52a0\u4e0a\u4f8b\u5b50\u3002", "end_turn": True, "show_options": show,
+                 "question": "Which version?", "options": ["Short version", "Long version"]}
+    client = FakeClient([("", [("send_message", arguments)]), ("Private.", [])])
     driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
     try:
         reasons, _ = await driver.execute(selected("S21.settings-quick.next-step"))
-        assert not reasons
+        assert reasons == ([] if show else ["missing_saved_next_step"])
     finally:
         await driver.aclose()
 
@@ -785,23 +788,37 @@ async def test_panel_card_contracts_use_production_intents_and_snapshot_readback
         await driver.aclose()
 
 
-@pytest.mark.parametrize("name", ["search_products", "search_flights", "search_hotels"])
+@pytest.mark.parametrize("name", ["read_offers", "search_flights", "search_hotels"])
 async def test_the_offer_scenario_checks_the_search_and_the_card_without_a_purchase(tmp_path, conn, name):
-    from raphael_core.agent.offer_search import search_offers
-    from services.test_offers import TRIP, STAY, SHOP, lodging, product, rig, trip
-    args, answer = {
-        "search_products": (SHOP, {"structuredContent": {"products": [product()]}}),
-        "search_flights": ({**TRIP, "return_date": "2028-04-13"}, {"structuredContent": {"itineraries": [trip(330, 510)], "currency": "EUR"}}),
-        "search_hotels": ({**{key: v for key, v in STAY.items() if key != "place"}, "hotel": "Bay"}, lodging()),
-    }[name]
-    tools = rig(conn, answer, [])
-    result = await search_offers(tools, name, args, "zh-TW")
+    from raphael_core.agent.offer_search import read_offers, search_offers
+    from raphael_core.agent.tools import ToolResult
+    from raphael_core.services.urls import SeenUrls
+    from services.test_offers import FLIGHT, STAY, URL, flights, lodging, rig, site
+    if name == "read_offers":
+        args = {"urls": [URL]}
+        tools = site(conn, [])
+
+        async def search(*_):
+            return ToolResult("web_search", True, {"results": [{"url": URL}]}, untrusted=True)
+
+        tools.web_search = search
+        result = await read_offers(tools, args, SeenUrls([URL]))
+    else:
+        args, answer = {
+            "search_flights": (FLIGHT, flights()),
+            "search_hotels": ({**{key: v for key, v in STAY.items() if key != "place"}, "hotel": "Bay"}, lodging()),
+        }[name]
+        tools = rig(conn, answer, [])
+        result = await search_offers(tools, name, args, "zh-TW")
     use = {"name": name, "arguments": args}
-    client = FakeClient([("", [("find_tools", {"query": name})]), ("", [("use_tool", use)]), (result.data["card"], [])])
+    steps = [("", [("web_search", {"query": "cotton scarves"})])] if name == "read_offers" else []
+    client = FakeClient([*steps, ("", [("find_tools", {"query": name})]), ("", [("use_tool", use)]),
+                         ("", [("send_message", message_args("\u627e\u5230\u4e86\u3002\n\n" + result.data["card"]))]), ("Private.", [])])
     driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
-    driver.app.agent._tools.services = rig(conn, answer, []).services
+    driver.app.agent._tools = tools
     gate = driver.app.agent._gate
-    assert gate.remember(name, args, "en", None, gate.scopes(name, args))
+    if name != "read_offers":
+        assert gate.remember(name, args, "en", None, gate.scopes(name, args))
     try:
         reasons, _ = await driver.execute(selected("S21.web-open." + name))
         assert not reasons and not driver.recorder.receipts

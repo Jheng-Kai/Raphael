@@ -28,7 +28,7 @@ async def test_it_speaks_first_with_its_model_in_the_window_language(setup, clie
     [turn] = await rig.turns(member_id=new["id"])
     assert "Mia" in turn["text"] and words in turn["text"]
     assert turn["question"] == "" and turn["status"] == "done" and turn["cost_usd"] == 0.3
-    assert client.chat_calls[0]["tools"] == []
+    assert [tool["function"]["name"] for tool in client.chat_calls[0]["tools"]] == ["send_message"]
     [conversation] = (await rig.call("conversations.list", {"member_id": new["id"]}))["conversations"]
     assert conversation["title"] == ""
 
@@ -95,13 +95,12 @@ async def test_the_owners_answer_becomes_its_job_and_the_next_turn_runs_on_it(se
 async def test_a_cli_brain_is_told_and_offered_it_through_mcp(setup, tmp_path, monkeypatch):
     import httpx
 
+    from cli_signin_kit import command as signed_cli
     from raphael_core.agent.cli.discovery import CliBrains
     from raphael_core.agent.cli.drivers import Driver, Event
 
     rig, team = setup
-    (tmp_path / ".codex").mkdir()
-    (tmp_path / ".codex/auth.json").touch()
-    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["unused-test-boundary"]})
+    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
     rig.settings.set("agent_model", "cli:codex:test")
     await made(rig, name="Lead")
     new = await made(rig, name="Mia")
@@ -116,7 +115,8 @@ async def test_a_cli_brain_is_told_and_offered_it_through_mcp(setup, tmp_path, m
 
             seen["tools"] = {tool["name"] for tool in (await rpc("tools/list", {}))["tools"]}
             seen["call"] = await rpc("tools/call", {"name": "set_my_job", "arguments": {"role": "信件管家", "instructions": "整理信件"}})
-        yield Event("final", "好，我負責整理信件。")
+            await rpc("tools/call", {"name": "send_message", "arguments": {"message": "好，我負責整理信件。"}})
+        yield Event("final", "")
 
     monkeypatch.setattr(Driver, "run", run)
     await typed(rig, "幫我整理信件", new["id"])

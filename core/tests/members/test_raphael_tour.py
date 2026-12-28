@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from agent.test_narration import chat
+from agent.test_narration import chat, send
 from background.conftest import plugins, until  # noqa: F401
 from raphael_core.agent.persona import TOUR, TOUR_ANSWER, greeting_prompt
 from raphael_core.agent.speaker import RAPHAEL, Speaker
@@ -16,7 +16,7 @@ CARD = {"question": "What would you like to do first?", "options": ["Make my fir
 
 
 async def tour(rig, client, *, language="en", line=WELCOME, card=CARD):
-    client.chats.append(chat(line, ("ask_owner", card)))
+    client.chats.append(chat("", send(line), ("ask_owner", card)))
     started = await rig.call("members.greet", {"id": 0, "ui_language": language})
     await until(lambda: rig.history.get(started["turn_id"]).status != "running")
     return started["turn_id"], (await rig.turns(member_id=0))[0]
@@ -31,7 +31,7 @@ async def test_an_empty_raphael_conversation_begins_the_tour_with_its_own_welcom
     [question] = turn["owner_questions"]
     assert (question["kind"], question["state"], question["question"], question["options"], question["free_text"]) == (
         "ask_owner", "asked", CARD["question"], CARD["options"], True)
-    assert offered(client.chat_calls[0]) == ["ask_owner"]
+    assert offered(client.chat_calls[0]) == ["ask_owner", "send_message"]
     system = client.chat_calls[0]["messages"][0]["content"]
     assert TOUR in system and "<persona>" in system and "the app's own slime" in system
     assert "<new_member" not in system and "newly created assistant" not in system
@@ -56,21 +56,21 @@ async def test_the_tour_uses_the_named_interface_fallback_and_keeps_owner_prefer
 async def test_a_tour_whose_welcome_is_missing_is_sent_back_for_it(chain, client):
     rig = chain
     client.chats.append(chat("", ("ask_owner", CARD)))
-    client.chats.append(chat(WELCOME, ("ask_owner", CARD)))
+    client.chats.append(chat("", send(WELCOME), ("ask_owner", CARD)))
     started = await rig.call("members.greet", {"id": 0})
     await until(lambda: rig.history.get(started["turn_id"]).status == "done")
     [saved] = await rig.turns(member_id=0)
     assert saved["text"] == WELCOME
     sent_back = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"]
-    assert len(sent_back) == 1 and "Your welcome is missing" in sent_back[0] and "greeting" not in sent_back[0]
+    assert len(sent_back) == 1 and "send_message" in sent_back[0]
 
 
-async def test_the_welcome_travels_in_the_call_of_its_card(chain, client):
+async def test_the_welcome_arrives_as_a_message_beside_an_ordinary_question(chain, client):
     rig = chain
-    _, turn = await tour(rig, client, line="", card={"words": WELCOME, **CARD})
+    _, turn = await tour(rig, client)
     assert (turn["status"], turn["text"], len(client.chat_calls)) == ("done", WELCOME, 1)
     assert [item["question"] for item in turn["owner_questions"]] == [CARD["question"]]
-    assert "welcome" in client.chat_calls[0]["tools"][0]["function"]["parameters"]["properties"]["words"]["description"]
+    assert "words" not in client.chat_calls[0]["tools"][0]["function"]["parameters"]["properties"]
 
 
 async def test_a_conversation_with_an_owner_message_in_it_begins_no_tour(chain, client):

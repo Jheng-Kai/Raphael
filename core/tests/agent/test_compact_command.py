@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import cli_send
+
 from raphael_core.agent.cli import compact as compacting
 from raphael_core.agent.cli import loop as loop_module
 from raphael_core.agent.cli.drivers import Event
@@ -67,7 +69,7 @@ async def test_compact_summarizes_the_earlier_conversation_now_and_keeps_the_lat
 async def test_words_beside_compact_are_an_ordinary_message(make_rig):
     rig = make_rig()
     assert not rig.service._compacts(type("Ask", (), {"original_text": None, "text": "/compact now", "attachments": (),
-                                                      "nested": False, "source": "app"})())
+                                                      "nested": False, "source": "app", "side": None})())
 
 
 async def test_compact_typed_while_the_member_works_waits_for_the_turn_to_end_and_never_reaches_its_model(make_rig, client):
@@ -184,7 +186,7 @@ async def test_compact_answers_no_question_the_member_asked(make_rig):
     rig.service._background = SimpleNamespace(owner_questions=SimpleNamespace(
         close_for_message=lambda **fields: said.append(fields["said"]), for_turns=lambda ids: {}))
     for text in ("/compact", "Monday"):
-        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app",
+        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app", side=None,
                                                             conversation_id=1, speaker=SimpleNamespace(id=0)))
     assert said == ["Monday"]
 
@@ -282,7 +284,8 @@ async def test_a_cli_that_cannot_summarize_itself_gets_raphaels_summary_before_i
         async def run(self, **kwargs):
             calls.append(kwargs)
             yield Event("session", "fresh-session")
-            yield Event("final", "好的。")
+            await cli_send(kwargs, "好的。")
+            yield Event("final", "Private.")
     monkeypatch.setattr(loop_module, "Driver", Driver)
     result = await rig.call("agent.ask", {"session_id": "after", "text": "接著做", "ui_language": "zh-TW", "source": "app"})
     lines = rig.history.messages([result["turn_id"]]).get(result["turn_id"], [])
@@ -319,7 +322,8 @@ async def test_forced_folds_summarize_without_background_memory(make_rig, conn, 
                     yield Event("final", json.dumps(answer.data))
                 else:
                     yield Event("session", "fresh")
-                    yield Event("final", "Done.")
+                    await cli_send(kwargs, "Done.")
+                    yield Event("final", "Private.")
 
             monkeypatch.setattr(loop_module.Driver, "run", run)
             await rig.call("agent.ask", {"session_id": "after", "text": "Continue", "ui_language": "en", "source": "app"})

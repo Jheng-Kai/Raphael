@@ -239,6 +239,16 @@ def test_every_action_that_can_be_held_has_its_own_words_in_every_language():
             assert language == "en" or words != english, (action.name, language)
 
 
+def test_a_card_title_names_every_target_or_leaves_the_whole_list_open():
+    from raphael_core.management_words import heading
+
+    assert heading(["刪除技能：「甲」", "刪除技能：「乙」"], "zh-TW") == "刪除技能：「甲」、「乙」"
+    assert heading(["Rename group: “A”"], "en") == "Rename group: “A”"
+    for lines in (["Delete routine: “A”", "Rename group: “B”"], ["Clear the memory documents"],
+                  ["Delete routine: “A”\nnow"], ["Delete routine: “" + "A" * 200 + "”"]):
+        assert heading(lines, "en") == ""
+
+
 async def test_a_member_of_another_name_asks_and_raphael_does_not_put_its_name_on_a_card(setup, client):
     rig, team = setup
     rig.settings.set("action_mode", "ask")

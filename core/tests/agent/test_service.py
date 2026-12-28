@@ -19,7 +19,6 @@ from raphael_core.agent.policy import Tier
 from raphael_core.agent.routing import Router as Decider
 from raphael_core.agent.service import AgentService
 from raphael_core.failures import Failure, Missing
-from raphael_core.brain.meter import Usage
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterError, TextCompletion
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.settings import SettingsStore
@@ -27,7 +26,7 @@ from raphael_core.brain.spend import SpendTracker
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from raphael_core.router import Router as RpcRouter
 
-from .conftest import FakeBackground, classification, completion, decision, unseen_run
+from .conftest import FakeBackground, classification, completion, decision, prediction_args, prediction_delivery, prediction_reply, unseen_run
 
 KEY = "sk-or-v1-test"
 NOW_MS = int(datetime(2026, 10, 20, 6, 5, tzinfo=timezone.utc).timestamp() * 1000)
@@ -43,7 +42,7 @@ METHODS = [
     "agent.history.search",
     "agent.history.send_now",
     "agent.history.sent",
-    "agent.history.stop",
+    *("agent.history.side." + name for name in ("ask", "delete", "list", "read", "stop")), "agent.history.stop",
     "agent.history.version",
     "agent.permission_input", "agent.predict_next",
     "agent.react",
@@ -53,7 +52,7 @@ METHODS = [
     "conversations.clear",
     "conversations.list",
     "messages.search",
-    "pages.export",
+    "pages.export", "pages.file_frame",
     "pages.open",
     "pages.state",
     "pages.tool_call",
@@ -221,11 +220,6 @@ async def predict(rig, turn_id):
     return await rig.call("agent.predict_next", {"turn_id": turn_id})
 
 
-def prediction_reply(text="The outline is ready.", *, cache_read=300, calls=()):
-    usage = Usage(input=17, cache_read=cache_read, cache_write=7, output=8)
-    return ChatTurn(text, list(calls), "openai/gpt-6-luna", 0.001, usage.prompt, usage.output, 1, usage=usage)
-
-
 async def prediction_ask(rig, *, session="outline", source=service.TYPED):
     return await rig.service.ask(session, "Draft an outline", "en", source=source)
 
@@ -234,22 +228,22 @@ async def test_next_prediction_reuses_the_last_request_and_records_its_usage(rig
     from raphael_core.agent import prediction
 
     first = prediction_reply("", cache_read=0, calls=[ChatToolCall("list", "find_tools", {"query": "calendar"}, json.dumps({"query": "calendar"}))])
-    final = prediction_reply()
+    sent, final = prediction_delivery()
     final.responses_output = [{"type": "message", "content": [{"type": "output_text", "text": final.content}]}]
-    client.chats.extend([first, final, prediction_reply("Write the first section")])
+    client.chats.extend([first, sent, final, prediction_reply("Write the first section")])
     turn = await prediction_ask(rig, source=VOICE)
-    await until(lambda: len(client.chat_calls) == 3)
+    await until(lambda: len(client.chat_calls) == 4)
     assert await predict(rig, turn["turn_id"]) == {"text": "Write the first section"}
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
-    _, last, suggestion = client.chat_calls
-    assert [m["role"] for m in last["messages"]] == ["system", "user", "assistant", "tool"]
+    _, _, last, suggestion = client.chat_calls
+    assert [m["role"] for m in last["messages"]] == ["system", "user", "assistant", "tool", "assistant", "tool"]
     assert suggestion["messages"] == [
         *last["messages"], {"role": "assistant", "content": final.content, "responses_output": final.responses_output},
         {"role": "user", "content": prediction.INSTRUCTION},
     ]
     assert last["tools"] and suggestion["tools"] == last["tools"]
     system = last["messages"][0]["content"]
-    assert "ONLY one JSON object" in system
+    assert "send_message" in system
     assert "your usual JSON object" in prediction.INSTRUCTION and '"text"' in prediction.INSTRUCTION
     for option in ("model", "session", "cache_ttl", "reasoning_effort", "tool_choice"):
         assert suggestion.get(option) == last.get(option)
@@ -268,11 +262,11 @@ async def test_next_prediction_reuses_the_last_request_and_records_its_usage(rig
 ])
 async def test_next_prediction_skips_cold_disabled_and_background_turns(rig, client, source, enabled, cache_read):
     rig.settings.set("next_message_prediction", enabled)
-    client.chats.append(prediction_reply(cache_read=cache_read))
+    client.chats.extend(prediction_delivery(cache_read))
     turn = await prediction_ask(rig, source=source)
     assert rig.service.turn(turn["turn_id"]).status == "done"
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
-    assert len(client.chat_calls) == 1 and not client.text_calls
+    assert len(client.chat_calls) == 2 and not client.text_calls
 
 
 @pytest.mark.parametrize("stop", [False, True])
@@ -303,19 +297,19 @@ async def test_next_prediction_skips_a_cold_final_request_or_a_queued_turn(rig, 
     first = prediction_reply("", cache_read=300, calls=[
         ChatToolCall("lookup", "find_tools", {"query": "calendar"}, json.dumps({"query": "calendar"})),
     ])
-    client.chats.extend([first, prediction_reply(cache_read=300 if cached_final else 0)])
+    client.chats.extend([first, *prediction_delivery(300 if cached_final else 0)])
     if cached_final:
         seed_prediction_turn(rig, status="queued")
     turn = await prediction_ask(rig)
     assert rig.service.turn(turn["turn_id"]).status == "done"
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
-    assert len(client.chat_calls) == 2 and not client.text_calls
+    assert len(client.chat_calls) == 3 and not client.text_calls
 
 
 async def test_next_prediction_goes_on_beside_a_routine_run_the_owner_is_shown_nothing_of(rig, client):
     quiet = seed_prediction_turn(rig, "Patrol", "", session_id="routine:1", route="routine", source="routine", status="running")
     unseen_run(rig.conn, quiet)
-    client.chats.extend([prediction_reply(), prediction_reply("Write the first section")])
+    client.chats.extend([*prediction_delivery(), prediction_reply("Write the first section")])
     turn = await prediction_ask(rig)
     assert await predict(rig, turn["turn_id"]) == {"text": "Write the first section"}
 
@@ -328,7 +322,7 @@ async def test_next_prediction_rechecks_the_turn_and_queue_after_waiting(rig, cl
         await release.wait()
         return prediction_reply("Write the first section")
 
-    client.chats.extend([prediction_reply(), delayed])
+    client.chats.extend([*prediction_delivery(), delayed])
     turn = await prediction_ask(rig)
     waiting = asyncio.create_task(predict(rig, turn["turn_id"]))
     await asyncio.sleep(0)
@@ -355,7 +349,7 @@ async def test_next_prediction_rechecks_the_turn_and_queue_after_waiting(rig, cl
     ('{"text":"' + "x" * 81 + '"}', ""),
 ])
 async def test_next_prediction_reads_the_words_of_an_answer_in_the_reply_format(rig, client, answer, shown):
-    client.chats.extend([prediction_reply(), prediction_reply(answer)])
+    client.chats.extend([*prediction_delivery(), prediction_reply(answer)])
     turn = await prediction_ask(rig)
     assert await predict(rig, turn["turn_id"]) == {"text": shown}
 
@@ -367,11 +361,11 @@ async def test_next_prediction_reads_the_words_of_an_answer_in_the_reply_format(
     OpenRouterError(503, "error", ""),
 ])
 async def test_next_prediction_discards_unusable_answers_without_publishing_or_running_tools(rig, client, response):
-    client.chats.extend([prediction_reply(), response])
+    client.chats.extend([*prediction_delivery(), response])
     turn = await prediction_ask(rig)
     messages = rig.history.messages([turn["turn_id"]])
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
-    assert len(client.chat_calls) == 2 and not client.text_calls
+    assert len(client.chat_calls) == 3 and not client.text_calls
     assert rig.history.messages([turn["turn_id"]]) == messages
     assert all(step.kind != "tool" for step in rig.history.steps([turn["turn_id"]]).get(turn["turn_id"], []))
 
@@ -388,14 +382,14 @@ async def test_next_prediction_waits_for_the_reply_and_drops_it_when_a_new_turn_
             stopped.set()
         return prediction_reply("Write the first section")
 
-    client.chats.extend([prediction_reply(), delayed])
+    client.chats.extend([*prediction_delivery(), delayed])
     turn = await prediction_ask(rig)
     await asyncio.wait_for(started.wait(), 1)
     waiting = asyncio.create_task(predict(rig, turn["turn_id"]))
     await asyncio.sleep(0)
     assert not waiting.done()
     if moved:
-        client.chats.append(prediction_reply(cache_read=0))
+        client.chats.extend(prediction_delivery(0))
         await prediction_ask(rig, session="new-outline")
         await asyncio.wait_for(stopped.wait(), 1)
     release.set()
@@ -414,7 +408,7 @@ async def test_next_prediction_cuts_a_provider_request_at_the_deadline(rig, clie
             cancelled.set()
 
     monkeypatch.setattr(prediction, "TIMEOUT_S", 0.05)
-    client.chats.extend([prediction_reply(), slow])
+    client.chats.extend([*prediction_delivery(), slow])
     turn = await prediction_ask(rig)
     await asyncio.wait_for(cancelled.wait(), 1)
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
@@ -436,7 +430,7 @@ def prediction_cli(rig, monkeypatch):
 
 
 @pytest.fixture
-def claude_child(monkeypatch):
+def claude_child(monkeypatch, request):
     from raphael_core.agent.cli import drivers
 
     packets = asyncio.StreamReader()
@@ -464,7 +458,9 @@ def claude_child(monkeypatch):
                 packet(type="control_response", response={"subtype": "error", "request_id": message["request_id"],
                                                            "error": "Unsupported control request"})
             else:
-                packet(type="result", subtype="success", result="The outline is ready.", session_id="native")
+                for loop in request.getfixturevalue("rig").service._cli_loops:
+                    await loop._tool("answer", "send_message", prediction_args())
+                packet(type="result", subtype="success", result="Private.", session_id="native")
 
         async def kill(self):
             killing.set()
@@ -496,7 +492,7 @@ async def test_next_prediction_claude_drains_after_the_result(rig, client, predi
         assert command[index + 1] == "true" and not closed.is_set()
     if ending == "new_turn":
         rig.settings.set("agent_model", "openai/gpt-6-luna")
-        client.chats.append(prediction_reply(cache_read=0))
+        client.chats.extend(prediction_delivery(0))
         await prediction_ask(rig, session="new-outline")
     elif ending == "stop":
         await rig.call("agent.history.stop", {"session_id": "outline"})
@@ -555,7 +551,8 @@ async def test_next_prediction_other_clis_make_no_extra_request(rig, prediction_
 
         async def run(self, **options):
             assert not options.get("prompt_suggestions")
-            yield Event("final", "The outline is ready.")
+            await next(iter(rig.service._cli_loops))._tool("answer", "send_message", prediction_args())
+            yield Event("final", "Private.")
 
         async def interrupt(self):
             pass

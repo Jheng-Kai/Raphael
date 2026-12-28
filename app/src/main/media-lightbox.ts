@@ -79,14 +79,32 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: string) => Promise<string | undefined>, pictures = samePictures(button), at = pictures.indexOf(button)): void {
-  const multiple = at >= 0 && pictures.length > 1;
+export async function showFilePicture(button: HTMLElement, name: string, mime: string, data: ArrayBuffer, signal: AbortSignal, back: () => void): Promise<void> {
+  const url = URL.createObjectURL(new Blob([data], { type: mime }));
+  const image = new Image();
+  const cancel = () => { image.removeAttribute("src"); URL.revokeObjectURL(url); };
+  signal.addEventListener("abort", cancel, { once: true });
+  image.src = url;
+  await image.decode();
+  if (signal.aborted) return;
+  signal.removeEventListener("abort", cancel);
+  back();
+  openMediaLightbox(button, { url, name });
+}
+
+export function openMediaLightbox(button: HTMLElement, source: string | { url: string; name: string }, load?: (id: string) => Promise<string | undefined>, pictures = samePictures(button), at = pictures.indexOf(button)): void {
+  const file = typeof source === "object" ? source : undefined;
+  let src = typeof source === "string" ? source : source.url;
+  const multiple = !file && at >= 0 && pictures.length > 1;
   const bar = multiple ? `<div class="lb-foot">${iconButton("left", turnLabel("prev"), ' data-lb="prev"')}<span role="status"></span>${iconButton("right", turnLabel("next"), ' data-lb="next"')}</div>` : "";
   const page = document.documentElement.dataset;
   let tone: string | undefined;
   const card = openLightbox(button, button.dataset.title ?? "", `<img class="lb-img" alt="">${bar}`, {
-    onClose: () => { if (tone) page.pageTone = tone; else delete page.pageTone; },
-    reopen: () => openMediaLightbox(button, src, load, pictures, at),
+    onClose: () => {
+      if (file) URL.revokeObjectURL(file.url);
+      if (tone) page.pageTone = tone; else delete page.pageTone;
+    },
+    reopen: file ? () => button.click() : () => openMediaLightbox(button, src, load, pictures, at),
     returnFocus: () => button,
   });
   tone = page.pageTone;
@@ -118,7 +136,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
     } else void mediaUrl(pictureId(picture), readStored).then(peek, () => {});
   };
   let turn = 0;
-  const name = (): string => button.dataset.title || button.querySelector("img")?.alt || "";
+  const name = (): string => file?.name || button.dataset.title || button.querySelector("img")?.alt || "";
   const showRetry = (loading = false): void => {
     resetZoom();
     img.hidden = true;

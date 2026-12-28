@@ -157,6 +157,9 @@ def cli_brain(monkeypatch, client, scenario, limited=()):
             else:
                 answer, _ = client.answer(effective, user)
             context.answered(native, answer)
+            if "send_message" in system:
+                from harness_kit import cli_send
+                await cli_send({"endpoint": endpoint, "token": token}, answer)
             yield Event('final',answer)
 
         async def interrupt(self):

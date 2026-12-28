@@ -17,6 +17,7 @@ function mount() {
   document.body.append(pane);
   const stage = pane.querySelector<HTMLElement>(".ra-stage")!;
   stage.querySelectorAll<HTMLElement>(".cmp-work").forEach(button => { button.hidden = false; });
+  stage.querySelector<HTMLButtonElement>(".cmp-send")!.hidden = false;
   stage.querySelector(".cmp-model")!.innerHTML = `<button type="button" class="mp-trigger">model</button>`;
   return { stage, view: mountPageView(stage) };
 }
@@ -25,7 +26,7 @@ const display = (stage: HTMLElement, name: string): string => getComputedStyle(s
 beforeEach(() => { document.head.innerHTML = ""; });
 afterEach(() => { document.body.innerHTML = ""; document.head.innerHTML = ""; });
 
-test("while a page is open the composer is one line: the words and send, none of the controls that set the next message up", () => {
+test("an open page keeps words, microphone and Send together and hides setup controls", () => {
   const { stage, view } = mount();
   for (const name of [...setUp, ...kept]) expect(display(stage, name), name).not.toBe("none");
 

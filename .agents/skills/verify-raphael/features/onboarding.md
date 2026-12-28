@@ -69,6 +69,9 @@ Settings has no tour entry;
    then `onboarding.popular` ("Popular"), the same for everyone (`POPULAR_TOOLS`: ChatGPT, Claude Code, Codex, OpenAI,
    Anthropic, Google Gemini), then every other tool under its kind (subscription accounts, official,
    gateways and clouds, this computer), each kind by name. OpenRouter is a gateway among the others. The two store steps use a 900 px column.
+   CLI tiles share the Settings sign-in status. An unconfirmed account has its own wording. A metered
+   Claude or Codex key discloses billing before Connect and stays labelled after connection (R-CLI-SIGNIN-12,
+   `app/src/main/onboarding/screens.test.ts`).
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
    square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows

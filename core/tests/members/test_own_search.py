@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from harness_kit import MESSAGE_SCRIPT
 
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.computer.local_tools import member_context
@@ -17,7 +18,7 @@ from .test_answering import client, setup, member, typed  # noqa: F401
 from .test_cli_brains import fake_brain
 
 FOUND = "https://found.example/article"
-SEARCHER = '''import json, sys, urllib.request
+SEARCHER = MESSAGE_SCRIPT + '''import json, sys, urllib.request
 from pathlib import Path
 config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config") + 1]).read_text())["mcpServers"]["raphael"]
 json.loads(sys.stdin.readline())
@@ -34,7 +35,8 @@ else:
     said = "service"
     call("web_search", {"query": "found"})
 read = call("web_read", {"url": "https://found.example/article"})
-send({"type": "result", "subtype": "success", "result": said + (" refused" if read["isError"] else " read")})
+assert not call("send_message", message_args(said + (" refused" if read["isError"] else " read")))["isError"]
+send({"type": "result", "subtype": "success", "result": "Private."})
 '''
 
 

@@ -137,3 +137,14 @@ def test_hotel_seller_and_score_keep_the_source_scale():
     assert "Inn desk" in plain and "8.6/10 (40)" in plain
     for bad in [{"seller": ""}, {"rating": {**rating, "scale": 9}}, {"rating": {**rating, "value": 11}}]:
         assert not show_trip({"kind": "hotels", "items": [{**hotel, **bad}]}).ok
+
+
+@pytest.mark.parametrize("kind", ["flights", "hotels"])
+def test_each_offer_names_its_own_seller_in_a_mixed_trip_card(kind):
+    from raphael_core.agent.trip import show_trip
+    items = [dict(EXAMPLES[kind], seller=seller, url=f"https://{seller}.example/trip") for seller in ("guide", "desk")]
+    result = show_trip({"kind": kind, "items": items})
+    assert result.ok
+    words = forms_plain_text(result.data["card"])
+    assert words.count("guide") == words.count("desk") == 2
+    assert not show_trip({"kind": kind, "items": [dict(items[0], seller="")]}).ok

@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { esc, ico } from "./ui";
 
 const q = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T => root.querySelector<T>(selector)!;
 
@@ -20,20 +21,20 @@ export function mountDesktopFoot(panel: HTMLElement, changed: () => void): () =>
     probe.setAttribute("aria-hidden", "true");
     probe.inert = true;
     q(probe, ".desktop-mode").setAttribute("data-compact", "");
-    const texts: Record<string, string> = { take: t("desktop.take"), return: t("desktop.done") };
     for (const button of probe.querySelectorAll<HTMLButtonElement>("button")) {
       const name = button.dataset.desktop!;
       button.hidden = name === "discard-teach";
       button.removeAttribute("data-in-menu");
-      if (name in texts) button.textContent = texts[name];
+      if (name === "take") button.textContent = t("desktop.take");
       delete button.dataset.desktop;
       button.dataset.probe = name;
     }
     const probeActions = q(probe, ".desktop-actions");
     probeActions.style.display = "flex";
     foot.append(probe);
-    const widest = Math.max(...(["teach.review", "teach.stop"] as const).map(key => {
-      q(probe, '[data-probe="teach"]').textContent = t(key);
+    const widest = Math.max(...([["teach.review", "desktop.done"], ["teach.review", "desktop.release"], ["teach.stop", "desktop.done"]] as const).map(([teach, action]) => {
+      q(probe, '[data-probe="teach"]').innerHTML = (teach === "teach.stop" ? ico("stop") : "") + esc(t(teach));
+      q(probe, '[data-probe="return"]').innerHTML = (action === "desktop.release" ? ico("stop") : "") + esc(t(action));
       return q(probe, ".desktop-dock").offsetWidth + actionsWidth(probeActions);
     }));
     probe.remove();

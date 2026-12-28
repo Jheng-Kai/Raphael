@@ -5,6 +5,7 @@ const api = vi.hoisted(() => ({ membersList: vi.fn(), roomsCreate: vi.fn(), room
 vi.mock("./api", () => api);
 import { clearRoomSelection, configureRooms, createRoomPane } from "./group-chats";
 import { setLocale } from "./i18n";
+import { releaseRichScroll, richScrollFollows } from "./message-rich";
 
 const ID = `${"b".repeat(32)}.png`, PNG = btoa("room picture bytes");
 const room = { id: 1, name: "Launch", member_ids: [0, 1], group_id: null, created: 1, is_team: 0 };
@@ -73,4 +74,16 @@ test("a picture and its words have separate menus with one set of shared actions
     expect(written).toHaveLength(1);
     expect(await (await written[0]!["image/png"]!).text()).toBe("room picture bytes");
   } finally { view.close(); }
+});
+
+test("a message sent to a room brings the reader back to its end", async () => {
+  const view = await pane(), scroll = view.el.querySelector<HTMLElement>(".ra-scroll")!;
+  releaseRichScroll(scroll);
+  const input = view.el.querySelector<HTMLTextAreaElement>("#room-message")!;
+  input.value = "Hello"; input.dispatchEvent(new Event("input"));
+  api.roomSend.mockReturnValue(new Promise(() => {}));
+  input.closest("form")!.requestSubmit(); await flush();
+  expect(api.roomSend).toHaveBeenCalledOnce();
+  expect(richScrollFollows(scroll)).toBe(true);
+  view.close();
 });

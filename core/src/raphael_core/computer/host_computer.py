@@ -12,7 +12,7 @@ from ..agent.plugins import PluginResult, PluginTool, tool_key
 from ..agent.policy import Tier
 from .. import work_area
 from ..protocol import RpcError
-from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, attach_local, place_attachment
+from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, attach_local, attached, place_attachment
 from ..services.attachment_store import active_scope
 from . import host_page, vault_fill
 from .browser_tabs import BROWSER_TABS
@@ -388,7 +388,7 @@ class HostComputerTools:
                 saved = await attach_local(self.attachments, path, {"member": member, "path": str(path)})
             except (OSError, RpcError, ValueError, VmError):
                 return PluginResult(False, "file_unavailable")
-            return PluginResult(True, text=json.dumps({"attachment": saved.metadata()}, ensure_ascii=False))
+            return attached(saved)
         self.active[member] += 1
         try:
             if name in READS | WRITES:

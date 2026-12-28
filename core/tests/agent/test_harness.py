@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from .test_narration import chat, typed
+from .test_narration import chat, send, typed
 from .test_service import make_rig  # noqa: F401
 from raphael_core.agent.actions import is_action
 
@@ -50,9 +50,11 @@ async def test_public_thinking_and_the_opening_are_stored_before_the_tool_result
         [turn] = await rig.turns()
         assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply"]
         assert any(is_action(m["text"]) for m in turn["messages"])
-        return chat(json.dumps({"prefix": "Answer", "text": "It is Friday.", "detail": ""}))
+        return chat("", send("It is Friday."))
 
-    client.chats = [chat(json.dumps({"thinking": "The local date will help choose today's article.", "progress": "I will check today's date."}), ("local_time", {})), finish]
+    first = chat("", send("I will check today's date."), ("local_time", {}))
+    first.reasoning = "The local date will help choose today's article."
+    client.chats = [first, finish, chat("Private.")]
     await typed(rig)
     [turn] = await rig.turns()
     assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply", "reply"]
@@ -113,13 +115,26 @@ async def test_show_refuses_an_unseen_url_before_any_fetch(make_rig, client, mon
     assert any("Use a URL already supplied" in message.get("content", "") for message in client.chat_calls[-1]["messages"] if message["role"] == "tool")
 
 
-async def test_only_explicit_public_fields_are_published_from_structured_narration(make_rig, client):
+@pytest.mark.parametrize("place", ["path", "url"])
+async def test_show_sends_a_file_of_the_computer_to_attach_file(make_rig, client, monkeypatch, tmp_path, place):
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
+    rig = make_rig()
+    client.chats = [chat("Showing the chart.", ("show", {place: str(tmp_path / "members" / "chart.png")})),
+                    chat('{"text":"Sent.","detail":""}'), chat('{"text":"Sent."}')]
+    await typed(rig, "Send me the chart")
+    answers = [message.get("content", "") for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert any("call attach_file with its path" in answer for answer in answers) and not any("NotApproved" in answer for answer in answers)
+
+
+async def test_structured_narration_beside_a_tool_stays_private(make_rig, client):
     rig = make_rig()
     client.chats = [chat('```json\n{"thinking":"I will use the local date to choose the article.","progress":"Checking the date.","reasoning":"PRIVATE-REASONING"}\n```', ("local_time", {})), chat('{"text":"Done.","detail":""}')]
     await typed(rig)
     [turn] = await rig.turns()
-    assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["thinking", "reply", "reply"]
+    [message] = [m for m in turn["messages"] if not is_action(m["text"])]
+    assert message["kind"] == "reply" and "Done." in message["text"]
     assert "PRIVATE-REASONING" not in str(turn)
+    assert "Checking the date" not in str(turn) and "choose the article" not in str(turn)
 
 
 async def test_every_raphael_reply_is_converted_to_traditional_chinese(make_rig, client):

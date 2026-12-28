@@ -2,7 +2,7 @@
 
 ## Reads while the panel is closed
 
-Close Details, switch members and refresh connections. There are no Library, routine or chat status reads until the panel reopens. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation. Finish a chat switch after changing members and check that the earlier member stays idle through two polling intervals (R-PANEL-01).
+Close Details, switch members and refresh connections. There are no Library, routine, side chat or chat status reads until the panel reopens. Read the side list on Details for the current member and conversation only. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation. Finish a chat switch after changing members and check that the earlier member stays idle through two polling intervals (R-PANEL-01).
 
 ## Retrying a messaging status
 
@@ -204,7 +204,24 @@ Leave Analysis open, turn off detailed analysis in Settings and return. Details 
 
 Open a group from Library or Computer. Return to the same member to keep the tab. Choose another member to see Details, including on Back and Forward.
 
-R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details shows routines, including Raphael's presets, followed by messaging channels. Library shows delivered items and Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
+R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details shows routines, including Raphael’s presets, then messaging channels and any saved side chats. Library shows delivered items and Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.
+
+Check Side chat (R-SIDE-CHAT-05) with no saved questions, then with a long question and several saved chats.
+Align the round two-bubble mark, single-line question and time with the two lines of a routine row. Check just now,
+today with the clock, yesterday and an older date. When a card waits, its state takes the time’s place in normal text ink.
+At 300, 480 and 720 px, check permissions, choices, plans, keys, connections and drafts in both themes.
+A card fills the column up to the conversation maximum. Actions and labels wrap without horizontal scrolling.
+Check the shared renderer and handlers in `side-chat.ts`, `timeline.ts` and `conversation-card-actions.ts`.
+Hover and Tab reveal the bin at the right, centred vertically.
+Cancel deletion, then confirm through `confirmDelete`. Removing the last row removes the section. Switch members
+and private tasks during a list read and check that a stale result never fills the new panel.
+
+Open a row. The region has the accessible name `chat.side`. Its header has only the round back button.
+Back returns focus to the row. The member bubble closes the panel and reopens Details. Check both themes,
+narrow and wide at 140% zoom. Compare the question and round composer button with the main member colours.
+Answers and the thinking line start at the same inset. Only thinking shows the face. The composer spans both
+insets, uses `chat.sideAsk` with the member name and offers files alone in the plus menu. Check `member-details.test.ts`,
+`pages/agent-written-words.test.ts` and `agent-sizing.test.ts`.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).
 
@@ -266,6 +283,7 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 The fixed sidebar is present on every page. Only the open conversation is current, including Raphael's own entry. `sidebar-shell` and `sidebar-selection` check that the mark leaves with the conversation page and returns to its one row (`sidebar-room-away`, `daily-footer-away`, `start-conversation`, R-SIDE-11). Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
 Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px (on a Mac in a window at a zoom under 100% the least is wider, so that the top row's buttons stay clear of the window's own: 316 px at 50%); it folds to the 88 px rail below 150 px and opens again above 170 px. At either boundary the current state holds, including with an off-centre grip at fractional zoom. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel starts at 301 px, rounded to the nearest pair of screen pixels at each zoom, until a saved width takes its place. Its left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. The panel is limited to 60% of the window. Under 1120 px it overlays the conversation and leaves at least 16 px clear. The two separators report their actual width and range. Start at 720 px, widen to 1120 px and check the unsaved list returns to 300 px on a 1× grid, leaving at least 424 px beside the panel. Release an edge at a different position without an intervening move and check that position is saved. Drag each to its limit, narrow the window and widen it again. The fractional widths return, including after restart. Arrows move each edge 16 px from its visible position, snapped to the grid (Enter folds or restores the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
+Opening a side chat or going back keeps the current Details width and main conversation position, before and after a drag. Check `pane-widths.test.ts` at 140% and in a narrow window.
 
 ```powershell
 npm run look -- sidebar-rail sidebar-rail-dragged-open sidebar-dragged-wider panel-dragged-wider panel-drag-keeps-place panel-close-keeps-place panel-drag-closes --theme both --width 1120,720,1920x1080
@@ -379,7 +397,7 @@ Select a member, then click the stacked header title for details.
 At compact width press a member's face in the rail to select a member first. The same title
 closes the panel; its close button updates the same remembered session state. Details holds the face (a press shows
 every picture and colour at once; under the pointer the face dims along its own outline with a white pencil in its middle, as on the owner's photo in Settings), the routines, for Raphael its proactive settings, and `settings.paneMessaging` ("Messaging"; each Telegram, Slack and
-Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one shows its pairing rows in the same card). The member's other settings (computer, tools, skills and commands, personality and instructions, notifications)
+Discord bot not set up is one row with `members.setUp` ("Set up"); a connected one expands to show its pairing rows in the same card). The saved side chats of the selected conversation come last. The member's other settings (computer, tools, skills and commands, personality and instructions, notifications)
 are on its own page behind the gear, not in the panel. A bot's
 `members.setUp` and the header's share send the typed words into that member's conversation with an `intent` (chat-ask.ts): the
 member sets it up there, with a card for a token, and share answers with a template card. Settings holds no bot. Scenes: details, raphael-details,
@@ -389,11 +407,11 @@ complete flow for creation changes.
 `work-messaging-pairing` measures the Slack and Discord pairing codes and controls inside their Details card,
 including a long unbroken code, and checks that each row offers a copy action for the whole code (R-PANEL-12).
 
-Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
-Each person has a monogram and name. A pairing request is a row with the platform's logo, who asks and the minutes
-left, under it the code on one line with its copy button and the `cards.pairDeny` and `cards.pairAllow` pills. The last
-row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word red). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
-platform to its setup row.
+Telegram, Slack and Discord each show one button with the platform mark, bot name and dot beside an independent switch.
+An established pair starts closed. Check focus and `aria-expanded` after opening and closing. A new code or a bot without a pair opens the details.
+Errors remain visible when closed. Keep each code, its copy control, the time left and the Refuse and Allow buttons.
+Disconnect sits beside the sole person or the pairing instruction. With multiple people each has a bin and Disconnect stands alone below.
+The red confirmation explains that messages stop and the bot token is deleted. Confirming returns to setup (R-PANEL-12, R-UI-56, R-UI-184).
 
 A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
@@ -668,8 +686,8 @@ The menu is the very one the ⋯ opens, because the button is pressed and its ow
 (`members.moveTo`) stands at the pointer too. Shift+F10 and the Menu key open it at the focused row, including a group header pill. Escape returns focus there. A right button dragged more than a few pixels opens
 nothing, so that a drag (the sidebar board's pan, later) is not a click. Anywhere else there is no browser menu, and a text field keeps its own. A left click on a conversation row
 still opens that conversation: it is the row's own action, and a menu on it would leave no way to open one from the list.
-Telegram's bot and paired people have no overflow menu. `messaging-paired-aligned` right-clicks the bot name,
-the person's name and the unplug and checks that no menu or confirmation opens.
+Bot and pairing rows have no overflow menu. `messaging-paired-aligned` opens the bot and right-clicks its name,
+the person and Disconnect. None should open a menu or confirmation.
 
 `OVERFLOW_ROWS` in app/src/main/context-menu.ts is the one table of every ⋯ and its row. A ⋯ drawn without a line in it fails app/src/main/context-menu.test.ts,
 and the audit of every look scene (`R-UI-44`) fails a rendered ⋯ that no row reaches.
@@ -721,11 +739,9 @@ npm run look -- member-delete --theme both --width 1120,720,1920x1080
 
 ## Recording Stop regression
 
-While recording, the composer's one button shows the send glyph (not Stop, see
-[Conversation](conversation.md#the-composers-one-button-send-while-speaking-stop-once-sent)); clicking it releases recording through the
-native question-key path, transcribes and sends. It never calls cancelSession.
-Only Escape uses the two-press cancellation gesture. The recording state survives
-task redraws; pending/member/background tasks still use Stop.
+Start dictation beside Send or Stop. The microphone becomes recording Send. Toggle mode adds a neutral Stop for a draft.
+Check [Conversation](conversation.md#one-recording-row-in-every-message-box) through task redraws, navigation and recognition.
+One Escape cancels recording or recognition. Two presses stop a running task.
 Pointer regression tests cover Raphael and another member in agent-members.test.ts.
 Native voice-conversation proves local WAV transcription and persisted turns with
 a fake brain; it does not prove a physical microphone or live-provider behavior.
@@ -1263,17 +1279,17 @@ R-COLLEAGUE-01..03: New member > Start from a template opens eight shipped slime
 
 A new member's greeting and question card use its explicit language preference or the owner's, with the named interface
 language as the fallback (R-LANG-02). The model starts from Raphael's connected model or a connected source's
-recommended answer model. The greeting is its own model's line with ONE question card (R-COLLEAGUE-02: a choice form, one thing set up at a time); the card is the ordinary `ask_owner` card, and there is no idle clone (`member-greeting.ts`). Greetings stored with locally computed suggestions read as the plain line they were. The shared API/CLI prompt puts the one outcome question rule beside owner input before set_my_job saves the goal. Fake-brain tests prove routing and persistence, not a real model's judgment.
+recommended answer model. The model greets with `send_message` before ONE question card (R-COLLEAGUE-02: a choice form, one thing set up at a time); the card is the ordinary `ask_owner` card, and there is no idle clone (`member-greeting.ts`). Greetings stored with locally computed suggestions read as the plain line they were. The shared API/CLI prompt puts the one outcome question rule beside owner input before set_my_job saves the goal. Fake-brain tests prove routing and persistence, not a real model's judgment.
 
 ### A new member sets itself up by cards (R-COLLEAGUE-08)
 
 One chain, one card at a time, no progress mark and no summary at the end:
 
 1. The greeting: one line in the member's own words and one question card (what to take on first: three or four options from what is known, else mail, schedule and reminders, research, documents; plus their own answer). `member-greeting-choices`, `member-maker-made`.
-2. Their answer (or their own words) is the card's: it stands in the card, not as a bubble, and starts a turn of its own (`setup`). The member saves its job (`set_my_job`), says it in one sentence, and the thread shows one centred quiet line `members.jobSetNotice` ("Job set: …"; the skill-learned line; `job_set` event). There is no label place for the role in a sidebar row (R-UI-77), so none is added.
+2. Their answer (or their own words) is the card's: it stands in the card, not as a bubble, and starts a turn of its own (`setup`). The member saves its job (`set_my_job`), says it in one sentence, and the thread shows one centred quiet line `members.jobSetNotice` ("Role set to …", `job_set` event). There is no label place for the role in a sidebar row (R-UI-77), so none is added.
 3. If the job needs an app that is not connected: the existing connect card for that one app with one quiet line under it (`cards.connectYes`, "Nothing is sent or changed without your yes."). A connected app is never asked about. `member-setup-connect`.
 4. One more card: which first task (two or three concrete options plus their own answer). `member-greeting-goal` shows steps 2 and 4.
-5. The member starts the task they choose. A clear job and task in the answer skip 3 and 4; a new name given in so many words is taken with `member_update` and shown as the first Bot's rename line. `member-setup-collapsed`.
+5. The member starts the task they choose. A clear job and task in the answer skip 3 and 4; a new name given in so many words is taken with `member_update` and shown as “Renamed to …” alongside the role, separated by a middle dot. `member-setup-collapsed`.
 
 Typing instead of answering closes the card and is an ordinary message; closing the card (×) ends the set-up quietly. Core: `core/tests/members/test_setup_chain.py` (fake API and CLI brains; a real model following the chain is unverified until tried on a Codex member and an API member).
 
@@ -1388,6 +1404,7 @@ tools retain speaker parity. The four new card RPCs are owner-only boundaries.
 connect_messaging is a T0 owner card. The existing secret-card save validates the
 speaker's account through the shared messaging service, keeps tokens only in its
 existing vault keys, and resumes once with the bot name and pairing instruction.
+Close setup during the opening turn. Check the quiet `ownerQuestion.left` status, one notice to the member and continuation of unrelated work. Compare a successful save (`cards.done`).
 Failed tokens remain editable; offline checks report offline. Only card-connected
 accounts attach pending/approved/rejected/expired pairing cards to the original
 turn. agent.turn invalidation carries those updates through the history delta.

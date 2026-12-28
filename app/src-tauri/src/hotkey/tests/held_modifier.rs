@@ -99,3 +99,39 @@ fn a_dictation_that_lasts_while_its_key_is_held_goes_on_through_another_key() {
     w.pump();
     assert_eq!(drain(&mut rx), vec![HotkeyEvent::DictationUp]);
 }
+
+#[test]
+fn a_paused_composer_press_returns_its_channel_and_leaves_the_global_keys_alone() {
+    use crate::dictation::{ComposerEdge, VoiceBox};
+    use tauri::ipc::{Channel, InvokeResponseBody};
+
+    let fake = FakeBackend::default();
+    let (mut w, mut rx) = worker(&fake, &Bindings::default());
+    w.sync().unwrap();
+    pause(&mut w, true);
+    let (sent, seen) = std::sync::mpsc::channel();
+    let channel = Channel::new(move |body| {
+        if let InvokeResponseBody::Json(json) = body {
+            sent.send(json).unwrap();
+        }
+        Ok(())
+    });
+    let start = ComposerEdge::Start(VoiceBox::new(9, channel, None));
+    w.handle(Command::ChatVoice(start));
+    assert_eq!(seen.try_recv().unwrap(), r#"{"phase":"cancelled"}"#);
+    assert!(drain(&mut rx).is_empty());
+    pause(&mut w, false);
+    let up = ComposerEdge::Up(9);
+    w.handle(Command::ChatVoice(up.clone()));
+    fake.press("AltRight+Space");
+    fake.release("AltRight+Space");
+    w.pump();
+    assert_eq!(
+        drain(&mut rx),
+        [
+            HotkeyEvent::Composer(up),
+            HotkeyEvent::AgentDown,
+            HotkeyEvent::AgentUp
+        ]
+    );
+}

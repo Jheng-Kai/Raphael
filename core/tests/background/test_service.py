@@ -47,12 +47,13 @@ async def test_a_task_is_carried_out_step_by_step_and_reported(make_rig, plugins
 
     task = rig.task(task_id)
     assert (task.state, task.report_text, task.report_detail) == ("done", "All looked up.", "Two things were found.")
-    assert (task.model_calls, task.tool_calls) == (2, 1)
+    assert (task.model_calls, task.tool_calls) == (3, 1) and len(rig.client.reminders.calls) == 1
     assert task.cost_usd == pytest.approx(0.005) and task.finished_at_ms and task.started_at_ms
     assert calls == ["look"]
     assert [(s.kind, s.tool, s.server, s.tier, s.outcome) for s in rig.steps(task_id)] == [
         ("model", None, None, None, "ok"),
         ("tool", "look", "Notes", "T1", "ok"),
+        ("model", None, None, None, "ok"),
         ("model", None, None, None, "ok"),
     ]
 
@@ -72,7 +73,7 @@ async def test_the_model_is_given_the_task_the_tools_of_the_snapshot_and_the_res
     assert "2026-10-21 14:05" in user["content"]
     assert "Without one, use the interface language." in user["content"]
     assert "English only." not in user["content"]
-    assert [t["function"]["name"] for t in first["tools"]] == BARE
+    assert [t["function"]["name"] for t in first["tools"]] == sorted([*BARE, "send_message"])
     assert second["tools"] == first["tools"]
     result = second["messages"][-1]
     assert result["role"] == "tool" and result["tool_call_id"] == "c1"
@@ -87,7 +88,7 @@ async def test_every_call_is_audited_with_the_task_and_every_paid_call_is_spent(
     await rig.wait_for_reports()
     assert plugins.audit() == [("Notes", "look", None, "auto", "ok", task_id)]
     spent = rig.conn.execute("SELECT purpose, model, cost_usd FROM spend ORDER BY id").fetchall()
-    assert [tuple(r) for r in spent] == [("agent", "fake/model", 0.002), ("agent", "fake/model", 0.003)]
+    assert [tuple(r) for r in spent] == [("agent", "fake/model", 0.002), ("agent", "fake/model", 0.003), ("agent", "fake/model", 0.0)]
 
 
 async def test_the_lookups_of_raphael_are_calls_of_the_task_too(make_rig, plugins):
@@ -115,7 +116,7 @@ async def test_the_app_is_told_of_each_move_and_whether_a_task_is_under_way(make
     assert ("running", True) in states and states[-1] == ("done", False)
     assert {c["task_id"] for c in rig.changes()} == {task_id}
     last = rig.changes()[-1]
-    assert (last["model_calls"], last["tool_calls"]) == (2, 1)
+    assert (last["model_calls"], last["tool_calls"]) == (3, 1) and len(rig.client.reminders.calls) == 1
     assert TASK_TEXT not in json.dumps(rig.changes()) and "All looked up" not in json.dumps(rig.changes())
 
 
@@ -200,7 +201,11 @@ async def test_background_report_and_progress_use_owner_script(make_rig, conn, v
         assert rig.service.tasks_for_turns([turn_id])[turn_id][0]["progress"] == expected
         return turn(json.dumps({"text": authored, "messages": [authored, "学校へ行きます。"], "detail": authored}))
 
-    rig.client.replies = [turn(authored, [call("local_time", {}, "t")]), finish]
+    async def begin(**kwargs):
+        rig.service._progress(rig.task(task_id), authored)
+        return turn("Private.", [call("local_time", {}, "t")])
+
+    rig.client.replies = [begin, finish]
     task_id = rig.submit(language="en", session="script")
     rig.service.attach_turn(task_id, turn_id)
     [done] = await rig.wait_for_reports()
@@ -228,7 +233,11 @@ async def test_public_replies_reach_history_while_progress_still_reaches_status(
         assert "I will check the time." in str(kwargs["messages"])
         return report("Done.")
 
-    rig.client.replies = [turn("I will check the time.", [call("local_time", {}, "t")]), finish]
+    async def begin(**kwargs):
+        rig.service._progress(rig.task(task_id), "I will check the time.")
+        return turn("I will check the time.", [call("local_time", {}, "t")])
+
+    rig.client.replies = [begin, finish]
     task_id = rig.submit()
     rig.service.attach_turn(task_id, turn_id)
     await rig.wait_for_reports()
@@ -730,6 +739,7 @@ async def test_the_conversation_shows_a_task_with_its_steps_and_never_its_argume
     assert [(s["kind"], s["tool"], s["server"], s["outcome"]) for s in steps] == [
         ("model", None, None, "ok"),
         ("tool", "look", "Notes", "ok"),
+        ("model", None, None, "ok"),
         ("model", None, None, "ok"),
     ]
     shown = json.dumps([brief, steps])

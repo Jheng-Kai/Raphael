@@ -122,6 +122,7 @@ export interface CliBrain {
   name: string;
   installed: boolean;
   logged_in: boolean | null;
+  pay_per_use?: boolean;
   disconnected: boolean;
   available: boolean;
   version?: string;
@@ -243,7 +244,6 @@ export interface TurnMessage {
   kind: TurnMessageKind;
   text: string;
   at_ms: number;
-  opening?: boolean;
 }
 
 export interface MediaPayload {
@@ -291,7 +291,7 @@ export interface AgentTurn {
   task?: AgentTask | null;
   attachments?: TurnAttachment[];
   member_id?: number;
-  scope?: "private" | "room" | "exchange" | "quarantine";
+  scope?: "private" | "room" | "exchange" | "quarantine" | "side";
   room_id?: number | null;
   thread_id?: number | null;
   peer_id?: number | null;
@@ -307,6 +307,7 @@ export interface AgentTurn {
   resumed_secrets?: string[];
   resumed_computers?: string[];
   permissions?: PermissionCard[];
+  review?: Pick<AgentQuestion, "id" | "drafts" | "groups">;
   drafts?: MailDraft[];
   pages?: PageCard[];
   owner_questions?: OwnerQuestion[];
@@ -416,6 +417,7 @@ export interface PageOpened {
 }
 
 export interface PermissionCard {
+  after_seq?: number;
   id: string;
   source: "ask" | "run" | "background" | "routine";
   kind: "tool" | "tool_descriptor" | "app" | "step" | "local_access" | "local_command";
@@ -781,6 +783,7 @@ export type MainEvent =
   | { type: "SkillImportProgress"; import_id: string; step: "fetch" | "read" | "install"; done: number | null; total: number | null }
   | { type: "LearnLimited"; app: string; reason: string }
   | { type: "TrayOpen"; page: TrayPage; action?: TrayAction }
+  | { type: "OpenSideChat" | "SideChatChanged"; member_id: number; conversation_id: number; chat_id: string }
   | { type: "AgentTurn"; turn_id: number; member_id?: number }
   | { type: "MemberActivity"; member_id: number; state: "idle" | "thinking" | "working" | "searching" | "computer" | "waiting" | "blocked" | "done" | "error"; label?: string }
   | { type: "RoomsChanged"; room_id: number }
@@ -800,10 +803,10 @@ export type MainEvent =
   | { type: "Dictation"; phase: DictationPhase; agent: boolean; member_id?: number }
   | ({ type: "AgentQuestion" } & AgentQuestion)
   | { type: "AgentQuestionClosed"; id: string }
-  | { type: "VoiceLevel"; value: number }
   | { type: "TemplateFile" };
 
 export interface AgentQuestion {
+  chat_id?: string;
   conversation_id?: number;
   member_id?: number;
   id: string;
@@ -866,7 +869,7 @@ export interface Member {
   unread_threads?: { conversation_id: number | null; from: number | null; kind: NonNullable<Member["unread_kind"]> }[];
   main_conversation_id?: number | null;
   waiting: boolean;
-  waiting_cards?: { id: string; conversation_id: number | null }[];
+  waiting_cards?: { id: string; conversation_id: number | null; chat_id?: string }[];
   unfinished?: { turn_id: number; conversation_id: number | null }[];
   activity?: string;
   activity_label?: string;
@@ -947,12 +950,15 @@ export type RoutineSchedule = (
 ) & { start_date?: string; max_runs?: number; until?: string; timezone?: string };
 
 export interface Room {
+  read_message_id?: number;
   preview?: string; preview_member_id?: number | null; last_at?: number | null; unread?: boolean; unread_kind?: "message" | "done" | null; waiting?: boolean; pinned?: boolean; hidden?: boolean;
   id: number; name: string; group_id: number | null; created: number;
   is_team: number; member_ids: number[]; default_responder?: string;
   membership_state?: "ready" | "needs_adjustment";
   roles?: Record<string, string>;
 }
+export interface RoomPassage extends MessageQuote { message_id: number }
+
 export interface RoomMessage {
   arrival_id?: number;
   member_reactions?: MemberReaction[];
@@ -967,7 +973,7 @@ export interface RoomMessage {
   report?: HandoffView | null;
   status: string; cost?: number; attachments?: TurnAttachment[];
   scope?: "room"; thread_id?: number;
-  reply_reference?: { message_id: number; author_kind?: "owner" | "member"; author_member_id?: number | null; unavailable?: boolean } | null;
+  reply_reference?: { message_id: number; passage?: MessageQuote; author_kind?: "owner" | "member"; author_member_id?: number | null; unavailable?: boolean } | null;
 }
 
 export interface DelegateView {

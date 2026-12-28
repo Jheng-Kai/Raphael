@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from ...brain.clis import CLIS
@@ -12,20 +13,45 @@ from ...storage import owner_only_directory
 
 logger = logging.getLogger(__name__)
 
-API_KEYS = frozenset(key for cli in CLIS for key in cli.keys)
+API_KEYS = frozenset(key for cli in CLIS for key in cli.keys) | {
+    "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "RAPHAEL_CLI_SECRETS",
+}
 PRIVATE_PREFIX = "raphael-cli-"
 NO_SELF_UPDATE = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
 
 
-def subscription_env(environ=None):
+def subscription_env(environ=None, login=None):
     return {**{key: value for key, value in (os.environ if environ is None else environ).items()
-               if key.upper() not in API_KEYS}, **NO_SELF_UPDATE}
+               if key.upper() not in API_KEYS}, **NO_SELF_UPDATE, **(login.variables() if login else {})}
+
+
+@contextmanager
+def login_file(source, folder):
+    target = folder / source.name
+    if source.parent.resolve() == folder.resolve():
+        yield
+        return
+    target.unlink(missing_ok=True)
+    if source.is_file():
+        folder.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            target.hardlink_to(source)
+        else:
+            target.symlink_to(source.absolute())
+    try:
+        yield
+    finally:
+        target.unlink(missing_ok=True)
 
 
 class PrivateFiles:
     def __init__(self):
         self._directory = tempfile.TemporaryDirectory(prefix=PRIVATE_PREFIX)
         self.path = Path(self._directory.name)
+        self._links = ExitStack()
+
+    def login(self, source, folder):
+        self._links.enter_context(login_file(source, folder))
 
     async def secure(self):
         await secure_directory(self.path)
@@ -38,6 +64,7 @@ class PrivateFiles:
         return str(path)
 
     async def aclose(self):
+        self._links.close()
         for _ in range(40):
             try:
                 await asyncio.to_thread(self._directory.cleanup)
@@ -128,9 +155,9 @@ class _WindowsJob:
 
 
 class Child:
-    def __init__(self, command, *, environ=None, cwd=None, low_priority=True):
+    def __init__(self, command, *, environ=None, cwd=None, low_priority=True, login=None):
         self.command = list(command)
-        self.environ = subscription_env(environ)
+        self.environ = subscription_env(environ, login)
         self.cwd = cwd
         self.low_priority = low_priority
         self.process = None

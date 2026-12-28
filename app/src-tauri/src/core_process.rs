@@ -335,9 +335,6 @@ fn hide_console_window(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
-#[cfg(not(windows))]
-fn hide_console_window(_command: &mut Command) {}
-
 enum Phase {
     Starting {
         generation: u64,
@@ -436,7 +433,10 @@ fn spawn_core(shared: &Arc<Shared>, exits: &mpsc::Sender<()>) -> Result<u64, Str
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(windows)]
     hide_console_window(&mut process);
+    #[cfg(target_os = "macos")]
+    crate::macos::shell_path::configure(&mut process);
 
     log::info!(
         "starting the core: {} {}",
@@ -823,6 +823,8 @@ impl CoreApi for CoreProcess {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, RpcError> {
+        #[cfg(target_os = "macos")]
+        let params = crate::macos::shell_path::checked(method, params).await;
         let (generation, hello) = self.ready_for_call().await?;
         let result = if method == "core.hello" {
             Ok(hello)

@@ -2,8 +2,10 @@ import json
 
 import httpx
 import pytest
+from harness_kit import cli_send
 
 from agent.test_narration import chat
+from cli_signin_kit import command as signed_cli
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.management import MANAGEMENT_TOOLS
@@ -13,9 +15,7 @@ QUESTIONS = ("What is on my calendar today?", "Delete the folder Reports", "Rena
 
 
 def cli_brain(rig, tmp_path):
-    (tmp_path / ".codex").mkdir(exist_ok=True)
-    (tmp_path / ".codex/auth.json").touch()
-    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": ["unused-test-boundary"]})
+    rig.service._cli_brains = CliBrains(home=tmp_path, environ={}, commands={"codex": signed_cli(tmp_path, "codex")})
     rig.settings.set("agent_model", "cli:codex:test")
 
 
@@ -45,7 +45,8 @@ async def test_three_turns_of_one_conversation_send_the_same_tools(setup, client
             http, rpc = mcp(endpoint, token)
             async with http:
                 sent.append(json.dumps((await rpc("tools/list", {}))["tools"], ensure_ascii=False))
-            yield Event("final", "Noted.")
+            await cli_send({"endpoint": endpoint, "token": token}, "Noted.")
+            yield Event("final", "Private.")
         monkeypatch.setattr(Driver, "run", run)
     for question in QUESTIONS:
         assert (await typed(rig, question, 0, language="en"))["status"] == "done"
@@ -67,7 +68,8 @@ async def test_consecutive_command_line_runs_of_one_member_share_the_tools_and_t
         http, rpc = mcp(endpoint, token)
         async with http:
             prefixes.append((json.dumps((await rpc("tools/list", {}))["tools"], ensure_ascii=False), system))
-        yield Event("final", "Noted.")
+        await cli_send({"endpoint": endpoint, "token": token}, "Noted.")
+        yield Event("final", "Private.")
     monkeypatch.setattr(Driver, "run", run)
     for question in QUESTIONS:
         assert (await typed(rig, question, 0, language="en"))["status"] == "done"
@@ -110,7 +112,8 @@ async def test_a_tool_outside_the_list_is_found_and_called_while_the_list_stays(
                     "name": "group_create", "arguments": {"name": "Discovered"}}})
                 assert not made["isError"], made
                 lists.append(json.dumps((await rpc("tools/list", {}))["tools"], ensure_ascii=False))
-            yield Event("final", "Finished.")
+            await cli_send({"endpoint": endpoint, "token": token}, "Finished.")
+            yield Event("final", "Private.")
         monkeypatch.setattr(Driver, "run", run)
     assert (await typed(rig, "Do the change we discussed", 0, language="en"))["status"] == "done"
     assert team.members.store.group_by_name("Discovered")

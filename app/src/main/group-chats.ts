@@ -1,7 +1,8 @@
 import { handOverSpeech, withSpeech } from "./spoken-draft";
 import { keepFileReads } from "./composer-files";
 import { keepPageAnswer, type SentAnswer } from "./page-answers";
-import { continuesRoomMessage, roomMessageParts } from "./room-message";
+import { mountComposerQuote } from "./message-quote";
+import { continuesRoomMessage, roomBubbles, roomMessageParts, roomQuote, roomReplyHTML, roomSelection } from "./room-message";
 import { openRoomThread } from "./room-thread";
 import { mountMessageMetadata, mountRowMenu, reactionControlHTML, withReactions } from "./message-metadata";
 import { roomBoardHTML, roomReportHTML } from "./room-meeting";
@@ -14,7 +15,6 @@ import { sameWire, ThreadRenderCache } from "./thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "./transcript-window";
 import { FindRecords } from "./find-records";
 import { mountConversationFind } from "./conversation-find";
-import { mountCardFloat } from "./card-float";
 import * as api from "./api";
 import { eventRead } from './event-read';
 import { visibilityGate } from "./window-visibility";
@@ -28,23 +28,23 @@ import { openActions, SEP } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
 import { sendToRoom } from "./room-outbox";
-import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML, withSharedActions } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart } from "./message-content";
 import { followRichScroll, mountRichContent, preserveRichScroll, richScrollFollows, releaseRichScroll } from "./message-rich";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
 import { messageExpandHTML, measureMessagePreviews, messagePreviewMeasure } from "./message-preview";
-import { plainReplies, replyBody, replyMessages } from "../shared/anime";
+import { replyBody } from "../shared/anime";
 import { bindComposerMentions, mentionTargets } from "./team-mentions";
 import { createAttachmentMedia } from "./attachment-media";
 import { mountStageDrop } from "./attachments";
 import { openMediaLightbox } from "./media-lightbox";
 import { keepReadingPlace } from "./reading-place";
 import { createBackgroundQuestions } from "./background-questions";
-import { conversationCardsHTML, copyActionHTML, latestProgress, livePresenceHTML, messageActionsHTML, partActionsHTML, pictureActionsHTML, updateLiveTimes, waitsAtCard, withFilesHTML } from "./timeline";
+import { conversationCardsHTML, latestProgress, livePresenceHTML, messageActionsHTML, pictureActionsHTML, updateLiveTimes, waitsAtCard, ownerBubbleHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, replySpeechEnabled, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { mountOwnerQuestions, questionWaits } from "./owner-questions";
-import { mountPendingQuestions } from "./pending-questions";
+import { mountWaitingCards } from "./waiting-cards";
 import { composioAction, composioText } from "./composio-result";
 import { mountPages } from "./page-card";
 import { carryTyped } from "./secret-card";
@@ -56,8 +56,10 @@ import { handoffRun, roomHandoffHTML } from "./handoff-line";
 import { memberColor, nameAccent } from "./owner-bubble";
 import { openPeerChat, type PeerChatView } from "./peer-chat";
 import type { WireAttachment, HandoffView } from "./types";
-import { roomArrival, roomOrder } from "./room-order";
-import type { AppContext, MembersList, Room, RoomMessage, RoomExchange, MainEvent } from "./types";
+import { roomPlace } from "./message-place";
+import { unreadInTail } from "./unread-divider";
+import { coverRoomOpening, roomArrival, roomOrder } from "./room-order";
+import type { AppContext, MembersList, Room, RoomMessage, RoomPassage, RoomExchange, MainEvent } from "./types";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, openMenu, openPopover, patchHTML, sel, setSelection, toaster } from "./ui";
 import "./automations.css";
 import { raphaelName } from "./raphael";
@@ -281,34 +283,21 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const thread=el.querySelector<HTMLElement>(".thread")!,scroll=el.querySelector<HTMLElement>(".ra-scroll")!,older=el.querySelector<HTMLElement>(".ra-older")!;
   const reading = keepReadingPlace(scroll, ".thread > *");
   let room:Room|undefined,list:MembersList={members:[],groups:[]},messages:RoomMessage[]=[],generation=0,opened=false,canOlder=false,loadingOlder=false;
-  const cardFloat = mountCardFloat({ stage: el.querySelector<HTMLElement>(".ra-stage")!, scroller: scroll, thread, memberOfCard(card) {
-    const messageId = Number(card.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage);
-    const message = messages.find(item => item.id === messageId);
-    const turn = message?.turn;
-    const { ownerQuestion, connector, secretCard, pairingCard, permissionCard, computerCard, mailCard, mailOffer, mcpProposal } = card.dataset;
-    const cardId = connector ?? secretCard ?? permissionCard ?? computerCard ?? pairingCard ?? mailCard ?? mailOffer ?? mcpProposal;
-    const speaker = turn?.owner_questions?.find(question =>
-      ownerQuestion ? question.id === ownerQuestion : !!cardId && question.card_id === cardId && question.state === "asked");
-    const pairing = pairingCard ? turn?.pairings?.find(item => item.id === pairingCard) : undefined;
-    const draftId = mailCard ?? mailOffer;
-    const draft = draftId ? turn?.drafts?.find(item => item.id === draftId) : undefined;
-    const id = speaker?.member_id ?? pairing?.member_id ?? draft?.holder_id ?? message?.member_id ?? turn?.member_id ?? RAPHAEL_ID;
-    return memberOf(list, id) ?? { id };
-  } });
   let roomId: number | undefined;
   let side: AbortController | undefined;
   const uncoverRoom = (): void => { if (!el.closest(".main.can-split-thread")) side?.abort(); };
   let sideOpening = false;
   let pendingQuestions: { room: number; questions: import("./types").OwnerQuestion[] } | undefined;
   const deliveries = new Map<number, Promise<void>>();
-  let exchange:RoomExchange|null|undefined,replyTo:RoomMessage|undefined,stopping=false;
+  type Reply = RoomMessage & { passage?: RoomPassage };
+  let exchange:RoomExchange|null|undefined,replyTo:Reply|undefined,stopping=false;
   let handoffs: HandoffView[] = [];
   let decisions: import("./types").RoomDecision[] = [];
   const drawn = new WeakMap<Element, string>();
   let newestMessage = 0, drewOnce = false, refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let rosterDirty = true;
   let snapshot: unknown;
-  interface RoomDraft { answer?: SentAnswer; text: string; files: WireAttachment[]; quote?: RoomMessage; pageId?: string; failed?: boolean }
+  interface RoomDraft { answer?: SentAnswer; text: string; files: WireAttachment[]; quote?: Reply; pageId?: string; failed?: boolean }
   const drafts = new Map<number, RoomDraft>();
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   function keepRoomDraft(id: number, draft?: RoomDraft): void {
@@ -319,9 +308,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       keepFileReads(draft, save);
     }
     const quote = draft?.quote;
-    writeDraftWords(`room:${id}`, draft && {text:wholeLinks(draft.text), pageId:draft.pageId, quote:quote ? {id:quote.id,member_id:quote.member_id,text:quote.text} : undefined});
+    writeDraftWords(`room:${id}`, draft && {text:wholeLinks(draft.text), pageId:draft.pageId, quote:quote ? {id:quote.id,member_id:quote.member_id,text:quote.text,passage:quote.passage} : undefined});
   }
-  const waitingDraft = (id: number): RoomDraft | undefined => { const words = readDraftWords<RoomMessage>(`room:${id}`); return drafts.get(id) ?? (words && { files: [], ...words }); };
+  const waitingDraft = (id: number): RoomDraft | undefined => { const words = readDraftWords<Reply>(`room:${id}`); return drafts.get(id) ?? (words && { files: [], ...words }); };
   function saveRoomDraft(): void {
     clearTimeout(draftTimer);
     if (roomId !== undefined) keepRoomDraft(roomId, {...composer.snapshot(), quote: replyTo});
@@ -360,19 +349,43 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     return message && roomId ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
   }, () => { void refresh(); }, error => toaster.info(describeError(error)));
   mountOwnerQuestions(thread, () => { void refresh(); }, () => { const id = roomId!; return { origin: composer.el, giveBack: text => giveBack(id, { text, files: [] }) }; });
-  const floatingQuestions = mountPendingQuestions(thread, scroll, () => refresh(), () => pendingQuestions && pendingQuestions.room === roomId ? pendingQuestions.questions : [], async turn => {
-    let message = messages.find(message => message.turn_id === turn || message.turn?.id === turn);
-    const current = roomId;
-    while (!message && canOlder && !loadingOlder) {
-      const before = messages[0]?.id; await loadRoomEarlier();
-      if (roomId !== current) return;
-      message = messages.find(message => message.turn_id === turn || message.turn?.id === turn);
-      if (messages[0]?.id === before) break;
-    }
-    if (message) {
-      releaseRichScroll(scroll);
-      if (roomWindow.focus(`message:${message.id}`)) draw();
-    }
+  const waitingCards = mountWaitingCards({
+    thread, scroller: scroll, changed: () => refresh(),
+    questions: () => pendingQuestions?.room === roomId ? pendingQuestions?.questions ?? [] : [],
+    below(question) {
+      const message = messages.find(item => item.turn_id === question.turn_id || item.turn?.id === question.turn_id);
+      const rows = thread.querySelectorAll<HTMLElement>("[data-room-message]");
+      return !!message && message.id > Number(rows[rows.length - 1]?.dataset.roomMessage);
+    },
+    memberOfCard(card, member) {
+      if (!card) return memberOf(list, member ?? RAPHAEL_ID) ?? { id: member ?? RAPHAEL_ID };
+      const messageId = Number(card.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage);
+      const message = messages.find(item => item.id === messageId);
+      const turn = message?.turn;
+      const { ownerQuestion, connector, secretCard, pairingCard, permissionCard, computerCard, mailCard, mailOffer, mcpProposal } = card.dataset;
+      const cardId = connector ?? secretCard ?? permissionCard ?? computerCard ?? pairingCard ?? mailCard ?? mailOffer ?? mcpProposal;
+      const speaker = turn?.owner_questions?.find(question =>
+        ownerQuestion ? question.id === ownerQuestion : !!cardId && question.card_id === cardId && question.state === "asked");
+      const pairing = pairingCard ? turn?.pairings?.find(item => item.id === pairingCard) : undefined;
+      const draftId = mailCard ?? mailOffer;
+      const draft = draftId ? turn?.drafts?.find(item => item.id === draftId) : undefined;
+      const id = speaker?.member_id ?? pairing?.member_id ?? draft?.holder_id ?? message?.member_id ?? turn?.member_id ?? RAPHAEL_ID;
+      return memberOf(list, id) ?? { id };
+    },
+    async reveal(turn) {
+      let message = messages.find(message => message.turn_id === turn || message.turn?.id === turn);
+      const current = roomId;
+      while (!message && canOlder && !loadingOlder) {
+        const before = messages[0]?.id; await loadRoomEarlier();
+        if (roomId !== current) return;
+        message = messages.find(message => message.turn_id === turn || message.turn?.id === turn);
+        if (messages[0]?.id === before) break;
+      }
+      if (message) {
+        releaseRichScroll(scroll);
+        if (roomWindow.focus(`message:${message.id}`)) draw();
+      }
+    },
   });
   const meetingRow = document.createElement("div"); meetingRow.className = "pending-questions room-meeting-row"; meetingRow.hidden = true;
   scroll.parentElement!.prepend(meetingRow);
@@ -417,15 +430,15 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     scroll.scrollTop=top+scroll.scrollHeight-height;
   }});
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
-  const composer=createChatComposer({quoteId:()=>replyTo?.id,history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),pages: {
+  const composer=createChatComposer({voiceScope:()=>roomId===undefined?undefined:`room:${roomId}`,holdToTalk:()=>_app.device().dictation_mode==="hold",quoteId:()=>replyTo,history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),pages: {
     thread, opened: () => pagesHost.shown()?.id,
     settled(refreshThread) {
       saveRoomDraft();
       if (refreshThread) void refresh();
     },
-  }, handOver(){
+  }, handOver(keep){
     const id = roomId!, typed = drafts.get(id) ?? { text: "", files: [] };
-    if (typed.pageId) return speech => {
+    if (keep || typed.pageId) return speech => {
       if (!speech) return;
       if (roomId === id) { composer.say(speech); saveRoomDraft(); }
       else keepRoomDraft(id, withSpeech(waitingDraft(id) ?? { text: "", files: [] }, speech));
@@ -449,8 +462,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     }
   }});
   async function deliver(id: number, { text, files, quote }: RoomDraft): Promise<void> {
-    const delivery = sendToRoom({ room: id, text, files, quote: quote?.id }, async () => { if (pendingStops.delete(id)) await api.roomStop(id); });
+    const delivery = sendToRoom({ room: id, text, files, quote: quote?.passage ?? quote?.id }, async () => { if (pendingStops.delete(id)) await api.roomStop(id); });
     deliveries.set(id, delivery); sendingRooms.add(id);
+    if (roomId === id && !finder.isOpen()) { roomWindow.latest(); followRichScroll(scroll); }
     try { await delivery; }
     finally {
       if (deliveries.get(id) === delivery) { deliveries.delete(id); sendingRooms.delete(id); pendingStops.delete(id); }
@@ -460,12 +474,12 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     if (roomId === id) await refresh();
     changed();
   }
+  const paintQuote = mountComposerQuote(composer.el, () => { replyTo = undefined; saveRoomDraft(); draw(); composer.input.focus(); }, true);
   const mentions = bindComposerMentions(composer.input, () => ({ list, allowed: room?.member_ids, connect: () => _app.go("settings", "connections") }));
   composer.input.addEventListener("input", () => { clearTimeout(draftTimer); draftTimer=setTimeout(saveRoomDraft,300); });
   composer.input.id="room-message";el.querySelector('.ra-dock')!.append(composer.el);
   let drop: ReturnType<typeof mountStageDrop> | undefined;
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
-  composer.el.querySelector('.cmp-quote')!.addEventListener('click',e=>{if((e.target as Element).closest('[data-room-act="cancel-reply"]')){replyTo=undefined;draw();composer.input.focus();}});
   const status=document.createElement('div');status.className="au-room-controls";el.querySelector('.ra-dock')!.prepend(status);
   const questions = createBackgroundQuestions({
     memberId: () => 0, roomId: () => roomId,
@@ -476,6 +490,13 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const person=(id:number|null)=>list.members.find(m=>m.id===id);
   let peer: PeerChatView | null = null;
   const boardHTML =(): string => roomBoardHTML(handoffs, decisions, (id, name) => faceHTML(person(id) ?? {id, name}, 28));
+  const selection = roomSelection(el, thread, () => opened && !pagesHost.shown(), () => messages, id => person(id)?.name, (message, passage) => {
+    uncoverRoom();
+    replyTo = { ...message, passage };
+    saveRoomDraft();
+    draw();
+    composer.input.focus();
+  });
   const roomStamp = (): unknown => [list, room, exchange, messages.slice(), handoffs.slice(), decisions.slice(), replyTo, sendingRooms.has(roomId!), stopping, loadingOlder];
   function draw():void {
     if (peer) queueMicrotask(() => peer?.update());
@@ -488,8 +509,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const active=exchange&&["queued","running"].includes(exchange.state);
     composer.setTaskState(active || handoffs.some(task=>["queued","running","waiting"].includes(task.state)) ? "running" : sendingRooms.has(room.id) ? "ack" : "idle");
     let statusHTML=room.membership_state==="needs_adjustment"?btn(esc(t("rooms.adjustMembers")),"sm",' data-room-act="members"'):"";
-    const quote=composer.el.querySelector<HTMLElement>('.cmp-quote')!;quote.hidden=!replyTo;
-    patchHTML(quote, replyTo?`<span>${esc(t("rooms.replyTo",{p0:person(replyTo.member_id)?.name??t("members.title")}))}</span>${iconButton("x",t("common.cancel"),' data-room-act="cancel-reply"')}`:"");
+    paintQuote(replyTo?.passage ?? (replyTo && roomQuote(replyTo, person(replyTo.member_id)?.name ?? t("rooms.owner"))));
     patchHTML(status, statusHTML);
     patchHTML(older, canOlder?btn(esc(t("rooms.older")),"sm",` data-room-act="older"${loadingOlder?" disabled":""}`):"");
     meetingRow.hidden = !handoffs.length && !decisions.length;
@@ -512,22 +532,34 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       ...blocked,
     ]);
     const addressable=mentionTargets(list);
-    const quoteWords = (message: RoomMessage): string => {
-      const text = roomMessageParts(message).join("\n");
-      return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>~|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
-    };
-    const replyQuoteHTML = (source: RoomMessage["reply_reference"]): string => {
-      if (!source) return "";
-      if (source.unavailable) return `<span class="message-quote room-quote is-missing"><span class="quote-text">${esc(t("rooms.sourceMissing"))}</span></span>`;
-      const author = source.author_kind === "owner" ? t("rooms.owner") : person(source.author_member_id ?? null)?.name ?? t("rooms.sourceMissing");
-      const original = messages.find(item => item.id === source.message_id);
-      const words = original ? quoteWords(original) : t("rooms.sourceEarlier");
-      return `<button type="button" class="message-quote room-quote" data-room-act="jump-reply" data-message="${source.message_id}" aria-label="${esc(t("rooms.replyTo", { p0: author }) + (words ? `: ${words}` : ""))}">` +
-        `<span class="quote-author">${esc(author)}</span>${words ? `<span class="quote-text">${esc(words)}</span>` : ""}</button>`;
-    };
     const presentation = JSON.stringify([getLocale(), list.members.map(member => [member.id, member.name, member.avatar])]);
     const entryKey = (entry: typeof entries[number]): string => "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`;
-    const mounted = roomWindow.select(entries, entryKey, follows && !finder.isOpen());
+    const messageLine = (m: RoomMessage, joins: boolean, reply: string) => {
+      if (m.kind === "report" && m.report) return `<li class="tn" data-room-message="${m.id}">${roomReportHTML(m)}</li>`;
+      const active = thinking(m);
+      const worker = person(m.member_id);
+      const work = active ? livePresenceHTML({face:()=>worker?faceHTML(worker,28,{moving:true}):"",activityLabel:liveWords(worker)},m.turn?latestProgress(m.turn):undefined) : "";
+      if (active && !roomMessageParts(m).some(part => part.trim())) {
+        return `<li class="tn au-room-thinking" data-room-message="${m.id}" role="status"><div class="ra-body"><b class="au-room-author">${esc(worker?.name??t("members.title"))}</b>${work}</div></li>`;
+      }
+      const member=worker,owner=m.member_id===null,parts=roomMessageParts(m),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
+      const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
+      const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t(m.reply_count === 1 ? "rooms.threadCountOne" : "rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
+      const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
+      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(ownerBubbleHTML(words ? ownerMessageHTML(words, "", addressable) : "", m.attachments, reply, messageExpandHTML(words, expandedMessages.has(m.id))), m.reactions, m.member_reactions)}${actions}${metadata}</div></div>`:`<div class="ra"${member?` style="--member-accent:${nameAccent(member)}"`:""}><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${roomBubbles(m, actions, addressable, reply, metadata, words)}${work}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+    };
+    const project = (message: RoomMessage) => messageLine(message, false, "");
+    const opening = !drewOnce;
+    if (opening) {
+      const id = room.id;
+      const at = latestMessages.locate(messages, project, roomPlace(room, messages, async through => {
+        try { await api.roomsUpdate(id, { read: true, read_through: through }); }
+        catch (error) { if (opened && roomId === id) toaster.info(describeError(error)); }
+      }));
+      const start = at < 0 ? -1 : entries.findIndex(entry => "message" in entry && entry.message === messages[at]);
+      if (start >= 0 && !unreadInTail(start, entries.length)) roomWindow.focus(entryKey(entries[start]!), entries.map(entryKey));
+    }
+    const mounted = roomWindow.select(entries, entryKey, !opening && follows && !finder.isOpen());
     windowMount.sync();
     const runOf = (item: typeof mounted[number] | undefined): string | undefined => item && "task" in item ? handoffRun(item.task) : undefined;
     const grouped = mounted.flatMap<{ entry: typeof entries[number]; tasks: HandoffView[] }>((entry, index) => {
@@ -539,22 +571,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       return [{ entry, tasks }];
     });
     const spoken = (item: typeof grouped[number] | undefined): RoomMessage | undefined => item && "message" in item.entry && !item.entry.message.report && !thinking(item.entry.message) ? item.entry.message : undefined;
-    const messageLine = (m: RoomMessage, joins: boolean, reply: string) => {
-      if (m.kind === "report" && m.report) return `<li class="tn" data-room-message="${m.id}">${roomReportHTML(m)}</li>`;
-      if(thinking(m)) {
-        const member=person(m.member_id);
-        return `<li class="tn au-room-thinking" data-room-message="${m.id}" role="status"><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${livePresenceHTML({face:()=>member?faceHTML(member,28,{moving:true}):"",activityLabel:liveWords(member)},m.turn?latestProgress(m.turn):undefined)}</div></li>`;
-      }
-      const member=person(m.member_id),owner=m.member_id===null,parts=roomMessageParts(m),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
-      const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
-      const drawn=!owner&&parts.some(part=>part.trim()),bubbleActions=drawn?partActionsHTML(m.status!=="running"):"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
-      const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t(m.reply_count === 1 ? "rooms.threadCountOne" : "rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
-      const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
-      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(`${reply}${withFilesHTML(m.attachments,words?`<div class="bubble"><div class="message-text">${ownerMessageHTML(words, "", addressable)}</div>${messageExpandHTML(words, expandedMessages.has(m.id))}</div>`:"")}`, m.reactions, m.member_reactions)}${actions}${metadata}</div></div>`:`<div class="ra"${member?` style="--member-accent:${nameAccent(member)}"`:""}><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${(drawn?parts:[words]).map((part,index)=>{const said=replyContentHTML(part,"",undefined,undefined,bubbleActions,bubbleActions,addressable,m.status==="running"&&index===parts.length-1),last=index===parts.length-1,content=last?withSharedActions(said,bubbleActions,rowActions):said;return `<div class="chat-message" data-room-part="${index}"${drawn?"":" data-room-placeholder"}${m.status!=="running"&&m.member_id!==null?` data-path-member="${m.member_id}"`:""}>${index===0?withReactions(reply+content,m.reactions):content}${last?metadata:""}</div>`;}).join("")}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
-    };
     preserveRichScroll(scroll, () => { const wanted = entries.length ? grouped.map(({ entry, tasks }, index) => {
       const joins = "message" in entry && continuesRoomMessage(spoken(grouped[index - 1]), spoken(grouped[index]));
-      const reply = "message" in entry ? replyQuoteHTML(entry.message.reply_reference) : "";
+      const reply = "message" in entry ? roomReplyHTML(entry.message.reply_reference, messages, id => person(id)?.name) : "";
       return {
       key: "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
       turnId: "message" in entry ? entry.message.id : undefined,
@@ -579,7 +598,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
         return () => { node.before(made); restorePages(); restoreSetup(); node.remove(); restoreTyped(); restoreMail(); };
       },
     });
-    cardFloat.sync();
+    waitingCards.sync();
     newestMessage = Math.max(newestMessage, ...messages.map(message => message.id)); drewOnce = true;
     if (changed) {
     updateLiveTimes(thread);
@@ -588,7 +607,8 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     attachmentMedia.sync();
     }
     composer.draw(); mentions.refresh(); });
-    latestMessages.track(messages, m => messageLine(m, false, ""), m => m.member_id === null ? undefined : memberColor(person(m.member_id) ?? { id: m.member_id }));
+    latestMessages.track(messages, project, m => m.member_id === null ? undefined : memberColor(person(m.member_id) ?? { id: m.member_id }));
+    if (opening) latestMessages.open();
     finder.refresh();
     onRender();
   }
@@ -603,13 +623,14 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       knownRooms?.add(id);
       const history=await (fromEvent ? eventRead(`rooms.messages:${id}`,()=>api.roomMessages(id),context) : api.roomMessages(id));if(mine!==generation||!opened)return;
       list=people;rosterDirty=false;room=found;exchange=history.exchange;
-      pendingQuestions={room:id,questions:history.pending_questions??[]};floatingQuestions.sync();
+      pendingQuestions={room:id,questions:history.pending_questions??[]};waitingCards.sync();
       const page=roomOrder(history.messages);
-      if (found.unread && !el.closest("[hidden]")) {
-        const read = page.filter(message => message.status !== "running").pop();
-        if (read) await api.roomsUpdate(id, { read: true, read_through: read.id });
+      if (!drewOnce) {
+        const more = await coverRoomOpening(page, row => found.read_message_id != null && roomArrival(row) > found.read_message_id,
+          before => api.roomMessages(id, before), () => mine === generation && opened);
+        if (mine !== generation || !opened) return;
+        canOlder = more;
       }
-      if (mine!==generation||!opened) return;
       handoffs=history.handoffs??[]; decisions=history.decisions??[];
       const first=page[0] ? roomArrival(page[0]) : Infinity;
       const refreshed=new Set(page.map(message=>message.id));
@@ -617,6 +638,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       findRecords.retain(new Set(messages.map(message => message.id)));
       const next = roomStamp();
       if (!sameWire(next, snapshot)) { snapshot = next; draw(); }
+      else latestMessages.refresh();
     }catch(error){
       if(!opened||mine!==generation)return;
       try{const rooms=await api.roomsList();if(!opened||mine!==generation)return;if(!rooms.rooms.some(r=>r.id===id)){missing();return;}}catch{}
@@ -635,7 +657,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }
-  function close():void{if(!opened)return;reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.leave();drop?.dispose();drop=undefined;attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  function close():void{if(!opened)return;selection.hide();pagesHost.close();latestMessages.reset();reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.leave();drop?.dispose();drop=undefined;attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
   const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
   heading.tabIndex = 0;
   heading.setAttribute("role", "group");
@@ -643,7 +665,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   heading.setAttribute("aria-expanded", "false");
   heading.setAttribute("aria-keyshortcuts", "ContextMenu Shift+F10");
   el.querySelector('[data-room-menu]')!.addEventListener('click',e=>{if(room)roomActions(e.currentTarget as HTMLElement,room,()=>void refresh(),close);});
-  el.addEventListener('click',e=>{const target=(e.target as Element).closest<HTMLElement>('[data-room-act],[data-act]');if(!target)return;const act=target.dataset.roomAct??target.dataset.act;if(["turn","copy-message","read-aloud","copy-picture","copy-code","attachment-open","attachment-image","older"].includes(act??""))e.stopPropagation();
+  el.addEventListener('click',e=>{const target=(e.target as Element).closest<HTMLElement>('[data-room-act],[data-act]');if(!target)return;const act=target.dataset.roomAct??target.dataset.act;if(["turn","copy-message","read-aloud","copy-picture","copy-code","attachment-image","older"].includes(act??""))e.stopPropagation();
     if(act==="private-work") openMemberThread(_app,Number(target.dataset.member),Number(target.dataset.turn));
     else if(act==="peer-chat"){peer?.close();peer=openPeerChat(el,target,()=>handoffs,(id,fallback)=>{const member=person(id)??{id,name:id===0?raphaelName():fallback};return{name:member.name||fallback,face:faceHTML(member,28),accent:nameAccent(member)};},()=>{peer=null;});}
     else if(act==="members"&&room)void editRoomMembers(room,()=>void refresh());
@@ -672,7 +694,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       releaseRichScroll(scroll);
       if (roomWindow.focus(`message:${id}`)) { draw(); thread.querySelector<HTMLElement>(`[data-room-message="${id}"]`)?.scrollIntoView({block:"center"}); }
     })();
-    else if(act==="cancel-reply"){replyTo=undefined;draw();composer.input.focus();}
     else if (act === "copy-message") {
       const id = Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage);
       const m = messages.find(message => message.id === id);
@@ -687,16 +708,13 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     else if (act === "read-aloud") {
       const message = messages.find(item => item.id === Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
       if (message) {
-        const text = plainReplies(replyMessages(message.text)).join("\n\n");
+        const text = roomMessageParts(message).join("\n\n");
         void playReplySpeech(target, messagePlainText(text, true, composioAction(message.turn), true));
       }
     }
     else if(act==="copy-picture"){const id=pictureIdAt(target);if(id)void copyButton(target, () => copyPicture(() => api.core<{mime:string;data:string}>("attachments.get", {id}))).catch(error=>toaster.info(describeError(error)));}
     else if(act==="copy-code")void copyButton(target, target.closest('.message-code')?.querySelector('code')?.textContent??"").catch(error=>toaster.info(describeError(error)));
     else if(act==="attachment-image")attachmentMedia.show(target,src=>openMediaLightbox(target,src,attachmentMedia.picture));
-    else if(act==="attachment-open")void api.openAttachment(target.dataset.id??"").catch(()=>toaster.info(t("agent.fileUnavailable")));
-    else if(act==="artifact-open")void api.openTeamFile(`task-artifact:${target.dataset.task}:${target.dataset.evidence}`).catch(()=>toaster.info(t("agent.fileUnavailable")));
-    else if(act==="team-file-open")void api.openTeamFile(target.dataset.path??"").catch(()=>toaster.info(t("agent.fileUnavailable")));
     else if(act==="older") void loadRoomEarlier().then(() => { if (messages[0] && roomWindow.focus(`message:${messages[0].id}`)) draw(); });
   });
   function openSideThread(message: number): void {
@@ -734,6 +752,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     },
     find:()=>finder.open(),
     async open(id:number){
+    pagesHost.close();
     reading.cancel();
     drop?.dispose();
     drop = mountStageDrop(el.querySelector<HTMLElement>(".ra-stage")!, () => composer.el, list => composer.addFiles(list));
@@ -750,7 +769,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     el.querySelector('.au-room-heading')!.replaceChildren();thread.replaceChildren();older.replaceChildren();status.replaceChildren();
     composer.setTaskState("idle");const draft=waitingDraft(id);replyTo=draft?.quote;composer.setDraft(draft?.text??"",draft?.files??[],draft?.pageId,draft?.failed,draft?.answer);el.hidden=false;
     await refresh();void questions.load();
-    if(opened&&roomId===id&&room){canOlder=messages.length===100;draw();followRichScroll(scroll);scroll.scrollTop=scroll.scrollHeight;composer.input.focus();}
+    if(opened&&roomId===id&&room) composer.input.focus({ preventScroll: true });
   },get active(){return opened;}};
 }
 

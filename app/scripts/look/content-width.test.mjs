@@ -121,20 +121,6 @@ it("rejects a list or a + menu that stands off its message box's left edge", () 
   }
 });
 
-it("rejects a popover opened from a strip over the message box that ends beside its right edge", () => {
-  const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<div class="ra-stage"><div class="pending-questions"><button aria-controls="app-popover"></button></div><div class="ra-dock"><form class="composer"></form></div></div><div id="app-popover" class="menu"></div>';
-  const measure = (element, left, width) => { element.getBoundingClientRect = () => ({ left, right: left + width, width, top: 0, bottom: 40, height: 40 }); };
-  measure(doc.querySelector('form'), 501, 768); measure(doc.querySelector('#app-popover'), 910, 360);
-  vi.stubGlobal('document', doc);
-  vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
-  try {
-    expect(() => checkRendered('thread-edges')).toThrow(/stands on its right edge and is no wider: 910-1270 against 501-1269/);
-    measure(doc.querySelector('#app-popover'), 909, 360);
-    expect(checkRendered('thread-edges').edges.map(edge => edge.where)).toEqual(["the open list"]);
-  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
-});
-
 it.each([
   ["conversation", 176, 768],
   ["Raphael", 32, 656],
@@ -253,8 +239,8 @@ it("rejects the judge's room inset on 6e2ca315: a group's words and cards begin 
 it("a room's face stands level with the last line of its words at both of its sizes, its quote above the bubble", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<header>' + '<span class="au-room-participant" data-tooltip="Sample · Role"><i class="au-room-crown"></i></span>'.repeat(3) + '</header><ol class="au-room-thread">我不同意' +
-    '<li class="au-room-message"><div class="ra"><span class="ra-face" data-tooltip="Sample"></span><div class="ra-body"><b class="au-room-author">Sample</b><div class="chat-message"><span class="room-quote"><b class="quote-author">Other</b></span><div class="ans-line"><div class="ans">Words</div></div></div></div></div></li>'.repeat(3) + '</ol>';
-  const start = { "au-room-author": [40, 0, 1, 1], "ra-face": [12, 129, 24, 24], "room-quote": [40, 68, 200, 28], ans: [40, 100, 300, 60] };
+    '<li class="au-room-message"><div class="ra"><span class="ra-face" data-tooltip="Sample"></span><div class="ra-body"><b class="au-room-author">Sample</b><div class="chat-message"><div class="ans-line"><div class="ans"><span class="room-quote"><b class="quote-author">Other</b></span>Words</div></div></div></div></div></li>'.repeat(3) + '</ol>';
+  const start = { "au-room-author": [40, 0, 1, 1], "ra-face": [12, 129, 24, 24], "room-quote": [54, 68, 200, 28], ans: [40, 60, 300, 100] };
   let places = start;
   browser.HTMLElement.prototype.checkVisibility = () => true;
   browser.HTMLElement.prototype.getBoundingClientRect = function () {
@@ -268,7 +254,7 @@ it("a room's face stands level with the last line of its words at both of its si
     expect(check().replyQuotes).toBe(3);
     expect(() => check({ "ra-face": [16, 131, 20, 20] })).not.toThrow();
     for (const face of [[16, 140, 20, 20], [16, 120, 20, 20], [12, 136, 24, 24]]) expect(() => check({ "ra-face": face }), face.join()).toThrow("level with the last line of its words");
-    for (const quote of [[40, 104, 200, 28], [54, 68, 200, 28]]) expect(() => check({ "room-quote": quote }), quote.join()).toThrow("its reply quote stands above the bubble");
+    for (const quote of [[40, 115, 200, 28], [39, 68, 200, 28], [54, 50, 200, 28]]) expect(() => check({ "room-quote": quote }), quote.join()).toThrow("its reply quote stands inside the bubble");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
@@ -296,11 +282,11 @@ it("a reply's buttons stand against its bubble, or clear of the reaction on its 
 it("takes the composer's own 28px buttons as whole", async () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<form class="composer"><div class="cmp-bar"><button class="cmp-attach" aria-label="+"></button><button class="cmp-mode" aria-label="Manual"><svg class="i"></svg><span>Manual</span></button>' +
-    '<div class="cmp-model"><button class="mp-trigger"><span class="mp-tname">Sol</span><svg class="i"></svg></button></div><div class="cmp-pair"><button></button></div></div></form>';
+    '<div class="cmp-model"><button class="mp-trigger"><span class="mp-tname">Sol</span><svg class="i"></svg></button></div><div class="cmp-pair"><button class="cmp-voice"></button><button class="cmp-send"></button></div></div></form>';
   const place = (selector, left, width, height) => { const element = doc.querySelector(selector); element.getBoundingClientRect = () => ({ left, right: left + width, top: (28 - height) / 2, bottom: (28 + height) / 2, width, height }); };
   place(".composer", 0, 400, 28); place(".cmp-bar", 0, 400, 28); place(".cmp-attach", 0, 28, 28); place(".cmp-mode", 32, 60, 28); place(".cmp-mode svg", 36, 16, 16); place(".cmp-mode span", 56, 32, 16);
   place(".cmp-model", 280, 88, 28); place(".mp-trigger", 280, 88, 28); place(".mp-tname", 288, 40, 16); place(".mp-trigger svg", 344, 16, 16); place(".cmp-pair", 372, 28, 28); place(".cmp-pair button", 372, 28, 28);
-  for (const element of doc.querySelectorAll("*")) element.checkVisibility = () => true;
+  for (const element of doc.querySelectorAll("*")) element.checkVisibility = () => !element.hidden;
   Object.defineProperty(doc.querySelector(".cmp-bar"), "clientWidth", { value: 400 });
   const style = { borderLeftWidth: "0", borderRightWidth: "0", borderTopWidth: "0", borderBottomWidth: "0", paddingLeft: "0", paddingRight: "0", paddingTop: "0", paddingBottom: "0", columnGap: "4px", fontSize: "12px", font: "12px serif" };
   const create = doc.createElement.bind(doc);
@@ -308,7 +294,15 @@ it("takes the composer's own 28px buttons as whole", async () => {
   vi.stubGlobal("document", doc);
   vi.stubGlobal("getComputedStyle", () => style);
   try {
+    doc.querySelector(".cmp-send").hidden = true;
     expect((await checkRendered("composer-row-fits")).rows).toHaveLength(1);
+    doc.querySelector(".cmp-send").hidden = false;
+    place(".cmp-model", 244, 88, 28); place(".mp-trigger", 244, 88, 28); place(".mp-tname", 252, 40, 16); place(".mp-trigger svg", 308, 16, 16);
+    place(".cmp-pair", 336, 64, 28); place(".cmp-voice", 336, 28, 28); place(".cmp-send", 372, 28, 28);
+    expect((await checkRendered("composer-row-fits")).rows).toHaveLength(1);
+    place(".cmp-voice", 350, 28, 28);
+    await expect(checkRendered("composer-row-fits")).rejects.toThrow(/fit beside one another/);
+    place(".cmp-voice", 336, 28, 28);
     place(".cmp-attach", 0, 24, 24);
     await expect(checkRendered("composer-row-fits")).rejects.toThrow(/keeps its 28px/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }

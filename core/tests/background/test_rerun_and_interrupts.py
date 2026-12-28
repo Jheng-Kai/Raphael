@@ -212,6 +212,22 @@ async def test_a_task_that_did_not_finish_can_be_run_again(make_rig, conn, state
     assert rig.task(new).text == TASK_TEXT and rig.task(new).session_id == "s1"
 
 
+async def test_a_task_run_again_shows_as_running_and_says_nothing_until_it_answers(make_rig, conn):
+    rig = make_rig()
+    rig.service._closing = True
+    old, _, history = hand_over(rig, conn)
+    rig.service._queue.clear()
+    rig.service._closing = False
+    finish(rig, old, "interrupted", "x")
+    rig.client.replies = [report("Second time.")]
+    new = (await rig.rpc.call("worker.rerun", {"task_id": old}))["task_id"]
+    waiting = history.get(rig.task(new).turn_id)
+    assert (waiting.text, waiting.status) == ("", "running")
+    await rig.wait_for_reports()
+    answered = history.get(waiting.id)
+    assert (answered.text, answered.status) == ("Second time.", "done")
+
+
 @pytest.mark.parametrize("state", ["interrupted", "cancelled", "limit", "failed"])
 async def test_the_failed_message_of_a_task_leaves_the_history_when_it_is_run_again(make_rig, conn, state):
     rig = make_rig()

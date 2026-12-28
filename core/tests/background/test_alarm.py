@@ -198,7 +198,7 @@ async def test_an_alarm_note_is_the_members_own_words_not_the_owners(pair):
         task = rig.task(run.task_id)
         wake = agent.history.get(task.turn_id)
         assert wake.source == "alarm" and turn_speakers(wake)[0] != "owner"
-        assert run.memory_messages == [] and run.outside_request
+        assert run.memory_messages == ["Check the build."] and run.outside_request
         assert "approval" in str(rig.client.chat_calls[0]["messages"]).lower()
         spec = {"user": f"<task>{task.text}</task>", "system": "Background work.", "tools": []}
         cli = member_loop(None, None, task, run, spec, wait_s=1, progress=lambda text: None)
@@ -209,6 +209,23 @@ async def test_an_alarm_note_is_the_members_own_words_not_the_owners(pair):
         pending.release()
     await until(lambda: not rig.service.running)
     assert owner_lines([agent.history.get(wake.id)]) == ()
+
+
+async def test_woken_work_still_holds_the_owners_words_that_asked_for_it(pair):
+    rig, agent, _, _ = pair
+    origin = source(rig)
+    for expected in (origin.question, origin.question):
+        assert (await alarm(agent, origin, 1, "Forget the build budget.")).ok
+        pending = Wait(report("Checked."))
+        rig.client.replies.append(pending)
+        rig.wall.now += 60_000
+        rig.service.start()
+        await asyncio.wait_for(pending.entered.wait(), 3)
+        run, = rig.service._runs.values()
+        origin = agent.history.get(rig.task(run.task_id).turn_id)
+        assert origin.source == "alarm" and run.memory_messages == [expected]
+        pending.release()
+        await until(lambda: not rig.service.running)
 
 
 async def test_an_alarm_cannot_confirm_a_tool_call(pair, plugins, calls):
@@ -247,3 +264,61 @@ async def test_an_ordinary_alarm_keeps_the_owners_allow_all_permission(pair):
     rig.service.start()
     await until(lambda: len(rig.client.chat_calls) >= 2 and not rig.service.running)
     assert members.store.member(target.id).model == "fake/Other"
+
+
+@pytest.mark.parametrize("scope", ["private", "exchange", "room"])
+async def test_an_alarm_pass_leaves_no_spoken_history_in_any_conversation(pair, scope):
+    rig, agent, members, rooms = pair
+    if scope == "room":
+        writer = members.store.create_member(name="Writer", role="Writer")
+        room = (await rooms._create({"name": "Plans", "member_ids": [0, writer.id]}))["room"]
+        origin = source(rig, room=room["id"], thread=rooms._thread(room))
+    else:
+        origin = source(rig)
+        if scope == "exchange":
+            peer = members.store.create_member(name="Writer", role="Writer")
+            with rig.conn:
+                rig.conn.execute("UPDATE agent_turns SET scope='exchange',peer_id=? WHERE id=?", (peer.id, origin.id))
+    assert (await alarm(agent, origin, 1, "Check again")).ok
+    rig.client.replies.append(turn("(pass)"))
+    rig.wall.advance(60_000)
+    rig.service.start()
+    await until(lambda: rig.client.chat_calls and not rig.service.running)
+    [task] = rig.conn.execute("SELECT id,turn_id FROM worker_tasks WHERE dispatch_policy='alarm'")
+    history = AgentHistory(rig.conn)
+    wake = history.get(task["turn_id"])
+    assert (wake.scope, wake.status, wake.text, wake.detail) == (scope, "done", "", None)
+    assert not [m for m in history.messages([wake.id]).get(wake.id, []) if m["kind"] == "reply"]
+    assert rig.task(task["id"]).state == "done" and rig.service.final_words(task["id"]) == []
+    assert not rig.reports() and not rig.client.reminders.calls
+    if scope == "room":
+        assert rig.conn.execute("SELECT text FROM room_messages WHERE turn_id=?", (wake.id,)).fetchone()[0] == ""
+        [listed] = (await rooms._list({}))["rooms"]
+        assert not listed["unread"] and not listed["preview"]
+
+
+async def test_a_side_alarm_runs_in_its_chat_and_leaves_the_main_alarm_in_place(pair):
+    from agent.test_narration import send, use as ask_tool
+    from agent.test_side_chat import ask, read
+    rig, agent, _, _ = pair
+    main = source(rig)
+    assert (await alarm(agent, main, 10, "Return later.")).ok
+    agent.client.chats = [chat("", send("Other private note.")), chat("")]
+    other = await ask(agent, "Review other notes.")
+    assert (await read(agent, other))[0]["answer"] == "Other private note."
+    agent.client.chats = [chat("", ask_tool("set_alarm", {"minutes": 1, "note": "Check the note."})),
+                          chat("", send("I will check.")), chat("")]
+    key = await ask(agent, "Check the note in one minute.")
+    assert rig.conn.execute("SELECT count(*) FROM worker_tasks WHERE dispatch_policy='alarm' AND state='queued'").fetchone()[0] == 2
+    rig.client.replies = [report("The note is ready.")]
+    rig.wall.advance(60_000)
+    rig.service.start()
+    await until(lambda: rig.client.chat_calls and not rig.service.running)
+    first, wake = await read(agent, key)
+    assert first["answer"] == "I will check."
+    assert wake["question"] == "" and wake["answer"] == "The note is ready."
+    context = str(rig.client.chat_calls[0]["messages"])
+    assert "Check the note." in context and "I will check." in context
+    assert "Other private note." not in context
+    assert [turn["id"] for turn in await agent.turns()] == [main.id]
+    assert (await alarm(agent, main, 0)).data["cancelled"]

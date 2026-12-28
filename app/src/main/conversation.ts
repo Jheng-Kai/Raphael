@@ -84,7 +84,7 @@ const bareExchange = (turn: AgentTurn): boolean => exchangeTurn(turn) && turn.st
   !turn.permissions?.length && !turn.connectors?.length && !turn.secrets?.length && !turn.computers?.length;
 
 export const exchangeTurn = (turn: AgentTurn): boolean =>
-  turn.scope === "exchange" || turn.route === "exchange" || sourceOf(turn) === "member";
+  turn.scope === "exchange" || turn.route === "exchange" || ["member", "side", "main"].includes(sourceOf(turn));
 
 export function startedTurns(turns: readonly AgentTurn[]): readonly AgentTurn[] {
   let first: AgentTurn | undefined;
@@ -153,7 +153,7 @@ function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]>
 }
 
 const inlineEvent = (text: string): boolean => {
-  try { return ["job_set", "renamed", "computer_woke", "context_compacted"].includes(JSON.parse(text)?.type); } catch { return false; }
+  try { return ["job_set", "renamed", "meeting", "skill_learned", "computer_woke", "context_compacted"].includes(JSON.parse(text)?.type); } catch { return false; }
 };
 
 function stretchShows(turn: AgentTurn, part: TurnPart): boolean {

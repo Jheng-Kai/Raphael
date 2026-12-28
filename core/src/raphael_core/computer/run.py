@@ -1146,10 +1146,11 @@ class ComputerRuns:
         if run is not None and not run.done and not (spare_owner and run.owner_has_control):
             run.stop(reason)
 
-    def stop_scope(self, member_id, conversation_id, reason):
+    def stop_scope(self, member_id, conversation_id, reason, *, lane=None):
         run = self.active
         if (run is not None and not run.done and run.question_id is not None
-                and (run.member_id, run.conversation_id) == (member_id, conversation_id)):
+                and (run.member_id, run.conversation_id) == (member_id, conversation_id)
+                and (lane is None or run.context.lane == lane)):
             run.stop(reason)
 
     def find(self, run_id: object) -> ComputerRun | None:

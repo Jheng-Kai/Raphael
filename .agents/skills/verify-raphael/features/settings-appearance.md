@@ -112,8 +112,9 @@ This supersedes the About-you grouping and the search notes below.
 
 Tools opens with the Settings header and one Services section. The section uses the same heading and
 rounded card as General and Models. Check the five provider rows. On first use in any mode (R-SVC-OFFERS-01),
-check that the permission card names Kiwi.com, trivago or Shopify and explains the transmitted search fields.
+check that the permission card names Kiwi.com for flights or trivago for hotels and explains the transmitted search fields.
 Choose Always, repeat from another member, then revoke the service in standing permissions and check it asks again.
+Store pages use ordinary web reading. There is no catalog switch, disclosure or standing grant.
 The provider rows have the capability name and the current service or model
 on the left, and the switch and the chevron button on the right. While the service is unknown, the
 second line describes the capability. A row at rest has the card's fill, and keyboard focus uses the
@@ -334,6 +335,12 @@ dropdown/popover contrast. Use `--locale en` and `--locale ja` for translation w
 raw-key checks do not prove translation quality. Extend scenes through change/reopen
 for persistence. Native provider/model, messaging, import/export, autostart and data
 deletion need isolated real journeys and observable side effects.
+R-CLI-SIGNIN-11/12/13. Verify an inherited key leaves a subscription selected. With only an API key,
+the Claude and Codex rows disclose metered billing before Connect. The model appears only after Connect.
+Replace the key or disconnect and check that Connect is required again. An unknown status has its own wording.
+On Mac, Connect or an explicit retry reads the login shell again for missing CLI variables. No token appears
+in diagnostics, member commands or the window. Offline coverage is in `cli-brains.test.ts`,
+`test_cli_sources.py` and `macos/shell_path.rs`. Real profile and account checks are separate.
 CLI credential cleanup and persisted disconnection are covered by temporary-home core
 tests; look drives the real account menu through the existing IPC boundary. Check all
 caption hover images at full size and keep the driver's centering, margins, transparent pressed,

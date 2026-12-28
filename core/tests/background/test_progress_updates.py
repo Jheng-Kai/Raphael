@@ -40,7 +40,8 @@ async def test_an_api_task_is_asked_for_a_word_and_its_update_reaches_the_owner(
     original = TaskRun.tool
 
     async def slow(run, params):
-        clock.now += seconds.pop(0)
+        if params["name"] != "send_message":
+            clock.now += seconds.pop(0)
         return await original(run, params)
 
     monkeypatch.setattr(TaskRun, "tool", slow)
@@ -50,16 +51,17 @@ async def test_an_api_task_is_asked_for_a_word_and_its_update_reaches_the_owner(
         def answer(**kwargs):
             last = kwargs["messages"][-1]
             told.append(last["content"] if last.get("role") == "tool" else "")
-            return turn(content, [call("local_time", {"n": number}, f"call-{number}")])
+            calls = [call("send_message", {"message": content})] if number == 2 and not routine else []
+            return turn("Private note.", [*calls, call("local_time", {"n": number}, f"call-{number}")])
         return answer
 
     def final(**kwargs):
         told.append(kwargs["messages"][-1]["content"])
-        return report("The comparison is done.", prefix="Notice")
+        return turn("", [call("send_message", {"message": "The comparison is done."})])
 
     rig.client.replies = [step(0, "I will read the notes one by one."), step(1, "The first note is read."),
                           step(2, UPDATE), step(3, "Comparing them."), step(4, "Still comparing."),
-                          step(5, "Almost there."), final]
+                          step(5, "Almost there."), final, report("Private note.")]
     routine_id = None
     if routine:
         from raphael_core.members.store import MemberStore
@@ -75,12 +77,12 @@ async def test_an_api_task_is_asked_for_a_word_and_its_update_reaches_the_owner(
         assert not any(ASKED in text for text in told)
         assert bodies(rig, turn_id) == ["The comparison is done."]
         return
-    assert [ASKED in text for text in told] == [False, False, True, False, False, False, True]
-    assert minutes(told[2]) == 2 and minutes(told[6]) == 5
+    assert [ASKED in text for text in told] == [False, False, True, False, False, False, False]
+    assert minutes(told[2]) == 2 and ASKED not in told[6]
     assert told[2].index("</tool_result>") < told[2].index("<progress_reminder>") < told[2].index(ASKED)
-    assert "A <progress_reminder> is Raphael's" in rig.client.chat_calls[0]["messages"][0]["content"]
+    assert "<progress_reminder>" in rig.client.chat_calls[0]["messages"][0]["content"]
     assert bodies(rig, turn_id) == [UPDATE, "The comparison is done."]
-    assert any("first note" in line for line in progress(rig)) and any("Still comparing" in line for line in progress(rig))
+    assert not progress(rig)
     assert not any("compare them" in line for line in progress(rig))
     assert kept_results(rig, turn_id) and ASKED not in kept_results(rig, turn_id)
 
@@ -106,12 +108,15 @@ async def test_a_cli_task_is_asked_for_a_word_and_its_update_reaches_reply(make_
     async def run(driver, **kwargs):
         loop = rig.service._cli_loops[task["id"]]
         for index, (speech, seconds) in enumerate(steps):
+            if speech == UPDATE:
+                await loop._tool("update", "send_message", {"message": speech})
             yield Event("text_delta", speech)
             yield Event("message", speech, data={"id": f"said-{index}"})
             yield Event("tool_start", data={"id": str(index), "name": "local_time"})
             clock.now += seconds
             results.append((await loop._tool(f"call-{index}", "local_time", {"n": index})).content)
             yield Event("tool_end", data={"id": str(index), "ok": True})
+        await loop._tool("answer", "send_message", {"message": "The comparison is done."})
         yield Event("message", "The comparison is done.", data={"id": "answer", "final": True})
         yield Event("final", "The comparison is done.")
 
@@ -124,7 +129,7 @@ async def test_a_cli_task_is_asked_for_a_word_and_its_update_reaches_reply(make_
         assert [ASKED in text for text in results] == [False, True, False]
         assert results[1].index("</tool_result>") < results[1].index("<progress_reminder>") < results[1].index(ASKED)
         assert bodies(rig, turn_id) == [UPDATE, "The comparison is done."]
-        assert any("first note" in line for line in progress(rig))
+        assert not progress(rig)
         assert not any("compare them" in line for line in progress(rig))
         assert kept_results(rig, turn_id) and ASKED not in kept_results(rig, turn_id)
     finally:

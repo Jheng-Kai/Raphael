@@ -5,6 +5,7 @@ import sys
 import httpx
 import pytest
 
+from harness_kit import cli_send
 from raphael_core.agent.owner_questions import OWNER
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.cli.loop import CliLoop
@@ -75,7 +76,7 @@ async def test_room_cli_reply_envelope_stores_words_and_has_no_json_prompt(meeti
     assert message["text"] == saved.text == "在，我在這裡。"
     assert saved.detail is None
     assert prompts and all("reply with one JSON object" not in system for system, _ in prompts)
-    assert all("Never output a JSON reply envelope" in system for system, _ in prompts)
+    assert len(prompts) == 2 and "send_message" in prompts[-1][1]
     assert not rig.client.chat_calls
 
 
@@ -283,6 +284,8 @@ def scripted_cli(monkeypatch, *runs, waits=(0.0, 0.0)):
         async def run(self, **kwargs):
             played.append(kwargs)
             for event in runs[min(len(played), len(runs)) - 1]:
+                if event.kind == "final":
+                    await cli_send(kwargs, event.text)
                 yield event
         async def interrupt(self):
             pass
@@ -405,7 +408,7 @@ async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surfa
                     return response.json()
                 listing = await rpc('tools/list')
                 names = {item['name'] for item in listing['result']['tools']}
-                assert names == {'handoff', 'room_post', 'ask_member', 'work_status', 'set_alarm', *({'approve'} if brain == 'claude' else set())}
+                assert names == {'handoff', 'room_post', 'ask_member', 'work_status', 'set_alarm', 'send_message', *({'approve'} if brain == 'claude' else set())}
                 if brain == 'claude':
                     allowed = await rpc('tools/call', name='approve', arguments={'tool_name': 'mcp__raphael__work_status', 'input': {}})
                     assert not allowed['result']['isError']
@@ -421,8 +424,10 @@ async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surfa
                         assert decision['behavior'] == 'deny' and decision['message']
                 else:
                     assert await permission({'tool_name': 'Bash', 'input': {'command': 'echo synthetic'}}) == 'deny'
+                sent = await rpc('tools/call', name='send_message', arguments={'message': 'The board is readable; work stays private.'})
+                assert not sent['result']['isError']
                 observations.append(board)
-            yield Event('final', 'The board is readable; work stays private.')
+            yield Event('final', 'Private.')
 
         async def interrupt(self):
             pass
@@ -559,7 +564,8 @@ async def test_long_cli_room_keeps_answering_with_whole_recent_messages(meeting,
         assert estimate_tokens(fresh) <= fresh_budget(effective_window("cli:" + brain), estimate_tokens(kwargs["system"]))[1]
         for index, text in enumerate(old):
             assert (f"SYNTHETIC-{index}-START" in fresh) == (f' END-{index}"' in fresh)
-        yield Event("final", "The next step is documented.")
+        await cli_send(kwargs, "The next step is documented.")
+        yield Event("final", "Private.")
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
     for index in range(2):
         await rooms._send({"room_id": room["id"], "text": f"@Alice NEXT-{index}",

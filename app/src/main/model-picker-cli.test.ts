@@ -315,9 +315,9 @@ test("the foot names the model on one line and where it comes from on the next, 
   expect(second).toMatch(/^Claude Code.* ·\u00a0/);
 });
 
-const unread = (read: (cli: CliBrain) => boolean) => {
+const unread = (read: (cli: CliBrain) => boolean, pay_per_use = false) => {
   const slot = document.createElement("div"); document.body.append(slot);
-  picker = mountModelPicker(slot, { role: "answer", catalog: null, clis: clis.map((cli) => read(cli) ? { ...cli, models: [] } : cli), current: "cli:codex", label: "Answer", onChoose: vi.fn(), onSources: vi.fn() });
+  picker = mountModelPicker(slot, { role: "answer", catalog: null, clis: clis.map((cli) => read(cli) ? { ...cli, pay_per_use, models: [] } : cli), current: "cli:codex", label: "Answer", onChoose: vi.fn(), onSources: vi.fn() });
   picker.open(); click('[data-source="cli:codex"]');
   return document.querySelector(".mc-list")!;
 };
@@ -328,6 +328,9 @@ test("a subscription whose list could not be read says so on one card that holds
   expect(card.querySelector("span")!.textContent).toBe(t("missing.models"));
   expect(card.querySelector('button.btn.sm[data-dlg="reload"]')!.textContent).toBe(t("page.retry"));
   expect(readFileSync("src/main/model-picker.css", "utf8")).toMatch(/^\.mc-unread \{ flex-direction: column; gap: var\(--sp-2\); text-align: center; \}/m);
+});
+test("a connected API key CLI also offers Retry if its model list could not be read", () => {
+  expect(unread(cli => cli.id === "codex", true).querySelector('[data-dlg="reload"]')?.textContent).toBe(t("page.retry"));
 });
 test("that no model is available is said only when no source offers one", () => {
   expect(unread((cli) => cli.id === "codex").textContent).not.toContain(t("missing.noModels"));

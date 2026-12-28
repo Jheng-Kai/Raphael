@@ -9,6 +9,16 @@ from second_conversation import another_conversation
 NOW = int(datetime(2026, 10, 24, 4, tzinfo=timezone.utc).timestamp() * 1000)
 
 
+def test_thirty_day_window_keeps_its_remaining_share_and_reset(conn):
+    reset = NOW // 1000 + 12 * 86400
+    data = parse_quota({"rateLimits": {"secondary": {
+        "windowDurationMins": 43200, "usedPercent": 11, "resetsAt": reset}}}, NOW)
+    store = Quotas(conn, lambda: NOW)
+    store.record("codex", data)
+    assert Quotas(conn).allowances("codex") == [
+        {"period": "monthly", "remaining_percent": 89, "resets_at": reset, "status": "allowed", "updated_at_ms": NOW}]
+
+
 @pytest.mark.parametrize(("status", "utilization", "remaining", "exhausted"), [
     ("allowed", None, None, False),
     ("allowed_warning", .83, 17, False),
@@ -290,13 +300,13 @@ async def test_usage_allowances_probes_local_clis_off_the_loop_on_every_read(mak
         reads.append(("login", name, get_ident()))
         return True
 
-    async def windows(_brains):
+    async def windows(_brains, _command):
         live.append(70 + len(live))
         return {"windows": [{"period": "fiveHour", "remaining_percent": live[-1], "resets_at": None}]}
 
     monkeypatch.setattr(brains, "command", command)
     monkeypatch.setattr(brains, "logged_in", logged_in)
-    monkeypatch.setattr(allowances, "_codex_windows", windows)
+    monkeypatch.setitem(allowances.READERS, "codex", windows)
     results = [await rig.call("usage.allowances", {"refresh": refresh}) for _ in range(2)]
     if refresh:
         assert [result["brains"][0]["windows"][0]["remaining_percent"] for result in results] == [70, 71]

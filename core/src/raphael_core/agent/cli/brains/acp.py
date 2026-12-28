@@ -52,8 +52,12 @@ def model_rows(cli, own, opened):
             for identifier, name in listed if isinstance(identifier, str) and RUNNABLE.fullmatch(identifier)]
 
 
-async def acp_models(cli, own, command, environ, cwd):
-    child = Child(command, environ=environ, cwd=cwd, low_priority=False)
+class AuthenticationRequired(ValueError):
+    pass
+
+
+async def acp_models(cli, own, command, environ, cwd, login):
+    child = Child(command, environ=environ, cwd=cwd, low_priority=False, login=login)
     ids = itertools.count(1)
 
     async def ask(method, params):
@@ -64,10 +68,15 @@ async def acp_models(cli, own, command, environ, cwd):
             if not line:
                 raise ValueError("model_list_unavailable")
             packet = json.loads(line)
+            if not isinstance(packet, dict):
+                raise ValueError("model_list_unavailable")
             if packet.get("method") and "id" in packet:
                 await child.send({"jsonrpc": "2.0", "id": packet["id"], "error": UNSUPPORTED})
             elif packet.get("id") == identifier and not packet.get("method"):
                 if "error" in packet:
+                    error = packet["error"]
+                    if isinstance(error, dict) and error.get("code") == -32000:
+                        raise AuthenticationRequired("model_list_unavailable")
                     raise ValueError("model_list_unavailable")
                 return packet.get("result") or {}
 
@@ -115,7 +124,7 @@ class Acp(Brain):
     async def stream(self, driver, launch):
         ids, pending, calls, ended = itertools.count(1), {}, {}, set()
         said, answer, message, context, loading, again = "", [], None, {}, False, iter(RESUME_WAITS_S)
-        servers = self.servers(launch)
+        servers = [] if launch.no_tools and driver.ephemeral else self.servers(launch)
 
         async def request(method, params):
             identifier = next(ids)
@@ -193,7 +202,8 @@ class Acp(Brain):
                 if method == "session/request_permission":
                     call = params.get("toolCall") if isinstance(params.get("toolCall"), dict) else {}
                     call = {**calls.get(call.get("toolCallId"), {}), **call}
-                    await respond(packet["id"], {"outcome": choice(params.get("options"), self.tool(call, launch) is not None)})
+                    allowed = not (driver.ephemeral and launch.no_tools) and self.tool(call, launch) is not None
+                    await respond(packet["id"], {"outcome": choice(params.get("options"), allowed)})
                 else:
                     await respond(packet["id"], error=UNSUPPORTED)
             elif method == "session/update" and not loading:

@@ -43,7 +43,7 @@ from .write_floor import WriteFloor
 from . import safety as step_safety
 from . import checkpoints as checkpoint_store
 from .file_tools import FILE_READS, FILE_TOOLS, FileReads
-from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, place_attachment
+from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, attached, place_attachment
 from .owner_files import WRITES
 from .vault_entries import KEYS_SCHEMA, missing_key_text
 from . import vault_fill
@@ -1522,7 +1522,7 @@ class VmTools:
                         "member": member, "path": path if path.startswith("/") else self.member_file_path(target, path, member)}
                     attachment = await self.attachments.save_async(
                         Attachment(name, mimetypes.guess_type(name)[0] or "application/octet-stream", data, origin=origin))
-                    result = PluginResult(True, text=json.dumps({"attachment": attachment.metadata()}))
+                    result = attached(attachment)
                 elif tool.name == "copy_from_owner":
                     result = await self._copy_from_owner(target, arguments["path"])
                 elif tool.name == "attachment_to_computer":

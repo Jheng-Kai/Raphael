@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness_kit import running_task
 from raphael_core.agent.plugins import PlannedCall, PluginTool
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import Speaker
@@ -152,8 +153,7 @@ async def test_real_background_management_callback_needs_no_approval_in_allow_al
     rig.settings.set("action_mode", "bypass")
     origin = AgentHistory(rig.conn).add(session_id="background", question="", route="worker", source="worker",
                                        member_id=actor.id, prefix="", text="", status="running")
-    task = SimpleNamespace(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality",
-                           language="en", scope="private", room_id=None)
+    task = running_task(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality")
     args = {"id": target.id, "personality": "Calm and precise"}
     result = await rig.service.background_owner_tool(task, "member_update", args)
     assert result.ok and team.members.store.member(target.id).personality == args["personality"]
@@ -169,8 +169,7 @@ async def test_real_background_management_callback_accepts_an_approved_nonprimar
     rig.settings.set("action_mode", "direct")
     origin = AgentHistory(rig.conn).add(session_id="background", question="", route="worker", source="worker",
                                        member_id=actor.id, prefix="", text="", status="running")
-    task = SimpleNamespace(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality",
-                           language="en", scope="private", room_id=None)
+    task = running_task(member_id=actor.id, turn_id=origin, session_id="background", text="Update Writer personality")
     args = {"id": target.id, "personality": "Calm and precise"}
     result = await rig.service.background_owner_tool(task, "member_update", args)
     assert not result.ok and team.members.store.member(target.id).personality == ""

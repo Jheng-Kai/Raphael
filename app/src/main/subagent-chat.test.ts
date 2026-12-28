@@ -52,14 +52,13 @@ test("the first running subagent opens with what the member asked, then shows it
   expect(get(".subagent-index").textContent).toBe("2 / 4");
   expect(get(".subagent-pill .sample-face")).toBeTruthy();
   expect(get(".subagent-pill b").textContent).toBe("June");
-  expect(get(".peer-thread").textContent).toMatch(/June To the subagent.*Review the plan.*Last detail.*I found a gap.*Read a file.*Wrote a file/s);
+  expect(get(".peer-thread").textContent).toMatch(/June To the subagent.*Review the plan.*Last detail.*Subagent.*I found a gap/s);
   expect(view.el.innerHTML).not.toMatch(/read_file|write_file|raw argument/);
   expect(get(".me")).toBeNull();
-  expect(view.el.querySelectorAll("[data-subagent-asked] .subagent-asked .sample-face")).toHaveLength(1);
+  expect(view.el.querySelectorAll("[data-subagent-asked] .subagent-speaker .sample-face")).toHaveLength(1);
   expect(get(".message-actions, .subagent-badge")).toBeNull();
-  expect(get(".work-body").hidden).toBe(true);
-  get("[data-subagent-steps]").click();
-  expect(get(".work-body").hidden).toBe(false);
+  expect(get(".event-count, .work-section.is-open")).toBeNull();
+  expect(get(".peer-thread").textContent).not.toMatch(/\d actions/);
   expect(get(".live-presence .sample-face")).toBeTruthy();
   expect(get(".composer, textarea")).toBeNull();
 });

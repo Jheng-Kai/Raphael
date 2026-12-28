@@ -79,7 +79,7 @@ function setupRows(v: MessagingView, kind: MessagingKind): string[] {
   ];
 }
 
-function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): string[] {
+function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind, bot: string): string[] {
   const off = v.busy ? " disabled" : "";
   const pending = s.pending.map((p) => {
     const who = p.name || t("msg.tg.someone");
@@ -95,23 +95,29 @@ function detailRows(v: MessagingView, s: TelegramStatus, kind: MessagingKind): s
       { cls: "msg-sub msg-pending" },
     );
   });
+  const disconnect = actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect" aria-label="${esc(t("msg.tg.disconnect"))} · ${title(kind)}"${off}` } });
+  if (!s.allowed.length) {
+    const how = t("msg.tg.waitingLead", { p0: bot }).split("Telegram").join(title(kind));
+    return [...pending, row(esc(how), "", disconnect, { cls: "msg-sub" })];
+  }
   const people = s.allowed.map((u) => {
     const name = u.name || String(u.user_id);
     return row(
       `<span class="msg-pair"><span class="msg-avatar" aria-hidden="true">${monogram(name)}</span><span class="msg-who" title="${esc(String(u.user_id))}">${esc(name)}</span></span>`,
       "",
-      kind === "telegram" ? "" : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${u.user_id}"${off}`, "", { danger: true }),
+      s.allowed.length === 1 ? disconnect : iconButton("trash", t("msg.tg.removeUser", { p0: name }), ` data-msg="user-remove" data-user="${esc(String(u.user_id))}"${off}`, "", { danger: true }),
       { cls: "msg-sub msg-person" },
     );
   });
+  if (people.length > 1) people.push(row("", "", disconnect, { cls: "msg-sub" }));
   return [...pending, ...people];
 }
 
 export function messagingHTML(v: MessagingView): string {
   const kind = v.kind ?? "telegram";
   if (v.channels) return messagingHTML({ ...v, channels: undefined }) + (["slack", "discord"] as const).map(name => messagingHTML({ ...(v.channels?.[name] ?? emptyMessagingView()), kind: name })).join("");
-  const group = (rows: string[], after = ""): string =>
-    `<section class="sgroup msg" data-msg-section data-msg-kind="${kind}" aria-label="${title(kind)}"><div class="slist">${rows.join("")}</div>${after}</section>`;
+  const group = (rows: string[]): string =>
+    `<section class="sgroup msg" data-msg-section data-msg-kind="${kind}" aria-label="${title(kind)}"><div class="slist">${rows.join("")}</div></section>`;
   if (v.status === "loading") {
     return group([row(headName(title(kind), "", kind), "", `<span class="spin" role="status" aria-label="${esc(t("conn.loading"))}"></span>`, { cls: "msg-head" })]);
   }
@@ -123,27 +129,18 @@ export function messagingHTML(v: MessagingView): string {
   if (!v.status.connected) return group(setupRows(v, kind));
   const s = v.status;
   const { dot, label, fault } = state(s, kind);
-  const telegram = kind === "telegram";
-  const open = telegram || isExpanded(v, s);
+  const open = isExpanded(v, s);
   const bot = s.bot?.username ? `@${s.bot.username}` : words("msg.tg.bot", kind);
   const badge = s.pending.length ? `<span class="msg-badge num" title="${esc(t("msg.tg.pairing"))}">${s.pending.length}</span>` : "";
   const name = headName(bot, dotHTML(dot, label) + badge, kind);
   const toggle = tg(s.enabled, words("msg.tg.switch", kind), ` data-msg="enable"${v.busy ? " disabled" : ""}`);
   const head = row(
-    telegram ? name : `<button type="button" class="btn msg-open" data-msg="expand" aria-expanded="${open}">${name}</button>`,
+    `<button type="button" class="btn msg-open" data-msg="expand" data-k="msg-expand:${kind}" aria-expanded="${open}">${name}</button>`,
     "",
     toggle,
     { cls: "msg-head" },
   );
-  const disconnect = row(
-    esc(words("msg.tg.disconnectTitle", kind)),
-    esc(t("msg.tg.disconnectAbout")),
-    actionRow({ destructive: { label: esc(t("msg.tg.disconnect")), kind: "sm", attrs: ` data-msg="disconnect" aria-label="${esc(words("msg.tg.disconnectTitle", kind))}"${v.busy ? " disabled" : ""}` } }),
-    { cls: "msg-disconnect" },
-  );
-  const rows = [head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? [...detailRows(v, s, kind), disconnect] : [])];
-  const waiting = open && !s.pending.length && !s.allowed.length ? `<p class="foot">${esc(t("msg.tg.waitingLead", { p0: bot }).split("Telegram").join(title(kind)))}</p>` : "";
-  return group(rows, waiting);
+  return group([head, ...(fault ? [note(st(dot === "err" ? "err" : "warn", label), ' role="alert"')] : []), ...(open ? detailRows(v, s, kind, bot) : [])]);
 }
 
 export const busySetupButton = (label: string, attrs: string, busy: boolean): string =>
@@ -217,7 +214,6 @@ export function createMemberChannel(host: MessagingHost, memberId: () => number,
     disconnect: () => api.memberMessagingDisconnect(memberId(), on),
   }, kind === "telegram" ? "msg-token-member" : `msg-token-member-${kind}`);
 }
-export const createMemberTelegram = (host: MessagingHost, memberId: () => number): Messaging => createMemberChannel(host, memberId, "telegram");
 
 export const createRaphaelChannel = (host: MessagingHost, kind: MessagingKind): Messaging => createChannelMessaging(host, kind);
 
@@ -248,11 +244,18 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     }
   }
 
+  function update(next: TelegramStatus): void {
+    const previous = status;
+    if (typeof previous !== "object" || previous.connected !== next.connected || previous.bot?.username !== next.bot?.username ||
+        (previous.allowed.length && !next.allowed.length) || next.pending.some(item => !previous.pending.some(old => old.code === item.code))) expanded = null;
+    status = next;
+    schedule();
+  }
+
   function take(next: TelegramStatus): void {
     const shape = (s: TelegramStatus): string => JSON.stringify({ ...s, pending: s.pending.map((p) => [p.code, p.name]) });
     const same = typeof status === "object" && shape(status) === shape(next);
-    status = next;
-    schedule();
+    update(next);
     if (!same) redraw();
   }
 
@@ -289,8 +292,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       if (mine !== loads) return;
       if (reply.ok) {
         token = "";
-        status = reply.status;
-        schedule();
+        update(reply.status);
       } else {
         tokenError = reply.reason === "network" ? "msg.tg.networkError" : "msg.tg.badToken";
       }
@@ -310,10 +312,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     try {
       const next = await work();
       if (mine !== loads) return;
-      if (next) {
-        status = next;
-        schedule();
-      }
+      if (next) update(next);
     } catch (err) {
       if (mine !== loads) return;
       toaster.info(describeError(err));
@@ -323,7 +322,8 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   }
 
   function click(target: Element): boolean {
-    const button = target.closest<HTMLElement>("[data-msg]");
+    const button = target.closest<HTMLElement>("[data-msg]") ??
+      (!target.closest(".ctl") ? target.closest(".msg-head")?.querySelector<HTMLElement>(".msg-open") : null);
     if (!button) return false;
     switch (button.dataset.msg) {
       case "retry":
@@ -345,6 +345,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
       case "expand":
         if (typeof status === "object") {
           expanded = !isExpanded(view(), status);
+          if (button.isConnected) button.focus({ preventScroll: true });
           redraw();
         }
         return true;

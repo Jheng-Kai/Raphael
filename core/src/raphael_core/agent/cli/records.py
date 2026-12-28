@@ -8,7 +8,7 @@ import sqlite3
 import tempfile
 import time
 from collections import Counter
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
 
 from ...bots.homes import merge
@@ -16,6 +16,7 @@ from ..speaker import RAPHAEL_ID
 from .native_diagnostics import directory as native_directory
 from .process import PRIVATE_PREFIX
 
+CODEX_AUTH = "*/cli/*/codex/home/auth.json"
 logger = logging.getLogger(__name__)
 
 KEEP_S = 7 * 86_400
@@ -184,10 +185,31 @@ def sweep(projects, root, temp, keep, *, now, busy=lambda member: False, members
     return sessions, folders
 
 
+def purge(root, pattern, *, links_only=False):
+    if not pattern:
+        return
+    base = Path(root).resolve()
+    for path in Path(root).glob(pattern):
+        if not path.parent.resolve().is_relative_to(base):
+            continue
+        if not links_only or path.is_symlink() or path.lstat().st_nlink > 1:
+            path.unlink(missing_ok=True)
+
+
 def gather(home, members, projects, ids):
     earlier = workspace_root(home)
     homes = native_directory("codex-brains") or Path(home) / ".raphael" / "codex-brains"
     named = re.compile(re.escape(project_name(earlier)) + r"-(\d+)-" + RUN)
+    stale = ((homes, "*/auth.json"), (earlier, "*/*/codex/home/auth.json"), (members, CODEX_AUTH))
+    links = ((members, "*/cli/*/copilot/home/config.json"),
+             (members, "*/cli/*/gemini/home/.gemini/antigravity-cli/antigravity-oauth-token"),
+             (earlier, "models/copilot/home/config.json"),
+             (earlier, "models/antigravity/.gemini/antigravity-cli/antigravity-oauth-token"))
+    for root, pattern in (*stale, *links):
+        try:
+            purge(root, pattern, links_only=(root, pattern) in links)
+        except OSError:
+            logger.warning("Could not remove an old CLI sign-in")
     try:
         sources = [path for path in sorted(earlier.iterdir()) if path.name in ids and path.is_dir() and not path.is_symlink()]
         runs = [path for path in sorted(projects.iterdir()) if path.is_dir() and not path.is_symlink()] if projects.is_dir() else []
@@ -207,9 +229,6 @@ def gather(home, members, projects, ids):
             merge(source, Path(members) / source.name / "cli")
         except OSError as error:
             logger.warning("A member's CLI folders stay where they were until a later start (%s)", type(error).__name__)
-    for copy in homes.glob("*/auth.json"):
-        with suppress(OSError):
-            copy.unlink()
 
 
 class CliRecords:

@@ -10,7 +10,7 @@ from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.services.attachment_store import AttachmentStore
 from raphael_core.worker.loop import Outcome
 from .test_local_commands import local_hub
-from .test_narration import chat, typed
+from .test_narration import chat, send, typed
 from .test_service import make_rig  # noqa: F401
 
 
@@ -281,12 +281,15 @@ def test_log_tail_is_not_read_into_a_shared_or_nested_diagnosis(make_rig, monkey
     assert data['logs'] == {'path': None, 'recent_failures': []}
 
 
+@pytest.mark.parametrize('sent', [False, True])
 @pytest.mark.parametrize('code', [0, 2])
-async def test_a_command_the_owner_approved_that_fails_is_not_taken_for_done(make_rig, client, conn, code):
+async def test_a_command_the_owner_approved_that_fails_is_not_taken_for_done(make_rig, client, conn, code, sent):
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('action_mode', 'ask')
     host.execute.return_value = {'exit_code': code, 'stdout': '', 'stderr': 'made', 'truncated': False}
-    client.chats = [chat('Building.', ('local__local_exec', {'command': COMMAND})), chat('It is built.'), chat('It does not build.')]
+    answer = (lambda text: chat('', send(text))) if sent else chat
+    client.chats = [chat('Building.', ('local__local_exec', {'command': COMMAND})), answer('It is built.'),
+                    *([answer('It does not build.')] if code else []), chat('' if sent else 'It does not build.' if code else 'It is built.')]
     asked = await typed(rig, 'Build it')
     assert asked['status'] == 'confirm'
     done = await rig.confirm(asked['confirm']['id'])

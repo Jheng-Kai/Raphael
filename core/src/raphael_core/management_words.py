@@ -114,6 +114,15 @@ def question(language: str, *, several: bool) -> str:
     return ui_word("\n\nAllow all these changes?" if several else "\nAllow this change?", language).strip()
 
 
+def heading(lines: list[str], language: str) -> str:
+    parts = [line.partition("：" if language in _CJK else ": ") for line in lines]
+    targets = [target for _, _, target in parts]
+    if len({label for label, _, _ in parts}) != 1 or not all(targets) or "\n" in "".join(lines):
+        return ""
+    named = joined(parts[0][0], ("、" if language in _CJK else ", ").join(targets), language)
+    return named if len(named) <= 200 else ""
+
+
 def batch(lines: list[str], language: str, *, asker: str = "") -> str:
     return "\n".join([count_title(len(lines), language, asker), *lines, question(language, several=True)])
 

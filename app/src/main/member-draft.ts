@@ -19,11 +19,12 @@ import {
   sel,
 } from "./ui";
 
-export function hasDrafts(question: AgentQuestion | null | undefined): question is AgentQuestion & { drafts: MemberDraft[] } {
+export function hasDrafts<T extends NonNullable<AgentTurn["review"]>>(question: T | null | undefined): question is T & { drafts: MemberDraft[] } {
   return Boolean(question && Array.isArray(question.drafts));
 }
 
-export const isBotRename = (turn: AgentTurn): boolean => turn.status === "done" && /^(?:已重新命名為 |Renamed to |名前を変更：)/.test(turn.text.trim());
+const renamed = /^(?:已重新命名為 |Renamed to |名前を変更：)/;
+export const isBotRename = (turn: AgentTurn): boolean => turn.status === "done" && renamed.test(turn.text.trim());
 
 export function isSettledDraftTurn(turn: AgentTurn): boolean {
   if (turn.status !== "done" || !hasDetail(turn)) return false;
@@ -37,7 +38,7 @@ export function isSettledDraftTurn(turn: AgentTurn): boolean {
 
 export function settledDraftHTML(turn: AgentTurn, open: boolean, query = ""): string {
   if (isBotRename(turn)) {
-    return `<p class="bot-renamed" role="status">${highlightHTML(turn.text.trim(), query)}</p>`;
+    return `<p class="bot-renamed" role="status">${highlightHTML(t("members.renamedNotice", { p0: turn.text.trim().replace(renamed, "") }), query)}</p>`;
   }
   const id = esc(turn.id);
   const lines = (turn.detail ?? "")
@@ -89,7 +90,7 @@ export interface DraftPanelHost {
 
 export interface DraftPanelController {
   readonly el: HTMLElement;
-  sync(question: AgentQuestion | null, busy?: boolean): void;
+  sync(question: AgentQuestion | AgentTurn["review"] | null, busy?: boolean): void;
   redraw(): void;
   drafts(): MemberDraft[];
 }

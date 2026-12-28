@@ -38,7 +38,7 @@ import type {
   Routine,
   RoutineOffer,
   Room,
-  RoomMessage,
+  RoomMessage, RoomPassage,
   DeviceSettings,
   DictionaryEntry,
   HistoryItem,
@@ -71,7 +71,7 @@ const SHARED_READS = new Set(["members.list", "settings.get", "rooms.list", "sta
 const ASKED_AGAIN = new Set(["usage.allowances", "usage.analytics", "usage.context"]);
 let changes = 0;
 const reading = new Map<string, { answer: Promise<unknown>; changes: number }>();
-const NOISE = new Set<string>(["Level", "VoiceLevel", "ModelProgress", "SkillImportProgress", "Dictation", "Hotkey"]);
+const NOISE = new Set<string>(["Level", "ModelProgress", "SkillImportProgress", "Dictation", "Hotkey"]);
 let heard = 0;
 const RECENT_MS = 1500;
 const recent = new Map<string, { value: unknown; at: number; changes: number; heard: number }>();
@@ -154,7 +154,7 @@ export const desktopTeach = (params: { action: string; session?: string; member_
 export const statsSummary = (days?: number): Promise<StatsSummary> =>
   core("stats.summary", days === undefined ? {} : { days });
 export const modelsCatalog = (): Promise<ModelCatalog> => core("models.catalog");
-export const brainsCli = (): Promise<{ clis: CliBrain[] }> => core("brains.cli");
+export const brainsCli = (refresh = false): Promise<{ clis: CliBrain[] }> => core("brains.cli", refresh ? { refresh } : {});
 export const chatgptStatus = (): Promise<ChatGptStatus> => core("chatgpt.status");
 export const chatgptSignIn = (language: string): Promise<ChatGptStatus> => core("chatgpt.sign_in", { enable_plan: true, language });
 export const chatgptCancel = (): Promise<{ cancelled: boolean }> => core("chatgpt.cancel");
@@ -211,8 +211,22 @@ export const agentAskText = (text: string, attachments: WireAttachment[] = [], m
     ...(memberId ? { memberId } : {}),
     ...options,
   });
-export const agentVoiceDraft = (memberId: number, conversationId: number, receive: (speech: string) => void): Promise<boolean> =>
-  invoke("agent_voice_composed", { text: "", memberId, conversationId, draft: new Channel<string>(receive) });
+export type ComposerVoiceEvent = string | { level: number } | { notice: string } | { phase: "listening" | "processing" | "cancelled" | "failed" | "pasted" };
+export interface VoiceDestination { memberId: number; conversationId: number }
+export function composerVoice(receive: (event: ComposerVoiceEvent) => void, destination?: VoiceDestination) {
+  const draft = new Channel<ComposerVoiceEvent>(receive);
+  return (edge: "start" | "down" | "up" | "cancel" | "keep" | "visible" | "hidden"): Promise<void> => {
+    const id = draft.id;
+    if (edge === "visible" || edge === "hidden") return invoke("window_hotkey", { composer: { id, visible: edge === "visible" } });
+    if (edge === "keep") return invoke("window_hotkey", { composer: { id, keep: true } });
+    return invoke("window_hotkey", {
+      kind: edge === "up" ? "agent_up" : edge === "cancel" ? "cancel" : "agent_down",
+      ...destination,
+      composer: { id, ...(edge === "start" ? { draft } : {}) },
+    });
+  };
+}
+
 export const agentVoiceComposed = (text: string, attachments: WireAttachment[], memberId: number, conversationId: number, quote?: import("./types").MessageQuote): Promise<boolean> =>
   invoke("agent_voice_composed", {
     text,
@@ -237,9 +251,7 @@ export const agentQuestionAnswer = (id: string, approved: boolean, always = fals
   });
 
 export const agentPageShown = (shown: boolean): Promise<void> => invoke("agent_page_shown", { shown });
-export const agentVoice = (edge: "down" | "up", memberId = 0, conversationId?: number): Promise<void> =>
-  invoke("window_hotkey", { kind: edge === "down" ? "agent_down" : "agent_up", memberId,
-    ...(conversationId === undefined ? {} : { conversationId }) });
+
 
 export const membersList = async (uiLanguage?: string): Promise<MembersList> => {
   const list = await core<MembersList>("members.list", uiLanguage ? { ui_language: uiLanguage } : {});
@@ -487,6 +499,9 @@ export async function subscribeMainEvents(handler: (event: MainEvent) => void): 
   await invoke("main_events", { channel });
 }
 
+export type FileHandle = { path: string; member_id?: number } | { library_id: string; member_id: number };
+export const attachmentBytes = (file: string | FileHandle): Promise<ArrayBuffer> =>
+  invoke("attachment_bytes", typeof file === "string" ? { id: file } : { file });
 export const openAttachment = (id: string): Promise<void> => invoke("open_attachment", { id });
 export const copyAttachment = (id: string, name?: string): Promise<void> => invoke("copy_attachment", { id, name: name ?? null });
 export const saveAttachment = (id: string, name?: string): Promise<boolean> => invoke("save_attachment", { id, name: name ?? null });
@@ -504,11 +519,9 @@ export const speechSay = (text: string, language: string): Promise<{ id?: string
 
 export interface UpdateView { state: "idle" | "checking" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
 export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });
-export const openTeamFile = (path: string): Promise<void> => invoke("open_team_file", { path });
+export const openTeamFile = (path: string, memberId?: number): Promise<void> => invoke("open_team_file", { path, memberId });
 export const checkMessagePaths = (member_id: number, paths: string[]): Promise<{ allowed: string[] }> =>
   core("computer.message_paths", { member_id, paths });
-export const openMessagePath = (memberId: number, path: string): Promise<void> =>
-  invoke("open_team_file", { memberId, path });
 export const openLibraryFile = (memberId: number, id: string): Promise<void> => invoke("open_library_file", { memberId, id });
 
 export const usageAllowances = (): Promise<CliAllowances> => core("usage.allowances");
@@ -522,9 +535,8 @@ export const roomsList = (): Promise<{ rooms: Room[] }> => core("rooms.list");
 export const roomsCreate = (room: { name?: string; member_ids: number[]; group_id?: number | null; default_responder?: string; request_id?: string }): Promise<{ room: Room }> => core("rooms.create", room);
 export const roomsDelete = (roomId: number): Promise<{ deleted: boolean }> => core("rooms.delete", { room_id: roomId });
 export const roomsUpdate = (roomId: number, patch: { name?: string; member_ids?: number[]; default_responder?: string; roles?: Record<string, string>; pinned?: boolean; hidden?: boolean; read?: boolean; read_through?: number }): Promise<{ room: Room }> => core("rooms.update", { room_id: roomId, ...patch });
-export const roomTranscribe = (data: string, uiLanguage: string): Promise<{ text: string }> => core("rooms.transcribe", { data, ui_language: uiLanguage });
 export const roomMessages = (roomId: number, before?: number, threadId?: number): Promise<{ parent?: RoomMessage | null; messages: RoomMessage[]; decisions?: import("./types").RoomDecision[]; pending_questions?: OwnerQuestion[]; exchange?: import("./types").RoomExchange | null; handoffs?: import("./types").HandoffView[] }> => core("rooms.messages", { room_id: roomId, before, ...(threadId === undefined ? {} : { thread_id: threadId }) });
-export const roomSend = (roomId: number, text: string, requestId: string, uiLanguage: string, attachments: WireAttachment[] = [], replyTo?: number, threadId?: number): Promise<{ message_id: number; duplicate: boolean }> => core("rooms.send", { ...(threadId === undefined ? {} : { thread_id: threadId }), room_id: roomId, text, request_id: requestId, ui_language: uiLanguage, ...(attachments.length ? { attachments } : {}), ...(replyTo !== undefined ? { reply_to: replyTo } : {}) });
+export const roomSend = (roomId: number, text: string, requestId: string, uiLanguage: string, attachments: WireAttachment[] = [], replyTo?: number | RoomPassage, threadId?: number): Promise<{ message_id: number; duplicate: boolean }> => core("rooms.send", { ...(threadId === undefined ? {} : { thread_id: threadId }), room_id: roomId, text, request_id: requestId, ui_language: uiLanguage, ...(attachments.length ? { attachments } : {}), ...(typeof replyTo === "number" ? { reply_to: replyTo } : replyTo ? { quote: replyTo } : {}) });
 export const roomStop = (roomId: number, threadId?: number): Promise<{ stopped: boolean }> => core("rooms.stop", { room_id: roomId, ...(threadId === undefined ? {} : { thread_id: threadId }) });
 export const keepAwakeGet = (): Promise<boolean> => invoke("schedule_keep_awake_get");
 export const keepAwakeSet = (enabled: boolean): Promise<boolean> => invoke("schedule_keep_awake_set", { enabled });

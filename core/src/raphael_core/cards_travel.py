@@ -33,7 +33,7 @@ _TIME = {"$ref": "#/$defs/time"}
 _SEGMENT = {"airline": _WORD, "from": _WORD, "to": _WORD, "depart": {"$ref": "#/$defs/flightTime"},
             "arrive": {"$ref": "#/$defs/flightTime"}, "stops": rows(_WORD, 8, 0), "minutes": _integer(1, 10080)}
 _FLIGHT = record(
-    "airline from to depart arrive stops fare currency", **_SEGMENT, logo=_URL, fare=PRICE, currency=_CURRENCY,
+    "airline from to depart arrive stops fare currency", **_SEGMENT, seller=_WORD, logo=_URL, fare=PRICE, currency=_CURRENCY,
     inbound=record("airline from to depart arrive stops", **_SEGMENT),
     leg={"enum": ["outbound", "return"]}, bags=_WORD, changes=_WORD, refund=_WORD,
     fees=rows(record("name amount", name=_WORD, amount=PRICE), 8), tags=rows(_WORD, 8), url=_URL,
@@ -128,7 +128,7 @@ def _flight(item, price):
         lines.extend(_segment(item["inbound"]))
     lines += [f'{key.title()}: {item[key]}' for key in ("bags", "changes", "refund") if key in item]
     lines += [f'{fee["name"]}: {price(fee["amount"])}' for fee in item.get("fees", [])]
-    return [*lines, price(item["fare"])]
+    return [*lines, price(item["fare"]), item.get("seller")]
 
 
 def _line(kind, item):

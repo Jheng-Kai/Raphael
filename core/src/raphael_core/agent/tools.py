@@ -164,6 +164,7 @@ class ToolResult:
     context_limit: int | None = None
     file_preview: tuple[str, str] | None = None
     note: str = ""
+    handed_over: bool = False
 
     @property
     def shown(self) -> dict | None:
@@ -839,7 +840,7 @@ class Tools:
             return frozenset()
         off = {
             tool
-            for tool, capability in (("web_search", "search"), ("web_read", "read"))
+            for tool, capability in (("web_search", "search"), ("web_read", "read"), ("read_offers", "read"))
             if not self.services.enabled(capability)
         }
         return frozenset(off)

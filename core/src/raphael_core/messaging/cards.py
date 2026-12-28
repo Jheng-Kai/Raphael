@@ -2,6 +2,7 @@ import asyncio
 import secrets
 
 from ..agent.history import AgentHistory
+from ..agent.side_place import continue_side, session
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
 from .core import session_target
@@ -49,6 +50,17 @@ class MessagingCards:
         if turn and self.notify:
             self.notify("agent.turn", {"turn_id": turn_id, "member_id": turn.member_id})
 
+    def _record(self, origin, member, key, route, text=""):
+        chat = origin.chat_id if origin else None
+        with self.conn:
+            turn_id = self.history.add(session_id=session(chat, key) if chat else key, question="", route=route,
+                                       prefix="", text=text, status="done", member_id=member,
+                                       source="panel" if chat else "messaging", scope="exchange" if chat else "private",
+                                       conversation_id=origin.conversation_id if origin else None, in_transaction=True)
+            if chat:
+                continue_side(self.conn, origin.id, turn_id, self.now_ms())
+        return turn_id
+
     def event(self, account, event, pairing):
         if event == "expired":
             self.finish_code(account, pairing.code, "expired")
@@ -71,9 +83,8 @@ class MessagingCards:
                                   (pairing.code, pairing.name, self.now_ms() + int(left * 1000), identifier))
         else:
             identifier = secrets.token_hex(8)
-            source = self.conn.execute("SELECT t.* FROM messaging_card_accounts a JOIN agent_turns t ON t.id=a.turn_id WHERE a.account=?", (account,)).fetchone()
-            turn_id = self.history.add(session_id="pairing-" + identifier, question="", route="pairing", prefix="", text="", status="done",
-                                       source="messaging", member_id=member, conversation_id=source["conversation_id"] if source else None)
+            source = self.conn.execute("SELECT turn_id FROM messaging_card_accounts WHERE account=?", (account,)).fetchone()
+            turn_id = self._record(self.history.get(source["turn_id"]) if source else None, member, "pairing-" + identifier, "pairing")
             with self.conn:
                 self.conn.execute("INSERT INTO messaging_pairing_cards (id,turn_id,account,platform,member_id,code,who,expires_at_ms,state) VALUES (?,?,?,?,?,?,?,?, 'pending')",
                                   (identifier, turn_id, account, platform, member, pairing.code, pairing.name, self.now_ms() + int(left * 1000)))
@@ -121,10 +132,7 @@ class MessagingCards:
     def _say_paired(self, row):
         card_turn = self.history.get(row["turn_id"])
         language = self.service._language()
-        turn_id = self.history.add(session_id="paired-" + row["id"], question="", route="answer", prefix="",
-                                   text=words(language, "paired"), status="done", source="messaging",
-                                   member_id=row["member_id"],
-                                   conversation_id=getattr(card_turn, "conversation_id", None) if card_turn else None)
+        turn_id = self._record(card_turn, row["member_id"], "paired-" + row["id"], "answer", words(language, "paired"))
         self._changed(turn_id)
 
     @staticmethod

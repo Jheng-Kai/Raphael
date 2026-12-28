@@ -2,7 +2,7 @@
 
 ## Work and files in the member panel
 
-Details shows routines and messaging (R-PANEL-01/02). Library lists up to 100 delivered items grouped by recency. Filter by pages, media or files. Open a picture in the viewer and a page beside the sidebar. Empty sections use one sentence. New files remain at their existing location; browsing creates no task, computer or filesystem content. Output-folder preferences and delivery permissions remain governed by R-OUTPUT-01. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the selected two-theme/three-size matrix and evidence scope.
+Details shows routines and messaging, then any saved side chats of the selected private conversation (R-PANEL-01/02). Library lists up to 100 delivered items grouped by recency. Filter by pages, media or files. Open a picture in the viewer and a page beside the sidebar. Empty sections use one sentence. New files remain at their existing location; browsing creates no task, computer or filesystem content. Output-folder preferences and delivery permissions remain governed by R-OUTPUT-01. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the selected two-theme/three-size matrix and evidence scope.
 
 ## Calm conversations
 
@@ -11,6 +11,9 @@ See [Conversation](conversation.md#calm-conversations) for R-UI-101/R-CLI-07 and
 
 ## Sub-features
 
+- Open Side chat from the palette or with Command+semicolon on Mac and Ctrl+semicolon on Windows.
+  Check that the composer keeps its draft, IME composition takes priority, and neither a room nor a
+  conversation between members offers this command or responds to its shortcut.
 - R-NAV-01: Ctrl+K opens a searchable command/member palette in the member
   search's card. Ctrl+Shift+F searches all conversations; Ctrl+F opens the existing
   finder for the current chief/member/room conversation; Ctrl+B toggles the

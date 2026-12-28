@@ -6,6 +6,7 @@ import pytest
 
 from harness_kit import CrashPoint, InjectedCrash, ScriptedModel
 from raphael_core.agent.permissions import PermissionCards
+from raphael_core.brain.clis import CLI_IDS
 from raphael_core.computer.handback import ComputerReport
 from raphael_core.integrations.client import CallOutcome, McpFailure
 from raphael_core.memory import tool_events
@@ -16,6 +17,90 @@ from .test_narration import chat, use
 from .test_permission_cards import finished, owner, typed
 from .test_plugins import plugins
 from .test_service import make_rig
+
+
+@pytest.mark.parametrize("brain", [None, *CLI_IDS])
+async def test_edit_during_unfinished_work_keeps_the_original_request_and_reuses_its_write(owner, plugins, client, monkeypatch, brain):
+    from raphael_core.agent.cli import loop as cli
+    from raphael_core.agent.cli.drivers import Event
+    from .test_joined_edit import OLD, NEW, BLUE, conversation, replace
+    from .test_narration import send, typed as submit
+    from .test_send_message import cli_brain
+    from .test_service import until
+
+    rig = owner.rig
+    rig.settings.set("action_mode", "direct")
+    await plugins.connect(name="Sample", note="T0")
+    writing, allow_result, read, finish = [asyncio.Event() for _ in range(4)]
+    first = "Save a note and tell me its number."
+    write = use("Sample__note", {"text": "Cups"})
+    applied, prompts, answers = [], [], []
+    receipt = "Saved note number 41."
+
+    async def backend(server, name, arguments, **kwargs):
+        applied.append(arguments["text"])
+        writing.set()
+        await allow_result.wait()
+        return CallOutcome(receipt, False)
+
+    async def wait_for_edit(**kwargs):
+        assert OLD in str(kwargs["messages"])
+        read.set()
+        await finish.wait()
+        return chat("Outdated")
+
+    def retry(**kwargs):
+        prompts.append(str(kwargs["messages"]))
+        return chat("", write, call_id="second")
+
+    def answer(**kwargs):
+        answers.append(kwargs["messages"][-1]["content"])
+        return chat("", send(receipt), send(BLUE))
+
+    async def steer(driver, words, **kwargs):
+        if queued := kwargs.get("queued"):
+            queued.set_result(None)
+        return True
+
+    async def run(driver, **kwargs):
+        [loop] = rig.service._cli_loops
+        yield Event("session", kwargs["session"] or "sample")
+        yield Event("turn", "active")
+        if not applied:
+            assert (await loop._tool("first", *write)).ok
+            await until(lambda: loop._responding)
+            read.set()
+            await finish.wait()
+        else:
+            prompts.append(kwargs["user"])
+            answers.append((await loop._tool("second", *write)).content)
+            await loop._tool("result", *send(receipt))
+            await loop._tool("choice", *send(BLUE))
+        yield Event("final", "")
+
+    monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
+    if brain:
+        cli_brain(rig, monkeypatch, brain, run)
+        monkeypatch.setattr(cli.Driver, "steer", steer)
+    else:
+        client.chats = [chat("", write, call_id="first"), wait_for_edit, retry, answer, chat("")]
+    task = asyncio.create_task(submit(rig, first))
+    try:
+        await asyncio.wait_for(writing.wait(), 4)
+        turn = (await submit(rig, OLD))["turn_id"]
+        allow_result.set()
+        await asyncio.wait_for(read.wait(), 4)
+        await asyncio.wait_for(replace(rig, turn), 4)
+    finally:
+        allow_result.set()
+        finish.set()
+        await asyncio.gather(task, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    assert len(prompts) == 1 and OLD not in prompts[0]
+    assert [prompts[0].count(word) for word in (first, NEW, receipt)] == [1, 1, 1]
+    assert applied == ["Cups"]
+    assert len(answers) == 1 and receipt in answers[0]
+    assert conversation(rig) == [first, NEW, receipt, BLUE]
 
 
 async def test_recovery_continues_after_an_approved_effect_raises(owner, plugins, client, monkeypatch, make_rig):

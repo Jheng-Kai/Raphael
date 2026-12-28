@@ -61,6 +61,7 @@ async def test_a_member_writes_the_mail_as_a_draft_and_cannot_send_it(office, cl
     client.chats = [chat("I will write it.", ("email_draft", {**MAIL, "cc": "c@d.co"})), finished("The draft is waiting for you.")]
     result = await typed(office.rig)
     assert result["status"] == "done" and SENT == []
+    assert result["text"] == "" and not client.reminders.calls
     turn = await office.turn()
     [card] = turn["drafts"]
     assert (card["mode"], card["state"], card["version"]) == ("card", "draft", 1)
@@ -232,7 +233,8 @@ async def test_a_draft_without_a_subject_or_body_is_a_bad_call(office, client):
     client.decisions.append(decision("answer"))
     client.chats = [chat("Writing.", ("email_draft", {"to": "a@b.co", "subject": "", "body": ""})), finished()]
     await typed(office.rig)
-    assert "bad_arguments" in [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
+    told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
+    assert "email_draft refused these arguments" in told and "subject (string, required)" in told
     assert "drafts" not in await office.turn()
 
 

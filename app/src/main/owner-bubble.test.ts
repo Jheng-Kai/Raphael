@@ -94,8 +94,8 @@ test("under the pointer the round button in a member's colour is a step lighter 
   const mixed = (name: string): number => Number(css.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--member-bubble\\) (\\d+)%, light-dark\\(var\\(--on-tint-dark\\), var\\(--on-tint-light\\)\\)\\);`))![1]);
   const hover = mixed("round-hover"), press = mixed("round-press");
   expect(press).toBeLessThan(hover);
-  expect(css).toContain(".composer .cmp-bar .cmp-pair .btn:is(:hover, :active, [aria-expanded=\"true\"]):not(:disabled) { background: var(--round-hover, var(--accent-hover));");
-  expect(css).toContain(".composer .cmp-bar .cmp-pair .btn:active:not(:disabled) { background: var(--round-press, var(--accent-hover)); filter: var(--round-dim, brightness(0.9)); }");
+  expect(css).toContain(".composer .cmp-bar .cmp-pair .btn.task-action:is(:hover, :active, [aria-expanded=\"true\"]):not(:disabled) { background: var(--round-hover, var(--accent-hover));");
+  expect(css).toContain(".composer .cmp-bar .cmp-pair .btn.task-action:active:not(:disabled) { background: var(--round-press, var(--accent-hover)); filter: var(--round-dim, brightness(0.9)); }");
   const mix = (fill: string, other: string, share: number): string => `#${[1, 3, 5].map(at => Math.round(parseInt(fill.slice(at, at + 2), 16) * share / 100 + parseInt(other.slice(at, at + 2), 16) * (1 - share / 100)).toString(16).padStart(2, "0")).join("")}`;
   const named = ["sky", "lavender", "coral", "tangerine", "ochre", "leaf", "teal", "ocean", "orchid", "charcoal", "ruby", "peach", "gold", "lime", "emerald", "cyan", "cobalt", "violet", "raspberry", "rose"].map(name => slimeColorOf({ id: 1, avatar: `slime:${name}` }));
   for (const colour of [...everySlime(), ...named]) {

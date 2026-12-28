@@ -2,7 +2,7 @@ import pytest
 from raphael_core.agent.history import AgentHistory
 
 from agent.conftest import decision, tool_plan
-from agent.test_narration import chat, use
+from agent.test_narration import chat, send, use
 from .test_answering import client, setup, member, typed, raphael_said, live_said  # noqa: F401
 
 
@@ -168,12 +168,11 @@ async def test_authored_public_updates_use_owner_script_and_preserve_japanese(se
     rig, team = setup
     rig.settings.set("languages", ["zh-TW"])
     teacher = member(team)
-    client.chats = [
-        chat('{"thinking":"这句話需要检查。","progress":"我来确认。"}', ("local_time", {})),
-        live_said("这句话的意思是什麼？\n学校で会いましょう。"),
-    ]
+    first = chat("", send("我来确认。"), ("local_time", {}))
+    first.reasoning = "这句話需要检查。"
+    client.chats = [first, chat("", send("这句话的意思是什麼？\n学校で会いましょう。")), chat("Private.")]
     result = await typed(rig, "解釋這句話", teacher.id, language=language)
-    assert result["text"] == "這句話的意思是什麼？\n学校で会いましょう。"
+    assert result["text"] == "我來確認。\n\n這句話的意思是什麼？\n学校で会いましょう。"
     turns = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"]
     messages = turns[0]["messages"]
     assert next(m["text"] for m in messages if m["kind"] == "thinking") == "這句話需要檢查。"

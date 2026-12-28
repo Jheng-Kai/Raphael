@@ -592,6 +592,52 @@ async def test_a_consultation_answers_from_what_the_asked_member_knows_and_the_a
     assert '行銷說新品代號是 PRIVATE-CHAT' in AgentHistory(rig.conn).get(source.id).text
 
 
+class Forgotten(dict):
+    def __setitem__(self, key, value):
+        pass
+
+
+@pytest.mark.parametrize('brain', ['api', 'cli', 'cli-after-restart'])
+async def test_a_member_back_from_waiting_for_colleagues_knows_what_it_did_and_said_before(make_rig, monkeypatch, brain):
+    rig = make_rig()
+    model = 'cli:codex:gpt-5.6-terra' if brain != 'api' else 'fake/model'
+    SettingsStore(rig.conn).set('agent_model', model)
+    target, source = setup(rig, model=model, room=False)
+    said = [{'message': f'Step {number} is done.'} for number in (1, 2)]
+    asks = [args(target, mode='consult', stage_id=f'ask-{number}') for number in (1, 2)]
+    seen = []
+    if brain == 'api':
+        def last(**kwargs):
+            seen.append(json.dumps(kwargs['messages']))
+            return report('All steps are done.')
+        rig.client.replies = [turn(calls=[call('send_message', said[0], 's1'), call('handoff', asks[0], 'h1')]), report('Noted.'),
+                              turn(calls=[call('send_message', said[1], 's2'), call('handoff', asks[1], 'h2')]), report('Noted.'), last]
+    else:
+        rig.service.use_cli(object())
+        if brain != 'cli':
+            monkeypatch.setattr(rig.service, '_handoff_runs', Forgotten())
+
+        async def work(loop):
+            if loop.member_id == target.id:
+                loop._queue.put_nowait(Outcome('done', final='Noted.'))
+                return
+            seen.append(loop.user)
+            step = len(seen)
+            if step == 3:
+                loop._queue.put_nowait(Outcome('done', final='All steps are done.'))
+                return
+            assert (await loop._tool(f's{step}', 'send_message', said[step - 1])).ok
+            assert (await loop._tool(f'h{step}', 'handoff', asks[step - 1])).ok
+            assert loop._handed_off()
+
+        monkeypatch.setattr(CliLoop, '_work', work)
+    parent = rig.service.submit(session_id='parent', text='Work through both steps', language='en', model=model)
+    rig.service.attach_turn(parent, source.id)
+    await until(lambda: rig.task(parent).state in ('done', 'failed'), timeout=10)
+    assert rig.task(parent).state == 'done', rig.task(parent)
+    assert [seen[-1].count(item['message']) for item in said] == [1, 1]
+
+
 @pytest.mark.parametrize('answer_first',[False,True])
 async def test_a_conversation_turn_that_consults_comes_back_once_with_the_answer(make_rig,tmp_path,answer_first):
     rig=make_rig()

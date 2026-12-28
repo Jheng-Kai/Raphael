@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
+import { messagePlace, roomPlace } from "./message-place";
+import { coverRoomOpening } from "./room-order";
+import type { Room, RoomMessage } from "./types";
 import { setLocale, t } from "./i18n";
 
-afterEach(() => { document.body.innerHTML = ""; vi.unstubAllGlobals(); setLocale("zh-TW"); });
+afterEach(() => { localStorage.clear(); document.body.innerHTML = ""; vi.unstubAllGlobals(); setLocale("zh-TW"); });
 
 test("scrolling up exposes latest, incoming messages preserve position, and latest returns to the bottom", async () => {
   document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div><form></form></div>';
@@ -179,11 +182,12 @@ function readingUp() {
   const scroll = document.querySelector<HTMLElement>(".ra-scroll")!;
   Object.defineProperties(scroll, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
   scroll.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300);
-  const latest = mountConversationScroll<{ id: number; html: string; color?: string }>(scroll);
+  type Row = { id: number; version?: number; html: string; color?: string };
+  const latest = mountConversationScroll<Row>(scroll);
   const button = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
   const draw = (id: number, html: string) => `<li class="tn" data-id="${id}">${html}</li>`;
   const reply = (seq: number) => `<div class="chat-message" data-message="${seq}" data-reply="true"><div class="ans">Reply</div></div>`;
-  const track = (rows: { id: number; html: string; color?: string }[]) => {
+  const track = (rows: Row[]) => {
     scroll.querySelector("ol")!.innerHTML = rows.slice(0, rows.length - Number(scroll.dataset.windowLater || 0)).map(row => draw(row.id, row.html)).join("");
     latest.track(rows, row => draw(row.id, row.html), row => row.color);
   };
@@ -192,7 +196,15 @@ function readingUp() {
     scroll.dispatchEvent(new Event("scroll"));
     await new Promise(requestAnimationFrame);
   };
-  return { latest, button, scroll, reply, track, move };
+  const open = (rows: Row[], scope: string, fallback?: number | null, lineTop = 350) => {
+    const index = latest.locate(rows, row => draw(row.id, row.html), messagePlace(scope, fallback));
+    track(rows);
+    const line = latest.first();
+    if (line) line.getBoundingClientRect = () => new DOMRect(0, lineTop - scroll.scrollTop, 400, 20);
+    latest.open();
+    return index;
+  };
+  return { latest, button, scroll, reply, track, move, open };
 }
 
 test("latest counts new bubbles during work and drops each one for good as it comes into view", async () => {
@@ -201,7 +213,8 @@ test("latest counts new bubbles during work and drops each one for good as it co
   const row = { id: 5, html: reply(1) };
   track([row]);
   const other = '<div class="chat-message owner-message" data-message="question">Hello</div><div class="work-progress">Progress</div><div class="event-line">Event</div><div class="conversation-card" data-owner-kind="ask_owner"></div>';
-  track([{ id: 1, html: reply(1) }, { id: 5, html: row.html + other }]);
+  const work = '<div class="handoff-event" data-delegate-group="5"><button class="event-count">2 subagents</button></div><div class="tn-command">1 command running in the background</div>';
+  track([{ id: 1, html: reply(1) }, { id: 5, html: row.html + other + work }]);
   expect(button.dataset.news).toBeUndefined();
   track([{ id: 5, html: row.html + reply(2) }]);
   expect(button.textContent).toBe("New messages: 1");
@@ -267,6 +280,23 @@ test("latest keeps counting beyond the mounted window and caps the words at 99+"
   expect(button.dataset.news).toBeUndefined();
 });
 
+test("jumping to latest saves the last message only when the scroll reaches it", async () => {
+  const view = readingUp();
+  const rows = [{ id: 18, html: view.reply(1) + view.reply(2) }];
+  view.open(rows, "jump", 18);
+  view.scroll.scrollTo = vi.fn();
+  view.button.click();
+  expect(view.button.dataset.news).toBe("2");
+  expect(messagePlace("jump").cursor).toBeUndefined();
+  await view.move(600);
+  expect(view.button.dataset.news).toBeUndefined();
+  expect(messagePlace("jump").cursor).toMatchObject({ id: 18, part: "2:0" });
+  view.latest();
+  const reopened = readingUp();
+  expect(reopened.open(rows, "jump", 18)).toBe(-1);
+  reopened.latest();
+});
+
 test("latest starts beyond eighty pixels of the padded end with the observer and with scroll measurements", async () => {
   for (const observed of [true, false]) {
     document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div></div>';
@@ -301,4 +331,183 @@ test("latest starts beyond eighty pixels of the padded end with the observer and
     button.click();
     expect(jump).not.toHaveBeenCalled();
   }
+});
+
+test("opening the same turn after a restart starts at the next reply after the messages already read", async () => {
+  const first = readingUp();
+  const times = ["11:19:12", "11:19:42", "11:24:06", "11:24:14"];
+  const turn = (count: number) => [{
+    id: 17, html: '<div class="me"><div class="owner-message">11:19:05</div></div>' +
+      times.slice(0, count).map((time, i) => first.reply(i + 1).replace("Reply", time)).join(""),
+  }];
+  expect(first.open(turn(2), "member:0")).toBe(-1);
+  first.latest();
+  const next = readingUp();
+  expect(next.open(turn(4), "member:0", 17)).toBe(0);
+  expect(next.latest.first()?.textContent).toBe(times[2]);
+  expect(next.scroll.scrollTop).toBe(326);
+  expect(next.button.dataset.news).toBe("2");
+  const third = next.scroll.querySelector<HTMLElement>('[data-message="3"] .ans')!;
+  third.getBoundingClientRect = () => new DOMRect(0, 390 - next.scroll.scrollTop, 400, 120);
+  await next.move(350);
+  expect(next.button.dataset.news).toBe("1");
+  next.latest();
+  const back = readingUp();
+  back.open(turn(4), "member:0", 17, 680);
+  expect(back.latest.first()?.textContent).toBe(times[3]);
+  expect(back.button.dataset.news).toBeUndefined();
+  expect(back.scroll.scrollTop).toBe(900);
+  back.latest();
+  const read = readingUp();
+  expect(read.open(turn(4), "member:0", 17)).toBe(-1);
+  expect(read.latest.first()).toBeUndefined();
+  expect(read.scroll.scrollTop).toBe(900);
+  read.latest();
+});
+
+test("the first frame counts unseen bubbles outside the mounted window and skips every question from the reader", () => {
+  const view = readingUp();
+  const rows = Array.from({ length: 107 }, (_, i) => ({ id: i + 1, html: i === 3 ?
+    '<div class="me"><div class="owner-message">Me</div></div>' : view.reply(i), color: i === 106 ? "#ffffff" : undefined }));
+  view.scroll.dataset.windowLater = "82";
+  expect(view.open(rows, "member:5", 4)).toBe(4);
+  expect(view.latest.first()!.closest("li")!.dataset.id).toBe("5");
+  expect(view.button.dataset.news).toBe("99+");
+  expect(view.button.style.getPropertyValue("--member-bubble")).toBe("#ffffff");
+  expect(view.button.hidden).toBe(false);
+  view.latest();
+});
+
+test("an unseen start stays unread while the window is hidden or the message only crosses the top edge", async () => {
+  const view = readingUp();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    view.open([{ id: 5, html: view.reply(1) }], "member:2", 5, 650);
+    expect(messagePlace("member:2").cursor).toBeUndefined();
+    const node = view.scroll.querySelector<HTMLElement>(".ans")!;
+    node.getBoundingClientRect = () => new DOMRect(0, 100 - view.scroll.scrollTop, 400, 150);
+    hidden.mockReturnValue(false);
+    await view.move(150);
+    expect(messagePlace("member:2").cursor).toBeUndefined();
+    await view.move(90);
+    expect(messagePlace("member:2").cursor).toMatchObject({ id: 5, part: "1:0" });
+  } finally { hidden.mockRestore(); view.latest(); }
+});
+
+test("reading back over a skipped start never puts a later message back in the opening count", async () => {
+  const view = readingUp();
+  const rows = [{ id: 7, html: view.reply(1) + view.reply(2) + view.reply(3) }];
+  view.open(rows, "return", 7);
+  view.scroll.querySelectorAll<HTMLElement>(".ans").forEach((node, index) => {
+    node.getBoundingClientRect = () => new DOMRect(0, 220 + 340 * index - view.scroll.scrollTop, 400, 340);
+  });
+  await view.move(400);
+  expect(view.button.dataset.news).toBe("1");
+  expect(messagePlace("return").cursor?.part).toBe("2:0");
+  await view.move(200);
+  expect(view.button.dataset.news).toBe("1");
+  view.latest();
+  const reopened = readingUp();
+  reopened.open(rows, "return", 7);
+  expect(reopened.button.dataset.news).toBe("1");
+  expect(reopened.latest.first()?.getAttribute("data-message")).toBe("3");
+  reopened.latest();
+});
+
+test("replies already met elsewhere never hold the opening above the bottom, while one left waiting does", async () => {
+  const view = readingUp();
+  const rows = [{ id: 3, html: view.reply(1) }, { id: 4, html: view.reply(2) }, { id: 5, html: view.reply(3) }];
+  view.open(rows.slice(0, 1), "voice", null);
+  view.latest.reset();
+  expect(view.open(rows, "voice", null)).toBe(-1);
+  expect(view.latest.first()).toBeUndefined();
+  expect(messagePlace("voice").cursor).toMatchObject({ id: 5 });
+  view.latest.reset();
+  view.open(rows.slice(0, 1), "marked", null);
+  view.latest.reset();
+  expect(view.open(rows, "marked", 5)).toBe(2);
+  view.latest.reset();
+  const grown = { id: 3, html: view.reply(1) + view.reply(4) };
+  view.open(rows.slice(0, 1), "running", null);
+  view.latest.reset();
+  expect(view.open([grown, ...rows.slice(1)], "running", null)).toBe(0);
+  view.latest.reset();
+  localStorage.setItem("raphael.chat.seen.left", JSON.stringify({ id: 3, part: "1:0", waiting: true }));
+  expect(view.open(rows, "left", null)).toBe(1);
+  view.latest();
+});
+
+test("deleting the saved message or rewinding its turn leaves a reachable place for the next reply", () => {
+  const { latest, open, reply } = readingUp();
+  const first = { id: 3, html: reply(1) }, newer = { id: 4, html: reply(2) + reply(3) };
+  open([first, newer], "member:9");
+  latest.reset();
+  expect(open([first, { id: 4, html: reply(2) + reply(5) }], "member:9")).toBe(1);
+  expect(latest.first()?.getAttribute("data-message")).toBe("5");
+  latest.reset();
+  expect(open([first], "member:9", 3)).toBe(-1);
+  expect(messagePlace("member:9").cursor?.id).toBe(3);
+  latest.reset();
+  expect(open([{ id: 6, html: reply(1) }], "member:9")).toBe(0);
+  latest();
+});
+
+test("a room advances read through by arrival and keeps only the unfinished part of a reply locally", () => {
+  const read = vi.fn();
+  const message = { id: 12, arrival_id: 37, status: "running" } as RoomMessage;
+  const room = { id: 2, read_message_id: 36 } as Room;
+  const place = roomPlace(room, [message], read);
+  expect(place.from).toBe(message.id);
+  place.save(message, "0:0", true);
+  expect(read).not.toHaveBeenCalled();
+  const reopened = roomPlace(room, [message], read);
+  expect(reopened.cursor?.part).toBe("0:0");
+  reopened.save({ ...message, status: "done" }, "1:0", true);
+  expect(read).toHaveBeenCalledWith(12);
+  expect(roomPlace({ ...room, read_message_id: 37 }, [message], read).from).toBeUndefined();
+  expect(localStorage.length).toBe(0);
+});
+
+test("an edited turn can reuse its message numbers without hiding the new answer", () => {
+  const view = readingUp();
+  const row = { id: 3, html: view.reply(1), version: 1 };
+  view.open([row], "member:2:4");
+  view.latest.reset();
+  const edited = { ...row, version: 2, html: view.reply(1).replace("Reply", "Corrected") };
+  expect(view.open([edited], "member:2:4")).toBe(0);
+  expect(view.latest.first()?.textContent).toBe("Corrected");
+  view.latest.reset();
+  view.open([], "member:2:4");
+  expect(messagePlace("member:2:4").cursor).toBeUndefined();
+  view.track([{ id: 4, html: view.reply(2) }]);
+  expect(messagePlace("member:2:4").cursor?.id).toBe(4);
+  view.latest();
+});
+
+test("the opening count measures the starts visible below the header and above the composer on the first frame", () => {
+  const { scroll, latest, button, reply, track } = readingUp();
+  const rows = [{ id: 8, html: reply(1) + reply(2) + reply(3) }];
+  scroll.style.scrollPaddingTop = "44px";
+  scroll.style.scrollPaddingBottom = "60px";
+  latest.locate(rows, row => row.html, messagePlace("member:3", 8));
+  track(rows);
+  latest.first()!.getBoundingClientRect = () => new DOMRect(0, 400 - scroll.scrollTop, 400, 20);
+  scroll.querySelectorAll<HTMLElement>(".ans").forEach((node, i) => {
+    node.getBoundingClientRect = () => new DOMRect(0, 420 + i * 176 - scroll.scrollTop, 400, 176);
+  });
+  latest.open();
+  expect(scroll.scrollTop).toBe(356);
+  expect(button.dataset.news).toBe("2");
+  expect(messagePlace("member:3").cursor).toMatchObject({ id: 8, part: "1:0" });
+  latest();
+});
+
+test("opening a room loads back through the saved arrival before counting even when message ids are reordered", async () => {
+  const make = (arrival: number) => ({ id: arrival + (arrival % 2 === 0 ? 200 : 0), arrival_id: arrival } as RoomMessage);
+  const rows = Array.from({ length: 100 }, (_, i) => make(102 + i));
+  const earlier = vi.fn(async () => ({ messages: Array.from({ length: 100 }, (_, i) => make(i + 2)) }));
+  const more = await coverRoomOpening(rows, m => m.arrival_id! > 11, earlier, () => true);
+  expect(earlier.mock.calls).toEqual([[302]]);
+  expect(more).toBe(true);
+  expect(roomPlace({ id: 5, read_message_id: 11 } as Room, rows, vi.fn()).from).toBe(212);
 });

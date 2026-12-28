@@ -293,7 +293,7 @@ def smoke_with_the_fake_llm(executable: Path) -> dict:
                     f"The background worker did not carry the task out: {task['state']}")
             turns = rpc.call("agent.history.list", {"conversation_id": quick})["turns"]
             steps = next(turn for turn in turns if turn["route"] == "delegate")["steps"]
-            require([step["kind"] for step in steps] == ["model", "tool", "model"],
+            require([step["kind"] for step in steps] == ["model", "tool", "model", "model"],
                     "The background worker's steps were not written down")
             returncode = shut_down(rpc, root)
             return {"passed": True, "fake_llm": True, "cleaned": True, "background_task": True,
