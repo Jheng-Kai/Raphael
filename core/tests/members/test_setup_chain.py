@@ -725,7 +725,7 @@ async def test_the_exchange_and_task_of_each_handoff_count_as_one_finished_job(c
         accepted = background.service.handoff(RAPHAEL, args(member, request="Check the figures", stage_id=f"figures-{count}"),
                                               source_turn_id=source, language="en")
         task = accepted.data["task_id"]
-        await asyncio.wait_for(background.service._active[task][0], 10)
+        await until(lambda: background.task(task).state == "done" and task not in background.service._active, timeout=10)
         done = background.task(task)
         assert done.state == "done" and len(background.client.chat_calls) == count
         assert chain.conn.execute("SELECT COUNT(*) FROM task_outbox WHERE task_id=? AND type='result'"

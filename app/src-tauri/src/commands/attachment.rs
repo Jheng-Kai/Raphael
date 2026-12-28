@@ -117,15 +117,9 @@ mod tests {
                 match (method, params) {
                     ("attachments.path", args) if args == json!({"id":"stored"}) => (),
                     ("computer.file_path", args)
-                        if args == json!({"member_id":3, "path":"note.pdf"}) =>
-                    {
-                        ()
-                    }
+                        if args == json!({"member_id":3, "path":"note.pdf"}) => {}
                     ("computer.file_path", args)
-                        if args == json!({"member_id":3, "library_id":"delivered"}) =>
-                    {
-                        ()
-                    }
+                        if args == json!({"member_id":3, "library_id":"delivered"}) => {}
                     _ => return Err(super::super::RpcError::new(-32602, "refused")),
                 }
                 Ok(json!({"path":self.0, "size":4}))

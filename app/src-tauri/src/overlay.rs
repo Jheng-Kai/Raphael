@@ -102,7 +102,7 @@ pub enum OverlayEvent {
         prefix: String,
         text: String,
     },
-    Ask(AskPrompt),
+    Ask(Box<AskPrompt>),
     Complete,
     Hide,
     Operate {
@@ -900,7 +900,7 @@ impl OverlayApi for Overlay {
 
     fn ask(&self, prompt: &AskPrompt) {
         self.keep_in_sight_now_and_then();
-        self.publish(OverlayEvent::Ask(prompt.clone()));
+        self.publish(OverlayEvent::Ask(Box::new(prompt.clone())));
     }
 
     fn operate(&self, line: &str) {
@@ -1493,14 +1493,14 @@ mod tests {
             r#"{"type":"say","prefix":"答","text":"台北現在二十四度，多雲。"}"#
         );
         assert_eq!(
-            json(OverlayEvent::Ask(prompt(Tier::T2))),
+            json(OverlayEvent::Ask(Box::new(prompt(Tier::T2)))),
             concat!(
                 r#"{"type":"ask","id":"c-7","tier":"T2","prefix":"問","#,
                 r#""text":"要把這段話複製到剪貼簿嗎？","yes":"是","no":"否","timeout_ms":30000}"#
             )
         );
         assert_eq!(
-            serde_json::to_value(OverlayEvent::Ask(prompt(Tier::T3))).unwrap()["tier"],
+            serde_json::to_value(OverlayEvent::Ask(Box::new(prompt(Tier::T3)))).unwrap()["tier"],
             "T3"
         );
     }
@@ -1516,7 +1516,7 @@ mod tests {
 
     #[test]
     fn scene_events_never_enable_the_mouse_before_controls_are_measured() {
-        let ask = OverlayEvent::Ask(prompt(Tier::T2));
+        let ask = OverlayEvent::Ask(Box::new(prompt(Tier::T2)));
         assert_eq!(takes_clicks(&ask), Some(false));
         assert_eq!(
             takes_clicks(&OverlayEvent::Show {
@@ -1583,7 +1583,7 @@ mod tests {
             quiet: false,
             lines: Vec::new(),
         };
-        let ask = OverlayEvent::Ask(prompt(Tier::T3));
+        let ask = OverlayEvent::Ask(Box::new(prompt(Tier::T3)));
         let say = OverlayEvent::Say {
             prefix: "了".into(),
             text: "好了".into(),
@@ -1926,7 +1926,7 @@ mod tests {
                 prefix: "答".into(),
                 text: String::new(),
             },
-            OverlayEvent::Ask(prompt(Tier::T2)),
+            OverlayEvent::Ask(Box::new(prompt(Tier::T2))),
             OverlayEvent::Complete,
             OverlayEvent::Hide,
             OverlayEvent::Settings {
@@ -1948,7 +1948,7 @@ mod tests {
             prefix: "答".into(),
             text: "好".into(),
         });
-        bus.publish(OverlayEvent::Ask(prompt(Tier::T2)));
+        bus.publish(OverlayEvent::Ask(Box::new(prompt(Tier::T2))));
         let (channel, got) = page();
         bus.subscribe("overlay", channel);
         let got = received(&got);

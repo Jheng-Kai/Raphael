@@ -2091,7 +2091,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 }
                 None
             }
-            Ok(Reply::Ask(mut prompt)) => {
+            Ok(Reply::Ask(question)) => {
+                let mut prompt = *question;
                 prompt.member_id = (self.voice.is_some() || member != 0).then_some(member);
                 prompt.conversation_id = reply
                     .get("conversation_id")
@@ -3237,7 +3238,7 @@ mod tests {
             self.push(format!("say:{prefix}|{text}"));
         }
         fn ask(&self, prompt: &AskPrompt) {
-            self.track(OverlayEvent::Ask(prompt.clone()));
+            self.track(OverlayEvent::Ask(Box::new(prompt.clone())));
             self.push(format!(
                 "ask:{}|{:?}|{}|{}|{}|{}|{}",
                 prompt.id,

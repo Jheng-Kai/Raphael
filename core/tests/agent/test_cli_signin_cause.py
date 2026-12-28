@@ -225,6 +225,16 @@ async def test_a_sign_in_that_finished_in_the_apps_own_console_clears_the_refusa
     assert brains.sign_in_missing("claude") is None
 
 
+async def _quiet(looks, seconds=5):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        looks.clear()
+        await asyncio.sleep(0.1)
+        if not looks:
+            return True
+    return False
+
+
 async def _until(condition, seconds=5):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -372,10 +382,7 @@ async def test_a_sign_in_done_outside_the_app_shows_within_seconds_while_the_app
         signed_cli(tmp_path, "codex")
         await _until(lambda: ("brains.changed", {}) in events)
         assert next(item for item in brains._previous["clis"] if item["id"] == "codex")["logged_in"] is True
-        await asyncio.sleep(0.05)
-        looks.clear()
-        await asyncio.sleep(0.1)
-        assert looks == [], "a signed-in CLI is not looked at"
+        assert await _quiet(looks), "a signed-in CLI is not looked at"
     finally:
         await brains.aclose()
 

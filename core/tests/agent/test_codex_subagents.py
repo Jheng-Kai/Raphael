@@ -107,6 +107,7 @@ async def test_codex_keeps_its_own_subagents_only_at_ultra(tmp_path, monkeypatch
 
     monkeypatch.setattr(type(BRAINS["codex"]), "stream", stream)
     monkeypatch.setattr("raphael_core.agent.cli.codex_server.limits", AsyncMock(return_value={}))
+    monkeypatch.setattr("raphael_core.agent.cli.drivers.Child.start", AsyncMock())
     for effort in ("", "high", "persistent", "ultra"):
         driver = Driver("codex", ["codex"], effort=effort)
         async for _ in driver.run(user="Count", system="", endpoint="", token="", permission=None, cwd=str(tmp_path)):
