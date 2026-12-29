@@ -37,6 +37,7 @@ import { DeviceState } from "./device";
 import { resumeModels } from "./models";
 import { speechInUse } from "./hotkey-recording";
 import { mountOnboarding } from "./onboarding";
+import { tellNews } from "./whats-new";
 import { createTour, type Tour } from "./tour";
 import { fitGuideWindow, releaseGuideWindow } from "./guide-window";
 import { clearLayerForward, setLayerPlace, type NavStep } from "./nav-history";
@@ -482,13 +483,18 @@ watchChipRows(document.body);
     );
   }
 
+  const news = (firstRun: boolean): void => void tellNews(firstRun).catch((err) => console.warn("main: the news of this version was not shown", err));
   if (deviceRead && !device.get().onboarded) {
     startGuide();
+    news(true);
   } else {
     showPages();
     go(START_PAGE);
     firstViewShown();
-    if (deviceRead && device.get().onboarded) tour?.offerOnce();
+    if (deviceRead && device.get().onboarded) {
+      tour?.offerOnce();
+      if (device.get().tour_offered) news(false);
+    }
     void openPendingTemplate(templateFile).catch((err) => console.warn("main: the opened template file was not shown", err));
     void resumeSpeechModels();
   }

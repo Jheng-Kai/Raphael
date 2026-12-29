@@ -6304,37 +6304,26 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "onboarding-welcome") {
     const card = document.querySelector('.ob-card').getBoundingClientRect();
-    const canvas = document.querySelector('.ob-emblem canvas.ob-emb'), title = document.querySelector('.ob-col > h2');
-    require(visible(canvas) && canvas.width > 0, "Raphael's emblem is on the welcome");
-    require(title && title.textContent.trim().length > 0 && parseFloat(getComputedStyle(title).fontSize) >= 28, "its name is the headline");
-    const mark = title.querySelector('.ob-wm'), markStyle = mark && getComputedStyle(mark);
-    require(visible(mark) && mark.getBoundingClientRect().width >= 200 && `${markStyle.maskImage} ${markStyle.webkitMaskImage}`.includes("wordmark.svg"),
-      "its name is the one wordmark 智慧之王ラファエル, the same in every language");
-    const promise = document.querySelector('.ob-demo-ask'), reply = document.querySelector('.ob-demo-reply');
-    require(visible(promise) && promise.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1, "an ask is typed under the name");
-    require(!document.querySelector('.ob-line'), "no slogan under the name");
-    require(reply && document.querySelector('.ob-sr')?.textContent.trim().length > 0, "its answer has its place, and a reader hears what the team does");
+    const title = document.querySelector('.ob-col > h2.ob-brand'), slimes = title?.querySelectorAll('.av[aria-hidden="true"] .slime-surface');
+    require(visible(title) && title.textContent.trim() === "Raphael" && parseFloat(getComputedStyle(title).fontSize) >= 28, "the name Raphael is the headline, the same in every language");
+    require(slimes.length === 1 && visible(slimes[0]), "one slime stands beside the name");
+    const face = slimes[0].getBoundingClientRect(), heading = title.getBoundingClientRect();
+    require(face.top >= heading.top - 4 && face.bottom <= heading.bottom + 4, "the slime and the name share one line");
+    const start = document.querySelector('.ob-col > .btn.pri[data-ob="next"]'), box = start.getBoundingClientRect();
+    require(visible(start) && box.top >= heading.bottom && box.height >= 36 && box.width < 240 && parseFloat(getComputedStyle(start).borderTopLeftRadius) >= box.height / 2 - 1, "one small pill stands under the name");
+    require(document.querySelector('.ob-col').children.length === 2, "the slime, the name and the button are all the column holds");
+    require(!document.querySelector('.ob-foot, .ob-aside, .ob-say, .ob-floaters, .ob-top, .ob-col canvas, [data-ob="back"], .ob-bar-steps'), "the welcome has no foot, no side, no slimes floating, no way back and no progress bar");
     const language = document.querySelector('.ob-lang .lang-btn'), corner = language.getBoundingClientRect();
     require(visible(language) && corner.left - card.left <= 24 && corner.top - card.top <= 24 && !document.querySelector('.ob-col .lang-btn, .ob-col .sel'), "the language waits at the card's top left, out of the column");
-    require(!document.querySelector('.ob-aside, .ob-say, .ob-floaters, .ob-top, [data-ob="back"], .ob-bar-steps'), "the welcome has no side, no slimes floating, no way back and no progress bar");
-    const centre = card.left + card.width / 2;
-    for (const [what, element] of [["the emblem", canvas], ["the name", title], ["the typed ask", promise], ["the primary pill", document.querySelector('.ob-actions > .btn.pri')]]) {
-      const box = element.getBoundingClientRect();
-      require(Math.abs(box.left + box.width / 2 - centre) <= 2, `${what} is centred in the card`);
-      require(box.left >= card.left && box.right <= card.right && box.top >= card.top && box.bottom <= card.bottom + 1, `${what} stays inside the card`);
+    for (const [what, element] of [["the heading", title], ["the start button", start]]) {
+      const bounds = element.getBoundingClientRect();
+      require(Math.abs(bounds.left + bounds.width / 2 - innerWidth / 2) <= 2, `${what} is centred in the window`);
+      require(bounds.left >= card.left && bounds.right <= card.right && bounds.top >= card.top && bounds.bottom <= card.bottom + 1, `${what} stays inside the card`);
     }
-    const pill = document.querySelector('.ob-actions > .btn.pri'), box = pill.getBoundingClientRect();
-    require(box.width >= 240 && box.height >= 40 && parseFloat(getComputedStyle(pill).borderTopLeftRadius) >= box.height / 2 - 1, "the one button is a wide pill");
-    const foot = document.querySelector('.ob-foot'), footStyle = getComputedStyle(foot), room = foot.getBoundingClientRect().width - parseFloat(footStyle.paddingLeft) - parseFloat(footStyle.paddingRight);
-    require(Math.abs(box.width - Math.min(360, room)) <= 1, `the welcome's pill is 360 px wide, or its room (${Math.round(box.width)} px of ${Math.round(Math.min(360, room))})`);
-    require(!document.querySelector('.ob-foot .ob-pair'), "the welcome's row is its own, not a step's pair");
-    const ink = getComputedStyle(pill).backgroundColor, text = getComputedStyle(document.body).color;
-    require(ink !== 'rgba(0, 0, 0, 0)' && ink !== getComputedStyle(document.querySelector('.ob-card')).backgroundColor, `the pill is the solid accent, not the card's colour (${ink} on ${text})`);
-    const drawn = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-    let inked = 0;
-    for (let at = 3; at < drawn.length; at += 4) if (drawn[at] > 8) inked++;
-    require(inked > 40, `the emblem is drawn on its canvas (${inked} pixels)`);
-    return { check: name, inked };
+    require(Math.abs((heading.top + box.bottom) / 2 - innerHeight / 2) <= 2, `the two together are centred in the window (${Math.round((heading.top + box.bottom) / 2)} of ${innerHeight})`);
+    const ink = getComputedStyle(start).backgroundColor;
+    require(ink !== 'rgba(0, 0, 0, 0)' && ink !== getComputedStyle(document.querySelector('.ob-card')).backgroundColor, `the pill is the solid accent, not the card's colour (${ink})`);
+    return { check: name };
   }
   const requireStepPair = (card, last) => {
     const rowEl = document.querySelector('.ob-foot .ob-actions');
@@ -6445,7 +6434,7 @@ export function checkRendered(name, context = {}) {
     const body = document.querySelector('.ob-body');
     const things = { card: '.ob-card', pane: '.ob-pane', col: '.ob-col', title: '.ob-col > h2', floaters: '.ob-floaters', main: '[data-ob-abilities]', foot: '.ob-foot' };
     const rect = element => { const box = element.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(); };
-    const comingIn = () => document.getAnimations().filter(animation => !animation.effect?.target?.closest?.('#svc-dialog') && (animation.animationName === 'row-in' || (animation.effect?.target?.closest?.('.ob-col') && animation.animationName && animation.playState === 'running' && !/^(?:ob-pulse|ob-caret)$/.test(animation.animationName))))
+    const comingIn = () => document.getAnimations().filter(animation => !animation.effect?.target?.closest?.('#svc-dialog') && (animation.animationName === 'row-in' || (animation.effect?.target?.closest?.('.ob-col') && animation.animationName && animation.playState === 'running' && animation.animationName !== 'ob-pulse')))
       .map(animation => `${animation.animationName} on ${animation.effect.target.className || animation.effect.target.tagName}`);
     if (name === "onboarding-abilities-still-before") {
       window.__abilitiesStill = { nodes: Object.fromEntries(Object.entries(things).map(([key, selector]) => [key, document.querySelector(selector)])), rects: Object.fromEntries(Object.entries(things).map(([key, selector]) => [key, rect(document.querySelector(selector))])), scroll: body.scrollTop, width: body.clientWidth };

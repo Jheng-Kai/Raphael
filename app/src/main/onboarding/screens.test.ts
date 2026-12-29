@@ -69,16 +69,24 @@ describe("every screen", () => {
 });
 
 describe("the welcome", () => {
-  test("is Raphael's emblem, its name and an ask it answers as itself, with no slogan and no language field in the column", () => {
+  test("shows exactly the slime, the name and the start button, and nothing of the old page", () => {
     const host = dom(welcomeHTML());
-    expect(host.querySelector('.ob-emblem[aria-hidden="true"] canvas.ob-emb')).not.toBeNull();
-    expect(host.querySelector("h2")!.textContent).toBe("Raphael");
-    expect(host.querySelector(".ob-line")).toBeNull();
-    expect(host.querySelector('.ob-demo-ask[aria-hidden="true"] [data-ob-typed]')!.textContent!.length).toBeGreaterThan(0);
-    expect(host.querySelector(".ob-demo-reply")!.textContent).toMatch(/^(告|解|否)。|^(Notice|Answer|No)\./);
-    expect(host.querySelector(".ob-sr")!.textContent!.length).toBeGreaterThan(0);
-    expect(host.querySelector(".sel, .lang-btn, label")).toBeNull();
-    expect(host.querySelector(".ob-floaters, .slime-surface")).toBeNull();
+    expect([...host.children].map((el) => el.tagName)).toEqual(["H2", "BUTTON"]);
+    const [title, start] = host.children as unknown as [HTMLElement, HTMLElement];
+    expect(title.getAttribute("tabindex")).toBe("-1");
+    expect(title.textContent).toBe("Raphael");
+    expect(title.children).toHaveLength(1);
+    expect(title.querySelectorAll('.av[aria-hidden="true"] .slime-surface')).toHaveLength(1);
+    expect(start.dataset.ob).toBe("next");
+    expect(start.textContent).toBe(t("onboarding.start"));
+    expect(host.querySelector("canvas, p, .ob-floaters, .sel, .lang-btn, label")).toBeNull();
+  });
+
+  test("keeps its name in every language", () => {
+    for (const locale of ["zh-TW", "ja", "en"] as const) {
+      setLocale(locale);
+      expect(dom(welcomeHTML()).querySelector("h2")!.textContent).toBe("Raphael");
+    }
   });
 });
 
@@ -377,7 +385,6 @@ test("the first run keeps its measured sizes", () => {
     /^\.ob-grid \{[^}]*minmax\(256px, 1fr\)\); gap: var\(--sp-2\); \}/m,
     /^\.ob-tile \{[^}]*grid-template-columns: 36px minmax\(0, 1fr\) auto;[^}]*min-height: 60px;/m,
     /^\.ob-ic \{[^}]*width: 36px; height: 36px;/m,
-    /^\.ob-foot \.ob-actions \{[^}]*width: min\(100%, 360px\); \}/m,
     /^\.ob-foot \.ob-pair \{ --ob-round: 48px;/m,
   ]) expect(styles).toMatch(sized);
 });

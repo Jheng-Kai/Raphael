@@ -39,6 +39,7 @@ test("a member's picture in a room has its message's actions beside it, and its 
   const view = await pane();
   const picture = view.el.querySelector<HTMLElement>('[data-room-message="12"] .chat-message[data-picture]')!;
   expect(picture.querySelector(".attachment-picture img[data-attachment]")).not.toBeNull();
+  expect([...view.el.querySelectorAll<HTMLElement>('[data-room-message="12"][data-at], [data-room-message="12"] [data-at]')].map(mark => mark.tagName)).toEqual(["LI"]);
   const words = view.el.querySelector<HTMLElement>('[data-room-message="12"] .chat-message[data-room-part]')!;
   const acts = (message: Element) => [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button")].map(button => button.dataset.roomAct ?? button.dataset.act);
   expect(acts(words)).toEqual([]);

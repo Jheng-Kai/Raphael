@@ -41,6 +41,7 @@ import { patchThread } from "./thread-diff";
 import { emptyTimelineState, knownFiles, livePresenceHTML, turnHTML, updateLiveTimes, type TimelineState, type TurnLook } from "./timeline";
 import type { MentionTarget } from "./mention-text";
 import type { AgentTurn, HandoffView, Member, MessageQuote, PageArgument, TurnAttachment, WireAttachment } from "./types";
+import { messageTimes } from "./message-times";
 import { backButton, esc, ico, iconButton, patchHTML, toaster } from "./ui";
 import "./side-chat.css";
 
@@ -146,6 +147,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   const drawn = new WeakMap<Element, string>();
   const release = mountRichContent(scroll);
   const latest = mountConversationScroll<Entry>(scroll);
+  messageTimes(scroll);
   let openedChat: string | undefined, seen = "";
   let peer: ReturnType<typeof openMemberConversation> = null;
   let alive = true, reading = 0;

@@ -36,6 +36,7 @@ import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
 import { formatNumber, formatUsd } from "./format";
+import { timeMark } from "./message-times";
 import { formatPerMtok } from "./pricing";
 import { brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 import { appLogo } from "./app-logos";
@@ -648,7 +649,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const actions = state.readOnly ? "" : messageActionsHTML(time, regenerate, undefined, reply && !earlier, retry);
   const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
   const content = reply ? replyContentHTML(text, query, undefined, state.files, state.readOnly ? "" : partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
-  return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turnDoer(turn)}"`}` : ""}>` +
+  return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${timeMark(time)}${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turnDoer(turn)}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" && !turn.task_step ? routineLineHTML(turn, state.hasRoutine) : "") +
     withReactions(content, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
@@ -767,18 +768,19 @@ function mediaMissing(text: string): Missing | null {
   } catch { return null; }
 }
 
-function artifactHTML(text: string, seq: number, replied = false, picture?: { actions: string; reactions?: readonly string[] }): string {
+function artifactHTML(text: string, seq: number, replied = false, picture?: { actions: string; reactions?: readonly string[]; at?: number }): string {
+  const mark = timeMark(picture?.at ?? 0);
   const prerequisite = mediaMissing(text);
-  if (prerequisite) return `<div class="chat-message" data-message="${seq}">${replied ? missingRepairHTML(prerequisite) : missingHTML(prerequisite)}</div>`;
+  if (prerequisite) return `<div class="chat-message" data-message="${seq}"${mark}>${replied ? missingRepairHTML(prerequisite) : missingHTML(prerequisite)}</div>`;
   const shown = picture && mediaPicture(text);
-  if (shown) return `<div class="chat-message" data-message="${seq}" data-picture="true">${sentFileHTML(shown).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${picture.actions.replace(action("copy", t("chat.copy"), "copy-message"), action("copy", t("chat.copyImage"), "copy-message"))}</div>`;
+  if (shown) return `<div class="chat-message" data-message="${seq}"${mark} data-picture="true">${sentFileHTML(shown).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${picture.actions.replace(action("copy", t("chat.copy"), "copy-message"), action("copy", t("chat.copyImage"), "copy-message"))}</div>`;
   const video = picture && mediaVideo(text);
   if (video) {
     const actions = picture.actions.replace(action("copy", t("chat.copyImage"), "copy-picture"), "").replace(action("copy", t("chat.copy"), "copy-message"), "");
-    return `<div class="chat-message" data-message="${seq}" data-video="true">${sentFileHTML(video, { open: false }).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${actions}</div>`;
+    return `<div class="chat-message" data-message="${seq}"${mark} data-video="true">${sentFileHTML(video, { open: false }).replace(/<\/div>$/, `${reactionRowHTML(picture.reactions)}</div>`)}${actions}</div>`;
   }
   const file = mediaAttachment(text);
-  return file ? `<div class="chat-message" data-message="${seq}">${sentFileHTML(file)}${picture?.actions.replace(action("copy", t("chat.copy"), "copy-message"), "") ?? ""}</div>` : "";
+  return file ? `<div class="chat-message" data-message="${seq}"${mark}>${sentFileHTML(file)}${picture?.actions.replace(action("copy", t("chat.copy"), "copy-message"), "") ?? ""}</div>` : "";
 }
 
 function missingKey(text: string): string {
@@ -951,9 +953,9 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
     if (!text || (turn.unfinished_cause && turn.status === "error" && message.seq === lastReply && text === turn.text.trim())) return cards;
     if (message.kind === "media") {
       if (replySpeaks(turn) && mediaMissing(text)) return cards;
-      const artifact = artifactHTML(text, message.seq, false, { actions: messageActionsHTML(message.at_ms, false, undefined, !earlierVersion(turn)), reactions: turn.reactions?.[String(message.seq)] });
+      const artifact = artifactHTML(text, message.seq, false, { actions: messageActionsHTML(message.at_ms, false, undefined, !earlierVersion(turn)), reactions: turn.reactions?.[String(message.seq)], at: message.at_ms });
       const media = artifact ? null : parseMediaPayload(text);
-      files.push({ picture: !!artifact && !!mediaPicture(text), html: artifact || (media ? `<div class="chat-message" data-message="${message.seq}">${mediaCardHTML(media, query, message.seq)}</div>` : "") });
+      files.push({ picture: !!artifact && !!mediaPicture(text), html: artifact || (media ? `<div class="chat-message" data-message="${message.seq}"${timeMark(message.at_ms)}>${mediaCardHTML(media, query, message.seq)}</div>` : "") });
       return cards;
     }
     return cards + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure, mentions)}</div>` + filesHere();
@@ -1084,7 +1086,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     ? cardHTML({ title: t(UNFINISHED_CAUSES[turn.unfinished_cause]), status: "failed", hideStatus: true, close: "", body: look.unfinishedError,
         actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
   const textAnswer = !hasTextAnswer(turn)
-    ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
+    ? "" : messageBlockHTML(turn, "reply", turn.text, 0, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
   const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn) && !state.sendingNow.has(turn.id);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
@@ -1097,10 +1099,10 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (delegatedTurn(turn) && turn.question.trim() ? receivedLineHTML(turn, look) : "");
   const mine = !first ? "" :
     asked && state.bubbleEditing?.turnId === turn.id && !earlierVersion(turn)
-      ? `<div class="me"><div class="chat-message owner-message is-editing" data-message="question" data-msg-editor>${ownerEditorHTML(state.bubbleEditing, filesHTML(turn.attachments), turn.quote ? quoteHTML(turn.quote, true) : "")}${heldActionsHTML(turn.created_at_ms)}</div></div>`
+      ? `<div class="me"><div class="chat-message owner-message is-editing" data-message="question" data-msg-editor${timeMark(turn.created_at_ms)}>${ownerEditorHTML(state.bubbleEditing, filesHTML(turn.attachments), turn.quote ? quoteHTML(turn.quote, true) : "")}${heldActionsHTML(turn.created_at_ms)}</div></div>`
       : asked
       ? `<div class="me">` +
-        `<div class="chat-message owner-message${state.expandedMessages.has(`${id}:question`) ? " is-expanded" : ""}" data-message="question" data-expandable="true">` +
+        `<div class="chat-message owner-message${state.expandedMessages.has(`${id}:question`) ? " is-expanded" : ""}" data-message="question" data-expandable="true"${timeMark(turn.created_at_ms)}>` +
         withReactions(ownerBubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote ? quoteHTML(turn.quote, sourceOf(turn) !== "proactive") : "", state.readOnly ? "" : messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : ""), turn.reactions?.owner, turn.member_reactions) +
         (state.readOnly ? "" : earlierVersion(turn) ? messageActionsHTML(turn.created_at_ms, false, undefined, false)
           : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && takesBack ? "cancel" : "own", true, "", ownerEditable(turn, true))) +
@@ -1144,7 +1146,7 @@ export function pendingTurnHTML(question: string | null, _source: string, look: 
   void nowMs;
   const words =
     question === null ? `<span class="shimmer">${esc(t("agent.hearing"))}</span>` : question.trim() === "" ? "" : ownerMessageHTML(question.trim(), "", look.mentions ?? [], look.skills);
-  const mine = `<div class="me"><div class="chat-message owner-message${expanded ? " is-expanded" : ""}" data-message="question" data-expandable="true">${ownerBubbleHTML(words, files, request?.quote ? quoteHTML(request.quote, true) : "", messageExpandHTML(question ?? "", expanded))}${request?.id ? messageActionsHTML(request.time, false, "cancel") : ""}</div></div>`;
+  const mine = `<div class="me"><div class="chat-message owner-message${expanded ? " is-expanded" : ""}" data-message="question" data-expandable="true"${timeMark(request?.time ?? 0)}>${ownerBubbleHTML(words, files, request?.quote ? quoteHTML(request.quote, true) : "", messageExpandHTML(question ?? "", expanded))}${request?.id ? messageActionsHTML(request.time, false, "cancel") : ""}</div></div>`;
   const ra = showPresence ? `<div class="ra"><div class="ra-body">${livePresenceHTML(look, tail?.progress, tail?.words ?? true, tail?.doer)}</div></div>` : "";
   return `<li class="tn is-pending is-owner-only${joinClasses(mine, mine, ra, "", true)}"${request?.id ? ` data-session="${esc(request.id)}"` : ""}>${mine}${ra}</li>`;
 }

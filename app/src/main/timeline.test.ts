@@ -1003,6 +1003,22 @@ describe("停止", () => {
 
 const LOOK: TurnLook = { face: (loop) => `<i class="face${loop ? " loop" : ""}"></i>` };
 
+test("every message keeps the moment it was sent, and a reply without one says none", () => {
+  const messages: TurnMessage[] = [
+    { seq: 1, kind: "reply", text: "First part.", at_ms: T0 + 60_000 },
+    { seq: 2, kind: "media", text: JSON.stringify({ type: "image", url: "https://pics.test/one.png" }), at_ms: T0 + 90_000 },
+    { seq: 3, kind: "reply", text: "Second part.", at_ms: T0 + 120_000 },
+  ];
+  const times = (more: Partial<AgentTurn>): (string | undefined)[] => {
+    document.body.innerHTML = turnHTML(turn(71, more), emptyTimelineState(), false, LOOK);
+    return [...document.querySelectorAll<HTMLElement>(".chat-message")].map(message => message.dataset.at);
+  };
+  expect(times({ messages, text: "Second part." })).toEqual([0, 60_000, 120_000, 90_000].map(late => String(T0 + late)));
+  expect(times({ messages: [] })).toEqual([String(T0), undefined]);
+  document.body.innerHTML = pendingTurnHTML("Question", "text", LOOK, [], { id: "press-1", time: T0 });
+  expect(document.querySelector<HTMLElement>(".owner-message")!.dataset.at).toBe(String(T0));
+});
+
 describe("a turn", () => {
   test("a question asked of a colleague is one 與 X 的 2 則訊息 line naming the colleague, keeping what was said for their conversation", () => {
     const asked = { task_id: null, source_turn_id: 5, work_turn_id: 9, member_id: 0, member_name: "", from_member_id: 4,

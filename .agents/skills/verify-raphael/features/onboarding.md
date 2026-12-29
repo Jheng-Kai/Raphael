@@ -39,21 +39,17 @@ from the keyboard and comes before the primary in the tab order; neither has an 
 the one exception to the shared button height. The pair is neither two stacked pills (the stack takes room the AI tools
 and services steps need), nor a round arrow beside one wide pill, nor a worded pill at each end of the row: it is two
 round buttons together in the middle, without words. The pair stands in the same place on
-every step and never stacks, and the height a second pill would take belongs to the step's content. The welcome keeps
-its one wide pill (360 px) in the middle and nothing else; a status in a tile
-wraps inside it in every language. There is no back arrow at the top: the welcome has the pill alone, with nothing but `onboarding.start` ("Start") on the first page; a close mark shows only for someone who has been
+every step and never stacks, and the height a second pill would take belongs to the step's content. The welcome has
+no foot: its one small pill stands under the name (step 0); a status in a tile
+wraps inside it in every language. There is no back arrow at the top: the welcome has nothing but `onboarding.start` ("Start") under its heading; a close mark shows only for someone who has been
 through the guide before, never on a first run. The guide is the first run's only:
 Settings has no tour entry;
 `settings-owner` checks that General has no way back into it.
 
-0. **Welcome** (`onboarding`, check `onboarding-welcome`): Raphael's emblem (the voice screen's
-   canvas renderer, appearing as on the desktop), its name as one wordmark for every language,
-   「智慧之王ラファエル」 (`public/brand/wordmark.svg` through a CSS mask in the text colour; a reader
-   hears `onboarding.welcomeTitle`), and under it what the team can do typed
-   instead of a slogan: an ask appears a letter at a time with a caret, Raphael's
-   answer in its manner (告。/解。/否。) fades in under it, then the ask is deleted and the next typed (six
-   pairs, `onboarding.demo*`); with reduced motion the first pair stands; a reader hears one sentence
-   (`onboarding.demoSummary`). Then one pill, `onboarding.start` ("Start").
+0. **Welcome** (`onboarding`, check `onboarding-welcome`): Raphael's blue slime (76 px) and the name "Raphael", the
+   same in every language, on one line (the step's heading, which takes the focus), and under it one small pill,
+   `onboarding.start` ("Start"), the two together in the middle of the window. There is no foot and no foot fade, and
+   nothing else but the language at the top left.
 1. **The first slime** (`onboarding-slime`, checks `onboarding-slime-waits` and `onboarding-slime`, R-CHIEF-01, R-RAPHAEL-UI-06): the owner's
    first slime, their chief of staff from then on, is a slime of their own, not Raphael. Its slime stands large in the middle (112 px,
    wearing the chief's crown), under it its name in the app's ordinary field (at most 16 characters, centred), and under
@@ -251,10 +247,10 @@ remain separate checks.
 
 ## Every slime answers a press
 
-R-GUIDE-01: each slime of the guide (the one being made, each picker slime, the three floating by a title) is pushed down
+R-GUIDE-01: each slime of the guide (the one being made, the welcome's, each picker slime, the three floating by a title) is pushed down
 by a press and springs back, as the sidebar's slimes do (`slime.css`, "a squish that follows the press and the release";
 the guide's pictures are given back only the transition their still rule stopped, in the motion-allowed block, so reduced
-motion keeps them still). A floating slime and the large one only squish: they take no focus and change no step. Scene
+motion keeps them still). The welcome's slime, a floating slime and the large one only squish: they take no focus and change no step. Scene
 `onboarding-slime-press` (motion on) presses each with the real mouse (`slime-press` in driver.mjs: scale while held, back
 after, the press reaches the slime, the step unchanged) and once more with reduced motion, where nothing squishes.
 
@@ -265,15 +261,15 @@ inside it and clear of its name; the card keeps its designed size and sits in th
 rendered checks enforce this on `.ob-tile`: one row of at most 64 px (a wrapping status excepted),
 the 36 px mark square, the line on one line and the control on the right of the name, centred (the
 `.ob-item` hook of audit.mjs matches no element of the guide).
-R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the dialogs of the abilities keep
-their own size). The welcome's one action is a wide pill (`.ob-actions`, 360px); every later step
+R-UI-37: a headline of at least 22px per screen (`.ob-col > h2`; the welcome's is 60 px; the dialogs of the abilities keep
+their own size). The welcome's one action is a small pill under its heading; every later step
 has the two round buttons together in the middle, the way back on a quiet grey and the way on in the
 solid accent (R-UI-16 lets the way back keep that grey).
 `onboarding-tools`, `onboarding-services` and `onboarding-abilities` carry the rendered check of the
 same name (`onboarding-welcome` for the welcome): the expected tiles in three columns, the control
 inside its tile, whole names, a headline, the floating slimes clear of the title, the pair centred
 (the foot one control tall plus its padding, the content ending above it) and no purpose line. Vitest
-(`onboarding/mount.test.ts`): the welcome draws the pill alone, and every later step a pair of round
+(`onboarding/mount.test.ts`): the welcome draws its start button and no foot, and every later step a pair of round
 buttons, the way back before the way on, each named for assistive tech; the way back goes back one step.
 
 UI hand-off also runs these named scenes at 1920x1080 in both themes, as required by the shared

@@ -21,6 +21,7 @@ import { visibilityGate } from "./window-visibility";
 import { onAvatarChange } from "./avatar";
 import { ownerFaceHTML } from "./owner-avatar";
 import { describeError } from "./format";
+import { messageTimes, timeMark } from "./message-times";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { holdForSave, revealInvalid } from "./member-save";
 import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
@@ -282,6 +283,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   el.innerHTML=`<header class="page-head mb-head" data-window-drag><span class="room-picker"></span><div class="au-room-heading"></div><div class="ra-tools">${iconButton("more",t("members.more",{p0:t("rooms.title")}), ' data-room-menu')}</div></header><div class="ra-find" hidden></div><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><div class="ra-older"></div><ol class="thread au-room-thread"></ol></div></div><div class="ra-dock"></div></div>`;
   const thread=el.querySelector<HTMLElement>(".thread")!,scroll=el.querySelector<HTMLElement>(".ra-scroll")!,older=el.querySelector<HTMLElement>(".ra-older")!;
   const reading = keepReadingPlace(scroll, ".thread > *");
+  messageTimes(scroll);
   let room:Room|undefined,list:MembersList={members:[],groups:[]},messages:RoomMessage[]=[],generation=0,opened=false,canOlder=false,loadingOlder=false;
   let roomId: number | undefined;
   let side: AbortController | undefined;
@@ -546,7 +548,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
       const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t(m.reply_count === 1 ? "rooms.threadCountOne" : "rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
       const preview = ` data-expandable="true"`, expanded = expandedMessages.has(m.id) ? " is-expanded" : "";
-      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}">${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(ownerBubbleHTML(words ? ownerMessageHTML(words, "", addressable) : "", m.attachments, reply, messageExpandHTML(words, expandedMessages.has(m.id))), m.reactions, m.member_reactions)}${actions}${metadata}</div></div>`:`<div class="ra"${member?` style="--member-accent:${nameAccent(member)}"`:""}><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${roomBubbles(m, actions, addressable, reply, metadata, words)}${work}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
+      return `<li class="tn au-room-message${owner?" is-owner-only":""}${m.kind==="wrapup"?" au-room-wrapup":""}${joins?" is-continued":""}" data-room-message="${m.id}"${timeMark(m.created)}>${owner?`<div class="me">${ownerFaceHTML()}<div class="chat-message owner-message${expanded}"${preview}>${withReactions(ownerBubbleHTML(words ? ownerMessageHTML(words, "", addressable) : "", m.attachments, reply, messageExpandHTML(words, expandedMessages.has(m.id))), m.reactions, m.member_reactions)}${actions}${metadata}</div></div>`:`<div class="ra"${member?` style="--member-accent:${nameAccent(member)}"`:""}><span class="ra-face"${member?` data-tooltip="${esc(member.name)}"`:""}>${member?faceHTML(member,30):""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${roomBubbles(m, actions, addressable, reply, metadata, words)}${work}${m.turn ? conversationCardsHTML(m.turn, m.member_id ? member?.name : t("agent.title"), pictureActionsHTML(actions)) : ""}</div></div>`}</li>`;
     };
     const project = (message: RoomMessage) => messageLine(message, false, "");
     const opening = !drewOnce;

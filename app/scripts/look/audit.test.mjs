@@ -1097,12 +1097,10 @@ describe("rendered look checks", () => {
     selected.getBoundingClientRect = () => ({ left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30 });
     expect(audit().productRules).toEqual([]);
   });
-  it("rejects small onboarding headlines and narrow primary actions (R-UI-37)", () => {
-    const { window, audit } = productAudit('<div class="ob-col"><h2 style="font-size:20px">Welcome</h2></div><div class="ob-actions"><button class="btn pri" style="border:1px solid gray">Start</button></div>');
-    window.document.querySelector('.ob-actions').getBoundingClientRect = () => ({ left: 10, top: 10, right: 410, bottom: 40, width: 400, height: 30 });
-    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-37', 'R-UI-37']);
+  it("rejects small onboarding headlines (R-UI-37)", () => {
+    const { window, audit } = productAudit('<div class="ob-col"><h2 style="font-size:20px">Welcome</h2></div>');
+    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-37']);
     window.document.querySelector('h2').style.fontSize = '22px';
-    window.document.querySelector('button').getBoundingClientRect = () => ({ left: 10, top: 10, right: 410, bottom: 40, width: 400, height: 30 });
     expect(audit().productRules).toEqual([]);
   });
   it("holds an onboarding step's two round buttons together in the middle, the way back at the left of the primary (R-UI-37)", () => {

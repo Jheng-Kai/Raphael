@@ -6,10 +6,12 @@ import { spinnerHTML } from "../loading";
 import { CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
 import { composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
+import { RAPHAEL_ID } from "../members";
 import { popularServices } from "./helpers";
 import { providerMark } from "../provider-marks";
 import { type ProvidersView, description, emptyProvidersView, providersAddHTML } from "../providers";
 import type { AppState, ProviderKind, StoreService } from "../types";
+import { RAPHAEL_SLIME } from "../raphael";
 import { slimeFaceHTML } from "../slime";
 import { slimePickerHTML } from "../slime-tabs";
 import { btn, esc, fieldHTML, ico, st } from "../ui";
@@ -60,21 +62,12 @@ function tile(o: { id: string; mark: string; name: string; line?: string; lineHT
 const alert = (html: string): string => `<div class="ob-alert" role="alert">${html}</div>`;
 const fieldError = (text: string): string => `<p class="ob-err" role="alert">${esc(text)}</p>`;
 
-export const DEMOS = [
-  ["onboarding.demo1Ask", "onboarding.demo1Reply"], ["onboarding.demo2Ask", "onboarding.demo2Reply"],
-  ["onboarding.demo3Ask", "onboarding.demo3Reply"], ["onboarding.demo4Ask", "onboarding.demo4Reply"],
-  ["onboarding.demo5Ask", "onboarding.demo5Reply"], ["onboarding.demo6Ask", "onboarding.demo6Reply"],
-] as const satisfies readonly (readonly [MessageKey, MessageKey])[];
-export const demoAsk = (demo: (typeof DEMOS)[number]): string => t(demo[0]);
-export const demoReply = (demo: (typeof DEMOS)[number]): string => t(demo[1]);
+const WELCOME_FACE_PX = 76;
 
 export function welcomeHTML(): string {
   return (
-    `<div class="ob-emblem" aria-hidden="true"><canvas class="ob-emb"></canvas></div>` +
-    `<h2 tabindex="-1" class="ob-wordmark"><span class="ob-wm" aria-hidden="true"></span><span class="ob-name">${esc(t("onboarding.welcomeTitle"))}</span></h2>` +
-    `<div class="ob-demo"><p class="ob-sr">${esc(t("onboarding.demoSummary"))}</p>` +
-    `<p class="ob-demo-ask" aria-hidden="true"><span data-ob-typed>${esc(demoAsk(DEMOS[0]))}</span><span class="ob-caret"></span></p>` +
-    `<p class="ob-demo-reply" aria-hidden="true" data-ob-reply>${esc(demoReply(DEMOS[0]))}</p></div>`
+    `<h2 tabindex="-1" class="ob-brand">${slimeFaceHTML({ id: RAPHAEL_ID, avatar: RAPHAEL_SLIME }, WELCOME_FACE_PX)}Raphael</h2>` +
+    btn(esc(t("onboarding.start")), "pri ob-start", ' data-ob="next"')
   );
 }
 

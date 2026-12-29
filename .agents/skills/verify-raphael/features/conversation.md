@@ -1997,6 +1997,19 @@ R-UI-216: opening and closing the panel slides it whole past the right edge in 3
 messages in view, the header's buttons and the message box glide to their new places. Try it wide (the panel is a
 column), under 1120 px (it lies over the conversation) and with a second press during the slide.
 
+## Times of messages
+
+R-UI-217: `message-times.ts` is bound to every conversation's scroller. Swipe left with two fingers, or press an empty
+place with the mouse and pull left: the column moves and each message's time shows at its right; let go and it goes
+back. Try it in the main conversation, in a side chat at 300 and 720 px, in a group and its thread, over a wide table
+(the table slides instead) and on words (they are selected instead).
+
+## What's new after an update
+
+R-UI-218: `whats-new.ts` opens one dialog at the first start of a version that has an entry in `NEWS`. The version last
+seen is kept in the window's storage under `raphael.news.seen`; remove it and start again to see the dialog. The look
+fixture reports version 0.2.0, so no scene opens it.
+
 The shared details scroll container owns the 16px horizontal inset. New
 conversation, the actual search input, section headings, conversation rows and
 the routines/memory block fill that same content width, without nested horizontal

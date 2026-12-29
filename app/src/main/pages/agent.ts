@@ -77,6 +77,7 @@ import { memberAccent, memberColor, memberSwitch, paintOwnerBubble } from "../ow
 import type { PeerChatView } from "../peer-chat";
 import { openMemberConversation } from "../subagent-chat";
 import { describeError } from "../format";
+import { messageTimes } from "../message-times";
 import { CHATGPT_USAGE_URL, CLAUDE_USAGE_URL } from "../cli-brains";
 import { CLIS } from "../cli-list";
 import { subscriptionName } from "../usage-blocks";
@@ -183,6 +184,7 @@ export function createAgent(app: AppContext, places?: {
   thread.after(reportSlot);
   let reportFrom = 0;
   const reading = keepReadingPlace(scroller, ".thread > li");
+  messageTimes(scroller);
   const none = el.querySelector<HTMLElement>(".ra-none")!;
   const wait = el.querySelector<HTMLElement>(".ra-wait")!;
   const dock = el.querySelector<HTMLElement>(".ra-dock")!;

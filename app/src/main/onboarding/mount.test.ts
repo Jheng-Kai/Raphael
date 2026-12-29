@@ -215,7 +215,9 @@ describe("the guide", () => {
     expect(root.dataset.step).toBe("welcome");
     expect(root.querySelector('[data-ob="back"]')).toBeNull();
     expect(text('[data-ob="next"]')).toBe("Start");
-    expect(root.querySelector(".ob-card canvas.ob-emb")).not.toBeNull();
+    expect(root.querySelector(".ob-card .ob-brand .slime-surface")).not.toBeNull();
+    expect(root.querySelector(".ob-foot")).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector("h2"));
     expect(root.querySelector(".ob-aside, .ob-top")).toBeNull();
   });
 
@@ -224,7 +226,7 @@ describe("the guide", () => {
     await toTools();
     expect(root.dataset.step).toBe("tools");
     expect(root.querySelectorAll(".ob-card")).toHaveLength(1);
-    expect(root.querySelector(".ob-card canvas.ob-emb")).toBeNull();
+    expect(root.querySelector(".ob-card .ob-brand")).toBeNull();
     expect(root.querySelector(".ob-card .ob-floaters .slime-surface")).not.toBeNull();
     expect(root.querySelector(".ob-aside, .ob-bar-steps")).toBeNull();
     await press('[data-ob="next"]');
@@ -235,11 +237,11 @@ describe("the guide", () => {
     expect(root.dataset.step).toBe("services");
   });
 
-  test("the foot is the welcome's pill alone, and then on every step a pair of round buttons, the way back before the way on", async () => {
+  test("the welcome has its start button and no foot, and every later step a pair of round buttons, the way back before the way on", async () => {
     await open();
     const foot = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".ob-foot .btn")];
-    expect(foot().map((control) => control.dataset.ob)).toEqual(["next"]);
-    expect(root.querySelector(".ob-foot .ob-actions")!.classList.contains("ob-pair")).toBe(false);
+    expect(foot()).toHaveLength(0);
+    expect(root.querySelector(".ob-foot")).toBeNull();
     expect(text('[data-ob="next"]')).toBe("Start");
     for (const step of ["slime", "tools", "services", "abilities"]) {
       if (step === "tools") nameFirst("Mochi");
@@ -1063,6 +1065,13 @@ describe("every slime of the guide answers a press", () => {
       if (step !== "abilities") await press('[data-ob="next"]');
     }
     expect(done).not.toHaveBeenCalled();
+  });
+
+  test("a press on the welcome's slime is for the squish alone", async () => {
+    await open();
+    expect(pressDown(".ob-brand .slime-surface").defaultPrevented).toBe(true);
+    await press(".ob-brand .slime-surface");
+    expect(root.dataset.step).toBe("welcome");
   });
 
   test("a press on a picker slime still chooses it, and is not held back", async () => {

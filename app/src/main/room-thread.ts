@@ -6,6 +6,7 @@ import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
+import { messageTimes, timeMark } from "./message-times";
 import { onLocaleChange, t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart } from "./message-content";
 import { mountConversationScroll } from "./conversation-scroll";
@@ -64,6 +65,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   let alive = true, generation = 0, messages: RoomMessage[] = [], onTheWay = 0;
   const scroll = pane.querySelector<HTMLElement>(".room-side-scroll")!;
   const thread = scroll.querySelector<HTMLElement>("ol")!, origin = scroll.querySelector<HTMLElement>(".room-thread-origin")!;
+  messageTimes(scroll);
   const drawn = new WeakMap<Element, string>();
   const carryTranscript = (before: Element, after: HTMLElement): (() => void) => {
     const restorePages = pagesHost.carry(before, after), restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after), restoreSetup = carryInlineSetup(before, after);
@@ -78,7 +80,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const body = message.member_id === null
       ? `<div class="me"><div class="chat-message owner-message">${withReactions(ownerBubbleHTML(message.text.trim() ? ownerMessageHTML(message.text, "", mentionTargets(people)) : "", message.attachments, reply), message.reactions, message.member_reactions)}${actions}</div></div>`
       : `<div class="ra"${message.id !== parent?.id && message.status !== "running" && message.status !== "queued" ? ' data-reply="true"' : ""}${member ? ` style="--member-accent:${nameAccent(member)}"` : ""}><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b>${roomBubbles(message, actions, mentionTargets(people), reply, "", "", filesHTML(message.attachments))}${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
-    return `<li class="tn${message.member_id === null ? " is-owner-only" : ""}${continued ? " is-continued" : ""}" data-side-message="${message.id}">${body}</li>`;
+    return `<li class="tn${message.member_id === null ? " is-owner-only" : ""}${continued ? " is-continued" : ""}" data-side-message="${message.id}"${timeMark(message.created)}>${body}</li>`;
   };
   let parent: RoomMessage | undefined;
   let replies: RoomMessage[] = [];
