@@ -746,6 +746,50 @@ def test_the_silence_marker_never_becomes_a_tool_message():
     assert [reply.text for reply in shown] == ["The example uses (pass)."]
 
 
+@pytest.mark.parametrize("language, written, shown", [
+    ("en", "Done.\n<< next message >>\nShall I go on?", "Done.\n\nShall I go on?"),
+    ("en", "<think>plan it</think>Done.", "Done."),
+    ("zh-TW", "<system-reminder>\nToday is a day.\n</system-reminder>\u597d\u4e86\uff0c\u5df2\u7d93\u4fee\u597d\u3002", "\u597d\u4e86\uff0c\u5df2\u7d93\u4fee\u597d\u3002"),
+])
+def test_a_sent_message_carries_none_of_the_marks_a_model_writes_for_itself(language, written, shown):
+    sent = []
+    delivery = Delivery(sent.append, language=language)
+    assert delivery.send("one", {"message": written}).ok
+    assert [reply.text for reply in sent] == delivery.sent == [shown]
+
+
+def test_a_message_of_nothing_but_marks_is_returned():
+    sent = []
+    delivery = Delivery(sent.append)
+    for text in ("<<<next message>>>", "<think>plan it</think>"):
+        assert delivery.send(text, {"message": text}).kind == "bad_arguments"
+    assert not sent
+
+
+@pytest.mark.parametrize("mark", ["<<<next message>>>", "<< next message >>"])
+async def test_a_conversation_from_before_the_message_tool_never_shows_the_old_line(make_rig, client, mark):
+    rig = make_rig()
+    client.chats = [chat("Private.", send(f"First.\n{mark}\nSecond.")), chat("Private.")]
+    await typed(rig)
+    client.chats = [chat(f"Third.\n{mark}\nFourth.")]
+    client.reminders.replies = [chat(f"Third.\n{mark}\nFourth.")]
+    await typed(rig)
+    assert bodies(rig) == ["First.\n\nSecond.", "Third.\n\nFourth."]
+
+
+async def test_a_message_saved_with_the_old_line_is_shown_and_read_without_it(make_rig, client):
+    rig = make_rig()
+    client.chats = [chat("Private.", send("Sent.")), chat("Private.")]
+    await typed(rig)
+    history = rig.service._history
+    with history._conn:
+        history._conn.execute("UPDATE agent_messages SET text='One.\n<< next message >>\nTwo.' WHERE kind='reply'")
+        history._conn.execute("UPDATE agent_turns SET text='One.\n<< next message >>\nTwo.', detail='A.\n<<<next message>>>\nB.'")
+    turn = history.get(1)
+    assert (turn.text, turn.detail) == ("One.\n\nTwo.", "A.\n\nB.")
+    assert [line["text"] for line in history.messages([1])[1] if line["kind"] == "reply"] == ["One.\n\nTwo."]
+
+
 def test_seven_updates_after_work_leave_space_for_the_whole_result():
     shown = []
     delivery = Delivery(shown.append)

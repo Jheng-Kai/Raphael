@@ -1076,7 +1076,7 @@ export function checkRendered(name, context = {}) {
     };
     if (name === 'vault-payment') {
       const card = document.querySelector('[data-permission-card]');
-      const body = card?.querySelector('.card-body');
+      const body = card?.querySelector('.card-well');
       require(visible(body) && ['公司差旅卡', 'https://travel.example.invalid', 'NT$ 1,280', '最後付款由你完成'].every(text => body.innerText.includes(text)), 'payment visibly names the card, merchant, amount and owner final step without expanding details');
       require(!card.querySelector('[data-act="perm-always"]'), 'no standing payment approval is offered');
     } else if (name === 'vault-preview') {
@@ -3423,7 +3423,7 @@ export function checkRendered(name, context = {}) {
       require(calls.length >= 1 && calls.length <= 2 && calls.every(call => call.id === calls[0].id), 'only the original approval is answered, and once answered its card leaves the conversation');
       return {check:name};
     }
-    const body = card.querySelector('.card-well > .card-body:last-child'); require(visible(body) && getComputedStyle(body).whiteSpace === 'pre-wrap' && getComputedStyle(body).overflowWrap === 'anywhere' && card.querySelectorAll('.card-field').length === 3, 'the draft keeps line breaks and wraps under its three delivery fields');
+    const body = card.querySelector('.card-well > .card-field:nth-child(4) .approval-value'); require(visible(body) && getComputedStyle(body).whiteSpace === 'pre-wrap' && getComputedStyle(body).overflowWrap === 'anywhere' && card.querySelectorAll('.card-field').length >= 4, 'the draft keeps line breaks and wraps under its three delivery fields');
     require(card.textContent.includes('#規劃') && card.textContent.includes('123.456') && body.textContent.includes('請確認範例排程，並回覆方便討論的時間。'), 'the exact connected message remains available');
     require(!card.querySelector('pre') && !card.textContent.includes('"body":'), 'draft fields never become raw JSON');
     if (card.querySelector('[data-card-retry]')) require(calls.length === 1 && card.dataset.cardState === 'pending' && visible(card.querySelector('.card-status.is-failed')), 'failed approval retains the unanswered original draft');
@@ -7823,7 +7823,7 @@ export function checkRendered(name, context = {}) {
   };
   const plainWords = () => {
     const wrapped = /^\s*《(?:答|告|否|了|問|解|Answer|Notice|Negative|Understood|Question)[。.：:]/i;
-    const words = [...document.querySelectorAll('.page-agent .ra .message-text, .page-agent .work-latest, .page-agent .work-progress, .page-agent .ask-q, .page-agent .bgq-line')].filter(visible);
+    const words = [...document.querySelectorAll('.page-agent .ra .message-text, .page-agent .work-latest, .page-agent .work-progress, .page-agent .approval-card .approval-value')].filter(visible);
     for (const text of words) require(!wrapped.test(text.textContent) && !/》\s*$/.test(text.textContent.replace(/《[^《》]*》/g, "")), `R-UI-42: Raphael's words read plainly: ${text.textContent.slice(0, 40)}`);
     return words.length;
   };
@@ -8851,7 +8851,7 @@ export function checkRendered(name, context = {}) {
     });
   }
   if (name === "urls-are-links") {
-    const words = [...document.querySelectorAll(".conversation-card .card-body, .rv-prompt")].filter(box => visible(box) && box.querySelector("a.message-link"));
+    const words = [...document.querySelectorAll(".conversation-card .card-body, .conversation-card .approval-value, .rv-prompt")].filter(box => visible(box) && box.querySelector("a.message-link"));
     require(words.length === 1, "one surface shows words with a link");
     const box = words[0], link = box.querySelector("a.message-link"), holder = box.closest(".conversation-card, .mb-dialog");
     require(visible(link) && visible(holder), "the link and what holds it are on screen");
@@ -8875,7 +8875,7 @@ export function checkRendered(name, context = {}) {
   if (name === "admin-approval" || name === "admin-approval-long" || name === "admin-approval-batch") {
     const card = [...document.querySelectorAll('.ask-card')].find(visible);
     require(card, "approval card is visible");
-    const details = card.querySelector('.ask-q'), yes = card.querySelector('.ask-yes'), no = card.querySelector('.ask-no');
+    const details = card.querySelector('.approval-value'), yes = card.querySelector('.ask-yes'), no = card.querySelector('.ask-no');
     const box = card.getBoundingClientRect();
     require(box.width <= 560.5, "approval uses the shared card width");
     require(visible(yes) && visible(no), "both approval actions remain visible");
@@ -8885,7 +8885,7 @@ export function checkRendered(name, context = {}) {
     require(!/\bID\b/.test(card.textContent), "the card names its target and shows no ID");
     require(!yes.matches('[data-hold]') && !yes.querySelector('.ask-fill'), "the yes has no hold: one press answers");
     if (card.closest('.ask-card-host')?.dataset.tier === 'T3') {
-      require(card.querySelector('[data-card-disclosure]').getAttribute('aria-expanded') === 'true' && visible(details), "what cannot be undone is read open, not behind 顯示");
+      require(visible(details), "the target of an irreversible change is visible");
     }
     require(yes.textContent.trim() === "允許" && no.textContent.trim() === "拒絕", "approval uses explicit allow and deny words");
     require(yes.getBoundingClientRect().right <= box.right && yes.getBoundingClientRect().bottom <= innerHeight, "approval action fits the card");
@@ -8902,18 +8902,18 @@ export function checkRendered(name, context = {}) {
     if (name.endsWith("long") || name.endsWith("batch")) {
       if (name.endsWith("long")) require(details.textContent.includes("最後一項指示：保留完整決策紀錄。"), "full instructions are preserved");
       require(card.querySelector('[data-card-disclosure]').getAttribute('aria-expanded') === 'false', 'long approval details start folded');
-      require(getComputedStyle(details).overflowY === 'visible', 'details use document scrolling');
+      require(visible(card.querySelector('[data-card-disclosure]')) && getComputedStyle(details).webkitLineClamp === '6', 'long values can be expanded from six lines');
     }
     return { check: name, height: box.height, detailsHeight: details.clientHeight, contentHeight: details.scrollHeight };
   }
   if (name === "admin-delete-many") {
     const cards = [...document.querySelectorAll('.ask-card')].filter(visible);
     require(cards.length === 1, `three changes are one card (${cards.length})`);
-    const card = cards[0], details = card.querySelector('.ask-q');
-    const lines = details.textContent.split("\n").map(line => line.trim()).filter(Boolean);
+    const card = cards[0], details = card.querySelector('.approval-value');
+    const [count, ...lines] = details.textContent.split("\n").map(line => line.trim()).filter(Boolean);
     require(lines.length === 4 && lines.slice(0, 3).every(line => /「.+」$/.test(line) && /[\u3400-\u9fff]/.test(line)), `a line each, in the owner's language: ${lines}`);
     require(lines[0].includes("工程師") && lines[1].includes("架構師") && lines[2].includes("Raphael macOS 版規劃"), "each change names its target");
-    require(card.querySelector('.card-body.cc-state').textContent.includes("3"), "the card says how many changes it asks for");
+    require(count.includes("3"), "the card says how many changes it asks for");
     require(card.querySelectorAll('.ask-yes').length === 1 && card.querySelectorAll('.ask-no').length === 1, "one yes and one no");
     require(!card.querySelector('pre:not([hidden])') && !/[{}]|\bID\b/.test(card.textContent), "no JSON and no ID");
     const box = card.getBoundingClientRect();
@@ -12795,11 +12795,11 @@ export function checkRendered(name, context = {}) {
     require(visible(mark) && mark.querySelector('svg.logo path'), "R-UI-34: the service's own drawn mark");
     if (mark) require(markStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(markStyle.borderTopWidth) === 0, "R-UI-34: the mark is bare, on no tile");
     const buttons = [...card.querySelectorAll('.card-actions button')].filter(visible);
-    require(buttons.map(button => button.textContent.trim()).join('|') === (waiting ? '允許一次|一律允許|拒絕' : '允許一次|拒絕'), 'permission actions keep once/always semantics with primary first and the no last');
+    require(buttons.map(button => button.textContent.trim()).join('|') === (waiting ? '允許一次|一律允許|拒絕' : '允許|拒絕'), 'only an approval with a standing choice says once');
     require(buttons.at(-1).dataset.act === 'perm-deny' && !card.querySelector('.card-close'), 'declining is a button beside the yes, with no ×');
     require(buttons[0].classList.contains('pri') && buttons.every(button => !button.disabled), 'answers are available');
     require(card.querySelector('.card-title').textContent.includes('Gmail'), 'the title names who wants to act');
-    require(card.querySelector('.card-detail').hidden && card.querySelector('.card-detail').textContent.includes('send_email'), 'the exact action remains in a folded disclosure');
+    require(visible(card.querySelector('.approval-value')) && card.querySelector('.card-well').textContent.includes('send_email'), 'the saved action is in the well before approval');
     require(![...document.querySelectorAll('.ask-card')].some(visible), 'the permission is answered in one place');
     require(!window.__look.calls.some(call => call.command === 'agent_question_answer'), 'nothing was answered yet');
     if (!waiting) require(card.textContent.includes('寄信前先問'), 'the owner rule remains visible');

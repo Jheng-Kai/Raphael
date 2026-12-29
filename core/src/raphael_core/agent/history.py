@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from ..brain.db import NEXT_AGENT_TURN_ID
+from ..brain.reasoning import without_breaks
 from ..clock import wall_clock_ms
 from ..protocol import RpcError
 from ..memory.terms import QueryWord, fts_quote, index_terms, query_words
@@ -153,6 +154,7 @@ def _to_turn(row: sqlite3.Row) -> Turn:
         data["steering"] = bool(data["steering"])
     data["closed"] = data["status"] == "expired" and data.get("failure") == CLOSED
     data["attachments"] = _attachments(data.get("attachments"))
+    data["text"], data["detail"] = without_breaks(data["text"]), without_breaks(data["detail"])
     try:
         data["failure"] = public_failure(json.loads(data["failure"])) if data.get("failure") and data["status"] == "error" else None
     except (ValueError, TypeError):
@@ -551,6 +553,8 @@ class AgentHistory:
                         held.add(row["turn_id"])
                     continue
                 data = dict(row)
+                if row["kind"] in ("reply", "progress"):
+                    data["text"] = without_breaks(row["text"])
                 del data["delivery"]
                 if data["after_turn_id"] is None:
                     del data["after_turn_id"]

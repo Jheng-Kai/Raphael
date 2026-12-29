@@ -39,6 +39,8 @@ async def test_local_command_checks_the_key_only_after_the_owner_approves(make_r
     assert result["status"] == "confirm"
     card = rig.service._permissions.get(result["confirm"]["id"])
     assert args["command"] in card.summary and value not in str(card.view())
+    assert card.view()["facts"]["command"] == args["command"]
+    assert card.view()["facts"]["place"]
     entries.vault.get.assert_not_called()
     entries.remove(identifier)
     await rig.confirm(card.id)

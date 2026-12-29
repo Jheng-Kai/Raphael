@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ..brain.db import NEXT_AGENT_TURN_ID
 from ..brain.model_ref import cli_name
+from ..brain.reasoning import without_breaks
 from ..agent.attribution import performer
 from ..agent.history import AgentHistory
 from ..agent.persona import normalize_language, phrase
@@ -592,6 +593,8 @@ class RoomsService:
         if message['member_id'] is None:
             from ..agent.member_reactions import room
             message['member_reactions'] = room(self._conn, row['id'])
+        else:
+            message['text'] = without_breaks(message['text'])
         message['reactions'] = [r[0] for r in self._conn.execute('SELECT emoji FROM room_reactions WHERE message_id=?', (row['id'],))]
         side = self._conn.execute('SELECT id FROM room_threads WHERE room_id=? AND parent_message_id=?', (row['room_id'], row['id'])).fetchone()
         if side:

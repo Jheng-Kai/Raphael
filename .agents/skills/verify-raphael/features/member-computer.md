@@ -2023,9 +2023,9 @@ sandbox or guarded real-desktop mouse/keyboard tool. A quick question sees the
 pinned local_exec/local_job definitions on API and CLI MCP paths, no other turn does.
 Settings has no control for the mode,
 and the setting itself stays: ask (default), always and never, one value for a quick question. First consent names the
-requesting member and asks for all members, with four real answers. Later command cards show Allow/Skip
-and no way into a setting. Exact multiline commands and cwd appear on the shared
-permission card; no command arguments or results appear in public steps. The
+requesting member and asks for all members, with four real answers. Later command cards name the standing scope only where it applies.
+R-PC-EXPLAIN-01 puts the member's description above the computer and folder, then
+the exact, masked command and a copy button in the shared approval well; no command arguments or results appear in public steps. The
 background renderer uses the same card. Chat has no timer (also in CLI/shell);
 background questions expire after 30 minutes. Esc denies once. Phone/Telegram
 answers never approve. Always still asks after outside content or for dangerous,
@@ -2046,7 +2046,7 @@ npm run look -- local-command-consent local-command-later local-command-backgrou
 Inspect every contact sheet, all pending/settled/background cards and settings at
 both themes and all widths. Compare the existing Gmail permission card with local
 cards and the shared dropdown with its settings neighbors. Checks verify exact
-command wrapping, four/two functional buttons, no gold duplicate, no timeline echo,
+command wrapping, the available answers, no gold duplicate, no timeline echo,
 saved modes and card containment. Core tests: agent/test_local_commands.py,
 computer/test_local_commands.py and background/test_local_commands.py. Frontend:
 permission-card.test.ts, pages/settings-view.test.ts, pages/agent-cards.test.ts,

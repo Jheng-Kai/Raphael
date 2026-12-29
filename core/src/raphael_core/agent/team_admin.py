@@ -122,7 +122,7 @@ def title_of(name: str, language: str) -> str:
     return with_ui_words(_ACTION_TITLES)[language][_ACTION_NAMES.index(name)] if name in _ACTION_NAMES else name
 
 
-def confirmation(name: str, arguments: dict, language: str, target: str = "", *, question: bool = True) -> str:
+def field_labels(language: str) -> dict[str, str]:
     from ..ui_languages import fixed_language
     language = fixed_language(language)
     fields = ("name", "role", "blurb", "personality", "instructions", "group", "avatar_preset", "source", "description", "template", "title", "prompt", "schedule", "enabled")
@@ -131,13 +131,49 @@ def confirmation(name: str, arguments: dict, language: str, target: str = "", *,
         "zh-TW": ("名稱", "職責", "簡介", "個性", "工作指示", "群組", "預設頭像", "技能來源", "說明", "指令範本", "任務名稱", "任務內容", "排程", "啟用"),
         "ja": ("名前", "役割", "紹介", "性格", "指示", "グループ", "アバター", "スキルの取得元", "説明", "テンプレート", "タスク名", "内容", "スケジュール", "有効"),
     })
+    return dict(zip(fields, labels[language]))
+
+
+def confirmation(name: str, arguments: dict, language: str, target: str = "", *, question: bool = True) -> str:
+    from ..ui_languages import fixed_language
+    language = fixed_language(language)
     title = title_of(name, language)
     separator = ": " if language == "en" else "："
     lines = [title + (separator + target if target else "")]
-    for field, label in zip(fields, labels[language]):
+    for field, label in field_labels(language).items():
         if field in arguments:
             value = arguments[field]
             if field == "schedule" and isinstance(value, dict):
                 value = "; ".join(f"{key}{separator}{item}" for key, item in value.items())
             lines.append(f"{label}{separator}{value}")
     return "\n".join(lines) + (with_ui_words({"en": "\nAllow this change?", "zh-TW": "\n允許這項變更嗎？", "ja": "\nこの変更を許可しますか？"})[language] if question else "")
+
+
+def admin_parts(team, name, arguments, language):
+    from .speaker import RAPHAEL_NAMES
+    from ..management import resolve
+    from ..management_words import effect
+
+    if name == "remove_key":
+        return effect(name, language), arguments["key"], []
+    action, values = resolve(name, arguments)
+    if action is None or name in team.TRADITIONAL:
+        identifier = arguments.get("member_id", arguments.get("id"))
+        target = team.name_of(identifier) if type(identifier) is int and name != "group_rename" else ""
+        if name == "group_rename" and type(identifier) is int:
+            group = team.store.group(identifier)
+            target = group.name if group else ""
+        if name.startswith("routine_"):
+            routine = team.store.routine(arguments["id"]) if type(arguments.get("id")) is int else None
+            target = routine.title if routine else str(arguments.get("title", "")) if isinstance(arguments.get("title", ""), str) else ""
+        if name == "member_skill_import" and isinstance(arguments.get("source"), str):
+            target = " ".join(filter(None, [target, arguments["source"]]))
+        if name in ("member_create", "create_member"):
+            target = arguments.get("name", "")
+        elif name == "member_update" and identifier == 0:
+            target = RAPHAEL_NAMES[language]
+        changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
+        notes = team.readable_values(changes, language, member_id=identifier) if name in ("member_create", "create_member", "member_update") else []
+        return title_of(name, language), target or "", notes
+    detail, notes = team.management_target(name, arguments, language)
+    return effect(team.management_effect(action, values), language), detail, notes

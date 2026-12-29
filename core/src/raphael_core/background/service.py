@@ -30,7 +30,9 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn, silent_sql
-from ..agent.permissions import permission_identity, plugin_question
+from ..agent.permissions import plugin_question
+from ..agent.card_facts import card_facts
+from .question_view import show_approval
 from ..agent.side_place import panel_id
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
@@ -52,7 +54,7 @@ from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, O
 from ..worker.loop import INCOMPLETE, ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
-from ..agent.safety import PASS, asked_with, card_words
+from ..agent.safety import PASS, asked_with
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, changed_project_rules, handoff_refused, project_rules_prompt, team_tools_for, roster_prompt_async
@@ -2752,6 +2754,8 @@ class BackgroundService(Alarms):
         with command_scope(run_context(run)):
             if local:
                 waiting.directory = str(waiting.arguments.get("cwd") or self._gate.plugins.permission_folder())
+            waiting.facts = card_facts(ref.key, waiting.arguments, gate=self._gate, tool=ref, language=language,
+                                       team=self._team, descriptor=descriptor, reason=waiting.screening.reason, folder=waiting.directory)
             if waiting.screening.switch and waiting.tier < Tier.T3:
                 waiting.scopes = self._gate.scopes(ref.key, waiting.arguments)
         pending = self._questions.open(task.session_id, task.turn_id or 0, action, waiting.tier, language,
@@ -2863,26 +2867,7 @@ class BackgroundService(Alarms):
                 continue
             if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and (view["room_id"] is not None or self.of_task(task))):
                 continue
-            own, lead = card_words(paused.run.language, paused.waiting.screening,
-                                   paused.waiting.arguments.get("description") if is_local(paused.waiting.ref.key) else None)
-            if is_local(paused.waiting.ref.key):
-                first = not self._settings.get("local_commands_seen")
-                view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
-                    "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
-                    "summary": paused.waiting.arguments.get("command", ""), "reason": paused.waiting.directory,
-                    "explain": "\n".join((own, lead)).rstrip("\n"),
-                    "digest": paused.pending.digest, "always": bool(paused.waiting.scopes),
-                    "state": "pending", "expires_at_ms": q.expires_at_ms}
-            elif paused.waiting.scopes:
-                ref = paused.waiting.ref
-                view["permission"] = {"id": q.id, "source": "background", "kind": "tool",
-                    "service": permission_identity(ref, paused.waiting.arguments)[0], "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
-                    "explain": own, "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
-            elif paused.waiting.screening.descriptor is not None:
-                ref = paused.waiting.ref
-                view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",
-                    "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
-                    "always": False, "state": "pending", "expires_at_ms": q.expires_at_ms}
+            show_approval(view, q, paused, self._settings, self._member_name)
             views.append(view)
         return views
 

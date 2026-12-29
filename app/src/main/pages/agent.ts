@@ -6,7 +6,7 @@ import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { appendSpeech, withSpeech } from "../spoken-draft";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText, showDisclosure } from "../card";
+import { cardAttempt, cardFailure, cardFailureReason, showDisclosure } from "../card";
 import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
@@ -73,7 +73,8 @@ import { keepPageAnswer, pageAnswers } from "../page-answers";
 import { mountOwnerQuestions, questionWaits } from "../owner-questions";
 import { endThread, standingQuestions } from "../standing-question";
 import { mountWaitingCards } from "../waiting-cards";
-import { approvalCopy, permissionFor } from "../permission-card";
+import { approvalHTML } from "../approval";
+import { permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, paintOwnerBubble } from "../owner-bubble";
 import type { PeerChatView } from "../peer-chat";
 import { openMemberConversation } from "../subagent-chat";
@@ -628,17 +629,6 @@ export function createAgent(app: AppContext, places?: {
   askCard.className = "ask-card-host";
   askCard.hidden = true;
   askCard.setAttribute("role", "group");
-  askCard.innerHTML = cardHTML({ title: t("cards.permission", { p0: raphaelName() }), status: "waiting", statusText: cardPromptText("permission"), cls: "ask-card",
-    body: t("perm.title"),
-    content: `<pre class="local-command ask-cmd" hidden></pre>` + cardDisclosureHTML("approval", `<p class="ask-q card-body"></p>`),
-    actions: `<button type="button" class="btn sm pri ask-yes" data-act="yes"><span class="ask-yes-t"></span></button>` +
-      `<button type="button" class="btn sm ask-always" data-act="always" hidden></button>` +
-      `<button type="button" class="btn sm ask-no" data-act="no"></button>`,
-  });
-  const askText = askCard.querySelector<HTMLElement>(".ask-q")!;
-  const noButton = askCard.querySelector<HTMLButtonElement>(".ask-no")!;
-  const alwaysButton = askCard.querySelector<HTMLButtonElement>(".ask-always")!;
-  const yesButton = askCard.querySelector<HTMLButtonElement>(".ask-yes")!;
   const draftPanel = createDraftPanel({
     groups: () => members.groups(),
     onConfirm: (edited, groups) => void answer(true, false, edited, groups),
@@ -887,7 +877,7 @@ export function createAgent(app: AppContext, places?: {
       button.setAttribute("aria-label", label);
       button.title = label;
     }
-    drawAskLabels();
+    delete askCard.dataset.id;
     drawConversation();
     askCard.setAttribute("aria-label", t("agent.asking"));
     drawFile();
@@ -956,12 +946,8 @@ export function createAgent(app: AppContext, places?: {
     return chip;
   }
 
-  function drawAskLabels(): void {
-    const labels = askLabels(question);
-    noButton.textContent = labels.no;
-    askCard.querySelector<HTMLElement>(".ask-yes-t")!.textContent = labels.yes;
-    alwaysButton.textContent = labels.always ?? "";
-    alwaysButton.hidden = labels.always === null;
+  function disableApproval(disabled: boolean): void {
+    for (const button of askCard.querySelectorAll<HTMLButtonElement>(".card-actions button")) button.disabled = disabled;
   }
 
   async function readQuestionCard(id: string): Promise<void> {
@@ -1021,30 +1007,14 @@ export function createAgent(app: AppContext, places?: {
     if (askCard.dataset.id !== q.id) askCard.querySelector<HTMLButtonElement>("[data-card-dismiss]")?.click();
     askCard.dataset.id = q.id;
     askCard.dataset.tier = q.tier;
-    askText.textContent = q.text;
-    const asker = inRaphael() ? members.member().name || raphaelName() : members.nameOf(memberId());
-    const [lead = "", ...rest] = q.text.split("\n");
-    const command = lead.trim() === t("local.title") ? rest.join("\n").trim() : "";
-    const copy = command ? { title: t("cards.localCommand", { p0: asker }), body: t("cards.localReview") } : approvalCopy(q.text, asker);
-    askCard.querySelector(".card-title")!.textContent = copy.title;
-    askCard.querySelector(".card-body.cc-state")!.textContent = copy.body;
-    const commandBox = askCard.querySelector<HTMLElement>(".ask-cmd")!;
-    commandBox.textContent = command;
-    commandBox.hidden = !command;
-    const disclosure = askCard.querySelector<HTMLElement>(".card-disclosure")!;
-    const readable = q.text.split("\n").slice(1).join("\n").trim();
-    const reads = q.tier === "T3" && !command;
-    if (reads && copy.body === lead.trim() && readable !== "") askText.textContent = readable;
-    disclosure.hidden = !!command || q.text.trim() === copy.body || copy.title.includes(q.text.trim());
-    const toggle = disclosure.querySelector<HTMLElement>("[data-card-disclosure]")!;
-    const open = reads && !disclosure.hidden;
-    disclosure.querySelector<HTMLElement>(".card-detail")!.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.dataset.closedLabel = t("cards.show");
-    const toggleLabel = toggle.querySelector("span");
-    if (toggleLabel) toggleLabel.textContent = open ? t("cards.hide") : t("cards.show");
-    drawAskLabels();
-    noButton.disabled = alwaysButton.disabled = yesButton.disabled = answering;
+    const actor = inRaphael() ? members.member().name || raphaelName() : members.nameOf(memberId());
+    const labels = askLabels(q);
+    askCard.innerHTML = approvalHTML({ id: q.id, actor, facts: q.facts, summary: q.text, cls: "ask-card",
+      actions: btn(esc(labels.yes), "sm pri ask-yes", ' data-act="yes"') +
+        (labels.always ? btn(esc(labels.always), "sm ask-always", ' data-act="always"') : "") +
+        btn(esc(labels.no), "sm ask-no", ' data-act="no"'),
+    });
+    disableApproval(answering);
   }
 
   function shownTurn(turn: AgentTurn): AgentTurn {
@@ -1797,7 +1767,7 @@ export function createAgent(app: AppContext, places?: {
     const failed = action && cardAttempt(thread, action);
     answeringQuestions.add(id);
     answering = true;
-    noButton.disabled = alwaysButton.disabled = yesButton.disabled = true;
+    disableApproval(true);
     redrawCards();
     try {
       if (hasDrafts(question)) draftPanel.sync(question, true);
@@ -1810,7 +1780,7 @@ export function createAgent(app: AppContext, places?: {
       answeringQuestions.delete(id);
       if (question?.id === id) {
         answering = false;
-        noButton.disabled = alwaysButton.disabled = yesButton.disabled = false;
+        disableApproval(false);
         if (hasDrafts(question)) draftPanel.sync(question, false);
         redrawCards();
       }

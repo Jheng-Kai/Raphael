@@ -320,6 +320,7 @@ export interface ProactiveStep {
   state: ProactiveStepState; result: string; member_id: number | null; member_name: string; attempts: number;
 }
 export interface ProactiveQuestion {
+  facts?: ApprovalFacts;
   id: string; task_id: number; member_id: number; prefix: string; text: string; tier: string | null;
   created_at_ms: number; expires_at_ms: number; permission?: PermissionCard;
 }
@@ -416,7 +417,35 @@ export interface PageOpened {
   tool_result?: object;
 }
 
+export interface ApprovalField {
+  action?: string;
+  group?: string;
+  label?: string;
+  name?: string;
+  value?: string;
+  value_key?: string;
+}
+
+export interface ApprovalFacts {
+  setting?: string;
+  area: string;
+  action: string;
+  verb?: string;
+  target?: string;
+  count?: number;
+  service?: string;
+  description?: string;
+  machine?: "local" | "member";
+  home_relative?: readonly string[];
+  place?: string;
+  command?: string;
+  fields?: readonly ApprovalField[];
+  more?: readonly ApprovalField[];
+  warnings?: readonly string[];
+}
+
 export interface PermissionCard {
+  facts?: ApprovalFacts;
   after_seq?: number;
   id: string;
   source: "ask" | "run" | "background" | "routine";
@@ -806,6 +835,7 @@ export type MainEvent =
   | { type: "TemplateFile" };
 
 export interface AgentQuestion {
+  facts?: ApprovalFacts;
   chat_id?: string;
   conversation_id?: number;
   member_id?: number;

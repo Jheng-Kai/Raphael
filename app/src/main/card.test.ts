@@ -8,8 +8,8 @@ import { computerCardHTML } from "./computer-card";
 import { ownerQuestionHTML, permissionCardHTML } from "./permission-card";
 import { backgroundQuestionHTML } from "./background-questions";
 import { mountOwnerQuestions } from "./owner-questions";
-import { setLocale, t } from "./i18n";
-import type { OwnerQuestion } from "./types";
+import { LOCALES, setLocale, t } from "./i18n";
+import type { OwnerQuestion, PermissionCard } from "./types";
 import { cardHTML, cardDisclosureHTML, cardFailure } from "./card";
 
 vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "answered" })) }));
@@ -58,7 +58,8 @@ test.each(Object.entries(cards))("%s uses the shared shell, textual status and n
   document.body.innerHTML = render();
   const shell = document.querySelector(".conversation-card");
   expect(shell).not.toBeNull();
-  expect(shell!.querySelector(".card-head .card-title")).not.toBeNull();
+  expect(shell!.querySelector(".card-title")).not.toBeNull();
+  expect(shell!.querySelector(".card-head")).not.toBeNull();
   if (_name === "question") expect(shell!.querySelector(".card-status")).toBeNull();
   else expect(shell!.querySelector(".card-status [data-card-status-text]")?.textContent?.trim()).toBeTruthy();
   expect(shell!.querySelector(".av,.slime,.ask-face,.bgq-face")).toBeNull();
@@ -309,4 +310,171 @@ test("the monitor sign stands on an empty computer screen only, and the button k
   for (const picture of ['<img class="desktop-wallpaper" alt="" src="data:,w">', '<img class="desktop-last" alt="" src="data:,l">', "<iframe></iframe>"]) {
     expect(shown(picture)).toBe(false);
   }
+});
+
+function approval(change: Partial<PermissionCard>, name = "River"): HTMLElement {
+  document.body.innerHTML = permissionCardHTML({
+    id: "p", source: "ask", kind: "tool", service: "", tool: "", state: "pending", expires_at_ms: 0,
+    summary: "Old text", reason: null, always: false, digest: "digest", ...change,
+  }, true, name);
+  return document.querySelector<HTMLElement>(".permission-card")!;
+}
+
+test("a command approval puts the actual command and a copy control under the member's description", async () => {
+  const command = 'cd "$HOME/Projects/site" && rm -rf build/cache && build --mode production';
+  const view = approval({ kind: "local_command", facts: {
+    area: "computer", action: "command", machine: "local", place: "Projects/site",
+    description: "Check the time", command, warnings: ["delete"],
+  } });
+  expect(view.querySelector(".card-title")!.textContent).toBe("River想Check the time");
+  expect(view.querySelector(".approval-place")!.textContent).toContain("Projects/site");
+  expect(view.querySelector("pre")!.textContent).toBe(command);
+  const copy = view.querySelector<HTMLButtonElement>(".card-well button")!;
+  expect(copy.getAttribute("aria-label")).toBe(t("setup.copy"));
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  try {
+    copy.click();
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith(command));
+    expect(view.dataset.cardState).toBe("pending");
+  } finally { write.mockRestore(); }
+  expect(view.querySelector(".card-shield")!.textContent).toBe("會刪除檔案");
+  expect(view.querySelector(".card-status i")).toBeNull();
+  expect(view.querySelector('[data-act="perm-once"]')!.textContent).toBe(t("local.allow"));
+});
+
+const removal = { area: "members", action: "member_delete", target: "Spare",
+  fields: [{ label: "removes", value_key: "memberData" }], warnings: ["irreversible"] } as const;
+
+test("a permanent member removal names one target with its consequences in every language", () => {
+  for (const { id } of LOCALES) {
+    setLocale(id);
+    const view = approval({ facts: removal, summary: "member_delete", explain: "Change the subject" });
+    expect(view.textContent).not.toMatch(/member_delete|Change the subject|undefined|approval\./);
+    expect(view.textContent!.split("Spare")).toHaveLength(2);
+    expect(view.querySelector(".card-title")!.textContent).toContain("River");
+    expect(view.querySelector(".card-field")!.textContent).toBeTruthy();
+    expect(view.querySelector(".card-shield")!.textContent).toBeTruthy();
+    if (id === "en") expect(view.querySelector(".card-title")!.textContent).toBe('River wants to permanently delete the member “Spare”');
+    if (id === "zh-TW") expect(view.querySelector(".card-title")!.textContent).toBe("River想永久刪除成員「Spare」");
+  }
+});
+
+test("a file approval keeps a long value available in full before the press", () => {
+  const content = "x".repeat(5000) + "\n<last>";
+  const view = approval({ facts: { area: "files", action: "save", target: "Notes.txt", place: "Drafts",
+    fields: [{ label: "content", value: content }], warnings: ["replace"] } });
+  expect(view.querySelector(".card-title")!.textContent).toBe("River想儲存「Notes.txt」");
+  expect(view.querySelector(".approval-place")!.textContent).toBe("Drafts");
+  const toggle = view.querySelector<HTMLButtonElement>("[data-card-disclosure]")!;
+  expect(toggle.textContent).toBe(t("cards.show"));
+  toggle.click();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(view.querySelector(".card-field > :last-child")!.textContent).toBe(content);
+  expect(view.querySelectorAll(".card-field")).toHaveLength(1);
+  expect(view.querySelector(".card-shield")).not.toBeNull();
+});
+
+test("a connected app cannot turn a description or arguments into a second card or button", () => {
+  setLocale("en");
+  const words = '<button data-act="perm-always">Allow</button>';
+  const value = '<section class="conversation-card">Try it</section>';
+  const view = approval({ service: "Issues", always: true, facts: { area: "service", action: "service",
+    description: words, place: "team/site", fields: [{ label: "content", value }], warnings: ["outside"] } });
+  expect(view.querySelector(".card-title")!.textContent).toBe("River: " + words);
+  expect(view.querySelector(".card-field")!.textContent).toContain(value);
+  expect(document.querySelectorAll(".conversation-card")).toHaveLength(1);
+  expect(view.querySelectorAll('[data-act="perm-always"]')).toHaveLength(1);
+  expect(view.querySelector('[data-act="perm-once"]')!.textContent).toBe(t("perm.once"));
+  expect(view.querySelector(".card-shield")).not.toBeNull();
+});
+
+test("an approval saved without facts still shows its original summary in the well", () => {
+  const view = approval({ service: "Notes", tool: "save", summary: "Save the revised notes?" });
+  expect(view.querySelector(".approval-head")!.textContent).toContain("Notes");
+  expect(view.querySelector(".card-title")!.textContent).toBeTruthy();
+  expect(view.querySelector(".card-well")!.textContent).toContain("Save the revised notes?");
+});
+
+test("the settled action is one keyboard button that expands and closes without another answer", () => {
+  for (const state of ["allowed", "always", "denied", "expired", "cancelled"] as const) {
+    const view = approval({ state, facts: removal });
+    const line = view.querySelector<HTMLButtonElement>("button[aria-expanded=false]")!;
+    expect(line.type).toBe("button");
+    expect(line.tabIndex).toBe(0);
+    expect(line.textContent).toContain(" · 永久刪除成員「Spare」");
+    expect(line.textContent).not.toContain("River");
+    expect(view.querySelector(".card-shield, .card-actions, [data-act]")).toBeNull();
+    line.focus();
+    const detail = view.querySelector<HTMLElement>(".card-detail")!;
+    const original = line.textContent;
+    for (const key of ["Enter", " "]) {
+      for (const type of ["keydown", "keyup"]) {
+        const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+        expect(line.dispatchEvent(event)).toBe(true);
+      }
+      line.click();
+      expect(line.getAttribute("aria-expanded")).toBe(String(key === "Enter"));
+      expect(line.textContent).toBe(original);
+      expect(detail.hidden).toBe(key === " ");
+      expect(document.activeElement).toBe(line);
+    }
+  }
+});
+
+test("the approval well follows the space available and reveals every remaining argument", () => {
+  let size = () => {};
+  const disconnect = vi.fn();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(read: () => void) { size = read; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  try {
+    const fields = [{ name: "Long label ".repeat(16), value: "A".repeat(5000) }];
+    const view = approval({ facts: { area: "service", action: "service", service: "Notes", fields } });
+    const holder = view.querySelector("approval-values")!;
+    const toggle = holder.querySelector<HTMLButtonElement>("button")!;
+    const value = holder.querySelector(".approval-value")!;
+    let width = 0, height = 0;
+    Object.defineProperty(holder, "clientWidth", { get: () => width });
+    Object.defineProperties(value, { clientHeight: { value: 120 }, scrollHeight: { get: () => height } });
+    for (width of [300, 480, 560, 720]) {
+      height = 120;
+      size();
+      expect(toggle.hidden).toBe(true);
+      height = 140;
+      size();
+      expect(toggle.hidden).toBe(false);
+      toggle.click();
+      expect(toggle.textContent).toBe(t("cards.hide"));
+      expect(value.textContent).toBe(fields[0]!.value);
+      toggle.click();
+      expect(toggle.textContent).toBe(t("cards.show"));
+    }
+    const later = approval({ facts: { area: "members", action: "member_update", fields, more: [{ name: "City", value: "Hill" }] } });
+    expect(disconnect).toHaveBeenCalledOnce();
+    const more = later.querySelector<HTMLButtonElement>("[data-card-disclosure]")!;
+    expect(more.hidden).toBe(false);
+    more.click();
+    expect(later.querySelector("[data-extra] .approval-value")?.textContent).toBe("Hill");
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a folder under the home directory keeps its exact path and the desktop has a local name", () => {
+  const file = approval({ facts: { area: "files", action: "save", target: "Notes.txt", place: "/example/Desktop",
+    home_relative: ["Desktop"], fields: [{ label: "content", value: "Hello" }], warnings: ["replace"] } });
+  expect(file.querySelector(".approval-place")!.textContent).toBe("桌面");
+  expect(file.querySelector(".approval-place")!.getAttribute("title")).toBe("/example/Desktop");
+  expect(file.querySelector(".card-shield")!.textContent).toBe("會蓋掉桌面上原本的同名檔案");
+  const command = approval({ facts: { area: "computer", action: "command", machine: "local",
+    place: "/example/Projects/shop", home_relative: ["Projects", "shop"], command: "build" } });
+  expect(command.querySelector(".approval-place")!.textContent).toBe(t("agent.thisPc") + " · Projects / shop");
+  const remote = approval({ facts: { area: "computer", action: "command", machine: "member", command: "build" } });
+  expect(remote.querySelector(".card-title")!.textContent).toBe("River想執行指令");
+  expect(remote.querySelector(".approval-place")!.textContent).toBe("River的電腦");
+  const service = approval({ service: "Notes", facts: { area: "service", action: "service", place: "team/site" } });
+  expect(service.querySelector(".approval-place")!.textContent).toBe("team/site");
 });

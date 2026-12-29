@@ -58,6 +58,7 @@ const QUESTION: BackgroundQuestion = {
   member_id: 0,
   prefix: "問",
   text: "是否讓「Notes」執行「note」（買牛奶）？",
+  facts: { area: "service", service: "Notes", action: "service", description: "新增筆記", fields: [{ label: "content", value: "買牛奶" }] },
   tier: "T2",
   created_at_ms: 1,
   expires_at_ms: 86_400_001,
@@ -65,46 +66,47 @@ const QUESTION: BackgroundQuestion = {
 const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 describe("the card of a question of the background", () => {
-  test("it is Raphael's plain question with 允許一次 and 拒絕 side by side, and no ×", () => {
+  test("a background approval names the service and shows Allow and Deny without a close button", () => {
     const html = backgroundQuestionHTML(QUESTION);
-    expect(html).toContain('class="conversation-card connector-card bgq-card"');
+    expect(html).toContain('class="conversation-card connector-card approval-card bgq-card"');
     expect(html).toContain('data-bgq-card="q-1"');
-    expect(visible(html)).toBe("需要你的允許 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
+    expect(visible(html)).toContain("Notes 需要你允許 拉斐爾想新增筆記 內容 買牛奶");
+    expect(html).not.toContain(QUESTION.text);
     const deny = new DOMParser().parseFromString(html, "text/html").querySelector<HTMLButtonElement>('.card-actions [data-bgq="no"]')!;
     expect(deny.dataset).toMatchObject({ bgq: "no", task: "7", id: "q-1" });
     expect(deny.textContent).toBe("拒絕");
     expect(html).not.toContain("card-close");
-    expect(html).toContain('<button type="button" class="btn sm pri bgq-yes" data-bgq="yes" data-task="7" data-id="q-1">允許一次</button>');
+    expect(html).toContain('<button type="button" class="btn sm pri bgq-yes" data-bgq="yes" data-task="7" data-id="q-1">允許</button>');
     expect(html).not.toContain("/brand/app-emblem-light-64.webp");
   });
 
   test("a background question names its member without drawing a face or an emblem", () => {
     const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, "小幫手");
-    expect(visible(html)).toBe("小幫手想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
+    expect(visible(html)).toContain("Notes 需要你允許 小幫手想新增筆記 內容 買牛奶");
     expect(html).not.toContain("《");
     expect(html).not.toContain("/brand/");
-    expect(html).toContain("小幫手想要執行動作");
+    expect(html).not.toContain("拉斐爾");
     expect(html).not.toContain("bgq-face");
     expect(html).toContain('data-bgq="yes" data-task="7" data-id="q-1"');
   });
 
-  test("Raphael's own card has no name and keeps the emblem, bare", () => {
+  test("the background approval uses the same heading for the coordinator", () => {
     const html = backgroundQuestionHTML(QUESTION);
-    expect(html).not.toContain("bgq-name");
+    expect(html).toContain("拉斐爾想新增筆記");
     expect(html).not.toContain("《");
   });
 
   test("its words are escaped, and its buttons are off while it is answered", () => {
-    const html = backgroundQuestionHTML({ ...QUESTION, text: "<b>x</b>" }, true);
-    expect(html).not.toContain("<b>x</b>");
+    const html = backgroundQuestionHTML({ ...QUESTION, facts: undefined, text: "<b>x</b>" }, true);
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html.match(/ disabled>/g)).toHaveLength(2);
   });
 
   test("one language at a time", () => {
     setLocale("en");
-    expect(visible(backgroundQuestionHTML({ ...QUESTION, prefix: "Question", text: "Allow Notes to run note?" }))).toBe(
-      "Needs your permission Approval needed Allow Notes to run note? Allow once Deny",
-    );
+    const html = backgroundQuestionHTML({ ...QUESTION, prefix: "Question", facts: { ...QUESTION.facts!, description: "Write a note" } });
+    expect(visible(html)).toContain("Notes Approval needed Raphael: Write a note Content 買牛奶");
+    expect(visible(html)).toMatch(/Allow Deny$/);
   });
 });
 

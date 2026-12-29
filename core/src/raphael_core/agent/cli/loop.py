@@ -30,7 +30,7 @@ from ...brain.clis import CLI
 from ...brain.model_ref import codex_effort_offered
 from ...brain.meter import Usage, anthropic as claude_usage, claude_code_model, claude_code_rows, codex as codex_usage, less, most, price_weight, spread
 from ...worker.makeup import measured_parts, prompt_parts
-from ...brain.reasoning import split_notes, split_reasoning
+from ...brain.reasoning import spoken
 from ...brain.textnorm import public_line
 from ...brain.windows import known_window, remember, threshold_tokens
 from ...memory.terms import estimate_tokens
@@ -351,7 +351,7 @@ class CliLoop:
         self._only = frozenset(only)
         self.delivery = delivery
         if not delivery and reply and structured is None and (not no_tools or SEND in self._only):
-            self.delivery = Delivery(reply, offers=offers, prefix=PREFIXES[language].answer)
+            self.delivery = Delivery(reply, offers=offers, prefix=PREFIXES[language].answer, language=language)
         self._pieces = {}
         self.restore_skills = restore_skills
         self._skills_pending = False
@@ -620,10 +620,10 @@ class CliLoop:
         return True
 
     def _unthought(self, text):
-        words, thought = split_reasoning(text)
+        words, thought = spoken(text, self.language)
         if thought := " ".join(thought.split()):
             self.thinking(thought[-240:])
-        return split_notes(words, self.language)[0]
+        return words
 
     def _receive_input(self):
         if self._responding:
@@ -1597,7 +1597,7 @@ class CliLoop:
                                      "member_id": self.member_id, "language": self.language, "model": ref, "state": "running"}
             child = self._subagents[key]
             self._pieces[key] = Delivery(lambda line: self.subagent({"type": "subagent_item", "key": child["key"],
-                                                                  "kind": "progress", "text": line.text}), piece=True)
+                                                                  "kind": "progress", "text": line.text}), piece=True, language=self.language)
         elif key not in self._subagents or kind not in ("completed", "failed", "interrupted"):
             return
         else:

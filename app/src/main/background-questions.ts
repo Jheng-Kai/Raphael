@@ -1,8 +1,9 @@
-import { cardHTML, cardAttempt, cardFailureReason, carryCardFailures } from "./card";
+import { approvalHTML } from "./approval";
+import { cardAttempt, cardFailureReason, carryCardFailures } from "./card";
 import { core } from "./api";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
-import type { MainEvent, PermissionCard } from "./types";
+import type { MainEvent, PermissionCard, ApprovalFacts } from "./types";
 import { permissionCardHTML } from "./permission-card";
 import { esc, toaster } from "./ui";
 import { raphaelName } from "./raphael";
@@ -18,6 +19,7 @@ export interface BackgroundQuestion {
   expires_at_ms: number;
   digest?: string;
   permission?: PermissionCard;
+  facts?: ApprovalFacts;
 }
 
 export type AnswerStatus = "approved" | "denied" | "expired" | "cancelled" | "unknown" | string;
@@ -26,8 +28,8 @@ export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, name
   if (q.permission) return `<div data-bgq-card="${esc(q.id)}" data-task="${q.task_id}">${permissionCardHTML(q.permission, !busy, name || raphaelName())}</div>`;
   const off = busy ? " disabled" : "";
   const ids = ` data-task="${q.task_id}" data-id="${esc(q.id)}"`;
-  return cardHTML({ title: name ? t("cards.permission", { p0: name }) : t("perm.title"), status: "waiting", body: q.text,
-    actions: `<button type="button" class="btn sm pri bgq-yes" data-bgq="yes"${ids}${off}>${esc(t("perm.once"))}</button>` +
+  return approvalHTML({ id: q.id, actor: name || raphaelName(), summary: q.text, facts: q.facts,
+    actions: `<button type="button" class="btn sm pri bgq-yes" data-bgq="yes"${ids}${off}>${esc(t("local.allow"))}</button>` +
       `<button type="button" class="btn sm" data-bgq="no"${ids}${off}>${esc(t("perm.deny"))}</button>`,
     cls: "bgq-card", attrs: ` data-digest="${esc(q.digest ?? "")}" data-bgq-card="${esc(q.id)}"`,
   });

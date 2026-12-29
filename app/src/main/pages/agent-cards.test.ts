@@ -82,25 +82,30 @@ beforeEach(() => {
 
 const asked = { type: "AgentQuestion", id: "q1", prefix: "問", text: "是否讓「Gmail」執行「send_email」？", tier: "T2", timeout_ms: 30_000, yes: "允許一次", no: "拒絕", always: "一律允許" } as const;
 
-test("approval titles name the known action and localized speaker, with an explanatory body", async () => {
-  for (const [locale, heading, title] of [["zh-TW","建立角色","拉斐爾想要建立新角色"],["en","Create member","Raphael wants to create a new one"],["ja","メンバーを作成","ラファエルが新しいキャラクターを作成しようとしています"]] as const) {
-    setLocale(locale); document.body.replaceChildren();
-    api.agentHistoryList.mockResolvedValue({turns:[turn(1,{status:"confirm",text:""})]});
-    const agent=mount(); await flush();
-    send({...asked,text:`${heading}\nAlex: Reviewer`,always:undefined}); await flush();
+test("docked approvals name the speaker and the member being removed in the window language", async () => {
+  for (const [locale, title] of [["zh-TW", "拉斐爾想永久刪除成員「River」"], ["en", "Raphael wants to permanently delete the member “River”"], ["ja", "ラファエルがメンバー「River」を完全に削除しようとしています"]] as const) {
+    setLocale(locale);
+    document.body.replaceChildren();
+    api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
+    const agent = mount();
+    await flush();
+    send({ ...asked, always: undefined, facts: { area: "members", action: "member_delete", target: "River",
+      fields: [{ label: "removes", value_key: "memberData" }], warnings: ["irreversible"] } });
+    await flush();
     expect(document.querySelector(".ask-card .card-title")?.textContent).toBe(title);
-    expect(document.querySelector(".ask-card .card-body.cc-state")?.textContent).not.toBe(heading);
-    expect(document.querySelector(".ask-q")?.textContent).toContain("Alex: Reviewer");
-    if (locale === "zh-TW") expect(document.querySelector(".ask-card")?.textContent).not.toContain("Raphael");
+    expect(document.querySelector(".ask-card .card-field")?.textContent).toContain(t("approval.memberData"));
+    expect(document.querySelector(".ask-card .card-shield")?.textContent).toBe(t("approval.removeWarning"));
+    expect(document.querySelector(".ask-card")?.textContent).not.toContain(asked.text);
+    expect(document.querySelector(".ask-card .ask-always")).toBeNull();
     agent.hide();
   }
   setLocale("zh-TW");
 });
 
 describe("the card of changes that cannot be undone", () => {
-  const LINES = ["永久刪除成員及其所有資料：「工程師」", "永久刪除成員及其所有資料：「架構師」", "刪除群聊及全部訊息：「Raphael macOS 版規劃」"];
+  const fields = [{ name: "永久刪除成員", value: "工程師" }, { name: "永久刪除成員", value: "架構師" }, { name: "刪除群聊", value: "讀書會" }];
   const many = { ...asked, id: "many", tier: "T3" as const, yes: "是", no: "否", always: undefined,
-    text: ["有 3 項變更需要你同意", ...LINES, "允許以上所有變更嗎？"].join("\n") };
+    text: "允許以上所有變更嗎？", facts: { area: "changes", action: "changes", count: 3, fields } };
 
   test("three changes are one card with a line each, open, and no JSON", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
@@ -109,11 +114,9 @@ describe("the card of changes that cannot be undone", () => {
     send(many);
     await flush();
     expect(document.querySelectorAll(".ask-card").length).toBe(1);
-    expect(document.querySelector(".ask-card .card-body.cc-state")?.textContent).toBe("有 3 項變更需要你同意");
-    const detail = document.querySelector<HTMLElement>(".ask-card .card-detail")!;
-    expect(detail.hidden).toBe(false);
-    expect(document.querySelector('.ask-card [data-card-disclosure]')?.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector(".ask-q")!.textContent!.split("\n").slice(0, 3)).toEqual(LINES);
+    expect(document.querySelector(".ask-card .card-title")?.textContent).toBe("拉斐爾想做 3 項變更");
+    expect([...document.querySelectorAll(".ask-card .card-field")].map(row => row.textContent)).toEqual(fields.map(field => field.name + field.value));
+    expect(document.querySelector(".ask-card .card-detail[hidden]")).toBeNull();
     expect(document.querySelector(".ask-card pre:not([hidden])")).toBeNull();
     expect(document.querySelector(".ask-card")!.textContent).not.toMatch(/[{}]|ID/);
   });
@@ -180,20 +183,21 @@ describe("the card of changes that cannot be undone", () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
     mount();
     await flush();
-    send({ ...many, id: "one", text: "刪除群聊及全部訊息\n「Raphael macOS 版規劃」\n允許這項變更嗎？" });
+    send({ ...many, id: "one", facts: { area: "groups", action: "room_delete", verb: "刪除群聊", target: "「讀書會」" } });
     await flush();
-    expect(document.querySelector(".ask-card .card-body.cc-state")?.textContent).toBe("刪除群聊及全部訊息");
-    expect(document.querySelector(".ask-q")!.textContent!.split("\n")[0]).toBe("「Raphael macOS 版規劃」");
+    expect(document.querySelector(".ask-card .card-title")?.textContent).toContain("刪除群聊");
+    expect(document.querySelector(".ask-card")!.textContent!.split("「讀書會」")).toHaveLength(2);
     expect(document.querySelector(".ask-card pre:not([hidden])")).toBeNull();
   });
 
-  test("a question that can be undone keeps its detail folded", async () => {
+  test("the exact action of a reversible change is visible before the press", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "" })] });
     mount();
     await flush();
     send({ ...many, id: "plain", tier: "T2" as const });
     await flush();
-    expect(document.querySelector<HTMLElement>(".ask-card .card-detail")!.hidden).toBe(true);
+    expect(document.querySelectorAll(".ask-card .card-well .card-field")).toHaveLength(3);
+    expect(document.querySelector(".ask-card .card-shield")).toBeNull();
   });
 });
 

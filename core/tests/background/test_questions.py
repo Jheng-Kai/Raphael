@@ -149,6 +149,9 @@ async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_ri
     assert asked["notice"] == {"prefix": "Notice", "text": "Something is waiting for you."}
     listed = (await rig.rpc.call("background.questions.list", {"member_id": 0}))["questions"]
     assert [q["id"] for q in listed] == [asked["question_id"]]
+    facts = listed[0].get("permission", listed[0])["facts"]
+    assert facts["area"] == "service" and facts["fields"][0]["value"] == ARGUMENT
+    assert "facts" not in asked
     assert listed[0]["expires_at_ms"] - listed[0]["created_at_ms"] == QUESTION_WAIT_S * 1000
     assert (await rig.rpc.call("background.questions.list", {"member_id": 7}))["questions"] == []
     last = rig.changes()[-1]

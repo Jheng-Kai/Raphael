@@ -9,6 +9,7 @@ from typing import Any
 
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
+from ..brain.reasoning import without_breaks
 from ..brain.textnorm import authored_chinese
 from ..services import WEB_ACTIONS
 from ..conversation_language import detect_language
@@ -257,7 +258,7 @@ def _need(value: Any) -> str:
 
 
 def _plain_text(value: Any) -> str:
-    return _one_line_text(value).strip()
+    return without_breaks(_one_line_text(value)).strip()
 
 
 _REPLY_OPEN = re.compile(
@@ -667,7 +668,7 @@ def parse_reply(data: Any, language: str, *, plain: bool = False, long: bool = F
     if unframe and not messages and (match := _REPLY_FRAME.fullmatch(full)):
         prefix = prefix or match[1]
         full = match[2].strip()
-    detail = _one_line_text(data.get("detail")).strip()
+    detail = _plain_text(data.get("detail"))
     pointed = False
     if messages:
         cleaned = [_unpointed(text) for text in messages]

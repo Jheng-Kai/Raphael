@@ -605,9 +605,8 @@ use only fake keyrings and browsers. Real OS persistence, native file selection,
 real merchant pages, subscription judgment and live model choice remain separate
 acceptance. This unit explicitly skips full verify/core suites and forbids network.
 
-Payment permission cards deliberately show their merchant, amount and label in the
-shared card body without disclosure, and omit Always. Other permission cards keep
-their existing disclosure and policy. Vault kind filters use the same segmented buttons as History and Dictionary.
+Payment approvals show merchant, amount and card label in the shared approval well.
+There is no standing answer. See `agent/card_facts.py` and its payment and masking tests. Vault kind filters use the same segmented buttons as History and Dictionary.
 Tab reaches each counted button. Space or Enter presses it and leaves focus there (`vault-filter`).
 In `vault-import-preview`, refresh Settings after excluding an entry. Its check stays off and it is
 absent from the confirmed import. In `vault-edit-values`, delay Save and then fail it. Fields and

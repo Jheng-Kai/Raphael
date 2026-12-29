@@ -314,7 +314,7 @@ class HandbackCards:
         self._permissions.show(
             card_id=question.id, turn_id=card.turn_id, member_id=card.member_id, conversation_id=card.conversation_id,
             source="run", kind=kind, service=card.app, tool="", summary=question.text, reason="", digest=question.digest,
-            always=question.always, language=card.language, wait_ms=RUN_WAIT_MS)
+            always=question.always, language=card.language, wait_ms=RUN_WAIT_MS, facts=question.facts)
         return True
 
     async def _ended(self, run: ComputerRun, card: HandbackCard, final: Final) -> None:

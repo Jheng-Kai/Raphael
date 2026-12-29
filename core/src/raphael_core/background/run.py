@@ -195,6 +195,7 @@ class Waiting:
     screening: Screening
     scopes: list | None = None
     directory: str = ""
+    facts: dict | None = None
     owner_card: str | None = None
     effect_id: str | None = None
     owner_step: dict | None = None
@@ -516,7 +517,7 @@ class TaskRun:
         if task.mode in ("consult", "work"):
             return ""
         piece = task.mode == "delegate"
-        self.delivery = Delivery(self._reply, piece=piece, prefix=PREFIXES[self.language].notice,
+        self.delivery = Delivery(self._reply, piece=piece, prefix=PREFIXES[self.language].notice, language=self.language,
                                  quiet=bool(task.routine_id or task.room_id), woken=task.dispatch_policy == "alarm" and not task.room_id,
                                  waiting=lambda: self.cancelled or self.waiting is not None)
         if task.turn_id and not piece:
@@ -868,7 +869,8 @@ class TaskRun:
         if self.from_routine and reply.get("kind") in ("approval_required", "descriptor_changed"):
             from .routine_offers import capture
             rule = reply.pop("approval_rule", False)
-            offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule)
+            reason = reply.pop("approval_reason", "")
+            offered = not reply.pop("changed_definition", False) and capture(self, ref, arguments, name, rule, reason)
             denials = record_refusal(self.routine_denials, ref.server, ref.name, name, arguments, reply, self.language, offered=offered)
         elif reply.get("reason"):
             self.denials.append((ref.name, reply.pop("reason")))
@@ -1098,7 +1100,7 @@ class TaskRun:
 
     def _unattended(self, screening=PASS):
         why = rule_lead(self.language, screening)
-        return {**_refused(), **({"changed_definition": screening.descriptor is not None, "approval_rule": bool(screening.rule)} if self.from_routine else {}),
+        return {**_refused(), **({"changed_definition": screening.descriptor is not None, "approval_rule": bool(screening.rule), "approval_reason": screening.reason} if self.from_routine else {}),
                 "kind": "approval_required" if self.from_routine or screening.reason else "blocked", "reason": why,
                 "content": (why + " " if why else "") + "This action needs owner approval. Nobody can answer now. "
                            + ("Continue the other work." if self.from_routine else "Continue the other work and report what was skipped and why.")}

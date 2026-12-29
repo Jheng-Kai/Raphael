@@ -24,6 +24,26 @@ _HARMONY = re.compile(r"<\|channel\|>\s*(?:(final)|(\w+))[^<]*?<\|message\|>"
 _HARMONY_LEADS = re.compile(r"\s*<\|(?:start|channel)\|>")
 _HARMONY_TOKENS = re.compile(rf"({_FENCE})|<\|(?:start|end|return|call|channel|message|constrain)\|>", re.S)
 
+_MARK = r"next[ \t_-]*message"
+_LEFT, _RIGHT = r"(?:\\?<|\uff1c|&lt;)", r"(?:\\?>|\uff1e|&gt;)"
+_BREAK = re.compile(
+    rf"(?P<code>```.*?(?:```|\Z)|~~~.*?(?:~~~|\Z)|`[^`\n]+`)"
+    rf"|\s*(?:^[ \t]*(?:[-*>][ \t]+)?)?[*_]*{_LEFT}{{2,}}[ \t]*{_MARK}[ \t]*{_RIGHT}{{2,}}[*_]*\s*"
+    rf"|\s*^[ \t]*{_LEFT}[ \t]*{_MARK}[ \t]*{_RIGHT}[ \t]*$\s*", re.I | re.M | re.S)
+_MARKED = re.compile(rf"{_LEFT}[ \t]*{_MARK}[ \t]*{_RIGHT}", re.I)
+
+
+def without_breaks(text: str) -> str:
+    if not text or not _MARKED.search(text):
+        return text
+    kept = _BREAK.sub(lambda found: found["code"] or "\n\n", text)
+    return kept if kept == text else kept.strip()
+
+
+def spoken(text: str, language: str) -> tuple[str, str]:
+    words, thought = split_reasoning(without_breaks(text))
+    return split_notes(words, language)[0], thought
+
 
 def split_reasoning(text: str) -> tuple[str, str]:
     if not text:

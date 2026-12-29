@@ -1466,19 +1466,12 @@ mod tests {
 
     fn prompt(tier: Tier) -> AskPrompt {
         AskPrompt {
-            member_id: None,
-            conversation_id: None,
-            chat_id: None,
-            always: None,
-            drafts: None,
-            groups: None,
             id: "c-7".into(),
             tier,
-            prefix: "問".into(),
             text: "要把這段話複製到剪貼簿嗎？".into(),
             yes: "是".into(),
             no: "否".into(),
-            timeout_ms: 30_000,
+            ..AskPrompt::sample()
         }
     }
 
