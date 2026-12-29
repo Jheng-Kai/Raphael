@@ -105,9 +105,10 @@ def draft_for(service, turn):
 
 async def rewind(service, params):
     conn = service._conn
-    for cards in (service._cards, service._secret_cards, service._confirmation_cards, service._handbacks):
+    service._confirmation_cards.expire_due()
+    for cards in (service._cards, service._secret_cards, service._handbacks):
         if cards is not None:
-            cards.expire_due()
+            cards.store.expire_due()
     with conn:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
