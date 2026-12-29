@@ -2163,8 +2163,8 @@ class BackgroundService(Alarms):
             attachment_store=self._attachment_store,
             artifact=lambda payload: self._artifact(task, payload),
         )
-        run.generation = task.generation
-        run.told_by_member = delegated
+        run.generation, run.told_by_member = task.generation, delegated
+        run.asked_here = self._asked_here(task)
         run.ended_work = lambda: self.ended_work(("task", task.id))
         run.waits.unread = lambda: bool(self._unread_words(run))
         asked = self._history.get(task.source_turn_id) if delegated else None

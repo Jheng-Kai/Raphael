@@ -1718,7 +1718,7 @@ records the model that actually answered (Raphael's face tooltip). A new request
 questions waiting in the conversation. A spoken answer with public progress has no reply message: the thread shows its
 text after the work line. Once speech recognition returns words, the core records the spoken question as running and
 announces it with `agent.turn`; the thread replaces the recognition placeholder with the question and its live presence
-while the answer is pending (R-AG-06). A quick question is the one turn that reaches the owner's own screen (R-PC-01):
+while the answer is pending (R-AG-06). A quick question is the one turn that drives the owner's own screen (R-PC-01):
 the fast router, the commands to open, lock or copy and the desktop run are its alone, and a typed turn goes to the narrated
 harness with none of them; the hidden local commands are every turn's, with the card (R-PC-02).
 

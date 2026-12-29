@@ -13,7 +13,8 @@ from ..agent.policy import Action, Confirmations, Pending, Tier, action_digest
 from ..agent.gate import protected_edit
 from ..agent.permissions import message_content, plain_words
 from ..agent.safety import DENY, call_scopes
-from ..computer.local_tools import command_scope, member_context, run_context, owner_file_tool, unsafe_command, secret_command, launches_on_screen
+from ..computer.local_tools import command_scope, member_context, run_context, owner_file_tool, unsafe_command, secret_command
+from ..computer.on_screen import launches_on_screen
 from ..services import PAGE_READS, WEB_ACTIONS, page_urls
 from ..protocol import invalid_params
 from ..ui_languages import normalize_language

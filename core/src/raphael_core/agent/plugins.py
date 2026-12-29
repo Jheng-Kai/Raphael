@@ -69,7 +69,7 @@ class PluginResult:
     file_preview: tuple[str, str] | None = None
 
 
-SAID_WHOLE = frozenset({"bad_arguments", "plan_excluded", "allowance_spent", "descriptor_changed"})
+SAID_WHOLE = frozenset({"bad_arguments", "plan_excluded", "allowance_spent", "descriptor_changed", "shows_on_screen"})
 
 
 class PluginHub(Protocol):

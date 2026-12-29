@@ -313,6 +313,11 @@ def owner_screen(*, source: str, quick: bool, nested: bool) -> bool:
     return quick and not nested and source in AT_THIS_COMPUTER
 
 
+def asked_here(ask) -> bool:
+    return (ask.source in AT_THIS_COMPUTER and not ask.nested and ask.scope == "private" and not ask.background_owner
+            and not ask.page_call and (ask.side is None or ask.side.typed))
+
+
 class PermissionCards:
     def __init__(self, conn: sqlite3.Connection, computer: "ComputerRuns | None" = None, *,
                  notify: Callable[[str, dict], None] | None = None, now_ms: Callable[[], int] = wall_clock_ms) -> None:

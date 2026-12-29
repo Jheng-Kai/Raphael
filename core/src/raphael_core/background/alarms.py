@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import datetime
 
+from ..agent.permissions import AT_THIS_COMPUTER
 from ..agent.side_place import continue_side, session as side_session, typed_here
 from ..agent.tools import ToolResult
 from ..failures import scrub
@@ -69,6 +70,11 @@ class Alarms:
         said = [turn.question] if turn is not None and (turn.source in ("app", "connector", "voice") or typed_here(self._metrics_conn, turn)) else []
         return said + [words for identifier in dict.fromkeys(filter(None, (asked, task.conversation_turn_id)))
                        for words in self._history.added_messages(identifier)]
+
+    def _asked_here(self, task):
+        woken = json.loads(task.schedule_provenance) if task.dispatch_policy == "alarm" and task.scope == "private" else {}
+        turn = self._history.get(woken["asked"]) if "command" in woken and woken.get("asked") else None
+        return turn is not None and (turn.source in AT_THIS_COMPUTER or bool(typed_here(self._metrics_conn, turn)))
 
     def _destination(self, source):
         return {"conversation_id": source.conversation_id, "peer_id": source.peer_id, "asked": self._asked_by(source),

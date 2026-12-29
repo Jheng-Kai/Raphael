@@ -97,8 +97,8 @@ def test_every_mode_lists_the_hidden_commands_and_nothing_of_the_screen_for_a_ta
 async def test_an_ordinary_turn_has_the_hidden_commands_and_nothing_it_tries_reaches_the_owners_screen(make_rig, client, conn, mode, where):
     rig = rig_with_pc(make_rig, conn)
     rig.settings.set("action_mode", mode)
-    tries = [("local__local_exec", {"command": "Start-Process chrome"}), ("local__local_exec", {"command": "cmd /c start https://www.youtube.com"}),
-             ("computer", {"request": "open Chrome"}), ("open", {"target_kind": "app", "target": "Chrome"}),
+    commands = [("local__local_exec", {"command": command}) for command in ("Start-Process chrome", "cmd /c start https://www.youtube.com")]
+    tries = [*(commands if where == "telegram" else []), ("computer", {"request": "open Chrome"}), ("open", {"target_kind": "app", "target": "Chrome"}),
              ("lock_screen", {}), ("use_tool", {"name": "volume_up", "arguments": {}}), ("find_tools", {"query": "lock the screen, volume, open an app"})]
     client.chats = [chat("Trying.", call) for call in tries] + [chat('{"text":"I opened nothing on your screen."}')]
     main = rig.service.conversations.main()
@@ -117,7 +117,7 @@ async def test_an_ordinary_turn_has_the_hidden_commands_and_nothing_it_tries_rea
     [finder] = [text for text in results if 'tool="find_tools"' in text]
     assert not [name for name in ("lock_screen", "volume_up", "open_url", '"computer"') if name in finder]
     assert len([text for text in results if 'status="error"' in text]) >= len(tries) - 1
-    assert len([text for text in results if "your own computer" in text]) == 2
+    assert len([text for text in results if "your own computer" in text]) == (2 if where == "telegram" else 0)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -155,16 +155,19 @@ async def test_a_command_that_would_open_something_is_refused_by_the_door_under_
 
 def test_the_local_tools_door_asks_the_services_question():
     from raphael_core.agent.permissions import AT_THIS_COMPUTER
-    from raphael_core.agent.service import _AT_THIS_COMPUTER
+    from raphael_core.agent.service import _AT_THIS_COMPUTER, _Ask
+    from raphael_core.agent.side_place import SidePlace
     from raphael_core.computer.local_tools import ask_context
 
-    def asked(source, quick=True, nested=False):
-        return SimpleNamespace(memory_untrusted=False, attachments=(), nested=nested, steps=(), speaker=SimpleNamespace(id=0),
-                               conversation_id=1, source=source, quick=quick, scope="private", session_id="s")
+    def here(source, **more):
+        return ask_context(_Ask("s", "Open it", "en", conversation_id=1, source=source, **more))[4]
     assert set(AT_THIS_COMPUTER) == set(_AT_THIS_COMPUTER)
-    assert all(ask_context(asked(source))[4] for source in ("voice", "overlay", "app"))
-    assert not any(ask_context(request)[4] for request in (asked("telegram"), asked("connector"), asked("discord"),
-                                                           asked("app", quick=False), asked("overlay", nested=True)))
+    assert all(here(source, quick=quick) for source in ("voice", "overlay", "app") for quick in (False, True))
+    assert here("app", side=SidePlace(conversation_id=1, chat="side"))
+    assert not any(here(source, quick=quick) for source in ("telegram", "slack", "discord", "connector", "reaction") for quick in (False, True))
+    assert not any((here("app", peer=1), here("overlay", quick=True, peer=1), here("app", scope="room"), here("app", scope="exchange"),
+                    here("app", background_owner=True), here("app", page_call="page"),
+                    here("app", side=SidePlace(conversation_id=1, chat="side", relay=True)), here("app", side=SidePlace(conversation_id=1, chat="side", from_main=True))))
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
@@ -274,4 +277,4 @@ async def test_without_a_computer_of_its_own_the_member_is_told_to_say_so_and_ne
     offered = names(client.chat_calls[0]["tools"])
     assert not offered & PC_TOOLS and not [n for n in offered if n.startswith("computer__")]
     system = prompt_of(client.chat_calls[0])
-    assert "say so plainly; promise none" in system and "keep screen work off the owner's desktop" in system
+    assert "say so plainly; promise none" in system and "never the owner's browser unless they name this computer" in system

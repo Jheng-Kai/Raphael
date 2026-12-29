@@ -258,6 +258,7 @@ class TaskRun:
             for step in store.steps(task_id))
         self.outside_request = False
         self.told_by_member = False
+        self.asked_here = False
         self.ended_work: Callable[[], str] = str
         self._diagnostics = diagnostics
         self._team = team

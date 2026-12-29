@@ -103,7 +103,10 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
     monkeypatch.setattr(rig.service, "_ask_plugin", card)
     denied = await rig.service._cli_permission(ask, {"command": "del C:/data/raphael.db"}, ledger, loop)
     assert not denied.ok and denied.kind == "protected_data" and not cards
-    shown = await rig.service._cli_permission(ordinary, {"command": "Start-Process https://www.youtube.com"}, ledger, loop)
+    opening = {"command": "Start-Process https://www.youtube.com"}
+    assert (await rig.service._cli_permission(ordinary, opening, ledger, loop)).ok
+    asked_away = _Ask("phone", "Read a file", "en", source="telegram")
+    shown = await rig.service._cli_permission(asked_away, opening, ledger, loop)
     assert not shown.ok and shown.kind == "shows_on_screen" and "your own computer" in shown.instruction and not cards
     for request in (ordinary, ask):
         with pytest.raises(Stop):

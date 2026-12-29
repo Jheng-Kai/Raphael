@@ -34,6 +34,7 @@ def local(conn):
 
 CHAT = (("chat", 1, 10), False, True, "local-session", False, 1)
 TASK = (("task", 7), False, True, "", False, 1)
+HERE = (("chat", 1, 10), False, True, "local-session", True, 1)
 PHONE = (("chat", 1, 11), True, False, "phone", False, 1)
 QUICK = (("chat", 1, 12), False, False, "quick", True, 1)
 MODES = ["ask", "always", "never", "bypass"]
@@ -103,7 +104,7 @@ ON_SCREEN = [
     'cmd.exe /C "start chrome"', 'powershell -NoProfile -Command "Start-Process notepad"', "Get-Date; Start-Process msedge",
     '& "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" https://www.youtube.com',
     '[System.Diagnostics.Process]::Start("https://www.youtube.com")', "notepad.exe C:\\notes.txt",
-    "Get-ChildItem *.pdf | ForEach-Object { Invoke-Item $_ }", "ms-settings:display", ".\\report.pdf",
+    "Get-ChildItem *.pdf | ForEach-Object { Invoke-Item $_ }", "ms-settings:display", ".\\report.pdf", "code .", "code.cmd C:\\work",
 ]
 SHOWS_NOTHING = [
     '"free: {0:N2} GB" -f $x', '"/home/u/x.mp4"', r'$f="$d\SKILL.md"', r'$f=C:\work\x.mp4',
@@ -119,8 +120,10 @@ SHOWS_NOTHING = [
     'powershell -Command "Get-Process"', "Get-Item HKCU:\\Software\\Raphael", "open README.md",
 ]
 MAC_ON_SCREEN = ["open -a Safari", "open https://www.youtube.com", "open ~/Documents/report.pdf", 'sh -c "open -a Notes"',
-                 "osascript -e 'tell application \"Safari\" to activate'"]
-MAC_SHOWS_NOTHING = ["ls -la", "ps aux", "curl https://www.youtube.com", "osascript -e 'return 1'", "git status"]
+                 "osascript -e 'tell application \"Safari\" to activate'",
+                 'open -a "Visual Studio Code" . src/app.ts', "code .", "code -r src/app.ts", "cd project && code .", "/usr/local/bin/code ~/project"]
+MAC_SHOWS_NOTHING = ["ls -la", "ps aux", "curl https://www.youtube.com", "osascript -e 'return 1'", "git status", "code --version",
+                     "code --list-extensions --show-versions", "code --install-extension example.tool", "code tunnel", "cursor agent -p hi"]
 
 
 @pytest.mark.parametrize("command", ON_SCREEN)
@@ -219,28 +222,45 @@ async def test_a_refusal_names_the_fragment_and_a_script_that_reads_a_file_runs(
     host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
     with_mode(hub, "bypass")
-    _, result = await called(hub, CHAT, "echo hi\nStart-Process notepad C:\\notes.txt")
+    _, result = await called(hub, TASK, "echo hi\nStart-Process notepad C:\\notes.txt")
     assert not result.ok and result.kind == "shows_on_screen"
     assert "your own computer" in result.text and "`Start-Process notepad C:\\notes.txt`" in result.text
+    _, longest = await called(hub, TASK, "Start-Process " + "x" * 200)
+    assert longest.text.startswith("`Start-Process " + "x" * 66 + "…` was not run")
     host.execute.assert_not_awaited()
-    _, result = await called(hub, CHAT, READ_FILE_SCRIPT.replace("import json", "import json\nstart = 1"))
+    _, result = await called(hub, TASK, READ_FILE_SCRIPT.replace("import json", "import json\nstart = 1"))
     assert result.ok and result.kind != "shows_on_screen"
     host.execute.assert_awaited_once()
 
 
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("context", [CHAT, TASK, PHONE], ids=["conversation", "task", "phone"])
-async def test_a_command_that_shows_something_on_the_owners_screen_is_refused_outside_a_quick_question(conn, mode, context):
+@pytest.mark.parametrize("context", [TASK, PHONE], ids=["task", "phone"])
+async def test_a_command_that_shows_something_is_refused_where_nobody_asked_at_this_computer(conn, mode, context):
     host = AsyncMock()
     hub = LocalTools(EmptyHub(), conn, host=host)
     with_mode(hub, mode)
-    for command in ("Start-Process https://www.youtube.com", "cmd /c start chrome", "explorer C:\\Users"):
+    for command in ("Start-Process https://www.youtube.com", "cmd /c start chrome", "explorer C:\\Users", "code C:\\work"):
         tier, result = await called(hub, context, command)
         assert tier == Tier.T0 and not result.ok and result.kind == "shows_on_screen"
         assert "your own computer" in result.text
     host.execute.assert_not_awaited()
     from raphael_core.agent.steps import reason_of
     assert reason_of("error", "shows_on_screen") == "blocked"
+
+
+@pytest.mark.parametrize("command", ["start -a Simulator", 'start "Visual Studio Code" .', "code ."])
+async def test_a_command_that_shows_something_follows_the_permission_mode_when_asked_for_at_this_computer(conn, command):
+    host = AsyncMock()
+    host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}
+    hub = LocalTools(EmptyHub(), conn, host=host)
+    tier, waiting = await called(hub, HERE, command, approver="none")
+    assert tier == Tier.T2 and not waiting.ok and waiting.kind == "approval_required"
+    host.execute.assert_not_awaited()
+    _, allowed = await called(hub, HERE, command)
+    assert allowed.ok and host.execute.await_count == 1
+    with_mode(hub, "bypass")
+    tier, direct = await called(hub, HERE, command)
+    assert tier == Tier.T0 and direct.ok and host.execute.await_count == 2
 
 
 @pytest.mark.parametrize("mode,runs", [("ask", False), ("always", False), ("never", False), ("bypass", True)])
@@ -344,7 +364,8 @@ async def test_stop_selects_one_turns_jobs_in_a_shared_session(local):
 
     host.execute.side_effect = run
     ask = SimpleNamespace(speaker=SimpleNamespace(id=1), session_id="shared", conversation_id=10, source="app",
-                          scope="private", quick=False, nested=False, memory_untrusted=False, steps=[], attachments=[])
+                          scope="private", quick=False, nested=False, memory_untrusted=False, steps=[], attachments=[],
+                          side=None, background_owner=False, page_call=None)
     try:
         for ask.turn_id in (1, 2):
             with command_scope(ask_context(ask)):

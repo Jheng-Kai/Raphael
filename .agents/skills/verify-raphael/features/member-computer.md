@@ -11,7 +11,7 @@ Docker installation and engine status. Local commands follow the owner's permiss
 
 The panel follows the computer the member used. A handoff shows the computer that
 needs the owner. The Computer settings provide status, setup and Docker maintenance.
-Only a quick question can operate the owner's actual desktop.
+Only a quick question can operate the owner's actual desktop; a private conversation can open something on it when asked (R-PC-06).
 
 Coverage includes both prior panel records, deferred tools, status without startup and
 changes to the panel in `core/tests/computer/test_host_computer.py`. The handoff is covered
@@ -1923,13 +1923,14 @@ native shell, live model quality and judge remain separately unverified.
 
 ## The owner's screen is a quick question's; hidden commands are every turn's (R-PC-01, R-PC-02, R-PC-06)
 
-What shows on the owner's screen is driven only from a quick question (Alt+Space). One switch decides it,
+The desktop tools drive the owner's screen only from a quick question (Alt+Space). One switch decides it,
 `take_snapshot(owner_screen=...)` (`permissions.owner_screen`: a quick question asked at this computer, never nested):
 without it a turn is offered and finds none of the harness `computer` tool (the guarded run on the owner's desktop) or the
 fixed commands (open, volume, media, lock_screen, copy_text). That is every typed or spoken conversation, Raphael's or a
 member's, rooms, exchanges, Telegram/Slack/Discord, background tasks, routines and event runs, on API and CLI brains, in
 every permission mode. The fast router (Jev) is asked about a quick question alone. What such a turn shows on a screen
-(a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so.
+(a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so. When the
+message asks for this computer, a private conversation can open the app, file or page here with a local command (R-PC-06).
 
 In private chats a local background job wakes its member on completion (R-WORK-25). The member can finish the turn and later read or stop that job in the same conversation. A leading long sleep is refused in a foreground command.
 Distinguish listing work, checking a command and stopping one. Check both `stop_work` with a command ID and `local_job` with stop set in `core/tests/agent/test_action_sentences.py`.
@@ -1951,11 +1952,15 @@ Claude Code's own move point) becomes such a job and keeps running: the call ret
 so no call waits longer than a CLI brain will (R-WORK-08). The real-shell cases in `core/tests/computer/test_local_commands.py`
 exercise both paths with a descendant that inherits the output handles.
 
-The safety net (R-PC-06): outside a quick question a command whose purpose is to show something on the owner's screen
+A command that opens something on the owner's screen (R-PC-06)
 (Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, on Windows a URL, a shortcut
-or a document typed as the command, a windowed program, `open` on a Mac) is refused in every mode without a card, and the
-member is told to open it on its own computer (`computer/on_screen.py`, checked in `LocalTools.tier_for_call` and `call`,
-`AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
+or a document typed as the command, a windowed program, `open` on a Mac, `code` for an editor window) follows the permission
+mode in a private conversation or side chat the owner typed or spoke in, a quick question, and the wake of a command or
+handed work such a message started: a card with the full command in `chat.modeAsk` and `chat.modePlan`, none in `chat.modeBypass`.
+Check there that "open the project in VS Code" opens it here, and that "open YouTube" with no word about this computer uses
+the member's own. In a task, a timed alarm, a routine, an exchange, a room and a phone's message it is refused in every mode
+without a card; the refusal begins with the fragment and sends the member to its own computer (`computer/on_screen.py`,
+checked in `LocalTools.tier_for_call` and `call`, `AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
 defence against someone set on getting round it.
 PowerShell string expressions, format strings and assignments do not open anything, nor does what stands in brackets in a word or after one (`a-$(date).pdf`). Explicit invocations such as
 `& "<folder>\app.exe"` still take the screen route.
@@ -1967,6 +1972,7 @@ Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, e
 member's own computer), computer/test_local_commands.py (contexts, the table of commands that show something and of those
 that do not, every mode), computer/test_commands_that_show_nothing.py, agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
 CLI's own command), background/test_local_commands.py (30-minute approvals, a task's refused opener),
+background/test_command_wakes.py (what a wake may open),
 members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py
 and agent/test_whose_computer.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
 

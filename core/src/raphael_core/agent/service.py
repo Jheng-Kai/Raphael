@@ -3556,12 +3556,12 @@ class AgentService(TurnViews):
         if access == "write":
             return ToolOutcome(False, "protected_data", instruction=WRITE_REFUSAL)
         with command_scope(ask_context(ask)):
-            words = self._gate.refused_for_call("cli_permission", args)
+            words, refusal = self._gate.refused_for_call("cli_permission", args), on_screen_refusal(command_of(args))
         if words:
             return ToolOutcome(False, "forbidden", instruction=words)
         if not self._gate.full_permission and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
             return ToolOutcome(False, "presence_required")
-        if (command := command_of(args)) and not self._owner_screen(ask) and (refusal := on_screen_refusal(command)):
+        if refusal:
             return ToolOutcome(False, "shows_on_screen", instruction=refusal)
         if ask.declined:
             return ToolOutcome(False, "declined", instruction=DECLINED_NOTE)

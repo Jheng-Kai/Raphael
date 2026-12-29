@@ -129,8 +129,12 @@ async def test_a_question_said_into_a_conversation_gets_the_card_a_typed_one_get
     assert host.execute.await_count == 1
 
 
+OPENS = "Start-Process https://www.youtube.com"
+
+
 @pytest.mark.parametrize("mode", ["ask", "always", "bypass"])
-async def test_a_conversation_that_asks_to_open_something_by_command_is_sent_to_its_own_computer(make_rig, client, conn, mode):
+@pytest.mark.parametrize("command", [OPENS, "code C:\\work"])
+async def test_a_conversation_that_asks_to_open_something_here_follows_the_permission_mode(make_rig, client, conn, mode, command):
     hub, host = local_hub(conn)
     SettingsStore(conn).set("local_commands_seen", True)
     rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
@@ -139,13 +143,28 @@ async def test_a_conversation_that_asks_to_open_something_by_command_is_sent_to_
         rig.settings.set("action_mode", "bypass")
     else:
         stored_command_mode(rig.settings, mode)
-    client.chats = [chat("Opening YouTube.", ("local__local_exec", {"command": "Start-Process https://www.youtube.com"})),
-                    chat('{"text":"I have no computer of my own to open it on."}')]
-    result = await typed(rig, "Open YouTube for me")
+    client.chats = [chat("Opening it.", ("local__local_exec", {"command": command})), chat('{"text":"It is open."}')]
+    result = await typed(rig, "Open it on this computer")
+    if mode != "bypass":
+        assert result["status"] == "confirm" and command in result["confirm"]["text"]
+        host.execute.assert_not_awaited()
+        result = await rig.confirm(result["confirm"]["id"])
+    assert result["status"] == "done"
+    assert host.execute.await_count == 1 and host.execute.await_args.args[0] == command
+
+
+@pytest.mark.parametrize("source", ["telegram", "slack", "discord"])
+async def test_a_message_from_a_phone_opens_nothing_on_the_owners_screen(make_rig, client, conn, source):
+    hub, host = local_hub(conn)
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "bypass")
+    client.chats = [chat("Opening it.", ("local__local_exec", {"command": OPENS})), chat('{"text":"Nobody is there to see it."}')]
+    result = await rig.call("agent.ask", {"session_id": "phone", "text": "Open YouTube on my computer", "ui_language": "en",
+                                          "source": source, "member_id": 0})
     assert result["status"] == "done"
     host.execute.assert_not_awaited()
-    told = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
-    assert any("your own computer" in text and "Nothing was run" in text for text in told)
+    [told] = [message["content"] for message in client.chat_calls[-1]["messages"] if message["role"] == "tool"]
+    assert f"`{OPENS}` was not run" in told and "your own computer" in told
 
 
 async def test_cli_mcp_calls_the_same_command_gate(make_rig, conn, tmp_path, monkeypatch):

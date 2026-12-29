@@ -7,6 +7,9 @@ _WINDOWED = frozenset({
     "notepad", "notepad++", "mspaint", "calc", "write", "wordpad", "msedge", "chrome", "firefox", "brave", "opera",
     "iexplore", "control", "taskmgr", "mstsc", "regedit", "mmc", "winword", "excel", "powerpnt", "outlook", "onenote",
 })
+_EDITORS = frozenset({"code", "code-insiders", "cursor"})
+_NO_EDITOR_WINDOW = re.compile(r"-[hvs]|--(?:help|version|status|telemetry|list-extensions|(?:un)?install-extension|update-extensions|add-mcp"
+                               r"|locate-shell-integration-path)(?:=.*)?|tunnel|serve-web|agent", re.I)
 _CONSOLE = re.compile(r"python(?:\d+(?:\.\d+)?)?|git|curl|node|npm|uv")
 _OPENED = (".lnk", ".url", ".appref-ms", ".msc", ".cpl", ".pdf", ".htm", ".html", ".txt", ".md", ".csv", ".doc", ".docx",
            ".xls", ".xlsx", ".ppt", ".pptx", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".webp", ".mp3", ".mp4",
@@ -78,6 +81,8 @@ def _opens(part: str, platform: str, invoked: bool, *, quoted_commands: bool) ->
                     payload = payload[1:-1]
                 return _launches(payload, platform, quoted_commands=program not in ("powershell", "pwsh"))
         return ""
+    if program.removesuffix(".cmd") in _EDITORS:
+        return "" if any(_NO_EDITOR_WINDOW.fullmatch(word.group().strip("\"'")) for word in tokens) else part
     if program in _OPENERS or program in _WINDOWED or (mac and program == "open"):
         return part
     if program == "rundll32":

@@ -247,7 +247,7 @@ details-routines and automation-edit. Use both themes at
 
 ## Owner-PC commands
 
-Every turn and task runs them hidden, with the card; only a quick question shows anything on the owner's screen
+Every turn and task runs them hidden, with the card; one that opens something here needs a request made at this computer
 (R-PC-01, R-PC-02, R-PC-06): see
 [member-computer.md](member-computer.md#the-owners-screen-is-a-quick-questions-hidden-commands-are-every-turns-r-pc-01-r-pc-02-r-pc-06), and
 [member-computer.md](member-computer.md#owner-pc-commands-hidden-every-turns-with-the-card-see-above) for the

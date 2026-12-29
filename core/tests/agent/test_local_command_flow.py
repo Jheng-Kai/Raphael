@@ -55,13 +55,18 @@ async def test_cli_local_question_contains_the_exact_command_even_at_t3(make_rig
     assert host.execute.await_count == (0 if native else 1)
 
 
-async def test_a_cli_native_command_that_would_open_something_is_refused_in_an_ordinary_turn(make_rig, conn, tmp_path):
+@pytest.mark.parametrize('mode', ['ask', 'bypass'])
+async def test_a_cli_native_command_that_opens_something_here_follows_the_permission_mode(make_rig, conn, tmp_path, mode):
     from members.test_cli_brains import fake_mcp
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('agent_model', 'cli:claude')
-    rig.settings.set('action_mode', 'bypass')
-    fake_mcp(rig, tmp_path, [('approve', {'tool_name': 'Bash', 'input': {'command': 'start https://www.youtube.com'}, 'reason': 'Open YouTube'})], allowed=False)
-    result = await typed(rig, 'Open YouTube')
+    rig.settings.set('action_mode', mode)
+    command = 'start "Visual Studio Code" .'
+    fake_mcp(rig, tmp_path, [('approve', {'tool_name': 'Bash', 'input': {'command': command}, 'reason': 'Open the project'})])
+    result = await typed(rig, 'Open the project in VS Code')
+    if mode == 'ask':
+        assert result['status'] == 'confirm' and command in result['confirm']['text']
+        result = await rig.confirm(result['confirm']['id'])
     assert result['status'] == 'done' and 'confirm' not in result
     host.execute.assert_not_awaited()
 
