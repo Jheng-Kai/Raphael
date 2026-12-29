@@ -34,7 +34,7 @@ export function motionStrips(state: LoopState, body: string, back = '', worn = '
     return drawing.replace(/class="slime-mark" style="[^"]*--mark-give:([\d.]+)"/g,
       (mark, give) => worn.includes(mark) ? `${mark} transform="rotate(${angle*Number(give)})"` : mark);
   };
-  const sheet = (cel: (index: number) => string): string => `<svg width="${FRAME*CEL_COLUMNS}" height="${FRAME*rows}" viewBox="-19 -12 ${FRAME*CEL_COLUMNS} ${FRAME*rows}">` +
+  const sheet = (cel: (index: number) => string): string => `<svg class="slime-cel-sheet" width="${FRAME*CEL_COLUMNS}" height="${FRAME*rows}" viewBox="-19 -12 ${FRAME*CEL_COLUMNS} ${FRAME*rows}">` +
     poses.map((pose, index) => {
       const [column, row] = celPlace(index);
       return `<g class="slime-cel" transform="translate(${column*FRAME} ${row*FRAME}) ${aboutBase(pose)}">${cel(index)}</g>`;

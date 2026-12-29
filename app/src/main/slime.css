@@ -374,7 +374,7 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
 .slime-turn { display: block; width: 100%; height: 100%; animation: slime-loop-turn calc(var(--loop-body) * var(--slime-tempo) * 2 / var(--loop-rows)) linear var(--slime-delay) infinite both; }
 .slime-cels { position: relative; display: block; width: 600%; height: calc(100% * var(--loop-rows)); animation: slime-loop-rows-8 calc(var(--loop-body) * var(--slime-tempo)) linear var(--slime-delay) infinite both; }
 .slime-cels[data-rows="4"] { animation-name: slime-loop-rows-4; }
-.slime-cels svg { display: block; width: 100%; height: 100%; }
+.slime-cel-sheet { display: block; width: 100%; height: 100%; }
 .slime-sheet { position: absolute; inset: 0; animation: slime-loop-eyes-open calc(5.3s * var(--slime-tempo)) linear var(--slime-delay) infinite both; }
 .slime-sheet[data-look="half"] { animation-name: slime-loop-eyes-half; }
 .slime-sheet[data-look="shut"] { animation-name: slime-loop-eyes-shut; }
