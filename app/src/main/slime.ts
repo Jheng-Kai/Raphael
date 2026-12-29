@@ -4,7 +4,7 @@ import { startBlinking } from "./slime-blink";
 import { motionStrips } from "./slime-cels";
 import { DOTS, dotsHTML, leaveDots, startDots, type Shade } from "./slime-dots";
 import { calm, changeEyes, eyesHTML, followPointer, lookAgain } from "./slime-eyes";
-import { celsOf, loopState, LOOPS, sample, easing } from "./slime-motion";
+import { celCount, eyeLaps, loopState, LOOPS, markLag, sample, easing } from "./slime-motion";
 import { crownedId } from "./crown";
 import { currentSlimeId } from "./slime-ids";
 
@@ -587,10 +587,10 @@ function statePose(clock: SlimeClock, kind: 'body' | 'eyes' | 'mark', now: numbe
   let pose;
   if (loopState(state)) {
     const loop = LOOPS[state], period = (kind === 'eyes' ? loop.eyes : loop.body) * clock.tempo * 1000;
-    const lag = kind === 'mark' && state === 'searching' ? 120 : 0;
-    const phase = Math.max(0, elapsed - clock.delay - lag) / period;
-    const cels = celsOf(state, kind);
-    const sampled = clock.sampled && now >= clock.transitionUntil ? Math.floor(((phase % 1) + 1) % 1 * cels) / cels : phase;
+    const lag = kind === 'mark' ? markLag(state) * 1000 / period : 0;
+    const phase = Math.max(0, elapsed - clock.delay) / period;
+    const cels = celCount(state) * (kind === 'eyes' ? eyeLaps(state) : 1);
+    const sampled = (clock.sampled && now >= clock.transitionUntil ? Math.floor(((phase % 1) + 1) % 1 * cels) / cels : phase) - lag;
     pose = sample(`slime-${state}-${kind === 'eyes' ? 'gaze' : kind}`, sampled, kind === 'eyes' ? loop.gaze : loop.ease);
     if (state === 'blocked' && kind === 'eyes') pose.translate = [0, -6];
     if (state === 'error' && kind === 'body') { const deflated = easing('ease-out', Math.min(1, Math.max(0, (elapsed - clock.since) / 1600))); pose.scale = [1 + .08 * deflated, 1 - .38 * deflated]; }
@@ -636,7 +636,7 @@ function startFrom(part: SVGElement, pose: DOMMatrix, now: number, duration = 32
   };
 }
 
-interface CelTemplate { strip: Element; source: Element; cells: ChildNode[]; per: number }
+interface CelTemplate { strip: Element; sheets: { cells: Element[]; per: number }[] }
 const celTemplates = new Map<string, CelTemplate>();
 const CEL_TEMPLATE_LIMIT = 16;
 let stripParser: HTMLTemplateElement | undefined;
@@ -647,9 +647,8 @@ function celTemplate(key: string, markup: string): CelTemplate {
     stripParser ??= document.createElement('template');
     stripParser.innerHTML = markup;
     const strip = stripParser.content.firstElementChild!;
-    const source = strip.querySelector('svg')!;
-    const cells = [...source.childNodes];
-    template = { strip, source, cells, per: 1 + source.firstElementChild!.querySelectorAll('*').length };
+    const sheets = [...strip.querySelectorAll('svg')].map(sheet => ({ cells: [...sheet.children], per: 1 + sheet.firstElementChild!.querySelectorAll('*').length }));
+    template = { strip, sheets };
     if (celTemplates.size >= CEL_TEMPLATE_LIMIT) celTemplates.delete(celTemplates.keys().next().value!);
   } else celTemplates.delete(key);
   celTemplates.set(key, template);
@@ -680,23 +679,23 @@ const SLICE_NODES = 200;
 const WHOLE_STRIP_NODES = 2 * SLICE_NODES;
 interface Mounting {
   svg: SVGElement; clock: SlimeClock; state: SlimeState; roots: HTMLElement[];
-  parts: { target: Element; cells: ChildNode[]; per: number; at: number }[]; part: number;
+  parts: { target: Element; cells: Element[]; per: number; at: number }[]; part: number;
 }
 const mounts: Mounting[] = [];
 
+function withoutCels(part: Element): Element {
+  const copy = part.cloneNode(false) as Element;
+  if (part.localName !== 'svg') for (const child of part.children) copy.append(withoutCels(child));
+  return copy;
+}
+
 function mountStrips(svg: SVGElement, clock: SlimeClock, templates: CelTemplate[], state: SlimeState): void {
-  const whole = templates.reduce((total, part) => total + part.cells.length * part.per, 0) <= WHOLE_STRIP_NODES;
-  const roots = templates.map(({ strip }) => strip.cloneNode(whole) as HTMLElement);
-  const parts = whole ? [] : templates.map(({ strip, source, cells, per }, index) => {
-    const root = roots[index]!;
-    let from = strip, target: Element = root;
-    while (from !== source) {
-      const next = [...from.children].find(child => child === source || child.contains(source))!;
-      const copy = next.cloneNode(false) as Element;
-      target.append(copy); target = copy; from = next;
-    }
-    root.setAttribute('data-slime-loading', '');
-    return { target, cells, per, at: 0 };
+  const whole = templates.reduce((total, { sheets }) => total + sheets.reduce((nodes, { cells, per }) => nodes + cells.length * per, 0), 0) <= WHOLE_STRIP_NODES;
+  const roots = templates.map(({ strip }) => (whole ? strip.cloneNode(true) : withoutCels(strip)) as HTMLElement);
+  const parts = whole ? [] : templates.flatMap(({ sheets }, index) => {
+    const targets = roots[index]!.querySelectorAll('svg');
+    roots[index]!.setAttribute('data-slime-loading', '');
+    return sheets.map(({ cells, per }, sheet) => ({ target: targets[sheet]!, cells, per, at: 0 }));
   });
   const job: Mounting = { svg, clock, state, roots, parts, part: 0 };
   clock.mounting = job;
@@ -722,9 +721,7 @@ function mountSlice(job: Mounting): void {
   const surface = clock.surface;
   const elapsed = Math.max(0, performance.now() - clock.mounted);
   const delay = clock.delay - elapsed;
-  for (const part of surface.querySelectorAll<HTMLElement>('.slime-cels, .slime-eye-cels, .slime-blink-cels')) part.style.animationDelay = `${delay}ms`;
-  const lag = state === 'searching' ? 120 : 0;
-  for (const part of surface.querySelectorAll<HTMLElement>('.slime-prop-cels')) part.style.animationDelay = `${delay + lag}ms`;
+  for (const part of surface.querySelectorAll<HTMLElement>('.slime-turn, .slime-cels, .slime-sheet')) part.style.animationDelay = `${delay}ms`;
   if (svg.dataset.transitioning) {
     for (const root of job.roots) root.style.animationDelay = `${-elapsed}ms`;
     if (!clock.reveal) endTransition(svg);

@@ -10169,27 +10169,26 @@ export function checkRendered(name, context = {}) {
       require(svg?.dataset.state === state, `member ${id} shows ${state}, not ${svg?.dataset.state}`);
       const small = state !== "thinking" && svg.getBoundingClientRect().width <= 72;
       const moving = state === "thinking" ? svg.parentElement.querySelector('.slime-dots') : small ? svg.closest('.slime-surface').querySelector('.slime-loop-body .slime-cels') : svg;
-      const name=small ? 'slime-loop-x' : animation;
-      require(moving?.getAnimations({ subtree: true }).some(running => running.animationName === name && running.playState === "running"), `member ${id} is really moving as ${state}`);
+      const name=small ? /^slime-loop-rows-/ : new RegExp(`^${animation}$`);
+      require(moving?.getAnimations({ subtree: true }).some(running => name.test(running.animationName) && running.playState === "running"), `member ${id} is really moving as ${state}`);
       const eye = getComputedStyle(svg.querySelector(".slime-eyes"));
       require(eye.stroke === "rgb(255, 255, 255)" && eye.d.startsWith("path("), "its eyes are the white bent path");
     }
     require(getComputedStyle(face(2).querySelector(".slime-eyes")).d.includes("48.53"), "working keeps its focused slit eyes");
-    const blinkStrips = [...document.querySelectorAll(".mb-row .slime-loop.has-blink .slime-blink-cels")];
-    require(blinkStrips.length > 0, "a searching slime in the list blinks through its eye strip");
-    for (const strip of blinkStrips) {
-      const blink = strip.getAnimations().find(running => running.animationName === "slime-loop-blink");
-      require(blink, "the blink runs as its own animation");
-      const timing = blink.effect.getTiming(), period = Number(timing.duration), delay = Number(timing.delay) || 0, was = blink.currentTime;
-      const row = strip.offsetHeight / Number(getComputedStyle(strip).getPropertyValue("--loop-rows"));
+    const blinking = [...document.querySelectorAll('.mb-row .slime-loop-eyes[data-state="searching"]')];
+    require(blinking.length > 0, "a searching slime in the list blinks through its eye sheets");
+    for (const strip of blinking) {
+      const sheets = [...strip.querySelectorAll(".slime-sheet")], blinks = sheets.map(sheet => sheet.getAnimations().find(running => running.animationName === `slime-loop-eyes-${sheet.dataset.look}`));
+      require(blinks.length === 4 && blinks.every(Boolean), "each of the four eyes has its own animation");
+      const timing = blinks[0].effect.getTiming(), period = Number(timing.duration), delay = Number(timing.delay) || 0, was = blinks.map(blink => blink.currentTime);
       const turns = Math.ceil(Math.abs(delay) / period) + 1;
-      blink.pause();
-      for (const [at, rows] of [[.0875, 1], [.095, 2], [.125, 3], [.5, 0]]) {
-        blink.currentTime = delay + period * (turns + at);
-        const moved = -new DOMMatrix(getComputedStyle(strip).transform).f;
-        require(Math.abs(moved - rows * row) < 0.5, `a blink step lands on row ${rows} (moved ${moved.toFixed(2)}px, a row is ${row.toFixed(2)}px)`);
+      for (const blink of blinks) blink.pause();
+      for (const [at, look] of [[.0875, "half"], [.095, "shut"], [.125, "wide"], [.5, "open"]]) {
+        for (const blink of blinks) blink.currentTime = delay + period * (turns + at);
+        const shown = sheets.filter(sheet => getComputedStyle(sheet).opacity === "1").map(sheet => sheet.dataset.look);
+        require(shown.length === 1 && shown[0] === look, `a blink shows the ${look} eyes alone, not ${shown.join(" and ")}`);
       }
-      blink.currentTime = was; blink.play();
+      blinks.forEach((blink, index) => { blink.currentTime = was[index]; blink.play(); });
     }
     const rows = [...document.querySelectorAll(".mb-row svg.slime")];
     require(rows.length >= 3, "the list shows at least three slimes");

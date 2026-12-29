@@ -5,7 +5,7 @@
 R-UI-99/100 and R-PERF-03 through R-PERF-08 cover this cross-feature change.
 Idle and sleeping slimes retain their resting vector and costume with no animation strips or breathing loop. Sleeping keeps closed eyes.
 The pointer turns their eyes and nothing else (R-SLIME-05), and no frame is drawn while it rests. No state draws a droplet or a bubble; no detached elements, keyframes or sampled cel data remain.
-Active body motion and finite handover remain. Working needs only twelve cels.
+Active body motion and finite handover remain. Working needs only 24 cels; a moving slime has one body for each pose and at most four eyes, and its cels keep stepping while the page is busy ([members](members.md)).
 
 `window-visibility.ts` gates interval work independently of focus and refreshes
 active consumers once after a hidden-to-visible transition. The real main entry

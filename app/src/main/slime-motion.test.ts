@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CEL_RATE, GAZE_ROWS, LOOPS, MAX_CELS, MIN_CELS, PROP_ROWS, celCount, celsOf, gazeRows, loopState, sample } from './slime-motion';
+import { CEL_COLUMNS, CEL_RATE, LOOPS, MAX_CELS, celCount, celPlace, eyeLaps, loopState, sample } from './slime-motion';
 import { EYES } from './slime-eyes';
 import raw from './slime-motion-data';
 import { readFileSync } from 'node:fs';
@@ -59,20 +59,26 @@ test('every loop carries cels for about 24 frames a second, within the strip lim
   expect(celCount('searching')).toBe(48);
   expect(celCount('waiting')).toBe(48);
   expect(celCount('error')).toBe(48);
-  expect(celCount('working')).toBe(22);
-  expect(celCount('computer')).toBe(41);
-  expect(celCount('blocked')).toBe(43);
+  expect(celCount('working')).toBe(24);
+  expect(celCount('computer')).toBe(48);
+  expect(celCount('blocked')).toBe(48);
   for (const state of Object.keys(LOOPS) as (keyof typeof LOOPS)[]) {
     const cels = celCount(state);
-    expect(cels, state).toBeGreaterThanOrEqual(MIN_CELS);
     expect(cels, state).toBeLessThanOrEqual(MAX_CELS);
-    if (cels < MAX_CELS) expect(Math.abs(cels / LOOPS[state].body - CEL_RATE) * LOOPS[state].body, state).toBeLessThanOrEqual(.5);
-    expect(celsOf(state, 'body'), state).toBe(cels);
-    expect(celsOf(state, 'eyes'), state).toBe(gazeRows(state));
+    if (cels < MAX_CELS) expect(cels / LOOPS[state].body, state).toBeGreaterThanOrEqual(CEL_RATE);
+    expect(eyeLaps(state), state).toBe(state === 'computer' ? 2 : 1);
   }
-  expect(celsOf('searching', 'mark')).toBe(PROP_ROWS);
-  expect(celsOf('working', 'mark')).toBe(celCount('working'));
-  expect(gazeRows('searching')).toBe(GAZE_ROWS);
   expect(loopState('thinking')).toBe(false);
-  expect(gazeRows('working')).toBe(1);
+});
+
+test('a sheet is walked there and back, so the next cel is always one step away and no step has to happen together with another', () => {
+  for (const state of Object.keys(LOOPS) as (keyof typeof LOOPS)[]) {
+    const cels = celCount(state), places = Array.from({ length: cels }, (_, index) => celPlace(index));
+    expect(new Set(places.map(String)).size, state).toBe(cels);
+    expect(cels % (2 * CEL_COLUMNS), state).toBe(0);
+    places.forEach(([column, row], index) => {
+      const [nextColumn, nextRow] = places[(index + 1) % cels]!;
+      expect(Math.abs(nextColumn - column) + (nextRow === row ? 0 : 1), `${state} cel ${index}`).toBe(1);
+    });
+  }
 });

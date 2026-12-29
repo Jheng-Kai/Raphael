@@ -63,7 +63,7 @@
 .slime-surface { --slime-size: min(100cqw, 100cqh); --slime-drawn: 92px; --slime-unit: tan(atan2(var(--slime-size), var(--slime-drawn))); }
 .mb-preset-slime .slime-surface { --slime-size: round(84cqw, 1px); }
 .slime-loop-eyes { --slime-face-scale: 1.25; --slime-face-dx: -12.375; --slime-face-dy: -12; }
-.slime-cel-eye { translate: calc((var(--cel-row-x, 0) + var(--slime-face-dx)) * 1px) calc((var(--cel-row-y, 0) + var(--slime-face-dy)) * 1px); scale: var(--slime-face-scale); }
+.slime-cel-eye { translate: calc(var(--slime-face-dx) * 1px) calc(var(--slime-face-dy) * 1px); scale: var(--slime-face-scale); }
 @container (width <= 48px) {
   .slime-face, .slime-loop-eyes {
     --slime-face-scale: calc(round(calc(16.25 * var(--slime-unit)), 1) / (13 * var(--slime-unit)));
@@ -80,8 +80,6 @@
 .slime-surface[data-offscreen], .slime-surface[data-offscreen] * { animation: none !important; }
 html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window-hidden] *::after { animation-play-state: paused !important; }
 
-.slime-cels { display: block; width: 700%; height: 100%; transform-origin: 0 0; }
-.slime-cels > svg { display: block; width: 100%; height: 100%; }
 .slime-surface { position: relative; display: block; flex: none; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); contain: layout paint; overflow: clip; overflow-clip-margin: 100cqw; }
 
 @keyframes slime-idle-hide { from { visibility: visible; } to { visibility: hidden; } }
@@ -373,20 +371,16 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
 
 
 .slime-loop { display: none; position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; overflow: hidden; contain: layout paint; pointer-events: none; }
-.slime-loop .slime-cels { width: calc(100% * var(--loop-cels)); animation: slime-loop-x calc(var(--loop-body) * var(--slime-tempo)) steps(var(--loop-cels), end) var(--slime-delay) infinite both; }
-.slime-eye-cels { display: block; width: 100%; height: calc(100% * var(--loop-rows)); animation: slime-loop-y calc(var(--loop-eyes) * var(--slime-tempo)) steps(var(--loop-gaze), end) var(--slime-delay) infinite both; }
-.slime-loop-eyes:is([data-state="working"], [data-state="blocked"], [data-state="error"]) .slime-eye-cels { animation: none; }
-.slime-prop-cels { display: block; width: 100%; height: calc(100% * var(--loop-prop-rows)); animation: slime-loop-y calc(var(--loop-props) * var(--slime-tempo)) steps(var(--loop-prop-rows), end) calc(var(--slime-delay) + var(--loop-prop-delay)) infinite both; }
-.slime-prop-cels > svg { display: block; width: 100%; height: 100%; }
-.slime-blink-cels { display: block; width: 100%; height: 100%; }
-.slime-blink-cels > svg { display: block; width: 100%; height: 100%; }
-.slime-loop.has-blink .slime-blink-cels { animation: slime-loop-blink calc(5.3s * var(--slime-tempo)) steps(1, end) var(--slime-delay) infinite both; }
-@keyframes slime-loop-blink {
-  0%, 8%, 14%, 66%, 69.4%, 75.2%, 100% { transform: translateY(0%); }
-  8.5%, 11.2%, 66.5%, 68.6%, 69.9%, 72.4% { transform: translateY(calc(-100% / var(--loop-rows))); }
-  9%, 10%, 67%, 67.8%, 70.4%, 71.2% { transform: translateY(calc(-200% / var(--loop-rows))); }
-  12.4%, 73.6% { transform: translateY(calc(-300% / var(--loop-rows))); }
-}
+.slime-turn { display: block; width: 100%; height: 100%; animation: slime-loop-turn calc(var(--loop-body) * var(--slime-tempo) * 2 / var(--loop-rows)) linear var(--slime-delay) infinite both; }
+.slime-cels { position: relative; display: block; width: 600%; height: calc(100% * var(--loop-rows)); animation: slime-loop-rows-8 calc(var(--loop-body) * var(--slime-tempo)) linear var(--slime-delay) infinite both; }
+.slime-cels[data-rows="4"] { animation-name: slime-loop-rows-4; }
+.slime-cels svg { display: block; width: 100%; height: 100%; }
+.slime-sheet { position: absolute; inset: 0; animation: slime-loop-eyes-open calc(5.3s * var(--slime-tempo)) linear var(--slime-delay) infinite both; }
+.slime-sheet[data-look="half"] { animation-name: slime-loop-eyes-half; }
+.slime-sheet[data-look="shut"] { animation-name: slime-loop-eyes-shut; }
+.slime-sheet[data-look="wide"] { animation-name: slime-loop-eyes-wide; }
+.slime-sheet[data-look="first"] { animation-name: slime-loop-eyes-first; animation-duration: calc(var(--loop-body) * var(--slime-tempo) * 2); }
+.slime-sheet[data-look="second"] { animation-name: slime-loop-eyes-second; animation-duration: calc(var(--loop-body) * var(--slime-tempo) * 2); }
 @container (width <= 72px) {
   .slime-loop { display: block; }
   .slime-surface:has(> .slime-loop) > .slime { visibility: hidden; }
@@ -401,6 +395,12 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
 @container (width < 28px) {
   .slime-loop-body .slime-mark { transform: none; }
 }
+html[data-zoom-far] :is(.slime-turn, .slime-cels, .slime-sheet) { animation-timing-function: steps(1, end); }
+@media (min-resolution: 1.5dppx) {
+  @container (width > 40px) {
+    :is(.slime-turn, .slime-cels, .slime-sheet) { animation-timing-function: steps(1, end); }
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .slime-loop { display: none !important; }
   .slime-surface > .slime, .slime .slime-body, .slime .slime-eyes, .slime .slime-back, .slime .slime-marks { visibility: visible !important; }
@@ -410,13 +410,58 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes slime-loop-x {
-  from { transform: translateX(0%); }
-  to { transform: translateX(-100%); }
+@keyframes slime-loop-turn {
+  0%, 8.3332% { transform: translateX(0%); }
+  8.3333%, 16.6666% { transform: translateX(-100%); }
+  16.6667%, 24.9999% { transform: translateX(-200%); }
+  25%, 33.3332% { transform: translateX(-300%); }
+  33.3333%, 41.6666% { transform: translateX(-400%); }
+  41.6667%, 58.3332% { transform: translateX(-500%); }
+  58.3333%, 66.6666% { transform: translateX(-400%); }
+  66.6667%, 74.9999% { transform: translateX(-300%); }
+  75%, 83.3332% { transform: translateX(-200%); }
+  83.3333%, 91.6666% { transform: translateX(-100%); }
+  91.6667%, 100% { transform: translateX(0%); }
 }
-@keyframes slime-loop-y {
-  from { transform: translateY(0%); }
-  to { transform: translateY(-100%); }
+@keyframes slime-loop-rows-4 {
+  0%, 24.9999% { transform: translateY(0%); }
+  25%, 49.9999% { transform: translateY(-25%); }
+  50%, 74.9999% { transform: translateY(-50%); }
+  75%, 100% { transform: translateY(-75%); }
+}
+@keyframes slime-loop-rows-8 {
+  0%, 12.4999% { transform: translateY(0%); }
+  12.5%, 24.9999% { transform: translateY(-12.5%); }
+  25%, 37.4999% { transform: translateY(-25%); }
+  37.5%, 49.9999% { transform: translateY(-37.5%); }
+  50%, 62.4999% { transform: translateY(-50%); }
+  62.5%, 74.9999% { transform: translateY(-62.5%); }
+  75%, 87.4999% { transform: translateY(-75%); }
+  87.5%, 100% { transform: translateY(-87.5%); }
+}
+@keyframes slime-loop-eyes-open {
+  0%, 8.4999%, 14%, 66.4999%, 69.4%, 69.8999%, 75.2%, 100% { opacity: 1; }
+  8.5%, 13.9999%, 66.5%, 69.3999%, 69.9%, 75.1999% { opacity: 0; }
+}
+@keyframes slime-loop-eyes-half {
+  8.5%, 8.9999%, 11.2%, 12.3999%, 66.5%, 66.9999%, 68.6%, 69.3999%, 69.9%, 70.3999%, 72.4%, 73.5999% { opacity: 1; }
+  0%, 8.4999%, 9%, 11.1999%, 12.4%, 66.4999%, 67%, 68.5999%, 69.4%, 69.8999%, 70.4%, 72.3999%, 73.6%, 100% { opacity: 0; }
+}
+@keyframes slime-loop-eyes-shut {
+  9%, 11.1999%, 67%, 68.5999%, 70.4%, 72.3999% { opacity: 1; }
+  0%, 8.9999%, 11.2%, 66.9999%, 68.6%, 70.3999%, 72.4%, 100% { opacity: 0; }
+}
+@keyframes slime-loop-eyes-wide {
+  12.4%, 13.9999%, 73.6%, 75.1999% { opacity: 1; }
+  0%, 12.3999%, 14%, 73.5999%, 75.2%, 100% { opacity: 0; }
+}
+@keyframes slime-loop-eyes-first {
+  0%, 49.9999% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes slime-loop-eyes-second {
+  50%, 100% { opacity: 1; }
+  0%, 49.9999% { opacity: 0; }
 }
 
 @supports not (overflow-clip-margin: 1px) {

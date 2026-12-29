@@ -240,13 +240,22 @@ element's CSS `transform` and `transform-origin` by it, while the `transform` at
 `scale` properties keep the drawing's units. A CSS transform on the eye cels against attributes on the body cels would put the eyes of cel n n tenths of a cel off at 110 % and slide a working slime's eyes out of its body and back in
 every loop (at 100 % nothing shows). Each eye strip has a group per body cel whose `transform` attribute holds the
 cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through
-`translate` and `scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
-`slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
+`translate` and `scale` (`.slime-cel-eye`, `slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
 is plain numbers made into pixels only where they are worn, since WebKit hands a registered length on already zoomed and
 zooms it again where it is used; for the same reason the unit is the registered size over the registered drawn size
 (`--slime-drawn`), never over a plain 92px. The vector's small face takes `translate` and `scale` too. Checked in a
 WKWebView with `pageZoom` 0.8, 1, 1.1 and 1.3 (working and searching strips, still faces); `slime.test.ts` checks that
-the new placement lands every eye where the strip's own drop put it and that no face or eye cel takes a CSS transform.
+every eye cel stands exactly where its body cel stands and that no face or eye cel takes a CSS transform.
+
+A moving slime's cels lie on sheets of six columns, one body for each pose (`celPlace` in `slime-motion.ts`: each row is
+walked there and back, so the next cel is always one step away). `.slime-turn` moves the sheet across and `.slime-cels`
+down, both in linear time over keyframes that stand still, so WebKit's compositor plays them and a slime keeps moving
+while the window's own thread is busy; `steps()` runs on that thread and freezes with it. The eyes of a searching slime
+are four sheets (open, half, shut, wide) and those of one at the computer two (its second look), shown one at a time by
+opacity (`.slime-sheet`). A layer above 2048 device pixels a side is painted in tiles that can arrive late, so a window
+zoomed past 200 % (`data-zoom-far` on the page, `window-zoom.ts`) and a face above 40 px on a sharp screen step on the
+page itself. Look at working, searching and at-the-computer slimes at 28 and 40 px while a long reply is drawn, at 100 %,
+140 % and 250 %: none stops, jumps or misses a part.
 
 ## Quiet resting poses
 
@@ -255,7 +264,7 @@ Idle and sleeping use one still original vector at every size, without animation
 strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. The
 pointer turns the eyes and nothing else (R-SLIME-05). No state draws a detached
 droplet or bubble, and there are no elements, keyframes or sampled data for them.
-Working retains its 900ms body loop with twelve cels; other body timing is unchanged.
+Working retains its 900ms body loop with 24 cels, its eyes in the same beat; other body timing is unchanged.
 Hidden documents pause animations in phase; offscreen surfaces and descendants
 retain `animation: none !important` to avoid long-thread freezes.
 

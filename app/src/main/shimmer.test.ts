@@ -103,6 +103,26 @@ test("the light's place never depends on how long the words are: it moves in pix
   }
 });
 
+test("short words are not left without a light: the same light comes back twice as often, in step with the clock of every other light", () => {
+  const short = /\n@container light \(width <= (\d+)px\) \{\n([\s\S]*?)\n\}/.exec(css)!, widest = Number(short[1]);
+  const inside = (selector: string): string => new RegExp(`${escape(selector)} \\{([^}]*)\\}`).exec(short[2]!)![1]!;
+  expect(rule(".shimmer-mask")).toContain("container: light / inline-size;");
+  const band = inside(".shimmer-band"), copy = inside(".shimmer-copy");
+  const tile = px(/mask-size: ([\d.]+px) 100%;/.exec(band)![1]!), shift = px(/mask-position: ([\d.]+px) 0;/.exec(band)![1]!);
+  const long = px(/\/ ([\d.]+px) 100% repeat-x;/.exec(rule(".shimmer-band"))![1]!);
+  expect([insetRight(band), insetRight(copy)]).toEqual([-tile, tile]);
+  expect([travel("ra-shimmer-short"), travel("ra-shimmer-copy-short")]).toEqual([[-tile, 0], [tile, 0]]);
+  for (const declarations of [band, copy]) expect(declarations).toContain(`animation-duration: ${SWEEP_MS * tile / long / 1000}s;`);
+  expect([/animation-name: ([\w-]+);/.exec(band)![1], /animation-name: ([\w-]+);/.exec(copy)![1]]).toEqual(["ra-shimmer-short", "ra-shimmer-copy-short"]);
+  const wrap = (value: number, by: number): number => ((value % by) + by) % by;
+  for (let now = 0; now < SWEEP_MS; now += 50) {
+    const far = long * (now / SWEEP_MS) - long / 2, near = tile * wrap(now * long / (SWEEP_MS * tile), 1) - tile + shift + tile / 2;
+    expect(wrap(far - near + 1e-6, tile)).toBeCloseTo(0, 4);
+  }
+  expect(widest).toBeGreaterThanOrEqual(tile);
+  expect(tile - 112).toBeLessThan(100);
+});
+
 test("the light's copy is laid out as the words are: the same box, cut short or wrapped the same way, at the words' full colour over dimmed words, and in the strongest text colour on the live line and a step", () => {
   const copy = rule(".shimmer-copy");
   expect(rule(".shimmer-mask")).toContain("inset: 0;");

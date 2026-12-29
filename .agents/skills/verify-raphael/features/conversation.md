@@ -3779,7 +3779,7 @@ Diagram theme versions retain token-derived rerendering without repeated style
 reads on unrelated messages. Cover rich-code, rich-diagram and rich-source.
 Thinking/searching plain bodies and printed marks do not allocate a second body
 axis for nonexistent independent marks; animated character marks retain that
-axis. The twelve body poses, eye/blink grid, loop periods and phases are unchanged.
+axis. Every pose has one body and its eyes at the same place on their own sheet; loop periods and phases are unchanged.
 Repeated state/drawing geometry uses a 16-entry LRU of inert parsed templates;
 each surface gets independent clones and per-instance colour/phase. Do not
 reparse identical strips for every member, or retain an unbounded DOM cache.
