@@ -295,6 +295,10 @@ In `message-selection.test.ts`, selected rows without a header paste as TSV or a
 - **A note to itself is no reply (R-TEXT-05).** In a Chinese, Japanese or Korean conversation, English planning that leads a reply
   (`brain/reasoning.py::split_notes`) is taken off in the CLI loop (`_publish`, `_unthought`) and where every reply is stored
   (`AgentService._message`). "The user must …" with no step of its own beside it (`_OWN_STEP`) is a statement and stays. Tests: `core/tests/agent/test_output_hygiene.py`.
+- **No line between two messages (R-TEXT-01).** Versions before `send_message` had a model write `<<<next message>>>` between two messages, and a resumed
+  conversation still holds it. `brain/reasoning.py::without_breaks` turns it into a paragraph in `Delivery.send` and the CLI and API answers (both through
+  `spoken`, with the reasoning and control tags), in `parse_reply`, and where saved turns, messages and room reports are read. Tests:
+  `core/tests/brain/test_reasoning.py`, `core/tests/agent/test_send_message.py`.
 - **No reply fields in the words (R-TEXT-09).** A reply whose words end with the rest of its own object (`","messages":[…],"memory":[],"need":""}`), as a ChatGPT
   sign-in model has written, is shown without it; authored JSON stays. Core-only: `core/tests/agent/test_reply_envelopes.py`.
 - **The outermost frame wins (R-TEXT-06).** `parse_reply` takes the 《答。…》 frame off the whole authored message before it is cut into

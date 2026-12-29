@@ -2,6 +2,7 @@ import re
 import unicodedata
 from copy import deepcopy
 
+from ..brain.reasoning import spoken
 from ..worker.loop import ToolOutcome
 from .answers import Reply, incomplete_reply, parse_reply
 from .failure import AgentFailure
@@ -121,8 +122,9 @@ def _offer(arguments):
 
 
 class Delivery:
-    def __init__(self, publish, *, piece=False, quiet=False, woken=False, offers=False, prefix="", waiting=lambda: False):
+    def __init__(self, publish, *, piece=False, quiet=False, woken=False, offers=False, prefix="", language="en", waiting=lambda: False):
         self.publish = publish
+        self.language = language
         self.accept_closing = False
         self.offers = offers
         self.definition = _WITH_OPTIONS if offers else _PLAIN
@@ -208,6 +210,8 @@ class Delivery:
         if not isinstance(arguments, dict):
             arguments = {}
         message = arguments.get("message")
+        if isinstance(message, str):
+            message = spoken(message, self.language)[0]
         key = identifier, message
         if isinstance(message, str) and key in self.receipts:
             return self.receipts[key]

@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from ..brain.model_ref import short_name
 from ..brain.openrouter import OpenRouterError
 from ..brain.prompt_cache import cache_options
-from ..brain.reasoning import split_notes, split_reasoning
+from ..brain.reasoning import spoken
 from ..conversation_language import in_language
 from ..brain.providers.base import ModelProvider
 from ..brain.windows import remember
@@ -62,7 +62,7 @@ class NarratedLoop:
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
         self.language, self.plain = language, plain
-        self.delivery = Delivery(reply, offers=offers, prefix=PREFIXES[language].answer) if reply else None
+        self.delivery = Delivery(reply, offers=offers, prefix=PREFIXES[language].answer, language=language) if reply else None
         self.system = system + (self.delivery.rules if self.delivery else "")
         self.user, self.tools = user, list(tools)
         if self.delivery:
@@ -332,8 +332,7 @@ class NarratedLoop:
             return parse_reply(words, self.language, plain=True, long=True)
         if outcome.status != "done":
             if self.cut and outcome.kind == "failed" and self.delivery and not self.delivery.sent:
-                words, self.cut = split_reasoning(self.cut)[0], ""
-                words = split_notes(words, self.language)[0].strip()
+                words, self.cut = spoken(self.cut, self.language)[0].strip(), ""
                 if words and in_language(words, self.owner_language):
                     self.delivery.answered(words + "…", self.language, plain=self.plain, incomplete=False)
             if self.last_failure is not None and outcome.kind == "failed":

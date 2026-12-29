@@ -517,7 +517,7 @@ class TaskRun:
         if task.mode in ("consult", "work"):
             return ""
         piece = task.mode == "delegate"
-        self.delivery = Delivery(self._reply, piece=piece, prefix=PREFIXES[self.language].notice,
+        self.delivery = Delivery(self._reply, piece=piece, prefix=PREFIXES[self.language].notice, language=self.language,
                                  quiet=bool(task.routine_id or task.room_id), woken=task.dispatch_policy == "alarm" and not task.room_id,
                                  waiting=lambda: self.cancelled or self.waiting is not None)
         if task.turn_id and not piece:
