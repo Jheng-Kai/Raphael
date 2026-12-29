@@ -466,7 +466,7 @@ test("the empty side composer takes focus and Stop belongs to its own question a
   expect(document.activeElement).toBe(field);
   expect($(".side-chat .thread").children).toHaveLength(0);
   expect(cancelGesture().hasTarget()).toBe(false);
-  expect(!$(".side-chat .cmp-mode").hidden && !$(".side-chat .cmp-attach").hidden).toBe(true);
+  expect($(".side-chat .cmp-mode").hidden && !$(".side-chat .cmp-attach").hidden).toBe(true);
   write("Which time?", field);
   field.closest("form")!.requestSubmit(); await flush();
   write("Still typing", field);

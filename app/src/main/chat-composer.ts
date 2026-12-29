@@ -250,12 +250,6 @@ export function permissionWordFits(row: { room: number; fixed: number; gaps: num
   return row.room + (row.shown ? 0.5 : -1) >= row.fixed + row.gaps + row.modeWide + row.modelNeed;
 }
 
-export function composerSqueeze(row: { room: number; need: number; folder: number; level: number; folderShown: boolean; levelShown: boolean }): { folder: boolean; level: boolean } {
-  const over = (need: number, shown: boolean): boolean => need > row.room + (shown ? 0.5 : -1);
-  const folder = row.folder > 0 && over(row.need + row.folder + row.level, row.folderShown);
-  return { folder, level: row.level > 0 && over(row.need + (folder ? 0 : row.folder) + row.level, row.levelShown) };
-}
-
 function fitComposerRow(bar: HTMLElement): () => void {
   if (typeof ResizeObserver !== "function") return () => {};
   const mode = bar.querySelector<HTMLElement>(".cmp-mode")!, word = mode.querySelector<HTMLElement>("span")!, model = bar.querySelector<HTMLElement>(".cmp-model")!;
@@ -264,19 +258,6 @@ function fitComposerRow(bar: HTMLElement): () => void {
   const width = (element: Element): number => element.getBoundingClientRect().width;
   const wide = (button: HTMLElement, label: HTMLElement, hidden: boolean): number =>
     width(button) + (hidden && width(button) > 0 ? (parseFloat(getComputedStyle(button).columnGap) || 0) + width(label) : 0);
-  let folderWide = 0, levelWide = 0;
-  const squeeze = (narrow: boolean, modelNeed: number): void => {
-    const folder = bar.querySelector<HTMLElement>(".cmp-folder"), level = model.querySelector<HTMLElement>(".mp-tlevel");
-    const folderOut = !!folder?.hasAttribute("data-squeezed"), levelOut = model.hasAttribute("data-squeezed");
-    const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
-    if (folder && !folderOut && width(folder) > 0) folderWide = width(folder) + gap;
-    if (level && !levelOut && width(level) > 0) levelWide = width(level) + (parseFloat(getComputedStyle(level.parentElement!).columnGap) || 0);
-    const rest = [...bar.children].filter(child => child !== folder && child !== model && width(child) > 0);
-    const need = rest.reduce((sum, child) => sum + width(child), 0) + rest.length * gap + modelNeed - (levelOut ? 0 : levelWide);
-    const out = narrow ? composerSqueeze({ room: bar.clientWidth, need, folder: folder?.hidden ? 0 : folderWide, level: level ? levelWide : 0, folderShown: !folderOut, levelShown: !levelOut }) : { folder: false, level: false };
-    if (folder && out.folder !== folderOut) folder.toggleAttribute("data-squeezed", out.folder);
-    if (out.level !== levelOut) model.toggleAttribute("data-squeezed", out.level);
-  };
   const fit = (): void => {
     if (!bar.isConnected || !bar.clientWidth || bar.closest("[data-recording]")) return;
     const hidden = mode.hasAttribute("data-word-hidden");
@@ -293,7 +274,6 @@ function fitComposerRow(bar: HTMLElement): () => void {
     const fits = permissionWordFits({ room: bar.clientWidth, fixed, gaps, modeWide, modelNeed, shown: !hidden });
     if (fits === hidden) mode.toggleAttribute("data-word-hidden", !fits);
     for (const button of work) button.toggleAttribute("data-word-hidden", !fits);
-    squeeze(!fits, modelNeed);
   };
   const sizes = new ResizeObserver(fit);
   for (const element of [bar, bar.querySelector(".cmp-pair")!, word, model, ...work, ...labels]) sizes.observe(element);
@@ -331,7 +311,7 @@ interface ComposerPages {
 }
 
 export function createChatComposer(options: { placeholder(): string; sideChat?: boolean; holdToTalk?(): boolean; history?(): Promise<readonly string[]>; voiceScope?(): string | object | undefined; handOver?(keep: boolean): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | object | undefined; stopTask?(): Promise<void>; member?: MemberToolsHost & { mentions?(input: HTMLTextAreaElement): void | (() => void) } }) {
-  const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML(!!options.member, !!options.member);
+  const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML(false, !!options.member);
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning = bindComposerLearning(input), pageDraft = bindPageComposer(input);
   bindComposerHistory(input, () => options.history?.() ?? Promise.resolve([]), pageDraft);
@@ -479,7 +459,9 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
   const prediction = options.member && bindComposerPrediction(input);
   const stopMentions = options.member?.mentions?.(input);
   if (!tools) attach.addEventListener("click", pickFiles);
-  const stopMode = tools ? undefined : bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!), stopRow = bindComposerRow(el);
+  const mode = el.querySelector<HTMLElement>(".cmp-mode")!;
+  mode.hidden = !!options.sideChat;
+  const stopMode = options.sideChat ? undefined : bindActionMode(mode), stopRow = bindComposerRow(el);
   const chips = el.querySelector<HTMLElement>(".cmp-file")!;
   const removeFile = (id: number): void => {
     const removed = files.find(file => file.id === id);
@@ -540,7 +522,7 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
   const stopCancel = cancelGesture().register(() => (options.sideChat ? el.contains(document.activeElement) : !pending.busy) && !speech.phase && taskState !== "idle" ? {
     key: `composer:${revision}:${taskState}`, button: speech.stop, hint: t("common.cancelAgain"), cancel: () => speech.stop.click(),
   } : null);
-  const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); tools?.brain.draw(); });
+  const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); });
   draw();
   const dispose = (): void => {
     if (disposed) return;

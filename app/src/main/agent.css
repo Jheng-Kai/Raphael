@@ -477,7 +477,6 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 .cmp-model:empty + .cmp-pair { margin-inline-start: auto; }
 .composer .btn.cmp-mode { position: relative; overflow: hidden; gap: var(--sp-1); height: var(--h-tab); min-height: var(--h-tab); padding-inline: var(--sp-2); border-color: var(--key-edge); border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; }
 .composer .btn.cmp-mode[data-word-hidden] > span { position: absolute; visibility: hidden; }
-.composer .btn.cmp-folder[data-squeezed], .composer .cmp-model[data-squeezed] .mp-tlevel { display: none; }
 .composer .btn.cmp-mode:hover:not(:disabled) { color: var(--text); }
 .composer .btn.cmp-mode:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
 .composer .btn.cmp-mode .i { width: 16px; height: 16px; }

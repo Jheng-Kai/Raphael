@@ -111,7 +111,7 @@ import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../gro
 import { bindComposerVoice } from "../composer-voice";
 import { bindComposerPrediction, bindComposerRow, bindPageComposer, composerFailure, composerHTML, openWaitingFileMenu } from "../chat-composer";
 import { mountRichField, richFieldOf } from "../composer-rich-field";
-import { mountMemberTools } from "../composer-member";
+import { mountMemberSettings, mountMemberTools } from "../composer-member";
 
 import { bindComposerHistory } from "../composer-history";
 import { bindComposerLearning, learnComposerCorrections } from "../composer-learning";
@@ -195,8 +195,8 @@ export function createAgent(app: AppContext, places?: {
   let unreadFrom: number | null = null, lineFrom: number | null = null;
   let unreadCaptured = false;
   let openingThread = true;
-  let composerBrain: ReturnType<typeof mountMemberTools>["brain"] | undefined;
-  let composerFolder: ReturnType<typeof mountMemberTools>["folder"] | undefined;
+  let composerBrain: ReturnType<typeof mountMemberSettings>["brain"] | undefined;
+  let composerFolder: ReturnType<typeof mountMemberSettings>["folder"] | undefined;
   const chosenConversations = new Map<number, number>();
   let unreadStatusVisit: number | undefined;
   const contextReading = createContextReading({ usageContext: async id => api.usageContext(id), changed: () => members.refreshContext() });
@@ -547,11 +547,11 @@ export function createAgent(app: AppContext, places?: {
     member: () => members.member(), update: (id, patch, origin) => members.update(id, patch, origin),
     app: { go: (page, argument) => app.go(page, argument), onEvent: handler => app.onEvent(handler) },
     manage: manageMember, commands: commandRunner, scope: app, skillsRead: () => { presentationVersion++; render(); },
-    brainChanged: () => { drawModelLine(); greetIfSilent(); drawQuotas(); },
   }, () => { picker.value = ""; picker.click(); });
   const slashMenu = tools.slash;
-  composerFolder = tools.folder;
-  composerBrain = tools.brain;
+  ({ folder: composerFolder, brain: composerBrain } = mountMemberSettings(composer, () => members.member(), {
+    onEvent: handler => app.onEvent(handler), changed: () => { drawModelLine(); greetIfSilent(); drawQuotas(); },
+  }));
   const attachButton = composer.querySelector<HTMLElement>(".cmp-attach")!;
   bindComposerRow(composer);
   modelHost.addEventListener("click", event => { if ((event.target as Element).closest("[data-model-missing]")) composer.querySelector<HTMLButtonElement>(".cmp-model .mp-trigger")?.click(); });

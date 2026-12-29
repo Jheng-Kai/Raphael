@@ -568,7 +568,6 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   }
   return {
     setQuote, take,
-    redraw() { composer.tools?.brain.draw(); composer.tools?.folder.draw(); },
     refresh(rows: Saved[]) {
       if (!chat || posting) return;
       if (rows.some(row => row.chat_id === chat)) void read();
@@ -654,7 +653,6 @@ export function createSideChats(panel: HTMLElement, member: () => Member, people
       scope = { member_id, conversation_id };
       void load();
     } else if (locale !== getLocale() || (chats.length && !section.isConnected)) show();
-    thread?.redraw();
   }
   function open(question?: string, chat?: string, quote?: MessageQuote): void {
     sync();

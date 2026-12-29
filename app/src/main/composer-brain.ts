@@ -20,7 +20,6 @@ import { findsName } from "./find-match";
 const SEARCH_FROM = 12;
 const GROUPS = ["subscriptions", "api", "local"] as const;
 const MODEL_WAIT_TRIES = 20, MODEL_WAIT_MS = 2000;
-const PICKED = "raphael:member-model";
 const CHANGES: readonly MainEvent["type"][] = ["SettingsChanged", "BrainsChanged", "ProvidersChanged"];
 type View = "now" | "models" | "sources";
 const defaultLevel = (model: CatalogModel): string => model.default_effort ?? orderedEfforts(model.reasoning_efforts ?? [])[0] ?? "";
@@ -33,7 +32,7 @@ export interface ComposerBrainHost {
 const addSourceHTML = (cls: string): string =>
   btn(`${ico("plus")}<span>${esc(t("providers.add"))}</span>`, cls, ' data-missing-repair="models" data-missing-resource="connect"');
 
-export function mountComposerBrain(slot: HTMLElement, member: () => Member, host: ComposerBrainHost = {}): { draw(): void; reload(): void; answerChosen(): boolean | undefined; fastOff(): string; destroy(): void } {
+export function mountComposerBrain(slot: HTMLElement, member: () => Member, host: ComposerBrainHost = {}): { draw(): void; reload(): void; answerChosen(): boolean | undefined; fastOff(): string } {
   let catalog: ModelCatalog | null = knownCatalog(), clis: CliBrain[] = knownClis(), answerModel = "", settingsRead = false, generation = 0;
   let providers: ModelProvider[] | undefined, chatgpt: ChatGptStatus | null | undefined;
   let menu: HTMLElement | null = null, source = "", query = "", view: View = "now";
@@ -120,7 +119,6 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
           if (opened === menu) then?.();
         }
         paintButton(); paintMenu(); host.changed?.();
-        window.dispatchEvent(new Event(PICKED));
       } catch (error) {
         refusals.set(who.id, refusedBefore + 1);
         wanted.delete(who.id);
@@ -424,16 +422,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     draw();
     host.changed?.();
   }
-  const stopEvents = host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload("optional"); });
-  window.addEventListener(PICKED, draw);
+  host.onEvent?.(event => { if (CHANGES.includes(event.type)) void reload("optional"); });
   draw(); void reload("optional");
   const answerChosen = (): boolean | undefined => settingsRead ? !!answerModel.split("?effort=")[0] : undefined;
-  const destroy = (): void => {
-    generation++;
-    clearTimeout(modelTimer);
-    if (typeof stopEvents === "function") stopEvents();
-    window.removeEventListener(PICKED, draw);
-    if (menu?.isConnected) closeMenu();
-  };
-  return { draw, reload: () => void reload(), answerChosen, fastOff, destroy };
+  return { draw, reload: () => void reload(), answerChosen, fastOff };
 }

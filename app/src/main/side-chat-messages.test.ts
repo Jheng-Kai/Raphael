@@ -13,7 +13,6 @@ const api = vi.hoisted(() => Object.fromEntries([
 vi.mock("./api", () => api);
 
 import { Cleared } from "./cleared";
-import { composerSqueeze } from "./chat-composer";
 import { createAgent } from "./pages/agent";
 import { setLocale, t } from "./i18n";
 import { closeMenu } from "./ui";
@@ -243,11 +242,14 @@ test("a side message is replied to in the side box", async () => {
   expect($(".side-chat .cmp-quote").textContent).toContain("question 2");
 });
 
-test("the side composer offers the main composer's parts and keeps the main conversation's commands out", async () => {
+test("the side composer has the slash menu, and folder, permission and model are chosen in the main conversation alone", async () => {
   await open([turn(2)]);
-  expect($(".side-chat .cmp-mode").hidden).toBe(false);
-  expect($(".side-chat .cmp-folder")).toBeTruthy();
-  expect($(".side-chat .cmp-model .mp-trigger")).toBeTruthy();
+  expect($(".side-chat .cmp-mode").hidden).toBe(true);
+  expect($(".side-chat .cmp-folder")).toBeNull();
+  expect($(".side-chat .cmp-model").childElementCount).toBe(0);
+  expect($(".page-agent .cmp-mode").hidden).toBe(false);
+  expect($(".page-agent .cmp-folder")).toBeTruthy();
+  expect($(".page-agent .cmp-model .mp-trigger")).toBeTruthy();
   write("/");
   await flush();
   const offered = $("#app-popover.slash-menu").textContent!;
@@ -276,13 +278,6 @@ test("a change of a side turn redraws its chat", async () => {
   tell({ type: "SideChatChanged", member_id: 3, conversation_id: 31, chat_id: "one" });
   await flush();
   expect($(".side-chat .thread").textContent).toContain("Finished now");
-});
-
-test("a narrow composer row lets the folder button give way first, then the model's effort word", () => {
-  const row = { need: 260, folder: 30, level: 40, folderShown: true, levelShown: true };
-  expect(composerSqueeze({ ...row, room: 330 })).toEqual({ folder: false, level: false });
-  expect(composerSqueeze({ ...row, room: 310 })).toEqual({ folder: true, level: false });
-  expect(composerSqueeze({ ...row, room: 280 })).toEqual({ folder: true, level: true });
 });
 
 test("an expired sign-in is renewed from the side answer that met it, as in the main conversation", async () => {
