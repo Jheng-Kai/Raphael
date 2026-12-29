@@ -277,4 +277,4 @@ async def test_without_a_computer_of_its_own_the_member_is_told_to_say_so_and_ne
     offered = names(client.chat_calls[0]["tools"])
     assert not offered & PC_TOOLS and not [n for n in offered if n.startswith("computer__")]
     system = prompt_of(client.chat_calls[0])
-    assert "say so plainly; promise none" in system and "never the owner's browser unless they name this computer" in system
+    assert "say so plainly; promise none" in system and "on the owner's desktop only if they name this computer or only it can" in system
