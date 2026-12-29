@@ -1,26 +1,6 @@
 import { scene, check } from "./steps.mjs";
 
-const LONG = "1. 建立範例帳號並登入測試控制台。 2. 若範例設定需要金鑰，前往「Settings → Project Settings → API Keys」複製。" +
-  "[範例指南](https://example.test/setup) 3. 將測試金鑰填入範例欄位，再回到連結卡查看測試結果。" +
-  "此處僅使用虛構資料，請勿填入任何真實帳號或金鑰。";
-
 export default [{
-  ...scene("overlay-long-answer", "A long voiced answer with an address: the corner tells it a page of about two lines at a time, with no address, inside its window", [
-    { action: "advance-time", ms: 1200 }, check("overlay-pages"),
-  ], { overlayEvents: [
-    { type: "settings", px: 96, subtitles: "on", language: "zh-TW" },
-    { type: "say", prefix: "答", text: LONG, hold: true },
-  ] }), entry: "overlay.html", ready: ".subs.on .sub-line",
-}, {
-  ...scene("overlay-step", "Spoken question latest public step in the existing subtitle position", [
-    { action: "advance-time", ms: 1200 }, check("overlay-step"), check("overlay-working-no-stop"),
-  ], { overlayEvents: [
-    { type: "settings", px: 96, subtitles: "on", language: "zh-TW" },
-    { type: "show", mode: "listening" },
-    { type: "mode", mode: "thinking", quiet: true },
-    { type: "step", text: "《告。正在查看今天下午的行程。》", language: "zh-TW" },
-  ] }), entry: "overlay.html",
-}, {
   ...scene("overlay-mic-quiet", "A recording whose microphone gives no sound says so beside the listening emblem while it goes on", [
     { action: "advance-time", ms: 1500 }, check("overlay-mic-quiet"),
     { action: "overlay-event", event: { type: "frameprobe", id: 990001, hidden: false, watch_end: false } },
@@ -42,17 +22,6 @@ export default [{
     { type: "show", mode: "listening" },
     { type: "level", value: 0.5 },
   ] }), entry: "overlay.html", ready: "#emblem",
-}, {
-  ...scene("overlay-held-answer", "A spoken answer held through a dictation is told in the corner once the dictation has completed", [
-    { action: "advance-time", ms: 2500 }, check("overlay-held-answer"),
-  ], { overlayEvents: [
-    { type: "settings", px: 96, subtitles: "on", language: "zh-TW" },
-    { type: "show", mode: "listening" },
-    { type: "mode", mode: "thinking" },
-    { type: "progress", stage: "done", done: 0, total: 0, audio_seconds: 0 },
-    { type: "complete" },
-    { type: "say", prefix: "答", text: "台北現在二十四度。" },
-  ] }), entry: "overlay.html", ready: ".subs.on .sub-line",
 }, ...[["gold", "《告。一切正常。本月額度已使用 6%。》"], ["angry", "《否。未偵測到麥克風。請接上裝置，再到「設定 › 聽寫與快捷鍵 › 麥克風」選擇。》"]].map(([mood, line]) => ({
   ...scene(`overlay-emblem-${mood}`, `Raphael's emblem drawn as vectors, ${mood === "gold" ? "in its gold for a report" : "red while it refuses"}`, [
     { action: "advance-time", ms: 1500 }, check(`overlay-emblem-${mood}`),

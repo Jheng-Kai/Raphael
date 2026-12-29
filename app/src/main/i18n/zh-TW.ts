@@ -514,7 +514,6 @@ export const zhTW = {
   "desktop.member": "正在操作電腦",
   "desktop.unavailable": "電腦目前無法使用，請再試一次",
   "common.showAll": "查看全部",
-  "common.showLess": "收合",
   "common.cancelAgain": "再按一次取消",
   "handoff.forwarded": "已轉交給 {p0}",
   "handoff.queued": "已排隊", "handoff.running": "執行中", "handoff.waiting": "等待結果",

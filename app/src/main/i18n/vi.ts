@@ -646,7 +646,6 @@ export const vi = {
   "desktop.member": "Đang thao tác trên máy tính",
   "desktop.unavailable": "Máy tính không khả dụng; thử lại",
   "common.showAll": "Xem tất cả",
-  "common.showLess": "Hiện ít hơn",
   "chat.showLess": "Hiện ít hơn",
   "common.cancelAgain": "Nhấn lần nữa để hủy",
   "handoff.forwarded": "Đã chuyển cho {p0}",

@@ -646,7 +646,6 @@ export const ko = {
   "desktop.member": "컴퓨터를 조작하는 중",
   "desktop.unavailable": "컴퓨터를 사용할 수 없습니다. 다시 시도하세요",
   "common.showAll": "전체 보기",
-  "common.showLess": "간략히 보기",
   "chat.showLess": "간략히 보기",
   "common.cancelAgain": "취소하려면 다시 누르세요",
   "handoff.forwarded": "{p0}에게 전달함",

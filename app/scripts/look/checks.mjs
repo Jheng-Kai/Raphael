@@ -7512,61 +7512,22 @@ export function checkRendered(name, context = {}) {
     require(visible(button),"the targeted Stop is visibly armed");
     import('/src/shared/cancel-gesture.ts').then(({ cancelGesture }) => clearTimeout(cancelGesture().timer));
     require(button.dataset.cancelHint === "再按一次取消", "the cancellation hint follows the interface language");
-    if (button.matches("canvas")) { require(!visible(document.querySelector("#overlay-stop")), "the emblem is armed because no Stop stands beside the question"); return {check:name,target:"emblem"}; }
     require(getComputedStyle(button,"::before").content === '"Esc"',"Esc replaces the Stop glyph");
     require(button.classList.contains("task-action"),"Stop shares the Send action component");
     const send=button.closest('form')?.querySelector('.cmp-send');
     if(send)require(getComputedStyle(send).color===getComputedStyle(button).color,"Stop and Send have exactly the same color");
-    require(!(window.__look?.calls ?? []).some(call=>["agent_retract","overlay_cancel"].includes(call.command)||["rooms.stop","worker.cancel","agent.history.stop"].includes(call.method)||call.command==="window_hotkey"&&call.kind==="cancel"),"first Escape performs no cancellation");
+    require(!(window.__look?.calls ?? []).some(call=>call.command==="agent_retract"||["rooms.stop","worker.cancel","agent.history.stop"].includes(call.method)||call.command==="window_hotkey"&&call.kind==="cancel"),"first Escape performs no cancellation");
     require(![...document.querySelectorAll(".message-tooltip")].some(visible),"the Escape hint replaces the ordinary Stop tooltip");
     return {check:name,hint:button.dataset.cancelHint};
   }
-  if(name === "cancel-native-result" || name === "cancel-overlay-result" || name === "cancel-recording-result") {
-    const command=name==="cancel-overlay-result"?"overlay_cancel":"window_hotkey";
-    require(window.__look.calls.filter(call=>call.command===command&&(command!=="window_hotkey"||(name==="cancel-recording-result"?["cancel","cancel_key"]:["cancel"]).includes(call.kind))).length===1,name === "cancel-recording-result" ? "one Escape cancels recording or STT once" : "only the second Escape cancels once");
+  if(name === "cancel-native-result" || name === "cancel-recording-result") {
+    require(window.__look.calls.filter(call=>call.command==="window_hotkey"&&(name==="cancel-recording-result"?["cancel","cancel_key"]:["cancel"]).includes(call.kind)).length===1,name === "cancel-recording-result" ? "one Escape cancels recording or STT once" : "only the second Escape cancels once");
     require(!document.querySelector('[data-cancel-armed]'),"the armed state ends with cancellation");return {check:name};
   }
   if(name === "deleted-view") {
     require(!document.querySelector(".toast"), "the closed view is the success feedback");
     require(![...document.querySelectorAll('.au-room-pane, .au-routine-dialog')].some(el=>visible(el)&&!el.closest('[hidden]')),"the deleted object's view is closed");
     require(!document.body.textContent.includes('not found'),"deletion never lands on a missing object");return {check:name};
-  }
-  if(name === "overlay-confirmation-content") {
-    const title=document.querySelector('#ask-title').textContent.trim().replace(/…$/u,'');
-    const details=document.querySelector('#ask-details').textContent.trim();
-    require(!!title&&!details.includes(title),"details never repeat the intent title");
-    const paragraphs=details.split(/\n+/u).map(line=>line.trim()).filter(Boolean);
-    require(new Set(paragraphs).size===paragraphs.length,"each details paragraph is presented once");
-    return {check:name,title,paragraphs:paragraphs.length};
-  }
-  if (name === "overlay-working-no-stop") {
-    require(!visible(document.querySelector('#overlay-stop')), "ordinary working orb has no floating Stop button");
-    return { check: name };
-  }
-  if(name === "overlay-confirm-without-stop") {
-    require(visible(document.querySelector("#ask")) && !visible(document.querySelector("#overlay-stop")), "a question answers yes or no; Stop is in the app, not beside the question");
-    const buttons=[...document.querySelectorAll("#ask .ask-btn")].filter(visible), card=document.querySelector("#ask").getBoundingClientRect();
-    require(buttons.every(button=>button.getBoundingClientRect().width<card.width/2&&button.getBoundingClientRect().height<=32), "the answers are compact buttons, not halves of the card");
-    return {check:name};
-  }
-  if(name === "overlay-stop-content") {
-    const stop=document.querySelector('#overlay-stop'),label=stop?.querySelector('.overlay-stop-label');
-    require(visible(stop)&&visible(label)&&!!label.textContent.trim(),"desktop Stop has a visible localized label instead of a lone empty square");
-    require(label.textContent===stop.getAttribute('aria-label'),"visible Stop wording matches its accessible name");
-    require(getComputedStyle(label).visibility==='visible',"the Stop label is readable before Escape is armed");
-    return {check:name,label:label.textContent};
-  }
-  if(name.startsWith("overlay-confirmation")) {
-    const card=document.querySelector('#ask'),title=document.querySelector('#ask-title'),details=document.querySelector('#ask-details'),actions=document.querySelector('.ask-actions');
-    require(visible(card)&&!!title.textContent.trim(),"the confirmation has a clear intent title");
-    const c=card.getBoundingClientRect(),a=actions.getBoundingClientRect(),d=details.getBoundingClientRect();
-    require(!getComputedStyle(card).backgroundColor.includes('rgba'),"the card surface is opaque");
-    require(c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight,"the whole card fits the native overlay window");
-    require(d.bottom<=a.top&&title.getBoundingClientRect().bottom<=a.top,"details and title never run underneath buttons");
-    for(const button of actions.querySelectorAll('button:not([hidden])')){const b=button.getBoundingClientRect();require(b.left>=c.left&&b.right<=c.right&&b.bottom<=c.bottom,"every action stays inside its own card");}
-    if(details.scrollHeight>details.clientHeight+1)require(visible(document.querySelector('#ask-expand')),"clamped details always offer See all");
-    if(name.endsWith('expanded'))require(card.dataset.expanded==='true'&&getComputedStyle(details).overflowY==='auto',"expanded details remain scrollable");
-    return {check:name,nativeViewport:{width:innerWidth,height:innerHeight},card:{width:c.width,height:c.height},details:details.textContent.length};
   }
   if (name === "content-width") {
     const settings = document.querySelector('.modal-scrim:not([hidden]) .set-content');
@@ -8173,23 +8134,6 @@ export function checkRendered(name, context = {}) {
     require(style.fontFamily.includes(expected), "subtitle uses its installed script font fallback");
     return { check: name, locale, text: line.textContent, font: style.fontFamily };
   }
-  if (name === "overlay-pages") {
-    const line = document.querySelector(".subs.on .sub-line"), text = line?.textContent ?? "";
-    require(text.startsWith("《答。1. 建立範例帳號") && !text.endsWith("》"), "the first page of the answer is on screen, the rest to come");
-    require(!/https?:|www\.|\]\(|example\.test/.test(text), "the corner writes no address or link");
-    const box = line.getBoundingClientRect(), height = parseFloat(getComputedStyle(line).lineHeight);
-    require(box.height <= 2 * height + 1, `a page is two lines at most (${Math.round(box.height / height)})`);
-    const canvas = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--c"));
-    require(innerHeight - box.top <= canvas + 40, "the page stays inside the overlay window");
-    return { check: name, text };
-  }
-  if (name === "overlay-held-answer") {
-    const line = document.querySelector(".subs.on .sub-line");
-    require(visible(line) && line.textContent === "《答。台北現在二十四度。》", "the held answer is the line in the corner");
-    require(!visible(document.querySelector("#progress")) || !/\d+ %/.test(document.querySelector("#progress").textContent), "the dictation's percentage is gone before the answer");
-    require(!visible(document.querySelector("#ask")) && !visible(document.querySelector("#overlay-stop")), "an answer to read has no buttons");
-    return { check: name, text: line.textContent };
-  }
   if (name === "overlay-frame-ack") {
     const calls = window.__look.calls;
     const acks = calls.filter(call => call.command === "overlay_frame" && call.id === 990001);
@@ -8203,10 +8147,6 @@ export function checkRendered(name, context = {}) {
     if (name === "overlay-mic-quiet") require(line && line.textContent.includes("未收到聲音"), `the muted microphone is said beside the emblem (${line?.textContent ?? "no line"})`);
     else require(!line || !line.textContent.trim(), `the line went once sound arrived (${line?.textContent})`);
     return { check: name };
-  }
-  if (name === "overlay-step") {
-    require(document.getElementById('progress')?.textContent === "《告。正在查看今天下午的行程。》", "the latest shared turn narration is the subtitle");
-    return { check: name, text: document.getElementById('progress').textContent };
   }
   if (name === "cleanup-no-effort") {
     const row = document.querySelector('.model-chooser .mc-effort');

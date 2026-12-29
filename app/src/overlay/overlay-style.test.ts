@@ -4,27 +4,8 @@ import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { canvasSize } from "./emblem";
-import { confirmationParts } from "./overlay";
-
-test("confirmation intent and complete details survive clamping and expansion", () => {
-  expect(confirmationParts("Create the weekly report\nRead Notion and GitHub, then save the results.")).toEqual({title:"Create the weekly report",details:"Read Notion and GitHub, then save the results."});
-  const text="Create a project progress tracker using the verified GitHub changes and save the resulting notes into the matching Notion database";
-  const parts=confirmationParts(text),title=parts.title.replace(/…$/u, "");
-  expect(parts.details).not.toContain(title);
-  expect(`${title} ${parts.details}`).toBe(text);
-});
 
 const here = import.meta.dirname;
-test("confirmation details have an opaque card surface and a separate scrollable expansion", () => {
-  const css = readFileSync(path.join(here, "overlay.css"), "utf8");
-  expect(css).toMatch(/\.ask-card\s*\{[^}]*background:\s*var\(--float\)/);
-  expect(css).toMatch(/\.ask-card\s*\{[^}]*border:\s*var\(--hair\) solid var\(--dialog-edge\);\s*border-radius:\s*var\(--r-dialog\)/);
-  expect(css).toMatch(/\.ask-details[^}]*overflow-y:\s*auto/);
-  const rules = css.replace(/\r\n/g, "\n");
-  expect(rules).toContain(".ask-details:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }");
-  expect(rules).toContain('.ask-card[data-expanded="true"] .ask-details:not([hidden]) { display: block; max-height: 9lh; overflow-y: auto; }');
-  expect(readFileSync(path.join(here, "..", "..", "overlay.html"), "utf8")).toContain('id="ask-expand"');
-});
 const rust = (file: string) => readFileSync(path.join(here, "..", "..", "src-tauri", "src", file), "utf8");
 const styles = readFileSync(path.join(here, "overlay.css"), "utf8")
   .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -127,13 +108,6 @@ function stage(emblem: number) {
       bottom: length(".subs", "bottom", emblem),
       width: length(".subs", "max-width", emblem),
     },
-    question: { bottom: length(".subs.asking", "bottom", emblem) },
-    buttons: {
-      right: length(".ask", "right", emblem),
-      bottom: length(".ask", "bottom", emblem),
-      top: length(".ask", "bottom", emblem) + px("var(--ask-h)", emblem),
-      left: length(".ask", "right", emblem) + 260,
-    },
   };
 }
 
@@ -208,25 +182,12 @@ describe.each(SIZES)("beside an emblem of %i px", (emblem) => {
     expect(at.line.width).toBeGreaterThanOrEqual(280);
   });
 
-  test("a long answer has the room of six lines above its place, a question that of four above its buttons", () => {
+  test("a long answer has the room of six lines above its place", () => {
     expect(Math.floor((at.window.height - at.line.bottom) / at.lineHeight)).toBeGreaterThanOrEqual(6);
-    expect(Math.floor((at.window.height - at.question.bottom) / at.lineHeight)).toBeGreaterThanOrEqual(4);
-  });
-
-  test("a question rises over its buttons, with air between them", () => {
-    expect(at.question.bottom).toBeGreaterThan(at.line.bottom);
-    expect(at.question.bottom - at.buttons.top).toBeGreaterThanOrEqual(8);
-  });
-
-  test("the buttons stand inside the window, under the words, beside the emblem", () => {
-    expect(at.buttons.right).toBe(at.line.right);
-    expect(at.buttons.bottom).toBeGreaterThan(0);
-    expect(at.buttons.left).toBeLessThanOrEqual(at.window.width);
-    expect(at.buttons.top).toBeLessThan(at.question.bottom);
   });
 });
 
-test("the room beside the largest emblem holds the longest waiting line notices.rs allows", () => {
+test("the room beside the largest emblem holds the longest line notices.rs allows beside it", () => {
   const allowed = Number(rust("notices.rs").match(/const CAPTION_ROOM_PX: usize = (\d+);/)?.[1]);
   expect(allowed).toBeGreaterThan(0);
   const largest = stage(SIZES[SIZES.length - 1]);

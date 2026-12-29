@@ -516,7 +516,6 @@ export const ja = {
   "desktop.member": "コンピューターを操作中",
   "desktop.unavailable": "コンピューターを利用できません。もう一度お試しください",
   "common.showAll": "すべて表示",
-  "common.showLess": "折りたたむ",
   "common.cancelAgain": "もう一度押すとキャンセル",
   "handoff.forwarded": "{p0} に引き継ぎました",
   "handoff.queued": "待機中", "handoff.running": "実行中", "handoff.waiting": "結果待ち",

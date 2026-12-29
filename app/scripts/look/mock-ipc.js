@@ -2600,8 +2600,6 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "floating_controls") return;
       if (command === "overlay_log") return;
       if (command === "overlay_frame") return;
-      if (command === "overlay_confirm") return;
-      if (command === "overlay_cancel") { state.overlayChannel?.onmessage({type:"hide"});return; }
       if (command === "agent_voice_composed") return true;
       if (command === "agent_retract") {
         data.turns=data.turns.filter(turn=>turn.session_id!==args.sessionId&&turn.id!==args.turnId);

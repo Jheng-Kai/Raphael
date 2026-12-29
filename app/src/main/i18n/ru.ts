@@ -646,7 +646,6 @@ export const ru = {
   "desktop.member": "Работает на компьютере",
   "desktop.unavailable": "Компьютер недоступен; повторите",
   "common.showAll": "Показать всё",
-  "common.showLess": "Показать меньше",
   "chat.showLess": "Показать меньше",
   "common.cancelAgain": "Нажмите ещё раз для отмены",
   "handoff.forwarded": "Передано {p0}",

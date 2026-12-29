@@ -1623,8 +1623,7 @@ acceptance. Judge and live calls require an authorized network environment.
 
 Typed requests run independently per request id, including different conversations of
 one member, while the voice slot owns microphone and overlay priority. A queued typed
-YES/NO card opens in its conversation immediately; either the card or overlay can answer
-first, and the question follows foreground focus once voice releases the overlay.
+YES/NO card opens in its conversation immediately and is answered there.
 The `admin-approval` look scene opens a second member question through the
 native event boundary, visits that member, then returns to Raphael and requires its original
 approval card. Window cards retain independent ids across members and conversations.
@@ -1708,13 +1707,13 @@ brain. Rendered fixtures do not prove a live consult.
 
 Right Alt+Space is one more way to speak in Raphael's one conversation (R-RAPHAEL-02). The shell records and recognises the
 words and sends `agent.ask` as the microphone of that conversation's message box does. The turn has the conversation's own
-model, effort, prompt, tools, permission mode, cards, buttons and queue, and no time limit of its own. Only where the answer
-also shows differs: the overlay greets, listens, shows the progress and gives the answer (R-AG-04, R-AG-05).
+model, effort, prompt, tools, permission mode, cards, buttons and queue, and no time limit of its own. Only the corner
+differs: it greets, listens, shows the recognition's progress and, when the work ends, one short state (R-AG-04, R-AG-05).
 
 Once speech recognition returns words, the core records the question as running and announces it with `agent.turn`; the
 thread replaces the recognition placeholder with the question and its live presence while the answer is pending (R-AG-06).
-A question that joins running work closes the overlay, and one that waits on a card leaves the overlay's thinking state
-while the card waits in the conversation. A newer question replaces an older answer the overlay still holds (R-VC-03).
+Once the words are in, the overlay is free: a question that waits on a card waits in the conversation, and nothing of
+its progress or answer is shown in the corner.
 
 Check that the words said at the shortcut and the words typed read as one thread on one model, that a request that needs a
 yes shows its card there in Manual, and that nothing said there moves the pointer or presses a key on this computer
@@ -1828,7 +1827,7 @@ R-CARD-28: the shell hears of a question from the reply of its own `agent.ask` o
 core/tests/members/test_setup_chain.py, core/tests/agent/test_pages.py, app/src-tauri/src/dictation/tests/asked.rs.
 
 **The permission card.** When the gate says an action needs the owner's yes (a connection's tool that changes something
-while `chat.modeAsk` is on or a rule of theirs says to ask first), a private chat typed at this computer shows a card in that turn as well as the overlay's question. Its
+while `chat.modeAsk` is on or a rule of theirs says to ask first), a private chat typed at this computer shows a card in that turn. Its
 title names the requesting member, action and target. The area and state share the heading. The place, actual command or fields and known consequences stand above the existing answers. Where a standing answer is offered, the primary button says `perm.once`. Otherwise it says `local.allow`.
 The question is the one `agent.confirm` has always answered (the shell holds it); the card follows it
 (`agent.permissions`) and the docked question stays away while its own card waits. One decision still releases just that call. Firm confirmation keeps one press. A management batch with repeated actions names their targets in one row, a mixed batch names each change.
@@ -3138,7 +3137,7 @@ material or something to operate and a block for a forecast, tasks or numbers ov
 
 ```powershell
 npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
-npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
@@ -4457,7 +4456,7 @@ members (`EventPerson.accent`, `--person-accent`), and a teammate a member's rep
 where the @ is). The roster prompt (`roster_prompt` in team.py) asks every speaker for the member link, which calls
 nobody. A link whose id is no member on the roster shows its words only. Outside the timeline the link is its name:
 `plainMemberLinks` (app/src/shared/member-links.ts) for search results, delegate results, room reports and
-decisions and the overlay's progress line, `Switchboard.tell` for every messaging channel, and the existing
+decisions, `Switchboard.tell` for every messaging channel, and the existing
 Markdown-to-plain paths (`plainLine`, `messagePlainText`, `captionText`) for previews, copies and read-aloud. A teammate's name written without either
 mark stays plain words (`mentionsHTML` matches the @ and a roster name, never a bare word), and an @mention inside
 quotes or code stays plain.

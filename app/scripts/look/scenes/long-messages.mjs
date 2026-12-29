@@ -13,10 +13,4 @@ export default [
     click('.au-room-message .owner-message [data-act="expand-message"]'), check("message-expanded"), key("Enter"), check("message-preview"),
     check("reply-full"), check("message-no-inner-scroll"),
   ], { longRoomMessages: true }),
-  {
-    ...scene("overlay-working-cancel", "The ordinary orb has no Stop and retains two-Escape cancellation", [
-      { action: "advance-time", ms: 800 }, check("overlay-working-no-stop"), key("Escape"), key("Escape"), check("cancel-overlay-result"),
-    ], { overlayEvents: [{ type: "settings", px: 120, language: "zh-TW" }, { type: "show", mode: "listening" }, { type: "mode", mode: "thinking" }] }),
-    entry: "overlay.html",
-  },
 ];

@@ -646,7 +646,6 @@ export const id = {
   "desktop.member": "Sedang mengoperasikan komputer",
   "desktop.unavailable": "Komputer tidak tersedia; coba lagi",
   "common.showAll": "Lihat semua",
-  "common.showLess": "Tampilkan lebih sedikit",
   "chat.showLess": "Tampilkan lebih sedikit",
   "common.cancelAgain": "Tekan lagi untuk membatalkan",
   "handoff.forwarded": "Diteruskan ke {p0}",

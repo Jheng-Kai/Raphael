@@ -646,7 +646,6 @@ export const de = {
   "desktop.member": "Arbeitet am Computer",
   "desktop.unavailable": "Computer nicht verfügbar; erneut versuchen",
   "common.showAll": "Alle ansehen",
-  "common.showLess": "Weniger anzeigen",
   "chat.showLess": "Weniger anzeigen",
   "common.cancelAgain": "Zum Abbrechen erneut drücken",
   "handoff.forwarded": "An {p0} weitergeleitet",

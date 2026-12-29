@@ -646,7 +646,6 @@ export const ptBR = {
   "desktop.member": "Trabalhando no computador",
   "desktop.unavailable": "Computador indisponível; tente novamente",
   "common.showAll": "Ver tudo",
-  "common.showLess": "Mostrar menos",
   "chat.showLess": "Mostrar menos",
   "common.cancelAgain": "Pressione novamente para cancelar",
   "handoff.forwarded": "Encaminhado para {p0}",

@@ -646,7 +646,6 @@ export const th = {
   "desktop.member": "กำลังใช้งานคอมพิวเตอร์",
   "desktop.unavailable": "คอมพิวเตอร์ไม่พร้อม ลองอีกครั้ง",
   "common.showAll": "ดูทั้งหมด",
-  "common.showLess": "แสดงน้อยลง",
   "chat.showLess": "แสดงน้อยลง",
   "common.cancelAgain": "กดอีกครั้งเพื่อยกเลิก",
   "handoff.forwarded": "ส่งต่อให้ {p0} แล้ว",

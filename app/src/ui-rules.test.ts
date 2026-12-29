@@ -645,7 +645,7 @@ describe("selection and arrival", () => {
     [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ file: rel(file), selectors: selectors!.trim(), body: body! })));
   const SELECTABLE = new Set([
     ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail",
-    ".file-source, .file-table, .pdf-text :is(span, br)", ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
+    ".file-source, .file-table, .pdf-text :is(span, br)", ".template-path", ".dl-code", ".hdetail .raw",
     ":is(.sr-card, .rp-doc, .pgv-reply, .rv-dialog, .mb-tab-body, .skl-page, .cs-page, .template-preview, [data-room-board], .conversation-card, .ms-name, .ms-meta, .startup-update-result), :is(.mb-dialog, .cs-dialog) p",
   ]);
 
@@ -1017,7 +1017,7 @@ test("all chat boxes use one shell control, one level canvas and one Stop square
   const overrides = code.filter(([path, text]) => path !== "icon-set.ts" && extraSquare.test(text)).map(([path]) => path);
   expect(overrides).toEqual([]);
   expect(code.find(([path]) => path === "chat-composer.ts")?.[1]).toMatch(/iconButton\("stop", [^\n]*"cmp-stop task-action"\)/);
-  for (const path of ["chat-composer.ts", "reply-speech.ts", "timeline.ts", "desktop-viewer.ts", "../overlay/overlay.ts"]) {
+  for (const path of ["chat-composer.ts", "reply-speech.ts", "timeline.ts", "desktop-viewer.ts"]) {
     expect(code.find(([file]) => path === file)?.[1], path).toMatch(/ico\([^)]*"stop"/);
   }
 });

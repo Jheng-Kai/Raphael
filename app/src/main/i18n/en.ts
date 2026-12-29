@@ -516,7 +516,6 @@ export const en = {
   "desktop.member": "Working on the computer",
   "desktop.unavailable": "Computer is unavailable; try again",
   "common.showAll": "See all",
-  "common.showLess": "Show less",
   "common.cancelAgain": "Press again to cancel",
   "handoff.forwarded": "Forwarded to {p0}",
   "handoff.queued": "Queued", "handoff.running": "Running", "handoff.waiting": "Waiting for results",

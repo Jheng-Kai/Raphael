@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { reportMouseRegions } from "./overlay";
+import { reportMouseRegions } from "./mouse-regions";
 
 afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test("reports question, expansion and Stop in physical pixels, then nothing", async () => {
-  document.body.innerHTML = '<div class="ask-card" hidden><button class="ask-btn">Yes</button><button id="ask-expand">More</button></div><button id="overlay-stop" hidden>Stop</button>';
-  const card = document.querySelector<HTMLElement>(".ask-card")!, stop = document.querySelector<HTMLElement>("#overlay-stop")!;
-  const button = document.querySelector<HTMLElement>(".ask-btn")!, expand = document.querySelector<HTMLElement>("#ask-expand")!;
+const CONTROLS = ".box, .act, #more, #stop";
+
+test("reports a box, its buttons and Stop in physical pixels, then nothing", async () => {
+  document.body.innerHTML = '<div class="box" hidden><button class="act">Yes</button><button id="more">More</button></div><button id="stop" hidden>Stop</button>';
+  const card = document.querySelector<HTMLElement>(".box")!, stop = document.querySelector<HTMLElement>("#stop")!;
+  const button = document.querySelector<HTMLElement>(".act")!, expand = document.querySelector<HTMLElement>("#more")!;
   card.style.pointerEvents = button.style.pointerEvents = expand.style.pointerEvents = stop.style.pointerEvents = "auto";
   let cardHeight = 80;
   vi.spyOn(card, "getBoundingClientRect").mockImplementation(() => new DOMRect(10, 20, 120, cardHeight));
@@ -16,7 +18,7 @@ test("reports question, expansion and Stop in physical pixels, then nothing", as
   vi.spyOn(stop, "getBoundingClientRect").mockReturnValue(new DOMRect(160, 50, 60, 24));
   vi.stubGlobal("devicePixelRatio", 1.5);
   const send = vi.fn().mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS);
   mouse.reset(1);
   await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith({ revision: 1, rects: [], held: false }));
   card.hidden = stop.hidden = false;
@@ -34,11 +36,11 @@ test("reports question, expansion and Stop in physical pixels, then nothing", as
 });
 
 test("a held control stays live outside it, release and hide clear it", async () => {
-  document.body.innerHTML = '<button id="overlay-stop" style="pointer-events:auto">Stop</button>';
+  document.body.innerHTML = '<button id="stop" style="pointer-events:auto">Stop</button>';
   const stop = document.querySelector<HTMLElement>("button")!;
   vi.spyOn(stop, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 60, 24));
   const send = vi.fn().mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send); mouse.reset(2);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS); mouse.reset(2);
   await vi.waitFor(() => expect(send.mock.lastCall?.[0].rects).toHaveLength(1));
   stop.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0 }));
   await vi.waitFor(() => expect(send.mock.lastCall?.[0].held).toBe(true));
@@ -51,12 +53,12 @@ test("a held control stays live outside it, release and hide clear it", async ()
 });
 
 test("resize and DPI changes are reported; idle observation stops and disabled buttons are excluded", async () => {
-  document.body.innerHTML = '<button id="overlay-stop" style="pointer-events:auto">Stop</button>';
+  document.body.innerHTML = '<button id="stop" style="pointer-events:auto">Stop</button>';
   const stop = document.querySelector<HTMLButtonElement>("button")!;
   let x = 10;
   const bounds = vi.spyOn(stop, "getBoundingClientRect").mockImplementation(() => new DOMRect(x, 20, 60, 24));
   const send = vi.fn().mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS);
   await vi.waitFor(() => expect(send.mock.lastCall?.[0].rects[0].x).toBe(10));
   x = 30; vi.stubGlobal("devicePixelRatio", 2); window.dispatchEvent(new Event("resize"));
   await vi.waitFor(() => expect(send.mock.lastCall?.[0].rects[0]).toEqual({ x: 60, y: 40, width: 120, height: 48 }));
@@ -69,12 +71,12 @@ test("resize and DPI changes are reported; idle observation stops and disabled b
 });
 
 test("a slow report cannot overtake release, and pointer cancellation clears a held control", async () => {
-  document.body.innerHTML = '<button id="overlay-stop" style="pointer-events:auto">Stop</button>';
+  document.body.innerHTML = '<button id="stop" style="pointer-events:auto">Stop</button>';
   const stop = document.querySelector<HTMLButtonElement>("button")!;
   vi.spyOn(stop, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 60, 24));
   let finish!: () => void;
   const send = vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; })).mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS);
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   stop.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0 }));
   await new Promise(resolve => setTimeout(resolve, 30));
@@ -103,11 +105,11 @@ test("only Undo receives clicks in the learned window", async () => {
 });
 
 test("leaving the page clears every region even if the pointer release is lost", async () => {
-  document.body.innerHTML = '<button id="overlay-stop" style="pointer-events:auto">Stop</button>';
+  document.body.innerHTML = '<button id="stop" style="pointer-events:auto">Stop</button>';
   const stop = document.querySelector<HTMLButtonElement>("button")!;
   vi.spyOn(stop, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 60, 24));
   const send = vi.fn().mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS);
   await vi.waitFor(() => expect(send.mock.lastCall?.[0].rects).toHaveLength(1));
   stop.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0 }));
   await vi.waitFor(() => expect(send.mock.lastCall?.[0].held).toBe(true));
@@ -118,11 +120,11 @@ test("leaving the page clears every region even if the pointer release is lost",
 });
 
 test("capturing release preserves drag-off cancellation and keyboard clicks", async () => {
-  document.body.innerHTML = '<button id="overlay-stop" style="pointer-events:auto">Stop</button>';
+  document.body.innerHTML = '<button id="stop" style="pointer-events:auto">Stop</button>';
   const stop = document.querySelector<HTMLButtonElement>("button")!;
   vi.spyOn(stop, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 60, 24));
   const clicked = vi.fn(); stop.addEventListener("click", clicked);
-  const mouse = reportMouseRegions(document.body, vi.fn().mockResolvedValue(undefined));
+  const mouse = reportMouseRegions(document.body, vi.fn().mockResolvedValue(undefined), CONTROLS);
   stop.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0 }));
   stop.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 200, clientY: 200 }));
   stop.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerId: 1 }));
@@ -137,12 +139,12 @@ test("capturing release preserves drag-off cancellation and keyboard clicks", as
 });
 
 test("root layout variables report moved controls without a resize", async () => {
-  document.body.innerHTML = '<canvas id="emblem"></canvas><button id="overlay-stop" style="pointer-events:auto">Stop</button>';
+  document.body.innerHTML = '<canvas id="emblem"></canvas><button id="stop" style="pointer-events:auto">Stop</button>';
   const stop = document.querySelector<HTMLButtonElement>("button")!;
   let x = 10;
   vi.spyOn(stop, "getBoundingClientRect").mockImplementation(() => new DOMRect(x, 20, 60, 24));
   const send = vi.fn().mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS);
   try {
     await vi.waitFor(() => expect(send.mock.lastCall?.[0].rects[0].x).toBe(10));
     x = 30; document.documentElement.style.setProperty("--test-overlay-offset", "30px");
@@ -151,11 +153,11 @@ test("root layout variables report moved controls without a resize", async () =>
 });
 
 test("removing the last nested control clears both its rectangle and its held pointer", async () => {
-  document.body.innerHTML = '<section><button id="overlay-stop" style="pointer-events:auto">Stop</button></section>';
+  document.body.innerHTML = '<section><button id="stop" style="pointer-events:auto">Stop</button></section>';
   const stop = document.querySelector<HTMLButtonElement>("button")!;
   vi.spyOn(stop, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 60, 24));
   const send = vi.fn().mockResolvedValue(undefined);
-  const mouse = reportMouseRegions(document.body, send);
+  const mouse = reportMouseRegions(document.body, send, CONTROLS);
   try {
     stop.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0 }));
     await vi.waitFor(() => expect(send.mock.lastCall?.[0].held).toBe(true));

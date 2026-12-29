@@ -646,7 +646,6 @@ export const es = {
   "desktop.member": "Trabajando en la computadora",
   "desktop.unavailable": "El ordenador no está disponible; reintenta",
   "common.showAll": "Ver todo",
-  "common.showLess": "Mostrar menos",
   "chat.showLess": "Mostrar menos",
   "common.cancelAgain": "Pulsa otra vez para cancelar",
   "handoff.forwarded": "Reenviado a {p0}",

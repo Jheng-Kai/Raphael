@@ -342,7 +342,7 @@ and `onboarding` select boundary variants; `usageOwner` is a mix of every source
 channel contract; `advance-time` advances the shared fixed clock for production timers. Scenes run with reduced motion,
 so nothing moves in a still frame; a scene about something that moves sets `motion: true` and holds every animation at
 one time with `freeze-motion` (`at` in ms), the same frame each run. A scene starts once the conversation (or the overlay's
-caption) is up, in Raphael's space unless it says `start: "app"`; one that waits for something else names it in `ready` (`overlay-long-answer` waits for its subtitle).
+caption) is up, in Raphael's space unless it says `start: "app"`; one that waits for something else names it in `ready` (`overlay-mic-quiet` waits for its subtitle).
 All scenarios appear in `--list`.
 
 Use `check(name)` for browser assertions that need rendered geometry. The shared

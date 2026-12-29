@@ -487,8 +487,8 @@ The existing shared permission card renders local consent and commands in chat a
 background questions. Persisted cards retain existing app/step kinds; the view
 exposes local_access/local_command. A chat expiry of zero means no timer throughout
 the core and shell; background local questions use 1800 seconds, including the CLI
-bridge's own waiting future. The main window holds no-timer consent; it is not an
-overlay prompt. External chat answers cannot approve.
+bridge's own waiting future. The main window holds consent; nothing is asked on the
+overlay. External chat answers cannot approve.
 
 `local_host.py` is the Windows adapter. It uses the existing Child Job Object/tree
 cleanup, worker_environment filtering and no-window spawn. PowerShell has no profile,
@@ -616,10 +616,8 @@ the controller's recording ownership enables the cancel hook. Release clears tha
 ownership before processing; typed tasks do not acquire it. Configured hotkeys
 and a confirmed Stop command retain their existing native routing.
 
-The overlay's caller-checked `overlay_cancel` is an explicit shell-only command
-like its existing answer command, not a core RPC client. A question temporarily
-resizes the existing overlay upward and inherits the main window's resolved theme;
-it does not create another store or window. Deletion invalidation travels through
+The overlay is a passive view: it has no command that answers or stops anything and
+asks no question. A card waits in the main window. Deletion invalidation travels through
 existing UI events before reloading selected objects. See the conversation,
 dictation, team/rooms and automations feature entries for executable journeys.
 
@@ -1021,7 +1019,7 @@ RPC, provider, permission bypass or migration is introduced (A-01/03/04/06/08).
 Raphael's draft preference is raphael_draft_first in the single SettingsStore registry,
 default true; members.update accepts only that preference for identity 0. The details
 panel uses the same switch and words for all members. Worker reports share the member
-text contract; the existing fit_text projection derives the overlay's caption.
+text contract; none of a report's words reach the overlay.
 
 
 ## Sub-workers of a member (`delegate_task`)

@@ -646,7 +646,6 @@ export const zhCN = {
   "desktop.member": "正在操作电脑",
   "desktop.unavailable": "电脑目前无法使用，请再试一次",
   "common.showAll": "查看全部",
-  "common.showLess": "收合",
   "chat.showLess": "收合",
   "common.cancelAgain": "再按一次取消",
   "handoff.forwarded": "已转交给 {p0}",

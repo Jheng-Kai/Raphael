@@ -646,7 +646,6 @@ export const tr = {
   "desktop.member": "Bilgisayarda çalışıyor",
   "desktop.unavailable": "Bilgisayar kullanılamıyor; yeniden deneyin",
   "common.showAll": "Tümünü gör",
-  "common.showLess": "Daha az göster",
   "chat.showLess": "Daha az göster",
   "common.cancelAgain": "İptal etmek için tekrar basın",
   "handoff.forwarded": "{p0} kişisine iletildi",

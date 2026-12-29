@@ -53,7 +53,7 @@ import apps from "./apps.mjs";
 import connectApps from "./connect-apps.mjs";
 import contextMenu from "./context-menu.mjs";
 import voiceAndDetails from "./voice-and-details.mjs";
-import cancelAndDesktopConfirm from "./cancel-and-desktop-confirm.mjs";
+import cancelAndDesktopConfirm from "./cancel.mjs";
 import conversationAndStableControls from "./conversation-and-stable-controls.mjs";
 import longMessages from "./long-messages.mjs";
 import { withStandingChecks, noNaming } from "./standing-checks.mjs";
