@@ -69,7 +69,6 @@ from ..brain.windows import known_window
 from ..clock import wall_clock_ms
 from ..failures import Failure, KINDS as FAILURE_KINDS
 from ..members.activity import Activity, current, member_turn
-from ..members.store import notification_enabled
 from ..protocol import BUSY, INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..memory.store import UNCONFIRMED, MemorySnapshot
 from ..messaging.words import compose
@@ -1104,7 +1103,6 @@ class BackgroundService(Alarms):
             "owner_questions.bring": self._bring_owner,
             "background.waiting.list": self._waiting_list,
             "worker.rerun": self._rerun,
-            "worker.announce_pending": self._announce_pending,
             "background.questions.list": self._questions_list,
             "background.answer": self._answer,
         }.items():
@@ -1700,31 +1698,6 @@ class BackgroundService(Alarms):
             logger.warning("Could not read the tasks for the assistant: %s", type(exc).__name__)
             return []
 
-    async def _announce_pending(self, params: dict) -> dict:
-        self.announce_pending()
-        return {}
-
-    def announce_pending(self) -> None:
-        try:
-            pending = [task for task in self._store.unannounced() if not task.quiet]
-            self._store.mark_announced()
-        except sqlite3.Error as exc:
-            logger.warning("Could not read the unreported tasks: %s", type(exc).__name__)
-            return
-        if not pending or pending[0].id in self._discarded:
-            return
-        task = pending[0]
-        self._notify(
-            "worker.report",
-            {
-                "task_id": task.id,
-                "state": task.state,
-                "notify": notification_enabled(self._metrics_conn, task.member_id),
-                "prefix": task.report_prefix or "",
-                "text": task.report_text or "",
-            },
-        )
-
     def clear(self) -> list[asyncio.Task]:
         try:
             self._paused.clear()
@@ -1799,6 +1772,12 @@ class BackgroundService(Alarms):
             return self._store.get(task_id)
         except sqlite3.Error:
             return None
+
+    def task_of_turn(self, turn_id: int) -> Task | None:
+        return self._store.for_turns([turn_id]).get(turn_id)
+
+    def steps(self, task_id: int) -> list:
+        return self._store.steps(task_id)
 
     @property
     def running(self) -> bool:
@@ -2813,22 +2792,9 @@ class BackgroundService(Alarms):
                 "prefix": prefix,
                 "text": text,
                 "expires_at_ms": question.expires_at_ms,
-                "notify": notification_enabled(self._metrics_conn, member_id),
-                "notice": {"prefix": PREFIXES[language].notice, "text": self._notice(language, member_id)},
             },
         )
         self._changed(task.id, WAITING, ending=True)
-
-    def _notice(self, language: str, member_id: int) -> str:
-        name = None
-        if member_id and self._member_name is not None:
-            try:
-                name = self._member_name(member_id)
-            except Exception:
-                name = None
-        if name:
-            return phrase(language, "worker_waiting", member=name)
-        return phrase(language, "worker_waiting_self")
 
     def _closed(self, paused: _Paused, state: str) -> None:
         self._notify(
@@ -2890,7 +2856,6 @@ class BackgroundService(Alarms):
     async def _waiting_list(self, params: dict) -> dict:
         waiting = sorted([*self.waiting_questions(), *self.owner_questions.pending()], key=lambda question: question.get("created_at_ms") or 0)
         return {"waiting": [{"id": question["id"], "member_id": question["member_id"], "room_id": question.get("room_id"),
-                             "notify": notification_enabled(self._metrics_conn, question["member_id"]),
                              "member_name": (self._member_name(question["member_id"]) if self._member_name and question["member_id"] else None) or ""}
                             for question in waiting]}
 
@@ -3603,8 +3568,7 @@ class BackgroundService(Alarms):
         if not task.quiet and not silent:
             self._notify(
                 "worker.report",
-                {"task_id": task.id, "state": state, "prefix": prefix, "text": fit_text(text, task.language)[0],
-                 "notify": notification_enabled(self._metrics_conn, task.member_id)},
+                {"task_id": task.id, "state": state, "prefix": prefix, "text": fit_text(text, task.language)[0]},
             )
         self._changed(task.id, state, ending=True)
         self._deliver_handoffs()

@@ -489,7 +489,8 @@ A question at Raphael's shortcut goes to Raphael's conversation like the words o
 and session (R-RAPHAEL-02). The corner works as for a dictation: greeting, percentage, 100 %, gone. While Raphael
 works it shows nothing; when the work ends `agent.spoken` brings one short state, said as an ordinary notice (R-AG-04).
 It waits for a recording, a recognition or a standing notice, and it is dropped when the conversation is the one open
-in the main window and that window is in front. The `dictation.rs` and `notices.rs` tests named in R-AG-04 cover
+in the main window and that window is in front. The core follows the turn in `agent/spoken.py` (joined words, cards and
+background work included) and marks Raphael unread as after any answer. The tests named in R-AG-04 cover
 this. Native acceptance: ask something that takes a while, watch the corner stay empty, and read the state once, with
 the main window in front on that conversation (nothing) and behind another app (the state).
 

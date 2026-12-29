@@ -879,6 +879,7 @@ class App(Router):
         )
         for tools in (self.agent._tools, self.background._tools):
             tools.withholding = self.login_vault.withholding
+        self.agent.spoken.background, self.agent.spoken.open_here = self.background, self.members.open_here
         self.agent.register(self)
         self.desktop_viewer.problem_note = self.agent.computer_view_problem
         self.register("integrations.card_close", self.agent.close_waiting_card)
@@ -1371,10 +1372,14 @@ class App(Router):
         if method == "agent.turn" and type(params.get("turn_id")) is int and not params.get("activity_only"):
             if hasattr(self, "agent"):
                 asyncio.get_running_loop().call_soon(self.agent.sync_owner_cards)
-            self.members.turn_arrived(params["turn_id"])
+                asyncio.get_running_loop().call_soon(self.agent.spoken.look)
+            self.members.turn_arrived(params["turn_id"], notice=not self._spoken_here(params["turn_id"]))
             self.rooms.turn_arrived(params["turn_id"])
             self._tell_proactive("look_soon", True)
         self.notify(method, params)
+
+    def _spoken_here(self, turn_id: int | None) -> bool:
+        return hasattr(self, "agent") and self.agent.spoken.follows(turn_id)
 
     async def call(self, method: str, params: dict | None = None) -> Any:
         result = await super().call(method, params)
@@ -1393,12 +1398,14 @@ class App(Router):
 
     def _worker_notice(self, method: str, params: dict) -> None:
         self.notify(method, params)
+        if hasattr(self, "agent"):
+            asyncio.get_running_loop().call_soon(self.agent.spoken.look)
         task = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
         if task and task.conversation_turn_id and method in ("background.question", "worker.changed"):
             if self.agent.side_chats.changed(task.conversation_turn_id):
                 return
         if method == "background.question" and params.get("state") == "waiting":
-            if type(params.get("member_id")) is int and not self.background.of_task(task):
+            if type(params.get("member_id")) is int and not self.background.of_task(task) and not self._spoken_here(task and task.turn_id):
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
             return
@@ -1407,7 +1414,7 @@ class App(Router):
         if method == "worker.changed" and params.get("state") in FINAL_STATES:
             ended = task
             if ended is not None and ended.turn_id:
-                self.members.turn_arrived(ended.turn_id)
+                self.members.turn_arrived(ended.turn_id, notice=not self._spoken_here(ended.turn_id))
                 self.rooms.turn_arrived(ended.turn_id)
             if (ended is not None and ended.quiet and ended.member_id and ended.scope == "private"
                     and ended.routine_id is None and ended.report_room_id is None and ended.parent_task_id is None):

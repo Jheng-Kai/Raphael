@@ -197,7 +197,6 @@ async def test_unread_from_keeps_the_first_unseen_turn_until_read(rig, conn):
 
     await rig.call("members.viewing", {"id": member})
     arrive()
-    arrive(0, "voice")
     assert (await listed())["unread_from"] is None
     assert (await listed(0))["unread_from"] is None
     await rig.call("members.viewing", {"id": None})
@@ -210,6 +209,9 @@ async def test_unread_from_keeps_the_first_unseen_turn_until_read(rig, conn):
     assert (await listed())["unread_from"] is None
     assert (await listed())["unread"] is False
     assert (await listed(0))["unread"] is False
+    said = arrive(0, "voice")
+    assert (await listed(0))["unread_from"] == said
+    await rig.call("members.read", {"id": 0})
     next_first = arrive()
     assert (await listed())["unread_from"] == next_first
     first_chief = arrive(0)
@@ -261,7 +263,6 @@ async def test_a_turn_in_a_thread_that_is_not_on_screen_is_unread_until_it_is_re
 
     await rig.call("members.viewing", {"id": member["id"]})
     turn(member["id"])
-    turn(0, source="voice")
     listed = {m["id"]: m for m in (await rig.call("members.list"))["members"]}
     assert not listed[member["id"]]["unread"] and not listed[0]["unread"]
     assert listed[member["id"]]["preview"] == "好的，已經整理好了。"

@@ -146,7 +146,6 @@ async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_ri
     assert asked["task_id"] == task_id and asked["member_id"] == 0 and asked["state"] == "waiting"
     assert asked["prefix"] == "Question"
     assert asked["text"].startswith("Allow Notes to run note (") and ARGUMENT[:20] in asked["text"]
-    assert asked["notice"] == {"prefix": "Notice", "text": "Something is waiting for you."}
     listed = (await rig.rpc.call("background.questions.list", {"member_id": 0}))["questions"]
     assert [q["id"] for q in listed] == [asked["question_id"]]
     facts = listed[0].get("permission", listed[0])["facts"]
@@ -156,22 +155,6 @@ async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_ri
     assert (await rig.rpc.call("background.questions.list", {"member_id": 7}))["questions"] == []
     last = rig.changes()[-1]
     assert (last["state"], last["running"]) == ("waiting", False)
-
-
-@pytest.mark.parametrize("enabled", [False, True])
-async def test_owner_notification_flag_follows_raphael_on_questions_and_reports(make_rig, plugins, conn, enabled):
-    SettingsStore(conn).set("raphael_notify", enabled)
-    rig = make_rig()
-    rig.service._settings.set("action_mode", "ask")
-    await plugins.connect(note="T2")
-    note_then_report(rig)
-    asked = await paused(rig, rig.submit())
-    assert asked["notify"] is enabled
-    [waiting] = (await rig.rpc.call("background.waiting.list"))["waiting"]
-    assert waiting["notify"] is enabled
-    await rig.rpc.call("background.answer", {"task_id": asked["task_id"], "question_id": asked["question_id"], "approved": True})
-    [done] = await rig.wait_for_reports()
-    assert done["notify"] is enabled
 
 
 async def test_a_paused_task_does_not_hold_the_worker(make_rig, plugins, calls, clock):
@@ -199,7 +182,6 @@ async def test_the_member_of_a_task_is_carried_by_its_question(make_rig, plugins
     )
     asked = await paused(rig, task_id)
     assert asked["member_id"] == 3
-    assert asked["notice"] == {"prefix": "告", "text": "進度官 等你處理。"}
     assert rig.service.waiting_members() == {3}
 
 

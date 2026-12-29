@@ -5688,19 +5688,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_unknown_state_and_a_typed_question_show_nothing_whatever_the_switch_says() {
-        for notify in [false, true] {
-            let core = agent_core(answer("了", "好。"));
-            core.script(
-                "members.notification_enabled",
-                Ok(json!({"notify": notify})),
-            );
-            let c = controller(core, FakePaster::pasting("chrome.exe"));
-            spoken(&c, "working");
-            from_core(&c, "agent.spoken", json!({"turn_id": 7}));
-            c.ask_typed("明天會下雨嗎？").unwrap().await.unwrap();
-            assert_eq!(c.overlay().events(), Vec::<String>::new(), "{notify}");
-        }
+    async fn an_unknown_state_and_a_typed_question_show_nothing() {
+        let c = agent(answer("了", "好。"));
+        spoken(&c, "working");
+        from_core(&c, "agent.spoken", json!({"turn_id": 7}));
+        c.ask_typed("明天會下雨嗎？").unwrap().await.unwrap();
+        assert_eq!(c.overlay().events(), Vec::<String>::new());
     }
 
     #[tokio::test(start_paused = true)]
@@ -8935,30 +8928,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_spoken_question_from_the_global_key_is_greeted_and_completed_whatever_the_switch() {
-        for notify in [false, true] {
-            let core = agent_core(answer("了", "好。"));
-            core.script(
-                "members.notification_enabled",
-                Ok(json!({"notify": notify})),
-            );
-            let c = controller(core, FakePaster::pasting("chrome.exe"));
-            run(&c, AgentDown, 0).await;
-            assert_eq!(c.overlay().events(), vec!["greet"], "notify: {notify}");
-            c.on_hotkey(AgentUp, 900)
-                .expect("the turn runs in a task")
-                .await
-                .unwrap();
-            assert_eq!(c.core().count("agent.ask"), 1);
-            assert_eq!(c.overlay().events(), ["greet", "mode:thinking", "hide"]);
-            assert_eq!(c.core().count("members.notification_enabled"), 0);
-        }
+    async fn a_spoken_question_from_the_global_key_is_greeted_and_completed() {
+        let c = agent(answer("了", "好。"));
+        run(&c, AgentDown, 0).await;
+        assert_eq!(c.overlay().events(), vec!["greet"]);
+        c.on_hotkey(AgentUp, 900)
+            .expect("the turn runs in a task")
+            .await
+            .unwrap();
+        assert_eq!(c.core().count("agent.ask"), 1);
+        assert_eq!(c.overlay().events(), ["greet", "mode:thinking", "hide"]);
     }
 
     #[tokio::test]
-    async fn an_opted_out_typed_answer_and_confirmation_stay_in_the_conversation() {
+    async fn a_typed_answer_and_its_confirmation_stay_in_the_conversation() {
         let core = agent_core(question("c-1", 30_000));
-        core.script("members.notification_enabled", Ok(json!({"notify": false})));
         core.script("agent.confirm", Ok(answer("Answer", "Done")));
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
         let task = c.ask_typed("please ask").unwrap();
@@ -8971,14 +8955,9 @@ mod tests {
         assert!(c.overlay().events().is_empty());
     }
 
-    async fn composer_voice_answered_with_the_window_behind(notify: Option<bool>) -> Vec<String> {
+    #[tokio::test]
+    async fn a_composer_voice_answer_stays_in_the_conversation_with_the_window_behind() {
         let (core, gate) = agent_core(answer("答", "好")).gated("agent.ask");
-        if let Some(notify) = notify {
-            core.script(
-                "members.notification_enabled",
-                Ok(json!({"notify": notify})),
-            );
-        }
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
         run(&c, member_box(0, 42), 0).await;
         let turn = c
@@ -8989,13 +8968,7 @@ mod tests {
         set_front(&front, false);
         gate.notify_one();
         turn.await.unwrap();
-        c.overlay().events()
-    }
-
-    #[tokio::test]
-    async fn an_opted_out_composer_voice_answer_stays_in_the_conversation_with_the_window_behind() {
-        let events = composer_voice_answered_with_the_window_behind(Some(false)).await;
-        assert!(events.is_empty());
+        assert!(c.overlay().events().is_empty());
     }
 
     #[tokio::test]

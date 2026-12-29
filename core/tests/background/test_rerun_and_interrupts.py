@@ -9,6 +9,7 @@ from raphael_core.background.run import RunLimits
 from raphael_core.background.service import _prompts
 from raphael_core.background.tasks import Refused
 from raphael_core.brain.settings import SettingsStore
+from raphael_core.brain.settings import SettingsStore
 from raphael_core.protocol import INVALID_PARAMS, NOT_FOUND, RpcError
 
 from .conftest import ARGUMENT, TASK_TEXT, call, report, turn, until, use
@@ -124,7 +125,7 @@ async def test_tasks_left_unfinished_get_a_report_and_their_turn_is_completed(ma
     first.service._queue.clear()
     second = make_rig()
     task = second.task(running)
-    assert (task.state, task.reason, task.announced) == ("interrupted", "restart", 0)
+    assert (task.state, task.reason) == ("interrupted", "restart")
     assert task.report_prefix == "告"
     assert task.report_text == phrase("zh-TW", "worker_interrupted", steps="1")
     assert second.task(queued).report_text == phrase("en", "worker_interrupted", steps="0")
@@ -132,32 +133,6 @@ async def test_tasks_left_unfinished_get_a_report_and_their_turn_is_completed(ma
     assert turn_row.text == task.report_text and turn_row.prefix == "告"
     assert turn_row.status == "error" and turn_row.text != phrase("zh-TW", "handoff")
     assert second.notifications == []
-
-
-@pytest.mark.parametrize("enabled", [False, True])
-async def test_only_the_newest_interrupted_report_is_said_and_only_once(make_rig, conn, enabled):
-    first = make_rig()
-    older, _, _ = hand_over(first, conn)
-    newer, _, _ = hand_over(first, conn)
-    first.service._queue.clear()
-    second = make_rig()
-    SettingsStore(conn).set("raphael_notify", enabled)
-    second.service.announce_pending()
-    assert second.reports() == [
-        {
-            "task_id": newer,
-            "state": "interrupted",
-            "notify": enabled,
-            "prefix": "Notice",
-            "text": phrase("en", "worker_interrupted", steps="0"),
-        }
-    ]
-    assert second.task(older).announced == 1 and second.task(newer).announced == 1
-    second.service.announce_pending()
-    assert len(second.reports()) == 1
-    third = make_rig()
-    third.service.announce_pending()
-    assert third.reports() == []
 
 
 async def test_closing_the_core_tells_the_task_that_ran_and_the_one_that_waited(
@@ -172,16 +147,13 @@ async def test_closing_the_core_tells_the_task_that_ran_and_the_one_that_waited(
     await asyncio.wait_for(rig.service.aclose(), 10)
     for task_id in (running, waiting):
         task = rig.task(task_id)
-        assert task.state == "interrupted" and task.announced == 0
+        assert task.state == "interrupted"
         assert task.report_prefix == "告" and task.report_text
     assert rig.task(running).reason == "closing"
     assert rig.task(running).report_text == phrase("ja", "worker_interrupted", steps="1")
     assert history.get(running_turn).text == rig.task(running).report_text
     assert history.get(waiting_turn).status == "error"
     assert rig.reports() == []
-    after = make_rig()
-    after.service.announce_pending()
-    assert [r["task_id"] for r in after.reports()] == [waiting]
 
 
 def finish(rig, task_id, state, reason=None):

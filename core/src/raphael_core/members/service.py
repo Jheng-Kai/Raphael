@@ -370,7 +370,6 @@ class MembersService:
             "members.mark_all_read": self._mark_all_read,
             "members.list": self._list,
             "members.reserve_update": self._reserve_update,
-            "members.notification_enabled": self._notification_enabled,
             "members.create": self._create,
             "members.greet": self._greet,
             "members.update": self._update,
@@ -488,9 +487,7 @@ class MembersService:
                 return
             if turn is not None and notice:
                 self._deliver_turn(turn)
-            if turn is None or (turn.source == "voice" and turn.member_id == 0):
-                return
-            if turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id):
+            if turn is None or self.open_here(turn):
                 return
             if turn.status == "running" and not self._history.answered(turn_id, include_held=False):
                 return
@@ -498,6 +495,9 @@ class MembersService:
                 self._changed()
         except sqlite3.Error as exc:
             logger.warning("Could not mark a thread unread: %s", type(exc).__name__)
+
+    def open_here(self, turn: Turn) -> bool:
+        return turn.member_id == self._viewing and self._viewing_conversation in (None, turn.conversation_id)
 
     def forget_delivery(self, turn_id: int) -> None:
         self._delivered = {key for key in self._delivered if key[0] != turn_id}
@@ -545,9 +545,6 @@ class MembersService:
         if member is None:
             return
         self._notice(member, kind, **target)
-
-    async def _notification_enabled(self, params: dict) -> dict:
-        return {"notify": notification_enabled(self._conn, _whole(params, "member_id"))}
 
     def _notice(self, member: Member | Speaker, kind: str, **target) -> None:
         if self._notify is not None and notification_enabled(self._conn, member.id):

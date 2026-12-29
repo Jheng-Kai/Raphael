@@ -104,7 +104,6 @@ class Task:
     model_calls: int
     tool_calls: int
     cost_usd: float
-    announced: int = 1
     rerun_of: int | None = None
     member_id: int = 0
     routine_id: int | None = None
@@ -204,7 +203,7 @@ _QUESTION_COLUMNS = (
 _TASK_COLUMNS = (
     "id, created_at_ms, started_at_ms, finished_at_ms, state, session_id, turn_id, language, text,"
     " report_prefix, report_text, report_detail, reason, model_calls, tool_calls, cost_usd,"
-    " announced, rerun_of, member_id, routine_id, scope, room_id, thread_id,"
+    " rerun_of, member_id, routine_id, scope, room_id, thread_id,"
     " parent_task_id, root_task_id, stage_id, from_member_id, source_turn_id, model_ref, mode,"
     " done_when, idempotency_key, ready_at_ms, dispatch_policy, schedule_provenance, continuation, generation, requires_artifact,"
     " report_room_id, report_thread_id, handback"
@@ -848,7 +847,7 @@ class TaskStore:
                         and resume(self.get(row["id"]))):
                     self._conn.execute(
                         "UPDATE worker_tasks SET state='interrupted', finished_at_ms=?, reason='restart_resumed',"
-                        " report_prefix='', report_text='', announced=1 WHERE id=?", (self._now_ms(), row["id"]))
+                        " report_prefix='', report_text='' WHERE id=?", (self._now_ms(), row["id"]))
                     continue
                 if report is None:
                     self._conn.execute(
@@ -861,8 +860,8 @@ class TaskStore:
                 prefix, text = ("", "") if quiet else report(row["language"], self.tool_steps(row["id"]))
                 self._conn.execute(
                     "UPDATE worker_tasks SET state = ?, finished_at_ms = ?,"
-                    " reason = ?, report_prefix = ?, report_text = ?, announced = ? WHERE id = ?",
-                    (state, self._now_ms(), ended, prefix, text, 1 if quiet else 0, row["id"]),
+                    " reason = ?, report_prefix = ?, report_text = ? WHERE id = ?",
+                    (state, self._now_ms(), ended, prefix, text, row["id"]),
                 )
                 self._conn.execute("INSERT OR IGNORE INTO task_outbox "
                     "SELECT CAST(id AS TEXT)||':result',id,'result',source_turn_id,COALESCE(report_room_id,room_id),COALESCE(report_thread_id,thread_id),?,NULL,NULL "
@@ -898,22 +897,12 @@ class TaskStore:
         )
         return [Task(**dict(row)) for row in rows]
 
-    def unannounced(self) -> list[Task]:
-        rows = self._conn.execute(
-            f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE announced = 0 ORDER BY id DESC"
-        )
-        return [Task(**dict(row)) for row in rows]
-
-    def mark_announced(self) -> None:
-        with self._conn:
-            self._conn.execute("UPDATE worker_tasks SET announced = 1 WHERE announced = 0")
-
     def finish_interrupted(self, task_id: int, *, prefix: str, text: str, reason: str) -> None:
         self.settle_in_progress(task_id)
         with self._conn:
             self._conn.execute(
                 "UPDATE worker_tasks SET state = 'interrupted', finished_at_ms = ?, reason = ?,"
-                " report_prefix = ?, report_text = ?, report_detail = NULL, announced = 0"
+                " report_prefix = ?, report_text = ?, report_detail = NULL"
                 " WHERE id = ?",
                 (self._now_ms(), reason, prefix, text, task_id),
             )

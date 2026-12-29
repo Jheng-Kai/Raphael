@@ -113,7 +113,7 @@ def test_a_hand_off_that_waited_for_hours_ends_with_its_reason_and_wakes_its_par
             assert ended.state == "done"
         else:
             assert ended.state == "interrupted" and ended.reason == "stale_queue"
-            assert ended.finished_at_ms is not None and ended.report_text == "" and ended.announced == 1
+            assert ended.finished_at_ms is not None and ended.report_text == ""
             turn = second.conn.execute("SELECT status, text FROM agent_turns WHERE id=?", (ended.turn_id,)).fetchone()
             assert (turn[0], turn[1]) == ("cancelled", "")
             assert second.conn.execute("SELECT state FROM task_stage_owners WHERE owner_task_id=?", (child,)).fetchone()[0] == "blocked"

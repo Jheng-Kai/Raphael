@@ -80,6 +80,7 @@ from .gate import BUILTIN_SERVER, OUTSIDE_READS, WEB_ACTIONS, ToolGate
 from . import interruption, prediction, rewind
 from .one_off import bare_loop
 from .side_chat import SideChats
+from .spoken import SpokenWords
 from . import side_exchange
 from .side_answer import SideQuestion
 from .side_place import EXCHANGES, SidePlace, lane, lane_of, lane_sql, sent_here
@@ -654,6 +655,7 @@ class AgentService(TurnViews):
         if self._connection_proposals:
             self._connection_proposals.gate = self._gate
         self._conversation.changes = self._gate.step_changes
+        self.spoken = SpokenWords(conn, self._history, changes=self._gate.step_changes, now=now_ms, notify=notify)
         self._background = background
         if hasattr(background, "use_setup"):
             background.use_setup(self.begin_setup)
@@ -992,21 +994,26 @@ class AgentService(TurnViews):
             if params.get("source") != "app":
                 raise invalid_params("replace_turn_id must name an owner message in this thread")
             place, replacing = self._replaced(replacement, member_id, conversation_id)
-        return await self.ask(
-            session,
-            text,
-            language,
-            params.get("source"),
-            attachments=attachments,
-            member_id=member_id,
-            quote=quote,
-            conversation_id=conversation_id,
-            intent=intent,
-            place=place,
-            resumption=resumption if resume is not None else None,
-            replacing_session=replacing,
-            channel_message=channel_message,
-        )
+        if params.get("source") == VOICE and params.get("conversation_id") is None:
+            self.spoken.expect(session)
+        try:
+            return await self.ask(
+                session,
+                text,
+                language,
+                params.get("source"),
+                attachments=attachments,
+                member_id=member_id,
+                quote=quote,
+                conversation_id=conversation_id,
+                intent=intent,
+                place=place,
+                resumption=resumption if resume is not None else None,
+                replacing_session=replacing,
+                channel_message=channel_message,
+            )
+        finally:
+            self.spoken.expect_no_more(session)
 
     async def _continued(self, resume, member_id, conversation_id, chat=None):
         if self._effect_recovery is not None and not self._effect_recovery.done():
@@ -1398,6 +1405,7 @@ class AgentService(TurnViews):
 
     def _admitted(self, ask, turn_id):
         self._claim_inputs(ask, turn_id)
+        self.spoken.admitted(ask.session_id, turn_id)
         if ask.side:
             self.side_chats.admitted(ask, turn_id)
 

@@ -112,6 +112,27 @@ async def test_the_main_conversation_and_a_spoken_question_are_as_before_beside_
     assert (await app.call("proactive.task", {"task_id": task["id"]}))["task"]["state"] in ("running", "review")
 
 
+async def test_a_spoken_question_ends_with_one_state_that_names_the_open_conversation(app):
+    told, system = [], []
+    app.set_notifier(lambda method, params: {"agent.spoken": told, "member.notice": system}.get(method, []).append(params))
+    await app.call("settings.set", {"key": "raphael_notify", "value": True})
+    main = app.agent.conversations.main(0)
+
+    async def ask(session, **place):
+        await app.call("agent.ask", {"session_id": session, "text": "Hello there", "ui_language": "en", "source": "voice", **place})
+        await asyncio.sleep(0.05)
+
+    await ask("shortcut")
+    assert (await raphael(app))["unread"] and system == []
+    await app.call("members.viewing", {"id": 0, "conversation_id": main})
+    await ask("shortcut-open")
+    await ask("composer", conversation_id=main)
+    assert [notice["kind"] for notice in system] == ["finished"]
+    await app.call("members.viewing", {"id": None})
+    await ask("shortcut-closed")
+    assert [(data["state"], data["open"]) for data in told] == [("answered", False), ("answered", True), ("answered", False)]
+
+
 async def test_every_read_of_a_tasks_conversation_brings_its_plan_and_no_other_conversation_has_one(app):
     task = await settled(app, await started(app))
     place = {"member_id": 0, "conversation_id": task["conversation_id"]}

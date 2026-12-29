@@ -2053,7 +2053,7 @@ async def test_closing_the_app_ends_the_assistants_requests_before_closing_the_c
     assert app.client.openrouter.closed
 
 
-WORKER_METHODS = {"worker.cancel", "worker.rerun", "worker.announce_pending"}
+WORKER_METHODS = {"worker.cancel", "worker.rerun"}
 
 
 async def test_the_workers_methods_are_on_the_app_from_the_start(make_app):
