@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
-use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE, HWND};
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
@@ -16,9 +16,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU, VK_RSHIFT,
     VK_RWIN,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
-};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 use windows::core::{HRESULT, Owned, PWSTR};
 
 use super::clipboard::{self, ClipboardSession};
@@ -100,11 +98,6 @@ impl Paster for WindowsPaster {
                 log::error!("copy: {failure}");
                 Selection::Failed
             })
-    }
-
-    fn refocus(&self, target: &Target) -> bool {
-        let hwnd = HWND(target.hwnd as *mut core::ffi::c_void);
-        unsafe { SetForegroundWindow(hwnd) }.as_bool()
     }
 }
 

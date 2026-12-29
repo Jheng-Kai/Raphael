@@ -55,15 +55,6 @@ impl Paster for MacPaster {
                 Selection::Failed
             })
     }
-
-    fn refocus(&self, target: &Target) -> bool {
-        let activated = workspace::activate(target.pid as i32);
-        if let Some(window) = window_of(target) {
-            let _ = window.perform("AXRaise");
-            let _ = window.set_bool("AXMain", true);
-        }
-        activated
-    }
 }
 
 fn paste(text: &str, at_stop: Option<&Target>, tell: &dyn Fn(PasteDelivery)) {
@@ -159,13 +150,6 @@ fn outcome_of(decision: Decision) -> PasteOutcome {
         Decision::Paste(_) => PasteOutcome::Pasted,
         Decision::CopyOnly(reason) => PasteOutcome::CopiedOnly(reason),
     }
-}
-
-fn window_of(target: &Target) -> Option<ax::Element> {
-    let app = ax::Element::application(target.pid as i32)?;
-    app.elements("AXWindows")
-        .into_iter()
-        .find(|window| window.window_id().map(i64::from) == Some(target.hwnd as i64))
 }
 
 pub(crate) fn foreground_target() -> Option<Target> {

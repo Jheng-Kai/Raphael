@@ -233,10 +233,28 @@ pub const ASK_FAILED: Notice = Notice {
     ja: "《否。現在は回答できません。》",
 };
 
-pub const REMEMBERED: Notice = Notice {
-    zh: "《了。已記下。》",
-    en: "《Understood. Noted.》",
-    ja: "《了。記憶しました。》",
+pub const SPOKEN_DONE: Notice = Notice {
+    zh: "《告。已完成。》",
+    en: "《Notice. Done.》",
+    ja: "《告。完了しました。》",
+};
+
+pub const SPOKEN_ANSWERED: Notice = Notice {
+    zh: "《答。已回答。》",
+    en: "《Answer. Ready.》",
+    ja: "《解。回答しました。》",
+};
+
+pub const SPOKEN_WAITING: Notice = Notice {
+    zh: "《告。有一件事等你處理。》",
+    en: "《Notice. One item is waiting for you.》",
+    ja: "《告。あなたの対応を待っている件があります。》",
+};
+
+pub const SPOKEN_FAILED: Notice = Notice {
+    zh: "《否。沒有完成。》",
+    en: "《Negative. Not completed.》",
+    ja: "《否。完了できませんでした。》",
 };
 
 pub const GREETING: Notice = Notice {
@@ -289,7 +307,7 @@ pub fn notice_for_fallback(reason: Option<&str>) -> Option<Notice> {
 mod tests {
     use super::*;
 
-    const ALL: [Notice; 29] = [
+    const ALL: [Notice; 32] = [
         NOTHING_SELECTED,
         MIC_DENIED,
         MIC_ASKED,
@@ -319,6 +337,9 @@ mod tests {
         CORE_DOWN,
         ASK_FAILED,
         GREETING,
+        SPOKEN_DONE,
+        SPOKEN_WAITING,
+        SPOKEN_FAILED,
     ];
 
     #[test]
@@ -424,9 +445,9 @@ mod tests {
         for language in [
             "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr",
         ] {
-            for notice in ALL
-                .iter()
-                .chain([&CLOUD_STT_MISSING, &LOCAL_MODEL_MISSING, &REMEMBERED])
+            for notice in
+                ALL.iter()
+                    .chain([&CLOUD_STT_MISSING, &LOCAL_MODEL_MISSING, &SPOKEN_ANSWERED])
             {
                 let text = notice.text(language);
                 assert_ne!(text, notice.en, "{language}: {}", notice.en);
@@ -534,20 +555,150 @@ mod tests {
     }
 
     #[test]
-    fn the_memory_notice_is_an_acknowledgement_in_each_language_on_one_line() {
-        assert_eq!(REMEMBERED.text("zh-TW"), "《了。已記下。》");
-        assert_eq!(REMEMBERED.text("en"), "《Understood. Noted.》");
-        assert_eq!(REMEMBERED.text("ja"), "《了。記憶しました。》");
-        assert_eq!(REMEMBERED.text("fr"), "《Compris. Noté.》");
-        assert_eq!(REMEMBERED.text("unknown"), REMEMBERED.en);
-        assert!(!has_kana(REMEMBERED.zh) && has_kana(REMEMBERED.ja));
-        for line in [REMEMBERED.zh, REMEMBERED.en, REMEMBERED.ja] {
-            assert!(
-                line.ends_with('》') && !line.contains(['!', '！', '?', '？']),
-                "{line}"
-            );
-            assert!(width_at_14px(line) <= CAPTION_ROOM_PX, "{line}");
-            assert!(!TITLES.iter().any(|word| line.contains(word)), "{line}");
+    fn every_language_has_the_four_states_of_a_question_said_at_the_shortcut() {
+        for (language, lines) in [
+            (
+                "zh-TW",
+                [
+                    "《告。已完成。》",
+                    "《答。已回答。》",
+                    "《告。有一件事等你處理。》",
+                    "《否。沒有完成。》",
+                ],
+            ),
+            (
+                "en",
+                [
+                    "《Notice. Done.》",
+                    "《Answer. Ready.》",
+                    "《Notice. One item is waiting for you.》",
+                    "《Negative. Not completed.》",
+                ],
+            ),
+            (
+                "ja",
+                [
+                    "《告。完了しました。》",
+                    "《解。回答しました。》",
+                    "《告。あなたの対応を待っている件があります。》",
+                    "《否。完了できませんでした。》",
+                ],
+            ),
+            (
+                "zh-CN",
+                [
+                    "《告。已完成。》",
+                    "《解。已回答。》",
+                    "《告。有一件事等你处理。》",
+                    "《否。没有完成。》",
+                ],
+            ),
+            (
+                "ko",
+                [
+                    "《알림. 완료했습니다.》",
+                    "《답변. 답변했습니다.》",
+                    "《알림. 확인을 기다리는 일이 있습니다.》",
+                    "《거절. 완료하지 못했습니다.》",
+                ],
+            ),
+            (
+                "es",
+                [
+                    "《Aviso. Hecho.》",
+                    "《Respuesta. Lista.》",
+                    "《Aviso. Hay algo esperando por ti.》",
+                    "《No. No se completó.》",
+                ],
+            ),
+            (
+                "fr",
+                [
+                    "《Avis. Terminé.》",
+                    "《Réponse. Prête.》",
+                    "《Avis. Quelque chose vous attend.》",
+                    "《Non. Pas terminé.》",
+                ],
+            ),
+            (
+                "de",
+                [
+                    "《Hinweis. Erledigt.》",
+                    "《Antwort. Bereit.》",
+                    "《Hinweis. Etwas wartet auf dich.》",
+                    "《Nein. Nicht abgeschlossen.》",
+                ],
+            ),
+            (
+                "pt-BR",
+                [
+                    "《Aviso. Concluído.》",
+                    "《Resposta. Pronta.》",
+                    "《Aviso. Há algo esperando você.》",
+                    "《Não. Não foi concluído.》",
+                ],
+            ),
+            (
+                "it",
+                [
+                    "《Avviso. Fatto.》",
+                    "《Risposta. Pronta.》",
+                    "《Avviso. Qualcosa ti sta aspettando.》",
+                    "《No. Non completato.》",
+                ],
+            ),
+            (
+                "ru",
+                [
+                    "《Уведомление. Готово.》",
+                    "《Ответ. Готов.》",
+                    "《Уведомление. Кое-что ждёт вас.》",
+                    "《Нет. Не выполнено.》",
+                ],
+            ),
+            (
+                "vi",
+                [
+                    "《Thông báo. Đã xong.》",
+                    "《Trả lời. Đã sẵn sàng.》",
+                    "《Thông báo. Có việc đang chờ bạn.》",
+                    "《Không. Chưa hoàn tất.》",
+                ],
+            ),
+            (
+                "th",
+                [
+                    "《แจ้งให้ทราบ. เสร็จแล้ว》",
+                    "《คำตอบ. พร้อมแล้ว》",
+                    "《แจ้งให้ทราบ. มีบางอย่างกำลังรอคุณ》",
+                    "《ไม่. ยังไม่เสร็จ》",
+                ],
+            ),
+            (
+                "id",
+                [
+                    "《Pemberitahuan. Selesai.》",
+                    "《Jawaban. Sudah siap.》",
+                    "《Pemberitahuan. Ada sesuatu yang menunggu Anda.》",
+                    "《Tidak. Belum selesai.》",
+                ],
+            ),
+            (
+                "tr",
+                [
+                    "《Bildirim. Tamamlandı.》",
+                    "《Yanıt. Hazır.》",
+                    "《Bildirim. Sizi bekleyen bir şey var.》",
+                    "《Hayır. Tamamlanmadı.》",
+                ],
+            ),
+        ] {
+            let said = [SPOKEN_DONE, SPOKEN_ANSWERED, SPOKEN_WAITING, SPOKEN_FAILED]
+                .map(|notice| notice.text(language));
+            assert_eq!(said, lines, "{language}");
+            for line in said {
+                assert!(!line.contains(['!', '！', '?', '？']), "{line}");
+            }
         }
     }
 

@@ -262,7 +262,7 @@ pub(crate) fn require_main(webview: &Webview) -> Result<(), String> {
     ensure_caller(webview.label(), crate::MAIN_WINDOW)
 }
 
-const FLOATING_CONTROL_WINDOWS: &[&str] = &[crate::OVERLAY_WINDOW, "learned"];
+const FLOATING_CONTROL_WINDOWS: &[&str] = &["learned"];
 fn floating_controls_allowed(label: &str) -> bool {
     FLOATING_CONTROL_WINDOWS.contains(&label)
 }
@@ -1093,7 +1093,6 @@ pub fn agent_question_answer(
             id,
             typed,
             approved,
-            in_app: true,
             always: approved && always == Some(true),
             drafts: if approved { drafts } else { None },
             groups: if approved { groups } else { None },
@@ -1678,7 +1677,7 @@ pub fn overlay_rehearse(
     let overlay = app
         .try_state::<Arc<Overlay>>()
         .ok_or("the overlay is not running")?;
-    crate::overlay::OverlayApi::say(overlay.inner().as_ref(), &prefix, &text);
+    overlay.say(&prefix, &text);
     Ok(())
 }
 
@@ -2499,10 +2498,8 @@ mod tests {
 
     #[test]
     fn floating_controls_are_allowlisted_only_for_their_own_passive_windows() {
-        for label in ["overlay", "learned"] {
-            assert!(floating_controls_allowed(label));
-        }
-        for label in ["main", "worker", "", "other"] {
+        assert!(floating_controls_allowed("learned"));
+        for label in ["overlay", "main", "worker", "", "other"] {
             assert!(!floating_controls_allowed(label));
         }
     }

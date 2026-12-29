@@ -26,12 +26,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     }
 
     #[cfg(test)]
-    pub fn on_answer(&self, id: &str, approved: bool, always: bool, in_app: bool) {
+    pub fn on_answer(&self, id: &str, approved: bool, always: bool) {
         self.on_answer_with_drafts(Confirmation {
             typed: None,
             id: id.to_owned(),
             approved,
-            in_app,
             always,
             drafts: None,
             groups: None,
@@ -55,7 +54,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             typed,
             id,
             approved,
-            in_app,
             always,
             drafts,
             groups,
@@ -78,35 +76,13 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             state.take_ask()
         };
         if let Some(pending) = pending {
-            log::info!(
-                "agent: the question was answered ({})",
-                if in_app { "main window" } else { "overlay" }
-            );
+            log::info!("agent: the question was answered");
             let always = approved && always;
             let _ = pending.answer.send(Answer {
                 typed,
                 approved,
-                in_app,
                 always,
             });
-        }
-    }
-
-    pub(super) fn on_waiting_card(&self, params: &Value) {
-        let Some(id) = params.get("waiting_session").and_then(Value::as_str) else {
-            return;
-        };
-        let _transition = lock(&self.transitions);
-        if let Some(turn) = self.typed_contexts().into_iter().find(|t| t.is_current(id)) {
-            turn.leave_card_in_chat();
-        }
-    }
-
-    pub(super) fn leave_card_in_chat(&self) {
-        let mut state = lock(&self.state);
-        if state.agent != Some(AgentStage::Speaking) && std::mem::take(&mut state.on_overlay) {
-            drop(state);
-            self.overlay.complete();
         }
     }
 
@@ -143,13 +119,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             if old.cancel_owner != id {
                 continue;
             }
-            let shown = lock(&old.state).on_overlay;
             lock(&old.state).go_idle();
             old.set_cancel(false);
             old.forget_typed();
-            if shown && self.phase() == Phase::Idle {
-                self.overlay.hide();
-            }
         }
     }
 
@@ -160,11 +132,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         member: u64,
         conversation_id: Option<u64>,
     ) {
-        let spoken = lock(&self.state).spoken_order.is_some();
         let mut asked = 0;
         loop {
-            let notify = spoken || self.member_notifies(member).await;
-            lock(&self.state).notify_overlay = notify;
             let may_ask = asked < MAX_QUESTIONS_IN_A_TURN;
             let Some((prompt, answer)) =
                 self.show_reply(id, reply, may_ask, member, conversation_id)
@@ -172,8 +141,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 return;
             };
             asked += 1;
-            let notify_member = (!spoken).then_some(member);
-            let Some(answer) = self.await_answer(id, &prompt, answer, notify_member).await else {
+            let Some(answer) = self.await_answer(id, &prompt, answer).await else {
                 return;
             };
             let mut params = json!({ "id": prompt.id, "approved": answer.approved });

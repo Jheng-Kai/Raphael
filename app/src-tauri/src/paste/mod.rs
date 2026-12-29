@@ -199,11 +199,6 @@ pub trait Paster: Send + Sync + 'static {
     }
 
     fn copy_selection(&self, at_key: Option<&Target>) -> Selection;
-
-    fn refocus(&self, target: &Target) -> bool {
-        let _ = target;
-        false
-    }
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 const FRAME_WAIT: Duration = Duration::from_millis(1_500);
 const NUDGE_WAIT: Duration = Duration::from_secs(1);
 const PAGE_WAIT: Duration = Duration::from_secs(4);
-const CAPTION_LIMIT: Duration = Duration::from_millis(crate::agent::SAY_MAX_MS);
+const CAPTION_LIMIT: Duration = Duration::from_millis(super::NOTICE_MAX_MS);
 const CAPTION_HARD_LIMIT: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,11 +73,6 @@ impl Recovery {
         if self.expires.is_some_and(|end| now >= end) {
             self.scene.clear();
         }
-        if let (Some(OverlayEvent::Ask(prompt)), Some(end)) = (self.scene.first_mut(), self.expires)
-            && prompt.timeout_ms != 0
-        {
-            prompt.timeout_ms = end.saturating_duration_since(now).as_millis().max(1) as u64;
-        }
         Some(&self.scene)
     }
 
@@ -93,7 +88,6 @@ impl Recovery {
             OverlayEvent::Show { .. }
             | OverlayEvent::Say { .. }
             | OverlayEvent::Notice { .. }
-            | OverlayEvent::Ask(_)
             | OverlayEvent::Complete => {
                 self.scene.clear();
                 if matches!(event, OverlayEvent::Complete) && hidden {
@@ -118,7 +112,7 @@ impl Recovery {
                 self.replace(event);
                 return None;
             }
-            OverlayEvent::Step { .. } | OverlayEvent::Progress(_) if !hidden => {
+            OverlayEvent::Progress(_) if !hidden => {
                 self.replace(event);
                 return None;
             }
@@ -137,9 +131,6 @@ impl Recovery {
             | OverlayEvent::Notice { .. }
             | OverlayEvent::Learned { .. }
             | OverlayEvent::Complete => Some(now + CAPTION_LIMIT),
-            OverlayEvent::Ask(prompt) if prompt.timeout_ms != 0 => {
-                Some(now + Duration::from_millis(prompt.timeout_ms))
-            }
             _ => None,
         };
         self.refresh = !self.scene.is_empty() && self.native_hidden;
@@ -171,11 +162,7 @@ impl Recovery {
             id: probe.id,
             again: self.extended_from.is_some(),
             hidden: self.scene.is_empty(),
-            watch_end: self.expires.is_some()
-                && self
-                    .scene
-                    .first()
-                    .is_some_and(|event| !matches!(event, OverlayEvent::Ask(_))),
+            watch_end: self.expires.is_some() && !self.scene.is_empty(),
         })
     }
 

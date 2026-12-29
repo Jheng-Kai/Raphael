@@ -57,7 +57,7 @@ async fn a_question_of_a_turn_nothing_waited_for_opens_and_its_answer_carries_th
     );
     assert!(c.overlay().events().is_empty(), "untimed: no overlay");
     c.core().script("agent.confirm", Ok(question("c-2", 0)));
-    c.on_confirm_in_app("c-1", true);
+    c.on_confirm("c-1", true);
     settle().await;
     assert_eq!(
         c.core().call_params("agent.confirm"),
@@ -68,7 +68,7 @@ async fn a_question_of_a_turn_nothing_waited_for_opens_and_its_answer_carries_th
         ["closed c-1", "open c-2 Some(3) Some(42)"]
     );
     c.core().script("agent.confirm", Ok(silent()));
-    c.on_confirm_in_app("c-2", false);
+    c.on_confirm("c-2", false);
     settle().await;
     assert_eq!(c.agent_stage(), None);
     assert_eq!(c.open_question(), None);
@@ -123,14 +123,14 @@ async fn a_new_question_of_a_session_that_still_shows_one_replaces_it() {
         ["closed c-1", "open c-2 Some(3) Some(42)"]
     );
     turn.await.unwrap();
-    c.on_confirm_in_app("c-1", false);
+    c.on_confirm("c-1", false);
     settle().await;
     assert_eq!(c.core().count("agent.confirm"), 0);
     assert_eq!(
         c.open_question().map(|open| open.id),
         Some("c-2".to_owned())
     );
-    c.on_confirm_in_app("c-2", true);
+    c.on_confirm("c-2", true);
     settle().await;
     assert_eq!(
         c.core().all_params("agent.confirm"),
@@ -148,7 +148,7 @@ async fn the_late_reply_to_an_old_no_leaves_the_new_question_open() {
         .ask_composed("Save it", Vec::new(), 3, Some("typed-1".into()), None, None)
         .unwrap();
     until_stage(&c, AgentStage::Asking).await;
-    c.on_confirm_in_app("c-1", false);
+    c.on_confirm("c-1", false);
     settle().await;
     hear(&c, pushed("typed-1", "c-2", 0)).await;
     gate.notify_one();

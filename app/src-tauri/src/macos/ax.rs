@@ -59,15 +59,6 @@ impl Element {
         Element::from_cf(self.attribute(attribute)?)
     }
 
-    pub fn elements(&self, attribute: &str) -> Vec<Element> {
-        self.attribute(attribute)
-            .and_then(|value| value.array())
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(Element::from_cf)
-            .collect()
-    }
-
     pub fn role(&self) -> String {
         self.string("AXRole").unwrap_or_default()
     }
@@ -125,16 +116,6 @@ impl Element {
                 },
             )
         };
-        if error == kAXErrorSuccess {
-            Ok(())
-        } else {
-            Err(error)
-        }
-    }
-
-    pub fn perform(&self, action: &str) -> Result<(), AXError> {
-        let name = cf::string(action);
-        let error = unsafe { AXUIElementPerformAction(self.as_ptr(), name.as_ptr()) };
         if error == kAXErrorSuccess {
             Ok(())
         } else {

@@ -69,13 +69,3 @@ pub fn frontmost_pid() -> Option<i32> {
         }
     })
 }
-
-pub fn activate(pid: i32) -> bool {
-    autoreleasepool(|_| {
-        let Some(running) = running_application(pid) else {
-            return false;
-        };
-        let options: usize = 0b11;
-        unsafe { msg_send![&*running, activateWithOptions: options] }
-    })
-}

@@ -7,13 +7,15 @@ mod screen;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod sight;
 
+#[cfg(windows)]
+use std::sync::atomic::AtomicBool;
 use std::{
     collections::VecDeque,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicU32, AtomicU64, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use serde::Serialize;
@@ -59,12 +61,6 @@ pub use crate::agent::{AskPrompt, Tier};
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum OverlayEvent {
-    CancelKey {
-        reset: bool,
-    },
-    Mouse {
-        revision: u64,
-    },
     #[cfg(any(windows, test))]
     FrameProbe {
         id: u64,
@@ -79,19 +75,11 @@ pub enum OverlayEvent {
     },
     Mode {
         mode: Mode,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        quiet: bool,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        lines: Vec<String>,
     },
     Level {
         value: f32,
     },
     Progress(Progress),
-    Step {
-        text: String,
-        language: String,
-    },
     Notice {
         text: String,
     },
@@ -102,7 +90,6 @@ pub enum OverlayEvent {
         prefix: String,
         text: String,
     },
-    Ask(Box<AskPrompt>),
     Complete,
     Hide,
     Settings {
@@ -114,14 +101,9 @@ pub enum OverlayEvent {
 }
 
 pub trait OverlayApi: Send + Sync + 'static {
-    fn cancel_key(&self, _reset: bool) {}
     fn show(&self, mode: Mode);
     fn greet(&self, line: &str);
     fn set_mode(&self, mode: Mode);
-    fn think_quietly(&self, lines: &[&str]);
-    fn step(&self, text: &str, _language: &str) {
-        self.think_quietly(&[text]);
-    }
     fn level(&self, value: f32);
     fn notice(&self, text: &str);
     fn learned_notice(&self, text: &str) {
@@ -130,13 +112,55 @@ pub trait OverlayApi: Send + Sync + 'static {
     fn learned_batch(&self, text: &str, _words: &[String], _undo: Option<&str>, _language: &str) {
         self.learned_notice(text);
     }
-    fn say(&self, prefix: &str, text: &str);
-    fn ask(&self, prompt: &AskPrompt);
     fn hide(&self);
     fn complete(&self) {
         self.hide();
     }
     fn progress(&self, progress: Progress);
+    fn notice_stands(&self) -> bool {
+        false
+    }
+}
+
+const NOTICE_BASE_MS: u64 = 1_500;
+const NOTICE_PER_CHAR_MS: u64 = 150;
+pub(crate) const NOTICE_MAX_MS: u64 = 12_000;
+const COMPLETION_MS: u64 = 900;
+
+fn notice_hold(text: &str) -> Duration {
+    let chars = u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
+    Duration::from_millis(
+        NOTICE_BASE_MS
+            .saturating_add(NOTICE_PER_CHAR_MS.saturating_mul(chars))
+            .min(NOTICE_MAX_MS),
+    )
+}
+
+#[derive(Default)]
+pub(crate) struct Standing(Option<tokio::time::Instant>);
+
+impl Standing {
+    pub(crate) fn on(&mut self, event: &OverlayEvent, now: tokio::time::Instant) {
+        match event {
+            OverlayEvent::Notice { text } => {
+                self.0 = Some(self.0.map_or(now, |end| end.max(now)) + notice_hold(text));
+            }
+            OverlayEvent::Say { prefix, text } => {
+                self.0 = Some(now + notice_hold(prefix) + notice_hold(text));
+            }
+            OverlayEvent::Complete => {
+                self.0 = Some(now + Duration::from_millis(COMPLETION_MS));
+            }
+            OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } | OverlayEvent::Hide => {
+                self.0 = None;
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn stands(&self, now: tokio::time::Instant) -> bool {
+        self.0.is_some_and(|end| now < end)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,7 +203,6 @@ pub(crate) fn set_bounds(window: &WebviewWindow, target: Rect, scale: f64) -> ta
 
 const WINDOW_WIDTH: f64 = 540.0;
 const SUBTITLE_ROOM: f64 = 40.0;
-const CONFIRMATION_ROOM: f64 = 300.0;
 const RIGHT_GAP: f64 = 18.0;
 const BOTTOM_GAP: f64 = 12.0;
 const CANVAS_RATIO: f64 = 1.3;
@@ -218,31 +241,6 @@ pub(crate) fn placement(work: Rect, emblem_px: u32, scale: f64) -> Placement {
     }
 }
 
-fn confirmation_placement(mut placement: Placement, scale: f64) -> Placement {
-    let extra = ((CONFIRMATION_ROOM - SUBTITLE_ROOM) * scale).round() as i32;
-    placement.window.y -= extra;
-    placement.window.h += extra;
-    placement
-}
-
-pub(crate) fn takes_clicks(event: &OverlayEvent) -> Option<bool> {
-    match event {
-        OverlayEvent::Ask(_) | OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } => Some(false),
-        OverlayEvent::Say { .. } => Some(false),
-        OverlayEvent::Notice { .. } | OverlayEvent::Complete | OverlayEvent::Hide => Some(false),
-        OverlayEvent::Step { .. }
-        | OverlayEvent::Level { .. }
-        | OverlayEvent::Progress(_)
-        | OverlayEvent::Learned { .. }
-        | OverlayEvent::Settings { .. }
-        | OverlayEvent::CancelKey { .. }
-        | OverlayEvent::Mouse { .. }
-        | OverlayEvent::Avatar => None,
-        #[cfg(any(windows, test))]
-        OverlayEvent::FrameProbe { .. } => None,
-    }
-}
-
 const BACKLOG_MAX: usize = 16;
 
 struct Bus {
@@ -257,23 +255,19 @@ struct Bus {
 impl OverlayEvent {
     fn kind(&self) -> &'static str {
         match self {
-            OverlayEvent::Mouse { .. } => "mouse",
             #[cfg(any(windows, test))]
             OverlayEvent::FrameProbe { .. } => "frameprobe",
             OverlayEvent::Show { .. } => "show",
             OverlayEvent::Mode { .. } => "mode",
             OverlayEvent::Level { .. } => "level",
             OverlayEvent::Progress(_) => "progress",
-            OverlayEvent::Step { .. } => "step",
             OverlayEvent::Notice { .. } => "notice",
             OverlayEvent::Learned { .. } => "learned",
             OverlayEvent::Say { .. } => "say",
-            OverlayEvent::Ask(_) => "ask",
             OverlayEvent::Complete => "complete",
             OverlayEvent::Hide => "hide",
             OverlayEvent::Settings { .. } => "settings",
             OverlayEvent::Avatar => "avatar",
-            OverlayEvent::CancelKey { .. } => "cancelkey",
         }
     }
 }
@@ -307,7 +301,6 @@ impl Bus {
             match event {
                 OverlayEvent::Settings { .. }
                 | OverlayEvent::Avatar
-                | OverlayEvent::CancelKey { .. }
                 | OverlayEvent::Level { .. }
                 | OverlayEvent::Progress(_) => {}
                 _ => {
@@ -375,7 +368,6 @@ impl Bus {
 struct NativeWindow {
     window: WebviewWindow,
     hwnd: Option<isize>,
-    mouse: Arc<mouse::Mouse>,
     #[cfg(windows)]
     visible: Arc<AtomicBool>,
 }
@@ -386,7 +378,7 @@ pub struct Overlay {
     #[cfg(windows)]
     watchdog_posted: AtomicBool,
     emblem_px: AtomicU32,
-    question_open: AtomicBool,
+    standing: Mutex<Standing>,
     bus: Mutex<Bus>,
     born: Instant,
     last_sight_ms: AtomicU64,
@@ -412,7 +404,7 @@ impl Overlay {
             #[cfg(windows)]
             watchdog_posted: AtomicBool::new(false),
             emblem_px: AtomicU32::new(emblem_px),
-            question_open: AtomicBool::new(false),
+            standing: Mutex::new(Standing::default()),
             bus: Mutex::new(Bus::new(emblem_px, subtitles, language)),
             born: Instant::now(),
             last_sight_ms: AtomicU64::new(0),
@@ -461,11 +453,9 @@ impl Overlay {
             screen::watch(&window, hwnd);
         }
 
-        let mouse = app.state::<mouse::Windows>().register(&window);
         Ok(NativeWindow {
             window,
             hwnd,
-            mouse,
             #[cfg(windows)]
             visible: Arc::new(AtomicBool::new(visible)),
         })
@@ -611,22 +601,16 @@ impl Overlay {
         });
     }
 
+    pub fn say(&self, prefix: &str, text: &str) {
+        self.keep_in_sight_now_and_then();
+        self.publish(OverlayEvent::Say {
+            prefix: prefix.to_owned(),
+            text: text.to_owned(),
+        });
+    }
+
     pub fn avatar_changed(&self) {
         self.publish(OverlayEvent::Avatar);
-    }
-
-    pub fn cancel_key(&self, reset: bool) {
-        self.publish(OverlayEvent::CancelKey { reset });
-    }
-
-    #[cfg(windows)]
-    pub fn dismiss_caption(&self) -> bool {
-        let mut bus = lock(&self.bus);
-        if !bus.recovery.is_caption() {
-            return false;
-        }
-        bus.publish_scene(OverlayEvent::Hide);
-        true
     }
 
     pub fn apply_settings(&self, emblem_px: u32, subtitles: &str, language: &str) {
@@ -640,21 +624,7 @@ impl Overlay {
     }
 
     fn publish(&self, event: OverlayEvent) {
-        let question = match &event {
-            OverlayEvent::Ask(_) => Some(true),
-            OverlayEvent::Show { .. }
-            | OverlayEvent::Mode { .. }
-            | OverlayEvent::Say { .. }
-            | OverlayEvent::Notice { .. }
-            | OverlayEvent::Hide
-            | OverlayEvent::Complete => Some(false),
-            _ => None,
-        };
-        if let Some(question) = question
-            && self.question_open.swap(question, Ordering::Relaxed) != question
-        {
-            self.place_and_keep_in_sight();
-        }
+        lock(&self.standing).on(&event, tokio::time::Instant::now());
         let native = self.current_window();
         let mut bus = lock(&self.bus);
         if let Some(native) = &native {
@@ -666,17 +636,13 @@ impl Overlay {
                 | OverlayEvent::Say { .. } => {
                     crate::webview_power::low_memory(&native.window, true)
                 }
-                OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } | OverlayEvent::Ask(_) => {
+                OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } => {
                     crate::webview_power::low_memory(&native.window, false);
                 }
                 _ => {}
             }
         }
-        let revision = takes_clicks(&event).and_then(|_| native.map(|native| native.mouse.clear()));
         bus.publish_scene(event);
-        if let Some(revision) = revision {
-            bus.publish(OverlayEvent::Mouse { revision });
-        }
     }
 
     fn subscribe(&self, label: &str, channel: Channel<OverlayEvent>) {
@@ -686,11 +652,6 @@ impl Overlay {
             bus.backlog = scene.iter().cloned().collect();
         }
         bus.subscribe(label, channel);
-        if let Some(mouse) = self.app.state::<mouse::Windows>().get(label) {
-            bus.publish(OverlayEvent::Mouse {
-                revision: mouse.clear(),
-            });
-        }
         #[cfg(windows)]
         if let Some(probe) = bus.recovery.probe_event() {
             bus.publish(probe);
@@ -715,14 +676,11 @@ impl Overlay {
             ))
         })?;
         let scale = monitor.scale_factor();
-        let mut placement = placement(
+        let placement = placement(
             Rect::from(monitor.work_area()),
             self.emblem_px.load(Ordering::Relaxed),
             scale,
         );
-        if self.question_open.load(Ordering::Relaxed) {
-            placement = confirmation_placement(placement, scale);
-        }
         let target = placement.window;
         let Some(native) = self.current_window() else {
             return Ok(placement);
@@ -824,35 +782,7 @@ impl OverlayApi for Overlay {
 
     fn set_mode(&self, mode: Mode) {
         self.place_and_keep_in_sight();
-        self.publish(OverlayEvent::Mode {
-            mode,
-            quiet: false,
-            lines: Vec::new(),
-        });
-    }
-
-    fn think_quietly(&self, lines: &[&str]) {
-        self.publish(OverlayEvent::Mode {
-            mode: Mode::Thinking,
-            quiet: true,
-            lines: lines.iter().map(|&line| line.to_owned()).collect(),
-        });
-    }
-
-    fn step(&self, text: &str, language: &str) {
-        self.publish(OverlayEvent::Show {
-            mode: Mode::Thinking,
-            line: None,
-        });
-        self.publish(OverlayEvent::Mode {
-            mode: Mode::Thinking,
-            quiet: true,
-            lines: Vec::new(),
-        });
-        self.publish(OverlayEvent::Step {
-            text: text.to_owned(),
-            language: language.to_owned(),
-        });
+        self.publish(OverlayEvent::Mode { mode });
     }
 
     fn level(&self, value: f32) {
@@ -876,19 +806,6 @@ impl OverlayApi for Overlay {
         crate::learned::publish(&self.app, words, undo, language);
     }
 
-    fn say(&self, prefix: &str, text: &str) {
-        self.keep_in_sight_now_and_then();
-        self.publish(OverlayEvent::Say {
-            prefix: prefix.to_owned(),
-            text: text.to_owned(),
-        });
-    }
-
-    fn ask(&self, prompt: &AskPrompt) {
-        self.keep_in_sight_now_and_then();
-        self.publish(OverlayEvent::Ask(Box::new(prompt.clone())));
-    }
-
     fn hide(&self) {
         self.publish(OverlayEvent::Hide);
     }
@@ -900,6 +817,10 @@ impl OverlayApi for Overlay {
     fn progress(&self, progress: Progress) {
         self.place_and_keep_in_sight();
         self.publish(OverlayEvent::Progress(progress));
+    }
+
+    fn notice_stands(&self) -> bool {
+        lock(&self.standing).stands(tokio::time::Instant::now())
     }
 }
 
@@ -923,41 +844,6 @@ pub fn overlay_subscribe(
 
 mod confirmation;
 pub use confirmation::{ConfirmSender, Confirmation};
-
-#[tauri::command]
-pub fn overlay_cancel(app: AppHandle, webview: Webview) -> Result<(), String> {
-    crate::commands::ensure_caller(webview.label(), crate::OVERLAY_WINDOW)?;
-    let hotkeys = app
-        .try_state::<Arc<crate::hotkey::HotkeyService>>()
-        .ok_or("the hotkey service is not running")?;
-    hotkeys.window_hotkey(crate::hotkey::WindowHotkey::Cancel)
-}
-
-#[tauri::command]
-pub fn overlay_confirm(
-    app: AppHandle,
-    webview: Webview,
-    id: String,
-    approved: bool,
-    always: Option<bool>,
-) -> Result<(), String> {
-    crate::commands::ensure_caller(webview.label(), crate::OVERLAY_WINDOW)?;
-    let Some(answers) = app.try_state::<ConfirmSender>() else {
-        return Err("nothing is listening to the overlay's answers".into());
-    };
-    answers
-        .0
-        .send(Confirmation {
-            typed: None,
-            id,
-            approved,
-            in_app: false,
-            always: approved && always == Some(true),
-            drafts: None,
-            groups: None,
-        })
-        .map_err(|_| "nothing is listening to the overlay's answers".to_owned())
-}
 
 const PAGE_LOG_MAX: usize = 2000;
 
@@ -1097,16 +983,10 @@ mod tests {
     use tauri::ipc::InvokeResponseBody;
 
     #[test]
-    fn only_the_overlay_page_hears_the_overlay_writes_to_its_log_and_answers_its_questions() {
+    fn only_the_overlay_page_hears_the_overlay_and_writes_to_its_log() {
         let source = include_str!("overlay.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]").next().unwrap();
-        for name in [
-            "overlay_subscribe",
-            "overlay_frame",
-            "overlay_log",
-            "overlay_confirm",
-            "overlay_cancel",
-        ] {
+        for name in ["overlay_subscribe", "overlay_frame", "overlay_log"] {
             let command = production
                 .split("#[tauri::command]")
                 .find(|command| command.contains(&format!("pub fn {name}(")))
@@ -1146,13 +1026,7 @@ mod tests {
         commands.sort_unstable();
         assert_eq!(
             commands,
-            [
-                "overlay_cancel",
-                "overlay_confirm",
-                "overlay_frame",
-                "overlay_log",
-                "overlay_subscribe"
-            ]
+            ["overlay_frame", "overlay_log", "overlay_subscribe"]
         );
     }
 
@@ -1195,60 +1069,6 @@ mod tests {
                 "emblem {e} at {scale}"
             );
         }
-    }
-
-    #[test]
-    fn a_confirmation_expands_reading_room_without_moving_the_emblem() {
-        for scale in [1.0, 1.25, 1.5, 2.0] {
-            for emblem in [120, 150, 194] {
-                let base = placement(
-                    Rect {
-                        x: 0,
-                        y: 0,
-                        w: 1920,
-                        h: 1032,
-                    },
-                    emblem,
-                    scale,
-                );
-                let card = confirmation_placement(base, scale);
-                assert_eq!(card.window.y + card.window.h, base.window.y + base.window.h);
-                assert_eq!(card.window.x, base.window.x);
-                assert_eq!(card.canvas, base.canvas);
-                assert!(
-                    card.window.h
-                        >= ((f64::from(emblem) * CANVAS_RATIO + CONFIRMATION_ROOM) * scale).floor()
-                            as i32
-                            - 1
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn placement_follows_the_work_area() {
-        let at_zero = place(
-            Rect {
-                x: 0,
-                y: 0,
-                w: 1920,
-                h: 1032,
-            },
-            150,
-            1.0,
-        );
-        let moved = place(
-            Rect {
-                x: 100,
-                y: 40,
-                w: 1920,
-                h: 1032,
-            },
-            150,
-            1.0,
-        );
-        assert_eq!((moved.x - at_zero.x, moved.y - at_zero.y), (100, 40));
-        assert_eq!((moved.w, moved.h), (at_zero.w, at_zero.h));
     }
 
     #[test]
@@ -1373,28 +1193,9 @@ mod tests {
         );
         assert_eq!(
             json(OverlayEvent::Mode {
-                mode: Mode::Thinking,
-                quiet: false,
-                lines: Vec::new(),
+                mode: Mode::Thinking
             }),
             r#"{"type":"mode","mode":"thinking"}"#
-        );
-
-        assert_eq!(
-            json(OverlayEvent::Mode {
-                mode: Mode::Thinking,
-                quiet: true,
-                lines: Vec::new(),
-            }),
-            r#"{"type":"mode","mode":"thinking","quiet":true}"#
-        );
-        assert_eq!(
-            json(OverlayEvent::Mode {
-                mode: Mode::Thinking,
-                quiet: true,
-                lines: vec!["《告。解析中……》".into(), "《告。並列演算中……》".into()],
-            }),
-            r#"{"type":"mode","mode":"thinking","quiet":true,"lines":["《告。解析中……》","《告。並列演算中……》"]}"#
         );
         assert_eq!(
             json(OverlayEvent::Level { value: 0.5 }),
@@ -1444,37 +1245,18 @@ mod tests {
         );
     }
 
-    fn prompt(tier: Tier) -> AskPrompt {
-        AskPrompt {
-            id: "c-7".into(),
-            tier,
-            text: "要把這段話複製到剪貼簿嗎？".into(),
-            yes: "是".into(),
-            no: "否".into(),
-            ..AskPrompt::sample()
+    fn say(prefix: &str, text: &str) -> OverlayEvent {
+        OverlayEvent::Say {
+            prefix: prefix.into(),
+            text: text.into(),
         }
     }
 
     #[test]
-    fn say_and_ask_have_the_shape_the_page_expects() {
-        let json = |e: OverlayEvent| serde_json::to_string(&e).unwrap();
+    fn the_line_of_the_tour_has_the_shape_the_page_expects() {
         assert_eq!(
-            json(OverlayEvent::Say {
-                prefix: "答".into(),
-                text: "台北現在二十四度，多雲。".into()
-            }),
-            r#"{"type":"say","prefix":"答","text":"台北現在二十四度，多雲。"}"#
-        );
-        assert_eq!(
-            json(OverlayEvent::Ask(Box::new(prompt(Tier::T2)))),
-            concat!(
-                r#"{"type":"ask","id":"c-7","tier":"T2","prefix":"問","#,
-                r#""text":"要把這段話複製到剪貼簿嗎？","yes":"是","no":"否","timeout_ms":30000}"#
-            )
-        );
-        assert_eq!(
-            serde_json::to_value(OverlayEvent::Ask(Box::new(prompt(Tier::T3)))).unwrap()["tier"],
-            "T3"
+            serde_json::to_string(&say("告", "好。")).unwrap(),
+            r#"{"type":"say","prefix":"告","text":"好。"}"#
         );
     }
 
@@ -1488,88 +1270,48 @@ mod tests {
     }
 
     #[test]
-    fn scene_events_never_enable_the_mouse_before_controls_are_measured() {
-        let ask = OverlayEvent::Ask(Box::new(prompt(Tier::T2)));
-        assert_eq!(takes_clicks(&ask), Some(false));
-        assert_eq!(
-            takes_clicks(&OverlayEvent::Show {
-                mode: Mode::Listening,
-                line: None
-            }),
-            Some(false)
-        );
-        assert_eq!(
-            takes_clicks(&OverlayEvent::Mode {
-                mode: Mode::Thinking,
-                quiet: false,
-                lines: Vec::new()
-            }),
-            Some(false)
-        );
-        for ends in [
-            OverlayEvent::Say {
-                prefix: "答".into(),
-                text: String::new(),
-            },
-            notice(1),
-            OverlayEvent::Complete,
+    fn a_notice_stands_while_it_is_read_and_nothing_stands_after_the_scene_changes() {
+        let start = tokio::time::Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut standing = Standing::default();
+        assert!(!standing.stands(start));
+        standing.on(&notice(1), start);
+        assert!(standing.stands(at(1_649)));
+        assert!(!standing.stands(at(1_650)));
+        let mut standing = Standing::default();
+        standing.on(&notice(1), start);
+        standing.on(&notice(2), start);
+        assert!(standing.stands(at(3_299)), "one waits behind the other");
+        assert!(!standing.stands(at(3_300)));
+        standing.on(&OverlayEvent::Complete, start);
+        assert!(standing.stands(at(COMPLETION_MS - 1)));
+        assert!(!standing.stands(at(COMPLETION_MS)));
+        for over in [
             OverlayEvent::Hide,
-        ] {
-            assert_eq!(takes_clicks(&ends), Some(false), "{ends:?}");
-        }
-        for neutral in [
-            OverlayEvent::CancelKey { reset: true },
-            OverlayEvent::Level { value: 0.5 },
-            OverlayEvent::Progress(Progress::DONE),
-            OverlayEvent::Learned {
-                text: String::new(),
+            OverlayEvent::Show {
+                mode: Mode::Listening,
+                line: None,
             },
-            OverlayEvent::Settings {
-                px: 150,
-                subtitles: "on".into(),
-                language: "zh-TW".into(),
+            OverlayEvent::Mode {
+                mode: Mode::Thinking,
             },
         ] {
-            assert_eq!(takes_clicks(&neutral), None, "{neutral:?}");
+            standing.on(&notice(1), start);
+            standing.on(&over, start);
+            assert!(!standing.stands(start), "{over:?}");
         }
+        standing.on(&OverlayEvent::Level { value: 0.5 }, start);
+        assert!(!standing.stands(start));
     }
 
     #[test]
-    fn a_question_that_nobody_answers_is_over_with_the_next_thing_shown() {
-        let replay = |events: &[OverlayEvent]| {
-            let mut takes = false;
-            let mut seen = Vec::new();
-            for event in events {
-                if let Some(on) = takes_clicks(event) {
-                    takes = on;
-                }
-                seen.push(takes);
-            }
-            seen
-        };
-        let listening = OverlayEvent::Show {
-            mode: Mode::Listening,
-            line: None,
-        };
-        let thinking = OverlayEvent::Mode {
-            mode: Mode::Thinking,
-            quiet: false,
-            lines: Vec::new(),
-        };
-        let ask = OverlayEvent::Ask(Box::new(prompt(Tier::T3)));
-        let say = OverlayEvent::Say {
-            prefix: "了".into(),
-            text: "好了".into(),
-        };
-        let level = OverlayEvent::Level { value: 0.2 };
-        assert_eq!(
-            replay(&[listening, thinking, ask.clone(), level.clone(), say.clone()]),
-            [false, false, false, false, false]
-        );
-        assert_eq!(
-            replay(&[ask, level, OverlayEvent::Hide]),
-            [false, false, false]
-        );
+    fn a_notice_never_stands_longer_than_twelve_seconds() {
+        let chars = |n: usize| notice_hold(&"字".repeat(n)).as_millis();
+        assert_eq!(chars(0), 1_500);
+        assert_eq!(chars(5), 1_500 + 5 * 150);
+        assert_eq!(chars(69), 1_500 + 69 * 150);
+        assert_eq!(chars(70), u128::from(NOTICE_MAX_MS));
+        assert_eq!(chars(100_000), u128::from(NOTICE_MAX_MS));
     }
 
     #[test]
@@ -1886,8 +1628,6 @@ mod tests {
             },
             OverlayEvent::Mode {
                 mode: Mode::Thinking,
-                quiet: false,
-                lines: Vec::new(),
             },
             OverlayEvent::Level { value: 0.0 },
             OverlayEvent::Progress(Progress::DONE),
@@ -1899,7 +1639,6 @@ mod tests {
                 prefix: "答".into(),
                 text: String::new(),
             },
-            OverlayEvent::Ask(Box::new(prompt(Tier::T2))),
             OverlayEvent::Complete,
             OverlayEvent::Hide,
             OverlayEvent::Settings {
@@ -1915,23 +1654,17 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_and_a_question_from_before_the_page_loaded_wait_for_it() {
+    fn the_line_of_the_tour_from_before_the_page_loaded_waits_for_it() {
         let mut bus = Bus::new(150, "on", "zh-TW");
-        bus.publish(OverlayEvent::Say {
-            prefix: "答".into(),
-            text: "好".into(),
-        });
-        bus.publish(OverlayEvent::Ask(Box::new(prompt(Tier::T2))));
+        bus.publish(say("告", "好"));
         let (channel, got) = page();
         bus.subscribe("overlay", channel);
-        let got = received(&got);
-        assert_eq!(got.len(), 3);
-        assert_eq!(got[0], SETTINGS_150_ON);
-        assert_eq!(got[1], r#"{"type":"say","prefix":"答","text":"好"}"#);
-        assert!(
-            got[2].starts_with(r#"{"type":"ask","id":"c-7""#),
-            "{}",
-            got[2]
+        assert_eq!(
+            received(&got),
+            [
+                SETTINGS_150_ON,
+                r#"{"type":"say","prefix":"告","text":"好"}"#
+            ]
         );
     }
 

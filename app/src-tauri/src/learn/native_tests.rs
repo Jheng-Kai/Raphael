@@ -131,7 +131,6 @@ impl OverlayApi for AuditOverlay {
     fn show(&self, _mode: Mode) {}
     fn greet(&self, _line: &str) {}
     fn set_mode(&self, _mode: Mode) {}
-    fn think_quietly(&self, _lines: &[&str]) {}
     fn level(&self, _value: f32) {}
     fn hide(&self) {}
     fn progress(&self, _progress: Progress) {}
@@ -139,9 +138,6 @@ impl OverlayApi for AuditOverlay {
     fn notice(&self, _text: &str) {
         self.ordinary_count.fetch_add(1, Ordering::SeqCst);
     }
-
-    fn say(&self, _prefix: &str, _text: &str) {}
-    fn ask(&self, _prompt: &crate::overlay::AskPrompt) {}
 
     fn learned_notice(&self, text: &str) {
         let expected = crate::notices::learned(&[WORD.to_owned()], "zh-TW");

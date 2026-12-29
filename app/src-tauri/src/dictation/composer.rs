@@ -86,7 +86,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     pub(super) fn composer_edge(&self, edge: ComposerEdge, now_ms: u64) -> Option<JoinHandle<()>> {
         if let ComposerEdge::Start(target) = edge {
             let conversation = target.conversation;
-            self.end_speaking();
             {
                 let mut state = lock(&self.state);
                 if state.phase != Phase::Idle {
@@ -258,24 +257,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         member: u64,
         conversation_id: Option<u64>,
     ) -> Option<JoinHandle<()>> {
-        self.end_speaking();
-        let recording_question = {
-            let state = lock(&self.state);
-            state.phase == Phase::Recording && state.kind() == Some(Kind::Agent)
-        };
-        if !recording_question
-            && self.typed_contexts().iter().any(|turn| {
-                let state = lock(&turn.state);
-                state.spoken_order.is_some()
-                    && state
-                        .ask
-                        .as_ref()
-                        .is_some_and(|ask| ask.prompt.timeout_ms != 0)
-            })
-        {
-            log::debug!("agent key ignored: Raphael is asking");
-            return None;
-        }
         let mode = self.mode.get();
         let action = {
             let mut state = lock(&self.state);
@@ -329,12 +310,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         } else {
             self.paster.foreground()
         };
-        if composer {
-            if shown {
-                self.overlay.set_mode(Mode::Thinking);
-            }
-        } else {
-            self.question_on_overlay(|overlay| overlay.think_quietly(&[]));
+        if shown {
+            self.overlay.set_mode(Mode::Thinking);
         }
         self.tell(DictationPhase::Processing, true);
 
