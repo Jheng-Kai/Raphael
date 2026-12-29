@@ -22,6 +22,7 @@ export const macRenames: Partial<Record<MessageKey, readonly Rename[]>> = {
 
 export const macCatalogs: Record<UiLocale, MacCatalog> = {
   "zh-TW": {
+    "agent.thisPc": "這台 Mac",
     "chat.showInExplorer": "在 Finder 中顯示",
     "desktop.health.runHere": "在這台 Mac 的「終端機」執行以下指令，再按一次「檢查主機」：",
     "keys.001": "右 Option",
@@ -67,6 +68,7 @@ export const macCatalogs: Record<UiLocale, MacCatalog> = {
     "brains.failVault": "サインイン情報を macOS のキーチェーンに保存できません。もう一度お試しください。",
   },
   "zh-CN": {
+    "agent.thisPc": "这台 Mac",
     "chat.showInExplorer": "在访达中显示",
     "desktop.health.runHere": "在这台 Mac 的“终端”运行以下命令，然后再点一次“检查主机”：",
     "keys.001": "右 Option",

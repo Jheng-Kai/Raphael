@@ -80,6 +80,8 @@ async def test_a_step_that_needs_a_yes_after_the_hand_back_is_a_card_in_the_chat
     assert asked.summary and len(asked.digest) == 64 and asked.language == "zh-TW"
     view = rig.permissions.views([rig.turn])[rig.turn][0]
     assert view["state"] == "pending" and view["digest"] == asked.digest and view["source"] == "run"
+    assert view["facts"]["area"] == "computer" and view["facts"]["target"]
+    assert view["facts"]["fields"][0]["value"] in asked.summary
     assert ("agent.turn", {"turn_id": rig.turn, "member_id": 0}) in rig.events
     await asyncio.sleep(0.05)
     assert "act" not in rig.shell.ops() and not run.done and rig.resumed == []
@@ -124,6 +126,7 @@ async def test_the_first_use_of_another_app_after_the_hand_back_is_a_card_with_a
                                       reply(content="已儲存。"))
     asked = await rig.gives_back_and_waits_for_a_card(run, handed)
     assert (asked.kind, asked.always, asked.state) == ("app", True, "pending") and "Excel" in asked.summary
+    assert asked.facts["target"] == excel["app"]["name"]
     result = await rig.answer("card_always", asked, digest=asked.digest)
     assert result["answered"] and result["card"]["state"] == "always"
     for _ in range(100):

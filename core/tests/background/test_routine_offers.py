@@ -278,6 +278,11 @@ async def test_local_report_rows_keep_the_folder_and_file_version(conn, plugins,
         assert not reader.rig.service.tasks_for_turns([shown.id])[shown.id][0].get("routine_permissions")
         return
     [row] = rows(reader, shown)
+    if kind == "command":
+        assert row["facts"]["command"] == command and row["facts"]["place"] == str(tmp_path.resolve())
+    else:
+        assert row["facts"]["target"] == path.name
+        assert [field["value"] for field in row["facts"]["fields"]] == ["earlier", "later"]
     if kind == "changed":
         path.write_text("newer")
     reader.rig.client.replies = [report("Finished.")]

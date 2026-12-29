@@ -1921,39 +1921,17 @@ class MembersService:
         return lines
 
     def admin_line(self, name: str, arguments: dict, language: str) -> str:
-        from ..agent.team_admin import title_of
-        from ..management import resolve
-        from ..management_words import effect, joined
+        from ..agent.team_admin import admin_parts
+        from ..management import REGISTRY
+        from ..management_words import joined, quoted
         from ..ui_languages import fixed_language
 
         language = fixed_language(language)
-        if name == "remove_key":
-            from ..management_words import quoted
-            return joined(effect(name, language), quoted(arguments["key"], language), language)
-        action, values = resolve(name, arguments)
-        if action is None or name in self.TRADITIONAL:
-            identifier = arguments.get("member_id", arguments.get("id"))
-            target = self.name_of(identifier) if type(identifier) is int and name != "group_rename" else ""
-            if name == "group_rename" and type(identifier) is int:
-                group = self.store.group(identifier)
-                target = group.name if group else ""
-            if name.startswith("routine_"):
-                routine = self.store.routine(arguments["id"]) if type(arguments.get("id")) is int else None
-                target = routine.title if routine else str(arguments.get("title", "")) if isinstance(arguments.get("title", ""), str) else ""
-            from ..management_words import quoted
-            if name == "member_skill_import" and isinstance(arguments.get("source"), str):
-                target = " ".join(filter(None, [target, arguments["source"]]))
-            if name in ("member_create", "create_member"):
-                target = arguments.get("name", "")
-            elif name == "member_update" and identifier == 0:
-                target = RAPHAEL_NAMES[language]
-            line = joined(title_of(name, language), quoted(target, language) if target else "", language)
-            if name in ("member_create", "create_member", "member_update"):
-                changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
-                return " ".join([line, *self.readable_values(changes, language, member_id=identifier)])
-            return line
-        detail, notes = self.management_target(name, arguments, language)
-        return joined(effect(self.management_effect(action, values), language), " ".join([detail, *notes]).strip(), language)
+        title, target, notes = admin_parts(self, name, arguments, language)
+        if name in self.TRADITIONAL or name not in REGISTRY:
+            line = joined(title, quoted(target, language) if target else "", language)
+            return " ".join([line, *notes])
+        return joined(title, " ".join([target, *notes]).strip(), language)
 
     def admin_batch_confirmation(self, operations: list[dict], language: str, *, asker: str = "") -> str:
         from ..management_words import batch

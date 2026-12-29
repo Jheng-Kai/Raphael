@@ -189,6 +189,25 @@ test("a permission card is drawn only while it waits: once answered, run out or 
   expect(document.querySelector('[data-permission-card="pending"]')).not.toBeNull();
 });
 
+test("an answered or expired permission leaves one shut line at its place in the conversation, a cancelled one nothing", () => {
+  setLocale("zh-TW");
+  const card = (state: PermissionCard["state"], n: number): PermissionCard => ({ id: `${state}-${n}`, source: "ask", kind: "local_command", service: "Alex",
+    tool: "local_exec", summary: "git status", reason: "/example", digest: "digest", always: false, state, expires_at_ms: 0, after_seq: 1,
+    facts: { area: "computer", action: "command", machine: "local", place: "/example", description: "查看變更", command: "git status" } });
+  for (const [state, word] of [["allowed", "已允許一次"], ["always", "已一律允許"], ["denied", "已拒絕"], ["expired", "已逾時"], ["cancelled", ""]] as const) {
+    document.body.innerHTML = turnHTML(turn(74, { status: "done", permissions: [card(state, 1)], text: "看完了。", messages: [
+      { seq: 1, kind: "reply", text: "我先看一下。", at_ms: 100 }, { seq: 2, kind: "reply", text: "看完了。", at_ms: 200 }] }), emptyTimelineState(), false, LOOK);
+    const line = document.querySelector<HTMLElement>("[data-permission-card]");
+    if (state === "cancelled") { expect(line).toBeNull(); continue; }
+    expect(line!.querySelector("button.approval-head")!.textContent).toBe(`電腦 ${word} · 查看變更`);
+    expect(line!.querySelector<HTMLElement>(".card-detail")!.hidden).toBe(true);
+    expect(line!.querySelector("[data-act]")).toBeNull();
+    const [first, last] = [...document.querySelectorAll("[data-seq]")];
+    expect(first.compareDocumentPosition(line!) & 4).toBe(4);
+    expect(line!.compareDocumentPosition(last) & 4).toBe(4);
+  }
+});
+
 test("desktop owner handoff keeps the current line and never restores a ticking clock", () => {
   for (const messages of [[], [{ seq: 1, kind: "thinking", text: "Reviewing the sample plan", at_ms: 200 }]] as AgentTurn["messages"][]) {
     const item = turn(73, { status: "running", text: "", messages, steps: [], task: { id: 73, state: "running" } as AgentTask });

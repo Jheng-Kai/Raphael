@@ -38,6 +38,30 @@ pub struct AskPrompt {
     pub drafts: Option<Vec<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub facts: Option<Value>,
+}
+
+#[cfg(test)]
+impl AskPrompt {
+    pub fn sample() -> Self {
+        Self {
+            id: "c-1".into(),
+            member_id: None,
+            conversation_id: None,
+            chat_id: None,
+            tier: Tier::T2,
+            prefix: "問".into(),
+            text: "要複製到剪貼簿嗎？".into(),
+            yes: "是".into(),
+            no: "否".into(),
+            timeout_ms: 30_000,
+            always: None,
+            drafts: None,
+            groups: None,
+            facts: None,
+        }
+    }
 }
 
 pub const ASK_TIMEOUT_DEFAULT_MS: u64 = 600_000;
@@ -143,6 +167,7 @@ fn parse_ask(confirm: Option<&Value>) -> Result<Reply, Malformed> {
         always: words("always").map(str::to_owned),
         drafts: confirm.get("drafts").and_then(Value::as_array).cloned(),
         groups: confirm.get("groups").and_then(Value::as_array).cloned(),
+        facts: confirm.get("facts").filter(|v| v.is_object()).cloned(),
     })))
 }
 
@@ -270,24 +295,22 @@ mod tests {
     }
 
     #[test]
+    fn an_approval_carries_the_display_facts_beside_the_original_question() {
+        let facts = json!({"area":"files","action":"save","target":"numbers.txt"});
+        let input = confirm(json!({"facts":facts}));
+        let Ok(Reply::Ask(prompt)) = parse_reply(&input) else {
+            panic!("missing approval")
+        };
+        let displayed = serde_json::to_value(prompt).unwrap();
+        assert_eq!(displayed["facts"], facts);
+        assert_eq!(displayed["text"], input["confirm"]["text"]);
+    }
+
+    #[test]
     fn a_confirm_reply_is_a_question() {
         assert_eq!(
             parse_reply(&confirm(json!({}))),
-            Ok(Reply::Ask(Box::new(AskPrompt {
-                id: "c-1".into(),
-                member_id: None,
-                conversation_id: None,
-                chat_id: None,
-                tier: Tier::T2,
-                prefix: "問".into(),
-                text: "要複製到剪貼簿嗎？".into(),
-                yes: "是".into(),
-                no: "否".into(),
-                timeout_ms: 30_000,
-                always: None,
-                drafts: None,
-                groups: None,
-            })))
+            Ok(Reply::Ask(Box::new(AskPrompt::sample())))
         );
         let Ok(Reply::Ask(prompt)) = parse_reply(&confirm(json!({"tier": "T3"}))) else {
             panic!("not a question");

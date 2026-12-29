@@ -1,5 +1,5 @@
 import { cardSave } from "./api";
-import { cardAttempt, cardFailureReason, holdCard, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
+import { cardAttempt, cardFailureReason, holdCard, showDisclosure, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
 import { NAME, eventLineHTML } from "./event-line";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
@@ -173,8 +173,7 @@ export function carryTyped(before: Element, after: Element, active = document.ac
   }
   for (const old of before.querySelectorAll<HTMLButtonElement>("[data-card-disclosure][aria-expanded=true]")) {
     const fresh = [...after.querySelectorAll<HTMLButtonElement>("[data-card-disclosure]")].find(button => button.getAttribute("aria-controls") === old.getAttribute("aria-controls"));
-    const detail = fresh?.parentElement?.querySelector<HTMLElement>(".card-detail");
-    if (fresh && detail) { fresh.setAttribute("aria-expanded", "true"); fresh.dataset.closedLabel = old.dataset.closedLabel; fresh.innerHTML = old.innerHTML; detail.hidden = false; }
+    if (fresh) showDisclosure(fresh, true);
   }
   const kept: { id: string; value: string; readOnly: boolean; focused: boolean; start: number | null; end: number | null }[] = [];
   const focus: { field: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }[] = [];

@@ -28,8 +28,10 @@ only their own table rows and revalidate the selected schema on the server. The 
 Architecture guards read the app API and Rust allowlist and classify settings per
 key. Owner-only reasons are beside the registry; no generic RPC or setting writer
 is exposed. Every destructive row, primary transfer and retention shortening
-requires a one-time exact-action approval in every mode but bypass (Allow all). Member deletion retains
-the existing T3 gold hold-to-confirm card; other destructive actions reuse it.
+requires a one-time exact-action approval in every mode but bypass (Allow all). Member deletion keeps firm confirmation. The shared approval names the member,
+what is removed and the irreversible effect. `agent/team_admin.py` supplies the same
+management words to summaries and `agent/card_facts.py`. A batch groups repeated
+actions by target and lists different actions individually. See `test_management_batch.py`.
 
 Offline: tests/members/test_management.py covers current/stale primary refusal,
 primary moves, every destructive row in all four modes, exact approval and replay,

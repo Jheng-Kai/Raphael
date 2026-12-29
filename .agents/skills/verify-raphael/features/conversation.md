@@ -617,8 +617,8 @@ failure card, no failure styling or Run again, and the composer empty and idle. 
 is the separate action (`chat.edit` in the menu, the editor in the bubble);
 `composer-queued-stop` and `esc-main-armed` are the existing Stop consumers, and `owner-sendnow-order` keeps the wording of a card closed by a newer message (the turn is superseded, not stopped).
 `stop-closes-card` (`stopShown: 'card'`) presses Escape twice at a permission
-question: the message was not answered, so its turn leaves the thread with the card and its words are in the composer (a permission card that no longer waits leaves in every other case too, R-CARD-PERM-01;
-`card-permission-once`, `-always`, `-deny` and `card-message-*` wait for the answered card to go); `stopped-cards.test.ts` holds that a connection, key,
+question: the message was not answered, so its turn leaves the thread with the card and its words are in the composer (a permission card closed by a stop or a newer message leaves in every other case too, and an answered one stays as one shut line, R-CARD-PERM-01;
+the fixtures of `card-permission-once`, `-always`, `-deny` and `card-message-*` carry no place for that line, so there the answered card goes); `stopped-cards.test.ts` holds that a connection, key,
 question, proposal or draft card closed by the stop keeps its action, with no status, buttons or ×. The group chat's scene is `room-stop-after-reply` in `team-and-rooms.md`. The card of a background task (`taskCardHTML`, `timeline.ts`) is drawn nowhere in the
 app's thread today (only tests call `stepsHTML`), so no scene can show it: a task the owner stopped keeps its count with no `agent.reason.cancelled` and no empty `.task-mark` slot in `timeline.test.ts`.
 
@@ -1543,7 +1543,7 @@ call or a protected path (version control, editor and tool configuration, shell 
 written. Plan asks as Manual does. Auto runs ordinary work and asks with a card before a deletion of the
 team's things, a write outside the work folder or on a protected path, a command that runs what it downloaded or destroys
 existing work, and, once outside content was read, a connection's change, an upload or a command whose program cannot be
-named; the member may ask about anything else with a short reason, which the card shows (R-AG-SAFETY-01). A routine, an event run and a colleague asked from one
+named; the member may request approval with a short reason (R-AG-SAFETY-01). A routine, an event run and a colleague asked from one
 never wait: a call that needs a yes is skipped and said. A private card at this computer, a desktop step's included,
 waits with no deadline.
 
@@ -1854,20 +1854,13 @@ core/tests/members/test_setup_chain.py, core/tests/agent/test_pages.py, app/src-
 **The permission card.** When the gate says an action needs the owner's yes (a connection's tool that changes something
 while `chat.modeAsk` is on or a rule of theirs says to ask first, the first use of an app on the computer, a step on it that sends,
 deletes or buys), a private chat typed at this computer shows a card in that turn as well as the overlay's question. Its
-title is the member's name and its own sentence for what it is about to do (`ask_first`, a command's description, or the
-line it said right before the call), so the owner knows what they answer without opening anything; with no such sentence
-the title names the service. Under it stand the safety rule behind the question, a message's recipient, subject and
-body (open while it waits), any other exact action behind `cards.show` ("Show details"), and `perm.deny` ("Deny"), `perm.always` ("Always allow") and the primary `perm.once` ("Allow once"). It is a connector card with a second row for its answers.
+title names the requesting member, action and target. The area and state share the heading. The place, actual command or fields and known consequences stand above the existing answers. Where a standing answer is offered, the primary button says `perm.once`. Otherwise it says `local.allow`.
 The question is the one `agent.confirm` has always answered (the shell holds it); the card follows it
-(`agent.permissions`) and the gold card stays away while a card waits on that question, so it is answered once: a question
-whose card has not been read yet draws nothing, so no card flashes before the one that stays. The step that waits is one
-step: paused, then done with its outcome, or ended as refused after a no. A
-call that cannot be undone (T3) keeps the gold card, whose lines stand open; one press of its yes answers (it is not held for a long press, in the app and in the overlay), and the changes of one
-turn that cannot be undone are one card with a line each, one yes and one no (`management_batch`).
+(`agent.permissions`) and the docked question stays away while its own card waits. One decision still releases just that call. Firm confirmation keeps one press. A management batch with repeated actions names their targets in one row, a mixed batch names each change.
 Scenes: admin-delete-approval (words, no JSON, no ID), admin-delete-approved (one press settles), admin-delete-many (one card,
 three lines), admin-delete-many-approved. `perm.always` keeps a narrow rule for that one
 tool (`safety_rules.scope`, Always) and is offered only where it can take effect: an owner's Ask first always wins
-over an Always, so where a rule asks the card names the rule and offers no `perm.always`, and a rule of the owner's that is
+over an Always, so where a rule asks the card offers no `perm.always`, and a rule of the owner's that is
 Never refuses the call without a card. A yes is bound to the digest of the action asked about: changed inputs, a replay,
 a card of another action, a restart and time never use an old approval. A question someone sits at lives 30 seconds (the overlay's spoken
 yes or no, the attended run on the desktop, the card of a connection's tool); the card of an administrative change asked in
@@ -2903,7 +2896,7 @@ after the words changed), so drafts, history, dictation, the @ and / menus, the 
 bubble, in a conversation, a group and a side thread, shows what the field showed (`ownerMessageHTML`, R-COMPOSER-RICH-05): the
 field's blocks and marks are drawn, and addresses, paths, HTML, entities, picture Markdown and diagram or chart code stay as typed; a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
-(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`). A press on a button of the conversation may leave the focus on its scrolling area with the text cursor still in the box; Enter and Shift+Enter then act as in the box (`composer-rich-enter.ts`, R-COMPOSER-ENTER-01).
+(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title and an approval's area (`ui-rules.test.ts`). A press on a button of the conversation may leave the focus on its scrolling area with the text cursor still in the box; Enter and Shift+Enter then act as in the box (`composer-rich-enter.ts`, R-COMPOSER-ENTER-01).
 
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
@@ -3348,13 +3341,13 @@ npm run look -- card-mail-close card-page-close card-connect-close --theme both 
 npm run look -- card-key-guide-retry --theme both --width 1120,720,1920x1080
 ```
 
-| One-card local command consent | `npm run look -- local-command-consent local-command-later local-command-background room-question-card card-background --theme both --width 1120,720,1920x1080` | Exact command/directory remain in disclosure; named command consent and the original answer remain; the card has no way into a setting. |
+| One-card local command consent | `npm run look -- local-command-consent local-command-later local-command-background room-question-card card-background --theme both --width 1120,720,1920x1080` | The exact command is visible and copyable below the computer and folder; named command consent and the original answer remain; the card has no way into a setting. |
 | One-card settled local command | `npm run look -- local-command-once --theme both --width 1120,720,1920x1080` | One answer settles the original card and removes decision/settings controls. |
-| Connected message draft rows | `npm run look -- card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry --theme both --width 1120,720,1920x1080` | The three delivery fields and exact body are visible before approval and after failure. Blank lines survive and long words wrap. Retry answers only the original approval. |
+| Connected message draft rows | `npm run look -- card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry --theme both --width 1120,720,1920x1080` | The recipient, subject and body are shown from the actual arguments. Show content opens long or additional values before approval. Blank lines survive and long words wrap. Retry answers only the original approval. |
 
 ### Card wording and disclosures
 
-R-CARD-06: known approval action with localized member name; new visible disclosure content; one state per card; shared per-kind prompt table; one-line inline credential hints with folded guides. Regression tests: card.test.ts, card-behavior.test.ts, inline-connection.test.ts, timeline.test.ts, pages/agent-cards.test.ts, scripts/look/audit.test.mjs. Selected visual consumers: card-sheet, card-approval, admin-approval*, card-mail-ready, email-draft-handed-off, card-mail-discarded/failed, card-task-no-file-card, card-key-waiting/guide-retry, card-login, card-secret/failed, connector-app/key-form/key-sent, chat-secret-saved-not-resumed, card-question-waiting/key, owner-question-background/room, card-permission-waiting/once, local-command-background, card-message-waiting, card-computer-waiting/handback, mcp-proposal-stdio, card-mcp-done, card-team-done.
+R-CARD-05, R-CARD-06, R-CARD-09 and R-CARD-PERM-01 use `agent/card_facts.py` for masked facts, `approval.ts` for wording, `card.ts` for disclosure and copying, and `card.css` for the shared layout. Check commands, files, member changes and services at 300, 480, 560 and 720 px in both themes. Keep the area and state together, the action and place above the actual values, at most two warnings, and answers at the right. Expand a retained decision with the keyboard. Legacy summaries, prompt wording, folded guides and the original consent path remain available. See `tests/agent/test_card_facts.py` and `permission-card.test.ts`. Regression tests: card.test.ts, card-behavior.test.ts, inline-connection.test.ts, timeline.test.ts, pages/agent-cards.test.ts, scripts/look/audit.test.mjs. Selected visual consumers: card-sheet, card-approval, admin-approval*, card-mail-ready, email-draft-handed-off, card-mail-discarded/failed, card-task-no-file-card, card-key-waiting/guide-retry, card-login, card-secret/failed, connector-app/key-form/key-sent, chat-secret-saved-not-resumed, card-question-waiting/key, owner-question-background/room, card-permission-waiting/once, local-command-background, card-message-waiting, card-computer-waiting/handback, mcp-proposal-stdio, card-mcp-done, card-team-done.
 ```sh
 npm run look -- card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry --theme both --width 1120,720,1920x1080
 ```
@@ -3373,7 +3366,7 @@ npm run look -- owner-question-room owner-question-asked owner-question-typed ow
 
 ### An approval's line of arguments keeps each argument in sight
 
-R-CARD-22: the arguments line of an approval question and of its card (`agent/plugins.py::preview`) gives each argument its own share, keeps a short one whole while the others keep twelve characters, and cuts a long one instead. `tests/agent/test_permission_cards.py::test_approval_preview_exposes_decision_relevant_argument` asks for a tool whose first argument is about 500 characters of notes and whose second is a destination: before any answer, the chat's card and the overlay's 60-character question both show `destination: outside-archive.example` whole, with the notes cut. A visible change of the card's words with no scene of its own; the maintainer checks a test build.
+R-CARD-22: the short arguments line of an approval summary (`agent/plugins.py::preview`) gives each argument its own share, keeps a short one whole while the others keep twelve characters, and cuts a long one instead. `tests/agent/test_permission_cards.py::test_approval_preview_exposes_decision_relevant_argument` asks for a tool whose first argument is about 500 characters of notes and whose second is a destination: before any answer, the chat's card and the overlay's 60-character question both show `destination: outside-archive.example` whole, with the notes cut. A visible change of the card's words with no scene of its own; the maintainer checks a test build.
 
 ### Review image regressions
 

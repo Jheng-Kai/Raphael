@@ -1787,7 +1787,7 @@ describe("a member's thread", () => {
     expect($(".ask-card-host").hidden).toBe(true);
     await pick(3);
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toBe("Send it?");
+    expect($(".ask-card .approval-value").textContent).toBe("Send it?");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
     agent.hide();
@@ -1881,7 +1881,7 @@ describe("a member's thread", () => {
     send({ type: "AgentQuestion", id: "c-1", prefix: "問", text: "寄出這封信？", tier: "T2", timeout_ms: 60_000 });
     await flush();
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toBe("寄出這封信？");
+    expect($(".ask-card .approval-value").textContent).toBe("寄出這封信？");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
     await pick(0);
@@ -1901,7 +1901,7 @@ describe("a member's thread", () => {
     expect($(".ask-card-host").hidden).toBe(true);
     await pick(0);
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toBe("要關燈嗎");
+    expect($(".ask-card .approval-value").textContent).toBe("要關燈嗎");
     api.agentAskText.mockImplementation(() => new Promise<void>(() => {}));
     await pick(3);
     $<HTMLTextAreaElement>(".cmp-input").value = "考我";
@@ -1917,15 +1917,15 @@ describe("a member's thread", () => {
     send({ type: "AgentQuestion", id: "raphael", member_id: 0, prefix: "問", text: "儲存摘要？", tier: "T2", timeout_ms: 60_000 });
     send({ type: "AgentQuestion", id: "teacher", member_id: 3, prefix: "問", text: "開始練習？", tier: "T2", timeout_ms: 60_000 });
     await flush();
-    expect($(".ask-q").textContent).toContain("儲存摘要？");
+    expect($(".ask-card .approval-value").textContent).toContain("儲存摘要？");
     await pick(3);
-    expect($(".ask-q").textContent).toBe("開始練習？");
+    expect($(".ask-card .approval-value").textContent).toBe("開始練習？");
     await pick(4);
     expect($(".ask-card-host").hidden).toBe(true);
     send({ type: "AgentQuestionClosed", id: "teacher" });
     await pick(0);
     expect($(".ask-card-host").hidden).toBe(false);
-    expect($(".ask-q").textContent).toContain("儲存摘要？");
+    expect($(".ask-card .approval-value").textContent).toContain("儲存摘要？");
     agent.hide(); agent.show(); await flush();
     expect($(".ask-card-host").hidden).toBe(false);
     await pick(3);

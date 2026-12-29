@@ -285,6 +285,10 @@ async def test_model_card_applies_only_the_shown_change_once(setup, client, mode
     card = asked["confirm"]
     assert name in card["text"] and f"Original → {label}" in card["text"]
     [draft] = card["drafts"]
+    values = card["facts"]["fields"]
+    assert card["facts"]["target"] == name
+    assert model not in str(values)
+    assert any(f"Original → {label}" in row["value"] for row in values)
     assert draft["member_id"] == target.id and f"Original → {label}" in draft["model_changes"][0]
     for line in (card["text"], *draft["model_changes"]):
         assert model not in line and target.model not in line
@@ -341,6 +345,7 @@ async def test_an_edited_draft_cannot_substitute_or_add_a_model(setup, client, p
 
 
 async def test_model_and_effort_transitions_are_visible_in_every_card_language(setup):
+    from raphael_core.agent.card_facts import card_facts
     from raphael_core.ui_languages import LANGUAGES
     from raphael_core.agent.speaker import RAPHAEL_NAMES
 
@@ -356,6 +361,9 @@ async def test_model_and_effort_transitions_are_visible_in_every_card_language(s
         assert "low → medium" in effort and "Mimi" in effort
         settings = team.members.admin_confirmation("settings_update", {"key": "quick_effort", "value": "high"}, language)
         assert "low → high" in settings
+        facts = card_facts("settings_update", {"key": "quick_effort", "value": "high"},
+                           gate=rig.service._gate, team=team.members, language=language)
+        assert facts["fields"] == [{"label": "quick_effort", "value": "low → high"}]
         first = team.members.admin_confirmation("member_update", {"id": 0, "model": "fake/GPT-5?effort=high"}, language)
         assert RAPHAEL_NAMES[language] in first and "First → GPT-5" in first and "medium → high" in first
 

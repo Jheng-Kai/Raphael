@@ -159,6 +159,7 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
+from .card_facts import CardSpec, card_facts
 from .permissions import AT_A_CHAT, action_name, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
 from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of
@@ -609,19 +610,6 @@ class _Followup:
     scopes: list = field(default_factory=list)
     always_ok: bool = False
     rule: str | None = None
-
-
-@dataclass(frozen=True)
-class _CardSpec:
-    kind: str
-    service: str
-    tool: str
-    summary: str
-    reason: str = ""
-    always: bool = False
-    message: dict[str, str] | None = None
-    descriptor_change: bool = False
-    explain: str = ""
 
 
 def native_context(context):
@@ -2362,14 +2350,14 @@ class AgentService(TurnViews):
                 card_id=question.id, turn_id=run.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="app" if question.always else "step", service="", tool="", summary=question.text,
                 reason="", digest=question.digest, always=question.always, language=language, wait_ms=question.timeout_ms,
-                explain=question.explain)
+                explain=question.explain, facts=question.facts)
             confirm["digest"] = question.digest
         elif run.turn_id:
             self._confirmation_cards.open(
                 card_id=question.id, turn_id=run.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="step", service="", tool="", summary=question.text, reason="",
-                digest=question.digest, always=False, language=language, wait_ms=question.timeout_ms, context_only=True)
-        return self._confirmation(ask, run.turn_id, confirm)
+                digest=question.digest, always=False, language=language, wait_ms=question.timeout_ms, context_only=True, facts=question.facts)
+        return self._confirmation(ask, run.turn_id, confirm, question.facts)
 
     def _settle_computer_effect(self, run: ComputerRun, final: Final, *, handback: bool = False) -> dict:
         ask = run.context
@@ -5088,7 +5076,7 @@ class AgentService(TurnViews):
             identity = permission_identity(call.tool, call.arguments, managed.store.connectors.values() if managed else ())
             own, lead = card_words(language, screening, call.arguments.get("description") if local else None,
                                    said_before(self._history, ask.turn_id))
-            card = _CardSpec("tool", *identity, exact, lead,
+            card = CardSpec("tool", *identity, exact, lead,
                              descriptor is None and self._always_offered(ask, call, screening),
                              message_preview(call.tool, call.arguments) if descriptor is None else None,
                              descriptor_change=descriptor is not None, explain=own)
@@ -5096,7 +5084,7 @@ class AgentService(TurnViews):
                 card = replace(card, service=call.tool.server, tool=named)
             if local:
                 first = not self._settings.get("local_commands_seen")
-                card = _CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,
+                card = CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,
                                  question, str(call.arguments.get("cwd") or self._plugins.permission_folder()),
                                  bool(scopes) and self._always_offered(ask, call, screening),
                                  explain="\n".join((own, lead)).rstrip("\n"))
@@ -5105,7 +5093,10 @@ class AgentService(TurnViews):
                         descriptor_approval=screening.descriptor is not None,
                         descriptor_shape=screening.descriptor.shape if screening.descriptor else "",
                         live=screening.descriptor.tool if screening.descriptor else None)
-        reply = self._open_question(ask, action, "answer", text, ledger, card=card)
+        facts = card_facts(action.tool, action.args, gate=self._gate, language=language, team=self._team,
+                           tool=call.tool, reason=screening.reason, descriptor=screening.descriptor,
+                           placed=arguments.get("path"), folder=card.reason if local else "")
+        reply = self._open_question(ask, action, "answer", text, ledger, card=card, facts=facts)
         if local and screening.reason:
             reply["confirm"]["text"] = text
         self._followups[reply["confirm"]["id"]] = _Followup(
@@ -5862,9 +5853,10 @@ class AgentService(TurnViews):
         return _copy_text(last), "copy_last"
 
     def _open_question(
-        self, ask: _Ask, action: Action, route: str, text: str, ledger: Ledger, *, card: _CardSpec | None = None, heading: str = ""
+        self, ask: _Ask, action: Action, route: str, text: str, ledger: Ledger, *, card: CardSpec | None = None, heading: str = "", facts=None
     ) -> dict:
         language = ask.language
+        facts = facts or card_facts(action.tool, action.args, gate=self._gate, language=language, team=self._team, summary=text)
         tier = max(Tier.T2, self._gate.tier(action.tool, action.args))
         command = command_of(action.args)
         local = is_local(action.tool) or action.tool == "cli_permission" and bool(command)
@@ -5874,7 +5866,7 @@ class AgentService(TurnViews):
             if card is None:
                 details = action.args.get("details", {})
                 reason, given = details.get("reason", ""), details.get("input") or details.get("tool_input")
-                card = _CardSpec("step", ask.speaker.name or "Raphael", "local_exec",
+                card = CardSpec("step", ask.speaker.name or "Raphael", "local_exec",
                                  command, reason if isinstance(reason, str) else "", False,
                                  explain=plain_words(given.get("description") if isinstance(given, dict) else None)
                                  or said_before(self._history, ask.turn_id))
@@ -5899,7 +5891,7 @@ class AgentService(TurnViews):
                 source="ask", kind=card.kind, service=card.service, tool=card.tool, summary=card.summary,
                 reason=card.reason, digest=pending.digest, always=card.always and tier < Tier.T3, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000), message=card.message,
-                descriptor_change=card.descriptor_change, explain=card.explain)
+                descriptor_change=card.descriptor_change, explain=card.explain, facts=facts)
             confirm["digest"] = pending.digest
             if card.always and tier < Tier.T3:
                 labels = answer_labels(language)
@@ -5911,10 +5903,12 @@ class AgentService(TurnViews):
                 summary=command if local else text, reason=card.reason if local and card else "", explain=card.explain if local and card else heading,
                 digest=pending.digest, always=False, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000),
-                context_only=not ask.side and not (local and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)))
-        return self._confirmation(ask, turn_id, confirm)
+                facts=facts, context_only=not ask.side and not (local and permission_cards_for(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope)))
+        return self._confirmation(ask, turn_id, confirm, facts)
 
-    def _confirmation(self, ask, turn_id, confirm):
+    def _confirmation(self, ask, turn_id, confirm, facts):
+        if facts and not ask.quick and not ask.nested and ask.source in _AT_THIS_COMPUTER:
+            confirm["facts"] = facts
         if ask.side and not ask.side.relay:
             confirm["chat_id"] = ask.side.chat
             self.side_chats.changed(turn_id)

@@ -117,13 +117,16 @@ def test_composio_envelope_reaches_the_real_card_spec(owner, monkeypatch, slug, 
     entry = Connector(f"composio:{toolkit}", "composio", name=app_name, enabled_tools=[slug])
     monkeypatch.setattr(service._plugins, "managed", SimpleNamespace(store=SimpleNamespace(connectors={entry.id: entry})))
     specs, actions = [], []
-    def opened(ask, action, route, text, ledger, *, card):
+    def opened(ask, action, route, text, ledger, *, card, facts):
+        assert facts["service"] == app_name
+        assert {"label": "account", "value": "studio"} in facts["fields"]
+        assert "synthetic-secret" not in str(facts)
         specs.append(card)
         actions.append(action)
         return {"confirm": {"id": "envelope-question"}}
     monkeypatch.setattr(service, "_open_question", opened)
     monkeypatch.setattr(service, "_always_offered", lambda *_: False)
-    envelope = {"tools": [{"tool_slug": slug, "arguments": {**arguments, "api_key": "synthetic-secret", "unrelated": {"raw": "private"}}}]}
+    envelope = {"tools": [{"tool_slug": slug, "account": "studio", "arguments": {**arguments, "api_key": "synthetic-secret", "unrelated": {"raw": "private"}}}]}
     original = json.loads(json.dumps(envelope))
     tool = PluginTool("mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL", "Composio", "COMPOSIO_MULTI_EXECUTE_TOOL", "", {"properties": {"tools": {"type": "array"}}}, Tier.T2)
     service._ask_plugin(SimpleNamespace(language="en", turn_id=0, speaker=SimpleNamespace(name="Alex")), PlannedCall(tool, envelope), [], None)
@@ -137,6 +140,16 @@ def test_composio_envelope_reaches_the_real_card_spec(owner, monkeypatch, slug, 
                                   [{"tool_slug": "SLACK_SEND_MESSAGE", "arguments": "not an object"}]])
 def test_ambiguous_or_malformed_composio_envelopes_have_no_message_preview(tools):
     tool = PluginTool("mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL", "Composio", "COMPOSIO_MULTI_EXECUTE_TOOL", "", {}, Tier.T2)
+    from raphael_core.agent.card_facts import card_facts
+    from raphael_core.agent.gate import ToolGate
+
+    preview = card_facts(tool.key, {"tools": tools, "thought": "private plan"}, tool=tool, gate=ToolGate())
+    assert "private plan" not in str(preview)
+    assert "tool_slug" not in str(preview)
+    if len(tools) == 2:
+        assert preview["count"] == 2
+        assert [field["value"] for field in preview["fields"]] == ["a", "one", "a", "one"]
+        assert "outside" in preview["warnings"]
     assert permission_module.message_preview(tool, {"tools": tools}) is None
     assert permission_module.permission_identity(tool, {"tools": tools}) == ("", "COMPOSIO_MULTI_EXECUTE_TOOL")
 
@@ -227,6 +240,8 @@ async def test_a_tool_that_asks_shows_a_card_for_that_exact_action_in_the_chat_t
         confirm["id"], "ask", "tool", "Notes", "note", "pending")
     assert card.summary == "Allow Notes to run note (text: 記下牛奶)?" and card.reason == ""
     assert card.digest == confirm["digest"] and len(card.digest) == 64
+    assert card.facts["fields"] == [{"label": "text", "value": "記下牛奶"}]
+    assert card.facts == confirm["facts"]
     assert card.always and (confirm["yes"], confirm["no"], confirm["always"]) == ("Allow once", "Deny", "Always allow")
     view = await owner.view(asked["turn_id"])
     assert view["permissions"] == [card.view()] and view["status"] == "confirm"

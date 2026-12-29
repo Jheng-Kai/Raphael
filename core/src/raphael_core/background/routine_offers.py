@@ -182,7 +182,8 @@ def scoped_binding(gate, task, item, display):
                  always=standing, press_only=press_only, **({"folder": folder} if folder else {}))
 
 
-def capture(run, ref, args, alias, rule):
+def capture(run, ref, args, alias, rule, reason=""):
+    from ..agent.card_facts import card_facts
     task = run._store.get(run.task_id)
     if (not task or not task.routine_id or not task.turn_id or ref.kind not in (MCP, BUILTIN)
             or not (stamp := revision(run._store._conn, task))):
@@ -204,7 +205,10 @@ def capture(run, ref, args, alias, rule):
     if not bound:
         return False
     if not any(old["key"] == ref.key and old["arguments"] == args for old in run.offers):
-        run.offers.append({**item, **bound})
+        with command_scope(member_context(task.member_id)):
+            facts = card_facts(ref.key, saved, gate=run._gate, language=task.language, tool=ref,
+                               reason=reason, folder=bound.get("folder"))
+        run.offers.append({**item, **bound, "facts": facts})
     return True
 
 
@@ -238,6 +242,8 @@ def views(service, tasks):
             if state == "pending" and not valid(service, task, item, display=True):
                 state = "expired"
             card = {k: item[k] for k in ("id", "digest", "always", "service", "expires_at_ms", "summary")}
+            if item.get("facts"):
+                card["facts"] = item["facts"]
             args = item["arguments"]
             if item.get("folder"):
                 detail = item["folder"] + "\n" + args["command"]

@@ -131,6 +131,7 @@ class Question:
     unattended: bool = False
     timeout_ms: int = 0
     explain: str = ""
+    facts: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -667,7 +668,9 @@ class ComputerRun:
     def _pass_gate(self, action: Action, approval: Approval | None = None) -> None:
         self._gate.check(action, approval)
 
-    async def _ask(self, action: Action, text: str, stored: str, *, always: bool = False, explain: str = "") -> tuple[_Answer, Action]:
+    async def _ask(self, action: Action, text: str, stored: str, *, always: bool = False, explain: str = "",
+                   target="", step="") -> tuple[_Answer, Action]:
+        from ..agent.card_facts import card_facts
         unattended = self.unattended
         private = (self.context is not None and self.context.source in AT_THIS_COMPUTER
                    and self.context.scope == "private" and not self.context.quick
@@ -680,7 +683,8 @@ class ComputerRun:
         self.questions += 1
         self._state("pause")
         asked_at = self._clock()
-        self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended, timeout_ms, explain))
+        facts = card_facts(action.tool, action.args, gate=self._gate, language=self.language, summary=step or text, target=target)
+        self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended, timeout_ms, explain, facts))
         try:
             answer = await self._until(asyncio.shield(future), None if wait == NO_TIMER_S else wait + QUESTION_GRACE_S)
         except TimeoutError:
@@ -712,7 +716,7 @@ class ComputerRun:
             return None
         text = phrase(self.language, "computer_ask_app", app=words.target(self.language, app.name))
         text = rules.asked_with(self.language, screening, text)
-        answer, action = await self._ask(action, text, text, always=screening.switch)
+        answer, action = await self._ask(action, text, text, always=screening.switch, target=app.name)
         try:
             self._pass_gate(action, answer.approval)
         except (NotApproved, UnknownTool):
@@ -1035,7 +1039,7 @@ class ComputerRun:
                 self.language, screening, phrase(self.language, "computer_confirm_step")
             )
             try:
-                answer, asked = await self._ask(asked, text, stored, explain=self._reason)
+                answer, asked = await self._ask(asked, text, stored, explain=self._reason, target=window.app.name, step=question)
             except _Finished:
                 self._step(action, window.app, "blocked", time.perf_counter(), "denied")
                 raise

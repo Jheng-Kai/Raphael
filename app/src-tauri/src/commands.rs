@@ -3033,19 +3033,12 @@ mod tests {
     fn the_window_hears_a_question_open_and_close() {
         use crate::dictation::QuestionNews;
         let prompt = AskPrompt {
-            member_id: None,
-            conversation_id: None,
-            chat_id: None,
-            always: None,
-            drafts: None,
-            groups: None,
             id: "c-1".to_owned(),
             tier: crate::overlay::Tier::T3,
-            prefix: "問".to_owned(),
             text: "要寄出這封信嗎？".to_owned(),
             yes: "寄出".to_owned(),
             no: "取消".to_owned(),
-            timeout_ms: 30_000,
+            ..AskPrompt::sample()
         };
         assert_eq!(
             serde_json::to_value(MainEvent::from(QuestionNews::Open(Box::new(prompt)))).unwrap(),

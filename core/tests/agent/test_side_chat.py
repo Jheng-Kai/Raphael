@@ -1188,6 +1188,7 @@ async def test_a_command_line_side_answer_can_delete_only_after_the_same_press(m
         [saved] = await read(rig, key)
         [card] = saved["turn"]["permissions"]
         assert not card["always"] and person.name in card["summary"] and team.members.member_exists(person.id)
+        assert card["facts"]["action"] == "member_delete" and card["facts"]["target"] == person.name
         rig.clock.now += 1
         await rig.confirm(card["id"])
         assert not team.members.member_exists(person.id)

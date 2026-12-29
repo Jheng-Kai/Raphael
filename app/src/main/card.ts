@@ -2,7 +2,7 @@ import "./card.css";
 import { core } from "./api";
 import { describeError } from "./format";
 import { t } from "./i18n";
-import { btn, esc, headerCloseButton, ico, toaster } from "./ui";
+import { btn, copyButton, esc, headerCloseButton, ico, toaster } from "./ui";
 import { inlineMarkdownHTML, linkedText } from "./message-content";
 import type { AgentTurn, OwnerQuestion } from "./types";
 
@@ -14,6 +14,7 @@ export const cardPromptText = (kind: keyof typeof CARD_PROMPTS): string | undefi
 export interface CardOptions {
   title: string;
   markdownTitle?: boolean;
+  header?: string;
   status: CardStatus;
   statusText?: string;
   hideStatus?: boolean;
@@ -48,26 +49,40 @@ export function cardHTML(card: CardOptions): string {
   const status = card.hideStatus ? "" : cardStatusHTML(card.status, card.statusText);
   const inHeading = card.statusInHeading || !!close && /\bservice-card\b/.test(card.cls ?? "");
   return `<section class="conversation-card connector-card ${card.cls ?? ""}"${card.attrs ?? ""} role="group" aria-label="${esc(card.title)}">` +
-    `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${inHeading ? status : ""}</div>` +
-    (inHeading ? "" : status) + close + `</header>` +
+    (card.header ?? `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${inHeading ? status : ""}</div>` +
+    (inHeading ? "" : status) + close + `</header>`) +
     (card.failure ? `<p class="card-body cc-state card-failure-note" role="alert">${esc(card.failure)}</p>` : "") + (card.lead ?? "") +
     (card.body ? `<p class="card-body cc-state">${linkedText(card.body)}</p>` : "") +
     (card.content ?? "") + (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : "") + `</section>`;
 }
 
+export function cardToggleHTML(id: string, { label = t("cards.show"), openLabel, expanded = false, hidden = false }: {
+  label?: string; openLabel?: string; expanded?: boolean; hidden?: boolean;
+} = {}): string {
+  const open = openLabel ? ` data-open-label="${esc(openLabel)}"` : "";
+  return btn(`${ico("right")}<span>${esc(label)}</span>`, "card-disclosure-toggle", ` data-card-disclosure${hidden ? " hidden" : ""} aria-expanded="${expanded}" aria-controls="card-detail-${esc(id)}"${open}`);
+}
+
 export function cardDisclosureHTML(id: string, content: string, label = t("cards.show"), openLabel?: string, expanded = false): string {
   if (!content.trim()) return "";
-  const open = openLabel ? ` data-open-label="${esc(openLabel)}"` : "";
-  return `<div class="card-disclosure">${btn(`${ico("right")}<span>${esc(label)}</span>`, "card-disclosure-toggle", ` data-card-disclosure aria-expanded="${expanded}" aria-controls="card-detail-${esc(id)}"${open}`)}<div class="card-detail" id="card-detail-${esc(id)}"${expanded ? "" : " hidden"}>${content}</div></div>`;
+  return `<div class="card-disclosure">${cardToggleHTML(id, { label, openLabel, expanded })}<div class="card-detail" id="card-detail-${esc(id)}"${expanded ? "" : " hidden"}>${content}</div></div>`;
 }
 
 export function showDisclosure(button: HTMLElement, open: boolean): void {
+  const detail = button.parentElement?.querySelector<HTMLElement>(":scope > .card-detail");
+  if (detail) detail.hidden = !open;
   button.setAttribute("aria-expanded", String(open));
-  const label = button.querySelector("span");
-  if (label) label.textContent = open ? button.dataset.openLabel ?? t("cards.hide") : button.dataset.closedLabel ?? t("cards.show");
+  if (open) button.hidden = false;
+  const label = button.classList.contains("card-disclosure-toggle") && button.querySelector("span");
+  if (label) {
+    if (open) button.dataset.closedLabel ??= label.textContent ?? t("cards.show");
+    label.textContent = open ? button.dataset.openLabel ?? t("cards.hide") : button.dataset.closedLabel ?? t("cards.show");
+  }
 }
 
 if (typeof document !== "undefined") document.addEventListener("click", event => {
+  const copy = (event.target as Element).closest<HTMLButtonElement>("[data-copy-command]");
+  if (copy) { void copyButton(copy, copy.parentElement!.querySelector("pre")!.textContent ?? ""); return; }
   const closing = (event.target as Element).closest<HTMLButtonElement>("[data-card-close]");
   if (closing) {
     if (closing.disabled) return;
@@ -78,12 +93,8 @@ if (typeof document !== "undefined") document.addEventListener("click", event =>
   const close = (event.target as Element).closest("[data-card-failed-close]");
   if (close) { const card = close.closest<HTMLElement>(".conversation-card"); if (card) card.hidden = true; return; }
   const button = (event.target as Element).closest<HTMLButtonElement>("[data-card-disclosure]");
-  const detail = button?.parentElement?.querySelector<HTMLElement>(".card-detail");
-  if (!button || !detail) return;
-  detail.hidden = !detail.hidden;
-  const label = button.querySelector("span");
-  if (label) button.dataset.closedLabel ??= label.textContent ?? t("cards.show");
-  showDisclosure(button, !detail.hidden);
+  if (!button) return;
+  showDisclosure(button, button.getAttribute("aria-expanded") !== "true");
 });
 
 export function cardFailureReason(error: unknown): string | undefined {

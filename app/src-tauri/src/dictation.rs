@@ -6523,19 +6523,9 @@ mod tests {
 
     fn prompt(id: &str, timeout_ms: u64) -> AskPrompt {
         AskPrompt {
-            member_id: None,
-            conversation_id: None,
-            chat_id: None,
-            always: None,
-            drafts: None,
-            groups: None,
             id: id.to_owned(),
-            tier: Tier::T2,
-            prefix: "問".to_owned(),
-            text: "要複製到剪貼簿嗎？".to_owned(),
-            yes: "是".to_owned(),
-            no: "否".to_owned(),
             timeout_ms,
+            ..AskPrompt::sample()
         }
     }
 

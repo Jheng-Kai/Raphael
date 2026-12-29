@@ -140,7 +140,7 @@ describe("what a task waits for", () => {
     const html = waitingHTML(task({ state: "needs", waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "小森", question } }), { face });
     expect(face).not.toHaveBeenCalled();
     expect(html.startsWith('<div class="rz-question" data-rz-waiting="question" data-rz-key="5:12">')).toBe(true);
-    expect(html).toContain(t("cards.permission", { p0: "小森" }));
+    expect(html).toContain(t("approval.wants", { p0: "小森", p1: t("approval.changeSettings") }));
     expect(html).toContain("要寄出這封信嗎");
     expect(html).toContain('data-bgq="yes" data-task="930" data-id="q1"');
     expect(html).toContain('data-bgq="no" data-task="930" data-id="q1"');
