@@ -6,6 +6,8 @@ import { chooseProject, editProjectFolders, folderName, rememberProject } from "
 import type { BrainSettings, FolderInfo, MainEvent } from "./types";
 import { closeMenu, closeSubmenus, menuIsOpenFor, openMenu, toaster, type Choice, type MenuAction } from "./ui";
 
+const FOLDERS_CHANGED = "raphael:project-folders";
+
 function switchFailure(message: string): string | null {
   if (message === "Git did not finish switching branches in time") return t("projectFolders.switchSlow");
   if (message === "This repository runs its own Git filters. Switch branches in your own terminal.") return t("projectFolders.switchFilters");
@@ -16,8 +18,8 @@ function switchFailure(message: string): string | null {
 
 export function mountComposerFolder(
   button: HTMLElement, member: () => { id: number },
-  host: { onEvent?(handler: (event: MainEvent) => void): void } = {},
-): { draw(): void; add(): void; shown(): boolean } {
+  host: { onEvent?(handler: (event: MainEvent) => void): unknown } = {},
+): { draw(): void; add(): void; shown(): boolean; destroy(): void } {
   let settings: BrainSettings | null = null, generation = 0;
   let branchRow: HTMLElement | null = null;
   const details = new Map<string, FolderInfo>();
@@ -75,7 +77,7 @@ export function mountComposerFolder(
   }
 
   function save(edit: (settings: BrainSettings) => Promise<BrainSettings>): void {
-    void editProjectFolders(edit).then(take).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
+    void editProjectFolders(edit).then(next => window.dispatchEvent(new CustomEvent(FOLDERS_CHANGED, { detail: next }))).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
   }
 
   function add(): void {
@@ -163,9 +165,19 @@ export function mountComposerFolder(
     }
   }
 
-  host.onEvent?.(event => { if (event.type === "SettingsChanged" || event.type === "CoreReady") void read(); });
-  onLocaleChange(draw);
+  const stopEvents = host.onEvent?.(event => { if (event.type === "SettingsChanged" || event.type === "CoreReady") void read(); });
+  const saved = (event: Event): void => take((event as CustomEvent<BrainSettings>).detail);
+  window.addEventListener(FOLDERS_CHANGED, saved);
+  const stopLocale = onLocaleChange(draw);
   draw();
   void read();
-  return { draw, add, shown: () => !button.hidden };
+  const destroy = (): void => {
+    reads++; generation++;
+    clearTimeout(retryTimer);
+    if (typeof stopEvents === "function") stopEvents();
+    window.removeEventListener(FOLDERS_CHANGED, saved);
+    stopLocale();
+    if (menuIsOpenFor(button)) closeMenu();
+  };
+  return { draw, add, shown: () => !button.hidden, destroy };
 }

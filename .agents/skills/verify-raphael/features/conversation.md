@@ -2440,7 +2440,7 @@ level, spacing, smoothing, growth, fading, reduced motion, device resolution and
 `chat-composer.test.ts`. Compare the same samples at 60 and 120 Hz and check that switching away stops drawing.
 In `pages/agent-stop.test.ts` check the selected private conversation and the draft, files and quote through Send and Stop.
 A group or thread sends once its files are ready, even after navigation. A page draft waits for Send (R-MP-06).
-A side question uses `agent.history.side.ask`. A follow-up waits for the previous answer. Editing withdraws a pending send. Close during recognition and reopen before and after completion.
+A side question uses `agent.history.side.ask`. A follow-up is sent at once and only waits for its files. Close during recognition and reopen before and after completion.
 Only that side chat receives the draft. Check the main task Stop and prediction stay unchanged. Also run
 `group-words.test.ts`, `group-chats.test.ts`, `member-voice-api.test.ts`, `pages/agent-written-words.test.ts` and `ui-rules.test.ts`.
 See [Polish of Settings, Data and conversations](owner-polish.md) for the group recording comparison and shared conversation-find matrix.

@@ -216,11 +216,18 @@ Hover and Tab reveal the bin at the right, centred vertically.
 Cancel deletion, then confirm through `confirmDelete`. Removing the last row removes the section. Switch members
 and private tasks during a list read and check that a stale result never fills the new panel.
 
+A side chat behaves as the main conversation through shared code: `thread-actions.ts` (messages: take back, send now,
+edit, versions, regenerate, continue, rewind, Stop returning unread words), `thread-lines.ts` (lines and presence),
+`next-message.ts` (suggestion) and `composer-member.ts` (slash menu, plus menu, folder, mode, model). In a side chat
+send while an answer runs, take a waiting message back, edit the last one, rewind to the first, use `/` and the
+plus menu, and drag the panel to 300 px: the folder button gives way first, then the model's effort word. Check
+`side-chat-messages.test.ts` and `pages/agent-written-words.test.ts`.
+
 Open a row. The region has the accessible name `chat.side`. Its header has only the round back button.
 Back returns focus to the row. The member bubble closes the panel and reopens Details. Check both themes,
 narrow and wide at 140% zoom. Compare the question and round composer button with the main member colours.
 Answers and the thinking line start at the same inset. Only thinking shows the face. The composer spans both
-insets, uses `chat.sideAsk` with the member name and offers files alone in the plus menu. Check `member-details.test.ts`,
+insets, uses `chat.sideAsk` with the member name and has the same parts as the main composer (R-SIDE-CHAT-05). Check `member-details.test.ts`,
 `pages/agent-written-words.test.ts` and `agent-sizing.test.ts`.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).

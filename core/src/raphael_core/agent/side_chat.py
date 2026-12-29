@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from weakref import WeakValueDictionary
 
 from ..protocol import BUSY, RpcError, invalid_params
+from . import interruption
 from .asked import tell_asked
 from .attachment_inputs import composer_files
 from .quotes import quote_from_wire
@@ -17,6 +18,8 @@ from .side_place import SidePlace, continue_side, typed_here
 from .tools import ToolResult
 
 logger = logging.getLogger(__name__)
+
+TYPED_MAX_CHARS = 100_000
 
 
 def state_of(view, waiting):
@@ -38,7 +41,7 @@ class SideChats:
         self.running = {}
         self.activity_events = WeakValueDictionary()
         self.requests = {}
-        self.staging = {}
+        self.emptied = set()
         with self.conn:
             self.conn.execute(
                 "CREATE TABLE IF NOT EXISTS agent_side_chat (id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -145,7 +148,6 @@ class SideChats:
         router.register("agent.history.side.list", self.list)
         router.register("agent.history.side.read", self.read)
         router.register("agent.history.side.ask", self.ask)
-        router.register("agent.history.side.stop", self.stop)
         router.register("agent.history.side.delete", self.delete)
 
     def _scope(self, params):
@@ -165,7 +167,9 @@ class SideChats:
             "SELECT chat_id,coalesce(nullif(question,''),json_extract(attachments,'$[0].name')) AS question,"
             "max(at_ms) OVER chat AS latest,max(id) OVER chat AS recent,"
             "row_number() OVER (PARTITION BY chat_id ORDER BY id) AS position "
-            "FROM agent_side_chat WHERE member_id=? AND conversation_id=? WINDOW chat AS (PARTITION BY chat_id)) "
+            "FROM agent_side_chat WHERE member_id=? AND conversation_id=?"
+            " AND NOT EXISTS (SELECT 1 FROM agent_turns t WHERE t.id=agent_side_chat.turn_id AND t.status='withdrawn')"
+            " WINDOW chat AS (PARTITION BY chat_id)) "
             "WHERE position=1 ORDER BY recent DESC", scope)
         chats = [dict(row) for row in rows]
         waiting = {card["chat_id"]: card["kind"] for card in self.waiting(*scope)}
@@ -187,18 +191,107 @@ class SideChats:
         messages = [{**dict(row), "attachments": json.loads(row["attachments"]), "from_main": bool(row["from_main"]),
                      "quote": json.loads(row["quote"]) if row["quote"] else None}
                     for row in rows]
-        if not messages:
+        if not messages and (*scope, chat) not in self.emptied:
             raise invalid_params("There is no such side chat in this conversation.")
         turns = self.agent._history.get_many([item["turn_id"] for item in messages if item["turn_id"]])
+        messages = [item for item in messages
+                    if not (item["turn_id"] in turns and turns[item["turn_id"]].status == "withdrawn")]
+        turns = {item["turn_id"]: turns[item["turn_id"]] for item in messages if item["turn_id"] in turns}
         waiting = {card["turn_id"]: card["kind"] for card in self.waiting(*scope, chat)}
         views = {view["id"]: view for view in self.agent._turn_views(list(turns.values()))} if turns else {}
         for item in messages:
             key = item.pop("turn_id")
             if view := views.get(key):
+                if item["from_main"]:
+                    view.pop("unfinished_cause", None)
                 item["turn"] = {**view, "scope": "side", "question": item["question"]}
                 item["answer"] = view["detail"] or view["text"]
                 item["state"] = state_of(view, waiting.get(key))
         return messages
+
+    @staticmethod
+    def _heard(messages):
+        return [item for item in messages if "queue_seq" not in item.get("turn", {})
+                and item.get("turn", {}).get("status") != "queued"]
+
+    def owns(self, turn):
+        return turn.chat_id is not None and self.conn.execute(
+            "SELECT 1 FROM agent_side_chat WHERE turn_id=? AND from_main=0", (turn.id,)).fetchone() is not None
+
+    def admitted(self, ask, turn_id):
+        files = [] if ask.resume_turn_id else [file.metadata() for file in ask.attachments]
+        question = "" if ask.resume_turn_id else ask.original_text if ask.original_text is not None else ask.text
+        quote = json.dumps(ask.quote, ensure_ascii=False) if ask.quote and not ask.resume_turn_id else None
+        values = self.agent._now_ms(), question, json.dumps(files), quote
+        found = self.conn.execute("SELECT id FROM agent_side_chat WHERE turn_id=?", (turn_id,)).fetchone()
+        scope = ask.speaker.id, ask.conversation_id
+        if found:
+            ask.side.row = found["id"]
+            self.conn.execute("UPDATE agent_side_chat SET at_ms=?,question=?,attachments=?,quote=?,state='running'"
+                              " WHERE id=?", (*values, found["id"]))
+        else:
+            ask.side.row = self.conn.execute(
+                "INSERT INTO agent_side_chat(member_id,conversation_id,chat_id,through_turn,at_ms,question,attachments,quote,state,turn_id)"
+                " VALUES (?,?,?,0,?,?,?,?,'running',?)", (*scope, ask.side.chat, *values, turn_id)).lastrowid
+        self.emptied.discard((*scope, ask.side.chat))
+
+    def row_of(self, turn_id):
+        found = self.conn.execute("SELECT id FROM agent_side_chat WHERE turn_id=?", (turn_id,)).fetchone()
+        return found[0] if found else 0
+
+    def question(self, ask):
+        scope = ask.speaker.id, ask.conversation_id
+        chain = set()
+        if ask.resume_turn_id:
+            origin = self.agent._history.get(ask.resume_turn_id)
+            chain = {turn.id for turn in interruption.attempts(self.agent._history, origin)}
+        earlier = [item for item in self._heard(self._messages(scope, ask.side.chat))
+                   if item["id"] != ask.side.row and item.get("turn", {}).get("id") not in chain
+                   and not (ask.side.edited and item["id"] > ask.side.row)]
+        request, through = prepare(self.agent, *scope, ask.text, earlier, ask.side.chat, ask.attachments, False, ask.quote)
+        request.row, request.edited = ask.side.row, ask.side.edited
+        with self.conn:
+            self.conn.execute("UPDATE agent_side_chat SET through_turn=? WHERE id=?", (through, request.row))
+        return request
+
+    def settle(self, turn):
+        current = self.agent._history.get(turn.id)
+        with self.conn:
+            if current is not None:
+                self.conn.execute(
+                    "UPDATE agent_side_chat SET question=?,attachments=?,quote=? WHERE turn_id=? AND from_main=0"
+                    " AND (question!='' OR attachments!='[]')",
+                    (current.question, json.dumps(current.attachments or []),
+                     json.dumps(current.quote, ensure_ascii=False) if current.quote else None, turn.id))
+                return
+            gone = self.conn.execute("DELETE FROM agent_side_chat WHERE turn_id=? RETURNING id", (turn.id,)).fetchall()
+        for row in gone:
+            self._wake(row[0])
+        self._note_emptied(turn.member_id, turn.conversation_id, turn.chat_id)
+
+    def _note_emptied(self, member, conversation, chat):
+        if not self.conn.execute("SELECT 1 FROM agent_side_chat WHERE member_id=? AND conversation_id=? AND chat_id=?",
+                                 (member, conversation, chat)).fetchone():
+            self.emptied.add((member, conversation, chat))
+
+    def cut(self, turn, turn_ids):
+        removed = json.dumps(turn_ids)
+        place = turn.member_id, turn.conversation_id, turn.chat_id
+        rows = self.conn.execute(
+            "SELECT id,turn_id FROM agent_side_chat WHERE member_id=? AND conversation_id=? AND chat_id=?"
+            " AND (turn_id IN (SELECT value FROM json_each(?)) OR turn_id IS NULL AND id>?)",
+            (*place, removed, self.row_of(turn.id) or 0)).fetchall()
+        if discard := getattr(self.agent._background, "discard_side_jobs", None):
+            discard(turn_ids)
+        for row, key in rows:
+            self.conn.execute("DELETE FROM agent_side_chat WHERE id=?", (row,))
+            self._wake(row)
+        self._note_emptied(*place)
+
+    def tell(self, turn_id, member, conversation, chat):
+        if self.agent._notify:
+            self.agent._notify("agent.turn", {"turn_id": turn_id, "member_id": member,
+                                              "conversation_id": conversation, "chat_id": chat})
 
     async def read(self, params):
         scope, chat = self._scope(params), params.get("chat_id")
@@ -234,54 +327,71 @@ class SideChats:
         return found
 
     async def ask(self, params):
-        return await self.start(params, from_main=0)
-
-    async def start(self, params, *, from_main, notice=""):
         scope = self._scope(params)
+        agent = self.agent
+        request = params.get("request_id")
+        if not isinstance(request, str) or not request:
+            raise invalid_params("request_id must be text")
         chat = params.get("chat_id")
         messages = [] if chat is None else self._messages(scope, chat)
+        resume, replacement = params.get("resume_turn_id"), params.get("replace_turn_id")
+        if any(value is not None and (type(value) is not int or chat is None) for value in (resume, replacement)):
+            raise invalid_params("there is no such message in this side chat")
         if chat is None:
             chat = uuid.uuid4().hex
-        if any(item["state"] == "running" for item in messages):
-            raise RpcError(BUSY, "This side chat is already answering.")
-        store = self.agent._attachment_store
-        files = composer_files(params.get("attachments"), store)
+        session = f"panel:{chat}:{request}"
+        return await agent._taking(session, "app", lambda: self._take(params, scope, chat, messages, session))
+
+    async def _take(self, params, scope, chat, messages, session):
+        from .service import TYPED
+        agent = self.agent
+        files = composer_files(params.get("attachments"), agent._attachment_store)
         question = params.get("question", "")
-        if not isinstance(question, str) or not (question.strip() or files) or len(question) > 16000:
-            raise invalid_params("A side question needs text or a file, with at most 16000 characters.")
+        resume, replacement = params.get("resume_turn_id"), params.get("replace_turn_id")
+        if not isinstance(question, str) or len(question) > TYPED_MAX_CHARS or not (question.strip() or files or resume is not None):
+            raise invalid_params(f"A side question needs text or a file, with at most {TYPED_MAX_CHARS} characters.")
         question = question.strip()
         quote = quote_from_wire(params.get("quote"))
-        file_scope = f"side:{chat}"
-        if files:
-            if store is None:
-                raise invalid_params("File storage is unavailable.")
-            ticket = object()
-            self.staging[ticket] = (*scope, chat)
-            try:
-                files = [await store.stage_input(file, file_scope) for file in files]
-                if ticket not in self.staging or scope != self._scope(params):
-                    raise invalid_params("The conversation changed.")
-            finally:
-                self.staging.pop(ticket, None)
-            if messages and self._messages(scope, chat)[-1]["id"] != messages[-1]["id"]:
-                raise RpcError(BUSY, "This side chat changed.")
-        if messages and not from_main:
-            questions = getattr(self.agent._background, "owner_questions", None)
+        resumption = place = replacing = None
+        if resume is not None:
+            if question or files or quote or replacement is not None:
+                raise invalid_params("a continuation needs only the unfinished turn")
+            question, quote, files, resumption = await agent._continued(resume, *scope, chat)
+        if replacement is not None:
+            place, replacing = agent._replaced(replacement, *scope, chat)
+        if messages and resume is None and agent._speaker(scope[0]) is not None:
+            questions = getattr(agent._background, "owner_questions", None)
             if questions and questions.close_for_message(said=question, member_id=scope[0], conversation_id=scope[1],
                                                          chat_id=chat, source="app" if not files else None):
                 return {"chat_id": chat, "id": messages[-1]["id"], "at_ms": messages[-1]["at_ms"], "answered": True}
-        request, through = prepare(self.agent, *scope, question, messages, chat, files, bool(from_main), quote)
-        request.text = notice + request.text
+        await agent.ask(session, question, agent.language, TYPED, attachments=files, member_id=scope[0], quote=quote,
+                        conversation_id=scope[1], resumption=resumption, place=place, replacing_session=replacing,
+                        side=SidePlace(chat=chat, conversation_id=scope[1], edited=place is not None))
+        row = self.conn.execute(
+            "SELECT s.id,s.at_ms,s.attachments,s.turn_id FROM agent_turns t JOIN agent_side_chat s ON s.turn_id=t.id"
+            " WHERE t.session_id=? ORDER BY t.id DESC LIMIT 1", (session,)).fetchone()
+        if row is None:
+            return {"chat_id": chat, "id": 0, "at_ms": agent._now_ms(), "session_id": session, "turn_id": 0,
+                    "attachments": [file.metadata() for file in files]}
+        return {"chat_id": chat, "id": row["id"], "at_ms": row["at_ms"], "session_id": session, "turn_id": row["turn_id"],
+                "attachments": json.loads(row["attachments"])}
+
+    async def start(self, params, *, from_main):
+        scope = self._scope(params)
+        chat = params.get("chat_id")
+        messages = self._messages(scope, chat)
+        if any(item["state"] == "running" for item in messages):
+            raise RpcError(BUSY, "This side chat is already answering.")
+        question = params.get("question", "")
+        if not isinstance(question, str) or not question.strip() or len(question) > 16000:
+            raise invalid_params("A side question needs text, with at most 16000 characters.")
+        question = question.strip()
+        request, through = prepare(self.agent, *scope, question, self._heard(messages), chat, [], True, None)
         now = self.agent._now_ms()
-        metadata = [file.metadata() for file in files]
         with self.conn:
-            if files:
-                store.claim_inputs(files, file_scope)
             row = self.conn.execute(
-                "INSERT INTO agent_side_chat(member_id,conversation_id,chat_id,through_turn,at_ms,question,state,attachments,from_main,quote)"
-                " VALUES (?,?,?,?,?,?,'running',?,?,?)", (*scope, chat, through, now, question,
-                                                         json.dumps(metadata), from_main,
-                                                         json.dumps(quote, ensure_ascii=False) if quote else None)).lastrowid
+                "INSERT INTO agent_side_chat(member_id,conversation_id,chat_id,through_turn,at_ms,question,state,from_main)"
+                " VALUES (?,?,?,?,?,?,'running',?)", (*scope, chat, through, now, question, from_main)).lastrowid
         request.row = row
         task = asyncio.create_task(self._run(request), context=Context())
         self.running[row] = task
@@ -289,15 +399,13 @@ class SideChats:
         def finished(_):
             self.running.pop(row, None)
             self._wake(row)
-            if from_main:
-                self.agent._turn_changed(from_main, scope[0])
+            self.agent._turn_changed(from_main, scope[0])
 
         task.add_done_callback(finished)
-        if from_main:
-            self.agent._turn_changed(from_main, scope[0])
-            if self.agent._notify:
-                self.agent._notify("agent.turn", {"turn_id": 0, "member_id": scope[0]})
-        return {"chat_id": chat, "id": row, "at_ms": now, "attachments": metadata}
+        self.agent._turn_changed(from_main, scope[0])
+        if self.agent._notify:
+            self.agent._notify("agent.turn", {"turn_id": 0, "member_id": scope[0]})
+        return {"chat_id": chat, "id": row, "at_ms": now}
 
     def page_place(self, turn_id):
         source = self.agent.turn(turn_id)
@@ -314,7 +422,7 @@ class SideChats:
             messages = []
         else:
             chat = origin.chat_id
-            messages = self._messages(scope, chat)
+            messages = self._heard(self._messages(scope, chat))
             with self.conn:
                 row = continue_side(self.conn, origin.id, None, self.agent._now_ms())
         request, _ = prepare(self.agent, *scope, origin.question, messages, chat, [], False, None, relay=relay)
@@ -330,7 +438,7 @@ class SideChats:
                    history_generation=agent._history_generation, quote=request.quote, draft_text=request.question,
                    words_loaded=True, side=request, resumption=resumption,
                    source_turn_id=resumption.turn_id if resumption else None)
-        result = await agent._execute_ask(ask)
+        result = await agent._run_ask(ask)
         tell_asked(agent._notify, key, ask.speaker.id, ask.conversation_id, result)
         return result
 
@@ -350,37 +458,39 @@ class SideChats:
                 self.conn.execute("UPDATE agent_side_chat SET state=?,answer=? WHERE id=? AND state='running'",
                                   (state, text, request.row))
 
+    async def close_cards(self, turn):
+        for card in list(self.waiting(*turn.lane)):
+            if card["turn_id"] != turn.id:
+                continue
+            if card["kind"] in ("connect", "key", "computer"):
+                await self.agent.close_waiting_card({"id": card["id"]})
+            elif card["kind"] == "draft":
+                await self.agent._drafts._discard({"id": card["id"]})
+            elif card["kind"] == "pairing":
+                await self.agent._secret_cards.messaging.cards.answer({"id": card["id"], "approve": False})
+
     async def _end(self, item):
         if (info := item.get("turn")) and (turn := self.agent.turn(info["id"])):
             await self.agent._stop_work(turn.lane, [turn.session_id])
-            for card in list(self.waiting(*turn.lane)):
-                if card["turn_id"] != turn.id:
-                    continue
-                if card["kind"] in ("connect", "key", "computer"):
-                    await self.agent.close_waiting_card({"id": card["id"]})
-                elif card["kind"] == "draft":
-                    await self.agent._drafts._discard({"id": card["id"]})
-                elif card["kind"] == "pairing":
-                    await self.agent._secret_cards.messaging.cards.answer({"id": card["id"], "approve": False})
+            await self.close_cards(turn)
         if task := self.running.get(item["id"]):
             if not item.get("turn"):
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    async def stop(self, params):
-        messages = self._messages(self._scope(params), params.get("chat_id"))
-        row = params.get("id")
-        last = next((item for item in messages if item["id"] == row), None)
-        if type(row) is not int or not last or last["state"] not in ("running", "waiting"):
-            return {"stopped": False}
-        with self.conn:
-            self.conn.execute("UPDATE agent_side_chat SET state='stopped' WHERE id=?", (row,))
-        await self._end(last)
-        return {"stopped": True}
+    def _halt_admitting(self, member, conversation, chat):
+        for ask in self.agent._admitting:
+            if (ask.side and member in (None, ask.speaker.id) and conversation in (None, ask.conversation_id)
+                    and chat in (None, ask.side.chat)):
+                ask.admission_stopped = True
+                self.agent._stop_loading(ask)
 
     async def delete(self, params):
         scope = self._scope(params)
         chat = params.get("chat_id")
+        self._messages(scope, chat)
+        self._halt_admitting(*scope, chat)
+        await self.agent._discard_inbox((*scope, chat))
         for item in self._messages(scope, chat):
             if item["state"] in ("running", "waiting"):
                 await self._end(item)
@@ -389,13 +499,14 @@ class SideChats:
         return {"deleted": True}
 
     def clear(self, member=None, conversation=None, *, chat=None, since=None):
-        for ticket, (who, where, key) in list(self.staging.items()):
-            if member in (None, who) and conversation in (None, where) and chat in (None, key):
-                del self.staging[ticket]
+        if since is None:
+            self._halt_admitting(member, conversation, chat)
         if chat is None:
             for scope in list(self.requests):
                 if member in (None, scope[0]) and conversation in (None, scope[1]):
                     self.requests.pop(scope)
+        self.emptied = {place for place in self.emptied if not (
+            member in (None, place[0]) and conversation in (None, place[1]) and chat in (None, place[2]))}
         where = []
         args = []
         for field, value in (("member_id=?", member), ("conversation_id=?", conversation),

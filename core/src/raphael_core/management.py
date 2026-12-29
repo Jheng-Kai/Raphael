@@ -332,7 +332,7 @@ OWNER_ONLY = {
     **dict.fromkeys(("folders.info", "folders.switch_branch", "folders.member"), "Project folders belong to the owner."),
     "pages.export": "Only the owner's press saves a report or an HTML page as a file, through the shell, which names no folder the window gives.",
     "pages.state": "What the owner left on a page is kept only from the frame the owner's window shows; a model never writes it.",
-    **dict.fromkeys(("agent.history.side.list", "agent.history.side.read", "agent.history.side.ask", "agent.history.side.stop", "agent.history.side.delete"),
+    **dict.fromkeys(("agent.history.side.list", "agent.history.side.read", "agent.history.side.ask", "agent.history.side.delete"),
                     "Only the owner opens, reads or changes a private side chat."),
     "agent.history.rewind": "Only the owner can go back to an earlier message.",
     "agent.history.version": "Only the owner reads an earlier version of a message they edited; a model reads the newest alone.",

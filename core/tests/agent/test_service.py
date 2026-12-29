@@ -38,7 +38,7 @@ METHODS = [
     "agent.history.search",
     "agent.history.send_now",
     "agent.history.sent",
-    *("agent.history.side." + name for name in ("ask", "delete", "list", "read", "stop")), "agent.history.stop",
+    *("agent.history.side." + name for name in ("ask", "delete", "list", "read")), "agent.history.stop",
     "agent.history.version",
     "agent.permission_input", "agent.predict_next",
     "agent.react",

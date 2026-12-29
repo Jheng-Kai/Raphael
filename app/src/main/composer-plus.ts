@@ -20,7 +20,7 @@ export interface ComposerPlusHost {
   browseApps(): void;
   manage(tab: "tools" | "skills"): void;
   skillsChanged?(): void;
-  onEvent?(handler: (event: MainEvent) => void): void;
+  onEvent?(handler: (event: MainEvent) => void): unknown;
 }
 
 type Sub = "apps" | "skills";
@@ -183,8 +183,8 @@ function memberChoices(button: HTMLElement, host: ComposerPlusHost, menu: () => 
     sub.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
 
-  host.onEvent?.(event => { if ((event.type === "MembersChanged" || event.type === "ConnectionsChanged") && sub?.isConnected) void read(); });
-  return { read, rootHTML, openSub };
+  const stopEvents = host.onEvent?.(event => { if ((event.type === "MembersChanged" || event.type === "ConnectionsChanged") && sub?.isConnected) void read(); });
+  return { read, rootHTML, openSub, stop: () => { if (typeof stopEvents === "function") stopEvents(); } };
 }
 
 export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost | Pick<ComposerPlusHost, "input" | "pickFiles">): { destroy(): void } {
@@ -227,5 +227,5 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost | 
   };
   form.addEventListener("keydown", key as EventListener);
 
-  return { destroy() { form.removeEventListener("keydown", key as EventListener); if (menu?.isConnected) closeMenu(); } };
+  return { destroy() { choices?.stop(); form.removeEventListener("keydown", key as EventListener); if (menu?.isConnected) closeMenu(); } };
 }

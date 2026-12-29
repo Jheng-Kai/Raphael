@@ -63,6 +63,7 @@ class Turn:
     read_id: int | None = None
     additions: list[tuple[int, str]] = field(default_factory=list)
     joined: int | None = None
+    resumes: int | None = None
     skills: list[tuple[str, str]] = field(default_factory=list)
 
     @property
@@ -72,6 +73,10 @@ class Turn:
     @property
     def owner_chat(self):
         return self.scope == "private" or self.scope == "exchange" and self.source in ("panel", "side")
+
+    @property
+    def in_chat(self):
+        return self.scope == "private" or self.chat_id is not None
 
     @property
     def lane(self):
@@ -114,7 +119,8 @@ _STOPPED_BY_EDIT = ("running", "confirm", "queued")
 _INBOX_COLUMNS = (
     "(SELECT state = 'steering' FROM agent_inbox WHERE turn_id = {0}.id) AS steering,"
     " (SELECT seq FROM agent_inbox WHERE turn_id = {0}.id AND state IN ('queued','steering')) AS queue_seq,"
-    " (SELECT json_extract(payload_json,'$.read_id') FROM agent_inbox WHERE turn_id = {0}.id) AS read_id"
+    " (SELECT json_extract(payload_json,'$.read_id') FROM agent_inbox WHERE turn_id = {0}.id) AS read_id,"
+    " (SELECT json_extract(payload_json,'$.resume_turn_id') FROM agent_inbox WHERE turn_id = {0}.id) AS resumes"
 )
 _READ_ORDER = "COALESCE(read_id, agent_turns.id)"
 _TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _INBOX_COLUMNS.format("t")
@@ -378,6 +384,8 @@ class AgentHistory:
                     " SELECT ?,?,?,?,COALESCE(MAX(seq),0)+1,'queued',?,? FROM agent_inbox WHERE member_id=? AND conversation_id=?",
                     (turn_id, request_id or session_id, member_id, conversation_id, admission, self._now_ms(), member_id, conversation_id),
                 )
+                if source == "panel" and (chat := panel_id(session_id)):
+                    self._conn.execute("UPDATE agent_inbox SET chat_id=? WHERE turn_id=?", (chat, turn_id))
         return turn_id
 
     def _index(self, turn_id: int, question: str, text: str, detail: str | None) -> None:
@@ -638,8 +646,12 @@ class AgentHistory:
         where, params = _thread(member_id, conversation_id, True)
         return self._conn.execute(f"SELECT max(id) FROM agent_turns WHERE {where}", params).fetchone()[0]
 
-    def latest_request(self, member_id: int, conversation_id: int) -> Turn | None:
+    def latest_request(self, member_id: int, conversation_id: int, chat: str | None = None) -> Turn | None:
         where, params = _thread(member_id, conversation_id, True)
+        if chat:
+            where = ("status<>'withdrawn' AND id IN (SELECT turn_id FROM agent_side_chat"
+                     " WHERE member_id=? AND conversation_id=? AND chat_id=?)")
+            params = [member_id, conversation_id, chat]
         row = self._conn.execute(
             f"SELECT {_COLUMNS} FROM agent_turns WHERE {where} AND (route <> 'owner_input' OR queue_seq IS NOT NULL)"
             f" ORDER BY queue_seq IS NULL, queue_seq DESC, {_READ_ORDER} DESC LIMIT 1", params,
@@ -1022,9 +1034,9 @@ class AgentHistory:
             fields = ("created_at_ms", "session_id", "question", "attachments", "quote", "source", "route",
                       "prefix", "text", "detail", "status", "model", "failure")
             self._conn.execute(
-                f"INSERT INTO agent_turns (id, member_id, conversation_id, {', '.join(fields)})"
-                f" VALUES (?, ?, ?, {', '.join('?' for _ in fields)})",
-                (turn_id, turn.member_id, turn.conversation_id, *(last[key] for key in fields)),
+                f"INSERT INTO agent_turns (id, member_id, conversation_id, scope, peer_id, {', '.join(fields)})"
+                f" VALUES (?, ?, ?, ?, ?, {', '.join('?' for _ in fields)})",
+                (turn_id, turn.member_id, turn.conversation_id, turn.scope, turn.peer_id, *(last[key] for key in fields)),
             )
             self._insert_versions(turn_id, versions)
             self._bring_pages_back(turn_id, turn_id, current=last["version"])

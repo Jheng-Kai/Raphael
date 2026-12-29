@@ -7,6 +7,7 @@ from ..background import routine_offers
 from ..computer.local_tools import command_scope, member_context
 from .gate import protected_edit
 from .permission_decision import judge
+from .side_place import SidePlace
 from .policy import Tier
 
 
@@ -113,14 +114,9 @@ async def deliver(service, card, params, more):
     host = service._history.get(card.turn)
     words = params["text"]
     notice = "[The permission card was allowed once. No other action was approved.]\n"
-    if host.chat_id:
-        if await service._steer_scope(host.lane, notice + words):
-            receipt(service, card, words, params.get("request"))
-        else:
-            await service.side_chats.start(dict(member_id=host.member_id, conversation_id=host.conversation_id,
-                                                chat_id=host.chat_id, question=words), from_main=0, notice=notice)
-        return
-    ask = _Ask(session_id=params.get("request") or "permission:" + card.id,
+    request = params.get("request") or "permission:" + card.id
+    side = SidePlace(chat=host.chat_id, conversation_id=host.conversation_id) if host.chat_id else None
+    ask = _Ask(session_id=f"panel:{host.chat_id}:{request}" if side else request, side=side,
                history_generation=service._history_generation, source="app", conversation_id=host.conversation_id,
                draft_text=words, original_text=words, speaker=service._speaker(host.member_id),
                language=params["language"], words_loaded=True,

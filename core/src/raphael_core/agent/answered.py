@@ -2,6 +2,7 @@ import json
 
 from ..messaging.words import compose
 from .persona import phrase
+from .side_place import lane_sql
 
 
 def answered_through(history, turn, view, payload):
@@ -22,12 +23,13 @@ def answered_through(history, turn, view, payload):
 
 
 def left_unanswered(conn, turn, through):
+    where, args = lane_sql(turn.lane, "i")
     return conn.execute(
         "SELECT i.*,t.session_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
-        " WHERE t.scope='private' AND t.member_id=? AND t.conversation_id=?"
+        f" WHERE t.scope=? AND {where}"
         " AND ((i.turn_id=? AND i.state IN ('started','terminal') AND ?=0)"
         " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input'"
         " AND COALESCE(json_extract(i.payload_json,'$.read_id'),t.id)>?))"
         " ORDER BY json_extract(i.payload_json,'$.read_id'), i.seq",
-        (turn.member_id, turn.conversation_id, turn.id, through, turn.id, through),
+        (turn.scope, *args, turn.id, through, turn.id, through),
     ).fetchall()

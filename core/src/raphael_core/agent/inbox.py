@@ -6,6 +6,24 @@ import uuid
 from .interruption import CLOSED, CONTINUATION
 from .persona import PREFIXES, fixed_language, phrase
 from .receipts import ChannelReceipts
+from .side_place import lane, lane_of, lane_sql
+
+_INDEXES = (
+    ("agent_inbox_request", "UNIQUE ", "member_id, conversation_id, chat_id, request_id", " WHERE state!='terminal'"),
+    ("agent_inbox_scope", "", "member_id, conversation_id, chat_id, state, seq", ""),
+    ("agent_inbox_started", "UNIQUE ", "member_id, conversation_id, chat_id", " WHERE state='started'"),
+)
+
+
+def _by_lane(conn):
+    if any(row[1] == "chat_id" for row in conn.execute("PRAGMA table_info(agent_inbox)")):
+        return
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("ALTER TABLE agent_inbox ADD COLUMN chat_id TEXT NOT NULL DEFAULT ''")
+        for name, unique, columns, where in _INDEXES:
+            conn.execute(f"DROP INDEX IF EXISTS {name}")
+            conn.execute(f"CREATE {unique}INDEX {name} ON agent_inbox({columns}){where}")
 
 
 class AgentInbox:
@@ -13,22 +31,24 @@ class AgentInbox:
         self.conn, self.history, self.now_ms = conn, history, now_ms
         self.boot_id = uuid.uuid4().hex
         self.receipts = ChannelReceipts(conn, now_ms)
+        _by_lane(conn)
 
-    def find(self, member, conversation, request):
+    def find(self, member, conversation, request, chat=None):
+        where, args = lane_sql(lane(member, conversation, chat))
         return self.conn.execute(
-            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND request_id=? AND state!='terminal'",
-            (member, conversation, request),
+            f"SELECT * FROM agent_inbox WHERE {where} AND request_id=? AND state!='terminal'", (*args, request),
         ).fetchone()
 
     def admit(self, ask, payload, claim_files=None):
-        existing = self.find(ask.speaker.id, ask.conversation_id, ask.session_id)
+        existing = self.find(*ask.lane[:2], ask.session_id, *ask.lane[2:])
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
         with self.conn:
             question = ask.original_text if ask.original_text is not None else ask.text
             turn_id = self.history.add(
                 session_id=ask.session_id, question=question,
-                route="answer", prefix="", text="", status="queued", source=CONTINUATION if ask.resume_turn_id else ask.source,
+                route="answer", prefix="", text="", status="queued", scope="exchange" if ask.side else "private",
+                source=ask.side.source if ask.side else CONTINUATION if ask.resume_turn_id else ask.source,
                 source_turn_id=ask.source_turn_id,
                 member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 attachments=[a.metadata() for a in ask.attachments], quote=ask.quote,
@@ -55,19 +75,19 @@ class AgentInbox:
 
     def claim(self, scope, *, aside=()):
         aside = sorted(aside)
+        where, args = lane_sql(scope)
         with self.conn:
             row = self.conn.execute(
-                "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq LIMIT 1",
-                scope,
+                f"SELECT * FROM agent_inbox WHERE {where} AND state='queued' ORDER BY seq LIMIT 1", args,
             ).fetchone()
             if not row:
                 return None
             apart = f" AND turn_id NOT IN ({','.join('?' * len(aside))})" if aside else ""
             claimed = self.conn.execute(
                 "UPDATE agent_inbox SET state='started',boot_id=?,claimed_at_ms=? WHERE turn_id=? AND state='queued'"
-                " AND NOT EXISTS (SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=?"
+                f" AND NOT EXISTS (SELECT 1 FROM agent_inbox WHERE {where}"
                 f" AND (state='started' OR state='steering'{apart}))",
-                (self.boot_id, self.now_ms(), row['turn_id'], *scope, *aside),
+                (self.boot_id, self.now_ms(), row['turn_id'], *args, *aside),
             )
             if not claimed.rowcount:
                 return None
@@ -79,13 +99,14 @@ class AgentInbox:
             row = self.get(turn_id)
             if not row or row['state'] != 'queued':
                 return False
-            first = self.conn.execute(
-                "SELECT MIN(seq) FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued'",
-                (row['member_id'], row['conversation_id']),
-            ).fetchone()[0]
+            first = self._first(row)
             if first < row['seq']:
                 self.conn.execute("UPDATE agent_inbox SET seq=? WHERE turn_id=?", (first - 1, turn_id))
             return True
+
+    def _first(self, row):
+        where, args = lane_sql(lane_of(row))
+        return self.conn.execute(f"SELECT MIN(seq) FROM agent_inbox WHERE {where} AND state='queued'", args).fetchone()[0]
 
     def transfer(self, turn_id):
         with self.conn:
@@ -137,14 +158,11 @@ class AgentInbox:
             return
         seq = row['seq']
         if front:
-            first = self.conn.execute(
-                "SELECT MIN(seq) FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued'",
-                (row['member_id'], row['conversation_id']),
-            ).fetchone()[0]
+            first = self._first(row)
             if first is not None and first <= seq:
                 seq = first - 1
         request = row['request_id']
-        if settled and self.find(row['member_id'], row['conversation_id'], request):
+        if settled and self.find(row['member_id'], row['conversation_id'], request, row['chat_id']):
             request = uuid.uuid4().hex
         self.conn.execute(
             "UPDATE agent_inbox SET state='queued',boot_id=NULL,seq=?,request_id=?,"
@@ -196,11 +214,13 @@ class AgentInbox:
                 self._requeue(row['turn_id'], True, settled=row['state'] == 'terminal')
 
     def scopes(self):
-        return [tuple(row) for row in self.conn.execute("SELECT DISTINCT member_id,conversation_id FROM agent_inbox WHERE state='queued'")]
+        rows = self.conn.execute("SELECT DISTINCT member_id,conversation_id,chat_id FROM agent_inbox WHERE state='queued'")
+        return [lane(*row) for row in rows]
 
     def cancel_scope(self, scope):
+        where, args = lane_sql(scope)
         rows = self.conn.execute(
-            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state IN ('queued','steering') ORDER BY seq", scope,
+            f"SELECT * FROM agent_inbox WHERE {where} AND state IN ('queued','steering') ORDER BY seq", args,
         ).fetchall()
         for row in rows:
             self.settle(row['turn_id'], 'cancelled')

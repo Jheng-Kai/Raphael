@@ -17,10 +17,14 @@ RESUME_NOTE = f"First check what was already done. Do not redo finished work. {S
 CLOSED = '{"unfinished":"closed"}'
 
 
+def continues(turn):
+    return turn.source == CONTINUATION or turn.resumes is not None
+
+
 def cause(turn):
-    if turn.scope != "private" or turn.source in ("worker", "member", "routine", "greeting", "reaction"):
+    if not turn.in_chat or turn.source in ("worker", "member", "routine", "greeting", "reaction"):
         return None
-    if not (turn.question or turn.attachments or turn.source == CONTINUATION):
+    if not (turn.question or turn.attachments or continues(turn)):
         return None
     if turn.closed or turn.status == "interrupted":
         return "closed"
@@ -36,15 +40,14 @@ def cause(turn):
 
 
 def can_continue(turn):
-    return cause(turn) is not None or (turn.scope == "private" and turn.source == CONTINUATION and turn.status == "error")
+    return cause(turn) is not None or (turn.in_chat and continues(turn) and turn.status == "error")
 
 
 def attempts(history, turn):
     chain = [turn]
-    while turn.source == CONTINUATION and turn.source_turn_id:
+    while continues(turn) and turn.source_turn_id:
         parent = history.get(turn.source_turn_id)
-        if not parent or parent.id >= turn.id or parent.scope != "private" or (
-                parent.member_id, parent.conversation_id) != (turn.member_id, turn.conversation_id):
+        if not parent or parent.id >= turn.id or not parent.in_chat or parent.lane != turn.lane:
             break
         chain.append(parent)
         turn = parent

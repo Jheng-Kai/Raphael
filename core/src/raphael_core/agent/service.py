@@ -81,7 +81,8 @@ from . import interruption, prediction, rewind
 from .one_off import bare_loop
 from .side_chat import SideChats
 from . import side_exchange
-from .side_place import EXCHANGES, SidePlace, lane
+from .side_answer import SideQuestion
+from .side_place import EXCHANGES, SidePlace, lane, lane_of, lane_sql, sent_here
 from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, silent_sql
 from .receipts import channel_key
 from .conversations import Conversations
@@ -933,12 +934,15 @@ class AgentService(TurnViews):
         await self._tools.aclose()
 
     async def _take_message(self, params: dict) -> dict:
-        earlier = self._turns_of(params.get("session_id"))
+        return await self._taking(params.get("session_id"), params.get("source"), lambda: self._ask(params))
+
+    async def _taking(self, session, source, take) -> dict:
+        earlier = self._turns_of(session)
         try:
-            return await self._ask(params)
+            return await take()
         except Exception as error:
-            now = self._turns_of(params.get("session_id"))
-            if params.get("source") != TYPED or now is None or now - (earlier or set()):
+            now = self._turns_of(session)
+            if source != TYPED or now is None or now - (earlier or set()):
                 raise
             if not isinstance(error, RpcError):
                 logger.exception("A message was not taken")
@@ -980,30 +984,14 @@ class AgentService(TurnViews):
             if (params.get("source") != TYPED or text or attachments or replacement is not None
                     or quote is not None or intent or channel_message):
                 raise invalid_params("a continuation needs only the unfinished turn")
-            if self._effect_recovery is not None and not self._effect_recovery.done():
-                await asyncio.shield(self._effect_recovery)
-            turn = self._unfinished_turn(resume, member_id, conversation_id)
-            chain = interruption.attempts(self._history, turn)
-            original = chain[0]
-            text, quote = original.question, original.quote
-            for item in original.attachments or ():
-                if self._attachment_store is None or not item.get("id"):
-                    raise invalid_params("the original attachment is unavailable")
-                attachments.append(self._attachment_store.resolve_owned({"stored_id": item["id"], "name": item["name"]},
-                                                                       turn_scope(original), turn_id=original.id))
-        place = None
-        old = None
+            text, quote, attachments, resumption = await self._continued(resume, member_id, conversation_id)
+        place = replacing = None
         if replacement is not None:
             if not text.strip() and not attachments:
                 raise invalid_params("a replacement must contain text or attachments")
-            if self._speaker(member_id) is None:
-                raise invalid_params("there is no such member")
-            old = self._history.get(replacement)
-            if (old is None or old.member_id != member_id or old.conversation_id != conversation_id or old.status == "withdrawn"
-                    or old.scope != "private" or old.source in ("member", "routine") or params.get("source") != "app"):
+            if params.get("source") != "app":
                 raise invalid_params("replace_turn_id must name an owner message in this thread")
-
-            place = (replacement, old.created_at_ms)
+            place, replacing = self._replaced(replacement, member_id, conversation_id)
         return await self.ask(
             session,
             text,
@@ -1015,14 +1003,42 @@ class AgentService(TurnViews):
             conversation_id=conversation_id,
             intent=intent,
             place=place,
-            resumption=Resumption(resume, (), frozenset(), interrupted=True) if resume is not None else None,
-            replacing_session=old.session_id if old else None,
+            resumption=resumption if resume is not None else None,
+            replacing_session=replacing,
             channel_message=channel_message,
         )
 
-    def _unfinished_turn(self, turn_id, member_id, conversation_id):
-        latest = self._history.latest_request(member_id, conversation_id)
+    async def _continued(self, resume, member_id, conversation_id, chat=None):
+        if self._effect_recovery is not None and not self._effect_recovery.done():
+            await asyncio.shield(self._effect_recovery)
+        turn = self._unfinished_turn(resume, member_id, conversation_id, chat)
+        original = interruption.attempts(self._history, turn)[0]
+        attachments = []
+        for item in original.attachments or ():
+            if self._attachment_store is None or not item.get("id"):
+                raise invalid_params("the original attachment is unavailable")
+            attachments.append(self._attachment_store.resolve_owned({"stored_id": item["id"], "name": item["name"]},
+                                                                   turn_scope(original), turn_id=original.id))
+        return original.question, original.quote, attachments, Resumption(resume, (), frozenset(), interrupted=True)
+
+    def _replaced(self, replacement, member_id, conversation_id, chat=None):
+        if self._speaker(member_id) is None:
+            raise invalid_params("there is no such member")
+        old = self._history.get(replacement)
+        if (old is None or old.member_id != member_id or old.conversation_id != conversation_id or old.status == "withdrawn"
+                or old.chat_id != chat or not self._owners_message(old)):
+            raise invalid_params("replace_turn_id must name an owner message in this thread")
+        return (replacement, old.created_at_ms), old.session_id
+
+    def _owners_message(self, turn):
+        if turn.chat_id:
+            return self.side_chats.owns(turn)
+        return turn.scope == "private" and turn.source not in ("member", "routine")
+
+    def _unfinished_turn(self, turn_id, member_id, conversation_id, chat=None):
+        latest = self._history.latest_request(member_id, conversation_id, chat)
         if (latest is None or latest.id != turn_id or not interruption.can_continue(latest)
+                or chat and not self.side_chats.owns(latest)
                 or self._conn.execute("SELECT 1 FROM worker_tasks WHERE turn_id=?", (turn_id,)).fetchone()):
             raise invalid_params("this turn is no longer the last unfinished reply")
         return latest
@@ -1068,6 +1084,7 @@ class AgentService(TurnViews):
         place: tuple[int, int] | None = None,
         replacing_session: str | None = None,
         channel_message: str | None = None,
+        side: SidePlace | None = None,
     ) -> dict:
         async with self._history_clear_lock:
             generation = self._history_generation
@@ -1075,7 +1092,7 @@ class AgentService(TurnViews):
         if speaker is None:
             raise invalid_params("there is no such member")
         conversation_id = self.conversations.resolve(member_id, conversation_id)
-        viewing = self.pages.viewed_by(speaker.id, conversation_id) if source == TYPED else None
+        viewing = self.pages.viewed_by(speaker.id, conversation_id) if source == TYPED and not side else None
         from .intents import checked as check_intent
         intent = check_intent(intent, member_id)
         ask = _Ask(
@@ -1095,6 +1112,7 @@ class AgentService(TurnViews):
             source_turn_id=resumption.turn_id if resumption is not None else None,
             place=place,
             replacing_session=replacing_session,
+            side=side,
         )
         if source is not None:
             if not isinstance(source, str) or not _SOURCE.fullmatch(source):
@@ -1110,12 +1128,13 @@ class AgentService(TurnViews):
             ask.channel_key = channel_key(ask.session_id, channel_message)
             if (again := self.redelivered(ask.channel_key)) is not None:
                 return again
-        if ask.attachments and not ask.text.strip():
+        if ask.attachments and not ask.text.strip() and not side:
             said = owner_words_language(self._history, member_id=speaker.id, conversation_id=conversation_id)
             ask.text = _LOOK_AT_THIS[said or ask.language]
         self._last_language = ask.language
-        self._yield_reactions((speaker.id, conversation_id))
-        if resumption is None and ask.source in _OWNER_MESSAGES and self._close_waiting_question(ask):
+        if not side:
+            self._yield_reactions((speaker.id, conversation_id))
+        if not side and resumption is None and ask.source in _OWNER_MESSAGES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if ask.resume_turn_id is not None or resumption is None and (ask.place or ask.source in _OWNER_MESSAGES):
@@ -1216,6 +1235,12 @@ class AgentService(TurnViews):
         joinable = getattr(self._background, "joinable", None)
         return bool(joinable is not None and joinable(*scope))
 
+    async def _steer_background(self, scope, text, **options):
+        steer = getattr(self._background, "steer", None)
+        if len(scope) > 2:
+            options["chat"] = scope[2]
+        return steer is not None and await steer(*scope[:2], text, **options)
+
     def _background_busy(self, scope):
         busy = getattr(self._background, "busy", None)
         return bool(busy is not None and busy(*scope))
@@ -1230,8 +1255,7 @@ class AgentService(TurnViews):
         if active and not active.owner_input.closed:
             if await active.steer(text, **options) if isinstance(active, CliLoop) else active.owner_input.add(text, **options):
                 return True
-        steer = getattr(self._background, "steer", None)
-        return bool(len(scope) == 2 and steer is not None and await steer(*scope, text, **options))
+        return bool(await self._steer_background(scope, text, **options))
 
     async def computer_view_problem(self, member, conversation, transport, problem):
         recovery = ("Check whether your Chrome tab still exists and reopen it if needed." if transport == "host" else
@@ -1243,20 +1267,21 @@ class AgentService(TurnViews):
                 or await self._steer_scope((0, conversation), note, harness_note=True))
 
     async def _queue_ask(self, ask):
-        scope = (ask.speaker.id, ask.conversation_id)
+        scope = ask.lane
         lock = self._admissions.setdefault(scope, asyncio.Lock())
         self._admitting.append(ask)
         try:
             async with lock:
                 if ask.channel_key and (again := self.redelivered(ask.channel_key)) is not None:
                     return again
-                existing = self._inbox.find(*scope, ask.session_id)
+                existing = self._inbox.find(*scope[:2], ask.session_id, *scope[2:])
                 if existing and ask.source not in _PLATFORMS and (not ask.place or existing['turn_id'] != ask.place[0]):
                     return {"status": "queued", "turn_id": existing['turn_id']}
                 if not ask.admission_stopped and self._was_cancelled(ask.session_id):
+                    where, args = lane_sql(scope)
                     terminal = self._conn.execute(
-                        "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND request_id=? AND state='terminal'",
-                        (*scope, ask.session_id),
+                        f"SELECT 1 FROM agent_inbox WHERE {where} AND request_id=? AND state='terminal'",
+                        (*args, ask.session_id),
                     ).fetchone()
                     if not terminal:
                         return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
@@ -1294,7 +1319,9 @@ class AgentService(TurnViews):
                                **({"resume_turn_id": ask.resume_turn_id} if ask.resume_turn_id else {}),
                                **({"edit_origin": ask.edit_origin} if ask.edit_origin else {}),
                                attachments=[a.metadata() for a in ask.attachments])
-                row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._claim_inputs(ask, turn_id))
+                if ask.side and ask.side.edited:
+                    payload["edited"] = True
+                row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._admitted(ask, turn_id))
                 if ask.place and row['turn_id'] != old.id:
                     self._withdraw_admission(old.id, scope)
                 elif ask.place:
@@ -1317,16 +1344,16 @@ class AgentService(TurnViews):
             active = None
         self._release_steering(scope)
         older = self._next_words(scope, before=row['seq'])
-        may_steer = not (ask.resume_turn_id or ask.edit_origin) and not older and not ask.attachments and not self._compacts(ask)
+        may_steer = (not (ask.resume_turn_id or ask.edit_origin) and not older and not ask.attachments and not self._compacts(ask)
+                     and not self._answers_main(scope))
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
             return self._steering_receipt(ask)
-        steer = getattr(self._background, "steer", None)
-        if may_steer and steer is not None:
+        if may_steer and getattr(self._background, "steer", None) is not None:
             self._inbox.transfer(ask.turn_id)
             self._handing.add(ask.turn_id)
             try:
-                steered = await steer(ask.speaker.id, ask.conversation_id, _steered_words(ask), ticket=ask.turn_id)
+                steered = await self._steer_background(scope, _steered_words(ask), ticket=ask.turn_id)
             finally:
                 self._handing.discard(ask.turn_id)
             if not steered:
@@ -1337,7 +1364,7 @@ class AgentService(TurnViews):
                     self._turn_changed(ask.turn_id, ask.speaker.id)
                     return self._steering_receipt(ask)
         first = self._start_drain(scope)
-        if first is not None and first[0] == ask.turn_id:
+        if first is not None and first[0] == ask.turn_id and not ask.side:
             ask.direct_reply = True
             return await asyncio.shield(first[1])
         return {"status": "queued", "turn_id": ask.turn_id}
@@ -1369,15 +1396,27 @@ class AgentService(TurnViews):
             self._card_state(card_id, "denied")
             self._start_narrated(resolution.pending, None, followup, replaced=True)
 
+    def _admitted(self, ask, turn_id):
+        self._claim_inputs(ask, turn_id)
+        if ask.side:
+            self.side_chats.admitted(ask, turn_id)
+
+    def _answers_main(self, scope):
+        ask = self._running_requests.get(next((session for session, held in self._inflight_scopes.items() if held == scope), None))
+        return bool(ask and ask.side and ask.side.from_main)
+
     def _queued(self, scope):
+        where, args = lane_sql(scope)
         return self._conn.execute(
-            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq", scope,
+            f"SELECT * FROM agent_inbox WHERE {where} AND state='queued' ORDER BY seq", args,
         ).fetchall()
 
     def _next_words(self, scope, *, before=None):
         return next((row for row in self._queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
 
     def _queued_compact(self, row):
+        if row['chat_id']:
+            return False
         payload = json.loads(row['payload_json'])
         return self._says_compact(payload.get('original_text') or payload['text'], payload.get('attachments'))
 
@@ -1482,7 +1521,7 @@ class AgentService(TurnViews):
             self._turn_changed(effect.turn_id, turn.member_id)
 
     def _start_drain(self, scope):
-        if self._closing or len(scope) != 2 or scope in self._drains:
+        if self._closing or scope in self._drains:
             return None
         if any(self._inflight_scopes.get(session) == scope and not task.done() for session, task in self._inflight.items()):
             return None
@@ -1510,11 +1549,16 @@ class AgentService(TurnViews):
         speaker = self._speaker(row['member_id'])
         if speaker is None:
             raise ValueError("queued member is unavailable")
+        side = None
+        if row['chat_id']:
+            side = SidePlace(chat=row['chat_id'], conversation_id=row['conversation_id'],
+                             row=self.side_chats.row_of(row['turn_id']), edited=payload.get('edited', False))
         files = []
         for item in payload.get('attachments', []):
             if self._attachment_store is None or not item.get('id'):
                 raise ValueError("queued attachment is unavailable")
-            path = self._attachment_store.owned_path(item['id'], f"conversation:{row['conversation_id']}", turn_id=row['turn_id'])
+            held = side.scope if side else f"conversation:{row['conversation_id']}"
+            path = self._attachment_store.owned_path(item['id'], held, turn_id=row['turn_id'])
             data = await asyncio.to_thread(path.read_bytes)
             files.append(Attachment(item['name'], item['mime'], data, item['id']))
         return _Ask(history_generation=generation, session_id=payload.get('session_id', row['request_id']), turn_id=row['turn_id'], text=payload['text'],
@@ -1524,7 +1568,7 @@ class AgentService(TurnViews):
                     language=payload['language'], source=payload['source'], speaker=speaker,
                     conversation_id=row['conversation_id'], original_text=payload.get('original_text'),
                     memory_untrusted=payload.get('memory_untrusted', False), skill_notices=payload.get('skill_notices', []),
-                    quote=payload.get('quote'), attachments=files)
+                    quote=payload.get('quote'), attachments=files, side=side)
 
     async def _drain(self, scope, row, waiter):
         first = row is not None
@@ -1602,6 +1646,8 @@ class AgentService(TurnViews):
         return held() if callable(held) else set()
 
     def _turn_removed(self, turn):
+        if turn.chat_id:
+            return
         self._conversation_of(turn.member_id, turn.conversation_id).clear_summary()
         self._forget_cli_thread(turn.conversation_id)
 
@@ -1609,7 +1655,7 @@ class AgentService(TurnViews):
         scopes = []
         for turn_id in turn_ids:
             row = self._inbox.get(turn_id)
-            if row is not None and (scope := (row['member_id'], row['conversation_id'])) not in scopes:
+            if row is not None and (scope := lane_of(row)) not in scopes:
                 scopes.append(scope)
         for scope in scopes:
             self._release_steering(scope)
@@ -1622,6 +1668,8 @@ class AgentService(TurnViews):
         self._turn_changed(turn_id, member_id)
 
     def _steer_refused(self, turn_id, scope):
+        row = self._inbox.get(turn_id)
+        scope = lane_of(row) if row is not None else scope
         self._inbox.refused_steer(turn_id)
         self._turn_changed(turn_id, scope[0])
         self._start_drain(scope)
@@ -1634,8 +1682,9 @@ class AgentService(TurnViews):
         if loop is not None:
             held.update(loop.owner_input.handed())
         held |= self._held_by_background()
+        where, args = lane_sql(scope)
         rows = self._conn.execute(
-            "SELECT turn_id FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='steering' ORDER BY seq DESC", scope,
+            f"SELECT turn_id FROM agent_inbox WHERE {where} AND state='steering' ORDER BY seq DESC", args,
         ).fetchall()
         for row in rows:
             turn_id = row['turn_id']
@@ -1650,15 +1699,15 @@ class AgentService(TurnViews):
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
         for turn, _ in list(self._predictions.values()):
-            if scope in (None, (turn.member_id, turn.conversation_id)) and member_id in (None, turn.member_id):
+            if (scope is None or turn.lane[:len(scope)] == scope) and member_id in (None, turn.member_id):
                 self._drop_prediction(turn.id)
         scopes = set(self._inbox.scopes()) | set(self._drains)
-        selected = [key for key in scopes if (scope is None or key == scope) and (member_id is None or key[0] == member_id)]
+        selected = [key for key in scopes if (scope is None or key[:len(scope)] == scope) and (member_id is None or key[0] == member_id)]
         tasks = []
         for key in selected:
             for row in self._inbox.cancel_scope(key):
                 self._withdraw_admission(row['turn_id'], key)
-            if origin and key == (origin.member_id, origin.conversation_id):
+            if origin and key == origin.lane:
                 continue
             if task := self._drains.get(key):
                 task.cancel()
@@ -1676,7 +1725,7 @@ class AgentService(TurnViews):
                                                 replaced=ask.place[0] if ask.place else None)
 
     async def _run_ask(self, ask):
-        scope = (ask.speaker.id, ask.conversation_id)
+        scope = ask.lane
         async with self._direct_scopes.setdefault(scope, asyncio.Lock()):
             if ask.history_generation != self._history_generation:
                 return self._done(0, ask.language, "understood", "", silent=True)
@@ -1707,6 +1756,8 @@ class AgentService(TurnViews):
         await asyncio.gather(*(loop.aclose() for loop in list(self._cli_loops) if loop.task and loop.task.cancelling()))
         if ask.history_generation != self._history_generation:
             return self._done(0, ask.language, "understood", "", silent=True)
+        if ask.side and ask.side.typed and not isinstance(ask.side, SideQuestion):
+            ask.side = self.side_chats.question(ask)
         from ..computer.vm_tools import vm_scope
         with vm_scope(("turn", *ask.lane)):
             task = asyncio.ensure_future(self._answer(ask))
@@ -2548,6 +2599,9 @@ class AgentService(TurnViews):
             listed()
             if ask.side:
                 ask.side.bind(self, loop, native=native, resumption=ask.resumption)
+                if previous and not native:
+                    loop.messages = [*loop.messages, *previous,
+                                     {"role": "user", "content": interruption.RESUME_NOTE, "harness_note": True}]
             loop.to_asker = ask.nested
             loop.owner_seen_urls = urls
             if loop.delivery:
@@ -2556,12 +2610,12 @@ class AgentService(TurnViews):
                                                   for row in rows if row["kind"] == "reply")
                 loop.delivery.waiting = lambda: bool(ask.card_shown or ask.owner_question or ask.admin_pending or ask.management_pending or ask.waiting_apps or ask.waiting_secrets)
         if isinstance(loop, CliLoop):
-            loop.prompt_suggestions = bool(not ask.side and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
+            loop.prompt_suggestions = bool((not ask.side or ask.side.typed) and ask.scope == "private" and not ask.nested and ask.source in (TYPED, VOICE)
                                            and (turn := self.turn(ask.turn_id)) and self._prediction_current(turn))
         try:
             return await self._run_narrated(ask, settings, ledger, loop)
         except AgentFailure:
-            if not ask.side or not ask.side.can_retry(loop):
+            if not self._retries(ask, loop):
                 raise
             ask.side.branch = None
             return await self._narrated(ask, settings, ledger)
@@ -2593,6 +2647,9 @@ class AgentService(TurnViews):
             ask.seen_urls.add_searched(result.data)
             keep()
 
+    def _retries(self, ask, loop):
+        return bool(ask.side and ask.side.can_retry(loop) and not self._history.added_messages(ask.turn_id))
+
     async def _run_narrated(self, ask, settings, ledger, loop):
         scope = ask.lane
         owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
@@ -2609,7 +2666,7 @@ class AgentService(TurnViews):
                 self.side_chats.follow(scope, loop)
         outcome = None
         try:
-            if owned and not ask.side:
+            if owned and (not ask.side or ask.side.typed):
                 await self._take_queued(scope, loop)
             with attachment_access(turn_scope(ask), ask.turn_id, store=self._attachment_store):
                 outcome = await loop.run()
@@ -2626,8 +2683,7 @@ class AgentService(TurnViews):
                 finally:
                     if self._owner_loops.get(scope) is loop:
                         self._owner_loops.pop(scope, None)
-                    if not ask.side:
-                        self._release_steering(scope)
+                    self._release_steering(scope)
             if isinstance(loop, CliLoop) and loop.task and loop.task.done():
                 self._cli_loops.discard(loop)
         if outcome.kind != ESCALATION and not getattr(loop, "failure", None):
@@ -2647,7 +2703,7 @@ class AgentService(TurnViews):
             if greeting:
                 return self._finish(ask, "greeting", "", said, ledger, delivered=1)
             return self._finish(ask, "delegate", "question", arguments["question"], ledger, delivered=1)
-        if ask.side and ask.side.can_retry(loop) and (outcome.status == "failed" or getattr(loop, "failure", None)):
+        if (outcome.status == "failed" or getattr(loop, "failure", None)) and self._retries(ask, loop):
             ask.side.branch = None
             return await self._narrated(ask, settings, ledger)
         reply = loop.reply(outcome)
@@ -2682,7 +2738,7 @@ class AgentService(TurnViews):
                                     delivery=loop.delivery if outcome.status == "done" else None)
         pending = loop.prediction if isinstance(loop, CliLoop) else None
         cached = loop.cached_request if isinstance(loop, NarratedLoop) else None
-        if not ask.side and outcome.status == "done" and not self._closing and (pending is not None or cached is not None):
+        if (not ask.side or ask.side.typed) and outcome.status == "done" and not self._closing and (pending is not None or cached is not None):
             turn = self.turn(ask.turn_id)
             if self._prediction_eligible(turn):
                 if pending is not None:
@@ -5147,30 +5203,31 @@ class AgentService(TurnViews):
             "SELECT t.id,t.member_id,t.scope,t.conversation_id,i.state,i.payload_json,"
             " EXISTS(SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id AND w.state IN ('queued','running','waiting')) AS working"
             " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
-            " WHERE t.session_id=? AND t.scope!='exchange' AND (? IS NULL OR t.id=?)"
+            " WHERE t.session_id=? AND (t.scope!='exchange' OR t.source='panel') AND (? IS NULL OR t.id=?)"
             " ORDER BY coalesce(i.state='started',0) DESC, working DESC, (t.status IN ('running','confirm')) DESC,"
             " (i.state!='terminal') DESC,t.id DESC LIMIT 1", (session, target, target),
         ).fetchone()
         if target is not None and row is None:
             return {"stopped": True}
-        if row is not None and (row["member_id"] != member or row["scope"] != "private"):
+        found = self._history.get(row["id"]) if row is not None else None
+        if found is not None and (found.member_id != member or not found.in_chat):
             raise invalid_params("stop must identify this private conversation")
         if any(ask.speaker.id != member for ask in pending):
             raise invalid_params("stop must identify this private conversation")
         scope = None
-        if row is not None and (not pending or row["state"] == "started" or row["working"]):
-            scope = (member, row["conversation_id"])
+        if found is not None and (not pending or row["state"] == "started" or row["working"]):
+            scope = found.lane
         elif pending:
-            scope = (member, pending[0].conversation_id)
+            scope = pending[0].lane
         preparing = []
         for ask in self._admitting:
-            if not ask.admission_stopped and (ask.speaker.id, ask.conversation_id) == scope:
+            if not ask.admission_stopped and ask.lane == scope:
                 ask.admission_stopped = True
                 self._stop_loading(ask)
                 preparing.append(ask)
         returned = []
         unanswered = []
-        turn = self._history.get(row["id"]) if row is not None else None
+        turn = found
         if scope:
             if isinstance(loop := self._owner_loops.get(scope), CliLoop):
                 for ticket in reversed(loop.unacknowledged_steers()):
@@ -5183,12 +5240,12 @@ class AgentService(TurnViews):
             for queued in self._inbox.cancel_scope(scope):
                 returned.append(self._returned(queued))
                 self._withdraw_admission(queued["turn_id"], scope)
-                if self._history.restore_previous(queued["turn_id"]):
+                if self._restore_previous(queued["turn_id"]):
                     self._turn_changed(queued["turn_id"], member)
         taken = []
         try:
             shared = turn and (turn.source in _PLATFORMS or self._conn.execute(
-                "SELECT 1 FROM agent_turns WHERE session_id=? AND scope!='exchange' AND id<>? LIMIT 1",
+                "SELECT 1 FROM agent_turns WHERE session_id=? AND (scope!='exchange' OR source='panel') AND id<>? LIMIT 1",
                 (session, turn.id)).fetchone())
             inflight = self._inflight.get(session)
             if shared and getattr(self._running_requests.get(session), "turn_id", None) != turn.id:
@@ -5196,6 +5253,8 @@ class AgentService(TurnViews):
             if unanswered and unanswered[0]["turn_id"] == turn.id and turn.status == "confirm":
                 self._deny(self._confirmations.cancel_session(session, turn_id=turn.id), superseded=True)
             await self._stop_work(scope, [session], turn_id=turn.id if shared else None)
+            if turn and turn.chat_id:
+                await self.side_chats.close_cards(turn)
             if unanswered and inflight is not None:
                 await asyncio.gather(inflight, return_exceptions=True)
             removed = []
@@ -5203,7 +5262,7 @@ class AgentService(TurnViews):
                 current = self._history.get(item["turn_id"])
                 if current is None or current.session_id != item["session_id"]:
                     continue
-                if self._history.restore_previous(current.id, take_back=True):
+                if self._restore_previous(current.id, take_back=True):
                     taken.append(self._returned(item))
                     removed.append(current)
             if removed:
@@ -5235,9 +5294,10 @@ class AgentService(TurnViews):
         row = self._inbox.get(turn_id) if turn_id is not None else self._conn.execute(
             "SELECT * FROM agent_inbox WHERE request_id=? AND member_id=? AND state IN ('queued','steering') ORDER BY seq", (session, member)).fetchone()
         turn = self._history.get(row['turn_id']) if row is not None else None
-        if row is None or turn is None or turn.scope != 'private' or row['member_id'] != member or row['request_id'] != session:
+        if (row is None or turn is None or not (turn.scope == 'private' or self.side_chats.owns(turn))
+                or row['member_id'] != member or row['request_id'] != session):
             raise invalid_params('send now must identify a message of this private conversation')
-        scope = (member, row['conversation_id'])
+        scope = lane_of(row)
         if row['state'] == 'steering':
             active = self._owner_loops.get(scope)
             if isinstance(active, CliLoop):
@@ -5276,8 +5336,8 @@ class AgentService(TurnViews):
                 task.cancel()
             self._expire(self._confirmations.sweep())
             self._deny(self._confirmations.cancel_where(
-                lambda pending: (current := self.turn(pending.turn_id)) is not None and current.scope == "private"
-                and (current.member_id, current.conversation_id) == scope
+                lambda pending: (current := self.turn(pending.turn_id)) is not None and current.in_chat
+                and current.lane == scope
             ), superseded=True)
             await asyncio.gather(*running, return_exceptions=True)
             await asyncio.gather(*(loop.aclose() for loop in list(self._cli_loops) if loop.task and loop.task.cancelling()))
@@ -5322,13 +5382,13 @@ class AgentService(TurnViews):
             for ask in self._admitting:
                 if ask.session_id == session_id:
                     self._stop_loading(ask)
-        for row in self._conn.execute("SELECT turn_id,member_id,conversation_id,state FROM agent_inbox WHERE request_id=? AND state IN ('queued','steering')", (session_id,)).fetchall():
+        for row in self._conn.execute("SELECT turn_id,member_id,conversation_id,chat_id,state FROM agent_inbox WHERE request_id=? AND state IN ('queued','steering')", (session_id,)).fetchall():
             if turn_id is not None and row['turn_id'] != turn_id:
                 continue
-            if row['state'] == 'steering' and not await self._taken_back(row['turn_id'], (row['member_id'], row['conversation_id'])):
+            if row['state'] == 'steering' and not await self._taken_back(row['turn_id'], lane_of(row)):
                 continue
             self._inbox.settle(row['turn_id'], 'cancelled')
-            self._withdraw_admission(row['turn_id'], (row['member_id'], row['conversation_id']))
+            self._withdraw_admission(row['turn_id'], lane_of(row))
         task = self._inflight.get(session_id)
         if task is not None and (turn_id is None or getattr(self._running_requests.get(session_id), "turn_id", None) == turn_id):
             task.cancel()
@@ -5519,7 +5579,7 @@ class AgentService(TurnViews):
         member = self._member_param(params)
         conversation_id = self.conversations.resolve(member, _opt_int(params, "conversation_id"))
         turn = self._history.get(_opt_int(params, "turn_id"))
-        if turn is None or turn.member_id != member or turn.conversation_id != conversation_id:
+        if turn is None or turn.member_id != member or turn.conversation_id != conversation_id or turn.chat_id:
             raise invalid_params("there is no such turn in this conversation")
         return {"deleted": int(await self._delete_turn(turn))}
 
@@ -5570,7 +5630,7 @@ class AgentService(TurnViews):
         session = _str(params, "session_id")
         turn_id = _opt_int(params, "turn_id")
         turns = self._history.for_session(session)
-        own = [turn for turn in turns if turn.scope == "private" and turn.member_id == member and turn.source not in ("member", "routine")]
+        own = [turn for turn in turns if turn.member_id == member and self._owners_message(turn)]
         if (turn_id is not None and not any(turn.id == turn_id for turn in own)) or (turns and not own):
             raise invalid_params("the message does not belong to this session and thread")
         active = [turn for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
@@ -5583,14 +5643,14 @@ class AgentService(TurnViews):
                 await asyncio.gather(inflight, return_exceptions=True)
             await self._background.cancel_session(session)
             return {"deleted": int(not own)}
-        scope, admission = (member, target.conversation_id), self._inbox.get(target.id)
+        scope, admission = target.lane, self._inbox.get(target.id)
         if admission is not None and (admission['outcome'] == 'steered' or admission['state'] == 'steering'
                                       and not await self._taken_back(target.id, scope)):
             return {"deleted": 0, "read": True}
         if admission is not None and admission['state'] in ('queued', 'steering'):
             self._inbox.settle(target.id, 'cancelled')
             self._withdraw_admission(target.id, scope)
-            if self._history.restore_previous(target.id):
+            if self._restore_previous(target.id):
                 self._turn_changed(target.id, member)
             return {"deleted": 1}
         through = self._answered_through(target, admission and admission["payload_json"])
@@ -5600,7 +5660,7 @@ class AgentService(TurnViews):
             await self._stop_retracted_turn(target)
             current = self._history.get(target.id)
             taken = (not through and current is not None and current.session_id == session
-                     and self._history.restore_previous(target.id, take_back=True))
+                     and self._restore_previous(target.id, take_back=True))
             if taken:
                 self._forget_removed_turns(member, [target], stopped_turn=target.id)
             for waiting in reversed(joined):
@@ -5611,10 +5671,18 @@ class AgentService(TurnViews):
             self._start_drain(scope)
         return {"deleted": int(taken)}
 
+    def _restore_previous(self, turn_id, *, take_back=False):
+        turn = self._history.get(turn_id)
+        restored = self._history.restore_previous(turn_id, take_back=take_back)
+        if restored and turn.chat_id:
+            self.side_chats.settle(turn)
+        return restored
+
     def _forget_removed_turns(self, member, own, *, stopped_turn=None):
-        for conversation_id in {turn.conversation_id for turn in own}:
+        main = [turn for turn in own if not turn.chat_id]
+        for conversation_id in {turn.conversation_id for turn in main}:
             conversation = self._conversation_of(member, conversation_id)
-            if stopped_turn is None or conversation.summary().through_turn_id >= min(turn.id for turn in own):
+            if stopped_turn is None or conversation.summary().through_turn_id >= min(turn.id for turn in main):
                 conversation.clear_summary()
             if stopped_turn is None:
                 self._forget_cli_thread(conversation_id)
@@ -5624,7 +5692,10 @@ class AgentService(TurnViews):
         for turn in own:
             if forget is not None and turn.id is not None:
                 forget(turn.id)
-            self._turn_changed(turn.id or 0, member)
+            if turn.chat_id:
+                self.side_chats.tell(turn.id, member, turn.conversation_id, turn.chat_id)
+            else:
+                self._turn_changed(turn.id or 0, member)
 
     async def _history_version(self, params: dict) -> dict:
         member_id = self._member_param(params)
@@ -5633,13 +5704,16 @@ class AgentService(TurnViews):
         if turn_id is None or version is None or version < 1:
             raise invalid_params("turn_id and a version of 1 or more are required")
         turn = self._history.get(turn_id)
-        if turn is None or turn.member_id != member_id or turn.conversation_id != conversation_id or turn.scope != "private":
+        if (turn is None or turn.member_id != member_id or turn.conversation_id != conversation_id
+                or not (turn.scope == "private" or self.side_chats.owns(turn))):
             raise invalid_params("turn_id must name a message in this conversation")
         versions = self._history.version_counts([turn_id]).get(turn_id, 1)
         view = self._turn_views([turn])[0] if version == versions else self._history.version_view(
             turn, version, versions, self.pages.store.shown_in([turn_id], version).get(turn_id, ()))
         if view is None:
             raise invalid_params("there is no such version of the message")
+        if turn.chat_id:
+            view = {**view, "scope": "side"}
         return {"turn": view, "version": version, "versions": versions}
 
     def _member_param(self, params: dict) -> int:
@@ -5651,19 +5725,27 @@ class AgentService(TurnViews):
         return member_id
 
     def _prediction_current(self, turn: Turn) -> bool:
+        if turn.chat_id:
+            here = "id IN (SELECT turn_id FROM agent_side_chat WHERE member_id=? AND conversation_id=? AND chat_id=?)"
+            place, sources = turn.lane, ("panel", "panel")
+        else:
+            here = "member_id=? AND conversation_id=? AND scope='private'"
+            place, sources = (turn.member_id, turn.conversation_id), (TYPED, VOICE)
+        queued, args = lane_sql(turn.lane)
         return self._settings.get("next_message_prediction") and not self._conn.execute(
-            "SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private' AND id<>?"
+            f"SELECT 1 FROM agent_turns WHERE {here} AND id<>?"
             " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?)))"
             f" AND NOT {silent_sql('agent_turns')} LIMIT 1",
-            (turn.member_id, turn.conversation_id, turn.id, turn.id, TYPED, VOICE),
+            (*place, turn.id, turn.id, *sources),
         ).fetchone() and not self._conn.execute(
-            "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND turn_id<>? AND state<>'terminal' LIMIT 1",
-            (turn.member_id, turn.conversation_id, turn.id),
+            f"SELECT 1 FROM agent_inbox WHERE {queued} AND turn_id<>? AND state<>'terminal' LIMIT 1",
+            (*args, turn.id),
         ).fetchone()
 
     def _prediction_eligible(self, turn):
-        if (turn is None or turn.scope != "private" or turn.conversation_id is None or turn.status != "done"
-                or turn.source not in (TYPED, VOICE) or turn.route in ("compact", "owner_input", "draft")
+        if (turn is None or turn.conversation_id is None or turn.status != "done"
+                or not (turn.scope == "private" and turn.source in (TYPED, VOICE) or sent_here(self._conn, [turn.id]))
+                or turn.route in ("compact", "owner_input", "draft")
                 or not turn.text.strip() or not self._prediction_current(turn)):
             return False
         speaker = self._speaker(turn.member_id)
@@ -6120,13 +6202,13 @@ class AgentService(TurnViews):
         if not turn_id:
             return
         turn = self.turn(turn_id)
-        if turn and turn.source == "panel":
-            return self.side_chats.changed(turn_id)
         for saved, _ in list(self._predictions.values()):
-            if (saved.id == turn_id and turn != saved or turn is not None and turn.scope == "private"
-                    and turn.conversation_id == saved.conversation_id and turn.id != saved.id
+            if (saved.id == turn_id and turn != saved or turn is not None and turn.in_chat
+                    and turn.lane == saved.lane and turn.id != saved.id
                     and (turn.id > saved.id or turn.status in ("queued", "running", "confirm"))):
                 self._drop_prediction(saved.id)
+        if turn and turn.source == "panel":
+            return self.side_chats.changed(turn_id)
         if self._notify is None:
             return
         if member_id is None:

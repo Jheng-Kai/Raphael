@@ -1,7 +1,10 @@
 import "./skill-report.css";
 import { getLocale, t } from "./i18n";
 import { tokenCount } from "./spend-parts";
-import { esc } from "./ui";
+import { membersSkillReport } from "./api";
+import { describeError } from "./format";
+import { followRichScroll } from "./message-rich";
+import { esc, toaster } from "./ui";
 
 export interface SkillReportRow { name: string; plugin?: string; tokens: number; described: boolean; uses: number }
 export interface SkillReport { budget: number; tokens: number; skills: SkillReportRow[] }
@@ -27,4 +30,18 @@ export function skillReportHTML(report: SkillReport): string {
     `<span class="num">${esc(tokenCount(row.tokens))}</span><span class="sr-uses">${esc(uses(row))}</span></li>`).join("");
   const hint = report.skills.some(row => !row.uses) ? `<p class="sr-note">${esc(t("skillReport.hint"))}</p>` : "";
   return `<section class="sr-card" aria-label="${esc(title)}">${head}${bar}<ul class="sr-rows">${rows}</ul>${hint}</section>`;
+}
+
+export async function drawSkillReport(slot: HTMLElement, scroller: HTMLElement, member: number, current: () => boolean): Promise<boolean> {
+  try {
+    const { report } = await membersSkillReport(member);
+    if (!current()) return false;
+    slot.innerHTML = skillReportHTML(report);
+    followRichScroll(scroller);
+    scroller.scrollTop = scroller.scrollHeight;
+    return true;
+  } catch (err) {
+    toaster.info(describeError(err));
+    return false;
+  }
 }

@@ -74,7 +74,7 @@ export interface MembersShell extends PeopleLook {
   colorOf(id: number): string;
   member(): Member;
   groups(): readonly MemberGroup[];
-  bindMentions(input: HTMLTextAreaElement): void;
+  bindMentions(input: HTMLTextAreaElement): () => void;
   mentionTargets(): readonly MentionTarget[];
   select(id: number, keepDetailsTab?: boolean): void;
   readCurrent(): void;
@@ -164,10 +164,19 @@ export function createMembers(host: MembersHost): MembersShell {
       moving: faceHTML(partyOf(id) ?? member(), 28, { moving: true }), accent: people.accentOf(id), member: partyOf(id)?.id ?? id }),
   };
 
+  function bindMentions(input: HTMLTextAreaElement): () => void {
+    const field = bindComposerMentions(input, () => ({ list, self: current, connect: () => host.app.go("settings", "connections") }));
+    fields.add(field);
+    return () => void fields.delete(field);
+  }
+
   const details = createDetails({
     people,
+    manage: tab => { host.app.go("agent", `member-settings:${current}`); settings.showNavView(tab); },
+    mentions: bindMentions,
+    mentionTargets: () => (list ? mentionTargets(list) : []),
     visible: panelVisible,
-    syncAttachments: host.syncAttachments, jumpQuote: host.jumpQuote, desktop: host.desktop,
+    syncAttachments: host.syncAttachments, jumpQuote: host.jumpQuote, desktop: host.desktop, cards: host.cards,
     conversation: () => host.conversationOf?.(current),
     app: host.app,
     member,
@@ -657,7 +666,7 @@ export function createMembers(host: MembersHost): MembersShell {
     ...people,
     roster: () => list?.members ?? [],
     groups: () => [...(list?.groups ?? [])].sort((a, b) => a.position - b.position),
-    bindMentions: input => { fields.add(bindComposerMentions(input, () => ({ list, self: current, connect: () => host.app.go("settings", "connections") }))); },
+    bindMentions,
     mentionTargets: () => (list ? mentionTargets(list) : []),
     colorOf: id => memberColor(memberOf(list, id) ?? { id }),
     member,
