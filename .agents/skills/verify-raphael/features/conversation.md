@@ -1993,6 +1993,10 @@ asserting pointer behavior. Raphael-details also asserts pointer opening and cap
 the ring-free resulting state; its close control shares the same details shell.
 ## Details panel and conversation header
 
+R-UI-216: opening and closing the panel slides it whole past the right edge in 320 ms (`panel-slide.ts`) while the
+messages in view, the header's buttons and the message box glide to their new places. Try it wide (the panel is a
+column), under 1120 px (it lies over the conversation) and with a second press during the slide.
+
 The shared details scroll container owns the 16px horizontal inset. New
 conversation, the actual search input, section headings, conversation rows and
 the routines/memory block fill that same content width, without nested horizontal

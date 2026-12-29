@@ -2136,7 +2136,7 @@ describe("the details panel", () => {
     expect($(".mb-det").hidden).toBe(false);
     expect($(".page-agent").dataset.det).toBe("open");
     $('[data-det="close"]').click(); expect([$(".page-agent").dataset.det, $(".mb-det").hidden, $(".mb-det").classList.contains("leaving"), $(".mb-det").style.width !== ""]).toEqual([undefined, false, true, true]);
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(320);
     expect([$(".mb-det").hidden, $(".mb-det").style.width]).toEqual([true, ""]);
     expect($(".page-agent").dataset.det).toBeUndefined();
     await pick(0);

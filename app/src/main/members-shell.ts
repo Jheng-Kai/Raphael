@@ -13,6 +13,7 @@ import { createMemberActions } from "./member-actions";
 import { createMemberColumn } from "./member-column";
 import type { SideActions } from "./side-chat";
 import { createDetails, type DetailsTab } from "./member-details";
+import { PANEL_SLIDE_MS, panelSlide } from "./panel-slide";
 import { createMemberSettings, type MemberSettings } from "./member-settings";
 import { mountEdge } from "./edge-drag";
 import { panesFor } from "./pane-widths";
@@ -203,6 +204,7 @@ export function createMembers(host: MembersHost): MembersShell {
   const panelEdge = document.createElement("div");
   panelEdge.className = "det-edge";
   details.el.prepend(panelEdge);
+  const slide = panelSlide(details.el);
   panes.bindPanel(panelEdge, () => !details.el.hidden && !details.el.classList.contains("leaving") && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
   mountEdge(panelEdge, {
     label: t("nav.panelWidth"),
@@ -407,38 +409,38 @@ export function createMembers(host: MembersHost): MembersShell {
     open = next;
     host.onDetailsChange?.(open);
     const page = details.el.parentElement;
-    stopLeaving?.();
-    stopLeaving = null;
     if (next) {
-      details.el.hidden = false;
-      bindPanelNavigation();
-      panes.place();
-      page?.setAttribute("data-det", "open");
-      details.el.classList.remove("is-in");
-      void details.el.offsetWidth;
-      details.el.classList.add("is-in");
-      syncPanel();
-      details.overview();
+      const show = (): void => {
+        stopLeaving?.();
+        stopLeaving = null;
+        details.el.hidden = false;
+        bindPanelNavigation();
+        panes.place();
+        page?.setAttribute("data-det", "open");
+        syncPanel();
+        details.overview();
+      };
+      if (instant) { slide.stop(); show(); } else slide.run(show);
       if (document.documentElement.hasAttribute("data-keys")) details.el.querySelector<HTMLElement>('[data-det="close"]')?.focus({ preventScroll: true });
     } else {
-      syncPanel();
-      details.el.classList.remove("is-in");
-      const width = panes.shown("panel");
-      page?.removeAttribute("data-det");
-      const release = (): void => { details.el.style.width = ""; };
       const fold = (): void => {
+        slide.stop();
         details.el.hidden = true;
-        release();
+        details.el.style.width = "";
         panes.place();
         stopLeaving = null;
       };
-      if (instant) fold();
-      else {
+      const hide = (): void => {
+        syncPanel();
+        const width = panes.shown("panel");
+        page?.removeAttribute("data-det");
+        if (instant) { fold(); return; }
         details.el.style.width = `${width}px`;
-        const stop = leave(details.el, 160, fold);
-        stopLeaving = () => { stop(); release(); };
+        const stop = leave(details.el, PANEL_SLIDE_MS, fold);
+        stopLeaving = () => { stop(); details.el.style.width = ""; };
         panes.place();
-      }
+      };
+      if (instant) hide(); else slide.run(hide);
       if (host.focusHeader) host.focusHeader();
       else picker.focus({ preventScroll: true });
     }
@@ -655,7 +657,7 @@ export function createMembers(host: MembersHost): MembersShell {
       const was = panelBeforePage;
       panelBeforePage = null;
       if (was?.open && !open) {
-        setDetails(true, false, was.owned);
+        setDetails(true, false, was.owned, true);
         if (was.member === current) { details.select(was.tab); details.el.querySelector(".mb-det-scroll")!.scrollTop = was.top; }
       }
     },
