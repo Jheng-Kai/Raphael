@@ -43,7 +43,6 @@ export type OverlayEvent =
   | { type: "learned"; text: string }
   | { type: "say"; prefix: string; text: string }
   | { type: "ask"; id: string; tier: AskTier; prefix: string; text: string; yes: string; no: string; always?: string; timeout_ms: number }
-  | { type: "operate"; line: string }
   | { type: "complete" }
   | { type: "hide" }
   | { type: "settings"; px: number; subtitles: string; language: string }
@@ -130,7 +129,6 @@ export class OverlayController {
   private waitingTimer: ReturnType<typeof setInterval> | undefined;
   private waitingLines: string[] = [];
   private waitingLine: string | null = null;
-  private operating = false;
 
   constructor(
     private readonly emblem: EmblemControl,
@@ -163,8 +161,8 @@ export class OverlayController {
         this.dropGreeting();
         this.stopProgress();
         this.stopWaiting();
-        this.operating = true;
-        this.view.showWaiting(plainMemberLinks(event.text), isLanguage(event.language) ? event.language : this.language);
+        this.waitingLine = plainMemberLinks(event.text);
+        this.view.showWaiting(this.waitingLine, isLanguage(event.language) ? event.language : this.language);
         break;
       case "progress":
         this.updateProgress({
@@ -204,9 +202,6 @@ export class OverlayController {
         break;
       case "ask":
         this.startAsk(event);
-        break;
-      case "operate":
-        this.operate(words(event.line));
         break;
       case "hide":
         this.activeShow = false;
@@ -397,21 +392,10 @@ export class OverlayController {
     this.view.showWaiting(this.waitingLine, this.language);
   }
 
-  private operate(line: string): void {
-    if (line === "") return;
-    this.cancelNotices();
-    this.activeShow = true;
-    this.appearIfHidden();
-    this.setMode("operating");
-    this.operating = true;
-    this.view.showWaiting(line, this.language);
-  }
-
   private stopWaiting(): void {
-    if (this.waitingTimer === undefined && !this.operating) return;
+    if (this.waitingTimer === undefined && this.waitingLine === null) return;
     clearInterval(this.waitingTimer);
     this.waitingTimer = undefined;
-    this.operating = false;
     this.waitingLine = null;
     this.waitingLines = [];
     this.view.showWaiting(null, this.language);
@@ -686,7 +670,7 @@ async function start(): Promise<void> {
     if (event.type === "cancelkey") { if(event.reset)gesture.clear();else gesture.press();return; }
     if (event.type === "settings" && isLanguage(event.language)) { language=event.language; document.documentElement.lang=language; labelStop(language); }
     if (event.type === "show" || event.type === "mode") { taskRun++;taskActive=true;stop.hidden=true; }
-    if (["hide","complete","notice","operate"].includes(event.type) || event.type === "say") { taskActive=false;stop.hidden=true; }
+    if (["hide","complete","notice"].includes(event.type) || event.type === "say") { taskActive=false;stop.hidden=true; }
     if (event.type === "ask") { taskRun++;taskActive=true;stop.hidden=true; }
     gesture.sync();
     if (event.type === "avatar") {
@@ -698,7 +682,7 @@ async function start(): Promise<void> {
     if (away && phase() === "appear") entrance.start();
     if (
       event.type === "show" || event.type === "notice" || event.type === "learned" || event.type === "complete" ||
-      event.type === "say" || event.type === "ask" || event.type === "operate"
+      event.type === "say" || event.type === "ask"
     ) {
       frames.expectFrames(event.type);
     }

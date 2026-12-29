@@ -676,8 +676,6 @@ export interface BrainSettings {
   stt_local_model?: string | null;
   stt_cloud_model: string;
   agent_model?: string;
-  quick_model?: string;
-  quick_effort?: string;
   agent_city?: string;
   worker_cost_cap_usd?: number;
   delegate_parallel?: number;
@@ -794,7 +792,6 @@ export interface DeviceSettings {
   detailed_analysis?: boolean;
   onboarded: boolean;
   tour_offered?: boolean;
-  computer_apps: { exe: string; name: string }[];
 }
 
 export type MainEvent =

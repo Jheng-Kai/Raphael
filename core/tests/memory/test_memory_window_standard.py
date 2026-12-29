@@ -273,8 +273,7 @@ async def test_new_similar_entry_does_not_inherit_an_unchanged_entry_expiry(memo
     assert row[0] is None
 
 
-async def test_a_fold_is_written_on_the_members_own_model_whatever_the_quick_question_uses(memory, conn, history, clock):
-    memory._settings.set('quick_model', 'quick-question-model')
+async def test_a_fold_is_written_on_the_members_own_model(memory, conn, history, clock):
     model = FakeModel({'summary': 'Names and numbers:\nAlice 2026-12-04'})
     conversation = Conversation(conn, model, now_ms=clock.ms)
     memory.configure_conversation(conversation)

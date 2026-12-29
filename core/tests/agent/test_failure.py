@@ -41,14 +41,3 @@ def test_a_failure_carries_its_kind_and_nothing_else():
 
 def test_a_failure_of_an_unknown_kind_is_an_error():
     assert AgentFailure("whatever").kind == "error"
-
-
-async def test_a_tool_planner_timeout_keeps_its_kind(conn, client):
-    from raphael_core.agent.ledger import Ledger
-    from raphael_core.agent.plugins import Offer, Planner
-    from raphael_core.brain.spend import SpendTracker
-
-    client.plans.append(TimeoutError())
-    with pytest.raises(AgentFailure) as failure:
-        await Planner(client).plan(Offer(), "Explain this", [], model="fake/model", ledger=Ledger(SpendTracker(conn)))
-    assert failure.value.kind == "timeout"

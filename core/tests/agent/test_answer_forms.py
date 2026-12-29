@@ -11,8 +11,8 @@ from raphael_core.messaging.words import compose
 @pytest.mark.parametrize("language", persona.LANGUAGES)
 def test_forms_schema_reaches_api_cli_and_background_prompts(language):
     member = dict(name="Member", role="Assistant", instructions="", personality="")
-    prompts = [persona.system_prompt("answer"), persona.cli_system_prompt(),
-               persona.member_system_prompt("answer", **member), persona.cli_system_prompt(**member),
+    prompts = [persona.system_prompt(), persona.cli_system_prompt(),
+               persona.member_system_prompt(**member), persona.cli_system_prompt(**member),
                persona.worker_system_prompt(model_calls=5, tool_calls=10),
                persona.member_worker_system_prompt(**member, model_calls=5, tool_calls=10)]
     for prompt in prompts:

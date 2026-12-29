@@ -121,10 +121,10 @@ and sends it no role, picture, place or folder. It is not a row of the sidebar (
 choice of any picker (the narrow dropdown, the command palette's numbers, the search card, the chief's hand-over, a pinned tile's
 replacement, a group chat's) and not a room member. It has a button of its own in the sidebar's top row, just before search (the account menu has none; see
 [Automations](automations.md#raphaels-proposals-and-tasks)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
-details panel lists no conversations (it has the one, like every slime; its Alt+Space questions are turns of it), the
+details panel lists no conversations (it has the one, like every slime; what is said at its shortcut is a turn of it), the
 share button is hidden and nothing stands in its place in the header (R-UI-183), and its face and name in the panel and on its settings page are shown, not edited. Its settings page keeps
 tools, skills and commands, personality and instructions, notifications and the cover. Raphael stays the app's and the voice's name
-(dictation, the bottom-right voice and quick question, hotkeys, the app's own messages), and its names still reach it by @ (last
+(dictation, the bottom-right voice, hotkeys, the app's own messages), and its names still reach it by @ (last
 among the people the menu offers).
 
 The chief of staff is a slime of the owner's like the others: the first slime ever made, or the one handed the role (`members.set_primary`),
@@ -191,7 +191,7 @@ notifications are the settings page's `memberSettings.notify` switch. Off keeps 
 conversation: no overlay caption, notice or moved approval card, no app reminder toast, and no OS
 toast. Unread and sidebar status still update. That includes a question said with a conversation's
 composer microphone, whose answer stays in the conversation with the window behind (its switch is read
-like a typed question's). Desktop quick-ask (the global key) is not covered: it is greeted and answered on
+like a typed question's). Raphael's shortcut (the global key) is not covered: it is greeted and answered on
 the overlay whatever the switch.
 Raphael and other members default to off. Selected scenes: details-notify and member-settings-notify.
 Unit coverage checks the delivery gates. Native delivery and WebView2 recovery need Windows acceptance.
@@ -617,7 +617,7 @@ A subscription turn that ends with HTTP 429 (Codex "Too Many Requests", Claude C
 `api_error_status` 429) is rate-limited unless the quota windows say the plan is used up.
 A turn that has not started a tool, asked a permission or called Raphael's tools runs again
 after 20 s and 60 s with one progress line per outage (a room or background turn, which no one sits
-waiting on, after 30, 60, 120 and 240 s); quick questions and turns that already
+waiting on, after 30, 60, 120 and 240 s); turns that already
 acted end at once with a specific rate-limit message, and a background task keeps that message
 with the reason `cli_rate_limited`. Offline proof: core/tests/agent/test_cli_brains.py,
 core/tests/background/test_room_cli.py and core/tests/members/test_cli_brains.py.
@@ -636,7 +636,7 @@ The primary sits in the top slot, so its menu has no `members.moveTo`: `members.
 The primary takes the large top slot in the member column, collapsed strip and sidebar board. The same chief-first order lists member/conversation pickers, mentions (Raphael last), room membership/responder choices, room participant faces/role choices, and routine choices, all of slimes only. It never mutates stored groups, pins, identities, current conversation, default recipient or the core roster.
 A pinned tile (the large faces at the top; R-UI-122) has the same family of menu, each row with a Lucide icon: `members.sideUnpin` ("Unpin"; unpinned pin), `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` (red) | `members.sideReplacePrimary`, which is offered only while a member that is not pinned remains. There is no `members.moveTo` on a tile (its folder is where it returns to). `members.sideReplacePrimary` opens the same window as the primary's, under its own title and without `members.sidePrimary`: one press on a member (not Raphael, nobody hidden, not the primary) writes that member as pinned at the tile's `position` and then unpins the old one, so the new face stands exactly in the old tile's place and the old member is a row of its own folder again. `sidebar-tile-menu`, `sidebar-tile-picker` and `sidebar-tile-replaced` (fixture `pinnedTiles` over the long roster; the IPC double lists the pinned first and numbers positions again as the core does) assert the menu's shape, hairlines, icons and red `members.sideDelete`, the picker's candidates and buttons, and the end state with exactly two writes. Not covered: the owner's real roster order and a live core. Unit proof: member-actions.test.ts, member-column.test.ts, primary-picker.test.ts.
 
-The primary holds the chief capability, is required in new or edited rooms and writes their single wrap-up; with no chief there is no room to make. Existing rooms missing a newly selected chief require membership adjustment; in-flight work is not replayed. Opening the Conversation page and Alt+Space quick questions retain their existing thread behavior; the quick ask always goes to Raphael.
+The primary holds the chief capability, is required in new or edited rooms and writes their single wrap-up; with no chief there is no room to make. Existing rooms missing a newly selected chief require membership adjustment; in-flight work is not replayed. Opening the Conversation page keeps its thread behavior; Raphael's shortcut always speaks in Raphael's conversation.
 
 ```powershell
 npm run look -- members-expanded sidebar-folders member-row-menu sidebar-tile-menu sidebar-tile-picker sidebar-tile-replaced primary-contact-column primary-contact-menu primary-contact-picker primary-contact-picker-long primary-contact-set primary-room-picker primary-room-members primary-room-chief --theme both --width 1120,720,1920x1080
@@ -782,7 +782,7 @@ in Settings. Raphael has the ordinary Skills tab. Native CLI memory/skills stay
 disabled; the host provides the member's own memory/skill context and tools.
 
 ```powershell
-npm run look -- details raphael-details details-skills raphael-skills member-brain-saved primary-contact-column primary-contact-set sidebar-folders primary-room-picker primary-room-members primary-room-chief quick-model-menu --theme both --width 1120,720,1920x1080
+npm run look -- details raphael-details details-skills raphael-skills member-brain-saved primary-contact-column primary-contact-set sidebar-folders primary-room-picker primary-room-members primary-room-chief --theme both --width 1120,720,1920x1080
 npm run native -- bot-homes
 ```
 

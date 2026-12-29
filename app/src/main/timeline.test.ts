@@ -208,6 +208,23 @@ test("an answered or expired permission leaves one shut line at its place in the
   }
 });
 
+test("an archived spoken turn keeps the saved desktop step and approval without reopening the handback", () => {
+  setLocale("en");
+  const saved = turn(75, { route: "operate", question: "Open the report", text: "The report is open.",
+    steps: [step({ kind: "computer", tool: "click", server: "Browser" })],
+    permissions: [{ id: "saved", source: "run", kind: "step", service: "Browser", tool: "click",
+      summary: "Open the report in the active tab", state: "allowed", digest: "saved", reason: null, always: false, expires_at_ms: 0, after_seq: 0 }],
+    computers: [{ id: "earlier", seq: 1, state: "done", reason: "sign_in", app: "Browser", note: null, error: null, expires_at_ms: 0 }],
+    messages: [{ seq: 1, kind: "reply", text: "The report is open.", at_ms: T0 + 2000 }] });
+  document.body.innerHTML = turnHTML(saved, emptyTimelineState(), false, LOOK);
+  expect(document.body.textContent).toContain(saved.text);
+  expect(document.body.textContent).toContain(t("work.computer"));
+  const receipt = document.querySelector('[data-permission-card="saved"]');
+  expect(receipt?.textContent).toContain("Open the report in the active tab");
+  expect(receipt?.querySelector("[data-act]")).toBeNull();
+  expect(document.querySelector("[data-computer-card]")).toBeNull();
+});
+
 test("desktop owner handoff keeps the current line and never restores a ticking clock", () => {
   for (const messages of [[], [{ seq: 1, kind: "thinking", text: "Reviewing the sample plan", at_ms: 200 }]] as AgentTurn["messages"][]) {
     const item = turn(73, { status: "running", text: "", messages, steps: [], task: { id: 73, state: "running" } as AgentTask });
@@ -489,7 +506,7 @@ const visible = (html: string): string =>
 
 const running = (over: Partial<AgentTask> = {}): AgentTask => ({ id: 41, state: "running", started_at_ms: T0, finished_at_ms: null, ...over });
 
-test("a spoken quick answer with public progress shows its answer after the work line", () => {
+test("a spoken answer with public progress shows its answer after the work line", () => {
   const spoken = turn(7, { text: "下午兩點有專案會議。", messages: [{ seq: 1, kind: "progress", text: "《告。正在查看今天下午的行程。》", at_ms: T0 + 500 }] });
   const html = turnHTML(spoken, emptyTimelineState(), false, { face: () => "" });
   expect(visible(html)).toContain("下午兩點有專案會議。");

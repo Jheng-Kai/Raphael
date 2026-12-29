@@ -708,7 +708,6 @@ export const ru = {
   "card.pcPayment": "Завершите оплату в {p0}, затем верните управление",
   "card.pcCaptcha": "Пройдите проверку в {p0}, затем верните управление",
   "card.pcOther": "Выполните этот шаг в {p0}, затем верните управление",
-  "card.pcStill": "Похоже, ещё не готово; повторите",
 
   "perm.once": "Разрешить один раз",
   "perm.always": "Разрешать всегда",
@@ -1582,7 +1581,6 @@ export const ru = {
   "languages.variantsOf": "Как пишется {p0}: {p1}",
   "settings.agentKeys": "Спросить Raphael",
   "settings.tidyKeys": "Привести выделенный текст в порядок",
-  "settings.quickModel": "Быстрый вопрос Raphael",
   "members.brain": "Мозг",
   "settings.keyTaken": "Эта клавиша уже используется для {p0}",
   "home.activeDays": "Активных дней: {p0}",

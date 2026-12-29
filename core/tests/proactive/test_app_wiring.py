@@ -22,8 +22,7 @@ NEW = [{"goal": "Check the sample contract", "new_member": {"name": "Sample Coun
 @pytest.fixture
 async def app(tmp_path):
     made = App(data_dir=tmp_path, fake_llm=True, load_kit=lambda: SimpleNamespace())
-    for key in ("agent_model", "quick_model"):
-        await made.call("settings.set", {"key": key, "value": "openai/gpt-6-luna"})
+    await made.call("settings.set", {"key": "agent_model", "value": "openai/gpt-6-luna"})
     made.members.store.create_member(name="Sample Researcher", role="market research, prices")
     made.members.store.create_member(name="Sample Writer", role="copy and wording")
     yield made
@@ -98,14 +97,14 @@ async def test_an_intentionally_silent_task_report_creates_no_replacement_messag
                    for _, thread, first in app.members.store.unread_threads())
 
 
-async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a_task(app):
+async def test_the_main_conversation_and_a_spoken_question_are_as_before_beside_a_task(app):
     main = app.agent.conversations.main(0)
     task = await started(app)
     assert [row["id"] for row in (await app.call("conversations.list", {"member_id": 0}))["conversations"]] == [main]
     listed = (await app.call("conversations.list", {"member_id": 0, "tasks": True}))["conversations"]
     assert {main, task["conversation_id"]} <= {row["id"] for row in listed}
-    asked = await app.call("agent.ask", {"session_id": "quick", "text": "Hello there", "ui_language": "en", "target_app": None,
-                                         "destination": "quick"})
+    asked = await app.call("agent.ask", {"session_id": "spoken", "text": "Hello there", "ui_language": "en", "target_app": None,
+                                         "source": "voice"})
     assert asked["status"] == "done"
     last = app._conn.execute("SELECT conversation_id, question FROM agent_turns WHERE question = 'Hello there'").fetchone()
     assert tuple(last) == (main, "Hello there")

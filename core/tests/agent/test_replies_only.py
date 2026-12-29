@@ -61,15 +61,13 @@ async def test_cli_text_between_steps_is_private_and_a_send_is_shown_once(make_r
 
 @pytest.mark.parametrize("messages", [None, [], [""], [None]])
 async def test_structured_lookup_narration_is_private(make_rig, client, memory, messages):
-    from .conftest import completion, decision
     rig = make_rig(memory=memory)
     async def final(**kwargs):
         assert bodies(rig) == []
         assert not rig.conn.execute("SELECT 1 FROM agent_messages WHERE kind='progress'").fetchone()
-        return completion({"text": "The result."})
-    client.decisions.append(decision("chat"))
-    client.replies = [completion({"text": "Checking earlier messages.", "need": {"search": "earlier"},
-                                  **({"messages": messages} if messages is not None else {})}), final]
+        return chat("", send("The result."))
+    private = json.dumps({"text": "Checking earlier messages.", **({"messages": messages} if messages is not None else {})})
+    client.chats = [chat(private, ("history_search", {"query": "earlier"})), final, chat("Private.")]
     try:
         await rig.ask("Check the earlier discussion", language="en")
         assert bodies(rig) == ["The result."]

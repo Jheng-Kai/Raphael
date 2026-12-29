@@ -664,7 +664,7 @@ test('hidden thread metadata waits until the thread is shown, and the header nam
 test("the sidebar opens its member's waiting card without clearing Raphael's conversation", async () => {
   const conversations = [
     { id: 701, member_id: 0, is_default: 1, kind: "standard" },
-    { id: 702, member_id: 0, is_default: 0, kind: "quick" },
+    { id: 702, member_id: 0, is_default: 0, kind: "task" },
     { id: 703, member_id: 3, is_default: 1, kind: "standard" },
   ];
   api.core.mockImplementation(async (method: string, params?: { member_id?: number }) => method === "conversations.list"
@@ -2620,10 +2620,10 @@ describe("Raphael apart from the slimes", () => {
     members: [member(0, { name: "拉斐爾", raphael: true } as Partial<Member>), ...LIST.members.filter(m => slimes.includes(m.id)).map(m => ({ ...m, chief: m.id === primary }))],
     groups: [], team_context: { primary_id: primary, chief_id: primary, members: slimes.map(id => ({ id, name: `成員${id}`, role: "", blurb: "" })) } as unknown as MembersList["team_context"],
   });
-  const quick = [{ id: 1, member_id: 0, title: "Main", kind: "standard", is_default: 1, updated_at_ms: 1 }];
+  const mainConversation = [{ id: 1, member_id: 0, title: "Main", kind: "standard", is_default: 1, updated_at_ms: 1 }];
   const readConversations = (): void => {
     api.core.mockImplementation(async (method: string, params: { member_id?: number }) =>
-      method === "conversations.list" ? { conversations: [...quick, { id: 31, member_id: 3, title: "Cobalt", is_default: 1, kind: "standard", updated_at_ms: 1 }].filter(c => c.member_id === (params.member_id ?? 0)) } : { questions: [] });
+      method === "conversations.list" ? { conversations: [...mainConversation, { id: 31, member_id: 3, title: "Cobalt", is_default: 1, kind: "standard", updated_at_ms: 1 }].filter(c => c.member_id === (params.member_id ?? 0)) } : { questions: [] });
   };
   const pillName = (): string => $(".mb-pill-t").textContent!;
   const listed = (): string[] => [...document.querySelectorAll<HTMLElement>(".mb-col [data-member]")].map(row => row.dataset.member!);

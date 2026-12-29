@@ -1,6 +1,6 @@
 import pytest
 
-from agent.conftest import client, actions  # noqa: F401
+from agent.conftest import client  # noqa: F401
 from agent.test_local_commands import local_hub
 from agent.test_narration import chat
 from agent.test_service import make_rig  # noqa: F401
@@ -29,10 +29,9 @@ async def test_named_member_cpu_question_uses_local_card_and_not_desktop(make_ri
         assert card.member_id == who.id and card.service == who.name and card.view()["kind"] == "local_access"
         if brain == "api":
             offered = {tool["function"]["name"] for tool in client.chat_calls[0]["tools"]}
-            assert "local__local_exec" in offered and not offered & {"computer", "open", "lock_screen"}
+            assert "local__local_exec" in offered
         host.execute.assert_not_awaited()
         await rig.confirm(card.id)
         host.execute.assert_awaited_once()
-        assert not rig.actions.calls
     finally:
         await team.memory.aclose()

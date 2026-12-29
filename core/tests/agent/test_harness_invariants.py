@@ -61,7 +61,7 @@ async def recorded_conversation(directory, model, clock, *replies):
     recorder = HttpRecorder(*replies, reminder=lambda: response(model))
     async with httpx.AsyncClient(transport=recorder.transport) as http:
         legacy = OpenRouterClient(lambda: "test", http=http) if model == ANTHROPIC else ScriptedModel()
-        driver = RpcDriver(directory, model if model not in ADDED else ANTHROPIC, legacy, Budget(12))
+        driver = RpcDriver(directory, model if model not in ADDED else "", legacy, Budget(12))
         try:
             driver.app.agent._tools._now = lambda: datetime.fromtimestamp(clock(), timezone.utc)
             if model == CHATGPT:

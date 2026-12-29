@@ -2051,12 +2051,11 @@ class MembersService:
         value = arguments.get("value")
         if item.setting in MODEL_SETTINGS and isinstance(value, str):
             previous = self._settings.get(item.setting)
-            if item.setting != "quick_effort":
-                previous, _, effort = previous.partition("?effort=")
-                value, _, level = value.partition("?effort=")
-                previous, value = self._model_label(previous), self._model_label(value)
-                if effort != level:
-                    notes.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
+            previous, _, effort = previous.partition("?effort=")
+            value, _, level = value.partition("?effort=")
+            previous, value = self._model_label(previous), self._model_label(value)
+            if effort != level:
+                notes.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
             transition = f"{previous or '—'} → {value or '—'}"
             if item.setting == "agent_model":
                 transition = joined(RAPHAEL_NAMES[language], transition, language)

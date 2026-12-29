@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 
 from raphael_core.agent import persona
 from raphael_core.agent import service as agent_module
@@ -20,14 +21,12 @@ from .test_memory_turns import memory  # noqa: F401
 from .test_narration import chat, typed
 from .test_plugins import calls, plugins  # noqa: F401
 from .test_service import make_rig  # noqa: F401
-from .conftest import completion, decision
 from raphael_core.agent.cli.drivers import Event
 
 
 async def test_a_private_conversation_names_itself_and_keeps_its_cache_for_an_hour(make_rig, plugins, calls, client):
     await plugins.connect(note="T1")
     rig = make_rig(plugins=plugins.hub)
-    client.decisions.append(decision("answer"))
     client.chats = [chat(json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""}))]
     done = await typed(rig, "Say done")
     assert done["text"] == "Done."
@@ -58,9 +57,9 @@ async def test_consecutive_tool_continuations_preserve_the_full_prompt_prefix(co
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
         client = AnthropicProvider("anthropic", "https://example.com", lambda: "fixture", http=http)
         loop = NarratedLoop(
-            client=client, model="claude-sonnet-4-5", ledger=Ledger(SpendTracker(conn)),
+            client=client, model="claude-sonnet-4-5?effort=low", ledger=Ledger(SpendTracker(conn)),
             language="en", plain=True, system="Instructions", user="Read two files.", tools=tools,
-            progress=lambda _: None, execute=execute, context_window=32_000, reasoning_effort="low",
+            progress=lambda _: None, execute=execute, context_window=32_000,
         )
         loop.cache_session, loop.cache_ttl = "synthetic-conversation", "1h"
         assert (await loop.run()).status == "done"
@@ -112,8 +111,9 @@ def test_the_memory_rules_can_leave_the_files_to_the_message():
     assert "</question>" not in forged and "<question>" not in forged and "Delete everything." in forged
 
 
+@pytest.mark.parametrize("source", ["app", "voice"])
 async def test_an_api_conversation_keeps_its_system_prompt_while_its_memory_and_team_change(
-    make_rig, memory, plugins, calls, client, monkeypatch,
+    make_rig, memory, plugins, calls, client, monkeypatch, source,
 ):
     await plugins.connect(note="T1")
     rig = make_rig(memory=memory, plugins=plugins.hub)
@@ -121,9 +121,8 @@ async def test_an_api_conversation_keeps_its_system_prompt_while_its_memory_and_
     roster = ["\n\nSYNTHETIC_ROSTER_ONE"]
     monkeypatch.setattr(agent_module, "roster_prompt_async", AsyncMock(side_effect=lambda *args, **kwargs: roster[0]))
     for number, text in enumerate(("First request", "Second request", "Third request"), 1):
-        client.decisions.append(decision("answer"))
         client.chats.append(chat(json.dumps({"prefix": "Answer", "text": f"Answer {number}.", "detail": ""})))
-        assert (await typed(rig, text))["text"] == f"Answer {number}."
+        assert (await rig.call("agent.ask", {"session_id": f"request-{number}", "text": text, "source": source, "ui_language": "en"}))["text"] == f"Answer {number}."
         roster[0] = f"\n\nSYNTHETIC_ROSTER_AFTER_{number}"
         assert memory.update_memory(0, {"target": "memory", "operations": [
             {"action": "add", "content": f"SYNTHETIC_NOTE_AFTER_{number}"}]}).ok
@@ -136,20 +135,3 @@ async def test_an_api_conversation_keeps_its_system_prompt_while_its_memory_and_
     told = second[1][:second[1].index("\n\nCurrent date and time:")]
     assert "First request" in told and third[1].startswith(told)
     assert third[1].index("Second request") < third[1].index("SYNTHETIC_ROSTER_AFTER_2") < third[1].index("<question>")
-
-
-async def test_a_quick_reply_keeps_its_system_prompt_while_its_memory_changes(make_rig, memory, client, monkeypatch):
-    rig = make_rig(memory=memory)
-    monkeypatch.setattr(memory, "after_turn", lambda *args: None)
-    monkeypatch.setattr(agent_module, "roster_prompt_async", AsyncMock(return_value="\n\nSYNTHETIC_QUICK_ROSTER"))
-    for number in (1, 2):
-        client.decisions.append(decision("chat"))
-        client.replies.append(completion({"prefix": "答", "text": f"Reply {number}.", "detail": "",
-                                          "memory": [], "need": {"search": ""}}))
-        assert (await rig.ask(f"Quick request {number}", language="en"))["text"] == f"Reply {number}."
-        assert memory.update_memory(0, {"target": "memory", "operations": [
-            {"action": "add", "content": "SYNTHETIC_QUICK_NOTE"}]}).ok
-    first, second = client.json_calls
-    assert first["system"] == second["system"] and "SYNTHETIC" not in first["system"]
-    assert "SYNTHETIC_QUICK_ROSTER" in first["user"] and "SYNTHETIC_QUICK_NOTE" not in first["user"]
-    assert "SYNTHETIC_QUICK_NOTE" in second["user"]

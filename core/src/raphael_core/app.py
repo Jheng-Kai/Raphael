@@ -19,7 +19,7 @@ from typing import Any
 import keyring
 
 from . import __version__, keychain, paths
-from .agent.device import DeviceActions, NullActions, system_actions
+from .computer.clipboard import copy_to_owner
 from .agent.gate import ToolGate
 from .agent.safety import SafetyGuard, SafetyJudge, SafetyRules
 from .agent.service import AgentService
@@ -28,11 +28,9 @@ from .background.service import BackgroundService
 from .background.tasks import FINAL_STATES
 from .members.service import MembersService
 from .members.rooms import RoomsService
-from .computer.bridge import ShellBridge
 from .agent.drafts import EmailDrafts
 from .agent.permissions import PermissionCards
 from .computer.handback import HandbackCards
-from .computer.run import ComputerRuns
 from .brain import textnorm
 from .brain.db import connect
 from .memory.service import MemoryService
@@ -40,12 +38,10 @@ from .brain.openrouter import (
     ChatToolCall,
     ChatTurn,
     Completion,
-    Decision,
     KeyInfo,
     OpenRouterClient,
     OpenRouterError,
     TextCompletion,
-    ToolPlan,
 )
 from .brain.secrets import CredentialKeyStore, KeyStore, MemoryKeyStore
 from .brain.providers.registry import ProviderRegistry, ProviderRouter
@@ -106,14 +102,7 @@ _TRANSCRIPT_OPEN, _TRANSCRIPT_CLOSE = "<transcript>\n", "\n</transcript>"
 _QUESTION = re.compile(r"<question>\n(.*?)\n</question>", re.DOTALL)
 
 
-_DELEGATE_MARK = "[delegate]"
 _SCRIPT_TOPICS = ("alpha", "beta")
-
-
-def _scripted_delegate(text: str) -> bool:
-    return text.lstrip().startswith(_DELEGATE_MARK)
-
-
 _READ_FILES = "Use read_attachment by index"
 
 
@@ -149,21 +138,7 @@ class EchoClient:
         from .native_journeys import record_model_request
         record_model_request(model, reasoning_effort)
         data: dict
-        if schema_name == "raphael_route":
-            data = {
-                "route": "chat",
-                "command": "none",
-                "needs_weather": False,
-                "needs_search": False,
-                "needs_time": False,
-                "app": "",
-            }
-        elif schema_name == "raphael_reply":
-            question = _QUESTION.search(user)
-            data = {"prefix": "", "text": question.group(1) if question else "", "detail": ""}
-        elif schema_name == "raphael_app":
-            data = {"app": ""}
-        elif schema_name == "raphael_summary":
+        if schema_name == "raphael_summary":
             data = {"summary": "(the fake LLM keeps no summary)"}
         elif schema_name == "raphael_skill_review":
             from .native_journeys import native_skill_review
@@ -187,25 +162,6 @@ class EchoClient:
             latency_ms=0,
         )
 
-    async def decide(self, **kwargs: Any) -> Decision:
-        state = kwargs.get("state")
-        spoken = state.get("utterance", "") if isinstance(state, dict) else ""
-        route = "delegate" if _scripted_delegate(spoken) else "chat"
-        answers = {
-            "route": {"type": "choice", "choice": route, "confidence": 0.99},
-            "command": {"type": "choice", "choice": "none", "confidence": 0.99},
-            "needs_weather": {"type": "noul", "noul": 0.0},
-            "needs_search": {"type": "noul", "noul": 0.0},
-            "needs_time": {"type": "noul", "noul": 0.0},
-        }
-        return Decision(answers=answers, cost_usd=0.0, latency_ms=0)
-
-    async def plan_tools(self, **kwargs: Any) -> ToolPlan:
-        return ToolPlan(
-            calls=[], model="fake/echo", cost_usd=0.0, prompt_tokens=0, completion_tokens=0,
-            latency_ms=0,
-        )  # fmt: skip
-
     async def chat_tools(self, *, messages: list[dict], tools: list[dict], **kwargs: Any) -> ChatTurn:
         from .native_journeys import record_model_request
         from .native_journeys import native_think, wait_for_native_cancel
@@ -217,7 +173,8 @@ class EchoClient:
         task = " ".join(
             str(message.get("content")) for message in messages if message.get("role") == "user"
         )
-        if "<task>\n" in task:
+        background = "<task>\n" in task
+        if background:
             task = task.rpartition("<task>\n")[2].partition("\n</task>")[0]
 
         def calling(name: str, arguments: dict) -> ChatTurn:
@@ -260,7 +217,7 @@ class EchoClient:
         look = next((name for name in reachable if name.endswith("__look")), None)
         slow = next((name for name in reachable if name.endswith("__slow")), None)
         if (look is None and slow is None and not searches and "find_tools" in offered
-                and _DELEGATE_MARK in task and ("look" in task or "slow" in task)):
+                and background and ("look" in task or "slow" in task)):
             return calling("find_tools", {"query": "look slow"})
 
         def using(name: str, arguments: dict) -> ChatTurn:
@@ -270,11 +227,12 @@ class EchoClient:
             return using(slow, {})
         if look is not None and results < len(_SCRIPT_TOPICS):
             return using(look, {"topic": _SCRIPT_TOPICS[results]})
-        if look is None and "local_time" in offered and results == 0:
+        question = _QUESTION.search(task) if not background else None
+        if not question and look is None and "local_time" in offered and results == 0:
             return calling("local_time", {})
         if sent:
             return ChatTurn("", [], "fake/echo", 0.0, 0, 0, 0)
-        words = f"The scripted task saw {results} results."
+        words = question.group(1) if question else f"The scripted task saw {results} results."
         if "send_message" in offered:
             from .worker.guards import schema_of
             schema = schema_of(tools, "send_message")
@@ -666,7 +624,6 @@ class App(Router):
         fake_llm: bool = False,
         manager: ModelManager | None = None,
         load_kit: Callable[[], Any] | None = None,
-        agent_actions: DeviceActions | None = None,
         memory_dir: Path | None = None,
         model_client: Any | None = None,
         agent_tool_observer: Callable[..., None] | None = None,
@@ -769,8 +726,6 @@ class App(Router):
             speech_output=self.speech_output,
         )
         self.services.register(self)
-        if agent_actions is None:
-            agent_actions = NullActions() if fake_llm else system_actions()
         self.integrations = IntegrationsService(self._conn, data_dir, self.vault, notify=self.notify)
         self.integrations.register(self)
         from .native_journeys import GmailJourneyVault, gmail_enabled, catalog_enabled
@@ -801,7 +756,7 @@ class App(Router):
                           enabled=native_computers)
         from .computer.viewer import DesktopViewer
         self.desktop_viewer = DesktopViewer(self.vm, member_exists=lambda member: member == 0 or self._conn.execute("SELECT 1 FROM members WHERE id=?", (member,)).fetchone() is not None,
-                                            copy_to_owner=getattr(agent_actions, "copy_to_clipboard", None),
+                                            copy_to_owner=None if fake_llm else copy_to_owner,
                                             stored_path=lambda key: self.attachment_store.owned_path(key, owner_approved=True))
         self.desktop_viewer.register(self)
         self.tool_hub = VmTools(self.integrations, self.vm, attachments=self.attachment_store, conn=self._conn)
@@ -852,14 +807,10 @@ class App(Router):
             zone=self.zone,
         )
         self.background.register(self)
-        self.computer_bridge = ShellBridge(self.notify)
-        self.computer_bridge.register(self)
-        self.computer = ComputerRuns(self.computer_bridge)
-        self.permissions = PermissionCards(self._conn, self.computer, notify=self._agent_notice)
-        self.permissions.register(self)
+        self.permissions = PermissionCards(self._conn, notify=self._agent_notice)
         self.drafts = EmailDrafts(self._conn, self.integrations, self.gate, notify=self._agent_notice)
         self.drafts.register(self)
-        self.handbacks = HandbackCards(self._conn, self.computer, notify=self._agent_notice, permissions=self.permissions)
+        self.handbacks = HandbackCards(self._conn, notify=self._agent_notice)
         self.handbacks.register(self)
         memory_root = paths.memory_dir(data_dir) if memory_dir is None else memory_dir
         paths.owner_only_directory(memory_root)
@@ -907,14 +858,11 @@ class App(Router):
             self._conn,
             self.client,
             self.keys,
-            actions=agent_actions,
             cli_brains=cli_brains,
             plugins=self.tool_hub,
-            models=self.brain.known_models,
             gate=self.gate,
             background=self.background,
             notify=self._agent_notice,
-            computer=self.computer,
             memory=self.memory,
             event_index=self._event_index,
             services=self.services,
@@ -1529,7 +1477,7 @@ class App(Router):
         if self._closed or self._deferred_started:
             return
         self._deferred_started = True
-        starts = [self.vm.start_monitor, self.agent.prewarm, self.memory.start, self.members.start, self.rooms.start,
+        starts = [self.vm.start_monitor, self.memory.start, self.members.start, self.rooms.start,
                   self.connectors.start_watch, self.proactive.start_routines]
         if self.cli_records is not None:
             starts.append(self.cli_records.start)

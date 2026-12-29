@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from agent.conftest import FakeActions, FakeOpenRouter
+from agent.conftest import FakeOpenRouter
 from agent.test_service import Rig as AgentRig
 from background.conftest import Plugins, Rig as BackgroundRig, call, report, turn
 from background.test_local_commands import with_local_tools
@@ -31,7 +31,7 @@ async def working(conn, tmp_path):
     rig = BackgroundRig(conn, plugins)
     members = MembersService(conn, tmp_path, background=rig.service, now_ms=rig.wall)
     members.register(rig.rpc)
-    agent = AgentRig(conn, FakeOpenRouter(), FakeActions(), team=members, background=rig.service, plugins=plugins.hub, gate=rig.gate)
+    agent = AgentRig(conn, FakeOpenRouter(), team=members, background=rig.service, plugins=plugins.hub, gate=rig.gate)
     rig.service.use_team(members, agent.service.team_tool)
     alice = members.store.create_member(name="Alice", role="Engineer")
     thinking = Wait(report("Started."))

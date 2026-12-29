@@ -143,7 +143,7 @@ async def test_allow_all_uses_only_confirmed_composio_reads_in_chat(guarded_comp
     args = envelope(session_id="sample")
     client.chats = [chat("Checking.", ("Composio__" + META_EXECUTE, args)), chat('{"messages":["Done."]}')]
     result = await typed(rig)
-    assert client.decide_calls == [] and result["status"] == "done" and "confirm" not in result
+    assert client.json_calls == [] and result["status"] == "done" and "confirm" not in result
     assert [call["arguments"] for call in fake.called] == [args]
 
 
@@ -154,7 +154,7 @@ async def test_seeded_composio_send_names_the_action_and_waits_in_every_mode(gua
     args = envelope(WRITE, current_step="private step")
     client.chats = [chat("Ready.", ("Composio__" + META_EXECUTE, args))]
     result = await typed(rig)
-    assert not client.decide_calls and not fake.called
+    assert not client.json_calls and not fake.called
     assert result["status"] == "confirm"
     [card] = (await rig.turns())[0]["permissions"]
     assert card["summary"] == "Allow Gmail to run Send email?"

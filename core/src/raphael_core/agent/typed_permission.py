@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 from ..background import routine_offers
 from ..computer.local_tools import command_scope, member_context
-from ..computer.tools import ACT_FINAL
 from .gate import protected_edit
 from .permission_decision import judge
 from .policy import Tier
@@ -30,7 +29,7 @@ def press_required(gate, pending):
     return (pending.tier >= Tier.T3 or action.descriptor_approval or pending.digest != action.digest
             or gate.firm_confirmation(name, args) or gate.destructive_change(name, args)
             or gate.tier_now(name, args) == Tier.T3 or name.startswith("mcp:media/")
-            or name == ACT_FINAL or name.endswith(("/fill_card", "/fill_login", "/fill_secret", "/fill_password"))
+            or name.endswith(("/fill_card", "/fill_login", "/fill_secret", "/fill_password"))
             or bool(args.get("keys")) or protected_edit(gate.edit_path(name, args))
             or protected_edit(args.get("path")) or bool(gate.command_facts(name, args) & {"protected", "destructive", "delete"}))
 
@@ -41,9 +40,7 @@ def candidates(service, member, conversation, chat=None):
     sql = ("SELECT p.* FROM permission_cards p JOIN agent_turns t ON t.id=p.turn_id "
            f"WHERE p.state='pending' AND p.member_id=? AND t.conversation_id=? AND {place}")
     for row in service._conn.execute(sql, (member, conversation, *((chat,) if chat is not None else ()))):
-        computer = service._computer and service._computer.for_question(row["id"])
-        confirmations = computer._confirmations if computer else service._confirmations
-        pending = confirmations.pending(row["id"])
+        pending = service._confirmations.pending(row["id"])
         yield Candidate(row["id"], row["turn_id"], row["source"], pending, row["digest"],
                         changed=bool(row["descriptor_change"]), plain=bool(row["context_only"]))
     if chat is None:
@@ -184,10 +181,6 @@ async def answer(service, params):
     elif route == "background":
         reply = await service._background._answer({"task_id": card.task, "question_id": card.id, "approved": True, "digest": card.digest})
         if reply["status"] != "approved":
-            return {"route": "hold"}
-    elif route == "run":
-        response = await service._permissions._allow({"id": card.id, "digest": card.digest})
-        if not response["answered"]:
             return {"route": "hold"}
     else:
         return {"route": "hold"}

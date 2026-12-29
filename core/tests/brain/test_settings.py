@@ -81,8 +81,6 @@ def test_the_defaults_are_the_documented_ones():
         "stt_service": "",
         "stt_model": "",
         "agent_model": "",
-        "quick_model": "",
-        "quick_effort": "low",
         "image_model": "",
         "video_model": "",
         "speech_enabled": True,
@@ -579,4 +577,4 @@ def test_recommendations_use_catalogue_default_and_cheapest_fast_text_model():
         {"id": "fast-b", "price_in": .5, "price_out": 1},
         {"id": "speech", "stt": True},
     ]
-    assert recommendations(rows) == {"answer": "full", "quick": "fast-b", "cleanup": "fast-b", "stt": "speech"}
+    assert recommendations(rows) == {"answer": "full", "cleanup": "fast-b", "stt": "speech"}

@@ -92,7 +92,7 @@ fn paste(text: &str, at_stop: Option<&Target>, tell: &dyn Fn(PasteDelivery)) {
             log::info!("paste: ⌘V into {program}");
             let mut receipt = PasteReceipt::new();
             let _until_read = receipt.until_read();
-            let chord_sent = keys::chord(&[keys::Modifier::Command], v, || {
+            let chord_sent = keys::command(v, || {
                 thread::sleep(CHORD_HOLD);
             });
             tell(PasteDelivery {
@@ -134,7 +134,7 @@ fn copy(at_key: Option<&Target>) -> Selection {
     };
     let program = at_key.map_or("", |target| target.process_name.as_str());
     log::info!("copy: ⌘C in {program}");
-    if !keys::chord(&[keys::Modifier::Command], c, || thread::sleep(CHORD_HOLD)) {
+    if !keys::command(c, || thread::sleep(CHORD_HOLD)) {
         return Selection::Failed;
     }
     if !changed_within(before, COPY_WAIT, COPY_POLL, count, thread::sleep) {

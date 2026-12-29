@@ -31,7 +31,7 @@ const removedKeys = [
   "cards.templateLinkCopied",
   "conn.connected", "conn.lost", "conn.relogged",
   "keychain.asked",
-  "models.filled", "models.missing.cleanup", "models.missing.quick", "models.missing.stt",
+  "models.filled", "models.missing.cleanup", "models.missing.stt",
   "page.report.downloads", "page.report.saved",
   "reminder.waiting",
   "update.installed",

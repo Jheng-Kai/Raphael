@@ -1176,7 +1176,7 @@ class BackgroundService(Alarms):
 
         try:
             if approval is None:
-                self._gate.check(Action(name, arguments), None, worker=True)
+                self._gate.check(Action(name, arguments), None)
             else:
                 self._gate.check_for(action or approval.action, name, arguments, approval)
         except (NotApproved, UnknownTool):

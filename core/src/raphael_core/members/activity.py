@@ -9,7 +9,7 @@ from ..protocol import BUSY, RpcError
 
 
 TOOL_STATES = (
-    ("computer", ("computer__", "mcp:computer-", "mcp__computer__"), ("computer",)),
+    ("computer", ("computer__", "mcp:computer-", "mcp__computer__"), ()),
     ("searching", (), (*WEB_ACTIONS, "read_attachment",
                        "history_search", "search_query", "webSearch", "WebSearch", "search_web",
                        "WebFetch", "Read", "read_file", "read_document")),

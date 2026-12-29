@@ -10,13 +10,15 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import unquote, urlsplit
 
-from ..agent.opening import _LOCAL_ENDINGS as LOCAL_ENDINGS
 from ..services.attachment_store import turn_scope
 from ..services.attachments import Attachment as File
 from .words import words
 
 logger = logging.getLogger(__name__)
 
+LOCAL_ENDINGS = frozenset(
+    "local localhost internal lan home corp intranet private localdomain arpa invalid test".split()
+)
 MAX_LINKED_FILES = 10
 LINKED_FILE_BYTES = 50 * 1024 * 1024
 MAX_LINKED_BYTES = 100 * 1024 * 1024

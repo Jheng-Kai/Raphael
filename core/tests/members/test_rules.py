@@ -1,6 +1,6 @@
 import pytest
 
-from agent.conftest import FakeActions, FakeOpenRouter, decision, tool_plan
+from agent.conftest import FakeOpenRouter
 from agent.test_plugins import Plugins, calls  # noqa: F401
 from agent.test_service import Rig
 from raphael_core.agent.gate import ToolGate
@@ -8,7 +8,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyRules
 from harness_kit import scoped_rule
 
-from .test_answering import Team, member, raphael_said, live_said
+from .test_answering import Team, member, live_said
 from agent.test_narration import chat, use
 
 
@@ -26,31 +26,29 @@ def rules(conn):
 async def guarded(conn, tmp_path, client, rules):
     team = Team(conn, tmp_path)
     gate = ToolGate(None, conn=conn, safety=SafetyGuard(rules))
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, gate=gate)
+    rig = Rig(conn, client, team=team.members, memory=team.memory, gate=gate)
     yield rig, team
     await rig.aclose()
     await team.memory.aclose()
 
 
-CREATE = ("Raphael__create_member", {"name": "小行程", "role": "管行程", "instructions": "每天早上提醒我"})
+CREATE = use("member_create", {"name": "小行程", "role": "管行程", "instructions": "每天早上提醒我"})
 
 
 async def test_a_rule_that_forbids_adding_a_member_keeps_it_from_being_added(guarded, rules, client):
     rig, team = guarded
-    scoped_rule(rules, "create_member", DENY, "新增成員")
-    client.decisions += [decision("command")]
-    client.plans.append(tool_plan(CREATE))
+    scoped_rule(rules, "member_create", DENY, "新增成員")
+    client.chats.append(chat("", CREATE))
     reply = await rig.ask("幫我加一個管行程的成員")
     assert (reply["prefix"], reply["text"]) == ("否", "安全規則「新增成員」不准此操作。未執行。")
     assert team.members.store.by_name("小行程") is None
-    assert len(client.decide_calls) == 1
+    assert not client.json_calls
 
 
 async def test_a_rule_that_asks_has_the_member_added_only_after_the_yes(guarded, rules, client):
     rig, team = guarded
-    scoped_rule(rules, "create_member", ASK, "新增成員")
-    client.decisions += [decision("command")]
-    client.plans.append(tool_plan(CREATE))
+    scoped_rule(rules, "member_create", ASK, "新增成員")
+    client.chats.extend([chat("", CREATE), live_said("Draft ready."), live_said("已建立 小行程")])
     asked = await rig.ask("幫我加一個管行程的成員")
     assert asked["status"] == "confirm"
     assert asked["confirm"]["text"].startswith("此操作符合安全規則「新增成員」。")
@@ -62,9 +60,8 @@ async def test_a_rule_that_asks_has_the_member_added_only_after_the_yes(guarded,
 
 async def test_a_no_to_adding_a_member_adds_nobody(guarded, rules, client):
     rig, team = guarded
-    scoped_rule(rules, "create_member", ASK, "新增成員")
-    client.decisions += [decision("command")]
-    client.plans.append(tool_plan(CREATE))
+    scoped_rule(rules, "member_create", ASK, "新增成員")
+    client.chats.extend([chat("", CREATE), live_said("Draft ready.")])
     asked = await rig.ask("幫我加一個管行程的成員")
     await rig.confirm(asked["confirm"]["id"], approved=False)
     assert team.members.store.by_name("小行程") is None
@@ -74,8 +71,7 @@ async def test_an_allow_rule_still_requires_the_editable_team_proposal(guarded, 
     rig, team = guarded
     rig.settings.set("action_mode", "ask")
     rules.create("新增成員", ALLOW)
-    client.decisions += [decision("command")]
-    client.plans.append(tool_plan(CREATE))
+    client.chats.extend([chat("", CREATE), live_said("Draft ready."), live_said("已建立 小行程")])
     asked = await rig.ask("幫我加一個管行程的成員")
     assert asked["status"] == "confirm"
     assert team.members.store.by_name("小行程") is None
@@ -87,7 +83,7 @@ async def test_an_allow_rule_still_requires_the_editable_team_proposal(guarded, 
 async def with_notes(conn, tmp_path, client):
     team = Team(conn, tmp_path / "team")
     plugins = Plugins(conn, tmp_path / "plugins")
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, plugins=plugins.hub)
+    rig = Rig(conn, client, team=team.members, memory=team.memory, plugins=plugins.hub)
     yield rig, team, plugins
     await rig.aclose()
     await team.memory.aclose()
@@ -98,10 +94,9 @@ async def test_a_member_asked_for_what_needs_a_yes_hands_it_to_the_background(wi
     one = member(team)
     rig.settings.set("action_mode", "ask")
     await plugins.connect(note="T2", look="T1")
-    client.decisions.append(decision("command"))
-    client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "PRIVATE 記下明天的會"})))
+    client.chats.append(chat("", ("ask_member", {"member": "小行程", "request": "PRIVATE 記下明天的會"})))
     client.chats.append(chat("先確認並儲存行程。", use("Notes__look", {"topic": "x"}), use("Notes__note", {"text": "x"})))
-    client.replies.append(raphael_said("小行程的這件事在它的對話中等你處理。"))
+    client.chats.append(live_said("小行程的這件事在它的對話中等你處理。"))
     reply = await rig.ask("叫小行程記下明天的會")
     assert reply["text"] == "小行程的這件事在它的對話中等你處理。"
     assert calls == []
@@ -110,7 +105,7 @@ async def test_a_member_asked_for_what_needs_a_yes_hands_it_to_the_background(wi
     assert [text for _, text, _, _ in background.submitted] == ["PRIVATE 記下明天的會"]
     (asked,) = background.asked_by
     assert (asked.id, asked.depth, asked.chain) == (one.id, 1, frozenset({0}))
-    assert "「小行程」的對話中等你處理" in client.json_calls[-1]["user"]
+    assert "「小行程」的對話中等你處理" in str(client.chat_calls[-1]["messages"])
     assert AgentHistory(conn).list(member_id=one.id) == []
     threads = [AgentHistory(conn).get(row[0]) for row in conn.execute("SELECT id FROM agent_turns WHERE member_id=? AND scope='exchange'", (one.id,))]
     assert sorted(t.route for t in threads) == ["delegate", "exchange"]
@@ -125,10 +120,9 @@ async def test_asking_another_member_is_never_judged(guarded, rules, client):
     rig, team = guarded
     member(team)
     rules.create("問別人事情", DENY)
-    client.decisions.append(decision("command"))
-    client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "明天呢？"})))
+    client.chats.append(chat("", ("ask_member", {"member": "小行程", "request": "明天呢？"})))
     client.chats.append(live_said("明天九點開會。"))
-    client.replies.append(raphael_said("小行程說明天九點開會。"))
+    client.chats.append(live_said("小行程說明天九點開會。"))
     reply = await rig.ask("問小行程我明天有什麼行程")
     assert reply["text"] == "小行程說明天九點開會。"
-    assert len(client.decide_calls) == 1
+    assert not client.json_calls

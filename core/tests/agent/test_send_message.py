@@ -421,7 +421,7 @@ async def test_unreported_work_gets_one_prompt_and_a_private_ending_stays_privat
 async def test_voice_in_chat_also_delivers_only_complete_messages(make_rig, client):
     rig = make_rig()
     client.chats = [chat("Private.", send("The answer.")), chat("Private ending.")]
-    result = await rig.call("agent.ask", {"source": "voice", "session_id": "spoken", "text": TASK, "ui_language": "en", "quick": False})
+    result = await rig.call("agent.ask", {"source": "voice", "session_id": "spoken", "text": TASK, "ui_language": "en"})
     assert result["text"] == "The answer." and bodies(rig) == ["The answer."]
     assert not client.reminders.calls
 
@@ -623,7 +623,7 @@ async def test_an_answer_after_an_opening_survives_only_an_unfinished_reminder(t
     from harness_kit import provider_error
     from raphael_core.brain.db import connect
     from raphael_core.members.service import MembersService
-    from .conftest import FakeActions, FakeBackground
+    from .conftest import FakeBackground
     from .test_service import Rig
 
     path = tmp_path / "history.sqlite3"
@@ -653,7 +653,7 @@ async def test_an_answer_after_an_opening_survives_only_an_unfinished_reminder(t
     def open_history(model):
         conn = connect(path)
         team = MembersService(conn, tmp_path, background=FakeBackground()) if brain == "member" else None
-        return Rig(conn, model, FakeActions(), team=team), team
+        return Rig(conn, model, team=team), team
 
     rig, team = open_history(client)
     member_id = team.store.create_member(name="Guide", role="Plan trips").id if team else 0
@@ -714,7 +714,7 @@ async def test_the_silence_marker_is_never_a_sent_or_spoken_answer(make_rig, cli
     rig = make_rig()
     client.chats = [chat("(pass)")]
     result = await rig.call("agent.ask", {"session_id": "quiet", "source": source, "text": "All clear",
-                                          "ui_language": "en", "quick": False})
+                                          "ui_language": "en"})
     assert result["status"] == "done" and result["text"] == ""
     assert not bodies(rig) and not client.reminders.calls
     turn = rig.history.get(result["turn_id"])

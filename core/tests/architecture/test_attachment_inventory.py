@@ -70,7 +70,6 @@ REQUIRED = {
     ("agent/service.py", "execute"): {"read_input", "read_result_attachment"},
     ("agent/attachment_inputs.py", "read_input"): {"owned_path", "read_bytes", "read_attachment"},
     ("agent/attachment_inputs.py", "previous_inputs"): {"earlier_entries", "earlier_files"},
-    ("agent/service.py", "_inputs"): {"_stored_path", "read_attachment"},
     ("agent/service.py", "team_tool"): {"files_to_pass"},
     ("agent/service.py", "answer_for"): {"_record"},
     ("agent/service.py", "_record"): {"share"},

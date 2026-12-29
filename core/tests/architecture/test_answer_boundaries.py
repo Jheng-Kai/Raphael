@@ -8,7 +8,7 @@ from raphael_core.management import ACTIONS, MEMBER_ANSWER_TOOLS, OWNER_ONLY
 SRC = Path(__file__).resolve().parents[2] / "src" / "raphael_core"
 
 PRESSES = re.compile(
-    r"^(owner_questions\.[a-z_]+|background\.answer|agent\.confirm|computer\.reply|integrations\.(card_[a-z_]+|draft_[a-z_]+|proposal)"
+    r"^(owner_questions\.[a-z_]+|background\.answer|agent\.confirm|integrations\.(card_[a-z_]+|draft_[a-z_]+|proposal)"
     r"|messaging\.(pairing\.answer|[a-z]+\.(approve|reject))|members\.template_card_[a-z_]+|pages\.tool_call)$")
 VERBS = {"answer", "confirm", "approve", "reject", "resolve", "settle", "deny", "allow", "always", "skip", "dismiss"}
 
@@ -25,7 +25,7 @@ async def test_every_rpc_that_answers_or_presses_a_question_or_a_card_is_owner_o
         pressing = {method for method in app.methods() if is_press(method)}
     finally:
         await app.aclose()
-    assert {"owner_questions.answer", "background.answer", "agent.confirm", "integrations.card_allow", "integrations.card_deny"} <= pressing
+    assert {"owner_questions.answer", "background.answer", "agent.confirm", "integrations.card_done", "integrations.card_stop"} <= pressing
     assert not pressing - OWNER_ONLY.keys()
 
 

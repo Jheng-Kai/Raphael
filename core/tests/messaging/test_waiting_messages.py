@@ -34,11 +34,14 @@ async def test_messages_that_were_waiting_when_the_app_quit_are_answered_after_t
     await quit_while_answering(chat, "first question", "second question")
     chat.sent.clear()
     await chat.start()
-    assert await answered(chat) == ["first question", "second question"]
-    replies = [text for _, text in chat.sent if "results" in text]
-    assert len(replies) == 2
+    questions = ["first question", "second question"]
+    assert await answered(chat) == questions
+    replies = list(chat.sent)
+    for question in questions:
+        assert sum(question in text for _, text in replies) == 1
     await chat.restart()
-    assert len(await answered(chat)) == 2 and len([text for _, text in chat.sent if "results" in text]) == 2
+    assert await answered(chat) == questions
+    assert chat.sent == replies
 
 
 async def test_an_answered_message_and_a_command_are_not_kept(chat_of, tmp_path):  # noqa: F811

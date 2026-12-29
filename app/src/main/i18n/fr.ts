@@ -708,7 +708,6 @@ export const fr = {
   "card.pcPayment": "Terminez le paiement dans {p0}, puis rendez le contrôle",
   "card.pcCaptcha": "Terminez la vérification dans {p0}, puis rendez le contrôle",
   "card.pcOther": "Effectuez cette étape dans {p0}, puis rendez le contrôle",
-  "card.pcStill": "Cela ne semble pas terminé ; réessayez",
 
   "perm.once": "Autoriser une fois",
   "perm.always": "Toujours autoriser",
@@ -1582,7 +1581,6 @@ export const fr = {
   "languages.variantsOf": "Comment s’écrit {p0} : {p1}",
   "settings.agentKeys": "Interroger Raphael",
   "settings.tidyKeys": "Mettre au propre le texte sélectionné",
-  "settings.quickModel": "Question rapide de Raphael",
   "members.brain": "Cerveau",
   "settings.keyTaken": "Ce raccourci est déjà utilisé pour {p0}",
   "home.activeDays": "{p0} jours actifs",

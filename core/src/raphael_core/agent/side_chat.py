@@ -75,7 +75,7 @@ class SideChats:
     def offer(self, snapshot, ask):
         if ask.side and ask.side.typed:
             snapshot.offer_chat("ask_main")
-        if (not ask.side and ask.scope == "private" and not ask.quick and not ask.background_owner and not ask.nested
+        if (not ask.side and ask.scope == "private" and not ask.background_owner and not ask.nested
                 and not ask.exchange_speakers and self._saved(ask.speaker.id, ask.conversation_id)):
             snapshot.offer_chat("side_chats")
         else:

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from harness_kit import message_args
 
-from agent.conftest import FakeActions, FakeOpenRouter, completion
+from agent.conftest import FakeOpenRouter, completion
 from agent.test_narration import chat
 from agent.test_send_message import BRAINS, Event, cli_brain
 from agent.test_service import Rig as AgentRig
@@ -52,7 +52,7 @@ async def rig(conn, tmp_path):
     notify = lambda method, params: events.append((method, params))
     team.members._notify = notify
     cards = SecretCards(conn, hub, notify=notify, now_ms=lambda: now[0])
-    agent = AgentRig(conn, brain, FakeActions(), team=team.members, memory=team.memory, secret_cards=cards, notify=notify)
+    agent = AgentRig(conn, brain, team=team.members, memory=team.memory, secret_cards=cards, notify=notify)
     team.members.register(agent.rpc)
     cards.register(agent.rpc)
     gate = [None]

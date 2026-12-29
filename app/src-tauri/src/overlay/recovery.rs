@@ -94,7 +94,6 @@ impl Recovery {
             | OverlayEvent::Say { .. }
             | OverlayEvent::Notice { .. }
             | OverlayEvent::Ask(_)
-            | OverlayEvent::Operate { .. }
             | OverlayEvent::Complete => {
                 self.scene.clear();
                 if matches!(event, OverlayEvent::Complete) && hidden {

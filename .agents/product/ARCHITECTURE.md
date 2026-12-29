@@ -111,7 +111,7 @@ conversation; turning it off hides the one and withdraws the other. The text goe
 chosen provider, and audio is reused by provider, model, voice and text from the
 `speech-cache` folder beside the attachments. Dictation (speech to text) is separate.
 
-There is no voice chat: no spoken Alt+Space answer, voice call, per-member voice or
+There is no voice chat: no answer read aloud, voice call, per-member voice or
 `generate_audio` tool, in the core, the shell or the window (R-BATCH-03). Migrations 22,
 64 and 67 keep their voice columns and voice_calls tables, and the old tts_* settings
 rows and the key stored for the old Fish Audio voice service stay where they are, unread
@@ -469,18 +469,15 @@ pagination completeness, native persistence or live model choices.
 
 ## Owner-PC command boundary
 
-The desktop tools are in reach of a quick question alone (R-PC-01). The one switch is
-`take_snapshot(owner_screen=...)`, set from `AgentService._owner_screen(ask)` (`permissions.owner_screen`: a quick question
-asked at this computer, not nested): without it no snapshot lists or finds the harness `computer` tool or a fixed command,
-so API turns, the CLI MCP server, rooms, exchanges, phone messages, tasks and routines have none in any permission mode, and
-the fast router is asked for a quick question alone. What those turns show on a screen they show on the member's own
-computer. `local__local_exec` and `local__local_job` run hidden on the owner's PC and are listed for every turn and task,
+Nothing operates the owner's desktop (R-PC-01): no tool, bridge or shell call moves the pointer, presses keys, reads
+windows, changes the volume or locks the screen. What a turn shows on a screen it shows on the member's own computer.
+`local__local_exec` and `local__local_job` run hidden on the owner's PC and are listed for every turn and task,
 with the card where one can be shown (R-PC-02). A command that opens something on the owner's screen
 (`computer/on_screen.py`, R-PC-06) follows the permission mode in a turn started at this computer
 (`permissions.asked_here`, and `Alarms._asked_here` for the wake of a command such a turn started); everywhere else
-`LocalTools.call`, `_cli_permission` and the background CLI loop refuse it in every mode. A quick question's prompt adds
-`persona._OWNER_PC_RULES`: the owner's PC is its default for everything, and the member's own computer, offered beside it,
-is used when the message names it; the model picks. What follows describes the adapter as built.
+`LocalTools.call`, `_cli_permission` and the background CLI loop refuse it in every mode. One sentence of the shared
+contract (`persona._SHARED_CONTRACT`) says where a page, an app, a file or a folder opens; no list decides it.
+Raphael's shortcut sends an ordinary voice turn of Raphael's main conversation (R-RAPHAEL-02).
 
 `computer/local_tools.py` wraps the existing `VmTools` hub with two pinned tools:
 `local__local_exec` and `local__local_job`. Production API snapshots, authenticated
@@ -576,7 +573,6 @@ mechanical boundaries below.
 | A-06 | Main-window core RPC crosses api.ts only; window-hotkeys.ts may forward the shell-only window_hotkey command. | vitest | app/src/architecture.test.ts::core IPC has one frontend boundary |
 | A-07 | Main-window source contains no native selects; rendered checks also reject native time inputs. | vitest | app/src/architecture.test.ts::main templates never introduce native selects |
 | A-08 | Settings keys extend the single DEFAULTS registry without duplicate literal keys. | pytest | core/tests/architecture/test_boundaries.py::test_settings_have_one_unique_registry |
-| A-09 | Open is a generic target_kind/target action rather than a per-site enum. | pytest | core/tests/architecture/test_boundaries.py::test_open_has_no_site_allowlist |
 | A-10 | Literal frontend RPC calls are shell-allowlisted, and every named shell RPC method has a registered production core handler. | pytest, vitest | core/tests/architecture/test_boundaries.py::test_shell_named_rpc_methods_have_registered_core_handlers; app/src/architecture.test.ts::literal frontend RPC calls are allowed by the shell |
 | A-11 | State belongs to the existing stores and migrations; no duplicate settings UI or persistent state registry. | human | Architecture and diff review |
 | A-12 | Core execution remains independently gated for members, rooms, background work and connectors. | human | Native journeys and service/gate tests |
@@ -1012,7 +1008,7 @@ protocols and synthetic file tests are not live or installed-CLI acceptance.
 agent/capabilities.py owns the shared capability statement and the reasoned exception
 registry. Persona builders consume it for API, CLI and workers; the real production
 offer tests compare complete tool definitions after excluding only named coordination
-tools. The same speaker profile reaches the quick answer and worker/routine prompts.
+tools. The same speaker profile reaches worker/routine prompts.
 TeamContextSnapshot retains the stored role and adds coordination_duty separately.
 
 A foreground private self-handoff uses BackgroundService.handoff and TaskStore.accept_handoff,
@@ -1025,7 +1021,7 @@ RPC, provider, permission bypass or migration is introduced (A-01/03/04/06/08).
 Raphael's draft preference is raphael_draft_first in the single SettingsStore registry,
 default true; members.update accepts only that preference for identity 0. The details
 panel uses the same switch and words for all members. Worker reports share the member
-text contract; the existing fit_text projection derives the quick overlay caption.
+text contract; the existing fit_text projection derives the overlay's caption.
 
 
 ## Sub-workers of a member (`delegate_task`)

@@ -47,7 +47,7 @@
     },
     "raphael/core/approve": {
       "scenario_ids": [
-        "S21.settings-quick.approve"
+        "S21.settings.approve"
       ],
       "expected_assertions": [
         "production_state"
@@ -64,14 +64,6 @@
     "raphael/core/ask_member": {
       "scenario_ids": [
         "S21.meetings.consult"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/computer": {
-      "scenario_ids": [
-        "S21.computer.operate"
       ],
       "expected_assertions": [
         "production_state"
@@ -116,54 +108,6 @@
     "raphael/core/slack_draft": {
       "scenario_ids": ["S05.slack-draft"],
       "expected_assertions": ["editable_slack", "version_bound_send", "cancel_zero_send", "one_receipt"]
-    },
-    "raphael/core/computer_act": {
-      "scenario_ids": [
-        "S21.computer.act"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/computer_apps": {
-      "scenario_ids": [
-        "S21.computer.apps"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/computer_hand_over": {
-      "scenario_ids": [
-        "S21.computer.hand-over"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/computer_look": {
-      "scenario_ids": [
-        "S21.computer.look"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/computer_open": {
-      "scenario_ids": [
-        "S21.computer.open"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/copy_text": {
-      "scenario_ids": [
-        "S21.commands.copy_text"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
     },
     "raphael/core/create_member": {
       "scenario_ids": [
@@ -221,14 +165,6 @@
         "production_state"
       ]
     },
-    "raphael/core/lock_screen": {
-      "scenario_ids": [
-        "S21.commands.lock_screen"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
     "raphael/core/finance_card": {
       "scenario_ids": [
         "S21.web-open.finance_card"
@@ -256,30 +192,6 @@
     "raphael/core/map": {
       "scenario_ids": [
         "S21.web-open.map"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/media_next": {
-      "scenario_ids": [
-        "S21.commands.media_next"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/media_play_pause": {
-      "scenario_ids": [
-        "S21.commands.media_play_pause"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/media_previous": {
-      "scenario_ids": [
-        "S21.commands.media_previous"
       ],
       "expected_assertions": [
         "production_state"
@@ -330,7 +242,7 @@
       "expected_assertions": ["production_state"]
     },
     "raphael/core/ask_owner": {
-      "scenario_ids": ["S21.settings-quick.ask-owner"],
+      "scenario_ids": ["S21.settings.ask-owner"],
       "expected_assertions": ["production_state"]
     },
     "raphael/core/proposal_create": {
@@ -352,14 +264,6 @@
     "raphael/core/session_read": {
       "scenario_ids": ["S21.memory.session-read"],
       "expected_assertions": ["production_state"]
-    },
-    "raphael/core/open": {
-      "scenario_ids": [
-        "S21.web-open.url"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
     },
     "raphael/core/read_attachment": {
       "scenario_ids": [
@@ -472,30 +376,6 @@
     "raphael/core/team_overview": {
       "scenario_ids": [
         "S21.members-groups.overview"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/volume_down": {
-      "scenario_ids": [
-        "S21.commands.volume_down"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/volume_mute": {
-      "scenario_ids": [
-        "S21.commands.volume_mute"
-      ],
-      "expected_assertions": [
-        "production_state"
-      ]
-    },
-    "raphael/core/volume_up": {
-      "scenario_ids": [
-        "S21.commands.volume_up"
       ],
       "expected_assertions": [
         "production_state"

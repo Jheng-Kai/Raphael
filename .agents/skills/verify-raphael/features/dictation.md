@@ -252,7 +252,7 @@ The visible box smooths its own levels into a wave that moves left at 58 px per 
 one low moving swell. With reduced motion, check for whole-column steps followed by still dots. The box receives
 any recording notice.
 Switch conversations or apps, minimize or hide the window and return. The corner emblem takes over only while
-the box is out of sight (R-VC-04). Global dictation and quick questions still use the emblem. A private reply
+the box is out of sight (R-VC-04). Global dictation and Raphael's shortcut still use the emblem. A private reply
 follows the member's notifications setting (R-NOTIFY-01).
 
 In `app/src-tauri` run `cargo test --lib dictation::`. In `dictation/tests/voice_draft.rs` check one recorder,
@@ -435,8 +435,8 @@ No new real model, provider, microphone/paste or release acceptance is claimed.
 
 Dictation is unchanged. Raphael speaks only when asked: `speech.read` ("Read aloud") beside a finished reply and a
 member's `text_to_speech` file use the provider chosen under `speech.output` ("Speech output"), and turning
-speech output off hides the one and withdraws the other (R-TTS-01). There are no voice calls and no spoken
-Alt+Space answer (see [Conversation](conversation.md#retired-voice-features)). The composer's voice button
+speech output off hides the one and withdraws the other (R-TTS-01). There are no voice calls and no answer
+read aloud at Raphael's shortcut (see [Conversation](conversation.md#retired-voice-features)). The composer's voice button
 records a voice message on a click, a hold or a key (R-UI-106).
 
 
@@ -456,7 +456,7 @@ used for external editor corrections. Core owns final term acceptance and opaque
 single-use batch Undo, including prior evidence restoration. A separate passive
 `learned.html` native window shows the learned batch and localized Undo at the active
 monitor's horizontal center, 16 px above its taskbar. Every saved batch is queued once,
-including when a new dictation or quick answer is already underway. The native countdown
+including when a new dictation or an answer of Raphael's is already underway. The native countdown
 starts when the page reports the pill painted on the shown window (or two seconds after the window is shown, should it not) and lasts five seconds, however many words the batch names and wherever
 the pointer is (R-UI-51); only an Undo already pressed is carried out before the pill goes.
 Only Undo receives clicks. The core holds each batch's Undo token through the queue and
@@ -485,12 +485,10 @@ Run both themes at 1120,720,1920x1080. One heavy
 process at a time, Vitest --maxWorkers=2, CARGO_BUILD_JOBS=2 and the shared native
 CARGO_TARGET_DIR apply.
 
-
-Global questions use Raphael's persistent quick conversation. Public progress/thinking
+Public progress/thinking on the overlay
 comes from the same stored turn stream as the conversation, newest line only, in the
-existing 14px caption position. No rotating placeholder status is sent. The API fast
-router remains available; CLI quick questions skip API routing, drive the owner's desktop with the desktop tools themselves, and skip native session
-resume, consuming only the recent quick context and that conversation's own summary.
+existing 14px caption position. No rotating placeholder status is sent. A question at Raphael's shortcut
+goes to Raphael's conversation like the words of its message box, on the same model and session (R-RAPHAEL-02).
 Native acceptance checks stale-session rejection, overlay continuity while Raphael is in front, and hotkey/transcript timing.
 
 ```powershell
@@ -505,10 +503,7 @@ each item of a numbered list; each page runs on its own time. `overlay-long-answ
 that ran out of the window and checks that the first page is up to two lines, has
 no address and stays inside the real window (the canvas and 40 px, `overlay.rs` `place`).
 
-Offline latency plumbing: `uv run python -m raphael_core.tools.quick_latency --fake --count 9` from core/.
-Fake timings do not establish live speed. The owner runs without `--fake` for model
-timings using recording execution, then compares real hotkey/STT logs. Only native logs
-prove actual transcription speed.
+Only native logs of the real shortcut prove transcription and answer speed.
 
 ## Keys with the app in front
 
@@ -517,27 +512,27 @@ keys do must work through `window-hotkeys.ts` too (`source=Window` in the log). 
 dictation's transcription from there (R-VC-01). A question said into a conversation leaves the voice slot once
 its words are in (`hand_over`), so the dictation key works during the answer (R-VC-02).
 In toggle mode the worker waits for release of a standalone Right Alt tap. A Right Alt+Space chord consumes that
-prefix and reports only the quick question from either source, with either release order. After a standalone Right Alt
-tap ends a quick recording, a new chord can start as soon as recognition finishes. The quick question keeps
+prefix and reports only Raphael's shortcut from either source, with either release order. After a standalone Right Alt
+tap ends a recording for Raphael, a new chord can start as soon as recognition finishes. The question keeps
 its listening overlay and greeting with Raphael in front as well as in another app (R-AG-05, R-AG-06), whatever the
 member's notification switch, which is off on a fresh install (R-NOTIFY-01, R-AG-39). `npm run native --
-voice-keys` proves both with the real worker, the recognising light and a slow brain at high depth. A turn said
-into a conversation has the time a typed one has; only the overlay's quick question has `VOICE_TURN_TIMEOUT_S`.
+voice-keys` proves both with the real worker, the recognising light and a slow brain at high depth. A spoken turn,
+from a message box or from the shortcut, has the time a typed one has.
 
 On Windows, the shell handles the Space system-menu command at the native window, using the
-current quick-ask bindings (R-AG-05). The window still delivers the key to the existing
-quick-ask handler. Rebinding away from Alt+Space restores Windows' menu for that chord.
+current bindings of Raphael's shortcut (R-AG-05). The window still delivers the key to the existing
+handler of that shortcut. Rebinding away from Alt+Space restores Windows' menu for that chord.
 The overlay and learned-word pill stay passive, so clicking them keeps keyboard input with
 the underlying foreground window. For native acceptance, press the bound chord with Raphael
 in front and with another app in front. In both cases, confirm the recording starts once
 and the transcript precedes the reply. With Raphael in front, confirm no system menu opens,
-the main window stays visible, and the title area's system menu still works. Rebind quick
-ask to an unused function key, press Alt+Space to open the Windows
-menu, and try the new quick-ask shortcut without restarting.
+the main window stays visible, and the title area's system menu still works. Rebind the
+shortcut to an unused function key, press Alt+Space to open the Windows
+menu, and try the new shortcut without restarting.
 
-A question said to the overlay (Alt+Space) leaves the slot the same way, and the dictation key always wins (R-VC-03):
+A question said to the overlay (Right Alt+Space) leaves the slot the same way, and the dictation key always wins (R-VC-03):
 a standalone dictation press can start a recording while an answer is pending, showing, or waiting for yes or no. The answer is held while
-a recording has the overlay and told again once the words are typed, for its ordinary time; a newer quick question
+a recording has the overlay and told again once the words are typed, for its ordinary time; a newer question
 replaces it. The shell's timing is proved by the `dictation.rs` tests named in R-VC-03; the one thing the corner shows
 is the answer arriving behind the dictation's 100 %, which `overlay-held-answer` replays on the real overlay page:
 
@@ -674,7 +669,7 @@ to the ordinary overlay's 14px caption and reply-prefix treatment (R-UI-40/42).
 The title and details partition the original text without copying the title back
 into details. Long fixtures use distinct paragraphs, not repeated title/body blocks.
 `overlay-confirmation-content` rejects duplicate intent or details paragraphs in
-these scenes. A desktop question shows no Stop beside it (stopping is done
+these scenes. The question shows no Stop beside it (stopping is done
 in the app); `overlay-confirm-without-stop` checks Stop is hidden and the answers are
 compact buttons rather than halves of the card. The card leaves the moment an answer is
 pressed and comes back only if the answer could not be sent. Two Escapes still cancel

@@ -23,7 +23,7 @@ export default [
   scene("press-through-scrim-member-maker", "With 新增角色 open, one press on a member behind its scrim closes it, makes nobody and opens nobody", [
     column, click('[data-col="add"]'), click('#app-popover [data-pick="member"]'), wait(".cr-dialog"), click('.mb-col [data-member="1"]'), check("press-through-scrim-member-maker")]),
   scene("press-through-scrim-model-chooser", "With the model chooser open over Settings, one press on a tab of Settings behind its scrim closes only the chooser and presses no tab", [
-    ...settings("models"), click('.modal-scrim [data-model-picker="answer"] .mp-trigger'), wait(".model-chooser .mc-row"), click('.modal-scrim [data-pane="general"]'), check("press-through-scrim-model-chooser")]),
+    ...settings("models"), click('.modal-scrim [data-model-picker="cleanup"] .mp-trigger'), wait(".model-chooser .mc-row"), click('.modal-scrim [data-pane="general"]'), check("press-through-scrim-model-chooser")]),
   scene("press-through-model-menu", "With the composer's model menu open, one press on the header's conversation button closes it and opens the details", [
     member(1), { action: "close-details-if-open" }, click(".composer .cmp-model .mp-trigger"), wait(".cb-menu .cb-now"), click(".conversation-trigger"), check("press-through-model-menu")]),
   scene("press-through-page-frame", "With the composer's model card open over a page in the conversation's place, one press inside the page closes the card and the page keeps the press", [

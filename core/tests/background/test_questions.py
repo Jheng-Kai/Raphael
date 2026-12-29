@@ -594,7 +594,7 @@ async def test_background_cannot_offer_or_create_members_even_with_a_primary_and
 
 
 async def test_a_background_task_asks_another_member_at_once_and_passes_its_files(make_rig, tmp_path):
-    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.conftest import FakeOpenRouter
     from agent.test_service import Rig as AgentRig
     from raphael_core.services.attachment_store import AttachmentStore, files_to_pass, turn_scope
     from raphael_core.services.attachments import Attachment
@@ -624,7 +624,7 @@ async def test_a_background_task_asks_another_member_at_once_and_passes_its_file
     file = store.save(Attachment("notes.txt", "text/plain", b"displayed file"), ownership=turn_scope(history.get(origin)))
     client = FakeOpenRouter()
     client.chats.append(turn(json.dumps({"text": "Found.", "detail": "", "memory": []})))
-    recipient = AgentRig(rig.conn, client, FakeActions(), attachment_store=store)
+    recipient = AgentRig(rig.conn, client, attachment_store=store)
     rig.service.use_attachment_store(store)
     rig.service.use_team(team, team.tool)
     rig.client.replies = [turn(calls=[call("ask_member", {"member": "Raphael", "request": "Find it", "files": [1]}, "c1")]),

@@ -18,8 +18,7 @@ not Raphael by name. Every member can manage its own profile, picture, skills, c
 voice and own memory in an interactive owner chat. Identity 0 can change its own voice
 settings. Other speakers retain the same work tools. API and CLI
 private owner chats use the same offer, registry, services and approval gate.
-Rooms, exchanges and background work cannot acquire administration. Quick voice
-creation retains its existing owner entry only when its speaker is the live primary.
+Rooms, exchanges and background work cannot acquire administration.
 
 The authoritative action-to-RPC/schema/tier table is core/src/raphael_core/management.py.
 Settings use one whitelisted settings_update tool; member_manage, room_manage,
@@ -85,8 +84,7 @@ Compare `send_message` on the API and the command-line MCP server. A private own
 button fields. Quick, room, messaging and background turns have no button fields or instruction to offer them.
 No catalog lists a separate button tool. On an older session its old name gets the usual unknown-tool response,
 then a valid send can still finish the turn. See `core/tests/members/test_next_step.py`.
-The commands for this PC and `computer` are in a quick question's list alone (R-PC-01): every other turn
-has none, listed or found. The local command tools are listed for every turn and task (R-PC-02).
+No turn has a tool for this PC's screen, listed or found (R-PC-01). The local command tools are listed for every turn and task (R-PC-02).
 The member's computer catalog (a grant, the driver's own catalog) is the one change a task's list
 can still take. Offline: core/tests/members/test_fixed_tools.py (three turns, API and CLI MCP,
 identical lists; find and use in one turn) and core/tests/background/test_fixed_tools.py (worker,

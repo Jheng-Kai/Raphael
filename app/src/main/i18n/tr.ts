@@ -708,7 +708,6 @@ export const tr = {
   "card.pcPayment": "{p0} içinde ödemeyi tamamlayıp denetimi geri verin",
   "card.pcCaptcha": "{p0} içinde doğrulamayı tamamlayıp denetimi geri verin",
   "card.pcOther": "{p0} içinde bu adımı yapıp denetimi geri verin",
-  "card.pcStill": "Henüz bitmemiş görünüyor; yeniden deneyin",
 
   "perm.once": "Bir kez izin ver",
   "perm.always": "Her zaman izin ver",
@@ -1582,7 +1581,6 @@ export const tr = {
   "languages.variantsOf": "{p0} nasıl yazılır: {p1}",
   "settings.agentKeys": "Raphael’e sor",
   "settings.tidyKeys": "Seçili metni düzenle",
-  "settings.quickModel": "Raphael hızlı soru",
   "members.brain": "Beyin",
   "settings.keyTaken": "Bu kısayol zaten {p0} için kullanılıyor",
   "home.activeDays": "{p0} etkin gün",

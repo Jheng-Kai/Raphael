@@ -215,7 +215,6 @@ async def make_app(tmp_path):
         fake_llm=True,
         fake_audio=None,
         manager=None,
-        agent_actions=None,
     ):
         data = tmp_path / "data"
         make_models(data / "models", ready)
@@ -225,9 +224,8 @@ async def make_app(tmp_path):
             fake_llm=fake_llm,
             manager=manager,
             load_kit=lambda: make_kit() if kit is None else kit,
-            agent_actions=agent_actions,
         )
-        for key in ("agent_model", "quick_model", "cleanup_model"):
+        for key in ("agent_model", "cleanup_model"):
             app.brain._settings.set(key, "fake/echo")
         app.brain._settings.set("stt_cloud_model", "openai/gpt-transcribe")
         apps.append(app)
@@ -594,7 +592,7 @@ async def test_the_local_engine_is_the_model_the_setting_names_from_the_first_lo
     kit = make_kit()
     data = tmp_path / "data"
     make_models(data / "models", (*APP_MODELS, "sensevoice"))
-    app = App(data_dir=data, fake_llm=True, load_kit=lambda: kit, agent_actions=None)
+    app = App(data_dir=data, fake_llm=True, load_kit=lambda: kit)
     try:
         await app.call("settings.set", {"key": "stt_local_model", "value": "sensevoice"})
         app.start()
@@ -1244,7 +1242,7 @@ async def test_the_plugins_keep_their_secrets_in_the_credential_manager_otherwis
     assert memory_keyring.credentials == {}
 
 
-async def test_the_assistant_reads_the_brains_catalog_to_tell_whether_a_model_takes_tools(
+async def test_the_saved_catalog_preserves_model_capabilities(
     make_app,
 ):
     app = make_app()
@@ -1271,16 +1269,14 @@ async def test_the_assistant_reads_the_brains_catalog_to_tell_whether_a_model_ta
             (pricing.CACHE_KEY, json.dumps(saved)),
         )
     assert [e.id for e in app.brain.known_models()] == [luna]
-    assert app.agent._tool_support.supports(luna) is False
+    assert app.brain.known_models()[0].capabilities == entry.capabilities
 
 
-async def test_before_any_list_was_read_the_assistant_takes_raphaels_own_models_to_take_tools(
+async def test_an_empty_catalog_has_no_known_models(
     make_app,
 ):
     app = make_app()
     assert app.brain.known_models() is None
-    assert app.agent._tool_support.supports("openai/gpt-6-luna") is True
-    assert app.agent._tool_support.supports("some/other-model") is None
 
 
 async def test_the_models_load_at_start_without_any_dictation(make_app):
@@ -1986,36 +1982,8 @@ ASSISTANT_METHODS = {
 }
 
 
-class RecordingActions:
-    def __init__(self):
-        self.calls = []
-        self.listed = 0
-
-    def open_url(self, url):
-        self.calls.append(("open_url", url))
-
-    def press_key(self, name, times=1):
-        self.calls.append(("press_key", name, times))
-
-    def lock_screen(self):
-        self.calls.append(("lock_screen",))
-
-    def open_settings(self, uri):
-        self.calls.append(("open_settings", uri))
-
-    def list_start_apps(self):
-        self.listed += 1
-        return []
-
-    def launch_app(self, app_id):
-        self.calls.append(("launch_app", app_id))
-
-    def copy_to_clipboard(self, text):
-        self.calls.append(("copy_to_clipboard", text))
-
-
 def ask_params(text, language="zh-TW", session="a1"):
-    return {"session_id": session, "text": text, "ui_language": language, "target_app": None, "destination": "quick"}
+    return {"session_id": session, "text": text, "ui_language": language, "target_app": None, "source": "voice"}
 
 
 async def test_the_assistants_methods_are_on_the_app_from_the_start(tmp_path):
@@ -2039,52 +2007,19 @@ async def test_the_assistant_answers_through_the_whole_app_with_the_fake_llm(mak
     assert (en["prefix"], en["text"]) == ("Answer", "hello")
     turns = (await app.call("agent.history.list", {"conversation_id": app.agent.conversations.main(0)}))["turns"]
     assert [(t["question"], t["route"], t["status"]) for t in turns] == [
-        ("hello", "chat", "done"),
-        ("你好", "chat", "done"),
+        ("hello", "answer", "done"),
+        ("你好", "answer", "done"),
     ]
     assert (await app.call("status.get"))["spend"]["month_usd"] == 0
     assert await app.call("agent.history.clear", {}) == {"deleted": 2}
 
 
-async def test_the_fake_llm_does_nothing_to_the_computer(make_app):
-    from raphael_core.agent.device import NullActions
-
-    assert isinstance(make_app().agent._actions, NullActions)
-
-
-async def test_the_real_core_gets_windows_actions_unless_it_is_given_others(make_app, monkeypatch):
-    from raphael_core.agent.device import MacActions, WindowsActions
-
-    monkeypatch.setattr("raphael_core.agent.device.PLATFORM", "win32")
-    assert isinstance(make_app(fake_llm=False).agent._actions, WindowsActions)
-    monkeypatch.setattr("raphael_core.agent.device.PLATFORM", "darwin")
-    assert isinstance(make_app(fake_llm=False).agent._actions, MacActions)
-    actions = RecordingActions()
-    assert make_app(fake_llm=False, agent_actions=actions).agent._actions is actions
-
-
-async def test_the_apps_of_the_start_menu_are_read_after_the_hello_grace(make_app, monkeypatch):
-    monkeypatch.setattr(app_module, "STARTUP_GRACE_S", 0.01)
-    actions = RecordingActions()
-    app = make_app(fake_llm=False, agent_actions=actions)
-    assert actions.listed == 0
-    await app.call("core.hello")
-    assert actions.listed == 0
-    for _ in range(100):
-        if actions.listed:
-            break
-        await asyncio.sleep(0.01)
-    assert actions.listed == 1
-
-
-async def test_without_a_key_a_voice_command_has_the_same_failure_as_a_question(
+async def test_without_a_key_every_spoken_request_gets_the_same_explanation(
     make_app,
 ):
-    actions = RecordingActions()
-    app = make_app(fake_llm=False, agent_actions=actions)
+    app = make_app(fake_llm=False)
     assert await app.call("secrets.status") == {"has_key": False}
     command = await app.call("agent.ask", ask_params("mute", "en"))
-    assert actions.calls == []
     refused = await app.call("agent.ask", ask_params("what is the weather", "en", "a2"))
     assert refused["prefix"] == "Negative" and "model for answers cannot connect" in refused["text"]
     assert (command["prefix"], command["text"]) == (refused["prefix"], refused["text"])
@@ -2136,16 +2071,15 @@ async def test_a_task_for_the_background_goes_through_the_whole_app_with_the_fak
     app = make_app()
     sent = []
     app.set_notifier(lambda method, params: sent.append((method, params)))
-    handed = await app.call("agent.ask", ask_params("[delegate] what time is it", "en"))
-    assert (handed["prefix"], handed["text"]) == ("Understood", "Handed to the background.")
-    await wait_until(lambda: any(method == "worker.report" for method, _ in sent), timeout=60)
-    (report,) = [params for method, params in sent if method == "worker.report"]
-    assert (report["state"], report["prefix"], report["text"]) == (
-        "done", "Notice", "The scripted task saw 1 results.",
-    )  # fmt: skip
+    made = await app.call("routines.create", {"member_id": 0, "title": "Clock", "prompt": "What time is it?",
+                                           "schedule": {"kind": "daily", "time": "09:00"}, "enabled": False})
+    run = await app.call("routines.run", {"id": made["routine"]["id"]})
+    assert run["turn_id"]
+    await wait_until(lambda: any(m == "worker.changed" and e["state"] == "done" for m, e in sent), timeout=60)
+    (report,) = [e for m, e in sent if m == "worker.changed" and e["state"] == "done"]
     (turn,) = (await app.call("agent.history.list", {"conversation_id": app.agent.conversations.main(0)}))["turns"]
     assert (turn["route"], turn["prefix"], turn["text"], turn["status"]) == (
-        "delegate", "Notice", "The scripted task saw 1 results.", "done",
+        "routine", "告", "The scripted task saw 1 results.", "done",
     )  # fmt: skip
     assert (turn["task"]["id"], turn["task"]["state"]) == (report["task_id"], "done")
     model_call = ("model", None, None)
@@ -2821,7 +2755,7 @@ async def test_the_start_up_copes_with_no_local_model(tmp_path):
     kit = make_kit()
     data = tmp_path / "data"
     make_models(data / "models", ("silero-vad",))
-    app = App(data_dir=data, fake_llm=True, load_kit=lambda: kit, agent_actions=None)
+    app = App(data_dir=data, fake_llm=True, load_kit=lambda: kit)
     try:
         await app.call("settings.set", {"key": "stt_local_model", "value": None})
         app.start()

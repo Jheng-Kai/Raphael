@@ -718,7 +718,7 @@ class Brain:
         key = _str(params, "key")
         value = _required(params, "value")
         with _store_call():
-            if key in ("agent_model", "quick_model") and isinstance(value, str) and value.strip():
+            if key == "agent_model" and isinstance(value, str) and value.strip():
                 from .model_ref import api_ref
                 value = api_ref(value.strip())
             role = ROLE_OF_SETTING.get(key)
@@ -726,8 +726,6 @@ class Brain:
                 self._check_model(role, value)
             if key == "vision_model":
                 self._check_vision_model(value)
-            if key == "quick_model" and isinstance(value, str) and value.strip():
-                self._check_model(replace(ROLE_OF_SETTING["agent_model"], setting="quick_model"), value)
             self._settings.set(key, value)
         if key == "action_mode":
             self._notify_action_mode()
@@ -741,7 +739,7 @@ class Brain:
     def _check_model(self, role: Role, value: Any) -> None:
         from ..agent.cli.discovery import brain_ref
         _, model_id = checked(role.setting, value)
-        if not model_id or (role.setting in ("agent_model", "quick_model", "cleanup_model") and brain_ref(model_id)):
+        if not model_id or (role.setting in ("agent_model", "cleanup_model") and brain_ref(model_id)):
             return
         current = self._settings.get(role.setting)
         known = self.known_models()

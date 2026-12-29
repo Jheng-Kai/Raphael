@@ -101,7 +101,6 @@ async def test_cpu_question_calls_local_command_without_a_desktop(make_rig, clie
     offered = client.chat_calls[0]["tools"]
     assert any(t["function"]["name"] == "local__local_exec" for t in offered)
     assert not any(t["function"]["name"] == "computer" for t in offered)
-    assert not rig.actions.calls
     if waiting:
         host.execute.assert_not_awaited()
         card = rig.service._permissions.get(result["confirm"]["id"])

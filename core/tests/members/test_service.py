@@ -222,7 +222,7 @@ async def test_reading_one_conversation_leaves_the_other_conversations_news(rig,
     from raphael_core.agent.conversations import Conversations
 
     conversations = Conversations(conn)
-    main, quick = conversations.main(), another_conversation(conn)
+    main, other = conversations.main(), another_conversation(conn)
     history = AgentHistory(conn)
 
     def arrive(conversation):
@@ -234,18 +234,18 @@ async def test_reading_one_conversation_leaves_the_other_conversations_news(rig,
     async def unread_threads():
         return (await rig.call("members.list"))["members"][0]["unread_threads"]
 
-    first, second = arrive(main), arrive(quick)
+    first, second = arrive(main), arrive(other)
     assert await unread_threads() == [
-        {"conversation_id": quick, "from": second, "kind": "message"},
+        {"conversation_id": other, "from": second, "kind": "message"},
         {"conversation_id": main, "from": first, "kind": "message"},
     ]
     await rig.call("members.viewing", {"id": 0, "conversation_id": main})
     arrive(main)
-    assert await unread_threads() == [{"conversation_id": quick, "from": second, "kind": "message"}]
-    await rig.call("members.read", {"id": 0, "conversation_id": quick})
+    assert await unread_threads() == [{"conversation_id": other, "from": second, "kind": "message"}]
+    await rig.call("members.read", {"id": 0, "conversation_id": other})
     assert await unread_threads() == []
-    third = arrive(quick)
-    assert await unread_threads() == [{"conversation_id": quick, "from": third, "kind": "message"}]
+    third = arrive(other)
+    assert await unread_threads() == [{"conversation_id": other, "from": third, "kind": "message"}]
 
 
 async def test_a_turn_in_a_thread_that_is_not_on_screen_is_unread_until_it_is_read(rig, conn):

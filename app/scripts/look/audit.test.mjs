@@ -771,18 +771,6 @@ describe("rendered look checks", () => {
     expect(auditDocument(window.document, { width: 1120, height: 900 }, [], []).mixedLanguage.map(item => item.word)).toEqual(["Copy", "Settings"]);
     expect(auditDocument(window.document, { width: 1120, height: 900 }, []).rawMarkdown).toEqual([]);
   });
-  it.each([["zh-TW", "拉斐爾的快速提問"], ["en", "Raphael's quick question"], ["ja", "ラファエルのクイック質問"]])("quick model purpose uses its current localized row label in %s without a helper paragraph", (locale, purpose) => {
-    const win = new Window();
-    win.document.documentElement.lang = locale;
-    win.document.body.innerHTML = `<div data-row="quick-model"><div class="lbl"><div class="t">${purpose}</div><div class="d"><span class="mp-from">Codex</span> <span data-price="quick-model">Subscription</span></div></div><button class="mp-trigger"><span class="mp-tname">GPT</span></button></div>`;
-    for (const part of win.document.querySelectorAll('.mp-trigger, .mp-from')) part.getBoundingClientRect = () => ({ width: 200, height: 32 });
-    vi.stubGlobal('document', win.document);
-    try {
-      expect(() => checkRendered('quick-model-row')).not.toThrow();
-      win.document.querySelector('.t').textContent = 'Model';
-      expect(() => checkRendered('quick-model-row')).toThrow('row label');
-    } finally { vi.unstubAllGlobals(); win.happyDOM.abort(); }
-  });
   it("allows the Docker brand in localized unavailable states and still rejects untranslated actions", () => {
     const win = new Window();
     win.document.body.innerHTML = '<p class="desktop-status">Docker 目前無法使用</p><p>需要 Docker Desktop。</p><button>Take control</button><button>Desktop</button>';
@@ -1024,7 +1012,7 @@ describe("rendered look checks", () => {
     expect(audit().productRules.filter(item => item.rule === 'R-UI-54')).toHaveLength(1);
   });
   it("rejects words that hug the edge of a hover fill (R-UI-53)", () => {
-    const { window, audit } = productAudit('<div class="row" style="color:rgb(10,10,10);background-color:rgb(255,255,255)">Quick questions</div><style>.row:hover{background-color:rgb(230,230,230)}</style>');
+    const { window, audit } = productAudit('<div class="row" style="color:rgb(10,10,10);background-color:rgb(255,255,255)">Questions</div><style>.row:hover{background-color:rgb(230,230,230)}</style>');
     const row = window.document.querySelector('.row');
     row.getBoundingClientRect = () => ({ left: 20, top: 10, right: 220, bottom: 50, width: 200, height: 40 });
     const inset = px => { window.Range.prototype.getClientRects = () => [{ left: 20 + px, right: 120 + px }]; };

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent.conftest import actions, client  # noqa: F401
+from agent.conftest import client  # noqa: F401
 from agent.test_narration import chat, typed
 from agent.test_service import make_rig  # noqa: F401
 from raphael_core.agent.cli.loop import CliLoop

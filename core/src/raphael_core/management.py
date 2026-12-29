@@ -111,7 +111,7 @@ ACTIONS = (
     row("room_members", "rooms.update", "Replace group chat membership. The card names the complete new membership.", {"room_id": ID, "member_ids": IDS}, ("room_id", "member_ids"), destructive=True),
     row("room_stop", "rooms.stop", "Stop all work belonging to a group chat.", {"room_id": ID}, ("room_id",)),
     row("room_delete", "rooms.delete", "Delete a group chat, messages and associated room state.", {"room_id": ID}, ("room_id",), destructive=True),
-    row("conversation_clear", "conversations.clear", "Clear the selected conversation (Raphael's one conversation, whose quick questions are in it). Read conversations.list for its ID.", {"id": ID}, ("id",), destructive=True),
+    row("conversation_clear", "conversations.clear", "Clear the selected conversation. Read conversations.list for its ID.", {"id": ID}, ("id",), destructive=True),
     row("member_library_list", "skills.library.list", "List team skill packages and access.", {}),
     row("member_library_import", "skills.library.import",
         "Import a team skill package from a GitHub or skills.sh link (a repository, a folder, a SKILL.md), a Git address (git@host:group/repo.git, "
@@ -186,8 +186,6 @@ ACTIONS = (
           ("history_retention_days", {"type": "integer", "minimum": -1}, "Set history retention days (-1 keeps forever; 0 deletes immediately)."),
           ("owner_name", TEXT, "Set the owner's name."), ("owner_about", TEXT, "Set the owner's about text."),
           ("agent_model", TEXT, "Set the first Bot's model only when explicitly requested by the owner; never to recover a failure."),
-          ("quick_model", TEXT, "Set the quick model only when explicitly requested by the owner."),
-          ("quick_effort", TEXT, "Set quick reasoning effort only when explicitly requested by the owner."),
           ("image_model", TEXT, "Set the image model only when explicitly requested by the owner."),
           ("video_model", TEXT, "Set the video model only when explicitly requested by the owner."),
           ("model_favorites", {"type": "object", "properties": {key: STRINGS for key in ("cleanup", "answer", "stt")}, "additionalProperties": False}, "Set starred models only at the owner's request."),
@@ -203,7 +201,7 @@ ACTIONS = (
 )
 REGISTRY = {item.name: item for item in ACTIONS}
 SETTINGS = {item.setting: item for item in ACTIONS if item.setting}
-MODEL_SETTINGS = frozenset(key for key in SETTINGS if key.endswith("_model") or key in ("quick_effort", "model_favorites"))
+MODEL_SETTINGS = frozenset(key for key in SETTINGS if key.endswith("_model") or key == "model_favorites")
 SETTINGS_TOOL = row("settings_update", "settings.set",
                     "Change one listed owner preference with its UI service. Change a model, effort or favourite only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. The value must match the selected key's schema.",
                     {"key": {"type": "string", "enum": list(SETTINGS),
@@ -344,8 +342,7 @@ OWNER_ONLY = {
                    "Owner-only vault metadata, private value writes, sharing, transient CSV import, and the owner's own Settings reading one entry's current values behind an eye (R-VAULT-07); no model or member tool reads or exports a value."),
     **dict.fromkeys(("owner_questions.answer", "owner_questions.bring", "background.answer", "pages.tool_call",
                      "integrations.card_connect", "integrations.card_cancel", "integrations.card_save", "integrations.card_resume",
-                     "integrations.card_close", "integrations.card_done", "integrations.card_stop", "integrations.card_allow",
-                     "integrations.card_always", "integrations.card_deny",
+                     "integrations.card_close", "integrations.card_done", "integrations.card_stop",
                      "integrations.draft_save", "integrations.draft_send", "integrations.draft_discard", "integrations.draft_handover",
                      "integrations.proposal", "integrations.approve_tool"), "Only the owner answers consent, approval, secrets, handback and editable proposal cards."),
     **dict.fromkeys(("secrets.set_openrouter_key", "secrets.clear_openrouter_key", "services.set_key", "services.clear_key",
@@ -433,7 +430,6 @@ OWNER_ONLY["proactive.step_answer"] = "Only the owner answers the card that asks
 OWNER_ONLY["proactive.builtin_set"] = "The owner's switch of the built-in brief and patrol; a member edits them as any routine."
 OWNER_ONLY["agent.permission_input"] = "Only the person at this computer can confirm a permission by typing."
 OWNER_ONLY["agent.confirm"] = "The owner's yes or no to a pending question or permission card."
-OWNER_ONLY["computer.reply"] = "The app's own reply to a request of the computer bridge."
 MEMBER_ANSWER_TOOLS = {
     "answer_work": "A member answers only a plain question of a task it handed to a colleague, through the team tool, never a card.",
 }

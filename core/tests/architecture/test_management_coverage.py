@@ -110,9 +110,8 @@ def test_primary_native_offer_stays_bounded_with_all_management_areas():
 
     snapshot = take_snapshot(None, speaker=Speaker(capabilities=frozenset({"chief"})), team=TEAM_TOOLS,
                              memory=True, interactive=True)
-    from raphael_core.agent.plugins import MAX_OFFERED
     assert "member_create" in snapshot.management and "member_create" not in snapshot.refs
     assert "create_member" not in snapshot.refs
     assert "slack_draft" not in snapshot.refs
     assert "slack_draft" in {item["function"]["name"] for item in snapshot.find("slack_draft")[0]}
-    assert len(snapshot.definitions) + MAX_OFFERED + 1 <= 128
+    assert len(snapshot.definitions) + 1 <= 88

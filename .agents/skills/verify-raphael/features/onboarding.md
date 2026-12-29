@@ -198,7 +198,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
   | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
   | `tour-step-10`, `tour-step-10-seen` | Press Raphael's slime beside search | Raphael's own conversation, which stays open to the end |
-  | `tour-step-11` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
+  | `tour-step-11` | Hold the keys of Raphael's shortcut together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real shortcut's corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
   as it was. `tour.gotIt` closes what the step opened through the window's own path; after the dictation page it

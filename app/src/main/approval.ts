@@ -31,7 +31,7 @@ const labels = {
   description: "approval.description", change: "approval.change", action: "approval.action", targets: "approval.targets",
   owner_name: "members.name", owner_about: "settings.ownerSection", agent_city: "agent.tool.weather",
   history_retention_days: "data.retention", languages: "transcription.title", agent_model: "speech.model",
-  quick_model: "settings.quickModel", quick_effort: "chooser.effort", image_model: "media.image", video_model: "media.video",
+  image_model: "media.image", video_model: "media.video",
   model_favorites: "chooser.favorites", first_bot_profile: "members.personality", raphael_draft_first: "mail.title",
   cleanup_model: "settings.035", stt_cloud_model: "settings.031", vision_model: "services.vision",
   web_search_enabled: "services.search", web_search_service: "services.search", web_read_enabled: "services.read",

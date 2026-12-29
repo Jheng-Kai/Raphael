@@ -334,7 +334,7 @@ def test_reference_names_and_prompt_doctrine_follow_real_code():
         assert f'"{pane}"' in types
     assert set(SAFE_SETTINGS) <= DEFAULTS.keys()
     assert ABOUT_INDEX in ABOUT
-    for prompt in (system_prompt("answer"), member_system_prompt("answer", name="Peer", role="Help", instructions=""), cli_system_prompt()):
+    for prompt in (system_prompt(), member_system_prompt(name="Peer", role="Help", instructions=""), cli_system_prompt()):
         assert DOCTRINE in prompt and ABOUT_INDEX not in prompt
 
 

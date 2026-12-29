@@ -36,7 +36,6 @@ CHAT = (("chat", 1, 10), False, True, "local-session", False, 1)
 TASK = (("task", 7), False, True, "", False, 1)
 HERE = (("chat", 1, 10), False, True, "local-session", True, 1)
 PHONE = (("chat", 1, 11), True, False, "phone", False, 1)
-QUICK = (("chat", 1, 12), False, False, "quick", True, 1)
 MODES = ["ask", "always", "never", "bypass"]
 
 
@@ -264,17 +263,17 @@ async def test_a_command_that_shows_something_follows_the_permission_mode_when_a
 
 
 @pytest.mark.parametrize("mode,runs", [("ask", False), ("always", False), ("never", False), ("bypass", True)])
-async def test_a_quick_question_still_opens_things_on_the_owners_screen(conn, mode, runs):
+async def test_local_work_asked_here_can_open_on_this_screen(conn, mode, runs):
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
     with_mode(hub, mode)
-    tier, result = await called(hub, QUICK, "Start-Process https://www.youtube.com")
+    tier, result = await called(hub, HERE, "Start-Process https://www.youtube.com", approver="auto")
     assert result.kind != "shows_on_screen" and host.execute.await_count == (1 if runs else 0)
 
 
 @pytest.mark.parametrize("command", ['"free: {0:N2} GB" -f $x', *(['"/home/u/x.mp4"'] if os.name == "nt" else []), r'$f="$d\SKILL.md"'])
-async def test_local_exec_allows_powershell_expressions_outside_a_quick_question(conn, command):
+async def test_local_exec_allows_powershell_expressions(conn, command):
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}
     hub = LocalTools(EmptyHub(), conn, host=host)
@@ -364,7 +363,7 @@ async def test_stop_selects_one_turns_jobs_in_a_shared_session(local):
 
     host.execute.side_effect = run
     ask = SimpleNamespace(speaker=SimpleNamespace(id=1), session_id="shared", conversation_id=10, source="app",
-                          scope="private", quick=False, nested=False, memory_untrusted=False, steps=[], attachments=[],
+                          scope="private", nested=False, memory_untrusted=False, steps=[], attachments=[],
                           side=None, background_owner=False, page_call=None)
     try:
         for ask.turn_id in (1, 2):

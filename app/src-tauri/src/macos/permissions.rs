@@ -8,7 +8,6 @@ use objc2::{class, msg_send};
 use objc2_foundation::NSString;
 
 use super::ax;
-use super::ffi::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Microphone {
@@ -78,13 +77,4 @@ pub fn ask_microphone() {
 
 pub fn accessibility(prompt: bool) -> bool {
     ax::trusted(prompt)
-}
-
-pub fn input_monitoring(prompt: bool) -> bool {
-    unsafe {
-        if CGPreflightListenEventAccess() {
-            return true;
-        }
-        prompt && CGRequestListenEventAccess()
-    }
 }

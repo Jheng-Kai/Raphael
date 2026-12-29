@@ -14,7 +14,6 @@ NO_TIMER_S = float("inf")
 CONFIRM_TIMEOUT_MS = round(CONFIRM_TIMEOUT_S * 1000)
 EXPIRED_NOTE = "Nobody answered the owner's approval in time. The action was not done and nothing was executed."
 UNATTENDED_WAIT_S = 30 * 60.0
-UNATTENDED_WAIT_MS = round(UNATTENDED_WAIT_S * 1000)
 _EXPIRED_MEMORY = 64
 
 

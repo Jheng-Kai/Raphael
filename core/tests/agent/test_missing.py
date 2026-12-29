@@ -26,10 +26,10 @@ def test_unknown_is_not_a_missing_key():
     assert missing_for("disabled", "computer").state == "off"
 
 
-async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn, actions):
+async def test_an_unavailable_provider_never_asks_for_an_openrouter_key(conn):
     registry = ProviderRegistry(conn, object(), MemoryKeyStore(), credential=lambda _: MemoryKeyStore())
     registry.settings.set("agent_model", "@removed:chosen")
-    rig = Rig(conn, ProviderRouter(registry, object()), actions)
+    rig = Rig(conn, ProviderRouter(registry, object()))
     try:
         result = await rig.call("agent.ask", {"session_id": "missing", "text": "Hello", "ui_language": "zh-TW", "source": "app"})
         assert "OpenRouter" not in result["text"]

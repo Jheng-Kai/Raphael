@@ -264,7 +264,6 @@ async def test_a_background_always_for_t2_still_asks_on_the_same_tool_at_t3(conn
 @pytest.mark.parametrize("session", ["scheduled", "routine:17:event:changed"])
 @pytest.mark.parametrize("via", ["handoff", "room_post", "ask_member"])
 async def test_routine_handoff_keeps_the_unattended_origin(conn, make_rig, plugins, calls, tmp_path, session, mode, via):
-    from agent.conftest import FakeActions
     from agent.test_service import Rig as Conversation
     from members.test_answering import Team, member
     from raphael_core.members.rooms import RoomsService
@@ -281,7 +280,7 @@ async def test_routine_handoff_keeps_the_unattended_origin(conn, make_rig, plugi
     target = member(team, name="Writer")
     routine = team.members.store.create_routine(member_id=0, title="Daily", prompt="Ask Writer to save the news",
                                                  schedule={"kind": "every", "hours": 1}, next_run_ms=None)
-    agent = Conversation(conn, rig.client, FakeActions(), team=team.members, background=rig.service, gate=rig.gate,
+    agent = Conversation(conn, rig.client, team=team.members, background=rig.service, gate=rig.gate,
                          owner_language=lambda: "en")
     rig.service.use_team(team.members, agent.service.team_tool)
     rooms = RoomsService(conn, members=team.members, background=rig.service, now_ms=rig.wall)
@@ -322,7 +321,7 @@ async def test_routine_handoff_keeps_the_unattended_origin(conn, make_rig, plugi
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
 @pytest.mark.parametrize("session", ["scheduled", "routine:17:event:changed"])
 async def test_routine_ask_member_keeps_the_unattended_origin(conn, make_rig, plugins, calls, tmp_path, session, mode):
-    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.conftest import FakeOpenRouter
     from agent.test_service import Rig as Conversation
     from members.test_answering import Team, member
     from raphael_core.agent.safety import SafetyGuard, SafetyRules
@@ -342,7 +341,7 @@ async def test_routine_ask_member_keeps_the_unattended_origin(conn, make_rig, pl
                                                  schedule={"kind": "every", "hours": 1}, next_run_ms=None)
     target = member(team, name="Researcher")
     client = FakeOpenRouter()
-    agent = Conversation(conn, client, FakeActions(), team=team.members, background=rig.service, owner_language=lambda: "en",
+    agent = Conversation(conn, client, team=team.members, background=rig.service, owner_language=lambda: "en",
                          plugins=plugins.hub, gate=rig.gate)
     rig.service.use_team(team.members, agent.service.team_tool)
     SettingsStore(conn).set("action_mode", mode)
@@ -372,7 +371,7 @@ async def test_routine_ask_member_keeps_the_unattended_origin(conn, make_rig, pl
         assert not any(row["state"] == "waiting" for row in rig.changes())
         assert "approval" in finished.full_report and "Notes" in finished.full_report
         assert len(answers) == 1 and "approval" in answers[0] and "Notes" in answers[0]
-        assert "Save news." in str(rig.client.chat_calls) and not client.decide_calls
+        assert "Save news." in str(rig.client.chat_calls) and not client.json_calls
         assert parent.state == "done" and parent.full_report == "Checked."
         assert parent.tool_calls == 1 and parent.routine_id == routine.id
         runs = await team.members._routine_runs({"routine_id": routine.id})

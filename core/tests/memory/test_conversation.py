@@ -240,7 +240,7 @@ MOMENT = {"date": "2026-10-22", "time": "21:40", "weekday": "Thursday", "utc_off
 
 def prompt_of(conversation, question="please retry"):
     context = conversation.context()
-    return build_user_message(question, MOMENT, context.turns, [], summary=context.summary)
+    return build_user_message(question, MOMENT, context.turns, summary=context.summary)
 
 
 def tool_step(tool, server="Notion", outcome="ok", reason=None):

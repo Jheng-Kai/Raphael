@@ -708,7 +708,6 @@ export const de = {
   "card.pcPayment": "Zahlung in {p0} abschließen, dann Kontrolle zurückgeben",
   "card.pcCaptcha": "Prüfung in {p0} abschließen, dann Kontrolle zurückgeben",
   "card.pcOther": "Diesen Schritt in {p0} übernehmen, dann Kontrolle zurückgeben",
-  "card.pcStill": "Scheint noch nicht fertig; erneut versuchen",
 
   "perm.once": "Einmal erlauben",
   "perm.always": "Immer erlauben",
@@ -1582,7 +1581,6 @@ export const de = {
   "languages.variantsOf": "Schreibweise von {p0}: {p1}",
   "settings.agentKeys": "Raphael fragen",
   "settings.tidyKeys": "Markierten Text überarbeiten",
-  "settings.quickModel": "Raphaels kurze Frage",
   "members.brain": "Gehirn",
   "settings.keyTaken": "Dieses Kürzel wird bereits für {p0} verwendet",
   "home.activeDays": "{p0} aktive Tage",

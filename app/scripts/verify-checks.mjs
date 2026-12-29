@@ -11,8 +11,6 @@ export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map
 
 export const READ_BY_CORE_TESTS = {
   "app/src-tauri/src/commands.rs": ["tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"],
-  "app/src-tauri/src/computer/keys.rs": ["tests/computer/test_safety.py"],
-  "app/src-tauri/src/computer/policy.rs": ["tests/computer/test_safety.py"],
   "app/src-tauri/src/core_process.rs": ["tests/architecture/test_fault_points.py"],
   "app/src/main/api.ts": ["tests/architecture/test_management_coverage.py"],
   "app/src/main/cli-list.ts": ["tests/agent/cli/test_brain_table.py"],

@@ -51,8 +51,8 @@ async def refused(router, key, model) -> str:
     return raised.value.message
 
 
-@pytest.mark.parametrize("key", ["agent_model", "quick_model"])
-async def test_answer_choices_keep_catalog_effort_across_catalog_reload(router, client, key):
+async def test_answer_choices_keep_catalog_effort_across_catalog_reload(router, client):
+    key = "agent_model"
     import copy
     model = copy.deepcopy(RECORDED[0])
     model.update(id="test/reasoner", reasoning={"supported_efforts": ["high", "low", "none"]})

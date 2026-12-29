@@ -96,11 +96,11 @@ for (const scene of scenes) if (['slime-states', 'presence-states-sidebar', 'bus
   scene.steps.splice(freeze < 0 ? scene.steps.length : freeze, 0, { action: 'motion-cost', ...(process.env.LOOK_TRACE==='1'?{measure:{name:'motion-cost',enforce:false}}:{}) });
 }
 scenes.push(...connectApps);
-const FLOAT_SCENES = new Set(['member-delete-ask', 'member-maker', 'context-menu-member', 'composer-model-small', 'composer-model-sources', 'appearance-menu', 'model-choices-answer', 'profile', 'connections-add-menu', 'server-menu', 'connections-delete', 'settings-keys-dialog']);
-export const FLOAT_CARD_SCENES = new Set(['profile', 'appearance', 'models', 'dictation', 'tools', 'safety', 'about', 'usage', 'usage-allowances-chatgpt', 'model-choices-answer', 'model-choices-local', 'chooser-chatgpt-signed-out',
-  'quick-model-menu', 'quick-effort-menu', 'cli-account-disconnect-ask', 'member-maker', 'member-maker-chosen', 'slime-picker', 'member-avatar', 'member-delete-ask', 'context-menu-member', 'foot-account-menu', 'foot-usage-submenu', 'foot-usage-two',
+const FLOAT_SCENES = new Set(['member-delete-ask', 'member-maker', 'context-menu-member', 'composer-model-small', 'composer-model-sources', 'appearance-menu', 'profile', 'connections-add-menu', 'server-menu', 'connections-delete', 'settings-keys-dialog']);
+export const FLOAT_CARD_SCENES = new Set(['profile', 'appearance', 'models', 'dictation', 'tools', 'safety', 'about', 'usage', 'usage-allowances-chatgpt', 'model-choices-local',
+  'cli-account-disconnect-ask', 'member-maker', 'member-maker-chosen', 'slime-picker', 'member-avatar', 'member-delete-ask', 'context-menu-member', 'foot-account-menu', 'foot-usage-submenu', 'foot-usage-two',
   'composer-model-small', 'composer-model-sources', 'composer-model-favorites', 'emoji-picker', 'connections', 'connections-add-menu',
-  'plugins-detail', 'connect-apps', 'connect-apps-more', 'connect-app-oauth', 'connect-app-connected', 'vault-new-login', 'skill-library', 'missing-vision', 'primary-contact-picker', 'settings-chatgpt-row',
+  'plugins-detail', 'connect-apps', 'connect-apps-more', 'connect-app-oauth', 'connect-app-connected', 'vault-new-login', 'skill-library', 'missing-vision', 'primary-contact-picker',
   'template-preview', 'template-review-pages', 'template-export-review', 'details-routine-view', 'room-rename', 'sidebar-owner-crop', 'connections-command', 'connections-edit', 'member-template-gallery', 'missing-provider-repair', 'missing-search-repair', 'settings-keys-dialog']);
 for (const scene of scenes) if (FLOAT_CARD_SCENES.has(scene.name)) scene.steps.push({ action: "check", name: "float-cards" });
 for (const scene of scenes) if (FLOAT_SCENES.has(scene.name)) scene.steps.push({ action: "check", name: "float-surface" });

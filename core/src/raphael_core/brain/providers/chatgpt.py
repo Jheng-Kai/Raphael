@@ -8,7 +8,7 @@ import httpx
 from ..meter import responses as responses_usage
 from ..model_ref import EFFORTS
 from ..openrouter import (
-    ChatTurn, ChatToolCall, Completion, OpenRouterError, TextCompletion, ToolCall, ToolPlan, request_timeout, retry_after_of,
+    ChatTurn, ChatToolCall, Completion, OpenRouterError, TextCompletion, request_timeout, retry_after_of,
 )
 from ..reasoning import split_reasoning
 from ..streams import Packets
@@ -244,12 +244,6 @@ class ChatGPTProvider:
             raise OpenRouterError(200, "invalid_request", "ChatGPT returned invalid structured output") from None
         return Completion(data, result.model, 0.0, result.prompt_tokens, result.completion_tokens, result.latency_ms,
                           usage=result.usage)
-
-    async def plan_tools(self, *, system, user, **kwargs):
-        result = await self.chat_tools(messages=[{"role": "system", "content": system},
-            {"role": "user", "content": user}], _retain_reasoning=False, _cache_key="raphael-planner", **kwargs)
-        return ToolPlan([ToolCall(call.name, call.arguments) for call in result.calls], result.model,
-                        0.0, result.prompt_tokens, result.completion_tokens, result.latency_ms, usage=result.usage)
 
     async def transcribe(self, **kwargs):
         raise OpenRouterError(0, "unsupported", "ChatGPT plan does not support transcription")

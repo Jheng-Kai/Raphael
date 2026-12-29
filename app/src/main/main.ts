@@ -103,7 +103,6 @@ const DEFAULT_DEVICE: DeviceSettings = {
   detailed_analysis: false,
   onboarded: false,
   tour_offered: false,
-  computer_apps: [],
 };
 
 const RESHOW_MS = 1000;
@@ -112,7 +111,7 @@ const RESHOW_MS = 1000;
 const prefersDark = matchMedia("(prefers-color-scheme: dark)");
 const device = new DeviceState(
   DEFAULT_DEVICE,
-  { get: api.deviceSettingsGet, set: api.deviceSettingsSet, removeComputerApp: api.deviceComputerAppRemove },
+  { get: api.deviceSettingsGet, set: api.deviceSettingsSet },
   () => {
     applyTheme();
     setLocale(device.get().ui_language);

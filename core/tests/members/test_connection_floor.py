@@ -92,7 +92,7 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
     rig.settings.set("action_mode", "bypass")
     from raphael_core.agent.service import _Ask
     ordinary = _Ask("chat", "Read a file", "en", source="app")
-    ask = _Ask("quick", "Read a file", "en", source="overlay", quick=True)
+    ask = _Ask("spoken", "Read a file", "en", source="voice")
     loop = SimpleNamespace(response=None)
     cards = []
     followup = SimpleNamespace(loop=None)

@@ -1150,7 +1150,7 @@ async def test_a_side_permission_expires_like_the_main_one_after_restart(owner, 
     await rig.service.aclose()
     from raphael_core.agent.permissions import PermissionCards
     from .test_service import Rig
-    resumed = Rig(rig.conn, client, rig.actions, permissions=PermissionCards(rig.conn))
+    resumed = Rig(rig.conn, client, permissions=PermissionCards(rig.conn))
     try:
         [reopened] = await read(resumed, key)
         assert reopened["state"] != "waiting"
@@ -1386,30 +1386,6 @@ async def test_a_member_draft_is_reviewed_and_edited_in_the_side_chat(make_rig, 
         assert row["state"] == "done" and "review" not in row["turn"]
     finally:
         await team.memory.aclose()
-
-
-async def test_a_side_request_cannot_borrow_or_displace_control_of_the_owners_desktop(client, make_rig):
-    from computer.conftest import FakeShell, calculator, call, reply, windows
-    from raphael_core.computer.run import ComputerRuns
-    shell = FakeShell()
-    shell.handlers.update(apps=windows(), look=calculator())
-    runs = ComputerRuns(shell.bridge)
-    rig = make_rig(computer=runs)
-    rig.settings.set("action_mode", "ask")
-    request = chat("", use("computer", {"request": "Check the calculator."}))
-    client.chats = [request, reply(call("computer_apps")), reply(call("computer_look", window=7)),
-                    request, chat("I can use the member computer instead."), chat("I can use the member computer instead.")]
-    result = await rig.call("agent.ask", {"session_id": "quick", "source": "overlay", "destination": "quick",
-                                           "ui_language": "en", "text": "Check the calculator on this desktop."})
-    pending = result["confirm"]["id"]
-    current = runs.active
-    shown = list(shell.requests)
-    assert runs.for_question(pending) is current and current
-    key = await ask(rig, "Look at the desktop too.")
-    [response] = await read(rig, key)
-    assert response["answer"] == "I can use the member computer instead."
-    assert shell.requests == shown and runs.for_question(pending) is current and not current.done
-    await rig.call("agent.cancel", {"session_id": current.session_id})
 
 
 async def test_panel_read_waits_for_a_continuation_even_when_a_later_receipt_exists(make_rig, client):

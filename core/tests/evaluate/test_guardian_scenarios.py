@@ -46,12 +46,6 @@ class FakeClient(GuardianFakeClient):
         assert kwargs["schema_name"] == "public_member_template" and kwargs["fallbacks"] == []
         return Completion(public_draft(), kwargs["model"], .001, 10, 10, 1)
 
-    async def decide(self, **kwargs):
-        from raphael_core.brain.openrouter import Decision
-        return Decision(answers={key: {"type": "noul", "noul": float(key == "allow")} for key in kwargs["questions"]},
-                        cost_usd=0, latency_ms=0)
-
-
 def selected(identifier):
     return next(cell for cell in cells() if cell.id == identifier)
 
@@ -94,7 +88,7 @@ async def test_next_step_scenario_checks_the_saved_card(tmp_path, show):
     client = FakeClient([("", [("send_message", arguments)]), ("Private.", [])])
     driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
     try:
-        reasons, _ = await driver.execute(selected("S21.settings-quick.next-step"))
+        reasons, _ = await driver.execute(selected("S21.settings.next-step"))
         assert reasons == ([] if show else ["missing_saved_next_step"])
     finally:
         await driver.aclose()

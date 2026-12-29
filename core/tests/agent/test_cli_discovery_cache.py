@@ -59,7 +59,7 @@ async def test_cold_discovery_runs_off_the_event_loop_and_missing_commands_are_c
         await brains.aclose()
 
 
-async def test_newly_available_cli_fills_the_answer_and_quick_questions_but_never_the_tidying(conn, tmp_path, monkeypatch):
+async def test_newly_available_cli_fills_the_answer_but_never_the_tidying(conn, tmp_path, monkeypatch):
     from raphael_core.brain.settings import SettingsStore
     settings = SettingsStore(conn)
     notices = []
@@ -75,8 +75,7 @@ async def test_newly_available_cli_fills_the_answer_and_quick_questions_but_neve
         await brains.list()
         await brains.list()
         assert settings.get("agent_model") == "cli:codex:large"
-        assert settings.get("quick_model") == "cli:codex:mini"
         assert settings.get("cleanup_model") == settings.get("stt_cloud_model") == ""
-        assert notices == [("models.filled", {"source": "Codex CLI", "roles": ["answer", "quick"]})]
+        assert notices == [("models.filled", {"source": "Codex CLI", "roles": ["answer"]})]
     finally:
         await brains.aclose()

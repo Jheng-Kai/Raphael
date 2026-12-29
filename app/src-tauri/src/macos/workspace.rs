@@ -79,30 +79,3 @@ pub fn activate(pid: i32) -> bool {
         unsafe { msg_send![&*running, activateWithOptions: options] }
     })
 }
-
-pub fn own_pid() -> i32 {
-    std::process::id() as i32
-}
-
-pub fn regular_apps() -> Vec<i32> {
-    autoreleasepool(|_| {
-        let class: &AnyClass = class!(NSWorkspace);
-        let mut pids = Vec::new();
-        unsafe {
-            let workspace: Retained<AnyObject> = msg_send![class, sharedWorkspace];
-            let list: Retained<AnyObject> = msg_send![&*workspace, runningApplications];
-            let count: usize = msg_send![&*list, count];
-            for index in 0..count {
-                let running: Retained<AnyObject> = msg_send![&*list, objectAtIndex: index];
-                let policy: isize = msg_send![&*running, activationPolicy];
-                if policy == 0 {
-                    let pid: i32 = msg_send![&*running, processIdentifier];
-                    if pid > 0 {
-                        pids.push(pid);
-                    }
-                }
-            }
-        }
-        pids
-    })
-}

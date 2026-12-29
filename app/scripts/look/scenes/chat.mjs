@@ -43,10 +43,10 @@ const mailCard = '[data-mail-card="mail-1"]';
 const mailField = field => `${mailCard} [data-mail-field="${field}"]`;
 const primaryMenu = (id = 1) => [{ action: "member-column", collapsed: false }, click(`.mb-col [data-member-more="${id}"]`), click('#app-popover [data-pick="primary"]'), wait(".mb-dialog.mb-primary-picker")];
 const adminDraftEdits = [wait('.draft-panel:not([hidden])'), type('[data-draft-group="group-1"]', "工作室"), click('[data-draft-id="draft-1"] [data-draft-act="more"]'), type('[data-draft-id="draft-1"] [data-draft-field="role"]', "首席營運長"), click('[data-draft-id="draft-3"] [data-draft-act="remove"]'), check("member-draft-edit")];
-const quickOpen = [wait('.tn[data-id="90"]')];
-const quickAnswer = { id: 91, session_id: "look-quick-umbrella", member_id: 0, conversation_id: 1, created_at_ms: 1792807188000,
+const spokenOpen = [wait('.tn[data-id="90"]')];
+const spokenAnswer = { id: 91, session_id: "look-spoken-umbrella", member_id: 0, conversation_id: 1, created_at_ms: 1792807188000,
   question: "明天早上要帶傘嗎？", route: "answer", source: "voice", prefix: "答", text: "明天早上降雨機率七成，出門記得帶傘。",
-  detail: null, status: "done", cost_usd: 0.0008, model: "openai/gpt-6-luna", steps: [], attachments: [],
+  detail: null, status: "done", cost_usd: 0.0008, model: "openai/gpt-6-sol", steps: [], attachments: [],
   messages: [{ seq: 1, kind: "progress", text: "《告。正在查看明天早上的天氣。》", at_ms: 1792807189000 }] };
 const memberWork = { id: 502, session_id: "look-member-work", member_id: 1, conversation_id: 11, created_at_ms: 1792807154000,
   question: "把每週報告改到星期五，再看一下筆記。", route: "answer", source: "app", prefix: "", text: "已改到星期五早上九點。",
@@ -65,7 +65,7 @@ const endingTurn = { ...memberWork, id: 503, status: "cancelled", question: "核
 const stopSlot = [wait('.composer[data-task-state]:not([data-task-state="idle"]) .cmp-stop svg'), check("composer-stop-slot")];
 const pendingReply = [type('.cmp-input', "請整理這週的研究重點。"), key("Enter"), rosterRefresh, ...stopSlot, check("pending-work")];
 const voiceReply = [{ action: "main-event", event: { type: "Dictation", phase: "listening", agent: true, member_id: 0 } },
-  { action: "main-event", event: { type: "Dictation", phase: "processing", agent: true, member_id: 0 } }, ...quickOpen, rosterRefresh, ...stopSlot, check("pending-work")];
+  { action: "main-event", event: { type: "Dictation", phase: "processing", agent: true, member_id: 0 } }, ...spokenOpen, rosterRefresh, ...stopSlot, check("pending-work")];
 export default [
   scene("composer-typing-performance", "Typing and keyboard completion stay responsive with a full skill library and long history", [
     wait('.page-agent:not([hidden]) .thread [data-id="10399"]'),
@@ -77,8 +77,8 @@ export default [
   scene("composer-stop-pending-result", "Stop cancels the pending request once without starting voice", [...pendingReply, click('.cmp-stop'), wait('.composer[data-task-state="idle"] .cmp-voice svg.i'), check("composer-stop-pending-result")], { stopPending: true }),
   scene("composer-stop-voice", "Alt+Space processing remains stoppable as its transcript replaces recognition",
     [...voiceReply, { action: "main-event", event: { type: "AgentTurn", turn_id: 91, member_id: 0 } },
-      wait('.tn[data-id="91"] .live-presence'), check("quick-question-transcript")],
-    { stopVoice: true, arrivals: [{ ...quickAnswer, created_at_ms: null, status: "running", prefix: "", text: "", model: null, messages: [] }] }),
+      wait('.tn[data-id="91"] .live-presence'), check("spoken-question-transcript")],
+    { stopVoice: true, arrivals: [{ ...spokenAnswer, created_at_ms: null, status: "running", prefix: "", text: "", model: null, messages: [] }] }),
   scene("composer-stop-voice-result", "Stop ends native voice processing before a turn exists", [...voiceReply, key("Escape"), check("cancel-recording-result"), wait('.composer[data-task-state="idle"] .cmp-voice svg.i'), check("composer-stop-voice-result")], { stopVoice: true }),
   scene("composer-stop-member", "A member voice reply shows Stop before the turn announcement", [member(1),
     { action: "main-event", event: { type: "Dictation", phase: "processing", agent: true, member_id: 1 } }, rosterRefresh, ...stopSlot, check("pending-work")], { stopVoice: true, stopVoiceMember: 1 }),
@@ -109,15 +109,15 @@ export default [
   scene("admin-draft-apply-result", "Apply settles once and updates the member column", [...adminDraftEdits, click('[data-draft-act="confirm"]'), wait('.draft-done'), click('[data-act="draft-done"]'), check("admin-edited-result")], { adminApproval: "draft" }),
   scene("live-scenario-owner-view", "Guardian S17 owner-visible failure and separate public work", [check("conversation-design"), check("live-scenario-owner-view")], { liveScenarioOwnerView: true }),
   scene("raphael-one-conversation", "Raphael's one conversation holds what was typed to it and what was said at the key together; its panel lists no conversation", [{ action: "open-details" }, wait('.mb-det:not([hidden]) .mb-panel-routines'), wait('.tn[data-id="90"]'), check("raphael-one-conversation")]),
-  scene("quick-question-result", "An Alt+Space answer arrives in Raphael's one conversation, answered by the quick model",
-    [...quickOpen, { action: "main-event", event: { type: "AgentTurn", turn_id: 91, member_id: 0 } }, wait('.tn[data-id="91"] .ra .chat-message[data-reply]'), check("quick-question-result")],
-    { arrivals: [quickAnswer] }),
-  scene("raphael-typed-asks", "Typed questions name Raphael's one conversation and no quick destination, and the thread holds them with the Alt+Space question",
+  scene("spoken-question-result", "An Alt+Space answer arrives in Raphael's one conversation, answered by the conversation model",
+    [...spokenOpen, { action: "main-event", event: { type: "AgentTurn", turn_id: 91, member_id: 0 } }, wait('.tn[data-id="91"] .ra .chat-message[data-reply]'), check("spoken-question-result")],
+    { arrivals: [spokenAnswer] }),
+  scene("raphael-typed-asks", "Typed questions name Raphael's one conversation, and the thread holds them with the Alt+Space question",
     [type(".composer .cmp-input", "整理這週的研究重點"), click(".cmp-send"),
-      ...quickOpen, type(".composer .cmp-input", "那明天呢？"), click(".cmp-send"), check("raphael-typed-asks")]),
-  scene("quick-stop", "Stop beside the microphone takes back a running quick question no bubble answered yet and leaves what was typed before it alone",
-    [...quickOpen, wait('.composer[data-task-state="running"] .cmp-stop'), click('.composer[data-task-state="running"] .cmp-stop'),
-      waitGone('.tn[data-id="90"]'), check("quick-stop")], { quickRunning: true }),
+      ...spokenOpen, type(".composer .cmp-input", "那明天呢？"), click(".cmp-send"), check("raphael-typed-asks")]),
+  scene("spoken-stop", "Stop beside the microphone takes back a running spoken question no bubble answered yet and leaves what was typed before it alone",
+    [...spokenOpen, wait('.composer[data-task-state="running"] .cmp-stop'), click('.composer[data-task-state="running"] .cmp-stop'),
+      waitGone('.tn[data-id="90"]'), check("spoken-stop")], { spokenRunning: true }),
   scene("chat-connect-gmail", "A task in Raphael's chat that needs Gmail shows Gmail's connector card below its reply",
     [wait('[data-connector="card-gmail"]'), check("connector-card")], { connectorCard: "gmail" }),
   scene("chat-connect-calendar", "A task in a member's chat that needs Google Calendar shows its connector card there",
@@ -209,10 +209,10 @@ export default [
       wait('[data-secret-card="card-notion"][data-card-error="resume_failed"]'), check("secret-saved-not-resumed")], { secretCard: "notion", resumeFails: true }),
   scene("chat-computer-takeover", "A sign-in request opens the member side panel while chat keeps one centered event",
     [member(1), wait('[data-card-desktop-screen] iframe:not([hidden])'), check("computer-takeover")], { running:"fresh", runningMember:1, desktop:{state:"running",ready:true,control:"member",works:[{id:"private-computer-task",request_id:"private-takeover-request",turn_id:2,state:"waiting_control",tool:"get_desktop_state",reason:"sign_in"}] } }),
-  scene("chat-human-control", "我完成了 pressed before the sign-in is done: the form is still there, so the computer stays the owner's and the card says so",
-    [member(1), wait(pcCard), click(`${pcCard} [data-act="card-done"]`), wait(`${pcCard}[data-card-note="still"]`), check("pc-human-control")], { computerCard: "signin" }),
+  scene("chat-human-control", "A sign-in card says which window to use and offers to take over or return control",
+    [member(1), wait(pcCard), check("pc-takeover")], { computerCard: "signin" }),
   scene("chat-handback", "我完成了 after the sign-in: the computer goes back, the card goes away and the member gives its reply",
-    [member(1), wait(pcCard), click(`${pcCard} [data-act="card-done"]`), waitGone(pcCard), wait('.tn[data-id="141"] .message-text'), check("pc-handback")], { computerCard: "signin", signedIn: true }),
+    [member(1), wait(pcCard), click(`${pcCard} [data-act="card-done"]`), waitGone(pcCard), wait('.tn[data-id="141"] .message-text'), check("pc-handback")], { computerCard: "signin" }),
   scene("local-permission-card", "A step that needs the owner's yes shows a permission card in the chat: the exact action, 拒絕, 一律允許 and 允許一次, and the gold card stays away",
     [wait(permCard("perm-gmail")), check("local-permission-card")], { permissionCard: "tool" }),
   scene("permission-detail-label", "Permission detail labels keep one line beside a wrapping value", [wait("[data-permission-card] .approval-value"), check("permission-detail-label")], { permissionCard: "tool" }),

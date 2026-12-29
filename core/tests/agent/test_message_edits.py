@@ -8,14 +8,14 @@ from raphael_core.background.tasks import TaskStore
 from raphael_core.protocol import RpcError
 from raphael_core.services.attachment_store import AttachmentStore, attachment_access, turn_scope
 from raphael_core.services.attachments import Attachment
-from .conftest import FakeActions, FakeOpenRouter
+from .conftest import FakeOpenRouter
 from .test_service import Rig, make_rig  # noqa: F401
 from .test_narration import chat
 
 
 @pytest.fixture
 async def rig(conn):
-    made = Rig(conn, FakeOpenRouter(), FakeActions())
+    made = Rig(conn, FakeOpenRouter())
     yield made
     await made.aclose()
 

@@ -17,9 +17,9 @@ async def test_instructions_that_name_a_tool_a_run_does_not_have_are_refused_wit
     rig.background.routine_tool_names = lambda member_id: HAS
     member = rig.service.store.create_member(name="蛋博士", role="健檢")
     with pytest.raises(RpcError) as raised:
-        await create(rig, member, "Call `team_overview`, then team_work(), then `copy_text` and report.")
+        await create(rig, member, "Call `team_overview`, then team_work(), then `member_create` and report.")
     told = raised.value.message
-    assert "team_overview" in told and "team_work" in told and "copy_text" in told
+    assert "team_overview" in told and "team_work" in told and "member_create" in told
     assert "self_check" in told and "show_page" in told, "the tools that exist are listed"
     assert rig.service.store.routines(member.id) == []
 
@@ -40,8 +40,8 @@ async def test_editing_the_instructions_is_checked_the_same_way_and_a_switch_is_
     member = rig.service.store.create_member(name="蛋博士", role="健檢")
     routine = (await create(rig, member, "Use self_check and report."))["routine"]
     with pytest.raises(RpcError) as raised:
-        await rig.service.routine_tool(member.id, "routine_update", {"id": routine["id"], "prompt": "Run `lock_screen` first."})
-    assert "lock_screen" in raised.value.message
+        await rig.service.routine_tool(member.id, "routine_update", {"id": routine["id"], "prompt": "Run `team_work` first."})
+    assert "team_work" in raised.value.message
     paused = await rig.service.routine_tool(member.id, "routine_update", {"id": routine["id"], "enabled": False})
     assert paused["routine"]["enabled"] is False
 

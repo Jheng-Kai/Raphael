@@ -34,13 +34,13 @@ def test_only_main_can_lazily_create_a_standard_conversation(conn):
         conn.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms) VALUES(1,'Duplicate',1,1)")
 
 
-async def test_quick_reads_what_the_main_conversation_holds_because_it_is_the_same_conversation(make_rig, client):
+async def test_spoken_and_typed_messages_share_one_main_conversation(make_rig, client):
     rig = make_rig()
     first = rig.service.conversations.get(rig.service.conversations.main())
     client.chats.append(chat('{"prefix":"Answer","text":"Saved secret","detail":""}'))
     await rig.call("agent.ask", {"session_id": "one", "text": "Remember the cobalt elephant", "source": "app", "ui_language": "en", "conversation_id": first["id"]})
     client.chats.append(chat('{"prefix":"Answer","text":"Hello","detail":""}'))
-    await rig.call("agent.ask", {"session_id": "two", "text": "Hello", "source": "app", "ui_language": "en", "destination": "quick"})
+    await rig.call("agent.ask", {"session_id": "two", "text": "Hello", "source": "voice", "ui_language": "en"})
     assert "cobalt elephant" in json.dumps(client.chat_calls[-1])
     first_turns = await rig.call("agent.history.list", {"conversation_id": first["id"]})
     assert [turn["question"] for turn in first_turns["turns"]] == ["Hello", "Remember the cobalt elephant"]
@@ -130,7 +130,7 @@ async def test_list_has_one_main_for_a_member_and_for_raphael(make_rig):
     assert {(c["id"], c["kind"]) for c in (await rig.call("conversations.list"))["conversations"]} == {(chief, "standard")}
 
 
-async def test_listing_raphael_lazily_makes_its_one_conversation_and_never_a_quick_one(make_rig):
+async def test_listing_raphael_lazily_makes_its_one_main_conversation(make_rig):
     rig = make_rig()
     listed = (await rig.call("conversations.list"))["conversations"]
     assert [c["kind"] for c in listed] == ["standard"]
@@ -180,11 +180,12 @@ async def test_a_message_deleted_while_it_waits_its_turn_stays_deleted_and_is_ne
     assert client.chat_calls == []
 
 
-async def test_owner_context_reaches_main_conversation_and_desktop_context(make_rig, client):
+@pytest.mark.parametrize("source", ["app", "voice"])
+async def test_owner_context_reaches_the_main_conversation(make_rig, client, source):
     rig = make_rig()
     rig.settings.set('owner_name', 'Named Owner')
     conversation = rig.service.conversations.get(rig.service.conversations.main())
     client.chats.append(chat('{"prefix":"Answer","text":"Hello","detail":""}'))
-    await rig.call('agent.ask', {'session_id':'named-owner','text':'Hello','source':'app','ui_language':'en','conversation_id':conversation['id']})
+    await rig.call('agent.ask', {'session_id':'named-owner','text':'Hello','source':source,'ui_language':'en','conversation_id':conversation['id']})
     assert 'Named Owner' in json.dumps(client.chat_calls[-1])
-    assert '<owner_context>' in rig.service._before_run(conversation_id=conversation['id'])
+    assert '<owner_context>' in json.dumps(client.chat_calls[-1])

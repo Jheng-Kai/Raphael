@@ -708,7 +708,6 @@ export const zhCN = {
   "card.pcPayment": "请在「{p0}」完成付款，完成后交还控制",
   "card.pcCaptcha": "请在「{p0}」完成验证，完成后交还控制",
   "card.pcOther": "请在「{p0}」接手这一步，完成后交还控制",
-  "card.pcStill": "看起来还没完成，请再试一次",
 
   "perm.once": "允许一次",
   "perm.always": "一律允许",
@@ -1582,7 +1581,6 @@ export const zhCN = {
   "languages.variantsOf": "{p0}的写法：{p1}",
   "settings.agentKeys": "问拉斐尔",
   "settings.tidyKeys": "整理所选文字",
-  "settings.quickModel": "拉斐尔的快速提问",
   "members.brain": "大脑",
   "settings.keyTaken": "这组按键已经是「{p0}」的快捷键",
   "home.activeDays": "活跃 {p0} 天",

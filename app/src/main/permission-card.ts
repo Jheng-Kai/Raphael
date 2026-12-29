@@ -75,7 +75,7 @@ const reportPermissions = (turn: AgentTurn, member?: string): string =>
 
 export function permissionCardsHTML(turn: AgentTurn, answerable: (id: string) => boolean = () => true, memberName?: string): string {
   return (turn.permissions ?? []).filter(card => card.id !== turn.review?.id && waitsForYes(card)).map(card =>
-    permissionCardHTML(card, card.source === "run" || answerable(card.id), memberName)).join("") + reportPermissions(turn, memberName);
+    permissionCardHTML(card, answerable(card.id), memberName)).join("") + reportPermissions(turn, memberName);
 }
 
 export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuestion) => boolean, replies: readonly { seq: number; at_ms: number }[], memberName?: string): (beforeSeq: number) => string {

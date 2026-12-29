@@ -852,7 +852,7 @@ conversation laid over it take the composer's sides (`--pa-dock-x`); the search 
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
-main-entry scene. The selected matrix covers the private, quick,
+main-entry scene. The selected matrix covers the private,
 group, side-thread and members' conversations, the search field, and the empty and details states:
 
 ```powershell
@@ -932,7 +932,7 @@ npm run look -- waiting-key waiting-key-raphael owner-question-pending owner-que
 
 ## Retired voice features
 
-There are no voice calls, spoken Alt+Space answers, per-member voice settings or `generate_audio`.
+There are no voice calls, answers read aloud at Raphael's shortcut, per-member voice settings or `generate_audio`.
 Every composer keeps the microphone beside Send or task Stop. Dictate by click, hold or key with text, a picture and work in progress (R-UI-106).
 An audio file the owner or a connection sends plays in the shared audio card. Stored legacy `tts_*`
 rows stay unread (core/tests/test_no_voice.py, R-BATCH-03). Read aloud and `text_to_speech` follow R-TTS-01.
@@ -1249,7 +1249,7 @@ and model/cost (including separate media billing) stay in the small footer.
 Core `agent/actions.py` is a deterministic three-language table. Sanitized action
 records are `event` messages with type `action` inside agent_messages, never step
 metadata. API tools and CLI MCP use AgentService's shared execute boundary;
-fast planned calls use _make_call; background tools and resumed approvals use
+a turn's calls use _make_call; background tools and resumed approvals use
 TaskRun. History/model and search readers discard these records. Activity-only
 turn notifications refresh the window without unread or room delivery. The animation and the present step continue between complete messages. Background chat sends are stored as messages and routine sends form the report.
 
@@ -1300,8 +1300,7 @@ in test_action_sentences.py, test_harness.py and background/test_service.py;
 work-line.test.ts covers precedence, text-only patches, escaping and detail.
 
 The offline fixtures prove rendered behavior only. Native CLI operations that bypass Raphael
-MCP, and legacy quick-voice computer runs before a conversation turn exists,
-cannot supply argument-aware sentences through these boundaries; their existing
+MCP cannot supply argument-aware sentences through these boundaries; their existing
 activity labels remain the fallback.
 
 ## Member media
@@ -1328,11 +1327,11 @@ npm run look -- dataset-table dataset-chart --theme both --width 1120,720,1920x1
 ```
 
 ```powershell
-npm run look -- media-models-unset media-models-set media-models-menu media-models-codex generated-image generated-video generated-image-missing generated-video-missing generated-image-repair generated-video-repair generated-video-running generated-video-cancelled quick-model-menu running --theme both --width 1120,720,1920x1080
+npm run look -- media-models-unset media-models-set media-models-menu media-models-codex generated-image generated-video generated-image-missing generated-video-missing generated-image-repair generated-video-repair generated-video-running generated-video-cancelled running --theme both --width 1120,720,1920x1080
 ```
 
 Inspect all sheets and full-size controls at both themes and all selected viewports.
-Compare media rows/pickers with quick-model-menu, stored image and video with each other,
+Compare media rows/pickers with model-choices-cleanup, stored image and video with each other,
 running video with running, and inline repairs with each other. Fixture
 prices and media do not prove live billing, provider compatibility, native playback or
 external design acceptance.
@@ -1345,7 +1344,7 @@ The ChatGPT plan's [OAuth route](https://developers.openai.com/siwc/token-sharin
 covered by the unit case that every tool in `CLIS` resolves to its maker's mark under its id and its lowercased name; their sources appear in the
 answer picker only. Core tests cover the Windows launcher order and login-status diagnostics, including a ChatGPT login with no credential file. Live Codex drawing is a separate check.
 
-`price-parts` (R-MODEL-06) runs in `media-models-unset`, `media-models-set` and `media-models-menu` (and in `models`, `quick-model-menu` and `model-choices-*`):
+`price-parts` (R-MODEL-06) runs in `media-models-unset`, `media-models-set` and `media-models-menu` (and in `models` and `model-choices-*`):
 a price is parts joined by 「 · 」 and no part is broken across lines while a line of its row could hold it, measured from the client rects of each part's own
 text, and a short model name is never cut by its price. Inspect Gemini Image's row (the longest price) at 720 and 1120 wide, in the picker and in the
 rows of Settings, and with `--locale es` and `--locale pt-BR` (the longest prices); the composer's model menu keeps a price on one line.
@@ -1383,7 +1382,7 @@ caller timeout. A failed answer names the selected model, a localized failure an
 an actionable next step; successful history records the actual answering model.
 
 Focused evidence: core/tests/agent/test_composio.py (21), test_persona.py (121),
-test_model_choice.py (11), test_service.py (174), test_routing.py (111),
+test_model_choice.py (11), test_service.py (174),
 core/tests/test_connectors.py (91), core/tests/brain/test_provider_registry.py (26),
 test_providers_more.py (48). All use fakes or mock transports.
 
@@ -1435,8 +1434,8 @@ the folded summaries and CLI sessions go, and a partial unique index keeps one s
 conversation per member; Raphael's quick conversation is folded into its main one by schema 102 (R-RAPHAEL-04). The core, the shell allowlist, the management tools and the
 look mock have no `conversations.create`,
 `.rename` or `.delete`; `list` and `clear` exist in the core (Settings' data section clears Raphael's conversation), and no menu of the conversation
-calls `clear`. No panel lists conversations, Raphael's included: it has the one, and its
-Alt+Space questions are turns of it. The header names only the member. Raphael's header has no ⋯: its right slot, where a
+calls `clear`. No panel lists conversations, Raphael's included: it has the one, and what
+is said at its shortcut is a turn of it. The header names only the member. Raphael's header has no ⋯: its right slot, where a
 slime has its share button, holds only that button, hidden for it (R-UI-183; `raphael-space` asserts the empty slot).
 
 Beside a message stand only the actions used most (R-UI-189, `messageActionsHTML` in timeline.ts): a
@@ -1490,9 +1489,8 @@ a permission card for an action that needs the owner's yes and an editable email
 the owner's yes and writing mail for them below).
 A delivered conversation lists what colleagues asked or handed it as one closed centred line;
 previews, search, unread state and every model read exclude those exchanges and room turns. Room answers stay in their room/thread and have no shortcut into private history.
-Raphael has one conversation, like every member: what is said at Alt+Space and right-Alt voice (the
-`quick` flag, `destination: "quick"`) is written to it beside what is typed, and only how it is answered
-differs (see Quick questions below). Its permanent identity has nothing to clear in its header; individual
+Raphael has one conversation, like every member: what is said at its shortcut (Right Alt+Space) is a voice turn of it
+beside what is typed, answered the same way (see Raphael's shortcut below). Its permanent identity has nothing to clear in its header; individual
 messages are deleted one at a time from their own menus. What is typed names its conversation and never a destination.
 
 ## One waiting line (R-UI-38/42)
@@ -1512,7 +1510,7 @@ The affected scene set includes every private-thread pending/live fixture and th
 pending/Stop result journeys; room speaking rows use a separate room contract.
 
 ```powershell
-npm run look -- composer-stop-pending composer-stop-pending-result composer-stop-roster composer-stop-voice composer-stop-voice-result composer-stop-member composer-stop-navigation composer-stop-background composer-stop-background-result composer-task-stop running running-motion quick-stop raphael-typed-asks --theme both --width 1120,720,1920x1080
+npm run look -- composer-stop-pending composer-stop-pending-result composer-stop-roster composer-stop-voice composer-stop-voice-result composer-stop-member composer-stop-navigation composer-stop-background composer-stop-background-result composer-task-stop running running-motion spoken-stop raphael-typed-asks --theme both --width 1120,720,1920x1080
 ```
 
 Compare full-size `composer-stop-pending` and `running-motion` images in every size and
@@ -1548,14 +1546,14 @@ written. Plan asks as Manual does. Auto runs ordinary work and asks with a card 
 team's things, a write outside the work folder or on a protected path, a command that runs what it downloaded or destroys
 existing work, and, once outside content was read, a connection's change, an upload or a command whose program cannot be
 named; the member may request approval with a short reason (R-AG-SAFETY-01). A routine, an event run and a colleague asked from one
-never wait: a call that needs a yes is skipped and said. A private card at this computer, a desktop step's included,
+never wait: a call that needs a yes is skipped and said. A private card at this computer, one asked for at Raphael's shortcut included,
 waits with no deadline.
 
 ## Driving it with look
 
 ```powershell
 npm run look -- composer-task-stop chat running running-motion empty details raphael-details details-closed --theme both --width 1120,720,1920x1080
-npm run look -- raphael-one-conversation quick-question-result raphael-typed-asks quick-stop --theme both --width 1120,720,1920x1080
+npm run look -- raphael-one-conversation spoken-question-result raphael-typed-asks spoken-stop --theme both --width 1120,720,1920x1080
 npm run look -- live-scenario-owner-view --theme both --width 1120,720,1920x1080
 npm run look -- composer mode mode-bypass-confirm actions reply search search-target tooltip slash-commands --theme both --width 1120,720,1920x1080
 npm run look -- member-composer-empty member-text member-composer-hover conversation-notice --theme both --width 1120,720,1920x1080
@@ -1606,13 +1604,13 @@ cancelled task with no steps and no words draws no line at all (`conversation.ts
 composer and the member's presence go idle. `conversation.test.ts` covers the drawing, `core/tests/background` the endings.
 
 Composer voice processing belongs to the conversation selected when recording began.
-Desktop hotkey voice belongs to Raphael's one conversation, including navigation into it after Alt+Space. Older voice history cannot settle a new
+Desktop hotkey voice belongs to Raphael's one conversation, including navigation into it after Raphael's shortcut. Older voice history cannot settle a new
 question whose own history boundary was not on screen. Running turns read on a fresh page do not
 need a new send event to show Stop. The happy-dom `pages/agent-stop.test.ts` replays native phases,
 running/final turn announcements, roster changes, navigation and delayed ask RPC completion.
 
 ```powershell
-npm run look -- composer-stop-roster composer-stop-pending composer-stop-pending-result composer-stop-voice composer-stop-voice-result composer-stop-member composer-stop-navigation composer-stop-background composer-stop-background-result running running-motion composer-task-stop quick-stop chat empty member-composer-empty member-text --theme both --width 1120,720,1920x1080
+npm run look -- composer-stop-roster composer-stop-pending composer-stop-pending-result composer-stop-voice composer-stop-voice-result composer-stop-member composer-stop-navigation composer-stop-background composer-stop-background-result running running-motion composer-task-stop spoken-stop chat empty member-composer-empty member-text --theme both --width 1120,720,1920x1080
 ```
 
 `composer-stop-slot` requires the Stop glyph beside the microphone and no Send.
@@ -1706,38 +1704,23 @@ a member's exchanges in their recorded delivery conversation as the core does. M
 S04 and S12: offline with honest fake brains on both brain paths and both ways of asking, live on the API
 brain. Rendered fixtures do not prove a live consult.
 
-## Quick questions (P19)
+## Raphael's shortcut (P19)
 
-The Alt+Space hotkey sends `agent.ask` with `destination: "quick"`. Raphael has one conversation, so a quick
-request is written to it like any other turn; `quick` says only how it is answered. Nothing names a destination
-but the key: the page, the composer's voice button and typed words name their conversation and never `quick`, and a
-spoken question to Raphael needs no destination of its own. The core refuses a quick request for another member and
-an ID that is not the member's own conversation. The quick model and effort answer quick turns whatever the
-conversation is (`AgentService._ask_settings`), CLI quick turns keep their own native session per model, and each turn
-records the model that actually answered (Raphael's face tooltip). A new request, quick or typed, replaces the YES/NO
-questions waiting in the conversation. A spoken answer with public progress has no reply message: the thread shows its
-text after the work line. Once speech recognition returns words, the core records the spoken question as running and
-announces it with `agent.turn`; the thread replaces the recognition placeholder with the question and its live presence
-while the answer is pending (R-AG-06). A quick question is the one turn that drives the owner's own screen (R-PC-01):
-the fast router, the commands to open, lock or copy and the desktop run are its alone, and a typed turn goes to the narrated
-harness with none of them; the hidden local commands are every turn's, with the card (R-PC-02).
+Right Alt+Space is one more way to speak in Raphael's one conversation (R-RAPHAEL-02). The shell records and recognises the
+words and sends `agent.ask` as the microphone of that conversation's message box does. The turn has the conversation's own
+model, effort, prompt, tools, permission mode, cards, buttons and queue, and no time limit of its own. Only where the answer
+also shows differs: the overlay greets, listens, shows the progress and gives the answer (R-AG-04, R-AG-05).
 
-```powershell
-npm run look -- composer-stop-voice quick-question-result raphael-typed-asks raphael-one-conversation quick-stop quick-model-selection --theme both --width 1120,720,1920x1080
-```
+Once speech recognition returns words, the core records the question as running and announces it with `agent.turn`; the
+thread replaces the recognition placeholder with the question and its live presence while the answer is pending (R-AG-06).
+A question that joins running work closes the overlay, and one that waits on a card leaves the overlay's thinking state
+while the card waits in the conversation. A newer question replaces an older answer the overlay still holds (R-VC-03).
 
-`composer-stop-voice` announces a running Alt+Space turn during recognition, and checks the question, live presence,
-and disappearance of the recognition placeholder. `quick-question-result` announces an Alt+Space answer through the native
-`AgentTurn` event in Raphael's conversation and checks its answer and quick model. `raphael-typed-asks` sends two typed
-questions through the real composer and checks that each names the conversation and no destination at the native boundary, and
-that the thread holds them with the Alt+Space question. `raphael-one-conversation` opens Raphael's panel and checks that it lists no
-conversation and that the typed work and the Alt+Space question are one thread. `quick-stop` presses Stop in the composer slot on a
-running quick question no bubble answered yet; it leaves the thread and its words return to the composer (R-UI-190), and what was
-typed before it is untouched. `quick-model-selection` (Settings › Models)
-picks a Codex model and High effort for quick questions, both inside the model chooser, and checks that Raphael's answer model stays;
-`quick-model-menu` and `quick-effort-menu` cover the quick model chooser and its effort row. Rendered fixtures do not prove the native
-hotkey, routing or a live model: core tests and Guardian S16 (the quick and the answer model in one conversation, each reading the other's
-words) cover those, and the native Alt+Space entry needs its own live check.
+Check that the words said at the shortcut and the words typed read as one thread on one model, that a request that needs a
+yes shows its card there in Manual, and that nothing said there moves the pointer or presses a key on this computer
+(R-PC-01). Offline: `core/tests/agent/test_voice_route.py`,
+`core/tests/agent/test_spoken_questions.py`, `app/src-tauri/src/dictation.rs`. Rendered fixtures do not
+prove the native key: it needs its own live check.
 
 ## Raphael's guided tour (R-RAPHAEL-05)
 
@@ -1800,7 +1783,7 @@ authorized smoke, and Instagram (P08d) keeps the parent S14 open.
 ## Handing a key or the computer to the owner from the chat (P08b)
 
 Two more cards pause the task that asked for them, in a private chat typed at this computer (Raphael's or a member's),
-and resume it once. A room, an exchange between members, a quick question, a spoken request and a message from a phone
+and resume it once. A room, an exchange between members and a message from a phone
 never get either, and never carry their payload.
 
 **The secret card.** A connection of the owner's own declares a secret (a header or an environment variable) that the
@@ -1816,23 +1799,14 @@ the failed attempt did. A replayed save does not touch the vault and resumes not
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
 Close a key or login card while the opening turn runs. Check `ownerQuestion.left`, one closure notice to the member and its next unrelated action. A saved card keeps `cards.done`. Compare `secret-card.test.ts` and `core/tests/test_chat_setup_share.py`.
 
-**The watch on the owner's input (macOS).** A run on the owner's PC is operated only while the owner's key presses and mouse
-reach the shell's watch (`computer/watch.rs`), so that any input of theirs, Esc included, stops it (R-COMP-WATCH-02). macOS takes the events it does not
-allow out of an event tap and refuses only a tap left with none: without Input Monitoring a tap of keys and mouse is made
-and sees the mouse alone. The watch first makes a tap of the keys alone (`keys_delivered`); without it no run starts, every
-request fails with `watch`, and the core says `computer_watch` (allow Raphael under Input Monitoring) (R-COMP-WATCH-01).
-
-**The computer card.** A computer task (`computer`) that reaches a password field, a sign-in or a payment does not end
-with the hand-off line: it pauses and the turn shows `card.pcTitle` ("Computer") · `desktop.operating` ("You are in control") with `card.pcSignIn` ("Sign in to your account in Google Chrome, then hand control back"),
-Stop and the primary `card.pcDone` ("I'm done"). The computer is the owner's own PC, so the card names the window to use and there is no
-open-computer step. While the owner has it the run holds a human lease: it takes itself off the desktop (the overlay and the
-watch on the owner's input are down) and asks the shell for no look, step or key, and the owner's own input ends
-nothing. `card.pcDone` (`integrations.card_done`) answers at once and gives the computer back, once: the run looks at the
-windows again, checks that the form is gone (once; when it is still there the card says `card.pcStill` ("That does not look done yet; try again") and the
-computer stays the owner's), and carries on with the same task, repeating nothing. When the run resumes in its thread, the card leaves and the member's messages remain. Stop (`integrations.card_stop`), Stop, a newer
-computer task, the time (30 minutes) and closing end the run; a replayed `card.pcDone`, the app closing or the core
-restarting (the stale card is gone) never resume it or give control back by themselves. Spoken, quick and room runs keep
-the hand-off line. A step that needs a yes after the owner gave the computer back asks in a permission card (below).
+**The computer card.** A page in Raphael Chrome that reaches a password field, a sign-in or a payment does not end the
+work: it pauses and the turn shows `card.pcTitle` ("Computer") · `desktop.operating` ("You are in control") with `card.pcSignIn` ("Sign in to your account in Google Chrome, then hand control back"),
+Stop and the primary `card.pcDone` ("I'm done"). The page is on the owner's own PC, so the card names the window to use and there is no
+open-computer step. While the owner has the page the member reads, clicks and types nothing in it.
+`card.pcDone` (`integrations.card_done`) answers at once and gives the page back, once, and the member carries on with the
+same task, repeating nothing. When the work resumes in its thread, the card leaves and the member's messages remain. Stop (`integrations.card_stop`), the time (30 minutes) and closing end the
+wait; a replayed `card.pcDone`, the app closing or the core restarting (the stale card is gone) never resume it or give
+control back by themselves.
 
 ```powershell
 npm run look -- chat-secret-masked chat-secret-saved-not-resumed chat-computer-takeover chat-human-control chat-handback --theme both --width 1120,720,1920x1080
@@ -1842,9 +1816,7 @@ The scenes press the real card buttons and type a made-up key into the real mask
 cards' states as the core does and receives the key in `integrations.card_save` only (the rendered checks scan the page
 and every call for it). They cannot prove the vault, a sign-in or a desktop. Core tests (`core/tests/test_secret_cards.py`,
 `core/tests/computer/test_handback*.py`) and Guardian `S15.secret` run the production cards and a recorded
-MCP server that opens only to the saved key, on both brain paths. `S15.computer` (the owner's turn at a sign-in on their
-desktop) does not exist (R-PC-01): that desktop is a quick question's alone, which shows no card.
-`S15.permission` (below) is the other half of S15. A real key and a real sign-in stay authorized native
+MCP server that opens only to the saved key, on both brain paths. `S15.permission` (below) is the other half of S15. A real key and a real sign-in stay authorized native
 smokes: type a test key into the card, read the connection's result, and sign in on an isolated test account.
 
 ## Asking the owner's yes and writing mail for them (P08c)
@@ -1856,8 +1828,7 @@ R-CARD-28: the shell hears of a question from the reply of its own `agent.ask` o
 core/tests/members/test_setup_chain.py, core/tests/agent/test_pages.py, app/src-tauri/src/dictation/tests/asked.rs.
 
 **The permission card.** When the gate says an action needs the owner's yes (a connection's tool that changes something
-while `chat.modeAsk` is on or a rule of theirs says to ask first, the first use of an app on the computer, a step on it that sends,
-deletes or buys), a private chat typed at this computer shows a card in that turn as well as the overlay's question. Its
+while `chat.modeAsk` is on or a rule of theirs says to ask first), a private chat typed at this computer shows a card in that turn as well as the overlay's question. Its
 title names the requesting member, action and target. The area and state share the heading. The place, actual command or fields and known consequences stand above the existing answers. Where a standing answer is offered, the primary button says `perm.once`. Otherwise it says `local.allow`.
 The question is the one `agent.confirm` has always answered (the shell holds it); the card follows it
 (`agent.permissions`) and the docked question stays away while its own card waits. One decision still releases just that call. Firm confirmation keeps one press. A management batch with repeated actions names their targets in one row, a mixed batch names each change.
@@ -1866,15 +1837,13 @@ three lines), admin-delete-many-approved. `perm.always` keeps a narrow rule for 
 tool (`safety_rules.scope`, Always) and is offered only where it can take effect: an owner's Ask first always wins
 over an Always, so where a rule asks the card offers no `perm.always`, and a rule of the owner's that is
 Never refuses the call without a card. A yes is bound to the digest of the action asked about: changed inputs, a replay,
-a card of another action, a restart and time never use an old approval. A question someone sits at lives 30 seconds (the overlay's spoken
-yes or no, the attended run on the desktop, the card of a connection's tool); the card of an administrative change asked in
-the owner's conversation has no timer (R-AG-MGMT-04); the question of a task that waits unattended (the run that carries on
-after the owner gave the computer back, a background task) lives thirty minutes, and the former answers through `integrations.card_allow`, `card_always` and `card_deny`
-with the card's digest. A yes is told to the member with the result, so it never has to guess which button was pressed. A
+a card of another action, a restart and time never use an old approval. A question asked in the owner's private
+conversation has no timer (R-PERM-MODES-02), one asked at the shortcut included; the question of a background task lives
+thirty minutes. A yes is told to the member with the result, so it never has to guess which button was pressed. A
 no is for the whole request: the tool is not tried again, no other tool of a connection that changes something is tried in
-its place (reading through that connection goes on), and the computer and the CLI's own permission question are refused after it,
-on the API loop, on the CLI brain's MCP path, on the computer run and in the background worker alike (Guardian
-`S15.permission`). Rooms, exchanges between members, quick questions, spoken requests and messages from a phone get no card.
+its place (reading through that connection goes on), and the CLI's own permission question is refused after it,
+on the API loop, on the CLI brain's MCP path and in the background worker alike (Guardian
+`S15.permission`). Rooms, exchanges between members and messages from a phone get no card.
 
 **The email card.** A member that writes an email does not send it: `email_draft` puts a draft in the owner's chat with
 `mail.from` ("From"; a dropdown of the connections that send mail, the mailboxes connected through Connected Apps included,
@@ -1892,8 +1861,8 @@ choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handover
 profile (Permissions) has a switch for writing mail as a draft first, on by default: while it is on, a fast-tier
 request cannot send mail with a connection's tool and is told to write the draft; when it is off the member sends
 through the gate like any tool, and a safety rule set to ask first has the question asked (the permission card
-names the rule). A routine or a background task keeps sending through the gate. Rooms, exchanges, quick questions,
-spoken requests and messages from a phone are told to write it in the member's private chat and get no draft.
+names the rule). A routine or a background task keeps sending through the gate. Rooms, exchanges
+and messages from a phone are told to write it in the member's private chat and get no draft.
 
 ```powershell
 npm run look -- local-permission-card draft-preference-ask-first email-draft-edit email-draft-discard email-draft-handed-off --theme both --width 1120,720,1920x1080
@@ -1909,7 +1878,7 @@ opens 小森's chat: the same version, editable, with `mail.handedBy` ("Draft fr
 that nothing was sent. The IPC fixture (`permissionCard`, `memberDraftFirst`, `mailDraft`, `mailOffer`) reports the
 states and the digests as the core does and keeps no mail. Rendered scenes cannot prove the gate, the shell's
 question or a real send: core tests (`core/tests/agent/test_permission_cards.py`, `test_drafts.py`,
-`test_draft_tool.py`, `core/tests/computer/test_handback_permission.py`) and Guardian `S15.permission` and
+`test_draft_tool.py`) and Guardian `S15.permission` and
 `S05.draft-handoff` run the production cards, gates and the recorded connector on both brain paths with every send
 recorded and none real. `S05.gmail` (P08d) keeps the parent S05 open. A real mailbox stays an authorized native
 smoke.
@@ -1928,7 +1897,7 @@ unverified by rendered fixtures.
 ## Right click on an answer (R-UI-44)
 
 A right click anywhere on one of Raphael's answers opens the menu of its ⋯, which is never drawn (the reactions, `chat.reply`, `chat.copy`, and `chat.regenerate` on the latest answer, R-UI-189), at the pointer: see
-[Members](members.md) for the rule and its table. The quick-questions row in Raphael's details gives its clear menu the same way; its left click still opens the conversation.
+[Members](members.md) for the rule and its table.
 
 ```powershell
 npm run look -- context-menu-message context-menu-conversation --theme both --width 1120,720,1920x1080
@@ -1938,7 +1907,7 @@ npm run look -- context-menu-message context-menu-conversation --theme both --wi
 
 The composer fixes the member and the selected conversation before recording. Its voice
 question, waiting line, pending turn and answer remain there through navigation, including
-non-default conversations. Only the desktop question hotkey asks the quick way (`destination: "quick"`).
+non-default conversations. Raphael's shortcut asks in Raphael's main conversation (R-RAPHAEL-02).
 No panel lists conversations, and no ⋯ of Raphael's header clears its conversation (R-UI-183). Clearing, which Settings' data section does through
 `conversations.clear`, keeps the conversation's identity and removes every delivered turn, message, step, summary, card and CLI resume ID.
 
@@ -1980,7 +1949,7 @@ existing retract-and-restore behavior after the second Escape.
 npm run look -- esc-main-armed esc-member-armed esc-recording-cancel composer-stop-pending-result composer-stop-background-result composer-stop-voice-result composer-stop-navigation composer-stop-roster chat --theme both --width 1120,720,1920x1080
 npm run look -- member-delete --theme both --width 1120,720,1920x1080
 npm run look -- page-state-kept page-state-restored page-product page-buy page-expand page-gone page-composer-grows page-inplace page-inplace-back page-inplace-esc page-inplace-update page-inplace-working page-inplace-reply page-inplace-room page-inplace-room-update page-library-open page-library-scrolled page-library-report page-library-back page-library-esc page-library-older page-library-share --theme both --width 1120,720,1920x1080
-npm run look -- composer-model-small composer-model-favorites composer-model-sources composer-model-same composer-model-long composer-model-none composer-model-none-add composer-model-off settings-models-fresh chooser-openrouter-off settings-provider-directory settings-provider-directory-stt settings-provider-editor settings-provider-editor-refused settings-provider-editor-local settings-provider-editor-saved settings-provider-editor-settings composer-model-menu composer-model-alias model-sync model-sync-member settings-chatgpt-row composer-model-arrives member-brain-saved --theme both --width 1120,720,1920x1080
+npm run look -- composer-model-small composer-model-favorites composer-model-sources composer-model-same composer-model-long composer-model-none composer-model-none-add composer-model-off settings-models-fresh chooser-openrouter-off settings-provider-directory settings-provider-directory-stt settings-provider-editor settings-provider-editor-refused settings-provider-editor-local settings-provider-editor-saved settings-provider-editor-settings composer-model-menu composer-model-alias model-sync model-sync-member composer-model-arrives member-brain-saved --theme both --width 1120,720,1920x1080
 ```
 
 The guide's AI tools step and Settings › `providers.title` ("Models") share the same provider dialog (R-PROV-TEST-01, R-PROV-EDITOR-01). A choice whose source is off shows in the composer's card with that source's mark, `chooser.off` and one `providers.connect` ("Connect") button, without depth or ruler (`composer-model-off`).
@@ -2268,9 +2237,7 @@ continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
 keep ordinary calls and results without native reasoning. OpenRouter's `reasoning_details` and the `reasoning_content` of
 DeepSeek and Moonshot (theirs also without a call) go back in `reasoning_output`, which names the address and model it came from;
-`chat_tools` leaves it out of a request to any other route, and `CliLoop` out of a conversation it takes over. Desktop runs carry
-every form of native output and shorten earlier rounds only under context
-pressure, against the model's window from the live catalog (its family's window or the one default when unlisted). Anthropic budgets thinking in addition to its reply
+`chat_tools` leaves it out of a request to any other route, and `CliLoop` out of a conversation it takes over. Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
 long round.
@@ -2317,12 +2284,12 @@ summary the CLI made in a turn also sets the session's `estimated_tokens` back t
 as the session's context; `compact_session` returns `True` for a session it summarized or dropped, or `False` with
 none, and the service writes `COMPACTED_EVENT` with no size: no request has measured the summary yet, so `analysis.tab` ("Analysis") shows
 none until the next one (R-SPEND-06). `fresh_budget` gives a fresh CLI prompt that threshold less the system prompt for its
-mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks,
-desktop runs and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
+mandatory part and half of that for the whole message. The summariser, rooms, a memory pass, background tasks
+and the `Ledger` (usage records) ask the same functions. `CliBrains._one` puts a reported window on its
 model row as `context_length`, and `cliModels` (`app/src/main/cli-brains.ts`) keeps it so the chooser shows it
 (`400K`). A session saved by an older build counted its estimate in bytes, so it may renew once early.
 Contracts: `core/tests/brain/test_windows.py`, `core/tests/agent/test_cli_context.py`,
-`core/tests/computer/test_cache_session.py`, `core/tests/memory/test_length_is_no_error.py`,
+`core/tests/memory/test_length_is_no_error.py`,
 `app/src/main/cli-brains.test.ts`, `app/src/main/model-picker-cli.test.ts`.
 
 ## The one conversation and scroll fade
@@ -2357,7 +2324,7 @@ expands the complete body in place and collapses it again; no message has its ow
 or horizontal scroll container (a wide table and long lines of code scroll sideways inside
 the bubble). Page/thread scrolling remains.
 The runner checks every main-entry scene for message-no-inner-scroll and
-message-no-raw-envelope. Shared CLI parsing covers normal, quick, resumed, failed
+message-no-raw-envelope. Shared CLI parsing covers normal, resumed, failed
 continuation, room and background replies. Legacy stored envelopes are unwrapped
 at rendering without rewriting historical data. Authored code remains plain content.
 
@@ -2479,7 +2446,7 @@ Only that side chat receives the draft. Check the main task Stop and prediction 
 See [Polish of Settings, Data and conversations](owner-polish.md) for the group recording comparison and shared conversation-find matrix.
 
 ```powershell
-npm run look -- composer-voice-recording composer-voice-sent composer-voice-attachment-quick composer-voice-attachment-member composer-stop-voice composer-stop-voice-result composer-stop-pending composer-send-while-working composer-stop-armed-with-words esc-recording-cancel composer-learn chat --theme both --width 1120,720,1920x1080
+npm run look -- composer-voice-recording composer-voice-sent composer-voice-attachment-spoken composer-voice-attachment-member composer-stop-voice composer-stop-voice-result composer-stop-pending composer-send-while-working composer-stop-armed-with-words esc-recording-cancel composer-learn chat --theme both --width 1120,720,1920x1080
 ```
 
 `composer-send-while-working` sends three messages during running work and checks that the microphone stays beside Send or Stop, each message shows in order and nothing stops.
@@ -2515,7 +2482,7 @@ npm run look -- dialog-caption-confirm --theme both --width 1120,720,1920x1080
 ```
 
 `composer-voice-recording` checks the wave, draft Stop, right button placement, size, fill and Send label.
-`composer-voice-sent` checks that pressing Send ends recording and the microphone returns beside task Stop after sending. `composer-voice-attachment-quick` and `composer-voice-attachment-member` paste a picture, type words, record and press the same button (R-UI-106): the words and the picture cross to the recording once (`agent_voice_composed`) before the key ends it, no typed message is sent and the composer is empty. The native side holds them for the question being recorded and sends them with the words said (`dictation.rs`), so the turn is one voice message with its files and quote; the fixture proves the page's half, the Rust tests the controller's. The unit tests are `agent-stop.test.ts` (the whole sequence in the real page),
+`composer-voice-sent` checks that pressing Send ends recording and the microphone returns beside task Stop after sending. `composer-voice-attachment-spoken` and `composer-voice-attachment-member` paste a picture, type words, record and press the same button (R-UI-106): the words and the picture cross to the recording once (`agent_voice_composed`) before the key ends it, no typed message is sent and the composer is empty. The native side holds them for the question being recorded and sends them with the words said (`dictation.rs`), so the turn is one voice message with its files and quote; the fixture proves the page's half, the Rust tests the controller's. The unit tests are `agent-stop.test.ts` (the whole sequence in the real page),
 `agent-members.test.ts` and `chat-composer.test.ts` (`bindComposerVoice`). The fixture cannot prove a microphone or the native key.
 
 ## Rich replies
@@ -2606,7 +2573,7 @@ form. Installation dependencies and file repair steps without an app setting hav
 no settings button. Local services remain in Settings > Raphael > Services.
 A store card opens the Composio form; the native Google client needs an administrator.
 
-npm run look -- missing-card missing-card-repair missing-search missing-search-repair missing-vision missing-model-list missing-provider missing-provider-repair missing-routines missing-pdf missing-media missing-expired missing-mail --theme both --width 1120,720,1920x1080
+npm run look -- missing-card missing-card-repair missing-search missing-search-repair missing-vision missing-provider missing-provider-repair missing-routines missing-pdf missing-media missing-expired missing-mail --theme both --width 1120,720,1920x1080
 
 Run both themes at 1120,720,1920x1080. Also cover desktop-absent,
 desktop-unavailable, desktop-install, model-choices-answer, plugins-store-key,
@@ -3521,7 +3488,7 @@ next turn in FIFO order, as before.
 
 Every way a text message reaches a member's work goes through `AgentService._queue_ask` with its turn id as the
 ticket (`_hand_words`: `AgentInbox.transfer` moves the queued row to `steering`, and the loop or the background
-task takes it), a quick question and a messaging app's message as much as a typed one; `_joinable` sends them there
+task takes it), a spoken message and a messaging app's message as much as a typed one; `_joinable` sends them there
 while an owner loop runs or waits on a card, or a background task of that conversation runs or waits. When a turn
 starts, `_take_queued` hands it the text messages queued behind its request, in order, up to the first one with files.
 Files and order (R-QUEUE-08): a message with files never joins running work. It is queued, and text said behind it
@@ -3607,7 +3574,7 @@ changes are needed. The existing composer-queued, composer-queued-withdraw and
 composer-queued-stop scenes remain the affected visual consumers.
 
 R-QUEUE-08: while background work runs in a conversation, a typed message with
-nothing queued ahead of it, a quick question or a messaging app's message joins
+nothing queued ahead of it, a spoken one or a messaging app's message joins
 that work when it accepts the text, as before the inbox. test_e2e_worker.py runs
 this through a real worker process. One the work turns down, and one with files, waits in the queue until the work
 has ended (R-QUEUE-14).
@@ -3618,16 +3585,13 @@ from a turn of that private conversation is queued or running in the store, stil
 (`pause_for_children`) or on the owner's answer to its question does not hold it. Words typed then are the
 question's answer (`_close_waiting_question`): the task goes on and holds the conversation again, with no turn of their own
 (core/tests/agent/test_owner_question_card.py::test_words_typed_while_a_question_waits_are_its_answer_and_make_no_second_turn). A message with a file passes the same door: its files cannot travel in an answer, so it closes the card and is an ordinary message
-(core/tests/agent/test_owner_question_card.py::test_a_message_with_a_file_closes_the_waiting_card_and_is_an_ordinary_message). While it is true, `AgentService.ask` queues a quick or voice question at this
+(core/tests/agent/test_owner_question_card.py::test_a_message_with_a_file_closes_the_waiting_card_and_is_an_ordinary_message). While it is true, `AgentService.ask` queues a voice question at this
 computer that would otherwise run beside the work, a declined steer or a file leaves its row queued, and `_claim`
 starts nothing. `BackgroundService.conversation_free`, set to `_start_drain`, is called when a task leaves the
 queued and running states (`_changed`) and again when its carrier has ended (`_over`), so the queue starts by itself
-however the task ends; after a restart, `start()` drains every conversation with queued rows. A turn that starts stops a
-computer run of its conversation only while that run waits on a card (`ComputerRuns.stop_scope`); a run still working
-goes on. Evidence: core/tests/agent/test_conversation_busy.py (an API worker over the loopback link: typed, voice and
-file messages, every way the task ends, a restart, a colleague wait, a quick question, `chat.sendNow` with and without
-held words) and
-core/tests/agent/test_inbox_recovery.py::test_a_new_turn_stops_a_computer_run_of_its_conversation_only_while_it_waits_on_a_card.
+however the task ends; after a restart, `start()` drains every conversation with queued rows. Evidence: core/tests/agent/test_conversation_busy.py (an API worker over the loopback link: typed, voice and
+file messages, every way the task ends, a restart, a colleague wait, `chat.sendNow` with and without
+held words).
 
 R-QUEUE-11: a typed message that joined a background task stays `steering` in the inbox until
 the task reaches a safe point and settles it. Its turn id is the ticket `AgentService._queue_ask` passes to
@@ -3657,9 +3621,7 @@ Evidence: core/tests/agent/test_background_unread_steering.py (API worker and CL
 task stops, a task waiting for a yes, `chat.sendNow`, a restart) and core/tests/test_e2e_steering.py
 (a real core and worker process with the fake LLM: the parked `[native-steer:ask]` work goes on
 in the worker once its card is answered; words written to it are answered as their own turn when
-it is stopped, and read there once, surviving a restart, when it is not). A quick question joins background work the
-same way, with its own ticket
-(core/tests/agent/test_unread_steering.py::test_a_quick_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread).
+it is stopped, and read there once, surviving a restart, when it is not).
 
 R-BATCH-01, quoted passages: every way a message joins running work (`AgentService._queue_ask` handing it to an owner
 loop through `_hand_words` or to `BackgroundService.steer`) sends `_steered_words(ask)`: the passage the message
@@ -4269,8 +4231,7 @@ the first two complete turns; retain the latest 20 messages and a 20% token tail
 plus pending/running turns, pending approvals, unreported tasks, unread corrections and the owner's last four turns.
 Oldest-first bounded passes keep a durable partial-turn offset; no unread text is marked
 covered and no source turn is deleted. Summary budget is 20%, bounded to 2K..10K tokens.
-The member's own brain and model write the fold, with spend purpose=memory; quick_model
-answers quick questions alone (R-MEM-14). A failed fold call is not repeated on another
+The member's own brain and model write the fold, with spend purpose=memory (R-MEM-14). A failed fold call is not repeated on another
 model in the same pass. The fold runs whether or not background memory is on (R-MEM-17).
 
 Migration 73 adds private redacted turn_tool_events, memory_search_documents and

@@ -14,7 +14,6 @@ const api = vi.hoisted(() => ({
   workerRerun: vi.fn(),
   openLink: vi.fn(),
   openExternalUrl: vi.fn(),
-  permissionAnswer: vi.fn(),
   settingsSet: vi.fn(),
   mailSave: vi.fn(),
   mailSend: vi.fn(),
@@ -332,19 +331,6 @@ describe("the permission card in the page", () => {
     await flush();
     expect(api.agentQuestionAnswer).toHaveBeenCalledExactlyOnceWith("q1", true, true);
   });
-
-  test("a card of a task that went on after the computer was given back answers through its own door, with its digest", async () => {
-    api.permissionAnswer.mockResolvedValue({ card: permission({ source: "run", state: "allowed" }), answered: true });
-    api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "", permissions: [permission({ id: "r1", source: "run", kind: "step", service: "", tool: "", always: false })] })] });
-    mount();
-    await flush();
-    const once = document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
-    expect(once.disabled).toBe(false);
-    once.click();
-    await flush();
-    expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "r1", "d".repeat(64));
-    expect(api.agentQuestionAnswer).not.toHaveBeenCalled();
-  });
 });
 
 test("Never on a local consent card saves the shared setting before declining once", async () => {
@@ -500,10 +486,12 @@ test("a settled team draft's button says it hides the list while the list is ope
 });
 
 test("a permission card drawn again while its answer is on the way keeps its buttons held in a private conversation", async () => {
-  const asks = (summary: string) => [turn(1, { status: "confirm", text: "", permissions: [permission({ id: "r1", source: "run", kind: "step", service: "", tool: "", summary, always: false })] })];
+  const asks = (summary: string) => [turn(1, { status: "confirm", text: "", permissions: [permission({ summary, always: false })] })];
   api.agentHistoryList.mockResolvedValue({ turns: asks("first") });
-  api.permissionAnswer.mockReturnValue(new Promise(() => {}));
+  api.agentQuestionAnswer.mockReturnValueOnce(new Promise(() => {}));
   mount();
+  await flush();
+  send({ ...asked, always: undefined });
   await flush();
   const first = document.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
   first.click();
@@ -647,7 +635,7 @@ test.each(["running", "done"] as const)("a product choice sends one quoted messa
   }));
   expect(row.dataset.pointText).toContain("https://example.org/n");
   expect(input.value).toBe("Unfinished");
-  expect(api.permissionAnswer).not.toHaveBeenCalled();
+  expect(api.agentQuestionAnswer).not.toHaveBeenCalled();
   finish();
   await flush();
   expect(agent.el.querySelector(".cmp-quote")?.textContent).toContain("North");

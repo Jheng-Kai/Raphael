@@ -708,7 +708,6 @@ export const th = {
   "card.pcPayment": "ชำระเงินใน {p0} ให้เสร็จแล้วคืนการควบคุม",
   "card.pcCaptcha": "ยืนยันใน {p0} ให้เสร็จแล้วคืนการควบคุม",
   "card.pcOther": "ทำขั้นตอนนี้ใน {p0} แล้วคืนการควบคุม",
-  "card.pcStill": "ดูเหมือนยังไม่เสร็จ ลองอีกครั้ง",
 
   "perm.once": "อนุญาตครั้งเดียว",
   "perm.always": "อนุญาตเสมอ",
@@ -1582,7 +1581,6 @@ export const th = {
   "languages.variantsOf": "วิธีเขียน {p0}: {p1}",
   "settings.agentKeys": "ถาม Raphael",
   "settings.tidyKeys": "เกลาข้อความที่เลือก",
-  "settings.quickModel": "คำถามด่วนของ Raphael",
   "members.brain": "สมอง",
   "settings.keyTaken": "ปุ่มลัดนี้ใช้กับ {p0} แล้ว",
   "home.activeDays": "ใช้งาน {p0} วัน",

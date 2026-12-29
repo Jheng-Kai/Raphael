@@ -30,14 +30,10 @@ GATED = {
         ("agent/service.py", "AgentService.team_tool"), ("agent/service.py", "AgentService._look_up"),
         ("agent/service.py", "AgentService._remember"), ("agent/service.py", "AgentService._carry_out_management_batch"),
         ("agent/service.py", "AgentService._confirm_plugin")},
-    "device commands": {
-        ("agent/service.py", "AgentService._command"), ("agent/service.py", "AgentService._confirmed_command"),
-        ("agent/service.py", "AgentService._open_for_run")},
     "background runs": {
         ("background/run.py", "TaskRun._plugin"), ("background/run.py", "TaskRun._answered_call"),
         ("background/run.py", "TaskRun._builtin"), ("background/run.py", "TaskRun._lookup"),
         ("background/service.py", "BackgroundService.handoff")},
-    "desktop computer": {("computer/run.py", "ComputerRun._pass_gate")},
     "drafts": {("agent/drafts.py", "EmailDrafts._send")},
     "connected app events": {("members/events.py", "EventPoller.read.checked_read")},
     "native journeys": {
@@ -181,10 +177,6 @@ def test_execution_surface_requires_declared_gate_or_control():
     assert branches_on(found, "name", "cli_permission") == set(CLI_PERMISSION)
     missing = {key: controls - found[key].names for key, controls in {**ORIGINS, **CLI_PERMISSION, **CONTROLS}.items()}
     assert {key: names for key, names in missing.items() if names} == {}
-    assert callers(found, "run_command") <= GATED["device commands"] | GATED["api tool path"]
-    shell, passed = callers(found, "_shell", "computer/run.py"), callers(found, "_pass_gate", "computer/run.py")
-    assert shell - passed == {("computer/run.py", "ComputerRun._snapshot")}
-    assert callers(found, "_snapshot", "computer/run.py") <= passed
     assert {site[0] for site in callers(found, "RaphaelMcp")} == {"agent/cli/loop.py", "agent/cli/compact.py"}
     assert [ast.unparse(node) for node in ast.walk(trees["agent/cli/compact.py"])
             if isinstance(node, ast.Call) and ast.unparse(node.func) == "RaphaelMcp"] == ["RaphaelMcp(lambda: [], _no_tool)"]
@@ -261,10 +253,6 @@ BUILTIN_KINDS = {
     "memory write": ("check_for", "memory_update", {"edits": []}, (True, True)),
     "harness tool": ("check_for", "routine_delete", {"id": 1}, (False, True)),
     "team tool": ("check_for", "ask_member", {"member": "Ann", "question": "Tea?"}, (True, True)),
-    "device command": ("check", "open", {"target_kind": "app", "target": "Notes"}, (True, True)),
-    "device command in a task": ("worker", "open", {"target_kind": "app", "target": "Notes"}, (False, False)),
-    "desktop step": ("check", "computer_act_final", {"window": 1}, (False, True)),
-    "desktop step in a task": ("worker", "computer_look", {"window": 1}, (False, False)),
     "cli brain native action": ("check", "cli_permission", {"command": "dir"}, (False, True)),
     "team admin batch": ("check_admin_batch", "team_admin_batch",
                          {"operations": [{"name": "group_create", "arguments": {"name": "Ops"}}]}, (False, True)),
@@ -301,14 +289,13 @@ async def test_every_dispatch_kind_has_enforced_control():
 
 
 VARIANTS = (
-    {"memory": True, "team": TEAM_TOOLS, "interactive": True, "owner_screen": True},
     {"memory": True, "team": TEAM_TOOLS, "interactive": True},
     {"memory": True, "team": TEAM_TOOLS, "background_management": True, "routine": True},
     {"child": True},
 )
 RISK = {
     Tier.T0: {
-        "ask_main", "ask_owner", "computer", "computer_apps", "computer_hand_over", "computer_look", "connect_app",
+        "ask_main", "ask_owner", "connect_app",
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time", "map",
         "finance_card", "sports_scores", "stock_quote", "search_flights", "search_hotels", "read_offers",
         "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
@@ -318,32 +305,32 @@ RISK = {
     },
     Tier.T1: {
         "add_mcp_server", "answer_work", "ask_member",
-        "computer_act", "computer_open", "connection_enable", "connection_refresh", "connection_set_icon",
+        "connection_enable", "connection_refresh", "connection_set_icon",
         "connection_tool",
-        "connection_tools", "connector_update", "conversation_list", "copy_text", "create_member", "delegate_task",
+        "connection_tools", "connector_update", "conversation_list", "create_member", "delegate_task",
         "dictionary_add", "dictionary_import", "dictionary_list", "dictionary_manage", "group_create", "group_rename",
-        "group_update", "handoff", "idea_dismiss", "idea_like", "idea_skip", "idea_start", "lock_screen", "manage_connection", "mcp:media/image_generate",
-        "mcp:media/text_to_speech", "mcp:media/video_generate", "media_next", "media_play_pause", "media_previous",
+        "group_update", "handoff", "idea_dismiss", "idea_like", "idea_skip", "idea_start", "manage_connection", "mcp:media/image_generate",
+        "mcp:media/text_to_speech", "mcp:media/video_generate",
         "member_avatar", "member_command_save", "member_commands_list", "member_cover", "member_create",
         "member_duplicate", "member_library_list", "member_manage", "member_read", "member_routine_create",
         "member_routine_update", "member_routines_list", "member_skill_import", "member_skill_read",
         "member_skill_update", "member_skills_list", "member_update", "members_mark_all_read", "memory_document_read",
-        "memory_document_update", "memory_log", "memory_update", "open", "room_create", "room_list", "room_manage",
+        "memory_document_update", "memory_log", "memory_update", "room_create", "room_list", "room_manage",
         "room_meeting", "room_post", "room_stop", "room_update", "routine_create", "routine_update",
         "set_alarm", "settings_agent_city", "settings_agent_model",
         "settings_cleanup_model", "settings_first_bot_profile",
         "settings_history_retention_days", "settings_image_model", "settings_languages",
         "settings_model_favorites", "settings_owner_about", "settings_owner_name",
         "settings_pdf_enabled", "settings_pdf_service",
-        "settings_quick_effort", "settings_quick_model", "settings_raphael_draft_first", "settings_read",
+        "settings_raphael_draft_first", "settings_read",
         "settings_searxng_url", "settings_stt_cloud_model",
         "settings_update", "settings_video_model", "settings_vision_enabled",
         "settings_vision_model", "settings_web_read_enabled", "settings_web_read_service",
         "settings_web_search_enabled", "settings_web_search_service", "skill_manage", "skill_read", "skills_list",
-        "stop_work", "task_board", "task_finish", "task_hand_on", "task_manage", "task_read", "volume_down", "volume_mute", "volume_up", "work_status",
+        "stop_work", "task_board", "task_finish", "task_hand_on", "task_manage", "task_read", "work_status",
     },
     Tier.T2: {
-        "cli_permission", "computer_act_final", "computer_use_app", "mcp:local/local_exec", "mcp:owner_files/edit_file",
+        "cli_permission", "mcp:local/local_exec", "mcp:owner_files/edit_file",
         "mcp:owner_files/write_file", "team_admin_batch",
     },
     Tier.T3: {

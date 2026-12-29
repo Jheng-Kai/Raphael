@@ -12,7 +12,6 @@ from ..agent.policy import Tier
 from ..agent.speaker import Speaker
 from ..agent.team import TEAM_TOOLS, worker_definition
 from ..background.snapshot import _DEFINITIONS, take_snapshot
-from ..computer.tools import definitions as computer_definitions
 
 MANIFEST = Path(__file__).with_name("guardian_manifest.json")
 BRAINS = ("C", "A")
@@ -84,9 +83,6 @@ async def inventory(servers=()):
         for definition in [APPROVE]:
             function = definition["function"]
             register(builtin(function["name"]), function["name"], function["parameters"], role)
-        for definition in computer_definitions():
-            function = definition["function"]
-            register(builtin(function["name"]), function["name"], function["parameters"], role)
 
     plugins = []
     external_keys = {}
@@ -113,12 +109,11 @@ async def inventory(servers=()):
                                  speaker=Speaker(id=member, name="Fixture", role="Assistant",
                                                  capabilities=frozenset({"chief"}) if role == "chief" else frozenset()),
                                  team=TEAM_TOOLS,
-                                 interactive=True, max_tier=Tier.T3, owner_screen=True)
+                                 interactive=True, max_tier=Tier.T3)
         reachable = list(snapshot.catalog().values())
-        api = [*reachable, *computer_definitions()]
         mcp = RaphaelMcp(lambda: [*reachable, APPROVE], None)
         listing = (await mcp._dispatch({"method": "tools/list"}))["result"]["tools"]
-        for surface, definitions in (("api", [d["function"] for d in api]), ("mcp", listing)):
+        for surface, definitions in (("api", [d["function"] for d in reachable]), ("mcp", listing)):
             for definition in definitions:
                 name = definition["name"]
                 key = alias_keys.get(name, builtin(name))

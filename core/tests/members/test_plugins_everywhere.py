@@ -7,12 +7,10 @@ from harness_kit import MESSAGE_SCRIPT
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from agent.conftest import FakeActions
 from agent.test_narration import chat
 from agent.test_plugins import Plugins
 from agent.test_service import Rig
 from integrations import fake_server
-from raphael_core.agent.plugins import MAX_OFFERED
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.background.snapshot import take_snapshot
@@ -97,13 +95,13 @@ async def world(conn, tmp_path, client):  # noqa: F811
     assert (await plugins.rpc.call("connectors.connect", {"toolkit": "gmail"}))["connected"]
     await plugins.rpc.call("connectors.set_tools", {"id": "composio:gmail", "disabled_tools": [WRITE, DELETE]})
     plugins.servers.by_name["Notes"] = fake_server.build()
-    plugins.servers.by_name["Archive"] = archive(MAX_OFFERED + 5)
+    plugins.servers.by_name["Archive"] = archive(45)
     for name in ("Notes", "Archive"):
         added = await plugins.rpc.call("integrations.add", {"name": name, "transport": "stdio", "command": "unused"})
         identifier = added["server"]["id"]
         await plugins.rpc.call("integrations.set_enabled", {"id": identifier, "enabled": True})
         await plugins.rpc.call("integrations.refresh", {"id": identifier})
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, plugins=plugins.hub)
+    rig = Rig(conn, client, team=team.members, memory=team.memory, plugins=plugins.hub)
     yield SimpleNamespace(rig=rig, team=team, hub=plugins.hub, router=router, client=client)
     await rig.aclose()
     await team.memory.aclose()
@@ -119,7 +117,7 @@ def names_in(tools):
 
 @pytest.mark.parametrize("speaker", [RAPHAEL, Speaker(id=7), Speaker(id=7, depth=1)], ids=["raphael", "member", "asked"])
 async def test_the_router_is_listed_for_everyone_and_a_connections_other_tools_are_found(world, speaker):
-    assert len(world.hub.offered()) > MAX_OFFERED
+    assert len(world.hub.offered()) >= 45
     snapshot = take_snapshot(world.hub, speaker=speaker, max_tier=Tier.T3)
     listed = names_in(snapshot.definitions)
     assert {name for name in listed if name.startswith("Composio__")} == {

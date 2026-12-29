@@ -259,9 +259,8 @@ describe("a permission card", () => {
   test("its buttons cannot be pressed while the window holds no question to answer it with", () => {
     const html = permissionCardHTML(card(), false);
     expect([...html.matchAll(/<button[^>]*data-act="perm-[^>]*>/g)].every((match) => match[0].includes(" disabled"))).toBe(true);
-    const run = permissionCardsHTML(turn({ permissions: [card({ source: "run" })] }), () => false);
-    expect(run).not.toContain(" disabled");
-    expect(run).toContain('data-source="run"');
+    const row = permissionCardsHTML(turn({ permissions: [card()] }), () => false);
+    expect(row).toContain(" disabled");
   });
 
   test("names the computer for a step on it, with the computer's icon", () => {

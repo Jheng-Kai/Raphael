@@ -118,7 +118,12 @@ pub fn parse_answer(reply: &Value) -> Result<Reply, Malformed> {
 
 fn parse_say(reply: &Value) -> Result<Reply, Malformed> {
     let prefix = reply.get("prefix").and_then(Value::as_str);
-    let text = reply.get("text").and_then(Value::as_str);
+    let text = reply
+        .get("messages")
+        .and_then(Value::as_array)
+        .and_then(|messages| messages.last())
+        .and_then(Value::as_str)
+        .or_else(|| reply.get("text").and_then(Value::as_str));
     match (prefix, text) {
         (Some(prefix), Some(text)) if !prefix.trim().is_empty() => Ok(Reply::Say {
             prefix: prefix.to_owned(),

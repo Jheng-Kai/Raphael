@@ -708,7 +708,6 @@ export const ptBR = {
   "card.pcPayment": "Conclua o pagamento em {p0} e devolva o controle",
   "card.pcCaptcha": "Conclua a verificação em {p0} e devolva o controle",
   "card.pcOther": "Assuma esta etapa em {p0} e devolva o controle",
-  "card.pcStill": "Ainda não parece concluído; tente novamente",
 
   "perm.once": "Permitir uma vez",
   "perm.always": "Sempre permitir",
@@ -1582,7 +1581,6 @@ export const ptBR = {
   "languages.variantsOf": "Como {p0} é escrito: {p1}",
   "settings.agentKeys": "Perguntar ao Raphael",
   "settings.tidyKeys": "Revisar o texto selecionado",
-  "settings.quickModel": "Pergunta rápida do Raphael",
   "members.brain": "Cérebro",
   "settings.keyTaken": "Este atalho já é usado para {p0}",
   "home.activeDays": "{p0} dias ativos",

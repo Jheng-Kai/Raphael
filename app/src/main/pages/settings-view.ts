@@ -19,14 +19,14 @@ import type { LocalView } from "../local-models";
 import { type ModelPickerLook, modelDisplayName, modelRowHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
 import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
 import { type ProvidersView, providersHTML, providersAddHTML, emptyProvidersView } from "../providers";
-import { type CliBrainsView, cliBilling, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
+import { type CliBrainsView, cliBilling, cliBrainsHTML, cliDirectoryHTML, emptyCliBrainsView } from "../cli-brains";
 import { pricingNote } from "../pricing";
 import { type HotkeyField, shortcutCaps, shortcutsFor, speechInUse } from "../hotkey-recording";
 import type { AudioDevices, BrainSettings, DeviceSettings, LocalModel, ModelCatalog, ModelRole, SettingsPane, Status } from "../types";
 import { micRow } from "../setup-rows";
 import { type Choice, type IconName, btn, dotted, esc, headerCloseButton, ico, iconBtn, note, row, sel, settingsSection as section, st, tabs, tg } from "../ui";
 
-const DEFAULT_MODELS = { cleanup: "openai/gpt-6-luna", answer: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" } as const;
+const DEFAULT_MODELS = { cleanup: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" } as const;
 export const APPEARANCES: Choice[] = [
   { value: "system", get label() { return t("settings.013"); } },
   { value: "light", get label() { return t("settings.015"); } },
@@ -125,19 +125,6 @@ export const localView = (v: SettingsView): LocalView => ({
   download: v.localDownload,
 });
 export const cleanupModel = (v: SettingsView): string => v.brain?.cleanup_model ?? DEFAULT_MODELS.cleanup;
-export const agentModel = (v: SettingsView): string => v.brain?.agent_model ?? DEFAULT_MODELS.answer;
-export const quickModels = (v: SettingsView) => [
-  ...(catalogOf(v) ? modelsFor(catalogOf(v)!, "answer").filter(m => m.roles.answer?.usable &&
-    v.providers?.providers.find(p => p.id === m.provider_id)?.enabled !== false) : []),
-  ...cliModels(v.cliBrains?.clis ?? []),
-];
-export const quickPickerLook = (v: SettingsView): ModelPickerLook => ({
-  ...modelPickerLook(v, "answer"), key: "quick-model", label: t("settings.quickModel"),
-  current: `${v.brain?.quick_model ?? ""}?effort=${v.brain?.quick_effort ?? "low"}`, inheritFrom: agentModel(v), defaultEffort: "low",
-  lead: { id: "", name: t("services.sameAsAnswer") },
-});
-const quickRow = (v: SettingsView): string =>
-  modelRowHTML(quickPickerLook(v), priceSpan(v, "quick-model", "price num"), { attrs: ' data-row="quick-model"' });
 export const workerCostCap = (v: SettingsView): string => String(v.brain?.worker_cost_cap_usd ?? 0.2);
 const catalogOf = (v: SettingsView): ModelCatalog | null => (typeof v.catalog === "object" ? v.catalog : null);
 
@@ -156,13 +143,10 @@ function chosenPrice(catalog: ModelCatalog, role: ModelRole, id: string): string
 export function priceTexts(v: SettingsView): Record<string, string> {
   const catalog = catalogOf(v);
   const local = sttIsLocal(v) ? t("settings.sttLocalPrice") : null;
-  const quick = v.brain?.quick_model || agentModel(v);
-  const quickSubscription = planRef(quick) ? cliBilling(quick, v.cliBrains?.clis) : null;
-  if (v.catalog === "loading") return { model: PRICES_LOADING(), "quick-model": quickSubscription ?? PRICES_LOADING(), "stt-model": local ?? PRICES_LOADING(), note: "" };
-  if (!catalog) return { model: "", "quick-model": quickSubscription ?? "", "stt-model": local ?? "", note: t("settings.030") };
+  if (v.catalog === "loading") return { model: PRICES_LOADING(), "stt-model": local ?? PRICES_LOADING(), note: "" };
+  if (!catalog) return { model: "", "stt-model": local ?? "", note: t("settings.030") };
   return {
     model: chosenPrice(catalog, "cleanup", cleanupModel(v)),
-    "quick-model": quickSubscription ?? chosenPrice(catalog, "answer", quick),
     "stt-model": local ?? chosenPrice(catalog, "stt", sttModel(v)),
     note: pricingNote(catalog, v.now),
   };
@@ -173,26 +157,25 @@ export const priceMarkup = (k: string, text: string): string => (k === "note" ? 
 const priceSpan = (v: SettingsView, k: string, cls = ""): string =>
   `<span${cls ? ` class="${cls}"` : ""} data-price="${k}">${priceMarkup(k, priceTexts(v)[k] ?? "")}</span>`;
 
-export const MODEL_ROWS: readonly { role: ModelRole | "image" | "video"; k: string; label: () => string }[] = [
-  { role: "answer", k: "quick-model", label: () => t("settings.quickModel") },
+export type SettingsModelRole = Exclude<ModelRole, "answer"> | "image" | "video";
+
+export const MODEL_ROWS: readonly { role: SettingsModelRole; k: string; label: () => string }[] = [
   { role: "cleanup", k: "model", label: () => t("settings.035") },
   { role: "stt", k: "stt-model", label: () => t("settings.031") },
   { role: "image", k: "image-model", label: () => t("media.image") },
   { role: "video", k: "video-model", label: () => t("media.video") },
 ];
 
-export function modelPickerLook(v: SettingsView, role: ModelRole | "image" | "video"): ModelPickerLook {
+export function modelPickerLook(v: SettingsView, role: SettingsModelRole): ModelPickerLook {
   const { k, label } = MODEL_ROWS.find((r) => r.role === role)!;
   const media = role === "image" || role === "video";
   return {
     role,
     key: k,
     label: label(),
-    current: media ? v.brain?.[role === "image" ? "image_model" : "video_model"] ?? "" : role === "stt" ? sttModel(v) : role === "cleanup" ? cleanupModel(v) : agentModel(v),
+    current: media ? v.brain?.[role === "image" ? "image_model" : "video_model"] ?? "" : role === "stt" ? sttModel(v) : cleanupModel(v),
     catalog: catalogOf(v),
     providers: v.providers?.providers,
-    clis: role === "answer" ? v.cliBrains?.clis : undefined,
-    ...(role === "answer" ? { chatgpt: v.cliBrains?.chatgpt ?? null, chatgptError: v.cliBrains?.chatgptError ?? "" } : {}),
     ...(role === "image" ? { chatgpt: v.cliBrains?.chatgpt ?? null } : {}),
     loading: v.catalog === "loading",
     favorites: v.brain?.model_favorites?.[media ? "answer" : role as ModelRole] ?? [],
@@ -200,7 +183,7 @@ export function modelPickerLook(v: SettingsView, role: ModelRole | "image" | "vi
     ...(role === "stt" ? { local: localView(v) } : {}),
     showPrice: false,
     disabled: v.brain === null,
-    ...((role === "cleanup" || role === "answer" || role === "stt") && v.providers?.state === "ready" ? { shipped: DEFAULT_MODELS[role] } : {}),
+    ...((role === "cleanup" || role === "stt") && v.providers?.state === "ready" ? { shipped: DEFAULT_MODELS[role] } : {}),
   };
 }
 
@@ -375,7 +358,7 @@ export const retentionOf = (v: SettingsView): string => String(v.brain?.history_
 function modelsHTML(v: SettingsView): string {
   const providers = v.providers ?? emptyProvidersView();
   return settingsHeaderHTML(v) + coreNote(v) + keychainNote(v) + `<div class="models-page">` +
-    section(t("models.used"), [quickRow(v), ...MODEL_ROWS.slice(1).map(r => modelRow(v, r))], v.catalog === "failed" ? priceSpan(v, "note") : "") +
+    section(t("models.used"), MODEL_ROWS.map(r => modelRow(v, r)), v.catalog === "failed" ? priceSpan(v, "note") : "") +
     cliBrainsHTML(v.cliBrains ?? emptyCliBrainsView()) + providersHTML(providers) + providersAddHTML(providers, cliDirectoryHTML(v.cliBrains ?? emptyCliBrainsView(), providers.role)) +
     `</div>`;
 }

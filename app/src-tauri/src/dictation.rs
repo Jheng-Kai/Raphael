@@ -83,7 +83,6 @@ struct Session {
     kind: Kind,
     member: u64,
     conversation_id: Option<u64>,
-    quick: bool,
     started: watch::Receiver<Started>,
 }
 
@@ -155,7 +154,6 @@ pub struct TypedQuestion<'a> {
     pub resume_turn_id: Option<u64>,
     pub quote: Option<Value>,
     pub conversation_id: Option<u64>,
-    pub quick: bool,
 }
 
 #[derive(Default)]
@@ -169,15 +167,13 @@ struct AgentQuestion<'a> {
     intent: Option<String>,
     text: &'a str,
     target_app: Option<String>,
-    source: Option<&'a str>,
+    source: &'a str,
     attachments: Vec<Value>,
     member: u64,
     replace_turn_id: Option<u64>,
     resume_turn_id: Option<u64>,
     quote: Option<Value>,
     conversation_id: Option<u64>,
-    quick: bool,
-    transcript_ms: Option<f64>,
 }
 
 pub trait Desk: Send + Sync {
@@ -224,8 +220,6 @@ const FRONT_POLL: Duration = Duration::from_millis(250);
 
 pub const TYPED_SOURCE: &str = "app";
 
-pub const QUICK_DESTINATION: &str = "quick";
-
 struct State {
     phase: Phase,
     holdtap: HoldTap,
@@ -245,13 +239,13 @@ struct State {
     questions: Option<QuestionReport>,
     on_overlay: bool,
     notify_overlay: bool,
-    quick_order: Option<u64>,
+    spoken_order: Option<u64>,
     reading: Option<(String, String)>,
     speech: u64,
 }
 
 #[derive(Default)]
-struct QuickLedger {
+struct SpokenQuestions {
     asked: AtomicU64,
     presented: AtomicU64,
 }
@@ -313,7 +307,7 @@ pub struct DictationController<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSw
     after_paste: Option<Arc<dyn AfterPaste>>,
     phase_report: Option<PhaseReport>,
     front: Option<AppFront>,
-    quick: Arc<QuickLedger>,
+    spoken: Arc<SpokenQuestions>,
     microphone: Option<MicrophoneGate>,
 }
 
@@ -337,7 +331,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Clone
             after_paste: self.after_paste.clone(),
             phase_report: self.phase_report.clone(),
             front: self.front.clone(),
-            quick: self.quick.clone(),
+            spoken: self.spoken.clone(),
             microphone: self.microphone.clone(),
         }
     }
@@ -377,7 +371,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 questions: None,
                 on_overlay: false,
                 notify_overlay: true,
-                quick_order: None,
+                spoken_order: None,
                 reading: None,
                 speech: 0,
             })),
@@ -389,7 +383,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             after_paste: None,
             phase_report: None,
             front: None,
-            quick: Arc::new(QuickLedger::default()),
+            spoken: Arc::new(SpokenQuestions::default()),
             microphone: None,
         }
     }
@@ -423,7 +417,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let state = lock(&self.state);
         !state.notify_overlay
             || (self.app_shows_question()
-                && state.quick_order.is_none()
+                && state.spoken_order.is_none()
                 && (self.voice.is_some()
                     || state
                         .session
@@ -521,7 +515,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     fn hold_answer(&self) -> bool {
         let (id, round) = {
             let mut state = lock(&self.state);
-            if state.quick_order.is_none()
+            if state.spoken_order.is_none()
                 || state.agent != Some(AgentStage::Speaking)
                 || state.reading.is_none()
             {
@@ -538,12 +532,12 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    fn quick_superseded(&self, order: u64) -> bool {
-        self.quick.presented.load(Ordering::SeqCst) > order
+    fn spoken_superseded(&self, order: u64) -> bool {
+        self.spoken.presented.load(Ordering::SeqCst) > order
             || self
                 .typed_contexts()
                 .iter()
-                .any(|turn| lock(&turn.state).quick_order > Some(order))
+                .any(|turn| lock(&turn.state).spoken_order > Some(order))
     }
 
     fn wait_for_overlay(&self, id: &str, round: u64) {
@@ -560,12 +554,12 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                             .session
                             .as_ref()
                             .is_some_and(|session| session.id == id);
-                    match (waiting, state.quick_order, state.reading.clone()) {
+                    match (waiting, state.spoken_order, state.reading.clone()) {
                         (true, Some(order), Some(reading)) => (order, reading),
                         _ => return,
                     }
                 };
-                if this.quick_superseded(order) {
+                if this.spoken_superseded(order) {
                     this.end_session(&id);
                     return;
                 }
@@ -741,6 +735,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             "dictation.progress" => self.on_progress(&notification.params),
             "agent.progress" => self.on_agent_progress(&notification.params),
             "agent.asked" => self.on_agent_asked(&notification.params),
+            "agent.turn" => self.on_waiting_card(&notification.params),
             "dictation.silence" => drop(self.on_silence(&notification.params, now_ms)),
             "dictation.sound" => self.on_sound(&notification.params),
             CORE_RESTARTED => {
@@ -773,9 +768,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             self.question_on_overlay(|overlay| overlay.step(text, language));
             return;
         }
-        let quick = self.typed_contexts().into_iter().find(|turn| {
+        let spoken = self.typed_contexts().into_iter().find(|turn| {
             let state = lock(&turn.state);
-            state.quick_order.is_some()
+            state.spoken_order.is_some()
                 && state.on_overlay
                 && state.agent == Some(AgentStage::Thinking)
                 && state
@@ -783,7 +778,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     .as_ref()
                     .is_some_and(|current| current.id == session)
         });
-        if let Some(turn) = quick {
+        if let Some(turn) = spoken {
             turn.question_on_overlay(|overlay| overlay.step(text, language));
         }
     }
@@ -896,7 +891,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 let state = lock(&turn.state);
                 (
                     state.on_overlay,
-                    state.quick_order.is_some() && state.agent == Some(AgentStage::Speaking),
+                    state.spoken_order.is_some() && state.agent == Some(AgentStage::Speaking),
                 )
             };
             lock(&turn.state).go_idle();
@@ -945,7 +940,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         kind: Kind,
         now_ms: u64,
         member: u64,
-        destination: Option<(u64, bool)>,
+        conversation_id: Option<u64>,
     ) -> Option<JoinHandle<()>> {
         if self.microphone_refused(kind) {
             return None;
@@ -969,8 +964,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 id: id.clone(),
                 kind,
                 member,
-                conversation_id: destination.map(|(id, _)| id),
-                quick: destination.map_or(member == 0, |(_, quick)| quick),
+                conversation_id,
                 started,
             });
             state.agent = (kind == Kind::Agent).then_some(AgentStage::Listening);
@@ -1289,7 +1283,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 kind: Kind::Dictation,
                 member: 0,
                 conversation_id: None,
-                quick: false,
                 started,
             });
             state.started_ms = now_ms;
@@ -1691,13 +1684,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         true
     }
 
-    async fn agent_turn(
-        &self,
-        session: Session,
-        target: Option<Target>,
-        wait: Duration,
-        released: std::time::Instant,
-    ) {
+    async fn agent_turn(&self, session: Session, target: Option<Target>, wait: Duration) {
         if !session.start_succeeded().await {
             log::info!("dictation.start failed; no dictation.stop to send");
             return;
@@ -1755,7 +1742,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         let Some(extra) = self.question_or_draft(&id, question) else {
             return;
         };
-        let transcript_ms = released.elapsed().as_secs_f64() * 1000.0;
         let question = match (extra.text.trim(), question) {
             ("", spoken) => spoken.to_owned(),
             (typed, spoken) => format!("{typed} {spoken}"),
@@ -1769,15 +1755,13 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     intent: None,
                     text: &question,
                     target_app,
-                    source: None,
+                    source: "voice",
                     attachments: extra.attachments,
                     member: session.member,
                     replace_turn_id: None,
                     resume_turn_id: None,
                     quote: extra.quote,
                     conversation_id: session.conversation_id,
-                    quick: session.quick,
-                    transcript_ms: Some(transcript_ms),
                 },
             )
             .await;
@@ -1817,7 +1801,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             resume_turn_id: None,
             quote,
             conversation_id: None,
-            quick: false,
         })
     }
 
@@ -1835,14 +1818,13 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             resume_turn_id,
             quote,
             conversation_id,
-            quick,
         } = question;
         let _transition = lock(&self.transitions);
         let id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         if lock(&self.typed).contains_key(&id) {
             return Err(Busy);
         }
-        let turn = self.own_turn(&id, member, conversation_id, quick);
+        let turn = self.own_turn(&id, member, conversation_id);
         log::info!("agent: a typed question");
         let (this, text) = (turn, text.to_owned());
         Ok(tokio::spawn(async move {
@@ -1851,7 +1833,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 AgentQuestion {
                     text: &text,
                     target_app: None,
-                    source: Some(TYPED_SOURCE),
+                    source: TYPED_SOURCE,
                     intent,
                     attachments,
                     member,
@@ -1859,8 +1841,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     resume_turn_id,
                     quote,
                     conversation_id,
-                    quick,
-                    transcript_ms: None,
                 },
             )
             .await
@@ -1887,19 +1867,19 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if shown && !spoken {
             self.overlay.complete();
         }
-        let turn = self.own_turn(id, session.member, session.conversation_id, session.quick);
+        let turn = self.own_turn(id, session.member, session.conversation_id);
         if spoken {
-            let order = self.quick.asked.fetch_add(1, Ordering::SeqCst) + 1;
+            let order = self.spoken.asked.fetch_add(1, Ordering::SeqCst) + 1;
             {
                 let mut state = lock(&turn.state);
-                state.quick_order = Some(order);
+                state.spoken_order = Some(order);
                 state.on_overlay = shown;
             }
             for older in self.typed_contexts() {
                 let waiting = {
                     let mut state = lock(&older.state);
-                    let waiting = state.quick_order < Some(order)
-                        && state.quick_order.is_some()
+                    let waiting = state.spoken_order < Some(order)
+                        && state.spoken_order.is_some()
                         && state.agent == Some(AgentStage::Speaking);
                     if waiting {
                         state.go_idle();
@@ -1915,7 +1895,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         Some(turn)
     }
 
-    fn own_turn(&self, id: &str, member: u64, conversation_id: Option<u64>, quick: bool) -> Self {
+    fn own_turn(&self, id: &str, member: u64, conversation_id: Option<u64>) -> Self {
         let mut turn = Self::new(
             self.core.clone(),
             self.overlay.clone(),
@@ -1930,7 +1910,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         turn.cancel_owner = id.to_owned();
         turn.language = self.language.clone();
         turn.front = self.front.clone();
-        turn.quick = self.quick.clone();
+        turn.spoken = self.spoken.clone();
         turn.phase_report = self.phase_report.clone();
         {
             let mut state = lock(&turn.state);
@@ -1941,7 +1921,6 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 kind: Kind::Agent,
                 member,
                 conversation_id,
-                quick,
                 started,
             });
             state.agent = Some(AgentStage::Thinking);
@@ -1963,26 +1942,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             resume_turn_id,
             quote,
             conversation_id,
-            quick,
-            transcript_ms,
         } = question;
         let mut params = json!({
             "session_id": id,
             "text": text,
             "ui_language": self.language.get(),
             "target_app": target_app,
+            "source": source,
         });
         if let Some(intent) = intent {
             params["intent"] = json!(intent);
-        }
-        if let Some(ms) = transcript_ms {
-            params["transcript_ms"] = json!(ms);
-        }
-        if let Some(source) = source {
-            params["source"] = json!(source);
-        }
-        if quick {
-            params["destination"] = json!(QUICK_DESTINATION);
         }
         if !attachments.is_empty() {
             params["attachments"] = Value::Array(attachments);
@@ -2002,9 +1971,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if let Some(quote) = quote {
             params["quote"] = quote;
         }
-        let desktop = source.is_none() && conversation_id.is_none();
+        let spoken = lock(&self.state).spoken_order.is_some();
         let shown = lock(&self.state).on_overlay;
-        if shown && !desktop && !self.member_notifies(member).await {
+        if shown && !spoken && !self.member_notifies(member).await {
             let hide = {
                 let mut state = lock(&self.state);
                 state.notify_overlay = false;
@@ -2020,7 +1989,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             .err()
             .filter(|err| err.not_admitted())
             .cloned();
-        self.answer_questions(id, reply, member, conversation_id, desktop)
+        self.answer_questions(id, reply, member, conversation_id)
             .await;
         refused
     }
@@ -2110,6 +2079,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 }
                 if prompt.timeout_ms != 0 {
                     self.question_on_overlay(|overlay| overlay.ask(&prompt));
+                } else {
+                    self.leave_card_in_chat();
                 }
                 Some((prompt, wait))
             }
@@ -2280,20 +2251,20 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             let mut state = lock(&self.state);
             state.agent = Some(AgentStage::Speaking);
             state.speech += 1;
-            if state.quick_order.is_some() {
+            if state.spoken_order.is_some() {
                 state.reading = Some((prefix.to_owned(), text.to_owned()));
             }
-            (state.quick_order, state.speech)
+            (state.spoken_order, state.speech)
         };
         if let Some(order) = order {
-            if self.quick_superseded(order) {
+            if self.spoken_superseded(order) {
                 log::info!(
                     "agent: a newer question was asked; this answer stays in its conversation"
                 );
                 self.end_session(id);
                 return false;
             }
-            self.quick.presented.fetch_max(order, Ordering::SeqCst);
+            self.spoken.presented.fetch_max(order, Ordering::SeqCst);
         }
         let shown = self.question_on_overlay(|overlay| overlay.say(prefix, text));
         if !shown && order.is_some() && lock(&self.state).notify_overlay {
@@ -2709,11 +2680,6 @@ mod app {
         fn progress(&self, progress: Progress) {
             if let Some(overlay) = &self.0 {
                 overlay.progress(progress);
-            }
-        }
-        fn operate(&self, line: &str) {
-            if let Some(overlay) = &self.0 {
-                overlay.operate(line);
             }
         }
     }
@@ -3169,7 +3135,6 @@ mod tests {
                 | OverlayEvent::Mode { .. }
                 | OverlayEvent::Say { .. }
                 | OverlayEvent::Notice { .. }
-                | OverlayEvent::Operate { .. }
                 | OverlayEvent::Hide
                 | OverlayEvent::Complete => {
                     *self.question_open.lock().unwrap() = false;
@@ -6317,14 +6282,12 @@ mod tests {
             c.core().call_params("dictation.stop"),
             json!({"session_id": id, "target_app": "chrome.exe", "member_id": 0})
         );
-        let mut ask = c.core().call_params("agent.ask");
-        assert!(ask["transcript_ms"].as_f64().is_some_and(|ms| ms >= 0.0));
-        ask.as_object_mut().unwrap().remove("transcript_ms");
+        let ask = c.core().call_params("agent.ask");
         assert_eq!(
             ask,
             json!({
                 "session_id": id, "text": "幫我複製這句話", "ui_language": "zh-TW",
-                "target_app": "chrome.exe", "destination": "quick",
+                "target_app": "chrome.exe", "source": "voice",
             })
         );
         assert_eq!(
@@ -6653,7 +6616,6 @@ mod tests {
             resume_turn_id: Some(17),
             quote: None,
             conversation_id: Some(42),
-            quick: false,
         })
         .unwrap()
         .await
@@ -6678,18 +6640,11 @@ mod tests {
             resume_turn_id: None,
             quote: None,
             conversation_id: Some(42),
-            quick: false,
         })
         .unwrap()
         .await
         .unwrap();
         assert_eq!(c.core().call_params("agent.ask")["conversation_id"], 42);
-        assert!(
-            c.core()
-                .call_params("agent.ask")
-                .get("destination")
-                .is_none()
-        );
         let c = agent(answer("Answer", "Hello"));
         c.ask_typed("Hi").unwrap().await.unwrap();
         assert!(
@@ -6720,7 +6675,6 @@ mod tests {
                 resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
-                quick: false,
             })
             .unwrap()
             .await
@@ -6733,30 +6687,6 @@ mod tests {
         let c = agent(answer("Answer", "Ready"));
         c.ask_typed("Hello").unwrap().await.unwrap();
         assert!(c.core().call_params("agent.ask").get("intent").is_none());
-    }
-
-    #[tokio::test]
-    async fn a_question_typed_in_the_quick_conversation_names_the_quick_destination() {
-        let c = agent(answer("Answer", "Hello"));
-        c.ask_composed_in(TypedQuestion {
-            intent: None,
-            text: "And tomorrow?",
-            attachments: Vec::new(),
-            member: 0,
-            request_id: Some("quick-1".into()),
-            replace_turn_id: None,
-            resume_turn_id: None,
-            quote: None,
-            conversation_id: Some(4),
-            quick: true,
-        })
-        .unwrap()
-        .await
-        .unwrap();
-        let params = c.core().call_params("agent.ask");
-        assert_eq!(params["destination"], QUICK_DESTINATION);
-        assert_eq!(params["conversation_id"], 4);
-        assert_eq!(params["source"], TYPED_SOURCE);
     }
 
     #[tokio::test]
@@ -6844,12 +6774,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_spoken_question_to_raphael_names_the_quick_destination_and_no_source() {
+    async fn a_spoken_question_to_raphael_uses_voice_in_the_main_conversation() {
         let c = agent(answer("答", "好"));
         ask_aloud(&c).await;
         let params = c.core().call_params("agent.ask");
-        assert_eq!(params.get("source"), None);
-        assert_eq!(params["destination"], QUICK_DESTINATION);
+        assert_eq!(params["source"], "voice");
         assert_eq!(params.get("conversation_id"), None);
     }
 
@@ -6857,29 +6786,22 @@ mod tests {
     async fn composer_voice_keeps_its_named_conversation_for_raphael_and_members() {
         for member in [0, 3] {
             let c = agent(answer("", "A conversation's answer"));
-            run(&c, member_box(member, 42, false), 0).await;
+            run(&c, member_box(member, 42), 0).await;
             run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
             let params = c.core().call_params("agent.ask");
             assert_eq!(params["conversation_id"], 42);
-            assert_eq!(params.get("destination"), None);
             assert_eq!(
                 params.get("member_id").and_then(Value::as_u64).unwrap_or(0),
                 member
             );
         }
-        let c = agent(answer("", "Quick answer"));
-        run(&c, member_box(0, 4, true), 0).await;
-        run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
-        let params = c.core().call_params("agent.ask");
-        assert_eq!(params["conversation_id"], 4);
-        assert_eq!(params["destination"], QUICK_DESTINATION);
     }
 
     #[tokio::test]
     async fn a_composers_voice_message_carries_its_words_files_and_quote_to_the_agent() {
-        for (member, conversation, quick) in [(3, 42, false), (0, 4, true)] {
+        for (member, conversation) in [(3, 42), (0, 4)] {
             let c = agent(answer("", "Done"));
-            run(&c, member_box(member, conversation, quick), 0).await;
+            run(&c, member_box(member, conversation), 0).await;
             assert!(c.voice_composed(member, conversation, composed("Typed first")));
             run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
             let params = c.core().call_params("agent.ask");
@@ -6893,14 +6815,14 @@ mod tests {
                 json!({"text": "Selected passage", "author": "You"})
             );
             assert_eq!(params["conversation_id"], json!(conversation));
-            assert_eq!(params.get("source"), None, "it is still a voice message");
+            assert_eq!(params["source"], "voice", "it is still a voice message");
         }
     }
 
     #[tokio::test]
     async fn a_composers_files_alone_go_with_the_words_said() {
         let c = agent(answer("", "Done"));
-        run(&c, member_box(3, 42, false), 0).await;
+        run(&c, member_box(3, 42), 0).await;
         let extra = VoiceExtra {
             text: String::new(),
             ..composed("")
@@ -6919,7 +6841,7 @@ mod tests {
             !c.voice_composed(3, 42, composed("none")),
             "nothing is recording"
         );
-        run(&c, member_box(3, 42, false), 0).await;
+        run(&c, member_box(3, 42), 0).await;
         assert!(!c.voice_composed(4, 42, composed("another member")));
         assert!(!c.voice_composed(3, 43, composed("another conversation")));
         run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
@@ -6937,10 +6859,10 @@ mod tests {
     #[tokio::test]
     async fn a_cancelled_recording_forgets_the_composer_it_was_given() {
         let c = agent(answer("", "Done"));
-        run(&c, member_box(3, 42, false), 0).await;
+        run(&c, member_box(3, 42), 0).await;
         assert!(c.voice_composed(3, 42, composed("Typed first")));
         run(&c, Cancel, 100).await;
-        run(&c, member_box(3, 42, false), 1000).await;
+        run(&c, member_box(3, 42), 1000).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 1900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["text"], "幫我複製這句話");
@@ -6957,18 +6879,13 @@ mod tests {
             },
         ));
         opt_in(&c);
-        let (start, received) = voice_draft::destination(1, Some((3, 42, false)));
+        let (start, received) = voice_draft::recording(1, Some((3, 42)));
         run(&c, start, 0).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["member_id"], json!(3));
         assert_eq!(params["conversation_id"], json!(42));
-        assert_eq!(params.get("source"), None);
-        assert_eq!(
-            params.get("destination"),
-            None,
-            "a member's voice goes to its own thread"
-        );
+        assert_eq!(params["source"], "voice");
         assert_eq!(c.agent_stage(), None);
         assert_eq!(
             *received.lock().unwrap(),
@@ -6988,10 +6905,7 @@ mod tests {
         run(&c, AgentDown, 2000).await;
         run(&c, AgentUp, 2900).await;
         assert_eq!(c.core().call_params("agent.ask").get("member_id"), None);
-        assert_eq!(
-            c.core().call_params("agent.ask")["destination"],
-            QUICK_DESTINATION
-        );
+        assert_eq!(c.core().call_params("agent.ask")["source"], "voice");
     }
 
     #[tokio::test]
@@ -7001,7 +6915,7 @@ mod tests {
                 let (core, gate) = agent_core(answer("Answer", "Done")).gated("agent.ask");
                 core.script("dictation.stop", Ok(stop_result("Dictated text", None)));
                 let c = controller_in(mode, core, FakePaster::pasting("notepad.exe"));
-                run(&c, member_box(member, 42, false), 0).await;
+                run(&c, member_box(member, 42), 0).await;
                 assert_eq!(c.phase(), Phase::Recording);
                 let turn = c
                     .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
@@ -7042,7 +6956,7 @@ mod tests {
         }
     }
 
-    async fn quick_question(c: &Ctl, mode: DictationMode, at: u64) -> JoinHandle<()> {
+    async fn spoken_question(c: &Ctl, mode: DictationMode, at: u64) -> JoinHandle<()> {
         run(c, AgentDown, at).await;
         let turn = end_question(c, mode, at + 900).expect("the turn runs in a task");
         for _ in 0..200 {
@@ -7071,7 +6985,7 @@ mod tests {
             .collect()
     }
 
-    fn quick_controller(mode: DictationMode, reply: Value) -> (Ctl, Arc<Notify>) {
+    fn spoken_controller(mode: DictationMode, reply: Value) -> (Ctl, Arc<Notify>) {
         let (core, gate) = agent_core(reply).gated("agent.ask");
         core.script("dictation.stop", Ok(stop_result("Dictated text", None)));
         (
@@ -7083,8 +6997,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn dictation_works_while_a_question_said_to_the_overlay_is_answered() {
         for mode in BOTH_MODES {
-            let (c, gate) = quick_controller(mode, answer("Answer", "Done"));
-            let turn = quick_question(&c, mode, 0).await;
+            let (c, gate) = spoken_controller(mode, answer("Answer", "Done"));
+            let turn = spoken_question(&c, mode, 0).await;
             assert_eq!(
                 c.phase(),
                 Phase::Idle,
@@ -7137,8 +7051,8 @@ mod tests {
     async fn an_answer_that_arrives_during_a_recording_is_held_and_shown_once_its_words_are_typed()
     {
         for mode in BOTH_MODES {
-            let (c, gate) = quick_controller(mode, answer("Answer", "Done"));
-            let turn = quick_question(&c, mode, 0).await;
+            let (c, gate) = spoken_controller(mode, answer("Answer", "Done"));
+            let turn = spoken_question(&c, mode, 0).await;
             run(&c, DictationDown, 2000).await;
             gate.notify_one();
             turn.await.unwrap();
@@ -7176,7 +7090,7 @@ mod tests {
             let core = agent_core(answer("Answer", "Done"));
             core.script("dictation.stop", Ok(stop_result("Dictated text", None)));
             let c = controller_in(mode, core, FakePaster::pasting("notepad.exe"));
-            quick_question(&c, mode, 0).await.await.unwrap();
+            spoken_question(&c, mode, 0).await.await.unwrap();
             assert_eq!(says(&c), ["say:Answer|Done"], "{mode:?}");
             let before = c.overlay().events().len();
             run(&c, DictationDown, 5000).await;
@@ -7205,13 +7119,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_newer_quick_question_replaces_the_answer_that_is_held() {
-        let (c, gate) = quick_controller(DictationMode::Hold, answer("One", "first"));
+    async fn a_newer_spoken_question_replaces_the_answer_that_is_held() {
+        let (c, gate) = spoken_controller(DictationMode::Hold, answer("One", "first"));
         c.core().script_each(
             "agent.ask",
             vec![answer("One", "first"), answer("Two", "second")],
         );
-        let first = quick_question(&c, DictationMode::Hold, 0).await;
+        let first = spoken_question(&c, DictationMode::Hold, 0).await;
         run(&c, DictationDown, 2000).await;
         gate.notify_one();
         first.await.unwrap();
@@ -7235,13 +7149,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_answer_of_an_older_quick_question_never_follows_a_newer_question() {
-        let (c, gate) = quick_controller(DictationMode::Hold, answer("One", "first"));
+    async fn the_answer_of_an_older_spoken_question_never_follows_a_newer_question() {
+        let (c, gate) = spoken_controller(DictationMode::Hold, answer("One", "first"));
         c.core().script_each(
             "agent.ask",
             vec![answer("One", "first"), answer("Two", "second")],
         );
-        let first = quick_question(&c, DictationMode::Hold, 0).await;
+        let first = spoken_question(&c, DictationMode::Hold, 0).await;
         run(&c, AgentDown, 4000).await;
         let second = c.on_hotkey(AgentUp, 4900).unwrap();
         for _ in 0..200 {
@@ -7264,10 +7178,10 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_stopped_quick_question_shows_nothing_whatever_it_answers_later() {
+    async fn a_stopped_spoken_question_shows_nothing_whatever_it_answers_later() {
         for mode in BOTH_MODES {
-            let (c, gate) = quick_controller(mode, answer("Answer", "Done"));
-            let turn = quick_question(&c, mode, 0).await;
+            let (c, gate) = spoken_controller(mode, answer("Answer", "Done"));
+            let turn = spoken_question(&c, mode, 0).await;
             run(&c, Cancel, 1500).await;
             settle().await;
             assert_eq!(c.core().count("agent.cancel"), 1, "{mode:?}");
@@ -7282,8 +7196,8 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn esc_stops_a_held_answer_after_the_recording_that_took_the_overlay() {
-        let (c, gate) = quick_controller(DictationMode::Hold, answer("Answer", "Done"));
-        let turn = quick_question(&c, DictationMode::Hold, 0).await;
+        let (c, gate) = spoken_controller(DictationMode::Hold, answer("Answer", "Done"));
+        let turn = spoken_question(&c, DictationMode::Hold, 0).await;
         run(&c, DictationDown, 2000).await;
         gate.notify_one();
         turn.await.unwrap();
@@ -7298,8 +7212,8 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn the_core_restarting_drops_an_answer_that_is_held() {
-        let (c, gate) = quick_controller(DictationMode::Hold, answer("Answer", "Done"));
-        let turn = quick_question(&c, DictationMode::Hold, 0).await;
+        let (c, gate) = spoken_controller(DictationMode::Hold, answer("Answer", "Done"));
+        let turn = spoken_question(&c, DictationMode::Hold, 0).await;
         run(&c, DictationDown, 2000).await;
         gate.notify_one();
         turn.await.unwrap();
@@ -7330,7 +7244,7 @@ mod tests {
                 Arc::new(FakeCancel::default()),
                 cell,
             );
-            let turn = quick_question(&c, DictationMode::Hold, 0).await;
+            let turn = spoken_question(&c, DictationMode::Hold, 0).await;
             run(&c, DictationDown, 2000).await;
             gate.notify_one();
             turn.await.unwrap();
@@ -7354,8 +7268,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_reports_of_the_wait_reach_a_question_said_to_the_overlay_until_a_recording_takes_it()
      {
-        let (c, gate) = quick_controller(DictationMode::Hold, answer("Answer", "Done"));
-        let turn = quick_question(&c, DictationMode::Hold, 0).await;
+        let (c, gate) = spoken_controller(DictationMode::Hold, answer("Answer", "Done"));
+        let turn = spoken_question(&c, DictationMode::Hold, 0).await;
         let id = c.core().call_params("agent.ask")["session_id"].clone();
         c.on_agent_progress(&json!({"session_id": id, "text": "Checking.", "language": "en"}));
         assert_eq!(
@@ -7378,7 +7292,7 @@ mod tests {
             core,
             FakePaster::pasting("notepad.exe"),
         );
-        run(&c, member_box(3, 42, false), 0).await;
+        run(&c, member_box(3, 42), 0).await;
         let turn = c
             .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
             .unwrap();
@@ -7409,7 +7323,7 @@ mod tests {
     #[tokio::test]
     async fn a_members_voice_confirmation_carries_its_recipient_when_reopened() {
         let (c, heard) = questioning(question("c-1", 30_000));
-        run(&c, member_box(3, 42, false), 0).await;
+        run(&c, member_box(3, 42), 0).await;
         let turn = c
             .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
             .unwrap();
@@ -7502,7 +7416,6 @@ mod tests {
                 resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
-                quick: false,
             })
             .unwrap();
         until_stage(&c, AgentStage::Asking).await;
@@ -7573,7 +7486,6 @@ mod tests {
                     resume_turn_id: None,
                     quote: None,
                     conversation_id: Some(42),
-                    quick: false,
                 })
                 .unwrap();
             settle().await;
@@ -7591,7 +7503,7 @@ mod tests {
             assert_eq!(asks[0]["conversation_id"], 42);
             assert_eq!(asks[1]["session_id"], voice_id);
             assert!(asks[1].get("conversation_id").is_none());
-            assert!(asks[1].get("source").is_none());
+            assert_eq!(asks[1]["source"], "voice");
             gate.notify_waiters();
             typed.await.unwrap();
             spoken.await.unwrap();
@@ -7613,7 +7525,6 @@ mod tests {
                 resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(41),
-                quick: false,
             })
             .unwrap();
         let second = c
@@ -7627,7 +7538,6 @@ mod tests {
                 resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
-                quick: false,
             })
             .unwrap();
         assert_eq!(
@@ -7766,7 +7676,6 @@ mod tests {
                 resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(41),
-                quick: false,
             })
             .unwrap();
         until_stage(&c, AgentStage::Asking).await;
@@ -7781,7 +7690,6 @@ mod tests {
                 resume_turn_id: None,
                 quote: None,
                 conversation_id: Some(42),
-                quick: false,
             })
             .unwrap();
         settle().await;
@@ -8241,7 +8149,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_second_quick_chord_stops_without_starting_dictation() {
+    async fn the_second_question_chord_stops_without_starting_dictation() {
         let c = controller_in(
             DictationMode::Toggle,
             silent_core(),
@@ -8264,7 +8172,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_fresh_quick_chord_can_start_right_after_a_standalone_alt_stop() {
+    async fn a_fresh_question_chord_can_start_right_after_a_standalone_alt_stop() {
         let c = controller_in(
             DictationMode::Toggle,
             silent_core(),
@@ -8390,7 +8298,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_quick_chord_does_not_end_a_recent_standalone_dictation() {
+    async fn the_question_chord_does_not_end_a_recent_standalone_dictation() {
         let c = controller_in(
             DictationMode::Toggle,
             FakeCore::default(),
@@ -9835,7 +9743,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_quick_chord_pauses_and_resumes_media_once_in_both_modes() {
+    async fn the_question_chord_pauses_and_resumes_media_once_in_both_modes() {
         for mode in BOTH_MODES {
             let (c, media) = pausing(controller_in(
                 mode,
@@ -10505,7 +10413,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quick_question_from_the_global_key_is_greeted_and_answered_whatever_the_switch() {
+    async fn a_spoken_question_from_the_global_key_is_greeted_and_answered_whatever_the_switch() {
         for notify in [false, true] {
             let core = agent_core(answer("了", "好。"));
             core.script(
@@ -10530,7 +10438,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quick_question_from_the_global_key_is_greeted_at_once_while_the_core_is_slow() {
+    async fn a_spoken_question_from_the_global_key_is_greeted_at_once_while_the_core_is_slow() {
         let c = agent(answer("答", "好"));
         c.core()
             .notify_hangs
@@ -10545,8 +10453,70 @@ mod tests {
         assert!(events.iter().any(|e| e == "say:答|好"), "{events:?}");
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_spoken_permission_waits_in_chat_without_a_thinking_caption() {
+        let mut reply = question("permission", 0);
+        reply["conversation_id"] = json!(47);
+        let (c, heard) = questioning(reply);
+        let turn = start_turn(&c).await;
+        until_stage(&c, AgentStage::Asking).await;
+        assert!(
+            matches!(&heard.lock().unwrap()[0], QuestionNews::Open(p) if p.timeout_ms == 0 && p.conversation_id == Some(47))
+        );
+        assert_eq!(c.overlay().events().last().unwrap(), "hide");
+        tokio::time::advance(Duration::from_secs(3600)).await;
+        settle().await;
+        assert!(!turn.is_finished());
+        c.on_confirm_in_app("permission", true);
+        turn.await.unwrap();
+        assert!(c.overlay().events().iter().any(|e| e.starts_with("say:")));
+    }
+
     #[tokio::test]
-    async fn a_quick_confirmation_from_the_global_key_is_asked_on_the_overlay_with_the_switch_off()
+    async fn a_sign_in_in_the_conversation_ends_only_its_own_caption_then_answers() {
+        let (core, gate) = agent_core(answer("Answer", "Ready")).gated("agent.ask");
+        let c = controller(core, FakePaster::pasting("editor"));
+        let turn = start_turn(&c).await;
+        until_stage(&c, AgentStage::Thinking).await;
+        let id = c.core().call_params("agent.ask")["session_id"].clone();
+        let waiting = |id: Value| Notification {
+            method: "agent.turn".into(),
+            params: json!({"turn_id": 8, "member_id": 0, "waiting_session": id}),
+        };
+        let before = c.overlay().events();
+        c.on_notification(&waiting(json!("other")), 0);
+        assert_eq!(c.overlay().events(), before);
+        c.on_notification(&waiting(id.clone()), 0);
+        assert_eq!(c.overlay().events().last().unwrap(), "hide");
+        assert!(!turn.is_finished());
+        gate.notify_one();
+        turn.await.unwrap();
+        c.on_notification(&waiting(id), 0);
+        assert_eq!(c.overlay().events().last().unwrap(), "say:Answer|Ready");
+    }
+
+    #[tokio::test]
+    async fn a_spoken_turn_shows_its_last_published_message_and_closes_on_acceptance() {
+        let c = agent(
+            json!({"status":"done", "prefix":"Answer", "text":"Opening\n\nFinished",
+                             "messages":["Opening", "Finished"]}),
+        );
+        ask_aloud(&c).await;
+        assert_eq!(c.overlay().events().last().unwrap(), "say:Answer|Finished");
+        for accepted in [
+            json!({"status":"done","steered":true}),
+            json!({"status":"queued"}),
+            json!({"status":"done","silent":true,"text":""}),
+        ] {
+            let c = agent(accepted);
+            ask_aloud(&c).await;
+            assert_eq!(c.overlay().events().last().unwrap(), "hide");
+            assert_eq!(c.agent_stage(), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_spoken_confirmation_from_the_global_key_is_asked_on_the_overlay_with_the_switch_off()
     {
         let core = agent_core(question("c-1", 30_000));
         core.script("members.notification_enabled", Ok(json!({"notify": false})));
@@ -10566,7 +10536,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quick_question_that_replaces_a_dictation_keeps_the_overlay_with_the_switch_off() {
+    async fn a_spoken_question_that_replaces_a_dictation_keeps_the_overlay_with_the_switch_off() {
         let core = agent_core(answer("了", "好。"));
         core.script("members.notification_enabled", Ok(json!({"notify": false})));
         let c = controller(core, FakePaster::pasting("chrome.exe"));
@@ -10576,7 +10546,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quick_question_starts_recording_without_waiting_for_the_switch() {
+    async fn a_spoken_question_starts_recording_without_waiting_for_the_switch() {
         let c = agent(answer("答", "好"));
         c.core()
             .notify_hangs
@@ -10633,7 +10603,7 @@ mod tests {
             );
         }
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), true);
-        run(&c, member_box(0, 42, false), 0).await;
+        run(&c, member_box(0, 42), 0).await;
         let turn = c
             .on_hotkey(HotkeyEvent::Composer(ComposerEdge::Up(1)), 900)
             .expect("the turn runs in a task");
@@ -10667,7 +10637,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quick_question_with_the_page_in_front_is_greeted_and_answered_on_the_overlay() {
+    async fn a_spoken_question_with_the_page_in_front_is_greeted_and_answered_on_the_overlay() {
         let (c, _front) = with_front(agent(answer("答", "台北現在二十四度。")), true);
         ask_aloud(&c).await;
         assert_eq!(c.core().count("agent.ask"), 1);
@@ -10679,7 +10649,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quick_question_that_takes_over_the_overlay_keeps_it_with_the_page_in_front() {
+    async fn a_spoken_question_that_takes_over_the_overlay_keeps_it_with_the_page_in_front() {
         let (c, _front) = with_front(agent(answer("答", "好")), true);
         run(&c, DictationDown, 0).await;
         run(&c, AgentDown, 150).await;
@@ -10695,7 +10665,7 @@ mod tests {
     #[tokio::test]
     async fn a_focused_private_recording_and_its_answer_stay_in_the_conversation() {
         let (c, _front) = with_front(agent(answer("", "Done")), true);
-        run(&c, member_box(0, 42, true), 0).await;
+        run(&c, member_box(0, 42), 0).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Up(1)), 900).await;
         assert_eq!(c.core().count("agent.ask"), 1);
         assert!(c.overlay().events().is_empty());
@@ -10706,7 +10676,7 @@ mod tests {
     async fn the_overlay_shows_only_the_hidden_composers_own_transcription_and_completion() {
         let (core, gate) = agent_core(answer("", "Done")).gated("dictation.stop");
         let (c, front) = with_front(controller(core, FakePaster::pasting("editor")), true);
-        run(&c, member_box(3, 42, false), 0).await;
+        run(&c, member_box(3, 42), 0).await;
         set_front(&front, false);
         c.on_level(0.4);
         let id = session_of(&c);
@@ -10765,7 +10735,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn coming_back_while_raphael_thinks_keeps_the_quick_answer_on_the_overlay() {
+    async fn coming_back_while_raphael_thinks_keeps_the_spoken_answer_on_the_overlay() {
         let (core, gate) = agent_core(answer("答", "好")).gated("agent.ask");
         let (c, front) = with_front(controller(core, FakePaster::pasting("chrome.exe")), false);
         let turn = start_turn(&c).await;

@@ -7,7 +7,6 @@ from typing import Any
 
 from ..agent.offer_search import READ_OFFERS, SEARCHES
 from ..agent.card_tools import CARD_TOOLS
-from ..agent.commands import COMMANDS
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_ACTIONS, WEB_TOOLS, ToolGate, ordinary_read
 from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
 from ..agent.policy import Tier
@@ -20,7 +19,6 @@ from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import ROUTINE_TOOLS
 from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE, TEAM_READS
 from ..answer_forms import MAP_KINDS, MAP_URL
-from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
 from ..agent.toolpick import scored
 from ..agent.show_items import DEFINITION as SHOW_ITEMS
@@ -36,7 +34,7 @@ BUILTIN_SERVER = "Raphael"
 FIND_TOOLS = "find_tools"
 USE_TOOL = "use_tool"
 
-SELDOM = frozenset({*COMMANDS, "computer", "map", "read_offers", *SEARCHES, *CARD_TOOLS, "show_items", "show_trip"}) - {"open"}
+SELDOM = frozenset({"map", "read_offers", *SEARCHES, *CARD_TOOLS, "show_items", "show_trip"})
 
 _MAP_WORDS = {"type": "string", "minLength": 1, "maxLength": 160, "pattern": r"\S"}
 
@@ -185,7 +183,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
 }
 
 TAKEN = frozenset({*WEB_TOOLS, *MEMORY_READ_TOOLS, *ATTACHMENT_TOOLS, *TEAM_TOOLS, *_DEFINITIONS,
-                   *PRESENCE_TOOLS, *HARNESS_DEFINITIONS})
+                   *HARNESS_DEFINITIONS})
 
 FIND_MAX = 6
 FIND_NAMES = 80
@@ -231,7 +229,6 @@ class Snapshot:
     management: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
-    owner_screen: bool = False
     draft_first: bool = False
     gate: ToolGate | None = field(default=None, repr=False)
     reasons: dict[str, str] = field(default_factory=dict, repr=False)
@@ -263,7 +260,7 @@ class Snapshot:
         if self.pool and (tool := self.pool.by_alias.get(name)):
             if self.gate.reads_only(tool.server, tool.name):
                 return item
-        elif name not in (*WEB_ACTIONS, USE_TOOL, "computer", "computer_open", "computer_act", "show_page", "update_page", "set_my_job") and (
+        elif name not in (*WEB_ACTIONS, USE_TOOL, "show_page", "update_page", "set_my_job") and (
                 name in (FIND_TOOLS, "ask_owner") or ordinary_read(name, {}) or self.gate.tier_now(name) == Tier.T0):
             return item
         return with_question(item)
@@ -464,11 +461,9 @@ def take_snapshot(
     owner_management: bool = True,
     background_management: bool = False,
     routine: bool = False,
-    owner_screen: bool = False,
     child: bool = False,
-    desktop: bool = False,
 ) -> Snapshot:
-    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen,
+    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin,
                         draft_first=speaker.draft_first and not child)
 
     def native(name: str, item: dict[str, Any]) -> None:
@@ -514,14 +509,12 @@ def take_snapshot(
                 if owner_management:
                     snapshot.management[name] = item
                 continue
-            if not owner_screen and (name == "computer" or name in COMMANDS) or name in turned_off:
+            if name in turned_off:
                 continue
             native(name, item)
     elif memory and history:
         for name, item in MEMORY_DEFINITIONS.items():
             snapshot.own(name, harness_tool(name).tier, item)
-    for spec in DESKTOP_TOOLS if desktop and owner_screen else ():
-        snapshot.own(spec.name, Tier.T0, {"description": spec.description, "parameters": spec.parameters})
     if background_management:
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, DEFINITIONS as management_definitions
         snapshot.management.update({name: item for name, item in management_definitions.items()

@@ -388,13 +388,13 @@ async def test_a_command_failure_not_already_reported_reaches_the_conversation(j
 
 
 async def test_deleting_a_panel_stops_its_waiting_command_and_leaves_the_main_one_running(jobs):
-    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.conftest import FakeOpenRouter
     from agent.test_narration import chat
     from agent.test_service import Rig as AgentRig
     from agent.test_side_chat import ask, side
     rig, host = jobs
     client = FakeOpenRouter()
-    agent = AgentRig(rig.conn, client, FakeActions(), background=rig.service, plugins=rig.plugins.hub)
+    agent = AgentRig(rig.conn, client, background=rig.service, plugins=rig.plugins.hub)
 
     async def hold(*args, **kwargs):
         await asyncio.Event().wait()

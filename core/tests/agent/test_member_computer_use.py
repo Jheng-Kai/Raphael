@@ -10,7 +10,6 @@ from raphael_core.computer.vm import LocalVm
 from raphael_core.computer.vm_tools import VmTools
 from raphael_core.services.attachment_store import AttachmentStore
 from computer.test_vm import Runtime, Bridge, EmptyHub, container
-from .conftest import decision
 from .test_narration import use
 from .test_permission_cards import chat, finished, typed
 from .test_service import make_rig  # noqa: F401
@@ -27,7 +26,6 @@ async def computer_owner(tmp_path, conn, make_rig, client):
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     cards = PermissionCards(conn)
     rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=cards)
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will create it.", ("computer__vm_exec", {"command": "printf hello"})), finished("File created.")]
     return rig, vm, hub, cards
 
@@ -60,7 +58,6 @@ async def test_every_permission_mode_offers_the_same_computer_tools_without_a_qu
 async def test_turns_without_computer_calls_never_probe_or_start(computer_owner, client):
     rig, vm, hub, cards = computer_owner
     for _ in range(2):
-        client.decisions.append(decision("answer"))
         client.chats = [finished("Hello.")]
         reply = await typed(rig, "Hello")
         assert reply["status"] == "done"
@@ -149,7 +146,6 @@ async def test_first_api_turn_offers_controls_and_refreshes_after_screen(compute
     assert "computer__click" not in second and "use_tool" in second
     assert vm.start.await_count == 3
     before = vm.start.await_count
-    client.decisions.append(decision("answer"))
     client.chats = [finished("Hello again.")]
     assert (await typed(rig, "Hello"))["status"] == "done"
     assert vm.start.await_count == before

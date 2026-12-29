@@ -105,9 +105,6 @@ pub enum OverlayEvent {
     Ask(Box<AskPrompt>),
     Complete,
     Hide,
-    Operate {
-        line: String,
-    },
     Settings {
         px: u32,
         subtitles: String,
@@ -140,9 +137,6 @@ pub trait OverlayApi: Send + Sync + 'static {
         self.hide();
     }
     fn progress(&self, progress: Progress);
-    fn operate(&self, line: &str) {
-        self.notice(line);
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,10 +229,7 @@ pub(crate) fn takes_clicks(event: &OverlayEvent) -> Option<bool> {
     match event {
         OverlayEvent::Ask(_) | OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } => Some(false),
         OverlayEvent::Say { .. } => Some(false),
-        OverlayEvent::Notice { .. }
-        | OverlayEvent::Operate { .. }
-        | OverlayEvent::Complete
-        | OverlayEvent::Hide => Some(false),
+        OverlayEvent::Notice { .. } | OverlayEvent::Complete | OverlayEvent::Hide => Some(false),
         OverlayEvent::Step { .. }
         | OverlayEvent::Level { .. }
         | OverlayEvent::Progress(_)
@@ -280,7 +271,6 @@ impl OverlayEvent {
             OverlayEvent::Ask(_) => "ask",
             OverlayEvent::Complete => "complete",
             OverlayEvent::Hide => "hide",
-            OverlayEvent::Operate { .. } => "operate",
             OverlayEvent::Settings { .. } => "settings",
             OverlayEvent::Avatar => "avatar",
             OverlayEvent::CancelKey { .. } => "cancelkey",
@@ -656,7 +646,6 @@ impl Overlay {
             | OverlayEvent::Mode { .. }
             | OverlayEvent::Say { .. }
             | OverlayEvent::Notice { .. }
-            | OverlayEvent::Operate { .. }
             | OverlayEvent::Hide
             | OverlayEvent::Complete => Some(false),
             _ => None,
@@ -677,10 +666,7 @@ impl Overlay {
                 | OverlayEvent::Say { .. } => {
                     crate::webview_power::low_memory(&native.window, true)
                 }
-                OverlayEvent::Show { .. }
-                | OverlayEvent::Mode { .. }
-                | OverlayEvent::Ask(_)
-                | OverlayEvent::Operate { .. } => {
+                OverlayEvent::Show { .. } | OverlayEvent::Mode { .. } | OverlayEvent::Ask(_) => {
                     crate::webview_power::low_memory(&native.window, false);
                 }
                 _ => {}
@@ -901,12 +887,6 @@ impl OverlayApi for Overlay {
     fn ask(&self, prompt: &AskPrompt) {
         self.keep_in_sight_now_and_then();
         self.publish(OverlayEvent::Ask(Box::new(prompt.clone())));
-    }
-
-    fn operate(&self, line: &str) {
-        self.publish(OverlayEvent::Operate {
-            line: line.to_owned(),
-        });
     }
 
     fn hide(&self) {

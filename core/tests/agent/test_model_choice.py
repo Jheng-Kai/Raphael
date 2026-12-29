@@ -44,7 +44,7 @@ def routed(conn, monkeypatch, provider):
 
 @pytest.mark.parametrize("saved", [False, True])
 @pytest.mark.parametrize("language", ["en", "zh-TW", "ja"])
-async def test_timed_out_turn_stays_on_the_chosen_model_and_reports_it(conn, actions, monkeypatch, language, saved):
+async def test_timed_out_turn_stays_on_the_chosen_model_and_reports_it(conn, monkeypatch, language, saved):
     provider = Provider("timeout")
     monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0.0, 0.0, 0.0))
     registry, router = routed(conn, monkeypatch, provider)
@@ -52,7 +52,7 @@ async def test_timed_out_turn_stays_on_the_chosen_model_and_reports_it(conn, act
     registry.settings.set("agent_model", chosen)
     if saved:
         saved_fallbacks(conn, "agent", ["unasked/backup-one", "unasked/backup-two"])
-    rig = Rig(conn, router, actions)
+    rig = Rig(conn, router)
     try:
         result = await rig.call("agent.ask", {"session_id": "chosen", "text": "Hello", "ui_language": language, "source": "app"})
         assert result["status"] == "done" and chosen in result["text"]
@@ -67,11 +67,11 @@ async def test_timed_out_turn_stays_on_the_chosen_model_and_reports_it(conn, act
 
 
 @pytest.mark.parametrize("failure", ["auth", "bad_request"])
-async def test_failed_turn_names_its_chosen_model_without_using_another(conn, actions, monkeypatch, failure):
+async def test_failed_turn_names_its_chosen_model_without_using_another(conn, monkeypatch, failure):
     provider = Provider(failure)
     registry, router = routed(conn, monkeypatch, provider)
     registry.settings.set("agent_model", "openai/owner-chosen-model")
-    rig = Rig(conn, router, actions)
+    rig = Rig(conn, router)
     try:
         result = await rig.call("agent.ask", {"session_id": "failure", "text": "Hello", "ui_language": "en", "source": "app"})
         assert ("model for answers" if failure == "auth" else "openai/owner-chosen-model") in result["text"]
@@ -81,10 +81,10 @@ async def test_failed_turn_names_its_chosen_model_without_using_another(conn, ac
         await rig.aclose()
 
 
-async def test_turn_records_the_model_that_actually_answered(conn, actions, monkeypatch):
+async def test_turn_records_the_model_that_actually_answered(conn, monkeypatch):
     registry, router = routed(conn, monkeypatch, Provider())
     registry.settings.set("agent_model", "openai/owner-chosen-model")
-    rig = Rig(conn, router, actions)
+    rig = Rig(conn, router)
     try:
         result = await rig.call("agent.ask", {"session_id": "actual", "text": "Hello", "ui_language": "en", "source": "app"})
         assert result["status"] == "done"

@@ -71,14 +71,13 @@ async def test_a_cli_native_command_that_opens_something_here_follows_the_permis
     host.execute.assert_not_awaited()
 
 
-def quick_ask(rig, text='Inspect synthetic processes'):
-    return rig.call('agent.ask', {'session_id': 'live', 'text': text, 'ui_language': 'en', 'source': 'app', 'member_id': 0,
-                                  'destination': 'quick', 'conversation_id': rig.service.conversations.main(0)})
+def spoken_ask(rig, text='Inspect synthetic processes'):
+    return rig.ask(text, session="live", language="en")
 
 
 @pytest.mark.parametrize('brain', ['api', 'claude', 'codex', 'gemini'])
 @pytest.mark.parametrize('cancel', [False, True])
-async def test_a_quick_question_publishes_running_action_before_completion_and_stop_ends_the_command(make_rig, client, conn, monkeypatch, brain, cancel):
+async def test_a_spoken_question_publishes_running_action_before_completion_and_stop_ends_the_command(make_rig, client, conn, monkeypatch, brain, cancel):
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('action_mode', 'bypass')
     started, release, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -93,12 +92,12 @@ async def test_a_quick_question_publishes_running_action_before_completion_and_s
     if brain == 'api':
         client.chats = [chat('Inspecting.', ('local__local_exec', {'command': COMMAND})), chat('Finished.')]
     else:
-        rig.settings.set('quick_model', 'cli:' + brain)
+        rig.settings.set('agent_model', 'cli:' + brain)
         async def work(loop):
             result = await loop._tool('command', 'local__local_exec', {'command': COMMAND})
             loop._queue.put_nowait(Outcome('done', final='Finished.' if result.ok else result.content))
         monkeypatch.setattr(CliLoop, '_work', work)
-    task = asyncio.create_task(quick_ask(rig))
+    task = asyncio.create_task(spoken_ask(rig))
     try:
         await asyncio.wait_for(started.wait(), 5)
         [turn] = rig.history.list(5, conversation_id=rig.service.conversations.main(0))
@@ -177,7 +176,7 @@ async def test_a_command_that_keeps_failing_is_noted_as_failed_in_the_members_ow
     rig.settings.set('action_mode', 'bypass')
     host.execute.side_effect = [{'exit_code': 2, 'stdout': f'attempt {n}', 'stderr': '', 'truncated': False} for n in range(2)]
     client.chats = [*[chat('Building.', ('local__local_exec', {'command': COMMAND})) for _ in range(2)], chat('It does not build.')]
-    result = await quick_ask(rig)
+    result = await spoken_ask(rig)
     assert result['status'] == 'done' and host.execute.await_count == 2
     first, second = [m['content'] for m in client.chat_calls[-1]['messages'] if m['role'] == 'tool']
     assert 'with the same arguments' not in first and 'failed 2 times with the same arguments' in second
@@ -202,7 +201,7 @@ async def test_a_member_may_read_its_running_job_until_it_ends(make_rig, client,
 
     host.execute.side_effect = execute
     client.chats = [chat('Building.', ('local__local_exec', {'command': COMMAND, 'background': True})), *[read] * 12, chat('It is built.')]
-    result = await quick_ask(rig)
+    result = await spoken_ask(rig)
     assert result['text'] == 'It is built.' and rig.history.get(result['turn_id']).status == 'done'
     told = [m['content'] for m in client.chat_calls[-1]['messages'] if m['role'] == 'tool']
     assert 'running' in told[1] and 'Built.' in told[-1] and host.execute.await_count == 1
@@ -215,7 +214,7 @@ async def test_a_command_that_timed_out_gives_the_member_its_partial_output_and_
     host.execute.return_value = {'exit_code': None, 'stdout': 'first line\n' + 'test line passed\n' * 400 + 'last line',
                                  'stderr': waiting, 'timed_out': True, 'truncated': False}
     client.chats = [chat('Testing.', ('local__local_exec', {'command': COMMAND})), chat('The database never answered.')]
-    assert (await quick_ask(rig))['status'] == 'done'
+    assert (await spoken_ask(rig))['status'] == 'done'
     told = client.chat_calls[-1]['messages'][-1]['content']
     assert 'status="error"' in told
     for said in ('first line', 'last line', waiting, 'timed out and was stopped', 'Use background:true for long commands'):
@@ -227,7 +226,7 @@ async def test_timeout_is_told_to_the_owner_even_if_the_model_says_nothing_about
     rig.settings.set('action_mode', 'bypass')
     host.execute.return_value = {'exit_code': None, 'stdout': 'partial', 'stderr': '', 'timed_out': True, 'truncated': False}
     client.chats = [chat('Inspecting.', ('local__local_exec', {'command': COMMAND})), chat('Finished checking.')]
-    result = await quick_ask(rig)
+    result = await spoken_ask(rig)
     assert result['status'] == 'done'
     turn = rig.history.get(result['turn_id'])
     messages = rig.history.messages([turn.id])[turn.id]

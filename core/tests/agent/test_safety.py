@@ -155,7 +155,7 @@ async def test_without_rules_nothing_is_asked_and_everything_passes(rules, ledge
         rules.delete(rule.id)
     guard = SafetyGuard(rules)
     assert await guard.screen(Proposed("x"), language="en", ledger=ledger) == PASS
-    assert client.decide_calls == []
+    assert client.json_calls == []
 
 
 async def test_the_first_screening_seeds_the_rules_in_the_language_of_the_request(rules, ledger):
@@ -281,7 +281,7 @@ async def test_a_narrow_rule_is_matched_by_its_tool_with_no_call_to_the_judge(ru
     assert sending == Screening(RUN, "Mail：send", allowed=True, narrow=True)
     other = await guard.screen(Proposed("Mail / post", scope=narrow_scope(POST)), language="en", ledger=ledger)
     assert other == PASS
-    assert client.decide_calls == []
+    assert client.json_calls == []
 
 
 async def test_a_narrow_never_refuses_without_a_call(rules, ledger):
@@ -291,7 +291,7 @@ async def test_a_narrow_never_refuses_without_a_call(rules, ledger):
     guard = SafetyGuard(rules)
     screening = await guard.screen(Proposed("Mail / send", scope=narrow_scope(SEND)), language="en", ledger=ledger)
     assert screening == Screening(DENY, "Mail：send")
-    assert client.decide_calls == []
+    assert client.json_calls == []
 
 
 async def test_ask_first_in_the_owners_words_wins_over_a_narrow_always(rules, ledger):

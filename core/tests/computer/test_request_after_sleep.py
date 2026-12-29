@@ -17,7 +17,7 @@ async def sign_in_request(tmp_path, conn, **limits):
     wall = [1_790_000_000_000]
     viewer, browser = host_viewer(tmp_path)
     browser.cdp = Cdp(browser)
-    cards = viewer.handbacks = HandbackCards(conn, None, now_ms=lambda: wall[0], **limits)
+    cards = viewer.handbacks = HandbackCards(conn, now_ms=lambda: wall[0], **limits)
     cards.release_browser = viewer.finish_browser_card
     turn_id = AgentHistory(conn).add(session_id="sleep", question="Read my bills", route="answer", prefix="", text="",
                                      status="running", source="app", member_id=0)

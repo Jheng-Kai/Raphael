@@ -55,10 +55,6 @@ impl Element {
         self.attribute(attribute)?.string()
     }
 
-    pub fn boolean(&self, attribute: &str) -> Option<bool> {
-        self.attribute(attribute)?.boolean()
-    }
-
     pub fn element(&self, attribute: &str) -> Option<Element> {
         Element::from_cf(self.attribute(attribute)?)
     }
@@ -116,17 +112,6 @@ impl Element {
         error == kAXErrorSuccess && settable != 0
     }
 
-    pub fn set(&self, attribute: &str, value: &Cf) -> Result<(), AXError> {
-        let name = cf::string(attribute);
-        let error =
-            unsafe { AXUIElementSetAttributeValue(self.as_ptr(), name.as_ptr(), value.as_ptr()) };
-        if error == kAXErrorSuccess {
-            Ok(())
-        } else {
-            Err(error)
-        }
-    }
-
     pub fn set_bool(&self, attribute: &str, value: bool) -> Result<(), AXError> {
         let name = cf::string(attribute);
         let error = unsafe {
@@ -145,35 +130,6 @@ impl Element {
         } else {
             Err(error)
         }
-    }
-
-    pub fn put_caret(&self, location: i64) -> Result<(), AXError> {
-        let range = CFRange {
-            location: location as CFIndex,
-            length: 0,
-        };
-        let value = unsafe {
-            Cf::owned(AXValueCreate(
-                kAXValueTypeCFRange,
-                (&raw const range).cast(),
-            ))
-        };
-        value.map_or(Err(kAXErrorFailure), |value| {
-            self.set("AXSelectedTextRange", &value)
-        })
-    }
-
-    pub fn actions(&self) -> Vec<String> {
-        let mut names: CFArrayRef = std::ptr::null();
-        if unsafe { AXUIElementCopyActionNames(self.as_ptr(), &mut names) } != kAXErrorSuccess {
-            return Vec::new();
-        }
-        unsafe { Cf::owned(names) }
-            .and_then(|names| names.array())
-            .unwrap_or_default()
-            .iter()
-            .filter_map(Cf::string)
-            .collect()
     }
 
     pub fn perform(&self, action: &str) -> Result<(), AXError> {

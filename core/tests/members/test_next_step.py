@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pytest
 
-from agent.conftest import actions
 from agent.test_narration import chat
 from agent.test_owner_questions import wired
 from agent.test_service import make_rig
@@ -49,7 +48,8 @@ def check_schema(description, schema):
     assert (fields["options"]["minItems"], fields["options"]["maxItems"]) == (1, 2)
 
 
-async def test_the_api_offers_buttons_with_the_last_message_only_when_the_turn_finishes(setup, client, monkeypatch):
+@pytest.mark.parametrize("source", ["app", "voice"])
+async def test_the_api_offers_buttons_with_the_last_message_only_when_the_turn_finishes(setup, client, monkeypatch, source):
     rig, _ = setup
     finished = []
     resolve = rig.service._history.resolve
@@ -79,7 +79,7 @@ async def test_the_api_offers_buttons_with_the_last_message_only_when_the_turn_f
         return chat("Private closing words.")
 
     client.chats = [first, last, close]
-    result = await typed(rig, "Prepare an outline.", 0, language="en")
+    result = await typed(rig, "Prepare an outline.", 0, source=source, language="en")
     assert result["status"] == "done"
     [turn] = await rig.turns()
     assert next_steps(turn) == [{"type": "next_step", **SECOND}]
@@ -303,8 +303,8 @@ async def test_stopping_or_failing_after_delivery_keeps_the_message_without_butt
     assert replies(turn).count(ANSWER) == 1 and not next_steps(turn)
 
 
-@pytest.mark.parametrize("source", ["telegram", "slack", "discord", "voice"])
-async def test_messaging_and_quick_turns_keep_plain_delivery_and_cannot_publish_buttons(setup, client, source):
+@pytest.mark.parametrize("source", ["telegram", "slack", "discord"])
+async def test_messaging_turns_keep_plain_delivery_and_cannot_publish_buttons(setup, client, source):
     rig, _ = setup
     client.chats = [chat("", ("send_message", offer())), chat("Private.")]
     result = await typed(rig, "Prepare a draft.", 0, source=source, language="en")

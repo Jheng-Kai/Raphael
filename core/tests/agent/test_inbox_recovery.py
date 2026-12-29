@@ -4,7 +4,6 @@ import sqlite3
 import threading
 from unittest.mock import AsyncMock
 from contextlib import closing
-from types import SimpleNamespace
 
 import pytest
 
@@ -23,7 +22,7 @@ from .test_inbox import blocked_cli
 
 
 @pytest.mark.parametrize("retry", [False, True], ids=["first-send", "retry"])
-async def test_steer_survives_exit_before_provider_send(tmp_path, client, actions, monkeypatch, retry):
+async def test_steer_survives_exit_before_provider_send(tmp_path, client, monkeypatch, retry):
     path = tmp_path / "conversation.sqlite3"
     correction = "Use the revised delivery date."
     initial = Wait(chat("Checking the time", ("local_time", {})))
@@ -38,7 +37,7 @@ async def test_steer_survives_exit_before_provider_send(tmp_path, client, action
     monkeypatch.setattr(client, "chat_tools", send)
     monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0,))
     with closing(connect(path)) as conn:
-        rig = Rig(conn, client, actions)
+        rig = Rig(conn, client)
         first = asyncio.create_task(typed(rig, "Plan the delivery."))
         try:
             await asyncio.wait_for(initial.entered.wait(), 2)
@@ -57,7 +56,7 @@ async def test_steer_survives_exit_before_provider_send(tmp_path, client, action
     recovered = ScriptedModel(reply("The revised date is confirmed."))
     monkeypatch.setattr(client, "chat_tools", recovered.chat_tools)
     with closing(connect(path)) as conn:
-        restarted = Rig(conn, client, actions)
+        restarted = Rig(conn, client)
         try:
             restarted.service.start()
             await until(lambda: not restarted.service._drains)
@@ -68,7 +67,7 @@ async def test_steer_survives_exit_before_provider_send(tmp_path, client, action
         finally:
             await restarted.aclose()
     with closing(connect(path)) as conn:
-        restarted = Rig(conn, client, actions)
+        restarted = Rig(conn, client)
         try:
             restarted.service.start()
             assert not restarted.service._drains
@@ -77,14 +76,14 @@ async def test_steer_survives_exit_before_provider_send(tmp_path, client, action
             await restarted.aclose()
 
 
-async def test_stopped_turn_is_not_resumed_after_restart(tmp_path, client, actions, monkeypatch):
+async def test_stopped_turn_is_not_resumed_after_restart(tmp_path, client, monkeypatch):
     path = tmp_path / "conversation.sqlite3"
     initial = Wait(chat("Checking the time", ("local_time", {})))
     model = ScriptedModel(initial)
     crash = CrashPoint("after_stop_marker")
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     with closing(connect(path)) as conn, closing(connect(path)) as reopened:
-        rig = Rig(conn, client, actions)
+        rig = Rig(conn, client)
         original_cancel = rig.service._cancel
 
         async def cancel(params):
@@ -101,7 +100,7 @@ async def test_stopped_turn_is_not_resumed_after_restart(tmp_path, client, actio
             assert rig.service._inbox.get(turn_id)["state"] == "started"
             recovered = ScriptedModel(reply("This must not be asked."))
             monkeypatch.setattr(client, "chat_tools", recovered.chat_tools)
-            restarted = Rig(reopened, client, actions)
+            restarted = Rig(reopened, client)
             try:
                 restarted.service.start()
                 await until(lambda: not restarted.service._drains)
@@ -513,11 +512,9 @@ async def test_stop_ignores_terminal_history_owned_by_another_member(make_rig, c
     assert not client.chat_calls
 
 
-async def test_queued_and_steered_messages_have_no_card_or_computer_side_effects(make_rig, client, monkeypatch):
+async def test_queued_and_steered_messages_have_no_card_side_effects(make_rig, client, monkeypatch):
     rig = make_rig()
-    starts, denied = [], []
-    computer = SimpleNamespace(stop_scope=lambda *a,**k: starts.append(a), stop_session=lambda *a:None, aclose=lambda:asyncio.sleep(0))
-    rig.service._computer = computer
+    denied = []
     monkeypatch.setattr(rig.service._confirmations, 'cancel_where', lambda predicate: denied.append(predicate) or [])
     entered, release = asyncio.Event(), asyncio.Event()
     async def slow(**kwargs):
@@ -527,42 +524,14 @@ async def test_queued_and_steered_messages_have_no_card_or_computer_side_effects
     client.chats = [slow, chat('Read addition'), chat('File answer')]
     first = asyncio.create_task(typed(rig, 'First'))
     await entered.wait()
-    assert len(starts) == len(denied) == 1
+    assert len(denied) == 1
     assert (await typed(rig, 'Steered'))['steered']
     assert (await rig.service.ask('queued-file','File request','en','app',attachments=[Attachment('sample.txt','text/plain',b'example')]))['status'] == 'queued'
-    assert len(starts) == len(denied) == 1
+    assert len(denied) == 1
     release.set()
     await first
     await until(lambda: not rig.service._drains)
-    assert len(starts) == len(denied) == 2
-    assert all(scope[:2] == (0, rig.service.conversations.main(0)) for scope in starts)
-
-
-def test_computer_scope_ownership_protects_other_members():
-    from raphael_core.computer.run import ComputerRuns
-    runs = ComputerRuns(SimpleNamespace())
-    stopped = []
-    runs.active = SimpleNamespace(member_id=4,conversation_id=12,done=False,owner_has_control=False,question_id='card',stop=stopped.append)
-    runs.stop_scope(3,12,'replaced')
-    runs.stop_scope(4,13,'replaced')
-    assert stopped == []
-    runs.stop_scope(4,12,'replaced')
-    assert stopped == ['replaced']
-
-
-def test_a_new_turn_stops_a_computer_run_of_its_conversation_only_while_it_waits_on_a_card():
-    from raphael_core.computer.run import ComputerRuns
-    runs = ComputerRuns(SimpleNamespace())
-    stopped = []
-    runs.active = SimpleNamespace(member_id=0,conversation_id=1,done=False,owner_has_control=False,question_id=None,stop=stopped.append)
-    runs.stop_scope(0,1,'replaced')
-    assert stopped == []
-    runs.active.owner_has_control = True
-    runs.stop_scope(0,1,'replaced')
-    assert stopped == []
-    runs.active.owner_has_control, runs.active.question_id = False, 'card'
-    runs.stop_scope(0,1,'replaced')
-    assert stopped == ['replaced']
+    assert len(denied) == 2
 
 
 @pytest.mark.parametrize('method,params', [

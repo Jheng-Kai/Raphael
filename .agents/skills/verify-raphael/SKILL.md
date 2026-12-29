@@ -31,8 +31,7 @@ scene has an isolated fixture and each run has its own browser profile. No runni
 native app, credentials, real database or separate preview server is needed.
 Readiness means the conversation page (or onboarding Next button / overlay progress)
 is visible: the app opens on Raphael's conversation, as it does for the owner.
-The runner then enters Raphael's space through its entry at the sidebar's top before a scene's steps (the fixture's conversation and
-its quick questions are Raphael's), unless the scene's fixture says `start: "app"` and begins at the app's own start.
+The runner then enters Raphael's space through its entry at the sidebar's top before a scene's steps (the fixture's conversation is Raphael's), unless the scene's fixture says `start: "app"` and begins at the app's own start.
 Every other page is reached through the real app, the account menu at the sidebar's foot,
 followed by the scene's own prerequisite and resulting-state waits.
 
@@ -320,9 +319,8 @@ acceptance from offline gates.
 ## macOS
 
 The same app runs on macOS (Apple silicon, macOS 13 or later). The shell's native code for it is
-in `app/src-tauri/src/macos` (the accessibility API, posted keys, the pasteboard, power and
-permissions), with a macOS file beside each Windows one: `paste/macos.rs`, `media/macos.rs`,
-`learn/ax.rs`, `computer/ax.rs`, and the event tap of the vendored keyboard listener
+in `app/src-tauri/src/macos` (the accessibility API, the pasteboard, power and permissions), with a macOS file beside each Windows one: `paste/macos.rs`, `media/macos.rs`,
+`learn/ax.rs`, and the event tap of the vendored keyboard listener
 (`vendor/handy-keys/src/platform/macos/listener.rs`). On a Mac:
 
 - `npm run look` renders in the installed Chrome, whose user agent says Macintosh, so the page draws
@@ -347,9 +345,8 @@ permissions), with a macOS file beside each Windows one: `paste/macos.rs`, `medi
     under ⌘.
   - Words: `systemMessage` reads `macCatalogs`, then `macRenames` (PC → Mac, Enter → Return); i18n.test.ts
     fails when a message names a Windows key, program or store on a Mac.
-- Dictation, pasting, learning from corrections and operating the desktop need the permissions macOS
-  asks for once: Microphone, Accessibility (the hotkeys and ⌘V) and Input Monitoring (the watch on the
-  owner's input during a run). A development build runs from the terminal, so macOS asks for, and
+- Dictation, pasting and learning from corrections need the permissions macOS
+  asks for once: Microphone and Accessibility (the hotkeys and ⌘V). A development build runs from the terminal, so macOS asks for, and
   records, the terminal app; grant it there, then restart `tauri dev`.
   The packaged app asks for itself: a refused or unanswered microphone stops the dictation before it
   records (`MicrophoneGate`, NO_SOUND's Mac words), keys waiting for Accessibility are asked for by macOS, and from

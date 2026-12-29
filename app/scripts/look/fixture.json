@@ -593,7 +593,7 @@
     "emptyRecords": [
       {
         "id": 300,
-        "session_id": "look-quick",
+        "session_id": "look-spoken",
         "member_id": 0,
         "conversation_id": null,
         "created_at_ms": 1792807154000,
@@ -1608,8 +1608,7 @@
     "appearance": "light",
     "ui_language": "zh-TW",
     "autostart": true,
-    "onboarded": true,
-    "computer_apps": []
+    "onboarded": true
   },
   "settings": {
     "owner_name": "Sam",
@@ -1618,8 +1617,6 @@
     "skin": "default",
     "agent_model": "openai/gpt-6-sol",
     "model_favorites": { "answer": ["openai/gpt-6-luna", "cli:codex:gpt-6.1"], "cleanup": [], "stt": [] },
-    "quick_model": "openai/gpt-6-luna",
-    "quick_effort": "low",
     "cleanup_model": "openai/gpt-6-luna",
     "stt_engine": "cloud",
     "stt_cloud_model": "elevenlabs/scribe-v2",
@@ -2138,7 +2135,7 @@
       "attachments": []
     },
     {
-      "id": 90, "session_id": "look-quick", "member_id": 0, "conversation_id": 1,
+      "id": 90, "session_id": "look-spoken", "member_id": 0, "conversation_id": 1,
       "created_at_ms": 1792807182000, "question": "今天下午有哪些會議？", "route": "answer",
       "source": "voice", "prefix": "答", "text": "下午兩點有專案會議。", "detail": null,
       "status": "done", "cost_usd": 0.001, "model": "openai/gpt-6-luna",
@@ -2749,7 +2746,7 @@
         {"id": "cli:claude:claude-opus-5-5", "name": "Claude Opus 5.5", "description": "Best for everyday, complex tasks", "aliases": ["opus"], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},
         {"id": "cli:claude:claude-fable-5-2", "name": "Claude Fable 5.2", "description": "Most capable for your hardest and longest-running tasks", "aliases": ["fable"], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},
         {"id": "cli:claude:claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "description": "Efficient for routine tasks", "aliases": ["sonnet"], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": true},
-        {"id": "cli:claude:claude-haiku-5-5", "name": "Claude Haiku 5.5", "description": "Fastest for quick answers", "aliases": ["haiku"], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},
+        {"id": "cli:claude:claude-haiku-5-5", "name": "Claude Haiku 5.5", "description": "Fastest for spoken answers", "aliases": ["haiku"], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},
         {"id": "cli:claude:claude-opus-5", "name": "Claude Opus 5", "aliases": [], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},
         {"id": "cli:claude:claude-opus-4-8", "name": "Claude Opus 4.8", "aliases": [], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},
         {"id": "cli:claude:claude-opus-4-7", "name": "Claude Opus 4.7", "aliases": [], "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"], "default_effort": "high", "is_default": false},

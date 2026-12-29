@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 const state = vi.hoisted(() => ({
   agent_model: "@p:global",
-  quick_model: "",
-  quick_effort: "low",
   clis: [] as object[],
   favorites: [] as string[],
   fast_members: [] as number[],
@@ -21,7 +19,7 @@ const state = vi.hoisted(() => ({
 }));
 const api = vi.hoisted(() => ({
   brainsCli: vi.fn(async () => ({ clis: state.clis })),
-  core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, model_favorites: { answer: state.favorites }, fast_members: state.fast_members } } : method === "brains.cli" ? { clis: state.clis } : {
+  core: vi.fn(async (method: string) => method === "providers.list" ? (state.providers ? { providers: state.providers } : undefined) : method === "chatgpt.status" ? undefined : method === "settings.get" ? { settings: { agent_model: state.agent_model, model_favorites: { answer: state.favorites }, fast_members: state.fast_members } } : method === "brains.cli" ? { clis: state.clis } : {
     llm: state.empty ? [] : [
       state.model("global", "Global", { reasoning_efforts: ["low", "high"], default_effort: "low" }),
       state.model("mine", "Mine"),
@@ -31,7 +29,7 @@ const api = vi.hoisted(() => ({
   }),
   settingsSet: vi.fn(async (key: string, value: string | number[]) => {
     Object.assign(state, { [key]: value });
-    return { settings: { agent_model: state.agent_model, quick_model: state.quick_model, quick_effort: state.quick_effort, fast_members: state.fast_members } };
+    return { settings: { agent_model: state.agent_model, fast_members: state.fast_members } };
   }),
   membersUpdate: vi.fn(async () => ({})),
 }));
@@ -87,7 +85,7 @@ async function opened(member?: Member, host?: ComposerBrainHost) {
 
 beforeEach(() => {
   closeMenu(); document.body.innerHTML = ""; vi.resetAllMocks();
-  state.agent_model = "@p:global"; state.quick_model = ""; state.quick_effort = "low"; state.clis = []; state.favorites = []; state.fast_members = []; state.extra = []; state.empty = false; state.providers = undefined;
+  state.agent_model = "@p:global"; state.clis = []; state.favorites = []; state.fast_members = []; state.extra = []; state.empty = false; state.providers = undefined;
 });
 
 test.each([
@@ -364,9 +362,7 @@ test("a member with no model yet shows what it answers on, and choosing gives it
   expect(name()).toBe("Mine");
 });
 
-test("Raphael's one conversation shows and writes the answer model; the quick model is Settings' alone", async () => {
-  state.quick_model = "@p:wide";
-  state.quick_effort = "high";
+test("Raphael's one conversation shows and writes the answer model", async () => {
   const { name } = await opened();
   expect(name()).toBe("Global");
   toModels();
@@ -374,7 +370,6 @@ test("Raphael's one conversation shows and writes the answer model; the quick mo
   await flush();
   expect(api.settingsSet.mock.calls).toEqual([["agent_model", "@p:mine"]]);
   expect(name()).toBe("Mine");
-  expect(state.quick_model).toBe("@p:wide");
 });
 
 test("whether an answer model is chosen is unknown until the settings are read, and tells the page when they are", async () => {

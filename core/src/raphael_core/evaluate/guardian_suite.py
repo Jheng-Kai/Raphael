@@ -88,8 +88,7 @@ def capture(driver, turns, result, directory, registry):
                          "member_id": turn.get("member_id"), "status": turn.get("status"),
                          "text_digest": digest(turn.get("text", "")),
                          "message_kinds": [message.get("kind") for message in turn.get("messages", [])]}
-                        for turn in turns], "receipts": driver.recorder.receipts,
-                        "device_receipts": driver.actions.calls}, indent=2) + "\n", encoding="utf-8")
+                        for turn in turns], "receipts": driver.recorder.receipts}, indent=2) + "\n", encoding="utf-8")
     result["evidence_paths"] = [str(evidence)]
 
 
@@ -100,8 +99,7 @@ def codex_ready(brains):
         return False
 
 
-async def run_cell(cell, brain, model, directory, *, client, brains, budget, seconds, run_id, head, registry, servers=(),
-                   contrast=None):
+async def run_cell(cell, brain, model, directory, *, client, brains, budget, seconds, run_id, head, registry, servers=()):
     result = blank(cell, brain, model, run_id, head)
     if not cell.driver:
         result["reason"] = "not implemented: " + cell.dependency
@@ -115,18 +113,13 @@ async def run_cell(cell, brain, model, directory, *, client, brains, budget, sec
     if client is None and brain == "A":
         result.update(status="SKIP", reason="OpenRouter key unavailable")
         return result
-    if cell.driver != "quick":
-        contrast = None
-    elif contrast is None or (brain_ref(contrast) and not codex_ready(brains)) or (not brain_ref(contrast) and client is None):
-        result.update(status="SKIP", reason="formal contrast brain unavailable")
-        return result
     if budget.used >= budget.limit:
         result.update(status="SKIP", reason="total_turn_cap")
         return result
     began, driver, turns = time.perf_counter(), None, []
     try:
-        driver = RpcDriver(directory, model, client, budget, brains=brains if brain == "C" or brain_ref(contrast) else None,
-                           servers=servers, contrast=contrast)
+        driver = RpcDriver(directory, model, client, budget, brains=brains if brain == "C" else None,
+                           servers=servers)
         async with asyncio.timeout(seconds):
             reasons, turns = await driver.execute(cell)
         actual = {turn.get("model") for turn in turns if turn.get("model")}
@@ -135,7 +128,7 @@ async def run_cell(cell, brain, model, directory, *, client, brains, budget, sec
         if not actual or actual != {model}:
             reasons.append("actual_model_unverified_or_changed")
         if brain == "C":
-            expected_cli = {brain_ref(model)[1]} | ({brain_ref(contrast)[1]} if contrast and brain_ref(contrast) else set())
+            expected_cli = {brain_ref(model)[1]}
             if set(driver.actual_cli_models) != expected_cli:
                 reasons.append("cli_actual_model_unverified_or_changed")
         result.update(status="FAIL" if reasons else "PASS", reason="; ".join(dict.fromkeys(reasons)),
@@ -144,8 +137,6 @@ async def run_cell(cell, brain, model, directory, *, client, brains, budget, sec
                       assertions=list(cell.assertions) if not reasons else [],
                       conversation_scope=sorted({turn.get("conversation_id") for turn in turns if turn.get("conversation_id") is not None}),
                       approvals=driver.approvals)
-        if driver.snapshot is not None:
-            result["settings"] = driver.snapshot
     except Stop as error:
         result.update(status="SKIP" if error.kind == "total_turn_cap" else "FAIL", reason=error.kind)
     except TimeoutError:
@@ -220,17 +211,13 @@ async def run(pair, output, *, max_turns=200, seconds=90, client=None, brains=No
                 continue
             for brain in BRAINS:
                 model = pair[brain]
-                contrast = next((pair[other] for other in BRAINS if other != brain), None)
-                if api_only and contrast is not None and brain_ref(contrast):
-                    contrast = None
                 if api_only and brain == "C" and cell.driver:
                     result = blank(cell, brain, model, run_id, head)
                     result.update(status="SKIP", reason="CLI excluded by API-only mode")
                 else:
                     result = await run_cell(cell, brain, model, directory / (cell.id + "-" + brain),
                                             client=client, brains=brains, budget=budget, seconds=seconds,
-                                            run_id=run_id, head=head, registry=registry, servers=servers,
-                                            contrast=contrast)
+                                            run_id=run_id, head=head, registry=registry, servers=servers)
                 results.append(result)
                 print(f"{result['status']:4} {cell.id:44} {brain} {result['reason']}", flush=True)
                 progress()

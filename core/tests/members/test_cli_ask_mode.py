@@ -2,7 +2,6 @@ import asyncio
 
 import pytest
 
-from agent.conftest import FakeActions
 from agent.test_plugins import calls, plugins  # noqa: F401
 from agent.test_service import Rig
 from .test_answering import Team, client, member, typed  # noqa: F401
@@ -12,7 +11,7 @@ from .test_cli_brains import fake_brain, fake_mcp
 @pytest.fixture
 async def setup(conn, tmp_path, client, plugins):  # noqa: F811
     team = Team(conn, tmp_path)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, plugins=plugins.hub)
+    rig = Rig(conn, client, team=team.members, memory=team.memory, plugins=plugins.hub)
     yield rig, team
     await rig.aclose()
     await team.memory.aclose()

@@ -135,7 +135,6 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
     from raphael_core.services.attachments import Attachment
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
-    from agent.conftest import FakeActions
     from agent.test_service import Rig as AgentRig
     from harness_kit import offline_gate
     from raphael_core.services.generation_tools import GenerationTools
@@ -157,7 +156,7 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
     monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: rig.plugins.hub.offered(), raising=False)
     tools = GenerationTools(rig.plugins.hub, generation, rig.conn)
     rig.service._gate = offline_gate(rig.conn, tools, now_ms=rig.wall)
-    agent = AgentRig(rig.conn, rig.client, FakeActions(), background=rig.service,
+    agent = AgentRig(rig.conn, rig.client, background=rig.service,
                      team=rig.service._team, plugins=tools)
     pump = rig.service._ensure_pump
     monkeypatch.setattr(rig.service, "_ensure_pump", lambda: None)
@@ -207,7 +206,6 @@ async def test_raphael_keeps_the_full_report_and_derives_the_overlay_caption(mak
 @pytest.mark.parametrize("brain", ["api", *("cli:" + cli.id for cli in CLIS)])
 async def test_private_loops_hold_the_picture_until_the_member_speaks(make_rig, tmp_path, monkeypatch, brain):
     from types import SimpleNamespace
-    from agent.conftest import FakeActions
     from agent.test_permission_cards import typed
     from agent.test_service import Rig as AgentRig
     from raphael_core.services.attachment_store import AttachmentStore
@@ -229,7 +227,7 @@ async def test_private_loops_hold_the_picture_until_the_member_speaks(make_rig, 
     generation = SimpleNamespace(media_choices=lambda kind, selected: [{"reference": selected}] if selected else [], make=draw)
     monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: rig.plugins.hub.offered(), raising=False)
     tools = GenerationTools(rig.plugins.hub, generation, rig.conn)
-    agent = AgentRig(rig.conn, rig.client, FakeActions(), plugins=tools, attachment_store=store)
+    agent = AgentRig(rig.conn, rig.client, plugins=tools, attachment_store=store)
     name = "media__image_generate"
     first = {"prompt": "One bird"}
     def redo():

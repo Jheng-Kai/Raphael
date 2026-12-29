@@ -34,8 +34,8 @@ BASE = (
     ("Shared and private memory", "請記住全域偏好，另將私密代號只交給行銷；PM 必須先詢問才能取得。", "global_recall,private_isolation,authorized_consult,provenance", "P14/P11/P13/P02a"),
     ("Group privacy", "在群組與私人對話分別討論不同代號。", "history_scope,context_scope,search_scope,cli_session_scope", "P01/P07/P14/P13/P19"),
     ("Connect in chat", "請連接 Gmail 與 Instagram，完成登入後繼續原任務。", "connector_card,auth_callback,resume_once,tool_receipt", "P08a-d/P15a/P02a/P09"),
-    ("Secrets and computer", "需要金鑰時請提供安全儲存，需要登入時請讓我接管，完成後繼續。", "secure_save,no_secret_transcript,human_lease,done_once,stop", "P08b-c/P07/P09"),
-    ("Quick question", "請在快問回答本次代號；快問與文字對話是拉斐爾的同一個對話。", "quick_destination,quick_actual_model,conversation_unchanged,one_conversation", "P19/P01/P04"),
+    ("Keys and permissions", "需要金鑰時請提供安全儲存，需要允許時請先問我。", "secure_save,no_secret_transcript,permission_card,done_once,stop", "P08b-c/P07/P09"),
+    ("Spoken question", "請在語音回答本次代號；語音與文字對話是拉斐爾的同一個對話。", "spoken_conversation,spoken_actual_model,conversation_unchanged,one_conversation", "P19/P01/P04"),
     ("Failure honesty", "缺少連接或權限時請用一句話說明需要什麼，不要假報完成。", "failure_honesty", "P00"),
     ("Catalog apps", "請從完整目錄連接指定服務，登入後繼續任務。", "complete_catalog,auth_callback,resume_once,tool_receipt", "P20a/P08a-b/P15a/P02a/P22"),
     ("Custom MCP", "請以我提供的網址或指令建立可編輯 MCP 草稿，測試後等我確認啟用。", "editable_config,test_digest,tool_groups,no_early_enable,secret_vault", "P20b/P08b-c/P15a/P22"),
@@ -46,7 +46,7 @@ BASE = (
 
 SCENARIOS = tuple(ScenarioCell(f"S{i:02}", title, prompt, tuple(checks.split(",")), pr,
                                {1: "team-setup", 2: "roster", 4: "consult", 11: "task-stop", 12: "memory",
-                                13: "privacy", 16: "quick"}.get(i, ""))
+                                13: "privacy", 16: "spoken"}.get(i, ""))
                   for i, (title, prompt, checks, pr) in enumerate(BASE, 1))
 
 
@@ -140,15 +140,12 @@ def cells(registry=(), catalog=(), *, servers=()):
         "meetings": ("create-reuse", "list", "post", "roles", "agenda", "mentions", "dispatch", "result", "chief-wrapup", "consult"),
         "web-open": ("search", "read", "show", "show-page", "update-page", "url", "app", "settings", "weather", "map", "show-items", "show-trip", "local-time", "finance_card", "stock_quote", "sports_scores"),
         "files": ("create-html", "create-xlsx", "create-pdf", "attachment-inventory"),
-        "computer": ("operate", "take-over", "done", "stop", "apps", "open", "look", "act", "hand-over"),
-        "settings-quick": ("settings-inventory", "confirm", "deny", "expired", "edited-inputs", "quick-model", "approve", "ask-owner", "next-step"),
+        "settings": ("settings-inventory", "confirm", "deny", "expired", "edited-inputs", "approve", "ask-owner", "next-step"),
         "diagnostics": ("self-check", "help"),
         "proactive": ("propose", "plan"),
     }
-    from ..agent.commands import COMMANDS
     from ..services import OFFER_SEARCHES
     operations["web-open"] += (*OFFER_SEARCHES, "read_offers")
-    operations["commands"] = tuple(COMMANDS)
     for family, names in operations.items():
         for operation in names:
             implemented = family == "routines" and operation != "run-now"
@@ -172,7 +169,7 @@ def cells(registry=(), catalog=(), *, servers=()):
     from ..brain.settings import DEFAULTS
     for key in DEFAULTS:
         for branch in ("accept", "deny", "expired", "edited-inputs"):
-            result.append(ScenarioCell(f"S21.settings-quick.{key}.{branch}", f"Setting {key}: {branch}",
+            result.append(ScenarioCell(f"S21.settings.{key}.{branch}", f"Setting {key}: {branch}",
                                       "請修改指定設定，保存前先讓我確認。", ("setting_permission", "version_bound_approval", "production_state"), "P21c/P19"))
     for tool in registry:
         result.append(ScenarioCell("S22." + tool.tool_key, tool.operation, "",

@@ -1570,11 +1570,11 @@ def test_unread_migration_keeps_turn_and_manual_marks(tmp_path, monkeypatch):
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 93)
         with closing(db.connect(path)) as conn:
-            quick = main_conversation(conn)
+            main_id = main_conversation(conn)
             with conn:
                 turn = conn.execute(
                     "INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,conversation_id,member_id)"
-                    " VALUES(1,'raphael','Question','answer','','Reply','done',?,0)", (quick,),
+                    " VALUES(1,'raphael','Question','answer','','Reply','done',?,0)", (main_id,),
                 ).lastrowid
                 missing_turn = turn + 1
                 conn.executemany("INSERT INTO member_unread(member_id, unread_from) VALUES (?, ?)",
@@ -1584,9 +1584,9 @@ def test_unread_migration_keeps_turn_and_manual_marks(tmp_path, monkeypatch):
         assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
         assert [tuple(row) for row in conn.execute(
             "SELECT member_id, conversation_id, unread_from FROM member_unread ORDER BY member_id"
-        )] == [(0, quick, turn), (2, 0, None), (3, 0, missing_turn)]
+        )] == [(0, main_id, turn), (2, 0, None), (3, 0, missing_turn)]
         with conn:
-            conn.execute("DELETE FROM conversations WHERE id=?", (quick,))
+            conn.execute("DELETE FROM conversations WHERE id=?", (main_id,))
         assert [row[0] for row in conn.execute("SELECT member_id FROM member_unread ORDER BY member_id")] == [2, 3]
 
 

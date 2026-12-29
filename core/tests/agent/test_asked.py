@@ -6,7 +6,7 @@ from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.brain.settings import SettingsStore
-from raphael_core.computer.handback import ComputerReport
+from .conftest import resume_connected
 
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
@@ -100,9 +100,10 @@ async def test_an_expired_cli_card_whose_work_asks_again_asks_the_app(asking, mo
 
     monkeypatch.setattr(cli, "Driver", Driver)
     use_fake_cli(rig, monkeypatch, tmp_path)
-    SettingsStore(rig.conn).set("quick_model", "cli:claude:fake")
+    SettingsStore(rig.conn).set("agent_model", "cli:claude:fake")
     first = await asyncio.wait_for(rig.ask("Save an example"), 2)
-    assert first["status"] == "confirm" and first["confirm"]["timeout_ms"] and rig.told == []
+    assert first["status"] == "confirm" and first["confirm"]["timeout_ms"] == 0 and rig.told == []
+    rig.service._confirmations.pending(first["confirm"]["id"]).wait_s = 600
     rig.clock.now += 601
     await rig.confirm(first["confirm"]["id"])
     await until(lambda: rig.told)
@@ -118,7 +119,7 @@ async def test_a_turn_resumed_from_a_card_that_needs_a_yes_asks_the_app(asking, 
     rig = asking
     turn_id = rig.seed("Save what I find", "Sign in first")
     client.chats = [note("example")]
-    await rig.service.resume_turn(turn_id, report=ComputerReport("done", "Signed in", "sign in", "Shop", "en"))
+    await resume_connected(rig, turn_id)
     [asked] = rig.told
     assert (asked["session_id"], asked["member_id"], asked["conversation_id"]) == (
         f"connect-{turn_id}", 0, rig.service.conversations.main(0))

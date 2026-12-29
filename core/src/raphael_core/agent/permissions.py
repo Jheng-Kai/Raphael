@@ -1,5 +1,4 @@
 import json
-import logging
 import re
 import sqlite3
 from collections.abc import Callable, Iterable
@@ -7,16 +6,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..clock import wall_clock_ms
-from ..protocol import invalid_params
+from ..ui_languages import fixed_language
+from ..ui_words import with_ui_words
 from .persona import parenthesized, phrase
 from .plugins import PREVIEW_CHARS, preview
-from .policy import UNATTENDED_WAIT_MS
 
 if TYPE_CHECKING:
-    from ..computer.run import ComputerRuns
     from .plugins import PluginTool
-
-logger = logging.getLogger(__name__)
 
 STATES = ("pending", "allowed", "always", "denied", "expired", "cancelled")
 _COLUMNS = ("id, turn_id, member_id, conversation_id, source, kind, service, tool, summary, reason, digest, always,"
@@ -299,18 +295,25 @@ class PermissionCardStore:
         return [card for card in (self.get(card_id) for card_id in ids) if card is not None]
 
 
+ANSWERS = with_ui_words({
+    "zh-TW": {"once": "允許一次", "always": "一律允許", "deny": "不要"},
+    "en": {"once": "Allow once", "always": "Always allow", "deny": "Deny"},
+    "ja": {"once": "今回のみ許可", "always": "常に許可", "deny": "許可しない"},
+})
+
+
+def answer_labels(language: str) -> dict[str, str]:
+    return ANSWERS[fixed_language(language)]
+
+
 AT_A_CHAT = ("app", "connector", "voice")
 
 
-def qualifies(*, source: str, quick: bool, nested: bool, scope: str) -> bool:
-    return source in AT_A_CHAT and not quick and not nested and scope == "private"
+def qualifies(*, source: str, nested: bool, scope: str) -> bool:
+    return source in AT_A_CHAT and not nested and scope == "private"
 
 
 AT_THIS_COMPUTER = ("voice", "overlay", "app")
-
-
-def owner_screen(*, source: str, quick: bool, nested: bool) -> bool:
-    return quick and not nested and source in AT_THIS_COMPUTER
 
 
 def asked_here(ask) -> bool:
@@ -319,15 +322,10 @@ def asked_here(ask) -> bool:
 
 
 class PermissionCards:
-    def __init__(self, conn: sqlite3.Connection, computer: "ComputerRuns | None" = None, *,
+    def __init__(self, conn: sqlite3.Connection, *,
                  notify: Callable[[str, dict], None] | None = None, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self.store = PermissionCardStore(conn, now_ms)
-        self._conn, self._computer, self._notify = conn, computer, notify
-
-    def register(self, router) -> None:
-        router.register("integrations.card_allow", self._allow)
-        router.register("integrations.card_always", self._always)
-        router.register("integrations.card_deny", self._deny)
+        self._notify = notify
 
     def show(self, *, card_id: str, turn_id: int, member_id: int, conversation_id: int | None, source: str, kind: str,
              service: str, tool: str, summary: str, reason: str, digest: str, always: bool, language: str,
@@ -356,48 +354,6 @@ class PermissionCards:
     def get(self, card_id: str) -> PermissionCard | None:
         return self.store.get(card_id)
 
-    def _card(self, params: dict) -> PermissionCard:
-        card_id = params.get("id")
-        card = self.store.get(card_id) if isinstance(card_id, str) and card_id else None
-        if card is None or self._conn.execute("SELECT 1 FROM agent_turns WHERE id=?", (card.turn_id,)).fetchone() is None:
-            raise invalid_params("There is no such card")
-        digest = params.get("digest")
-        if digest is not None and not isinstance(digest, str):
-            raise invalid_params("digest must be text")
-        return card
-
-    async def _allow(self, params: dict) -> dict:
-        return await self._answer(params, approved=True, always=False)
-
-    async def _always(self, params: dict) -> dict:
-        return await self._answer(params, approved=True, always=True)
-
-    async def _deny(self, params: dict) -> dict:
-        return await self._answer(params, approved=False, always=False)
-
-    async def _answer(self, params: dict, *, approved: bool, always: bool) -> dict:
-        card = self._card(params)
-        digest = params.get("digest")
-        if card.state != "pending" or card.source != "run":
-            return {"card": card.view(), "answered": False}
-        if (digest is not None and digest != card.digest) or (always and not card.always):
-            return {"card": card.view(), "answered": False}
-        run = None if self._computer is None else self._computer.for_question(card.id)
-        if run is None:
-            gone = self.store.move(card.id, "expired") or card
-            self._changed(gone)
-            return {"card": gone.view(), "answered": False}
-        moved = self.store.move(card.id, "denied" if not approved else "always" if always else "allowed")
-        if moved is None:
-            return {"card": (self.store.get(card.id) or card).view(), "answered": False}
-        if not run.answer(card.id, approved, always, card.digest):
-            logger.warning("A permission card's run did not take its answer")
-        self._changed(moved)
-        return {"card": moved.view(), "answered": True}
-
     def _changed(self, card: PermissionCard) -> None:
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": card.turn_id, "member_id": card.member_id})
-
-
-RUN_WAIT_MS = UNATTENDED_WAIT_MS

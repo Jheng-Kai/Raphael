@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn the_hook_reports_only_quick_ask_in_either_release_order() {
+fn the_hook_reports_only_the_spoken_question_in_either_release_order() {
     let fake = FakeBackend::default();
     let (mut w, mut rx) = worker(&fake, &Bindings::default());
     w.sync().unwrap();
@@ -24,7 +24,7 @@ fn the_hook_reports_only_quick_ask_in_either_release_order() {
 }
 
 #[test]
-fn the_window_reports_only_quick_ask_in_either_release_order() {
+fn the_window_reports_only_the_spoken_question_in_either_release_order() {
     use WindowHotkey::{AgentDown, AgentUp, DictationBlur, DictationPrefixDown, DictationPrefixUp};
 
     let fake = FakeBackend::default();

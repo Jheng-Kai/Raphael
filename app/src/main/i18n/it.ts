@@ -708,7 +708,6 @@ export const it = {
   "card.pcPayment": "Completa il pagamento in {p0}, poi restituisci il controllo",
   "card.pcCaptcha": "Completa la verifica in {p0}, poi restituisci il controllo",
   "card.pcOther": "Esegui questo passaggio in {p0}, poi restituisci il controllo",
-  "card.pcStill": "Non sembra ancora completato; riprova",
 
   "perm.once": "Consenti una volta",
   "perm.always": "Consenti sempre",
@@ -1582,7 +1581,6 @@ export const it = {
   "languages.variantsOf": "Come si scrive {p0}: {p1}",
   "settings.agentKeys": "Chiedi a Raphael",
   "settings.tidyKeys": "Rifinisci il testo selezionato",
-  "settings.quickModel": "Domanda rapida di Raphael",
   "members.brain": "Cervello",
   "settings.keyTaken": "Questa scorciatoia è già usata per {p0}",
   "home.activeDays": "{p0} giorni attivi",

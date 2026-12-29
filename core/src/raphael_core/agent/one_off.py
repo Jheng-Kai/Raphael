@@ -12,6 +12,6 @@ def bare_loop(agent, ask, settings, max_tokens, only, **common):
         agent._cli_loops.add(loop)
         loop.on_done = agent._cli_loops.discard
         return loop
-    loop = NarratedLoop(client=agent._client, reasoning_effort=agent._effort(settings), fallbacks=(), **common)
+    loop = NarratedLoop(client=agent._client, fallbacks=(), **common)
     loop.max_tokens = max_tokens
     return loop

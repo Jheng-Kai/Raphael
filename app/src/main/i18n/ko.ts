@@ -708,7 +708,6 @@ export const ko = {
   "card.pcPayment": "{p0}에서 결제를 완료한 뒤 제어권을 돌려주세요",
   "card.pcCaptcha": "{p0}에서 확인을 완료한 뒤 제어권을 돌려주세요",
   "card.pcOther": "{p0}에서 이 단계를 직접 처리한 뒤 제어권을 돌려주세요",
-  "card.pcStill": "아직 완료되지 않은 것 같습니다. 다시 시도하세요",
 
   "perm.once": "한 번 허용",
   "perm.always": "항상 허용",
@@ -1582,7 +1581,6 @@ export const ko = {
   "languages.variantsOf": "{p0} 표기 방식: {p1}",
   "settings.agentKeys": "Raphael에게 질문",
   "settings.tidyKeys": "선택한 텍스트 다듬기",
-  "settings.quickModel": "Raphael 빠른 질문",
   "members.brain": "두뇌",
   "settings.keyTaken": "이 단축키는 이미 {p0}에 사용 중입니다",
   "home.activeDays": "활동한 날 {p0}일",

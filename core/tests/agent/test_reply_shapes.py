@@ -5,7 +5,6 @@ import pytest
 from raphael_core.agent.answers import AgentFailure, parse_reply
 from raphael_core.background.service import report_from
 from raphael_core.brain.textnorm import public_line
-from .conftest import decision
 from .test_narration import chat, typed
 from .test_service import make_rig  # noqa: F401
 
@@ -135,7 +134,6 @@ def test_the_last_progress_object_and_the_reply_object_are_two_messages_and_no_b
 
 
 async def phase(rig, client, model_output, *, beside_a_tool):
-    client.decisions.append(decision("answer", time=0.95))
     final = obj(prefix="Answer", text="Done.", detail="")
     client.chats = [chat(model_output, ("local_time", {})), chat(final)] if beside_a_tool else [chat(model_output)]
     result = await typed(rig, "Check the members")

@@ -33,13 +33,13 @@ async def test_action_words_reach_api_and_cli_mcp_without_entering_model_history
 
 
 @pytest.mark.parametrize("source", ["app", "telegram"])
-async def test_a_follow_up_uses_the_conversation_without_the_fast_router(make_rig, client, source):
+async def test_a_follow_up_goes_straight_to_the_model_with_the_conversation(make_rig, client, source):
     rig = make_rig()
     rig.seed("Read today's NHK news", "An article about space: https://news.example/article", conversation_id=rig.service.conversations.main())
     client.chats = [chat(json.dumps({"prefix": "Answer", "text": "Here is the full article.", "detail": ""}))]
     result = await rig.call("agent.ask", {"session_id": "followup", "text": "Show it here in full", "ui_language": "en", "source": source})
     assert result["text"] == "Here is the full article."
-    assert client.decide_calls == []
+    assert client.json_calls == []
     assert "NHK" in client.chat_calls[0]["messages"][1]["content"]
 
 
@@ -77,15 +77,12 @@ async def test_show_accepts_a_url_seen_in_an_earlier_turn_and_keeps_media_json_p
     assert json.loads(media["text"])["url"] == url
 
 
-async def test_a_voice_follow_up_is_given_context_and_can_fall_back_to_the_harness(make_rig, client):
-    from .conftest import decision
+async def test_a_voice_follow_up_sees_the_earlier_context_in_the_conversation(make_rig, client):
     rig = make_rig()
     rig.seed("NHK article", "https://news.example/article")
-    client.decisions.append(decision("unclear"))
     client.chats = [chat('{"text":"Here is the longer article.","detail":""}')]
     result = await rig.ask("More detail", language="en")
     assert "Here is" in result["text"]
-    assert "NHK" in client.decide_calls[0]["state"]["conversation"]
     assert "NHK" in client.chat_calls[0]["messages"][1]["content"]
 
 

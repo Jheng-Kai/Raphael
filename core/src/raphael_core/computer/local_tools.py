@@ -215,7 +215,7 @@ def ask_context(ask, results=()):
                     or any(s.tool in (*WEB_ACTIONS, "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
     place = getattr(ask, "lane", (ask.speaker.id, ask.conversation_id))
     return (("chat", *place), external,
-            qualifies(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope), ask.session_id,
+            qualifies(source=ask.source, nested=ask.nested, scope=ask.scope), ask.session_id,
             asked_here(ask), ask.speaker.id, getattr(ask, "turn_id", None))
 
 

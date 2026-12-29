@@ -67,8 +67,8 @@ def test_a_cli_hands_work_to_a_colleague_only_with_raphaels_handoff():
     from raphael_core.agent.plugins import make_offer
     from raphael_core.agent.team import team_tool
 
-    offered = make_offer([team_tool("handoff"), team_tool("ask_member")]).definitions()
-    descriptions = {item["function"]["name"].split("__")[-1]: item["function"]["description"] for item in offered}
+    offered = make_offer([team_tool("handoff"), team_tool("ask_member")])
+    descriptions = {tool.name: offered.definition(alias)["function"]["description"] for alias, tool in offered.by_alias.items()}
     assert "Never start a native CLI sub-agent." in loop.system
     assert "Assign real work NOW to a colleague" in descriptions["handoff"]
     assert "done_when and a stable stage_id" in descriptions["handoff"]
@@ -216,10 +216,8 @@ def said_before_a_tool(progress, thinking, messages=()):
 async def test_an_api_models_notes_in_another_language_are_not_shown_to_a_chinese_owner_and_its_answer_still_is(
         make_rig, client, ui_language):
     import json
-    from .conftest import decision
     from .test_narration import chat
     rig = make_rig()
-    client.decisions.append(decision("answer", time=0.95))
     client.chats = [
         chat(said_before_a_tool("I am checking the time now", "The owner wants the time, so I read the clock first.",
                                 [ENGLISH]), ("local_time", {})),
@@ -235,10 +233,8 @@ async def test_an_api_models_notes_in_another_language_are_not_shown_to_a_chines
 
 async def test_api_notes_stay_private_in_the_reply_language(make_rig, client):
     import json
-    from .conftest import decision
     from .test_narration import chat
     rig = make_rig()
-    client.decisions.append(decision("answer", time=0.95))
     client.chats = [chat(said_before_a_tool("I am checking the time now", "I read the clock first."), ("local_time", {})),
                     chat(json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""}))]
     await ask(rig, "Please check the time and tell me the date too", "api-english")

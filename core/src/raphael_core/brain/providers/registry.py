@@ -742,19 +742,11 @@ class ProviderRouter:
     async def chat_text(self, **kwargs):
         return await self._call("chat_text", kwargs)
 
-    async def plan_tools(self, **kwargs):
-        return await self._call("plan_tools", kwargs)
-
     async def chat_tools(self, **kwargs):
         return await self._call("chat_tools", kwargs)
 
     async def transcribe(self, **kwargs):
         return await self._call("transcribe", kwargs)
-
-    async def decide(self, **kwargs):
-        if kwargs["model"].startswith("@"):
-            raise OpenRouterError(0, "unsupported", "Decisions require OpenRouter")
-        return await self.registry.client("openrouter").decide(**kwargs)
 
     async def models(self, timeout_s=5):
         rows = await self.openrouter.models(timeout_s=timeout_s)

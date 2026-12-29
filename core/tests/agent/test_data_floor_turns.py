@@ -21,7 +21,7 @@ OWNER_ZH = "想用指令或檔案工具修改 Raphael 的資料，這不被允�
 def ask(rig, language="en", text="Please write the skill file for me"):
     rig.typed_count = getattr(rig, "typed_count", 0) + 1
     return rig.call("agent.ask", {"session_id": f"floor-{rig.typed_count}", "text": text, "ui_language": language, "source": "app", "member_id": 0,
-                                  "destination": "quick", "conversation_id": rig.service.conversations.main(0)})
+                                  "conversation_id": rig.service.conversations.main(0)})
 
 
 @pytest.fixture

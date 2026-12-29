@@ -708,7 +708,6 @@ export const vi = {
   "card.pcPayment": "Hoàn tất thanh toán trong {p0} rồi trả quyền điều khiển",
   "card.pcCaptcha": "Hoàn tất kiểm tra trong {p0} rồi trả quyền điều khiển",
   "card.pcOther": "Thực hiện bước này trong {p0} rồi trả quyền điều khiển",
-  "card.pcStill": "Có vẻ chưa xong; thử lại",
 
   "perm.once": "Cho phép một lần",
   "perm.always": "Luôn cho phép",
@@ -1582,7 +1581,6 @@ export const vi = {
   "languages.variantsOf": "Cách viết {p0}: {p1}",
   "settings.agentKeys": "Hỏi Raphael",
   "settings.tidyKeys": "Chỉnh sửa văn bản đã chọn",
-  "settings.quickModel": "Câu hỏi nhanh của Raphael",
   "members.brain": "Bộ não",
   "settings.keyTaken": "Phím tắt này đã dùng cho {p0}",
   "home.activeDays": "{p0} ngày hoạt động",

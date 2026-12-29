@@ -44,7 +44,7 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
         const choice = act === "perm-always" ? "always" : act === "perm-once" ? "allow" : "deny";
         if (act === "perm-never") await api.settingsSet("local_commands_mode", "never");
         if (source === "ask") await host.answer?.(button, choice !== "deny", choice === "always");
-        else await answerRow(button, choice, () => host.refresh?.() ?? Promise.resolve());
+        else if (source === "routine") await answerRow(button, choice, () => host.refresh?.() ?? Promise.resolve());
       } else if (act === "card-cancel") await api.cardCancel(id);
       else if (act === "card-resume") await api.cardResume(id);
       else if (act === "card-stop") await api.cardStop(id);

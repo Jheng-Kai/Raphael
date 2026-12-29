@@ -708,7 +708,6 @@ export const id = {
   "card.pcPayment": "Selesaikan pembayaran di {p0}, lalu kembalikan kendali",
   "card.pcCaptcha": "Selesaikan pemeriksaan di {p0}, lalu kembalikan kendali",
   "card.pcOther": "Ambil alih langkah ini di {p0}, lalu kembalikan kendali",
-  "card.pcStill": "Sepertinya belum selesai; coba lagi",
 
   "perm.once": "Izinkan sekali",
   "perm.always": "Selalu izinkan",
@@ -1582,7 +1581,6 @@ export const id = {
   "languages.variantsOf": "Cara penulisan {p0}: {p1}",
   "settings.agentKeys": "Tanya Raphael",
   "settings.tidyKeys": "Rapikan teks yang dipilih",
-  "settings.quickModel": "Pertanyaan singkat Raphael",
   "members.brain": "Otak",
   "settings.keyTaken": "Pintasan ini sudah dipakai untuk {p0}",
   "home.activeDays": "{p0} hari aktif",

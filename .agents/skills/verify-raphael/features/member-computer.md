@@ -11,7 +11,7 @@ Docker installation and engine status. Local commands follow the owner's permiss
 
 The panel follows the computer the member used. A handoff shows the computer that
 needs the owner. The Computer settings provide status, setup and Docker maintenance.
-Only a quick question can operate the owner's actual desktop; a private conversation can open something on it when asked (R-PC-06).
+Nothing operates the owner's actual desktop (R-PC-01); a private conversation can open something on it when asked (R-PC-06).
 
 Coverage includes both prior panel records, deferred tools, status without startup and
 changes to the panel in `core/tests/computer/test_host_computer.py`. The handoff is covered
@@ -593,11 +593,10 @@ Stated limits: two tabs with the same address and title cannot be told apart, so
 is shown, is not claimed (`shown: null`); the watch does not fight a drag, so a window held still half across for a second is
 put back; a member's typed tools still act on a background tab without bringing it forward (the driver's own design).
 
-## The first call after a wake is waited for; "your computer" is the member's
+## The first call after a wake is waited for
 
-R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep is waited for: it does not fail with
-`docker_stopped`, `driver_configuration_failed` or `task_stopped` and make the owner ask again; and a request that says "use your computer"
-(for example 「用你的電腦開…」), said into the overlay, goes to the member's own computer, not to the owner's own PC with an empty reply.
+R-COMP-FIRST-01. A member's first computer action after a sleep is waited for: it does not fail with
+`docker_stopped`, `driver_configuration_failed` or `task_stopped` and make the owner ask again.
 
 - Start: `VmTools._call` waits through `_awake` (the start, again after a pause while it fails with `TRANSIENT_START`; at most
   `start_attempts` tries and `start_budget_s` seconds), then `_configured` (the driver's refusal of its first set-up calls,
@@ -606,11 +605,6 @@ R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep i
   is the answer at once. `ComputerWork.begin` revives a work item whose stop was only inferred from a cancelled first call.
   Offline: core/tests/computer/test_first_call.py (fakes for each transient kind, the bound, each real failure, the cut-short call
   and the owner's own stop).
-- Whose computer: the router's route `own_computer` (R-COMP-OWN-01) sends a quick request for the member's computer to the
-  member's turn of the quick question, which holds both computers: the model reads the message and picks (R-PC-01); every
-  other request keeps the shortcut (which can only use the owner's PC), and nothing asks which computer; the shortcut says
-  `opened`. Offline: core/tests/agent/test_whose_computer.py.
-  The quick overlay's own look scenes are unchanged (no UI change), so no look run.
 
 ## The computer wakes by a decision, waits for a loaded PC, keeps its panels whole
 
@@ -1921,16 +1915,13 @@ desktop-owner. Offline proof: members/test_teaching.py, evaluate/test_teaching.p
 Real Docker/cua accessibility, screenshot privacy across third-party applications,
 native shell, live model quality and judge remain separately unverified.
 
-## The owner's screen is a quick question's; hidden commands are every turn's (R-PC-01, R-PC-02, R-PC-06)
+## Nothing operates the owner's screen; hidden commands are every turn's (R-PC-01, R-PC-02, R-PC-06)
 
-The desktop tools drive the owner's screen only from a quick question (Alt+Space). One switch decides it,
-`take_snapshot(owner_screen=...)` (`permissions.owner_screen`: a quick question asked at this computer, never nested):
-without it a turn is offered and finds none of the harness `computer` tool (the guarded run on the owner's desktop) or the
-fixed commands (open, volume, media, lock_screen, copy_text). That is every typed or spoken conversation, Raphael's or a
-member's, rooms, exchanges, Telegram/Slack/Discord, background tasks, routines and event runs, on API and CLI brains, in
-every permission mode. The fast router (Jev) is asked about a quick question alone. What such a turn shows on a screen
-(a website, YouTube, a program, clicks, typing) it shows on the member's own computer; with none it says so. When the
-message asks for this computer, a private conversation can open the app, file or page here with a local command (R-PC-06).
+No tool moves the pointer, presses keys, reads windows, changes the volume or locks this computer, on API and CLI brains,
+in every conversation, task and permission mode. What a turn shows on a screen (a website, a video, clicks, typing) it shows
+on the member's own computer; with none it says so. One rule says where something opens, the same for a page, an app, a file
+and a folder: on the member's side, and on the owner's desktop, by a local command, only when the message names this
+computer or nothing else can open it (R-PC-06).
 
 In private chats a local background job wakes its member on completion (R-WORK-25). The member can finish the turn and later read or stop that job in the same conversation. A leading long sleep is refused in a foreground command.
 Distinguish listing work, checking a command and stopping one. Check both `stop_work` with a command ID and `local_job` with stop set in `core/tests/agent/test_action_sentences.py`.
@@ -1939,7 +1930,7 @@ The local commands (`mcp:local/local_exec`, `mcp:local/local_job`, its backgroun
 run hidden on the owner's PC from every turn and task, through the approval machinery: the
 first-consent card and the chat approvals without a timer in a private conversation at this computer, the 30-minute
 background approvals of a task or a routine, in the stored mode (ask, always, never; `chat.modeBypass` runs without a card).
-Settings has no control for the mode. Where no card can be shown (a phone, an exchange, a quick question) a command runs
+Settings has no control for the mode. Where no card can be shown (a phone, an exchange) a command runs
 only under `chat.modeBypass`; a room's speaking turn has its speaking tools alone. Every prompt says commands may run hidden on the owner's PC with the owner's approval and that work to be
 seen is done on the member's own computer (`agent/capabilities.py`, `persona._SHARED_CONTRACT`).
 
@@ -1955,30 +1946,25 @@ exercise both paths with a descendant that inherits the output handles.
 A command that opens something on the owner's screen (R-PC-06)
 (Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, on Windows a URL, a shortcut
 or a document typed as the command, a windowed program, `open` on a Mac, `code` for an editor window) follows the permission
-mode in a private conversation or side chat the owner typed or spoke in, a quick question, and the wake of a command or
+mode in a private conversation or side chat the owner typed or spoke in, Raphael's shortcut included, and the wake of a command or
 handed work such a message started: a card with the full command in `chat.modeAsk` and `chat.modePlan`, none in `chat.modeBypass`.
-Check there that "open the project in VS Code" opens it here, and that "open YouTube" with no word about this computer uses
-the member's own. In a task, a timed alarm, a routine, an exchange, a room and a phone's message it is refused in every mode
+Check there with a website, an app, a file and a folder: a website with no word about this computer opens in Raphael Chrome,
+the same website "on this computer" opens in the owner's browser, and the calculator or a project in VS Code opens here. In a task, a timed alarm, a routine, an exchange, a room and a phone's message it is refused in every mode
 without a card; the refusal begins with the fragment and sends the member to its own computer (`computer/on_screen.py`,
 checked in `LocalTools.tier_for_call` and `call`, `AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
 defence against someone set on getting round it.
 PowerShell string expressions, format strings and assignments do not open anything, nor does what stands in brackets in a word or after one (`a-$(date).pdf`). Explicit invocations such as
 `& "<folder>\app.exe"` still take the screen route.
 
-A quick question can operate the owner's desktop. When the owner names the member's computer
-the turn skips the desktop shortcut. Local commands in a quick question retain their permission rules.
-
-Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode, a quick question beside the
-member's own computer), computer/test_local_commands.py (contexts, the table of commands that show something and of those
+Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode), computer/test_local_commands.py (contexts, the table of commands that show something and of those
 that do not, every mode), computer/test_commands_that_show_nothing.py, agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
 CLI's own command), background/test_local_commands.py (30-minute approvals, a task's refused opener),
 background/test_command_wakes.py (what a wake may open),
-members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py
-and agent/test_whose_computer.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
+members/test_local_commands.py, members/test_cli_brains.py and members/test_connection_floor.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
 
 ## The owner's files: read everywhere, write in the owner's folders (R-PC-04, R-PC-05)
 
-Members read every file of the owner's computer from every turn, task and source, and write only in chosen folders; its screen stays a quick question's. Modelled on Claude Code (its file tools read the whole computer; Write and Edit only the
+Members read every file of the owner's computer from every turn, task and source, and write only in chosen folders; nothing operates its screen. Modelled on Claude Code (its file tools read the whole computer; Write and Edit only the
 working and added directories). `computer/owner_files.py` adds five pinned plugin tools under the `owner_files` server,
 offered by `LocalTools.offered_for` beside the local commands but not keyed `mcp:local/`, so `take_snapshot` never drops them:
 every turn and task, every source and brain (API, and CLI through its MCP list) and every permission mode has them.
@@ -2025,10 +2011,9 @@ Native picker, file-manager opening and the Linux bind mounts require real accep
 ## Owner-PC commands (hidden, every turn's, with the card; see above)
 
 Owner-PC diagnostics and CLI work use local__local_exec rather than the Linux
-sandbox or guarded real-desktop mouse/keyboard tool. A quick question sees the
-pinned local_exec/local_job definitions on API and CLI MCP paths, no other turn does.
+sandbox. Every turn sees the pinned local_exec/local_job definitions on API and CLI MCP paths.
 Settings has no control for the mode,
-and the setting itself stays: ask (default), always and never, one value for a quick question. First consent names the
+and the setting itself stays: ask (default), always and never. First consent names the
 requesting member and asks for all members, with four real answers. Later command cards name the standing scope only where it applies.
 R-PC-EXPLAIN-01 puts the member's description above the computer and folder, then
 the exact, masked command and a copy button in the shared approval well; no command arguments or results appear in public steps. The
@@ -2082,9 +2067,8 @@ by a background driver listing; exact pinned Linux schema capture remains pendin
 as described above. Missing tools are removed, and changed schemas are validated
 before forwarding when the refreshed definition is available. The real catalog
 stays in memory for later turns in this process. Core-owned
-`PluginTool.pinned` metadata excludes them from the 40-plugin budget, keyword
-shortlists, model refinement and the foreground planner's selection. Other plugins
-keep their existing cap and discovery. Driver updates/installs, configuration,
+`PluginTool.pinned` metadata excludes them from the plugin budget and from
+keyword discovery. Other plugins keep their existing cap and discovery. Driver updates/installs, configuration,
 recording/replay, escalation, lifecycle and redundant script runners are excluded;
 unknown future driver names are excluded too. No backend-supplied flag can pin a
 normal plugin tool. The gate and owner-control lease still apply on every call.

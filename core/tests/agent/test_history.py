@@ -416,9 +416,9 @@ def test_a_turn_is_stored_with_its_steps_in_order(history, clock):
 def test_steps_added_later_come_after_the_ones_a_turn_has(history, clock):
     turn_id = add(history, clock, steps=[Step("tool", "weather", "Raphael", "ok", 1, at_ms=5)])
     clock.now_ms = 7_000
-    history.add_steps(turn_id, [Step("command", "copy_text", None, "ok", 3)])
+    history.add_steps(turn_id, [Step("tool", "local_time", None, "ok", 3)])
     steps = history.steps([turn_id])[turn_id]
-    assert [s.tool for s in steps] == ["weather", "copy_text"]
+    assert [s.tool for s in steps] == ["weather", "local_time"]
     assert steps[1].at_ms == 7_000
 
 

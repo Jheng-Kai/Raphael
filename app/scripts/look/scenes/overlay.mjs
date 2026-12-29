@@ -12,7 +12,7 @@ export default [{
     { type: "say", prefix: "答", text: LONG, hold: true },
   ] }), entry: "overlay.html", ready: ".subs.on .sub-line",
 }, {
-  ...scene("overlay-step", "Quick question latest public step in the existing subtitle position", [
+  ...scene("overlay-step", "Spoken question latest public step in the existing subtitle position", [
     { action: "advance-time", ms: 1200 }, check("overlay-step"), check("overlay-working-no-stop"),
   ], { overlayEvents: [
     { type: "settings", px: 96, subtitles: "on", language: "zh-TW" },
@@ -43,7 +43,7 @@ export default [{
     { type: "level", value: 0.5 },
   ] }), entry: "overlay.html", ready: "#emblem",
 }, {
-  ...scene("overlay-held-answer", "A quick answer held through a dictation is told in the corner once the dictation has completed", [
+  ...scene("overlay-held-answer", "A spoken answer held through a dictation is told in the corner once the dictation has completed", [
     { action: "advance-time", ms: 2500 }, check("overlay-held-answer"),
   ], { overlayEvents: [
     { type: "settings", px: 96, subtitles: "on", language: "zh-TW" },

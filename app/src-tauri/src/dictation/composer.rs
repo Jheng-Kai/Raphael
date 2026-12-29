@@ -14,7 +14,7 @@ pub enum DraftEvent {
 pub struct VoiceBox {
     pub id: u32,
     channel: Channel<DraftEvent>,
-    conversation: Option<(u64, u64, bool)>,
+    conversation: Option<(u64, u64)>,
     visible: bool,
     keep: bool,
 }
@@ -32,11 +32,7 @@ impl PartialEq for VoiceBox {
 }
 
 impl VoiceBox {
-    pub fn new(
-        id: u32,
-        channel: Channel<DraftEvent>,
-        conversation: Option<(u64, u64, bool)>,
-    ) -> Self {
+    pub fn new(id: u32, channel: Channel<DraftEvent>, conversation: Option<(u64, u64)>) -> Self {
         Self {
             id,
             channel,
@@ -101,7 +97,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 state.composer = Some(target);
             }
             let start = match conversation {
-                Some((member, id, quick)) => self.agent_down(now_ms, member, Some((id, quick))),
+                Some((member, id)) => self.agent_down(now_ms, member, Some(id)),
                 None => self.agent_down(now_ms, 0, None),
             };
             if start.is_none() {
@@ -260,7 +256,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         &self,
         now_ms: u64,
         member: u64,
-        destination: Option<(u64, bool)>,
+        conversation_id: Option<u64>,
     ) -> Option<JoinHandle<()>> {
         self.end_speaking();
         let recording_question = {
@@ -270,7 +266,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         if !recording_question
             && self.typed_contexts().iter().any(|turn| {
                 let state = lock(&turn.state);
-                state.quick_order.is_some() && state.agent == Some(AgentStage::Asking)
+                state.spoken_order.is_some()
+                    && state
+                        .ask
+                        .as_ref()
+                        .is_some_and(|ask| ask.prompt.timeout_ms != 0)
             })
         {
             log::debug!("agent key ignored: Raphael is asking");
@@ -296,7 +296,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         match action {
             Action::StartRecording => {
                 log::info!("agent: listening ({} mode)", mode.as_str());
-                self.start_in(Kind::Agent, now_ms, member, destination)
+                self.start_in(Kind::Agent, now_ms, member, conversation_id)
             }
             Action::StopRecording => {
                 log::info!("agent: stopping");
@@ -338,10 +338,9 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
         self.tell(DictationPhase::Processing, true);
 
-        let released = std::time::Instant::now();
         let this = self.clone();
         Some(tokio::spawn(async move {
-            this.agent_turn(session, target, wait, released).await;
+            this.agent_turn(session, target, wait).await;
         }))
     }
 }

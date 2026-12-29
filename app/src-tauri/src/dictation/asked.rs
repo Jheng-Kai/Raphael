@@ -92,6 +92,24 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         }
     }
 
+    pub(super) fn on_waiting_card(&self, params: &Value) {
+        let Some(id) = params.get("waiting_session").and_then(Value::as_str) else {
+            return;
+        };
+        let _transition = lock(&self.transitions);
+        if let Some(turn) = self.typed_contexts().into_iter().find(|t| t.is_current(id)) {
+            turn.leave_card_in_chat();
+        }
+    }
+
+    pub(super) fn leave_card_in_chat(&self) {
+        let mut state = lock(&self.state);
+        if state.agent != Some(AgentStage::Speaking) && std::mem::take(&mut state.on_overlay) {
+            drop(state);
+            self.overlay.complete();
+        }
+    }
+
     pub(super) fn on_agent_asked(&self, params: &Value) {
         let text = |value: Option<&Value>| {
             value
@@ -111,11 +129,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         };
         let _transition = lock(&self.transitions);
         self.replace_context(&id);
-        let turn = self.own_turn(&id, member, Some(conversation), false);
+        let turn = self.own_turn(&id, member, Some(conversation));
         log::info!("agent: a turn that nothing waited for asks the owner");
         let reply = Ok(params.clone());
         tokio::spawn(async move {
-            turn.answer_questions(&id, reply, member, Some(conversation), false)
+            turn.answer_questions(&id, reply, member, Some(conversation))
                 .await;
         });
     }
@@ -141,11 +159,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         mut reply: Result<Value, RpcError>,
         member: u64,
         conversation_id: Option<u64>,
-        desktop: bool,
     ) {
+        let spoken = lock(&self.state).spoken_order.is_some();
         let mut asked = 0;
         loop {
-            let notify = desktop || self.member_notifies(member).await;
+            let notify = spoken || self.member_notifies(member).await;
             lock(&self.state).notify_overlay = notify;
             let may_ask = asked < MAX_QUESTIONS_IN_A_TURN;
             let Some((prompt, answer)) =
@@ -154,7 +172,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                 return;
             };
             asked += 1;
-            let notify_member = (!desktop).then_some(member);
+            let notify_member = (!spoken).then_some(member);
             let Some(answer) = self.await_answer(id, &prompt, answer, notify_member).await else {
                 return;
             };

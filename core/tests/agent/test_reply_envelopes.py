@@ -88,7 +88,7 @@ def test_a_progress_object_written_just_before_the_reply_object_never_shows_as_b
     assert parse_reply(authored, "en", plain=plain, long=True).text == authored
 
 
-@pytest.mark.parametrize("route", ["normal", "quick", "resumed", "failure"])
+@pytest.mark.parametrize("route", ["normal", "voice", "resumed", "failure"])
 @pytest.mark.parametrize("fenced", [False, True])
 @pytest.mark.parametrize("authored", [False, True], ids=["reply", "authored-json"])
 async def test_written_cli_reply_boundary_on_every_foreground_route(make_rig, monkeypatch, tmp_path, route, fenced, authored):
@@ -101,8 +101,7 @@ async def test_written_cli_reply_boundary_on_every_foreground_route(make_rig, mo
     monkeypatch.setattr("raphael_core.agent.cli.loop.Driver.run", run)
     rig = make_rig(cli_brains=brains)
     rig.settings.set("agent_model", "cli:codex:test")
-    rig.settings.set("quick_model", "cli:codex:test")
-    conversation = rig.service.conversations.main(0) if route == "quick" else rig.service.conversations.main()
+    conversation = rig.service.conversations.main()
     if route in ("resumed", "failure"):
         origin = rig.history.add(session_id="source", question="Read Gmail", route="answer", prefix="", text="Connect Gmail",
                                  status="done", source="app", conversation_id=conversation)
@@ -114,8 +113,8 @@ async def test_written_cli_reply_boundary_on_every_foreground_route(make_rig, mo
             assert (await rig.service.resume_turn(origin)).ok
         turn = rig.history.recent(1)[0]
     else:
-        result = await rig.call("agent.ask", {"session_id": "envelope", "text": "Read Gmail", "ui_language": "en", "source": "app",
-            "conversation_id": conversation, **({"destination": "quick"} if route == "quick" else {})})
+        result = await rig.call("agent.ask", {"session_id": "envelope", "text": "Read Gmail", "ui_language": "en", "source": "voice" if route == "voice" else "app",
+            "conversation_id": conversation})
         turn = rig.history.get(result["turn_id"])
     expected = final if authored else "Gmail needs a connection."
     assert turn.text == expected
