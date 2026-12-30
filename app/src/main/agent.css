@@ -378,7 +378,7 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3); z-index: 2; }
 .media-lightbox .lb-card > .btn.icon.lb-copy { right: calc(var(--sp-3) + 36px); }
 :root[data-platform="macos"] .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { top: var(--sp-3); }
-:root[data-platform="macos"] body:has(> .media-lightbox) > .window-chrome, :root[data-platform="macos"] body:has(> .media-lightbox) > .window-chrome > .window-drag { pointer-events: none; }
+:root[data-platform="macos"] .window-chrome:has(~ .media-lightbox), :root[data-platform="macos"] .window-chrome:has(~ .media-lightbox) > .window-drag { pointer-events: none; }
 .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):hover:not(:disabled) { background: color-mix(in srgb, var(--photo-mark) 12%, transparent); color: var(--photo-mark); }
 .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy):active:not(:disabled) { background: color-mix(in srgb, var(--photo-mark) 20%, transparent); }
 .tn mark { background: var(--selection); color: var(--on-selection); border-radius: var(--r-sm); padding: 0 var(--sp-1); }
@@ -631,7 +631,7 @@ button.message-quote:active { background: color-mix(in srgb, currentColor 10%, t
 .chat-message[data-video] .attachment-video { width: fit-content; max-width: 100%; overflow: visible; }
 .chat-message[data-video] .attachment-video video { width: auto; max-width: 100%; }
 .mb-scrim.media-lightbox:has(> .lb-video) { padding: var(--window-controls-height) 0 0; background: var(--photo-ground); }
-body:has(> .media-lightbox > .lb-video) > .window-chrome .window-button { color: var(--caption-ink-on-dark); }
+:root .window-chrome:has(~ .media-lightbox > .lb-video) .window-button { color: var(--caption-ink-on-dark); }
 .media-lightbox .lb-card.lb-video { width: 100%; height: 100%; border-radius: 0; background: var(--photo-ground); box-shadow: none; }
 .media-lightbox .lb-video .attachment-video { height: 100%; border-radius: 0; }
 .media-lightbox .lb-video video { width: 100%; height: 100%; max-height: none; border-radius: 0; background: transparent; object-fit: contain; }

@@ -38,18 +38,18 @@ test('R-PERF-01: endless motion only changes compositable properties with the na
   expect(failures).toEqual([]);
 });
 
-test('R-PERF-40: no style asks an outer layer of a conversation for something deep inside it', () => {
+test('R-PERF-40: no style restyles a conversation from one of its outer layers', () => {
   const layers = /(?:(?<![\w.#-])(?::root|html|body)|\.(?:wbody|main|page-agent|mb-chat|au-room-pane|ra-stage|ra-scroll|ra-col|thread|room-side-thread|room-side-scroll|peer-chat|peer-scroll))(?![\w-])[^\s,{}>+~]*:has\(/g;
-  const near = /^(?:[>+~]\s*[^\s>+~]+\s*)+$/;
+  const near = /^(?:[>+~]\s*[^\s>+~]+\s*)+$/, itself = /^[^\s,{}>+~]*\s*[,{]/;
   const directory = resolve(__dirname, 'main');
-  const deep = readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.css')).flatMap(file => {
+  const wide = readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.css')).flatMap(file => {
     const css = readFileSync(resolve(directory, file), 'utf8');
     return [...css.matchAll(layers)].flatMap(({ 0: layer, index }) => {
       let end = index + layer.length;
       for (let open = 1; open; end++) open += css[end] === '(' ? 1 : css[end] === ')' ? -1 : 0;
       const asked = css.slice(index + layer.length, end - 1);
-      return near.test(asked) ? [] : [`${file}: ${layer}${asked})`];
+      return near.test(asked) && itself.test(css.slice(end)) ? [] : [`${file}: ${layer}${asked})`];
     });
   });
-  expect(deep).toEqual([]);
+  expect(wide).toEqual([]);
 });

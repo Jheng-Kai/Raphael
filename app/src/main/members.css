@@ -199,8 +199,8 @@
   .menu.mb-avpop :is(.ck, .ck svg, svg.i) { width: 20px; height: 20px; }
 }
 
-:is(.page-agent[data-det-overlay][data-det="open"], .page-agent[data-det-overlay]:has(> .mb-det.leaving)):not(.is-room) > .mb-det-scrim { display: block; position: absolute; inset: 0; z-index: 19; background: var(--scrim); }
-.page-agent[data-det-overlay]:has(> .mb-det.leaving) > .mb-det-scrim { pointer-events: none; }
+.page-agent[data-det-overlay][data-det="open"]:not(.is-room) > .mb-det-scrim, .page-agent[data-det-overlay]:not(.is-room) > .mb-det-scrim:has(~ .mb-det.leaving) { display: block; position: absolute; inset: 0; z-index: 19; background: var(--scrim); }
+.page-agent[data-det-overlay] > .mb-det-scrim:has(~ .mb-det.leaving) { pointer-events: none; }
 .page.page-agent[data-det-overlay][data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr); }
 .page-agent[data-det-overlay] > .mb-det { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: var(--panel-live, var(--pa-det)); box-shadow: var(--pop); }
 @media (max-width: 899px) { .mb-chat { --row-edge: var(--sp-4); padding-inline: var(--sp-4); } }

@@ -78,4 +78,4 @@
 .pgv-status .pgv-strip { display: flex; align-items: center; gap: var(--sp-3); max-width: none; height: var(--pgv-strip); margin: 0; padding: 0 var(--sp-4); color: var(--text-3); font-size: var(--fs-sm); }
 .pgv-strip > .av { flex: none; }
 .pgv-reply { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ra-stage.is-page:has(> .pgv > .pgv-status:not([hidden])) > .ra-dock .composer .cmp-row { border-radius: var(--r-dialog); }
+.ra-stage.is-page > .pgv:has(> .pgv-status:not([hidden])) ~ .ra-dock .composer .cmp-row { border-radius: var(--r-dialog); }

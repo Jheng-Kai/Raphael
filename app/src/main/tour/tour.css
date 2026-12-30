@@ -3,9 +3,9 @@
 .mb-scrim.tour-confirm { z-index: 165; }
 .tour-catch { position: absolute; inset: 0; display: none; background: var(--scrim); }
 .tour[data-mode="step"] .tour-catch { display: block; pointer-events: auto; }
-body:has(> .tour[data-mode="step"]) > .window-chrome { visibility: hidden; }
-body:has(> .tour[data-mode="step"]) > .window-chrome .window-controls { visibility: visible; }
-body:has(> .tour[data-mode="step"]) > .window-resize { pointer-events: none; }
+.window-chrome:has(~ .tour[data-mode="step"]) { visibility: hidden; }
+.window-chrome:has(~ .tour[data-mode="step"]) .window-controls { visibility: visible; }
+.window-resize:has(~ .tour[data-mode="step"]) { pointer-events: none; }
 .tour-spot { position: absolute; pointer-events: none; }
 .tour[data-mode="step"] .tour-spot {
   outline: 2px solid var(--raphael-color); box-shadow: 0 0 8px 2px color-mix(in srgb, var(--raphael-color) 55%, transparent);
