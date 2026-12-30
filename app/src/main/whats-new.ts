@@ -15,7 +15,7 @@ export interface News {
 }
 
 export const NEWS: readonly News[] = [{
-  version: "3.4.0",
+  version: "3.3.1",
   picture: timesPicture,
   items: [
     { icon: "reply", title: "news.reply", text: "news.replyText" },
