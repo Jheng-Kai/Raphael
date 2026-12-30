@@ -182,7 +182,6 @@ pub enum MainEvent {
         id: String,
     },
     TemplateFile,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Trackpad(crate::trackpad::Fingers),
 }
 

@@ -27,8 +27,12 @@ const moverOf = (message: HTMLElement): HTMLElement =>
 export interface Times extends Slide { shown(): boolean; take(): void; back(speed?: number): void }
 
 export function messageTimes(scroller: HTMLElement): Times {
-  let layer: HTMLElement | null = null, room = 0, edge = 0, out = 0, timer = 0;
-  let gliding = false, holding = false, closing = false, watched = false, leftward = true, pivot = 0;
+  const layer = document.createElement("div");
+  layer.className = "message-times";
+  layer.setAttribute("aria-hidden", "true");
+  scroller.append(layer);
+  let room = 0, edge = 0, out = 0, timer = 0;
+  let shown = false, gliding = false, holding = false, closing = false, watched = false, leftward = true, pivot = 0;
   const movers = new Map<HTMLElement, number>();
   const grown = new ResizeObserver(() => {
     if (watched) refit();
@@ -37,12 +41,12 @@ export function messageTimes(scroller: HTMLElement): Times {
   let unwatch = (): void => {};
 
   function standing(): number {
-    const stands = room - standsAt(layer!);
+    const stands = room - standsAt(layer);
     return stands > room ? room + unstretched(stands - room, GIVE) : Math.max(0, stands);
   }
 
   function refit(): void {
-    if (!layer || closing) return;
+    if (!shown || closing) return;
     const to = out;
     if (gliding) out = standing();
     for (const part of movers.keys()) if (!part.isConnected) movers.delete(part);
@@ -74,13 +78,13 @@ export function messageTimes(scroller: HTMLElement): Times {
         html += `<span style="top:${Math.round(middle - base.top + scroller.scrollTop)}px">${esc(formatTime(Number(message.dataset.at)))}</span>`;
       }
     }
-    layer!.innerHTML = html;
+    layer.innerHTML = html;
     if (!room) {
       const columns = [...scroller.querySelectorAll<HTMLElement>(".thread")].map(column => column.getBoundingClientRect());
       edge = Math.max(...columns.map(column => column.right), ...[...scroller.querySelectorAll(".me > *")].map(part => part.getBoundingClientRect().right));
-      const width = Math.max(0, ...[...layer!.children].map(label => label.getBoundingClientRect().width));
+      const width = Math.max(0, ...[...layer.children].map(label => label.getBoundingClientRect().width));
       room = Math.ceil(width + Math.min(WIDE_GAP, Math.max(NARROW_GAP, Math.max(...columns.map(column => column.width)) * GAP_SHARE)));
-      layer!.style.left = `${Math.round(edge - base.left)}px`;
+      layer.style.left = `${Math.round(edge - base.left)}px`;
     }
     for (const { mover, right } of rights) {
       if (mover.classList.contains("me")) movers.set(mover, room);
@@ -89,13 +93,9 @@ export function messageTimes(scroller: HTMLElement): Times {
   }
 
   function open(): boolean {
-    if (layer) return true;
+    if (shown) return true;
     if (!scroller.querySelector("[data-at]")) return false;
-    layer = document.createElement("div");
-    layer.className = "message-times";
-    layer.setAttribute("aria-hidden", "true");
-    scroller.append(layer);
-    scroller.classList.add("has-times");
+    shown = true;
     measure();
     leftward = true;
     pivot = 0;
@@ -108,8 +108,8 @@ export function messageTimes(scroller: HTMLElement): Times {
   function put(by?: Glide): void {
     const stands = out > room ? room + stretched(out - room, GIVE) : out, share = room ? stands / room : 0;
     for (const [part, far] of movers) place(part, -far * share, by);
-    place(layer!, room - stands, by);
-    layer!.style.opacity = String(Math.min(1, share));
+    place(layer, room - stands, by);
+    layer.style.opacity = String(Math.min(1, share));
     gliding = !!by?.ms;
   }
 
@@ -119,15 +119,14 @@ export function messageTimes(scroller: HTMLElement): Times {
     unwatch();
     movers.forEach((_, part) => release(part));
     movers.clear();
-    scroller.classList.remove("has-times");
-    layer?.remove();
-    layer = null;
+    layer.innerHTML = "";
+    layer.removeAttribute("style");
     room = out = 0;
-    gliding = holding = closing = false;
+    shown = gliding = holding = closing = false;
   }
 
   function back(speed = 0): void {
-    if (!layer || closing) return;
+    if (!shown || closing) return;
     clearTimeout(timer);
     const by = glide(out, 0, speed);
     closing = true;
@@ -158,12 +157,12 @@ export function messageTimes(scroller: HTMLElement): Times {
   }
 
   return {
-    shown: () => !!layer,
+    shown: () => shown,
     take() { closing = holding = false; clearTimeout(timer); },
     back,
     move(dx) {
       if (closing) return false;
-      if (!layer && dx <= 0) return true;
+      if (!shown && dx <= 0) return true;
       if (!open()) return false;
       if (gliding) out = standing();
       const next = Math.max(0, Math.min(trackpad.down ? Infinity : room, out + dx));
@@ -178,7 +177,7 @@ export function messageTimes(scroller: HTMLElement): Times {
       return true;
     },
     letGo(speed) {
-      if (!layer || holding) return;
+      if (!shown || holding) return;
       const opens = Math.abs(speed) > FLICK ? speed > 0 : leftward && out >= room * OPENS;
       if (!opens) { back(speed); return; }
       const by = glide(out, room, speed);
