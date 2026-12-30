@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -74,7 +75,7 @@ class BedrockProvider(CompatibleProvider):
     async def _signed(self, method, url, timeout_s, body=None):
         payload = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode() if body is not None else b""
         try:
-            credentials = json.loads(self._key_provider() or "{}")
+            credentials = json.loads(await asyncio.to_thread(self._key_provider) or "{}")
             key_id, secret = credentials["key_id"], credentials["secret"]
             if any(not isinstance(v, str) or not v or not v.isascii() or any(ord(c) < 33 or ord(c) > 126 for c in v) for v in (key_id, secret)):
                 raise ValueError
