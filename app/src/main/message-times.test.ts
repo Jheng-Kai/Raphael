@@ -18,7 +18,8 @@ beforeEach(() => {
   scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
   scroller.getBoundingClientRect = () => new DOMRect(0, 0, 700, 600);
   document.querySelectorAll<HTMLElement>(".chat-message").forEach((message, i) => { message.getBoundingClientRect = () => new DOMRect(0, 40 + i * 60, 300, 40); });
-  document.querySelector<HTMLElement>(".message-text")!.getBoundingClientRect = () => new DOMRect(0, 105, 300, 30);
+  document.querySelector<HTMLElement>(".bubble")!.getBoundingClientRect = () => new DOMRect(0, 44, 200, 32);
+  document.querySelectorAll<HTMLElement>(".ans").forEach((bubble, i) => { bubble.getBoundingClientRect = () => new DOMRect(0, 100 + i * 60, 300, 40); });
   column = document.querySelector<HTMLElement>(".ra-col")!;
   messageTimes(scroller);
 });
@@ -43,12 +44,21 @@ test("nothing of a time is drawn until the conversation is pulled left, and ever
   expect(column.style.translate).toBe("-38px 0");
 });
 
-test("each time stands on the line where its message begins, once for things side by side and only for what is in view", () => {
+test("each time stands at the middle of its bubble, once for things side by side and only for what is in view", () => {
   const tops = (): string[] => [...scroller.querySelectorAll<HTMLElement>(".message-times > span")].map(label => label.style.top);
   scroller.querySelector(".thread")!.insertAdjacentHTML("beforeend", [200, 200, 900].map(top => `<li class="late" data-top="${top}"${timeMark(at(15, 1))}></li>`).join(""));
   scroller.querySelectorAll<HTMLElement>(".late").forEach(late => { late.getBoundingClientRect = () => new DOMRect(0, Number(late.dataset.top), 300, 40); });
   wheel(column, 20);
-  expect(tops()).toEqual(["40px", "105px", "200px"]);
+  expect(tops()).toEqual(["60px", "120px", "220px"]);
+  const long = scroller.querySelector<HTMLElement>(".ans")!;
+  vi.advanceTimersByTime(TIMES_REST_MS + TIMES_BACK_MS);
+  long.getBoundingClientRect = () => new DOMRect(0, 240, 300, 1400);
+  wheel(column, 20);
+  expect(tops()).toEqual(["60px", "420px", "220px"]);
+  vi.advanceTimersByTime(TIMES_REST_MS + TIMES_BACK_MS);
+  scroller.style.scrollPaddingBottom = "100px";
+  wheel(column, 20);
+  expect(tops()).toEqual(["60px", "370px", "220px"]);
 });
 
 test("the times stand clear of a face beside the owner's message", () => {

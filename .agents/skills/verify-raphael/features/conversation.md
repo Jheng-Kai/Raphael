@@ -2000,7 +2000,7 @@ column), under 1120 px (it lies over the conversation) and with a second press d
 ## Times of messages
 
 R-UI-217: `message-times.ts` is bound to every conversation's scroller. Swipe left with two fingers, or press an empty
-place with the mouse and pull left: the column moves and each message's time shows at its right; let go and it goes
+place with the mouse and pull left: the column moves and each message's time shows at the middle of its bubble; let go and it goes
 back. Try it in the main conversation, in a side chat at 300 and 720 px, in a group and its thread, over a wide table
 (the table slides instead) and on words (they are selected instead).
 

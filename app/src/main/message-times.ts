@@ -6,6 +6,8 @@ export const TIMES_REST_MS = 1200, TIMES_BACK_MS = 260;
 const QUIET_MS = 120;
 const EMPTY = ".ra-scroll, .room-side-scroll, .peer-scroll, .ra-col, .thread, .thread > li, .me, .ra, .ra-body, [data-seq], .chat-message, .ans-line, .message-actions, .owner-content, .sr-slot, .ans, .message-text, .message-text :is(p, ul, ol, li, h1, h2, h3, h4, h5, h6, blockquote)";
 
+const BUBBLE = ".bubble, .ans";
+
 export const timeMark = (ms: number): string => ms ? ` data-at="${ms}"` : "";
 
 function slidesItself(target: EventTarget | null, scroller: HTMLElement): boolean {
@@ -30,13 +32,20 @@ export function messageTimes(scroller: HTMLElement): void {
 
   function write(): void {
     if (!layer) return;
-    const base = scroller.getBoundingClientRect();
+    const base = scroller.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
+    const first = base.top + (parseFloat(scrollPaddingTop) || 0), last = base.bottom - (parseFloat(scrollPaddingBottom) || 0);
     let above = -Infinity;
     const seen = [...scroller.querySelectorAll<HTMLElement>("[data-at]")].flatMap(message => {
-      const top = (message.querySelector(".message-text") ?? message).getBoundingClientRect().top;
-      if (top > base.bottom || message.getBoundingClientRect().bottom < base.top || Math.abs(top - above) < LINE) return [];
-      above = top;
-      return [`<span style="top:${Math.round(top - base.top + scroller.scrollTop)}px">${esc(formatClock(Number(message.dataset.at)))}</span>`];
+      const bubbles = message.querySelectorAll(BUBBLE);
+      return [...(bubbles.length ? bubbles : [message])].flatMap(bubble => {
+        const { top, bottom } = bubble.getBoundingClientRect(), whole = (top + bottom) / 2;
+        const from = Math.max(top, first), to = Math.min(bottom, last);
+        if (from > to) return [];
+        const middle = whole < first || whole > last ? (from + to) / 2 : whole;
+        if (Math.abs(middle - above) < LINE) return [];
+        above = middle;
+        return [`<span style="top:${Math.round(middle - base.top + scroller.scrollTop)}px">${esc(formatClock(Number(message.dataset.at)))}</span>`];
+      });
     });
     layer.innerHTML = seen.join("");
   }
