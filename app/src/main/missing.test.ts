@@ -19,7 +19,7 @@ test("a core that stopped is said once at the top of the main area until it is r
   expect(document.querySelector(".toast")).toBeNull();
   const css = readFileSync("src/main/styles.css", "utf8");
   expect(css).toContain(".wbody:has(> .core-down) { grid-template-rows: auto minmax(0, 1fr); }");
-  expect(css).toContain(".wbody:has(> .core-down) > .side { grid-row: 1 / -1; }");
+  expect(css).toContain(".wbody > .side { grid-row: 1 / -1; }");
   expect(css).toMatch(/\.wbody > \.core-down \{ grid-column: 2;/);
   clearCoreDown();
   expect(document.querySelector(".core-down")).toBeNull();
