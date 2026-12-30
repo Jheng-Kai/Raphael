@@ -109,7 +109,7 @@
 .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--pa-gap); user-select: text; }
 .message-times, .thread .day { color: var(--text-2); font: var(--weight-medium) var(--pa-day)/1.6 var(--ui); }
 .message-times { position: absolute; top: 0; opacity: 0; white-space: nowrap; pointer-events: none; }
-.message-times::part(time) { position: absolute; right: 0; translate: 0 -50%; }
+.message-times > span { position: absolute; right: 0; translate: 0 -50%; }
 .message-swipe-reply { position: absolute; top: 0; opacity: 0; display: grid; place-items: center; width: var(--h-message-action, 28px); height: var(--h-message-action, 28px); margin: -14px 0 0 -14px; pointer-events: none; }
 .message-swipe-reply .i { width: 18px; height: 18px; color: var(--text-3); transition: color 140ms ease-out; }
 .message-swipe-reply.is-ready .i { color: var(--text); }

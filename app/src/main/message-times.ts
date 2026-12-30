@@ -27,7 +27,7 @@ const moverOf = (message: HTMLElement): HTMLElement =>
 export interface Times extends Slide { shown(): boolean; take(): void; back(speed?: number): void }
 
 export function messageTimes(scroller: HTMLElement): Times {
-  const layer = document.createElement("div"), labels = layer.attachShadow({ mode: "open" });
+  const layer = document.createElement("div");
   layer.className = "message-times";
   layer.setAttribute("aria-hidden", "true");
   scroller.append(layer);
@@ -75,14 +75,14 @@ export function messageTimes(scroller: HTMLElement): Times {
         const middle = whole < first - LINE || whole > last + LINE ? (from + to) / 2 : whole;
         if (Math.abs(middle - above) < LINE) continue;
         above = middle;
-        html += `<span part="time" style="top:${Math.round(middle - base.top + scroller.scrollTop)}px">${esc(formatTime(Number(message.dataset.at)))}</span>`;
+        html += `<span style="top:${Math.round(middle - base.top + scroller.scrollTop)}px">${esc(formatTime(Number(message.dataset.at)))}</span>`;
       }
     }
-    labels.innerHTML = html;
+    layer.innerHTML = html;
     if (!room) {
       const columns = [...scroller.querySelectorAll<HTMLElement>(".thread")].map(column => column.getBoundingClientRect());
       edge = Math.max(...columns.map(column => column.right), ...[...scroller.querySelectorAll(".me > *")].map(part => part.getBoundingClientRect().right));
-      const width = Math.max(0, ...[...labels.children].map(label => label.getBoundingClientRect().width));
+      const width = Math.max(0, ...[...layer.children].map(label => label.getBoundingClientRect().width));
       room = Math.ceil(width + Math.min(WIDE_GAP, Math.max(NARROW_GAP, Math.max(...columns.map(column => column.width)) * GAP_SHARE)));
       layer.style.left = `${Math.round(edge - base.left)}px`;
     }
@@ -119,7 +119,7 @@ export function messageTimes(scroller: HTMLElement): Times {
     unwatch();
     movers.forEach((_, part) => release(part));
     movers.clear();
-    labels.innerHTML = "";
+    layer.innerHTML = "";
     layer.removeAttribute("style");
     room = out = 0;
     shown = gliding = holding = closing = false;
