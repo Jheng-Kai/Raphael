@@ -46,13 +46,16 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     return { role: "answer", current: own, catalog, clis, providers, chatgpt, label: t("members.brain"), key: "composer-brain" };
   };
   const chosen = (): { model: CatalogModel | undefined; effort: string } => {
-    const o = look(), models = pickerModelsFor(o);
-    const model = models.find(item => item.id === concreteModel(o, models));
+    const o = look(), models = pickerModelsFor(o), current = concreteModel(o, models);
+    const model = models.find(item => item.id === current);
     const stored = effortOf(o.current, models);
     return { model, effort: stored && offersEffort(model, stored) ? stored : model?.default_effort ?? "" };
   };
 
-  const fastSource = (): CliBrain | undefined => clis.find(cli => cli.id === chosen().model?.id.split(":")[1]);
+  const fastSource = (): CliBrain | undefined => {
+    const id = chosen().model?.id.split(":")[1];
+    return clis.find(cli => cli.id === id);
+  };
   const fastOn = (): boolean => !!chosen().model?.fast && fastMembers.includes(member().id);
   const fastRuns = (): boolean => fastOn() && !fastSource()?.fast_off;
 

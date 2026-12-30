@@ -1,20 +1,18 @@
 import { formatTime } from "./format";
-import { esc, reducedMotion } from "./ui";
+import { glide, onceLifted, onRedrawn, standsAt, stretched, trackpad, unstretched, type Glide } from "./trackpad";
+import { esc } from "./ui";
 
-const LINE = 16, OPENS = 0.3, TURN = 8, GAP_SHARE = 0.055, NARROW_GAP = 14, WIDE_GAP = 42;
-const CURVE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-export const TIMES_HOLD_MS = 1500, GLIDE_MS = 240;
+const LINE = 16, OPENS = 0.3, TURN = 8, GAP_SHARE = 0.055, NARROW_GAP = 14, WIDE_GAP = 42, GIVE = 24, FLICK = 0.15;
+export const TIMES_HOLD_MS = 1500;
 
 const BUBBLE = ".bubble, .ans, .rich-block";
 
 export const timeMark = (ms: number): string => ms ? ` data-at="${ms}"` : "";
 
-export interface Slide { move(dx: number): boolean; still(): void }
+export interface Slide { move(dx: number): boolean; letGo(speed: number): void }
 
-export const glideMs = (): number => reducedMotion() ? 0 : GLIDE_MS;
-
-export function place(part: HTMLElement, x: number, ms = 0): void {
-  part.style.transition = ms ? `translate ${ms}ms ${CURVE}, opacity ${ms}ms ${CURVE}` : "none";
+export function place(part: HTMLElement, x: number, by?: Glide): void {
+  part.style.transition = by?.ms ? `translate ${by.ms}ms ${by.curve}, opacity ${by.ms}ms ${by.curve}` : "none";
   part.style.willChange = "translate";
   part.style.translate = `${x}px 0`;
 }
@@ -26,16 +24,36 @@ export function release(part: HTMLElement): void {
 const moverOf = (message: HTMLElement): HTMLElement =>
   message.closest<HTMLElement>(".me") ?? message.querySelector<HTMLElement>(":scope > .me, :scope > .ra") ?? message;
 
-export interface Times extends Slide { shown(): boolean; take(): void; back(): void }
+export interface Times extends Slide { shown(): boolean; take(): void; back(speed?: number): void }
 
 export function messageTimes(scroller: HTMLElement): Times {
   let layer: HTMLElement | null = null, room = 0, edge = 0, out = 0, timer = 0;
   let gliding = false, holding = false, closing = false, watched = false, leftward = true, pivot = 0;
   const movers = new Map<HTMLElement, number>();
   const grown = new ResizeObserver(() => {
-    if (watched && layer) { measure(); put(gliding ? glideMs() : 0); }
+    if (watched) refit();
     watched = true;
   });
+  let unwatch = (): void => {};
+
+  function standing(): number {
+    const stands = room - standsAt(layer!);
+    return stands > room ? room + unstretched(stands - room, GIVE) : Math.max(0, stands);
+  }
+
+  function refit(): void {
+    if (!layer || closing) return;
+    const to = out;
+    if (gliding) out = standing();
+    for (const part of movers.keys()) if (!part.isConnected) movers.delete(part);
+    measure();
+    put();
+    if (Math.abs(out - to) < 1) { out = to; return; }
+    void layer.offsetWidth;
+    const by = glide(out, to);
+    out = to;
+    put(by);
+  }
 
   function measure(): void {
     const base = scroller.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
@@ -46,10 +64,11 @@ export function messageTimes(scroller: HTMLElement): Times {
       const bubbles = [...message.querySelectorAll(BUBBLE)].filter(bubble => !bubble.parentElement!.closest(BUBBLE));
       for (const bubble of bubbles.length ? bubbles : [message]) {
         const { top, bottom, right } = bubble.getBoundingClientRect(), whole = (top + bottom) / 2;
+        if (bottom < base.top || top > base.bottom) continue;
+        rights.push({ mover: moverOf(message), right });
         const from = Math.max(top, first), to = Math.min(bottom, last);
         if (from > to) continue;
-        rights.push({ mover: moverOf(message), right });
-        const middle = whole < first || whole > last ? (from + to) / 2 : whole;
+        const middle = whole < first - LINE || whole > last + LINE ? (from + to) / 2 : whole;
         if (Math.abs(middle - above) < LINE) continue;
         above = middle;
         html += `<span style="top:${Math.round(middle - base.top + scroller.scrollTop)}px">${esc(formatTime(Number(message.dataset.at)))}</span>`;
@@ -82,20 +101,22 @@ export function messageTimes(scroller: HTMLElement): Times {
     pivot = 0;
     watched = false;
     for (const column of scroller.querySelectorAll(".thread")) grown.observe(column);
+    unwatch = onRedrawn(scroller, "[data-at]", refit);
     return true;
   }
 
-  function put(ms: number): void {
-    const share = room ? out / room : 0;
-    for (const [part, far] of movers) place(part, -far * share, ms);
-    place(layer!, room - out, ms);
-    layer!.style.opacity = String(share);
-    gliding = ms > 0;
+  function put(by?: Glide): void {
+    const stands = out > room ? room + stretched(out - room, GIVE) : out, share = room ? stands / room : 0;
+    for (const [part, far] of movers) place(part, -far * share, by);
+    place(layer!, room - stands, by);
+    layer!.style.opacity = String(Math.min(1, share));
+    gliding = !!by?.ms;
   }
 
   function close(): void {
     clearTimeout(timer);
     grown.disconnect();
+    unwatch();
     movers.forEach((_, part) => release(part));
     movers.clear();
     scroller.classList.remove("has-times");
@@ -105,21 +126,28 @@ export function messageTimes(scroller: HTMLElement): Times {
     gliding = holding = closing = false;
   }
 
-  function back(): void {
+  function back(speed = 0): void {
     if (!layer || closing) return;
     clearTimeout(timer);
+    const by = glide(out, 0, speed);
     closing = true;
     holding = false;
     out = 0;
-    put(glideMs());
-    timer = window.setTimeout(close, glideMs());
+    put(by);
+    timer = window.setTimeout(close, by.ms);
   }
 
   function hold(): void {
     if (holding) return;
     holding = true;
     clearTimeout(timer);
-    timer = window.setTimeout(back, TIMES_HOLD_MS);
+    timer = window.setTimeout(leave, TIMES_HOLD_MS);
+  }
+
+  function leave(): void {
+    if (!holding) return;
+    if (trackpad.down) onceLifted(leave);
+    else back();
   }
 
   function turned(): void {
@@ -131,29 +159,31 @@ export function messageTimes(scroller: HTMLElement): Times {
 
   return {
     shown: () => !!layer,
-    take() { if (closing) { closing = false; clearTimeout(timer); } },
+    take() { closing = holding = false; clearTimeout(timer); },
     back,
     move(dx) {
       if (closing) return false;
       if (!layer && dx <= 0) return true;
       if (!open()) return false;
-      if (gliding) out = Number(getComputedStyle(layer!).opacity) * room;
-      const next = Math.max(0, Math.min(room, out + dx));
+      if (gliding) out = standing();
+      const next = Math.max(0, Math.min(trackpad.down ? Infinity : room, out + dx));
       if (next === out && holding) return true;
       out = next;
       holding = false;
       clearTimeout(timer);
       turned();
       if (!out) { close(); return true; }
-      put(0);
-      if (out === room) hold();
+      put();
+      if (!trackpad.down && out === room) hold();
       return true;
     },
-    still() {
+    letGo(speed) {
       if (!layer || holding) return;
-      if (!leftward || out < room * OPENS) { back(); return; }
+      const opens = Math.abs(speed) > FLICK ? speed > 0 : leftward && out >= room * OPENS;
+      if (!opens) { back(speed); return; }
+      const by = glide(out, room, speed);
       out = room;
-      put(glideMs());
+      put(by);
       hold();
     },
   };

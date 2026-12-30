@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { formatTime } from "./format";
 import { NEW_SWIPE_MS, REST_MS, STILL_MS, messageSwipe } from "./message-swipe";
-import { GLIDE_MS, TIMES_HOLD_MS, timeMark } from "./message-times";
+import { TIMES_HOLD_MS, timeMark } from "./message-times";
+import { GLIDE_MS, followTrackpad, trackpad } from "./trackpad";
 
 const reduced = vi.hoisted(() => ({ on: false }));
 vi.mock("./ui", async (original) => ({ ...await original<typeof import("./ui")>(), reducedMotion: () => reduced.on }));
@@ -18,6 +19,7 @@ const stands = (selector: string, left: number, top: number, width: number, heig
 beforeEach(() => {
   vi.useFakeTimers();
   reduced.on = false;
+  trackpad.down = null;
   replied.length = 0;
   document.body.innerHTML = `<div class="ra-scroll"><div class="ra-col"><ol class="thread">
     <li><div class="me"><div class="chat-message owner-message" data-message="1:question"${timeMark(at(14, 32))}><div class="bubble">Ask</div><div class="message-actions"></div></div></div></li>
@@ -176,6 +178,84 @@ test("with reduced motion the times come and go without a glide", () => {
   expect(labels()).toBeNull();
 });
 
+const touch = (down: boolean): void => followTrackpad({ type: "Trackpad", down });
+const slidLeft = (part: HTMLElement): number => -parseFloat(part.style.translate || "0");
+
+test("while the fingers rest on the trackpad the times stay, and a slow lift lets them stay a moment before they leave", () => {
+  touch(true);
+  swipe(mine, 30, 3);
+  expect(mine.style.transition).toBe("none");
+  vi.advanceTimersByTime(60_000);
+  expect([layer()!.style.opacity, slidLeft(mine) > 14]).toEqual(["1", true]);
+  touch(false);
+  vi.advanceTimersByTime(TIMES_HOLD_MS - 20);
+  expect(layer()!.style.opacity).toBe("1");
+  vi.advanceTimersByTime(20 + GLIDE_MS);
+  expect([labels(), mine.style.translate, scroller.className]).toEqual([null, "", "ra-scroll"]);
+});
+
+test("a flick opens the times whatever its length, and its inertia neither moves nor keeps them", () => {
+  touch(true);
+  wheel(mine, 5);
+  vi.advanceTimersByTime(8);
+  wheel(mine, 9);
+  touch(false);
+  expect([layer()!.style.opacity, mine.style.transition.includes(`${GLIDE_MS}ms`)]).toEqual(["1", true]);
+  const open = mine.style.translate;
+  for (let waited = 0; waited < TIMES_HOLD_MS - 16; waited += 16) { wheel(mine, 30); vi.advanceTimersByTime(16); }
+  expect(mine.style.translate).toBe(open);
+  vi.advanceTimersByTime(32 + GLIDE_MS);
+  expect(labels()).toBeNull();
+});
+
+test("pushed back under the fingers or lifted after a short pull, the times go back at once", () => {
+  touch(true);
+  swipe(mine, 30, 3);
+  swipe(mine, -10, 5);
+  vi.advanceTimersByTime(5000);
+  expect(slidLeft(mine)).toBeGreaterThan(0);
+  touch(false);
+  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(GLIDE_MS);
+  touch(true);
+  wheel(mine, 5);
+  vi.advanceTimersByTime(400);
+  touch(false);
+  expect(layer()!.style.opacity).toBe("0");
+});
+
+test("fingers that come back while the times stand keep them, and scrolling still sends them away", () => {
+  touch(true);
+  swipe(mine, 30, 3);
+  touch(false);
+  touch(true);
+  vi.advanceTimersByTime(TIMES_HOLD_MS * 3);
+  expect(layer()!.style.opacity).toBe("1");
+  touch(false);
+  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(GLIDE_MS);
+  touch(true);
+  swipe(mine, 30, 3);
+  touch(false);
+  wheel(mine, 0, 30);
+  expect(layer()!.style.opacity).toBe("0");
+});
+
+test("past its full opening the slide only gives a little more", () => {
+  touch(true);
+  swipe(mine, 30, 3);
+  const open = slidLeft(mine);
+  swipe(mine, 60, 10);
+  expect(slidLeft(mine)).toBeGreaterThan(open);
+  expect(slidLeft(mine)).toBeLessThan(open + 30);
+});
+
+test("a message half under the header moves with the others, and one wholly under it has no time", () => {
+  scroller.style.scrollPaddingTop = "80px";
+  wheel(mine, 5);
+  expect([labels(), mine.style.translate]).toEqual([[formatTime(at(14, 36))], "-5px 0"]);
+});
+
 const arrow = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-swipe-reply");
 
 test("a reply swiped to the right moves with an arrow at its left, and letting go answers it", () => {
@@ -204,6 +284,32 @@ test("a long swipe answers once, and one slid back or let go early answers nothi
   expect([replied, arrow()]).toEqual([["1:answer"], null]);
 });
 
+test("a reply under resting fingers stays where it is however far or long, and only the lift answers it", () => {
+  touch(true);
+  swipe(answer, -20, 12);
+  const far = parseFloat(answer.style.translate);
+  expect(far).toBeGreaterThan(56);
+  vi.advanceTimersByTime(60_000);
+  expect([parseFloat(answer.style.translate), arrow()!.classList.contains("is-ready"), replied]).toEqual([far, true, []]);
+  touch(false);
+  expect([replied, answer.style.translate]).toEqual([["1:answer"], "0px 0"]);
+  for (let waited = 0; waited <= GLIDE_MS; waited += 16) { wheel(answer, -20); vi.advanceTimersByTime(16); }
+  expect([replied, arrow(), answer.style.translate]).toEqual([["1:answer"], null, ""]);
+});
+
+test("a reply slid back under the fingers or pulled a little and lifted answers nothing", () => {
+  touch(true);
+  swipe(answer, -20, 5);
+  swipe(answer, 12, 5);
+  touch(false);
+  vi.advanceTimersByTime(GLIDE_MS);
+  touch(true);
+  swipe(answer, -10, 3);
+  touch(false);
+  vi.advanceTimersByTime(GLIDE_MS);
+  expect([replied, arrow()]).toEqual([[], null]);
+});
+
 test("the owner's own message, what cannot be answered and a page without a message box do not slide to the right", () => {
   swipe(mine, -10, 8);
   swipe(scroller.querySelector('[data-message="2:answer"]')!, -10, 8);
@@ -214,4 +320,44 @@ test("the owner's own message, what cannot be answered and a page without a mess
   vi.advanceTimersByTime(500);
   swipe(page.querySelector(".ans")!, -10, 8);
   expect(document.querySelector(".message-swipe-reply")).toBeNull();
+});
+
+const redraw = async (part: HTMLElement): Promise<HTMLElement> => {
+  const line = part.closest("li")!, again = line.cloneNode(true) as HTMLElement;
+  for (const moved of again.querySelectorAll<HTMLElement>("[style]")) moved.removeAttribute("style");
+  for (const own of [".me", ".bubble", ".ans", "[data-message]"]) {
+    const old = line.querySelector(own), made = again.querySelector(own);
+    if (old && made) made.getBoundingClientRect = () => old.getBoundingClientRect();
+  }
+  line.replaceWith(again);
+  await vi.advanceTimersByTimeAsync(0);
+  return again;
+};
+
+test("a message drawn anew while the times stand is at its place at once, and they still stay their moment", async () => {
+  followTrackpad({ type: "Trackpad", down: true });
+  swipe(mine, 20, 6);
+  const room = mine.style.translate;
+  followTrackpad({ type: "Trackpad", down: false });
+  vi.advanceTimersByTime(GLIDE_MS + 100);
+  const again = (await redraw(mine)).querySelector<HTMLElement>(".me")!;
+  expect(mine.isConnected).toBe(false);
+  expect([parseFloat(again.style.translate) < -14, again.style.transition, room !== ""]).toEqual([true, "none", true]);
+  expect(labels()).toHaveLength(2);
+  vi.advanceTimersByTime(TIMES_HOLD_MS - GLIDE_MS - 200);
+  expect(parseFloat(again.style.translate)).toBeLessThan(-14);
+  vi.advanceTimersByTime(GLIDE_MS + 200);
+  expect([layer(), again.style.translate]).toEqual([null, ""]);
+});
+
+test("a reply drawn anew under resting fingers stays pulled, and the lift answers it once", async () => {
+  followTrackpad({ type: "Trackpad", down: true });
+  swipe(answer, -20, 5);
+  const pulled = answer.closest<HTMLElement>("[style*=translate]")!.style.translate;
+  const line = await redraw(answer), again = line.querySelector<HTMLElement>("[style*=translate]")!;
+  expect([answer.isConnected, again.style.translate]).toEqual([false, pulled]);
+  followTrackpad({ type: "Trackpad", down: false });
+  expect(replied).toEqual(["1:answer"]);
+  vi.advanceTimersByTime(GLIDE_MS);
+  expect([again.style.translate, scroller.querySelector(".message-swipe-reply")]).toEqual(["", null]);
 });

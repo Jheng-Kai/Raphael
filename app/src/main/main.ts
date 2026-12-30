@@ -55,6 +55,7 @@ import { installContextMenus } from "./context-menu";
 import { installLinkOpener } from "./link-opener";
 import { prefetchEmojiWhenIdle } from "./emoji-data";
 import { fixedDevicePatch } from "./device-fixed";
+import { followTrackpad } from "./trackpad";
 import { followTray, isTrayAction } from "./tray-open";
 import { followTemplateFile, openPendingTemplate, type TemplateOpenTarget } from "./template-open";
 import { followConversationChrome, installWindowChrome, labelWindowControls, showMaximized } from "./window-chrome";
@@ -426,6 +427,7 @@ watchChipRows(document.body);
 
   const tray = { inGuide: () => !guide.hidden, go };
   ctx.onEvent(event => followTray(event, tray));
+  ctx.onEvent(followTrackpad);
 
   const templateFile: TemplateOpenTarget = {
     inGuide: () => !guide.hidden,
