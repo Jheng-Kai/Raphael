@@ -108,12 +108,13 @@
 
 .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--pa-gap); user-select: text; }
 .has-times, .has-swipe { position: relative; overflow-x: hidden; }
-.message-times { position: absolute; top: 0; opacity: 0; color: var(--text-3); font: var(--fs-xs)/var(--pa-lh-a) var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.message-times, .thread .day { color: var(--text-2); font: var(--weight-medium) var(--pa-day)/1.6 var(--ui); }
+.message-times { position: absolute; top: 0; opacity: 0; white-space: nowrap; pointer-events: none; }
 .message-times > span { position: absolute; right: 0; translate: 0 -50%; }
-.message-swipe-reply { position: absolute; display: grid; place-items: center; width: var(--h-message-action, 28px); height: var(--h-message-action, 28px); margin: -14px 0 0 -14px; color: var(--text-3); pointer-events: none; }
-.message-swipe-reply.is-ready { color: var(--text); }
-.message-swipe-reply .i { width: 18px; height: 18px; }
-.thread .day { align-self: stretch; text-align: center; margin: var(--sp-2) 0 0; font-size: var(--pa-day); line-height: 1.6; color: var(--text-3); }
+.message-swipe-reply { position: absolute; display: grid; place-items: center; width: var(--h-message-action, 28px); height: var(--h-message-action, 28px); margin: -14px 0 0 -14px; pointer-events: none; }
+.message-swipe-reply .i { width: 18px; height: 18px; color: var(--text-3); transition: color 140ms ease-out; }
+.message-swipe-reply.is-ready .i { color: var(--text); }
+.thread .day { align-self: stretch; text-align: center; margin: var(--sp-2) 0 0; }
 .thread > .day:first-child { margin-top: var(--sp-1); }
 .ra-body > .day { margin-bottom: calc(var(--pa-gap) - var(--sp-1)); }
 .ra-body > * + .day { margin-top: calc(var(--sp-2) + var(--pa-gap) - var(--sp-1)); }

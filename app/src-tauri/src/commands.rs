@@ -182,6 +182,8 @@ pub enum MainEvent {
         id: String,
     },
     TemplateFile,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Trackpad(crate::trackpad::Fingers),
 }
 
 const WAITING_MAX: usize = 8;
@@ -200,16 +202,14 @@ impl Page {
     }
 
     fn deliver(&mut self, event: MainEvent) {
-        if let Some(channel) = &self.channel {
-            if channel.send(event.clone()).is_ok() {
-                return;
-            }
-            self.channel = None;
-        }
-        if matches!(event, MainEvent::DictationPasted { .. }) {
+        self.channel
+            .take_if(|channel| channel.send(event.clone()).is_err());
+        if self.channel.is_some() {
             return;
         }
-        if self.waiting.len() < WAITING_MAX {
+        use MainEvent::{DictationPasted, Trackpad};
+        let passing = matches!(event, DictationPasted { .. } | Trackpad(_));
+        if !passing && self.waiting.len() < WAITING_MAX {
             self.waiting.push(event);
         }
     }

@@ -1150,3 +1150,16 @@ test("the composer's bolt follows the member, its model and a late answer of the
   expect([bolt(slot), named(slot).includes("快速模式")]).toEqual([null, false]);
 });
 
+
+test("drawing the model button looks through a long model list a few times, never once per model", async () => {
+  let looks = 0;
+  const aliases = { map: () => { looks++; return []; } };
+  state.extra = Array.from({ length: 400 }, (_, i) => state.model(`n${i}`, `Newer ${i}`, { aliases }));
+  const { brain, name } = mount({ id: 7, name: "Clerk", model: "@p:n399" } as Member);
+  await flush();
+  expect(name()).toBe("Newer 399");
+  looks = 0;
+  brain.draw();
+  brain.fastOff();
+  expect(looks).toBeLessThan(400 * 20);
+});

@@ -27,6 +27,7 @@ mod phone;
 mod rpc;
 mod schedule_awake;
 mod template_file;
+mod trackpad;
 mod tray;
 mod update_files;
 mod updates;
@@ -292,6 +293,8 @@ pub fn run() {
             let device = commands::load_device_settings(app.handle());
 
             create_main_window(app.handle(), &device)?;
+            #[cfg(target_os = "macos")]
+            trackpad::watch();
             log::info!(
                 "start-up: main window created {} ms after launch",
                 launched_at.elapsed().as_millis()

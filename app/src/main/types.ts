@@ -826,6 +826,7 @@ export type MainEvent =
   | { type: "ConnectionLost"; id: string; name: string }
   | { type: "ModelsFilled"; source: string; roles: string[] }
   | { type: "Hotkey"; kind: HotkeyKind }
+  | { type: "Trackpad"; down: boolean }
   | { type: "Dictation"; phase: DictationPhase; agent: boolean; member_id?: number }
   | ({ type: "AgentQuestion" } & AgentQuestion)
   | { type: "AgentQuestionClosed"; id: string }
