@@ -1,12 +1,14 @@
 import { plainReplies, replyMessages } from "../shared/anime";
 import { composioAction, composioText } from "./composio-result";
+import { startsAnew } from "./conversation";
+import { momentLabel } from "./format";
 import { getLocale, t } from "./i18n";
 import { messagePlainText, replyBubbleEdges, replyContentHTML, withSharedActions } from "./message-content";
 import { quoteHTML, selectionQuote } from "./message-quote";
 import { mediaPicture, mediaVideo, pictureQuote } from "./picture-message";
 import { withReactions } from "./message-metadata";
 import type { MentionTarget } from "./mention-text";
-import { copyActionHTML, hasConversationCards, partActionsHTML } from "./timeline";
+import { copyActionHTML, dayHTML, hasConversationCards, partActionsHTML } from "./timeline";
 import type { RoomMessage, MessageQuote, RoomPassage } from "./types";
 
 const projected = new WeakMap<RoomMessage, { locale: string; text: string; parts: string[] }>();
@@ -74,8 +76,11 @@ function touchesBubble(message: RoomMessage, edge: "first" | "last"): boolean {
   return !!part && replyBubbleEdges(part)[edge];
 }
 
+export const roomDay = (message: RoomMessage, before?: RoomMessage): { key: string; html: string }[] =>
+  startsAnew(message.created, before?.created) ? [{ key: `time:${message.id}`, html: dayHTML(momentLabel(message.created, Date.now())) }] : [];
+
 export function continuesRoomMessage(before: RoomMessage | undefined, after: RoomMessage | undefined): boolean {
-  return !!before && !!after && before.member_id === after.member_id && before.kind === after.kind &&
+  return !!before && !!after && !startsAnew(after.created, before.created) && before.member_id === after.member_id && before.kind === after.kind &&
     !before.report && !after.report && !after.reply_reference && !before.reply_count &&
     !(before.turn && hasConversationCards(before.turn)) &&
     touchesBubble(before, "last") && touchesBubble(after, "first");

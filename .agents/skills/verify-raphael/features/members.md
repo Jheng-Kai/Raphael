@@ -446,6 +446,9 @@ drawn earlier still shows where it is the face (`mb-av-pic`, from `avatar_url`).
 face itself dims along its outline (a slime's base and hat included, never a circle that leaves corners) with a white
 pencil in its middle. Scenes: member-face-hover, slime-picker, slime-picker-tab.
 
+R-UI-221: scroll the list until a member with a white or green dot is out of view: `unread-more.ts` shows the button at
+that end, and a press brings the row to the middle. Look at both ends, at a folded folder and at the narrow sidebar.
+
 ### Words not yet sent stand in the row (R-SIDE-05)
 
 A conversation's sidebar row shows what the owner is writing there before it is sent, as messaging apps do: the second line reads

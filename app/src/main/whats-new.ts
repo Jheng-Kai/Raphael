@@ -1,4 +1,5 @@
 import { getVersion } from "@tauri-apps/api/app";
+import { formatTime } from "./format";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
 import { openDialog } from "./member-dialogs";
@@ -14,6 +15,14 @@ export interface News {
 }
 
 export const NEWS: readonly News[] = [{
+  version: "3.3.1",
+  picture: timesPicture,
+  items: [
+    { icon: "reply", title: "news.reply", text: "news.replyText" },
+    { icon: "clock", title: "news.days", text: "news.daysText" },
+    { icon: "chat", title: "news.unread", text: "news.unreadText" },
+  ],
+}, {
   version: "3.3.0",
   picture: timesPicture,
   items: [
@@ -39,9 +48,9 @@ export function unseenNews(seen: string | null, version: string, all: readonly N
 }
 
 function timesPicture(): string {
-  const lines = [["me", "news.pictureAsk", "14:38"], ["it", "news.pictureAnswer", "14:41"], ["me", "news.pictureMore", "15:05"]] as const;
-  return `<div class="nw-pic" aria-hidden="true"><div class="nw-lines">${lines.map(([who, words, time]) =>
-    `<div class="nw-line"><span class="nw-${who}">${esc(t(words))}</span><span class="nw-time">${time}</span></div>`).join("")}</div><i class="nw-touch"></i></div>`;
+  const lines = [["me", "news.pictureAsk", 38], ["it", "news.pictureAnswer", 41], ["me", "news.pictureMore", 44]] as const;
+  return `<div class="nw-pic" aria-hidden="true"><div class="nw-lines">${lines.map(([who, words, minute]) =>
+    `<div class="nw-line"><span class="nw-${who}">${esc(t(words))}</span><span class="nw-time">${esc(formatTime(new Date(2026, 0, 1, 14, minute).getTime()))}</span></div>`).join("")}</div><i class="nw-touch"></i></div>`;
 }
 
 export function openNews(news: readonly News[], onClose: () => void): void {

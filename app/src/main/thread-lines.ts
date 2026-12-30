@@ -1,6 +1,6 @@
 import { appCommandOf } from "./app-commands";
-import { delegatedTurn, newestMatch, sourceOf, startedTurns, threadOrder, visibleTurn, waitingTurn, TYPED, VOICE, type ThreadItem } from "./conversation";
-import { dayLabel } from "./format";
+import { delegatedTurn, lastSpokenAt, newestMatch, sourceOf, startedTurns, startsAnew, threadOrder, visibleTurn, waitingTurn, TYPED, VOICE, type ThreadItem } from "./conversation";
+import { dayNumber, momentLabel } from "./format";
 import { t } from "./i18n";
 import { cardTurns } from "./proactive-cards";
 import { endThread, standingQuestions } from "./standing-question";
@@ -86,13 +86,13 @@ export function threadLines(input: ThreadLineInput): { key: string; html: string
       task !== undefined && state.rerunning.has(task), state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, turnLook.presenceTurnId === turn.id,
       turn.id === latestFailedTurnId, turn.id === signinTurnId, turn.id === shape.unfinishedTurnId, turn.id === shape.unfinishedTurnId && shape.unfinishedError,
       item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
-      editing, view.version ?? 0, nextStep, item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence];
+      editing, view.version ?? 0, nextStep, item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence, dayNumber(state.nowMs)];
     return { key: item.key, turnId: turn.id, html: input.line({ key: item.key, item, view, stamp, cardTurn,
       look: { ...turnLook, regenerateTurnId: turn.id, latestFailedTurnId, signinTurnId, nextStepTurnId: nextStep ? turn.id : undefined, exchangeTogether: item.together, part: item.part } }) };
   }).filter(line => line.html !== "");
   const pendingAt = sentHere[0]?.sentAt ?? hearing;
-  const lastAt = newestMatch(chronological, visibleTurn)?.created_at_ms;
-  if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
+  const newest = newestMatch(chronological, visibleTurn);
+  if (pendingAt !== undefined && startsAnew(pendingAt, newest && lastSpokenAt(newest))) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(momentLabel(pendingAt, state.nowMs)) });
   for (const sent of sentHere) out.push({ key: sent.key, html: pendingLine(sent, expandedSent(sent), !additions && !hearingHere) });
   if (hearingHere) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing }, state.nowMs, false, !additions, tailWords) });
   endThread(out, { turns: input.later ? undefined : chronological, commands: input.later ? undefined : input.commands, cards, items, sent: sentHere,

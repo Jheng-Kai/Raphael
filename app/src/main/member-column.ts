@@ -7,6 +7,7 @@ import { litRows } from "./lit-row";
 import { findsName } from "./find-match";
 import { searchIconHTML, searchLabelHTML } from "./shortcuts";
 import { lookAgain } from "./slime-eyes";
+import { unreadMore } from "./unread-more";
 import { movedGroup, movedMember } from "./member-order";
 import { lightHTML, lightName, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
@@ -213,6 +214,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     draw(rows) { hiddenRooms = rows; drawList(); },
   });
   nav.append(rooms);
+  unreadMore(nav);
   const folded = new Set<number>();
   const unfolded = new Set<number>();
   try { for (const id of JSON.parse(localStorage.getItem("raphael.sidebar.folders") ?? "[]")) if (Number.isInteger(id) && id !== HIDDEN_SECTION) folded.add(id); } catch { }

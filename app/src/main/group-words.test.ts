@@ -223,3 +223,14 @@ test("the recording row returns to its own group and thread with the overlay hid
   voice.send("only"); await flush();
   expect(sends()).toEqual([[1, "In this thread only", 0, undefined, threadId]]);
 });
+
+test("a group shows the date and time first, after a pause and on a new day, and its thread does the same", async () => {
+  const start = new Date(2026, 9, 20, 9, 0).getTime();
+  const said = [0, 14, 29, 24 * 60].map((minutes, i) => ({ ...message(12 + i, i % 2 ? null : 1, `Words ${i}`), created: start + minutes * 60_000 }));
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === undefined ? { messages: said } : { parent: said[0], messages: said.slice(1) });
+  const rows = (place: string): (string | undefined)[] => [...document.querySelectorAll<HTMLElement>(`${place} .thread > li`)]
+    .map(row => row.matches(".day") ? "day" : row.dataset.roomMessage ?? row.dataset.sideMessage);
+  await open(2); await open(1); await openThread();
+  expect(rows(GROUP + ":not(.room-side-thread)")).toEqual(["day", "12", "13", "day", "14", "day", "15"]);
+  expect(rows(THREAD)).toEqual(["day", "12", "13", "day", "14", "day", "15"]);
+});

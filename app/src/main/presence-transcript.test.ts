@@ -111,10 +111,9 @@ test("live and pending private work shows only a 28px avatar with the public pro
   expect(dom(pendingTurnHTML("Sample", "app", look, [], { time })).querySelector(".live-presence")).not.toBeNull();
 });
 
-test("time separators appear once per calendar day despite thirty-minute gaps", () => {
-  const items = threadItems([turn(), turn({id: 52, created_at_ms: time + 60_000}), turn({id: 53, created_at_ms: time + 31 * 60_000})], time);
-  expect(items.filter(item => item.kind === "day")).toHaveLength(1);
-  expect(items.filter(item => item.kind === "day").every(item => item.key.startsWith("time:"))).toBe(true);
+test("a line with the date and time stands first, after a pause of a quarter of an hour and on a new day", () => {
+  const items = threadItems([turn(), turn({id: 52, created_at_ms: time + 14 * 60_000}), turn({id: 53, created_at_ms: time + 29 * 60_000}), turn({id: 54, created_at_ms: time + 24 * 3_600_000})], time);
+  expect(items.map(item => item.key).filter(key => key.startsWith("time:"))).toEqual(["time:51", "time:53", "time:54"]);
 });
 
 test("routine events stay inside closed work detail with their targets and grouped receipts", () => {

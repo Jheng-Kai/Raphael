@@ -1,18 +1,22 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { momentLabel } from "./format";
 import { setLocale } from "./i18n";
 import {
   TYPED,
   VOICE,
   hasDetail,
   highlightHTML,
+  lastSpokenAt,
   mergeTurns,
   oldestId,
   refreshTurns,
   sourceOf,
   startedTurns,
+  startsAnew,
   threadItems,
   threadOrder,
   turnMatches,
+  type TurnPart,
 } from "./conversation";
 import type { AgentTurn } from "./types";
 
@@ -44,6 +48,12 @@ const NEWEST_FIRST = [
   turn(2, "2026-10-17T12:00:00+08:00"),
   turn(1, "2025-12-31T12:00:00+08:00"),
 ];
+
+const placed = (part?: TurnPart): TurnPart | null => {
+  if (!part) return null;
+  const { since: _, ...rest } = part;
+  return rest;
+};
 
 describe("one thread", () => {
   test("a Telegram message received after app messages stays at the bottom despite its older timestamp", () => {
@@ -101,7 +111,7 @@ describe("one thread", () => {
     const step = { kind: "tool", name: "local_time", server: "Raphael", outcome: "ok", ms: 20, at_ms: 1 } as unknown as NonNullable<AgentTurn["steps"]>[number];
     expect(threadItems([turn(2, "2026-10-20T09:00:00+08:00", { ...stopped, task, steps: [step] })], now).filter(item => item.kind === "turn")).toHaveLength(1);
   });
-  test("every turn in one thread, oldest first, whatever its source; each day under its heading", () => {
+  test("every turn in one thread, oldest first, whatever its source; each day and each pause under its date and time", () => {
     const items = threadItems(
       [
         turn(4, "2026-10-19T23:58:00+08:00", { source: "telegram", session_id: "chat-7" }),
@@ -110,8 +120,9 @@ describe("one thread", () => {
       ],
       now,
     );
+    const said = (iso: string): string => momentLabel(at(iso), now);
     expect(items.map((item) => (item.kind === "day" ? item.label : item.turn.id))).toEqual([
-      "2025 年 12 月 31 日", 1, "10 月 17 日", 2, "昨天", 3, 4, "今天", 5, 6,
+      said("2025-12-31T12:00:00+08:00"), 1, said("2026-10-17T12:00:00+08:00"), 2, said("2026-10-19T09:00:00+08:00"), 3, said("2026-10-19T23:58:00+08:00"), 4, said("2026-10-20T09:12:00+08:00"), 5, said("2026-10-20T09:30:00+08:00"), 6,
     ]);
     expect(items.filter((item) => item.kind === "turn").map((item) => item.key)).toEqual(["turn:1", "turn:2", "turn:3", "turn:4", "turn:5", "turn:6"]);
     expect(items[0].key).toBe("time:1");
@@ -139,7 +150,7 @@ describe("one thread", () => {
       { seq: 2, kind: "reply", text: "I will include June.", at_ms: now, after_turn_id: 3 },
     ] });
     const input = turn(2, date, { source: "app", route: "owner_input", read_id: 3, question: "Include June", text: "" });
-    const lines = threadItems([input, work], now).flatMap(item => item.kind === "turn" ? [[item.key, item.part]] : []);
+    const lines = threadItems([input, work], now).flatMap(item => item.kind === "turn" ? [[item.key, placed(item.part) ?? undefined]] : []);
     expect(lines).toEqual([["turn:1", { until: 3 }], ["turn:2", undefined], ["turn:1:after:2", { from: 3, after: 2 }]]);
   });
 
@@ -148,7 +159,7 @@ describe("one thread", () => {
     const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });
     const joined = (id: number, minutes: number, more: Partial<AgentTurn> = {}) =>
       turn(id, "2026-10-20T09:00:00+08:00", { created_at_ms: start + minutes * 60_000, route: "owner_input", text: "", source: "app", ...more });
-    const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, item.part ?? null]] : []);
+    const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, placed(item.part)]] : []);
     const work = turn(1, "2026-10-20T09:00:00+08:00", { messages: [said(1, 1, 1), said(2, 5, 2), said(3, 9, 3)] });
     expect(lines([joined(3, 6), work, joined(2, 3)])).toEqual([
       ["turn:1", { until: 2 }],
@@ -174,7 +185,7 @@ describe("one thread", () => {
   test("an owner input divides every earlier work that replies after it, oldest first", () => {
     const start = at("2026-10-20T09:00:00+08:00");
     const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });
-    const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, item.part ?? null]] : []);
+    const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, placed(item.part)]] : []);
     const task = turn(1, "2026-10-20T09:00:00+08:00", { status: "running", messages: [said(1, 1, 1), said(2, 12, 3)] });
     const asked = turn(2, "2026-10-20T09:04:00+08:00", { messages: [said(1, 6, 2)] });
     const message = turn(3, "2026-10-20T09:10:00+08:00", { route: "owner_input", text: "", source: "app" });
@@ -282,7 +293,7 @@ describe("one thread", () => {
     const exchange = (id: number, minutes: number, more: Partial<AgentTurn> = {}) =>
       turn(id, "2026-10-20T09:00:00+08:00", { created_at_ms: min(minutes), source: "member", scope: "exchange", route: "exchange", peer_id: 2, ...more });
     const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn"
-      ? [[item.key, item.part ?? null, (item.together ?? []).map(earlier => earlier.id)]] : []);
+      ? [[item.key, placed(item.part), (item.together ?? []).map(earlier => earlier.id)]] : []);
 
     test("running work: what it said before stays above the exchange line, and the rest of it, its live line, below", () => {
       expect(lines([exchange(2, 3), work({ messages: [said(1, 1, 1), said(2, 4, 2, "progress")] })])).toEqual([
@@ -440,4 +451,17 @@ describe("paging back", () => {
     expect(refreshTurns(span(1, 50), span(40, 60), 50)).toEqual({ turns: threadOrder(span(40, 60)), keptOlder: false });
     expect(refreshTurns(span(1, 50), [], 50)).toEqual({ turns: [], keptOlder: false });
   });
+});
+
+test("a line with the time stands before the next words after a pause, also behind a reply that came late or joined running work", () => {
+  const start = at("2026-10-20T09:00:00+08:00"), minutes = (count: number): number => start + count * 60_000;
+  const said = (seq: number, late: number, after_turn_id?: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: minutes(late), after_turn_id });
+  const days = (turns: AgentTurn[]): string[] => threadItems(turns, now).filter(item => item.kind === "day").map(item => item.key);
+  const asked = turn(1, "2026-10-20T09:00:00+08:00", { messages: [said(1, 40)] });
+  expect(days([asked, turn(2, "2026-10-20T09:50:00+08:00")])).toEqual(["time:1"]);
+  expect(days([asked, turn(2, "2026-10-20T09:55:00+08:00")])).toEqual(["time:1", "time:2"]);
+  const own = turn(2, "2026-10-20T09:01:00+08:00", { question: "", messages: [said(1, 30)] });
+  expect(threadItems([turn(1, "2026-10-20T09:00:00+08:00"), own], now).filter(item => item.kind === "day").map(item => item.label)).toEqual(["2026-10-20T09:00:00+08:00", "2026-10-20T09:30:00+08:00"].map(iso => momentLabel(at(iso), now)));
+  expect(lastSpokenAt(asked)).toBe(minutes(40));
+  expect([startsAnew(minutes(15), start), startsAnew(minutes(14), start), startsAnew(start, minutes(60)), startsAnew(start, null)]).toEqual([true, false, false, true]);
 });

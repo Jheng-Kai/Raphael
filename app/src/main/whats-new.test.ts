@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
+import { formatTime } from "./format";
 import { t } from "./i18n";
 import { NEWS, openNews, tellNews, unseenNews, type News } from "./whats-new";
 
@@ -58,11 +59,11 @@ test("the moving picture is decoration, and stands still with the times in view 
   openNews(NEWS, () => {});
   const picture = dialog()!.querySelector(".nw-pic")!;
   expect(picture.getAttribute("aria-hidden")).toBe("true");
-  expect([...picture.querySelectorAll(".nw-time")].map(time => time.textContent)).toEqual(["14:38", "14:41", "15:05"]);
+  expect([...picture.querySelectorAll(".nw-time")].map(time => time.textContent)).toEqual([38, 41, 44].map(minute => formatTime(new Date(2026, 0, 1, 14, minute).getTime())));
   const css = readFileSync("src/main/whats-new.css", "utf8").replace(/\r\n/g, "\n");
   const moving = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
   expect(css.replace(moving, "")).not.toMatch(/animation|\.nw-time \{[^}]*opacity/);
-  expect(css).toContain("inset: 22px calc(18px + var(--nw-pull)) 22px 18px;");
+  expect(css).toContain("\n.nw-me { translate: calc(-1 * var(--nw-pull)) 0; }");
 });
 
 test("the window tells the news after its first view, never over the first-run guide or an offered tour", () => {

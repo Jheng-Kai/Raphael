@@ -1434,3 +1434,11 @@ test("connected apps and saved keys share a line with only known marks", () => {
   expect(lines[0].querySelector("svg, .logo-generic")).toBeNull();
   setLocale("zh-TW");
 });
+
+test("a reply that comes a quarter of an hour or more after the words before it has a line with its time above it", () => {
+  const start = new Date(2026, 9, 20, 9, 0).getTime(), said = (seq: number, minutes: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000 });
+  document.body.innerHTML = turnHTML(turn(76, { created_at_ms: start, text: "", messages: [said(1, 1), said(2, 20), said(3, 21)] }), emptyTimelineState(), false, LOOK);
+  const lines = [...document.querySelectorAll(".day, .ans")].map(line => line.matches(".day") ? line.tagName : line.textContent!.trim());
+  expect(lines).toEqual(["Reply 1", "DIV", "Reply 2", "Reply 3"]);
+  expect(document.querySelector(".day")!.textContent).toContain("9:20");
+});

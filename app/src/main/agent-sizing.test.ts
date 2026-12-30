@@ -90,7 +90,7 @@ describe("the page's responsive sizes", () => {
     expect(css).toMatch(/\.chat-message \{[^}]*grid-template-columns: minmax\(0, max-content\) auto;[^}]*max-width: 100%/);
     expect(css).not.toMatch(/\.chat-message \{[^}]*fit-content\(60ch\)/);
     expect(css).toMatch(/\.ra-body > \.ans \{[^}]*max-width: 100%/);
-    expect(css).toMatch(/\.thread > \.day \{[^}]*align-self: stretch; text-align: center;/);
+    expect(css).toMatch(/\.thread \.day \{[^}]*align-self: stretch; text-align: center;/);
   });
 
   test("every token a rule reads is set, and every token set is read", () => {

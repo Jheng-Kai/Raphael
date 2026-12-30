@@ -27,7 +27,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 
 import { plainReplies } from "../shared/anime";
 import { messageExpandHTML } from "./message-preview";
-import { delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, sentMessages, turnLineArrival, turnMessageOrder, type TurnPart } from "./conversation";
+import { delegatedTurn, exchangeTurn, hasDetail, highlightHTML, newestMatch, sourceOf, sentMessages, startsAnew, turnLineArrival, turnMessageOrder, turnOpenedAt, type TurnPart } from "./conversation";
 import { receivedLineHTML } from "./exchange-line";
 import { isBotRename, isSettledDraftTurn, settledDraftHTML } from "./member-draft";
 import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentHTML, type KnownFiles } from "./message-content";
@@ -35,7 +35,7 @@ import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
-import { formatNumber, formatUsd } from "./format";
+import { formatNumber, formatUsd, momentLabel } from "./format";
 import { timeMark } from "./message-times";
 import { formatPerMtok } from "./pricing";
 import { brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
@@ -946,6 +946,13 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
   const files: SentMedia[] = [];
   const filesHere = (): string => sentMediaHTML(files.splice(0));
   const settled = (seq: number): string => { const cards = asked(seq); return cards && filesHere() + cards; };
+  let before = part?.since ?? turnOpenedAt(turn);
+  const pause = (at: number): string => {
+    if (!at) return "";
+    const line = startsAnew(at, before) ? filesHere() + dayHTML(momentLabel(at, state.nowMs), "div") : "";
+    before = Math.max(before, at);
+    return line;
+  };
   const told = ordered.filter(message => inStretch(message) && ((message.kind === "reply" && !(settledDraft && said.get(message.seq) === turn.text.trim())) || message.kind === "media" || (message.kind === "event" && inline.has(message.seq)))).map(message => {
     const cards = settled(message.seq);
     if (message.kind === "event") return cards + (inline.get(message.seq) ?? "");
@@ -953,12 +960,13 @@ function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, 
     if (!text || (turn.unfinished_cause && turn.status === "error" && message.seq === lastReply && text === turn.text.trim())) return cards;
     if (message.kind === "media") {
       if (replySpeaks(turn) && mediaMissing(text)) return cards;
+      const later = pause(message.at_ms);
       const artifact = artifactHTML(text, message.seq, false, { actions: messageActionsHTML(message.at_ms, false, undefined, !earlierVersion(turn)), reactions: turn.reactions?.[String(message.seq)], at: message.at_ms });
       const media = artifact ? null : parseMediaPayload(text);
       files.push({ picture: !!artifact && !!mediaPicture(text), html: artifact || (media ? `<div class="chat-message" data-message="${message.seq}"${timeMark(message.at_ms)}>${mediaCardHTML(media, query, message.seq)}</div>` : "") });
-      return cards;
+      return cards + later;
     }
-    return cards + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure, mentions)}</div>` + filesHere();
+    return cards + pause(message.at_ms) + `<div data-seq="${message.seq}">${messageBlockHTML(turn, String(message.seq), text, message.at_ms, query, state, true, regenerate && message.seq === lastReply, message.seq === replies.find(reply => said.get(reply.seq))?.seq, message.seq === lastReply, latestFailure, mentions)}</div>` + filesHere();
   }).join("") + settled(Infinity) + (ends && !replies.length ? fallback : "");
   return told + (ends && held ? "" : filesHere()) + work;
 }
@@ -1140,7 +1148,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     below, answered?.join("") ?? "");
 }
 
-export const dayHTML = (label: string): string => `<li class="day"><span>${esc(label)}</span></li>`;
+export const dayHTML = (label: string, tag = "li"): string => `<${tag} class="day"><span>${esc(label)}</span></${tag}>`;
 
 export function pendingTurnHTML(question: string | null, _source: string, look: TurnLook, files: readonly TurnAttachment[] = [], request?: { id?: string; time: number; quote?: MessageQuote }, nowMs = Date.now(), expanded = false, showPresence = true, tail?: { progress?: string; words?: boolean; doer?: number }): string {
   void nowMs;

@@ -77,7 +77,7 @@ test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px
   expect(styles).not.toContain(".modal-body .tabs .tab");
   expect(rule(styles, '.tabs .tab:is([aria-selected="true"], [aria-pressed="true"])')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); ");
   expect(styles).not.toContain(".tabs.plain");
-  expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
+  expect(styles).toContain("--fs-lg: 17px; --fs-xl: 20px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
   expect(rule(styles, ".modal-body h1:not(:where(.message-text *))")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   const sidebar = read("sidebar.css");

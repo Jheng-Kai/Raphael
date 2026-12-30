@@ -1014,8 +1014,8 @@ Open a side chat during work (R-SIDE-CHAT-01 through R-SIDE-CHAT-05). Compare th
 ## Calm conversations
 
 R-UI-101 overrides the centred routine/event and thirty-minute separator
-contracts of R-UI-42/75/76/79. Each private calendar day has one date-only heading,
-including pending turns. Message clocks stay in each hover action row. Routine runs
+contracts of R-UI-42/75/76/79. A new day and a pause have one line with the date and time (R-UI-220),
+including pending turns. Message clocks show in a swipe to the left (R-UI-217). Routine runs
 have a muted, clickable routine name inside their first reply, including a failure
 without an ordinary reply. An unfinished conversation turn follows R-RESUME-01 through
 R-RESUME-04. Only the last turn shows a card explaining that Raphael closed, the model
@@ -1051,9 +1051,9 @@ npm run look -- calm-thread calm-thread-days handoff-group-room thread-new-divid
 ```
 
 calm-thread uses synthetic zh-TW words for the 07:00 failed routine and 08:00 owner
-retry. Its check counts one day heading, three messages and no other centred item,
+retry. Its check counts the date lines, three messages and no other centred item,
 one failure sentence per turn, inline routine identity and action-row rerun.
-calm-thread-days requires two date-only headings. Inspect every contact sheet,
+calm-thread-days requires a date line per day. Inspect every contact sheet,
 calm-thread light 720 and dark 1120 at full size, plus representative controls.
 Run judge on this same selected evidence. At unit level: targeted Vitest/pytest only;
 the full verify/core run is made on the merged result. Native/live remain separate acceptance.
@@ -1995,14 +1995,15 @@ the ring-free resulting state; its close control shares the same details shell.
 
 R-UI-216: opening and closing the panel slides it whole past the right edge in 320 ms (`panel-slide.ts`) while the
 messages in view, the header's buttons and the message box glide to their new places. Try it wide (the panel is a
-column), under 1120 px (it lies over the conversation) and with a second press during the slide.
+column), under 1120 px (it lies over the conversation), with a second press and with `/btw`: nothing may jump sideways or be cut.
 
 ## Times of messages
 
-R-UI-217: `message-times.ts` is bound to every conversation's scroller. Swipe left with two fingers, or press an empty
-place with the mouse and pull left: the column moves and each message's time shows at the middle of its bubble; let go and it goes
-back. Try it in the main conversation, in a side chat at 300 and 720 px, in a group and its thread, over a wide table
-(the table slides instead) and on words (they are selected instead).
+R-UI-217, R-UI-219: `message-swipe.ts` on every conversation's scroller hands a swipe to the left to `message-times.ts` and one to
+the right to the reply under the pointer. Left: the owner's bubbles follow, the times come in at the right and leave 1.5 s after
+letting go, or with the fingers. Right: an arrow shows, and past 56 px letting go quotes the reply. Try both in the main conversation, a
+side chat at 300 and 720 px, a group and its thread, over a wide table (it slides instead) and with a mouse wheel (nothing moves). Only
+real wheel events with momentum show whether it lags. R-UI-220: look at a new day, a 15 minute pause and a late reply.
 
 ## What's new after an update
 

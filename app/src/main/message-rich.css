@@ -98,7 +98,8 @@
 .message-text :is(h1, h2, h3, h4, h5, h6, b, strong) { font-weight: var(--weight-bold); }
 .message-text :is(h1, h2, h3, h4, h5, h6, b, strong) .link-chip { font-weight: inherit; }
 .message-text h1 { font-size: var(--fs-h1); }
-.message-text h2 { font-size: var(--fs-lg); }
+.message-text h2 { font-size: var(--fs-xl); }
+.message-text h3 { font-size: var(--fs-lg); }
 .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 :is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }

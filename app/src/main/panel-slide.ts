@@ -4,6 +4,7 @@ export const PANEL_SLIDE_MS = 320;
 const TIMING = { duration: PANEL_SLIDE_MS, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
 const PARTS = [".mb-head-l", ".conversation-head", ".ra-tools", ".ra-find", ".ra-older", ".ra-none", ".sr-slot", ".ra-wait > *", ".ra-dock > *", ".thread > :not(.tn)", ".thread > .tn > *"]
   .map(part => `:scope > .mb-chat:not(.au-room-pane) ${part}`).join(", ");
+const SCROLLERS = ":scope > .mb-chat:not(.au-room-pane) .ra-scroll";
 const AT_RIGHT = ".ra-tools, .me", CENTRED = ".conversation-head, .ra-find, .ra-none, .ra-wait > *, .ra-dock > *, .day, .thread-new";
 
 function edgeOf(part: Element): number | null {
@@ -18,10 +19,20 @@ export interface PanelSlide {
 }
 
 export function panelSlide(panel: HTMLElement): PanelSlide {
-  let moving: Animation[] = [];
+  let moving: Animation[] = [], widened: HTMLElement[] = [];
+  const narrow = (): void => {
+    for (const scroller of widened) scroller.style.marginRight = scroller.style.paddingRight = "";
+    widened = [];
+  };
+  const widen = (scroller: HTMLElement, by: number): void => {
+    scroller.style.paddingRight = `calc(${getComputedStyle(scroller).paddingRight || "0px"} + ${by}px)`;
+    scroller.style.marginRight = `${-by}px`;
+    widened.push(scroller);
+  };
   const stop = (): void => {
     for (const animation of moving) animation.cancel();
     moving = [];
+    narrow();
   };
   const play = (el: Element, from: Keyframe, to: Keyframe, hold: boolean): void => {
     const animation = el.animate([from, to], { ...TIMING, fill: hold ? "forwards" : "none" });
@@ -50,10 +61,12 @@ export function panelSlide(panel: HTMLElement): PanelSlide {
       const box = panel.getBoundingClientRect(), closing = panel.classList.contains("leaving");
       glide(panel, at === null ? box.width : at - box.left, closing ? box.width : 0);
       if (shaded()) play(scrim!, { opacity: shade }, { opacity: closing ? 0 : 1 }, closing);
-      for (const [part, from] of parts) {
-        const to = from === null ? null : edgeOf(part);
-        if (from !== null && to !== null) glide(part, from - to);
-      }
+      const shifts = parts.map(([part, from]) => { const to = from === null ? null : edgeOf(part); return from === null || to === null ? 0 : from - to; });
+      const past = Math.max(0, ...shifts);
+      if (past >= 1) for (const scroller of page.querySelectorAll<HTMLElement>(SCROLLERS)) widen(scroller, past);
+      parts.forEach(([part], index) => glide(part, shifts[index]!));
+      const mine = moving;
+      void Promise.allSettled(mine.map(animation => animation.finished)).then(() => { if (moving === mine) narrow(); });
     },
   };
 }

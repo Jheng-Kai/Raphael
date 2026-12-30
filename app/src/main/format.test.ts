@@ -8,8 +8,10 @@ import {
   formatLimit,
   formatRetention,
   formatSeconds,
+  formatTime,
   formatUsd,
   keyReasonText,
+  momentLabel,
   parseLimit,
 } from "./format";
 
@@ -182,4 +184,15 @@ describe("keyReasonText says why the key was not taken", () => {
     }
     expect(keyReasonText("credits")).toBe("這把金鑰在 OpenRouter 上已經沒有額度");
   });
+});
+
+test("momentLabel names today and yesterday, another day by weekday and date, and always the time", () => {
+  const now = new Date(2026, 11, 30, 15, 0).getTime(), on = (year: number, month: number, day: number): number => new Date(year, month - 1, day, 9, 35).getTime();
+  const time = formatTime(on(2026, 12, 30));
+  expect(time).toMatch(/9:35/);
+  expect([momentLabel(on(2026, 12, 30), now), momentLabel(on(2026, 12, 29), now)]).toEqual([`今天 ${time}`, `昨天 ${time}`]);
+  expect(momentLabel(on(2026, 12, 28), now)).toMatch(/^12月28日週一 .*9:35$/);
+  expect(momentLabel(on(2025, 12, 28), now)).toMatch(/^2025年12月28日週日 .*9:35$/);
+  setLocale("en");
+  try { expect(momentLabel(on(2026, 12, 28), now)).toMatch(/Mon.*Dec 28.*9:35/); } finally { setLocale("zh-TW"); }
 });
