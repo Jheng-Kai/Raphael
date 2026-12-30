@@ -325,7 +325,7 @@ fn foreground_target() -> Option<Target> {
     })
 }
 
-pub(crate) fn describe_process(pid: u32) -> (String, bool) {
+fn describe_process(pid: u32) -> (String, bool) {
     let access_denied = HRESULT::from_win32(ERROR_ACCESS_DENIED.0);
     let process = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
         Ok(handle) => unsafe { Owned::new(handle) },

@@ -169,7 +169,7 @@ pub(crate) fn foreground_target() -> Option<Target> {
     })
 }
 
-pub(crate) fn describe_process(pid: u32) -> (String, bool) {
+fn describe_process(pid: u32) -> (String, bool) {
     let id = workspace::app(pid as i32)
         .map(|app| app.id)
         .unwrap_or_default();

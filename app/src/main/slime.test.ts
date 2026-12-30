@@ -13,7 +13,7 @@ import { catalogs, getLocale, setLocale } from "./i18n";
 import { defaultSlimeAvatar, followSlimeRoster, isDark, handOver, isSlimeAvatar, newMemberSlime, parseSlime, pickSlime, seasonalHat, setSlimeState, showSlime, SLIME_GROUPS, slimeCharactersHTML, slimeFaceHTML, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML, slimeSVG, type SlimeState } from "./slime";
 import type { Slime, SlimeCharacter, SlimeGroup } from "./slime";
 
-const css = readFileSync(resolve(__dirname, "slime.css"), "utf8");
+const css = readFileSync(resolve(__dirname, "slime.css"), "utf8").replace(/\r\n/g, "\n");
 const keyframes = css.split("@keyframes ").slice(1).map(chunk => {
   let depth = 0, end = 0;
   for (; end < chunk.length; end++) {
