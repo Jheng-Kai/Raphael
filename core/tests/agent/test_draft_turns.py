@@ -101,7 +101,7 @@ def test_an_installed_database_learns_to_keep_them(monkeypatch, tmp_path):
 
 
 async def test_a_main_draft_and_a_panel_draft_can_only_revise_their_own_versions(mail_rig, client, desk):
-    from .test_side_chat import ask, read, side
+    from .test_side_chat import ask, read, stop
     rig = mail_rig
     _, main = await written(rig, client, desk)
 
@@ -121,6 +121,6 @@ async def test_a_main_draft_and_a_panel_draft_can_only_revise_their_own_versions
     _, latest = await read(rig, key, member_id=1)
     assert latest["state"] == "waiting" and latest["turn"]["drafts"][0]["id"] == draft["id"]
     assert desk.drafts.store.get(draft["id"]).body == "Panel revision"
-    await side(rig, "stop", member_id=1, chat_id=key, id=latest["id"])
+    await stop(rig, key, latest["id"], member_id=1)
     assert desk.drafts.store.get(draft["id"]).state == "discarded"
     assert desk.drafts.store.get(main["id"]).state == "draft"

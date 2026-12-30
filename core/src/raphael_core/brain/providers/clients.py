@@ -306,9 +306,6 @@ class CompatibleProvider(OpenRouterClient):
     async def chat_text(self, **kwargs):
         return await self._result(super().chat_text, kwargs)
 
-    async def plan_tools(self, **kwargs):
-        return await self._result(super().plan_tools, kwargs)
-
     async def chat_tools(self, **kwargs):
         return await self._result(super().chat_tools, kwargs)
 

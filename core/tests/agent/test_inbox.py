@@ -326,8 +326,8 @@ async def test_codex_receipt_at_completion_consumes_once_or_queues_for_next_turn
         await asyncio.gather(first, return_exceptions=True)
 
 
-@pytest.mark.parametrize('quick', [False, True])
-async def test_a_message_while_background_work_runs_in_its_conversation_joins_that_work(make_rig, quick):
+@pytest.mark.parametrize("source", ["app", "voice"])
+async def test_a_message_while_background_work_runs_in_its_conversation_joins_that_work(make_rig, source):
     rig = make_rig()
     joined, held = [], set()
 
@@ -340,8 +340,8 @@ async def test_a_message_while_background_work_runs_in_its_conversation_joins_th
     rig.service._background.steer = steer
     rig.service._background.words_held = lambda: set(held)
     rig.service._background.joinable = lambda member_id, conversation_id: True
-    params = {"session_id": "joining", "text": "Also check the second file", "ui_language": "en", "source": "app"}
-    answer = await rig.call("agent.ask", {**params, "destination": "quick"} if quick else params)
+    params = {"session_id": "joining", "text": "Also check the second file", "ui_language": "en", "source": source}
+    answer = await rig.call("agent.ask", params)
     assert answer["steered"] is True
     assert [text for *_, text in joined] == ["Also check the second file"]
     assert rig.service._inbox.get(answer["turn_id"])["state"] == "steering"
@@ -767,7 +767,7 @@ async def test_stop_only_keeps_cards_made_for_the_owner(make_rig, monkeypatch, t
             service._secret_cards = SecretCards(rig.conn, None)
             service._secret_cards.store.open(**fields, server_id="notes", kind="key", secret="key", name="Write notes")
         elif kind == "computer":
-            service._handbacks = HandbackCards(rig.conn, None)
+            service._handbacks = HandbackCards(rig.conn)
             service._handbacks.store.open(**fields, run_id="run", reason="sign_in", app="Notes")
         elif kind == "draft":
             service._drafts = EmailDrafts(rig.conn, None, service._gate)

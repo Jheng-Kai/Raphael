@@ -210,30 +210,19 @@ async def test_the_cli_shows_the_whole_sent_answer_and_buttons_once_despite_priv
     assert not any("My advice" in line for line in progress)
 
 
-async def test_structured_final_messages_are_stored_individually_once(make_rig, client):
-    from .conftest import completion, decision
-    snapshots = []
-    rig = make_rig(notify=lambda method, data: snapshots.append(bodies(rig)) if method == "agent.turn" else None)
-    words = ["First.", "Second.", "Third."]
-    client.decisions.append(decision("chat"))
-    client.replies.append(completion({"prefix": "Answer", "messages": words}))
-    await rig.ask("Explain", language="en")
-    assert bodies(rig) == words
-    assert [current for previous, current in zip([[], *snapshots], snapshots) if previous != current] == [words[:1], words[:2], words]
-
-
-async def test_quick_lookup_data_is_private_until_the_structured_result(make_rig, client, memory):
-    from .conftest import completion, decision
+async def test_a_spoken_lookup_is_private_until_the_answer_is_sent(make_rig, client, memory):
     rig = make_rig(memory=memory)
-    first, last = "I will check the earlier conversation.", "The review is ready."
+    words = "The review is ready."
+
     async def finish(**kwargs):
         assert bodies(rig) == []
         assert rig.history.latest_by_member()[0].status == "running"
-        return completion({"messages": [first, last]})
-    client.decisions.append(decision("chat"))
-    client.replies = [completion({"messages": [first], "need": {"search": "earlier"}}), finish]
+        assert any(item["role"] == "tool" for item in kwargs["messages"])
+        return chat("", send(words))
+
+    client.chats = [chat("Private lookup.", ("history_search", {"query": "earlier"})), finish, chat("Private.")]
     try:
         await rig.ask("Check our earlier discussion", language="en")
-        assert bodies(rig) == [first, last]
+        assert bodies(rig) == [words]
     finally:
         await memory.aclose()

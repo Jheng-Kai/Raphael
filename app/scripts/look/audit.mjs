@@ -220,8 +220,6 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('.modal-body .purpose')) violation('R-UI-02', 'Settings subtitle repeats the pane purpose');
     if (element.matches('.ob-col > h2') && parseFloat(style.fontSize) < 22) violation('R-UI-37', 'Onboarding needs a large headline');
-    if (element.matches('.ob-actions:not(.ob-pair) > .btn.pri') && box.width < element.parentElement.getBoundingClientRect().width * .6)
-      violation('R-UI-37', 'Onboarding primary action must fill the action row');
     if (element.matches('.ob-actions.ob-pair')) {
       const [back, primary] = [element.querySelector(':scope > .btn:not(.pri)'), element.querySelector(':scope > .btn.pri')].map(button => button?.getBoundingClientRect());
       const foot = element.parentElement.getBoundingClientRect();

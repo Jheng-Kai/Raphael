@@ -7,7 +7,7 @@ from raphael_core.connectors.service import ConnectorsService
 from raphael_core.integrations.service import IntegrationsService
 from raphael_core.router import Router
 
-from agent.conftest import client, actions  # noqa: F401
+from agent.conftest import client  # noqa: F401
 from agent.test_service import make_rig  # noqa: F401
 from agent.test_narration import chat, typed
 

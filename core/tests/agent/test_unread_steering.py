@@ -12,11 +12,9 @@ from raphael_core.agent.service import _Ask
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.worker.loop import ToolOutcome
 
-from .conftest import decision
 from .test_service import make_rig, until  # noqa: F401
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
-from .test_quick_questions import answered
 from .test_send_now import ask_with_file
 
 
@@ -123,22 +121,20 @@ async def test_unread_words_become_their_own_turn_however_the_work_ends(make_rig
     assert (turn.status, turn.route, turn.text) == ("done", "answer", "Answer 2")
 
 
-async def test_a_quick_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread(make_rig, client, monkeypatch, tmp_path):
+async def test_a_spoken_question_that_joins_running_work_is_ticketed_and_becomes_its_own_turn_when_unread(make_rig, monkeypatch, tmp_path):
     rig, state = working_cli(make_rig, monkeypatch, tmp_path)
     first = asyncio.create_task(typed(rig, "Request A"))
     await asyncio.wait_for(state.started.wait(), 2)
     said = await asyncio.wait_for(rig.call("agent.ask", {"session_id": "spoken", "source": "voice", "text": "Request B",
-                                                          "ui_language": "en", "destination": "quick"}), .5)
+                                                          "ui_language": "en"}), .5)
     assert said["steered"] is True
     assert rig.service._inbox.get(said["turn_id"])["state"] == "steering"
-    client.decisions.append(decision("unclear"))
-    client.chats = [answered("Answer to B")]
     state.release.set()
     await first
     await until(lambda: settled(rig, said["turn_id"]) and not rig.service._drains)
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "completed"
-    assert rig.service.turn(said["turn_id"]).text == "Answer to B"
-    assert "Request B" in str(client.chat_calls[-1]["messages"])
+    assert rig.service.turn(said["turn_id"]).text == "Answer 2"
+    assert [question(call) for call in state.calls] == ["Request A", "Request B"]
 
 
 async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_card_the_work_waits_on(make_rig, plugins, calls, client):

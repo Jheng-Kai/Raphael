@@ -162,7 +162,6 @@ describe("main window translations", () => {
       }
     }
     expect(catalogs["zh-CN"]["nav.settings"]).toBe("设置");
-    expect(catalogs.ko["onboarding.demo1Reply"]).toMatch(/^알림\./);
   });
 
   test("notifies the open window immediately, only when the locale changes", () => {
@@ -319,7 +318,7 @@ describe("on a Mac", () => {
 const RAPHAEL_NAMES = ["Raphael", "拉斐爾", "拉斐尔", "ラファエル", "라파엘", "Рафаэль", "ราฟาเอล"];
 const NOT_RAPHAEL_KEYS = [
   "services.sameAsAnswer", "services.why.visionSame", "services.why.searchOpenrouter",
-  "picker.roleAnswer", "onboarding.demoSummary", "msg.tg.conflict",
+  "picker.roleAnswer", "msg.tg.conflict",
 ] as const;
 
 test("the answer model, the key of a search, the team and a bot conflict never name Raphael in any language", () => {

@@ -243,7 +243,7 @@ test.each([0, 3])("Enter after a press in member %s's conversation sends what th
   expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["Ship it"]);
 });
 
-test("a quick voice turn replaces recognition with the transcript while the answer is pending", async () => {
+test("a voice turn replaces recognition with the transcript while the answer is pending", async () => {
   mount("toggle"); await flush(); await choose(0, 1);
   emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
@@ -993,7 +993,7 @@ test("a private recording keeps its button through recognition and hands Stop to
   expect(api.cancelSession).toHaveBeenCalledExactlyOnceWith();
 });
 
-test("a quick voice request is Raphael's alone and returns with Stop after navigation to a slime and back", async () => {
+test("a request at the shortcut is Raphael's alone and returns with Stop after navigation to a slime and back", async () => {
   mount(); await flush(); await choose(0, 1);
   emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
   expectStop("ack");

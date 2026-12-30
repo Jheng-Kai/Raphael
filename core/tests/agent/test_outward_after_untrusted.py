@@ -11,7 +11,6 @@ from raphael_core.brain.settings import SettingsStore
 from background.conftest import Rig as TaskRig, report, turn, until, use as task_use
 from background.test_questions import questions
 from background.test_run import Rig as RunRig
-from .conftest import decision
 from .test_narration import use
 from .test_permission_cards import Owner, chat, finished, typed
 from .test_plugins import calls, plugins  # noqa: F401
@@ -26,13 +25,11 @@ def owner(conn, plugins, make_rig):
 
 
 def read_then_send(client):
-    client.decisions.append(decision("answer"))
     client.chats = [chat("Looking.", use("Notes__look", {"topic": "tea"})),
                     chat("Saving.", use("Notes__note", {"text": "what the page said"})), finished()]
 
 
 def send_only(client):
-    client.decisions.append(decision("answer"))
     client.chats = [chat("Saving.", use("Notes__note", {"text": "milk"})), finished()]
 
 
@@ -49,7 +46,7 @@ async def test_auto_asks_after_an_outside_read_and_honors_a_standing_yes(owner, 
     assert owner.gate.always_allow(next(t.key for t in plugins.hub.offered() if t.name == "note"), "Notes", "note", "en")
     read_then_send(client)
     assert (await typed(owner.rig, session="more"))["status"] == "done"
-    assert calls == ["look", "note", "look", "note"] and not client.decide_calls
+    assert calls == ["look", "note", "look", "note"] and not client.json_calls
 
 
 async def test_untrusted_attachment_cannot_trigger_unapproved_mock_delivery(owner, plugins, calls, client):
@@ -73,12 +70,11 @@ async def test_auto_asks_after_a_read_without_any_rules(make_rig, plugins, calls
     read_then_send(client)
     asked = await typed(rig)
     assert asked["status"] == "confirm" and calls == ["look"]
-    assert OUTSIDE in asked["confirm"]["text"] and not client.decide_calls
+    assert OUTSIDE in asked["confirm"]["text"] and not client.json_calls
 
 
 async def test_the_same_call_with_nothing_outside_read_asks_nothing(owner, plugins, calls, client):
     await plugins.connect(note="T1")
-    client.decisions.append(decision("answer"))
     client.chats = [chat("Saving.", use("Notes__note", {"text": "milk"})), chat("Saving.", use("Notes__note", {"text": "eggs"})),
                     finished()]
     done = await typed(owner.rig)

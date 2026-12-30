@@ -357,8 +357,6 @@ export interface ModelPickerOptions {
   onDeleteLocal?: (name: string) => void;
   onFavorite?: (id: string, on: boolean) => void;
   lead?: PickerLead;
-  inheritFrom?: string;
-  defaultEffort?: string;
   shipped?: string;
 }
 
@@ -537,8 +535,7 @@ function choiceOf(o: ModelPickerLook): { name: string; source: string; provider:
   if (!baseRef(o.current) && !o.lead && !o.local?.active) return { name: t("media.unset"), source: "", provider: "" };
   if (unconnectedChoice(o)) return { name: t("media.unset"), source: "", provider: "" };
   const models = [...(o.catalog ? modelsFor(o.catalog, o.role).filter((m) => !m.id.startsWith("cli:")) : []), ...cliModels(o.clis ?? [], false)].map(localName);
-  const inherited = baseRef(o.current) === o.lead?.id && o.inheritFrom;
-  const ref = concreteCurrent(inherited ? { ...o, current: inherited } : o, models), model = models.find((m) => m.id === ref);
+  const ref = concreteCurrent(o, models), model = models.find((m) => m.id === ref);
   const local = o.local?.active ? faceTitle(o.local) : null;
   const name = local ? local.split(" · ").slice(1).join(" · ") : o.lead?.id === ref ? o.lead.name : model?.name ?? shortName(ref);
   const cli = CLIS.find((c) => ref.startsWith(`cli:${c.id}`))?.name;
@@ -546,8 +543,7 @@ function choiceOf(o: ModelPickerLook): { name: string; source: string; provider:
     `${cli ?? ""} ${cliBilling(ref, o.clis)}` : o.lead?.id === ref ? o.lead.source ?? t("chooser.same") : "";
   const stale = !!ref && !!o.catalog && !o.loading && !model && !local && o.lead?.id !== ref;
   if (stale) return { name, source: t("missing.retired"), provider: cli ?? from, model };
-  const source = inherited ? `${from} · ${t("services.sameAsAnswer")}` : from;
-  return { name, source, provider: cli ?? (!model && ref.startsWith("@chatgpt:") ? "ChatGPT" : from), model: local ? undefined : model };
+  return { name, source: from, provider: cli ?? (!model && ref.startsWith("@chatgpt:") ? "ChatGPT" : from), model: local ? undefined : model };
 }
 
 function buttonFace(o: ModelPickerLook): { inner: string; label: string } {
@@ -744,7 +740,7 @@ class MountedPicker implements ModelPicker {
     const models = pickerModels(this.o);
     this.draft = unconnectedChoice(this.o) ? "" : concreteCurrent(this.o, models); this.effort = effortOf(this.o.current, models);
     this.localDraft = this.o.local?.active ?? null;
-    const shown = this.inherits() ? this.effortModel()?.id ?? this.draft : this.draft;
+    const shown = this.draft;
     this.source = this.localDraft ? "local-speech" : models.find((m) => m.id === shown)?.provider_id ??
       (shown.startsWith("cli:") ? shown.split(":").slice(0, 2).join(":") : shown.startsWith("@") ? shown.slice(1).split(":")[0] : "openrouter");
     if (!this.sources().some((source) => source.id === this.source)) this.source = this.sources()[0]?.id ?? this.source;
@@ -941,8 +937,8 @@ class MountedPicker implements ModelPicker {
     }
     const model = this.effortModel();
     const supported = model?.reasoning_efforts ?? [];
-    const levels = this.inherits() || source.models.some((m) => m.id === model?.id) ? orderedEfforts(supported) : [];
-    if (!offersEffort(model, this.effort)) this.effort = (this.o.defaultEffort && supported.includes(this.o.defaultEffort) ? this.o.defaultEffort : model?.default_effort) ?? supported[0] ?? "";
+    const levels = source.models.some((m) => m.id === model?.id) ? orderedEfforts(supported) : [];
+    if (!offersEffort(model, this.effort)) this.effort = model?.default_effort ?? supported[0] ?? "";
     const efforts = this.dialog!.el.querySelector(".mc-effort")!;
     efforts.innerHTML = levels.length && this.effort !== "persistent" ? effortSliderHTML(levels, this.effort) : "";
     efforts.querySelector("input")?.setAttribute("data-k", "model-effort");
@@ -1044,10 +1040,8 @@ class MountedPicker implements ModelPicker {
     const same = ref === this.o.current || (alias && effort === (effortOf(this.o.current, [model!]) || model?.default_effort || ""));
     this.close(); if (!same || this.o.local?.active) this.o.onChoose(ref);
   }
-  private inherits(): boolean { return !!this.o.inheritFrom && this.draft === this.o.lead?.id; }
   private effortModel(): CatalogModel | undefined {
     if (this.o.role === "cleanup") return undefined;
-    const id = this.inherits() ? concreteCurrent({ ...this.o, current: this.o.inheritFrom! }) : this.draft;
-    return pickerModels(this.o).find((m) => m.id === id);
+    return pickerModels(this.o).find((m) => m.id === this.draft);
   }
 }

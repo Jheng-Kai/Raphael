@@ -17,7 +17,7 @@ from ..agent.drafts import DRAFT_FIRST_NOTE, sends_message
 from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id, tool_deadline
 from ..agent.failure import failure_kind
 from ..failures import Failure
-from ..agent.gate import BUILTIN_SERVER, ToolGate, WEB_ACTIONS
+from ..agent.gate import BUILTIN_SERVER, OUTSIDE_READS, ToolGate, WEB_ACTIONS
 from ..agent.ledger import Ledger
 from ..agent.permissions import refusal_key
 from ..agent.plugins import SAID_WHOLE, PluginResult
@@ -253,11 +253,12 @@ class TaskRun:
         self._owner_tool = owner_tool
         self._memory = memory
         self._memory_untrusted = bool(attachments) or any(
-            step.tool in (*WEB_ACTIONS, "read_attachment", "ask_member", "computer")
-            or step.server not in (None, "", "Raphael") or step.detail == "external_content"
+            step.tool in OUTSIDE_READS
+            or step.server not in (None, "", BUILTIN_SERVER) or step.detail == "external_content"
             for step in store.steps(task_id))
         self.outside_request = False
         self.told_by_member = False
+        self.asked_here = False
         self.ended_work: Callable[[], str] = str
         self._diagnostics = diagnostics
         self._team = team
@@ -1424,7 +1425,7 @@ class TaskRun:
         approval = gate.authorization(action, screening)
         try:
             if approval is None or ref.name in WEB_ACTIONS:
-                gate.check(action, approval, worker=True)
+                gate.check(action, approval)
         except (UnknownTool, NotApproved):
             gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
             return _refused(), "blocked", tier.name, None, None
@@ -1502,7 +1503,7 @@ class TaskRun:
                     **({"owner_text": self.memory_messages} if self.memory_messages else {}))
                 self._memory_untrusted = self._memory_untrusted or result.untrusted
                 return result
-            if name in (*WEB_ACTIONS, "read_attachment", "ask_member", "stock_quote", "sports_scores"):
+            if name in (*OUTSIDE_READS, "stock_quote", "sports_scores"):
                 self._memory_untrusted = True
             if name in ("self_check", "raphael_help"):
                 from ..agent.self_check import ABOUT

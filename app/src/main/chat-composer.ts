@@ -14,13 +14,14 @@ import { bindFilePaste, draftFileHTML, fileKind } from "./attachments";
 import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
-import type { WireAttachment } from "./types";
+import type { TurnAttachment, WireAttachment } from "./types";
 import { CHECK, closeMenu, esc, ico, iconButton, openPopover, pointMenu, sendGlyph, toaster } from "./ui";
 import { SEP, openActions, type ActionItem } from "./member-column";
 import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
 import { appendSpeech } from "./spoken-draft";
-import { mountComposerPlus } from "./composer-plus";
+import { appCommandOf, submitAppCommand } from "./app-commands";
+import { mountMemberTools, type MemberToolsHost } from "./composer-member";
 import { pendingSend } from "./composer-send";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
@@ -309,21 +310,21 @@ interface ComposerPages {
   settled(refresh: boolean): void;
 }
 
-export function createChatComposer(options: { placeholder(): string; sideChat?: boolean; holdToTalk?(): boolean; history?(): Promise<readonly string[]>; voiceScope?(): string | object | undefined; handOver?(keep: boolean): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | object | undefined; stopTask?(): Promise<void> }) {
-  const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML(false, options.sideChat);
+export function createChatComposer(options: { placeholder(): string; sideChat?: boolean; holdToTalk?(): boolean; history?(): Promise<readonly string[]>; voiceScope?(): string | object | undefined; handOver?(keep: boolean): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | object | undefined; stopTask?(): Promise<void>; member?: MemberToolsHost & { mentions?(input: HTMLTextAreaElement): void | (() => void) } }) {
+  const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML(false, !!options.member);
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning = bindComposerLearning(input), pageDraft = bindPageComposer(input);
   bindComposerHistory(input, () => options.history?.() ?? Promise.resolve([]), pageDraft);
   const answerPage = () => pageDraft.pageId ?? options.pages?.opened();
   let disposed = false;
   let revision=0, taskState: ComposerTaskState = "idle", stoppingTask = false;
-  let resumeSend: (() => void) | undefined;
   el.addEventListener("click",e=>e.stopPropagation());
   type DraftFile = { id: number; wire: DraftAttachment; readonly pending?: boolean };
   let fileId = 0;
   const identify = (wire: DraftAttachment): DraftFile => ({ wire, id: ++fileId, get pending() { return wire.pending; } });
   const attachments = () => files.map(file => file.wire);
   let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null;
+  let missing: TurnAttachment[] = [];
   const reads = composerFiles(el, (wire, failed) => {
     if (failed) files = files.filter(file => file.wire !== wire);
     drawnFiles = null;
@@ -341,7 +342,7 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     input.placeholder = speech.hint() || label;
     input.setAttribute("aria-label", label);
     syncSend();
-    attach.setAttribute("aria-label", options.sideChat ? t("composerPlus.label") : t("agent.attach"));
+    attach.setAttribute("aria-label", options.member ? t("composerPlus.label") : t("agent.attach"));
     drawFiles();
   };
   const fileChips = new Map<number, HTMLElement>();
@@ -355,7 +356,7 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     drawnFiles = files;
     reads.watch(attachments());
     const chips = el.querySelector<HTMLElement>(".cmp-file")!;
-    chips.hidden = !files.length;
+    chips.hidden = !files.length && !missing.length;
     for (const [id, chip] of fileChips) if (!files.some(file => file.id === id)) releaseChip(id, chip);
     for (const { id, wire, pending } of files) {
       let chip = fileChips.get(id);
@@ -384,11 +385,20 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
       }
       chip.querySelector(".chip-x")!.setAttribute("aria-label", t("agent.unattach"));
     }
+    chips.querySelectorAll("[data-missing]").forEach(chip => chip.remove());
+    for (const [index, file] of missing.entries()) chips.insertAdjacentHTML("beforeend",
+      `<span class="cmp-chip" data-missing><span class="cmp-chip-t">${esc(file.name)} · ${esc(t("chat.reattach"))}</span>` +
+      `<button type="button" class="chip-x" data-missing-at="${index}" aria-label="${esc(t("agent.unattach"))}">${ico("x")}</button></span>`);
   };
   const addFiles = (list: readonly File[]): void => {
     const added = reads.add(list, attachments(), file => file);
     if (!added.length) return;
     files = [...files, ...added.map(identify)];
+    for (const { name, mime } of added) {
+      const at = missing.findIndex(item => item.name === name && item.mime === mime);
+      if (at >= 0) missing.splice(at, 1);
+    }
+    drawnFiles = null;
     draw();
   };
   const fit=():void=>{draw();};
@@ -396,7 +406,9 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
   const showFailure = (reason: string | null = null, retry = () => el.requestSubmit()): void => {
     composerFailure(el, { retry, reason }, settleFailure);
   };
-  const giveBack = (text: string, back: WireAttachment[], pageId = pageDraft.pageId, failed = true): void => {
+  const giveBack = (text: string, back: WireAttachment[], pageId = pageDraft.pageId, failed = true, lost: readonly TurnAttachment[] = []): void => {
+    missing = [...missing, ...lost];
+    drawnFiles = null;
     input.value = [input.value, text].filter(Boolean).join("\n\n");
     pageDraft.restore(pageId);
     files = [...files, ...back.map(identify)];
@@ -417,9 +429,11 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     e.preventDefault();
     if (speech.submit()) return;
     if (disposed || send.disabled || pending.busy) return;
-    const idle = options.sideChat && (taskState === "running" || taskState === "ack") ? new Promise<void>(resolve => { resumeSend = resolve; }) : undefined;
-    if (pending.defer(filesReady(attachments()), () => el.requestSubmit(), idle)) return;
+    if (missing.length) { toaster.info(t("chat.reattach"), el); return; }
+    if (pending.defer(filesReady(attachments()), () => el.requestSubmit())) return;
     settleFailure();
+    const command = options.member && appCommandOf(input.value, !!files.length || !!options.quoteId?.());
+    if (command && command !== "btw" && command !== "compact" && submitAppCommand(command, input, options.member!.commands, () => prediction?.clear())) return;
     const text = input.value, snapshot = attachments(), submitted = revision;
     const sourcePage = pageDraft.pageId, page = answerPage();
     if (page && !snapshot.length && !options.quoteId?.() && answers?.send(page, wholeLinks(text).trim())) return;
@@ -441,10 +455,12 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
   const attach = el.querySelector<HTMLElement>(".cmp-attach")!;
   const pickFiles = () => { picker.value = ""; picker.click(); };
-  const plus = options.sideChat ? mountComposerPlus(attach, { input, pickFiles }) : undefined;
-  if (!plus) attach.addEventListener("click", pickFiles);
+  const tools = options.member && mountMemberTools(el, input, options.member, pickFiles);
+  const prediction = options.member && bindComposerPrediction(input);
+  const stopMentions = options.member?.mentions?.(input);
+  if (!tools) attach.addEventListener("click", pickFiles);
   const mode = el.querySelector<HTMLElement>(".cmp-mode")!;
-  if (options.sideChat) mode.hidden = true;
+  mode.hidden = !!options.sideChat;
   const stopMode = options.sideChat ? undefined : bindActionMode(mode), stopRow = bindComposerRow(el);
   const chips = el.querySelector<HTMLElement>(".cmp-file")!;
   const removeFile = (id: number): void => {
@@ -461,6 +477,8 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
       if (src) openMediaLightbox(picture, src);
       return;
     }
+    const gone = target.closest<HTMLElement>("[data-missing-at]");
+    if (gone) { missing.splice(Number(gone.dataset.missingAt), 1); drawnFiles = null; draw(); return; }
     const button = target.closest<HTMLElement>("[data-file]");
     if (button) removeFile(Number(button.dataset.file));
   });
@@ -513,7 +531,7 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     speech.dispose(); answers?.restore(); revision++;
     reads.watch([]);
     for (const [id, chip] of fileChips) releaseChip(id, chip);
-    stopCancel(); stopLocale(); stopRow(); stopMode?.(); plus?.destroy(); pageDraft.dispose();
+    stopCancel(); stopLocale(); stopRow(); stopMode?.(); tools?.dispose(); stopMentions?.(); pageDraft.dispose();
     richFieldOf(input)?.destroy();
   };
   function snapshot() {
@@ -522,9 +540,12 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
       ...(pageDraft.pageId ? { pageId: pageDraft.pageId } : {}),
       ...(answers?.sent ? { answer: answers.sent } : {}),
       ...(el.querySelector(".composer-failure") ? { failed: true } : {}),
+      ...(missing.length ? { missing: [...missing] } : {}),
     };
   }
-  function setDraft(text: string, draftFiles: WireAttachment[] = [], pageId?: string, failed = false, answer?: SentAnswer): void {
+  function setDraft(text: string, draftFiles: WireAttachment[] = [], pageId?: string, failed = false, answer?: SentAnswer, lost: readonly TurnAttachment[] = []): void {
+    missing = [...lost];
+    drawnFiles = null;
     if (!options.voiceScope) speech.leave();
     learning.clear();
     revision++;
@@ -539,18 +560,17 @@ export function createChatComposer(options: { placeholder(): string; sideChat?: 
     input.setSelectionRange(text.length, text.length);
   }
   return {
-    el, input, draw, dispose, addFiles, giveBack, placePageText: pageDraft.place, snapshot, setDraft, say,
+    el, input, draw, dispose, addFiles, giveBack, placePageText: pageDraft.place, snapshot, setDraft, say, tools, prediction,
     get visit() { return revision; },
     get voicing() { return !!speech.phase; },
     setTaskState(state: ComposerTaskState) {
       taskState = state;
-      if (state === "idle" || state === "waiting") { resumeSend?.(); resumeSend = undefined; }
       draw();
     },
     stopVoice: speech.leave, pageChanged: pending.sync,
     leave() {
       speech.leave(); answers?.restore(); pending.cancel(); reads.watch([]);
-      files = [];
+      files = []; missing = [];
       drawFiles();
     },
   };

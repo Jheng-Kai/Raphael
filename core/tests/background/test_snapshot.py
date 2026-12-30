@@ -21,12 +21,6 @@ def test_without_plugins_a_task_has_raphaels_lookups():
     assert "slack_draft" in snapshot.work
 
 
-def test_the_commands_for_this_computer_are_not_in_it():
-    assert not {"open", "open_url", "open_app", "set_volume", "lock_screen", "copy_text"} & set(
-        take_snapshot(None).refs
-    )
-
-
 def pool(snapshot):
     return snapshot.pool.by_alias if snapshot.pool else {}
 
@@ -87,7 +81,6 @@ async def test_the_cores_own_pinned_tools_are_listed():
 
     snapshot = take_snapshot(Hub())
     assert "local__local_exec" in names(snapshot) and names(snapshot) == sorted(names(snapshot))
-    assert names(take_snapshot(Hub(), owner_screen=True)) == names(snapshot)
     assert {"computer__fill_card", "Notion__notion-search"} <= set(snapshot.hidden())
 
 

@@ -999,8 +999,9 @@ async def test_updated_composio_guidance_reaches_the_model_without_invalidating_
     monkeypatch.setitem(SHIPPED, name, (description + " Updated guidance.", schema))
     reopened = IntegrationsService(conn, tmp_path, vault)
     ConnectorsService(tmp_path, vault, reopened, transport=httpx.MockTransport(respond), sleep=no_wait)
-    offered = make_offer(reopened.offered()).definitions()
-    words = next(item["function"]["description"] for item in offered if item["function"]["name"].endswith(name))
+    offered = make_offer(reopened.offered())
+    alias = next(alias for alias, tool in offered.by_alias.items() if tool.name == name)
+    words = offered.definition(alias)["function"]["description"]
     assert "Updated guidance." in words and "Active accounts by toolkit" in words
     key = tool_key("connectors_composio", name)
     assert await reopened.descriptor_change(key) is None

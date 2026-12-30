@@ -11,7 +11,7 @@ pub(super) fn composed(text: &str) -> VoiceExtra {
 #[tokio::test]
 async fn a_page_draft_receives_the_transcript_without_a_voice_turn() {
     let c = agent(answer("", "Done"));
-    let (start, received) = destination(1, Some((3, 42, false)));
+    let (start, received) = recording(1, Some((3, 42)));
     run(&c, start, 0).await;
     run(&c, HotkeyEvent::Composer(ComposerEdge::Keep(1)), 900).await;
     assert_eq!(
@@ -23,16 +23,16 @@ async fn a_page_draft_receives_the_transcript_without_a_voice_turn() {
 }
 
 fn composer(id: u32) -> (HotkeyEvent, Arc<Mutex<Vec<Value>>>) {
-    destination(id, None)
+    recording(id, None)
 }
 
-pub(super) fn member_box(member: u64, conversation: u64, quick: bool) -> HotkeyEvent {
-    destination(1, Some((member, conversation, quick))).0
+pub(super) fn member_box(member: u64, conversation: u64) -> HotkeyEvent {
+    recording(1, Some((member, conversation))).0
 }
 
-pub(super) fn destination(
+pub(super) fn recording(
     id: u32,
-    target: Option<(u64, u64, bool)>,
+    target: Option<(u64, u64)>,
 ) -> (HotkeyEvent, Arc<Mutex<Vec<Value>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
@@ -76,7 +76,7 @@ async fn composer_voice_uses_the_shell_and_returns_only_to_the_pressing_box_in_b
         run(&c, other, 50).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Up(12)), 100).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Cancel(12)), 200).await;
-        let (private, rejected) = destination(13, Some((3, 42, false)));
+        let (private, rejected) = recording(13, Some((3, 42)));
         run(&c, private, 250).await;
         assert_eq!(*rejected.lock().unwrap(), [json!({"phase":"cancelled"})]);
         run(&c, AgentUp, 300).await;
@@ -266,7 +266,7 @@ async fn the_round_stop_keeps_the_words_while_send_keeps_the_named_conversation(
         let core = FakeCore::with("dictation.stop", transcript("Voice"));
         core.script("agent.ask", Ok(answer("", "Done")));
         let c = draft_only(DictationMode::Toggle, core);
-        let (start, received) = destination(2, Some((3, 42, false)));
+        let (start, received) = recording(2, Some((3, 42)));
         run(&c, start, 0).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Up(2)), 10).await;
         run(&c, HotkeyEvent::Composer(ComposerEdge::Keep(3)), 200).await;
@@ -294,11 +294,11 @@ async fn the_round_stop_keeps_the_words_while_send_keeps_the_named_conversation(
 
 #[tokio::test]
 async fn only_the_visible_recording_surface_gets_levels_and_progress() {
-    for address in [None, Some((3, 42, false))] {
+    for address in [None, Some((3, 42))] {
         let (core, gate) =
             FakeCore::with("dictation.stop", transcript("Voice")).gated("dictation.stop");
         let c = draft_only(DictationMode::Toggle, core);
-        let (start, received) = destination(4, address);
+        let (start, received) = recording(4, address);
         run(&c, start, 0).await;
         let id = session_of(&c);
         c.on_level(0.5);
@@ -423,7 +423,7 @@ async fn silence_says_nothing_in_a_visible_box_and_is_said_by_the_emblem_out_of_
             DictationMode::Toggle,
             FakeCore::with("dictation.stop", silent),
         );
-        let (start, received) = destination(4, Some((3, 42, false)));
+        let (start, received) = recording(4, Some((3, 42)));
         run(&c, start, 0).await;
         if !inside {
             run(

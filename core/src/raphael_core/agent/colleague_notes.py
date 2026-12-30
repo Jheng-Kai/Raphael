@@ -29,7 +29,7 @@ def leave(service, speaker, target, arguments, source, session_id):
 
 
 def pending(service, ask):
-    if ask.source != "app" or ask.scope != "private" or ask.quick or ask.nested or ask.resumption or ask.resume_turn_id:
+    if ask.source != "app" or ask.scope != "private" or ask.nested or ask.resumption or ask.resume_turn_id:
         return (), ""
     notes = {}
     for row in service._conn.execute(

@@ -640,7 +640,7 @@ async def test_auto_member_deletion_requires_the_owners_explicit_request(setup, 
         client.chats.insert(0, chat("Researching.", ("web_search", {"query": "team"})))
     result = await typed(rig, request, 0, language="en")
     assert result["status"] == "confirm" and team.members.speaker(one.id) is not None
-    assert not client.decide_calls
+    assert not client.json_calls
     await rig.confirm(result["confirm"]["id"], approved=source == "owner")
     assert (team.members.speaker(one.id) is None) == (source == "owner")
     if source == "outside":

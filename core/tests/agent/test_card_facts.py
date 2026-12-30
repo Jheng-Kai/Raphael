@@ -179,8 +179,8 @@ def test_a_very_long_value_is_cut_visibly_and_a_settled_card_carries_less(conn):
 def test_no_shape_of_input_keeps_an_approval_from_opening(value):
     names = ["path", "file_path", "content", "command", "cwd", "description", "url", "urls", "query", "app", "text", "to", "body", "repo",
              "owner", "tools", "site", "label", "amount", "operation"]
-    for key in ("mcp:owner_files/write_file", "mcp:owner_files/edit_file", "mcp:Notes/send_message", "mcp:computer/computer_open",
-                "mcp:computer/computer_act", "mcp:computer/fill_card", "cli_permission", "web_read", "web_search"):
+    for key in ("mcp:owner_files/write_file", "mcp:owner_files/edit_file", "mcp:Notes/send_message", "mcp:computer/browser_open",
+                "mcp:computer/click", "mcp:computer/fill_card", "cli_permission", "web_read", "web_search"):
         view = facts(key, dict.fromkeys(names, value), summary="Go on?")
         assert view["area"] and view["action"]
         json.dumps(view)

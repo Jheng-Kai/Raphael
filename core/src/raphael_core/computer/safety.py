@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextvars import ContextVar
 from typing import Any
 
-from ..system_words import MAC
 
 HANDOFF = "handoff"
 CONFIRM = "confirm"
@@ -64,19 +63,6 @@ def handoff_reason(element: object | None, focused: object | None = None) -> str
     if getattr(target, "password", False):
         return "password"
     return "payment" if _names(getattr(target, "name", ""), _PAYMENT_WORDS, _PAYMENT_CJK) else "sign_in"
-
-
-_FORM_ROLES = frozenset({"Edit", "ComboBox", "Button", "Hyperlink", "Link"})
-
-
-def blocks(elements: Iterable[object]) -> bool:
-    for element in elements:
-        if getattr(element, "password", False):
-            return True
-        if (getattr(element, "role", "") in _FORM_ROLES and getattr(element, "enabled", True)
-                and handoff_by_name(getattr(element, "name", ""))):
-            return True
-    return False
 
 
 def edits_text(role: str, actions: Iterable[str]) -> bool:
@@ -142,26 +128,6 @@ def check_keys(chord: tuple[str, ...]) -> None:
 
 def chord_text(chord: tuple[str, ...]) -> str:
     return "+".join(part.upper() if len(part) == 1 else part.capitalize() for part in chord)
-
-
-_MAC_CTRL = {"enter": "⌘", "home": "⌘", "end": "⌘", "left": "⌥", "right": "⌥", "up": "⌥", "down": "⌥",
-             "backspace": "⌥", "delete": "⌥", "tab": "⌃", "pageup": "⌃", "pagedown": "⌃"}
-_MAC_KEYS = {"enter": "Return", "backspace": "Delete", "delete": "⌦", "escape": "Esc", "esc": "Esc", "space": "Space",
-             "left": "←", "right": "→", "up": "↑", "down": "↓", "pageup": "Page Up", "pagedown": "Page Down"}
-
-
-def chord_label(chord: tuple[str, ...], mac: bool | None = None) -> str:
-    if not (MAC if mac is None else mac):
-        return chord_text(chord)
-    *mods, key = chord
-    marks = set()
-    if "ctrl" in mods:
-        marks.add(_MAC_CTRL.get(key, "⌘"))
-        key = {"home": "up", "end": "down"}.get(key, key) if "⌘" in marks else key
-    if "shift" in mods:
-        marks.add("⇧")
-    order = "⌃⌥⇧⌘"
-    return "".join(mark for mark in order if mark in marks) + _MAC_KEYS.get(key, key.upper() if len(key) == 1 else key.capitalize())
 
 
 def confirm_by_keys(chord: tuple[str, ...]) -> bool:
@@ -230,20 +196,6 @@ def judge(
         if deletes_items(chord) and not edits_text(target_role, target_actions):
             return CONFIRM
     return None
-
-
-def step_kinds(step: Mapping[str, Any]) -> set[str]:
-    chord = step.get("chord") if step["action"] == "keys" else None
-    if not chord:
-        return set()
-    targeted = step.get("targeted")
-    if targeted is None:
-        targeted = bool(step.get("name") or step.get("role"))
-    prefix = "" if targeted else "focused_"
-    kinds = {"send"} if chord in _SEND_CHORDS else set()
-    if deletes_items(chord) and not edits_text(step.get(prefix + "role", ""), step.get(prefix + "actions", ())):
-        kinds.add("delete")
-    return kinds
 
 
 def step_view(where: str, step: Mapping[str, Any], submits: str = "", does: str = "") -> dict:

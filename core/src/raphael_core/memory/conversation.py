@@ -395,7 +395,7 @@ class Conversation:
         try:
             rows = self._conn.execute(
                 f"SELECT turn_id FROM worker_tasks WHERE turn_id IN ({marks})"
-                " AND (state IN ('queued', 'running') OR announced = 0)",
+                " AND state IN ('queued', 'running')",
                 ids,
             ).fetchall()
         except sqlite3.Error:

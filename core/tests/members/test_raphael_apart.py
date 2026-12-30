@@ -96,16 +96,14 @@ async def refused(rig, method, params):
     return (caught.value.data or {}).get("kind")
 
 
-async def test_the_quick_ask_is_raphaels_alone_and_it_has_one_conversation_like_every_slime(rig):
+async def test_raphael_has_one_conversation_like_every_slime(rig):
     from raphael_core.agent.conversations import Conversations
 
     alice = await make(rig, "Alice")
     conversations = Conversations(rig.conn)
     assert [row["kind"] for row in conversations.list(0)] == ["standard"]
     assert [row["kind"] for row in conversations.list(alice)] == ["standard"]
-    assert conversations.destination(0, None, quick=True) == conversations.main(0)
-    with pytest.raises(RpcError):
-        conversations.destination(alice, None, quick=True)
+    assert conversations.resolve(0) == conversations.main(0)
     with pytest.raises(sqlite3.IntegrityError):
         rig.conn.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms,is_default,kind) VALUES (?, '', 1, 1, 0, 'quick')", (alice,))
 

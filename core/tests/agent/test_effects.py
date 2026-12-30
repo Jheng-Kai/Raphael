@@ -11,7 +11,6 @@ from raphael_core.integrations.client import CallOutcome, McpFailure
 from raphael_core.memory import tool_events
 from raphael_core.worker import loop as worker_loop
 
-from .conftest import decision
 from .test_narration import use
 from .test_permission_cards import calls, chat, finished, owner, script, typed
 from .test_plugins import plugins
@@ -28,7 +27,6 @@ async def ask_with_backend(owner, plugins, client, monkeypatch, backend, *, read
     model = ScriptedModel(proposal, *([proposal] if repeat else []), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
-    client.decisions.append(decision("answer"))
     return model, await typed(owner.rig)
 
 
@@ -117,7 +115,6 @@ async def test_effect_succeeded_readback_failed_is_distinct(make_rig, conn, tmp_
     model = ScriptedModel(chat("", use(name, arguments)), finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(hub._connector, "call_tool", backend)
-    client.decisions.append(decision("answer"))
     asked = await typed(rig, text="Create a sample calendar event.")
     await rig.confirm(asked["confirm"]["id"])
     result = model.chat_calls[1]["messages"][-1]["content"].lower()
@@ -204,7 +201,6 @@ async def test_reused_provider_id_dispatches_each_write(owner, plugins, client, 
     model = ScriptedModel(*proposals, finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
-    client.decisions.append(decision("answer"))
     asked = await typed(owner.rig)
 
     assert [text for text, _ in calls] == ["sample", second]
@@ -228,7 +224,6 @@ async def test_retry_reuses_the_idempotency_key_for_the_same_arguments(owner, pl
     model = ScriptedModel(*proposals, finished("Checked."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
-    client.decisions.append(decision("answer"))
     asked = await typed(owner.rig)
 
     assert [text for text, _ in calls] == ["sample", "sample", "another sample"]

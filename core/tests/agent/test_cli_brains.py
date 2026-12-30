@@ -22,16 +22,6 @@ def test_codex_reads_a_skill_list_as_a_toml_sequence_of_tables():
     assert (toml_value(False), toml_value(0), toml_value("catalog")) == ("false", "0", '"catalog"')
 
 
-def test_a_cli_brain_edits_the_memory_by_the_fields_an_api_brain_is_given():
-    from raphael_core.agent.answers import reply_schema
-    from raphael_core.memory.growth import DEFINITIONS
-    item = reply_schema(memory=True, plain=True)["properties"]["memory"]["items"]["properties"]
-    tool = DEFINITIONS["memory_update"]["parameters"]["properties"]
-    assert tool["target"]["enum"] == item["target"]["enum"]
-    assert tool["operations"]["items"]["properties"]["action"]["enum"] == item["action"]["enum"]
-    assert {"content", "old_text"} <= set(tool["operations"]["items"]["properties"]) & set(item)
-
-
 async def test_claude_memory_uses_structured_output_without_an_unregistered_permission_tool(tmp_path):
     from raphael_core.agent.cli.drivers import Driver
 

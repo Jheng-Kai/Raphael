@@ -1,6 +1,7 @@
 from . import colleague_notes, interruption, rewind
 from .history import Turn
 from .reactions import private_reactions_for_turns
+from .side_place import sent_here
 from .steps import step_view
 
 SETUP_PREFIX = "setup-"
@@ -33,6 +34,7 @@ class TurnViews:
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         side_asks = self.side_chats.asked_from(ids)
+        side_sent = sent_here(self._conn, [turn.id for turn in turns if turn.source == "panel"])
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
         edited = self._history.version_counts(ids)
         steps_of_tasks = self.proactive.step_origins(turns) if self.proactive is not None else {}
@@ -61,14 +63,14 @@ class TurnViews:
                 {
                     "id": turn.id,
                     "created_at_ms": turn.created_at_ms,
-                    **({"rewind_candidate": True} if rewind.candidate(turn) else {}),
+                    **({"rewind_candidate": True} if rewind.candidate(turn, side_sent) else {}),
                     **({"steering": True} if turn.steering else {}),
                     **({"queue_seq": turn.queue_seq} if turn.queue_seq is not None else {}),
                     **({"read_id": turn.read_id} if turn.read_id is not None else {}),
                     **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
                     "session_id": turn.session_id,
                     "source": turn.source,
-                    "question": "" if turn.source == interruption.CONTINUATION else turn.question,
+                    "question": "" if interruption.continues(turn) else turn.question,
                     **({"setup": True} if turn.session_id.startswith(SETUP_PREFIX) else {}),
                     **({"routine": triggers[turn.id]} if triggers.get(turn.id) else {}),
                     "route": turn.route,

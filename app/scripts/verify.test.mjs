@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import * as verifyModule from "./verify-checks.mjs";
@@ -102,9 +102,11 @@ describe("a verify run of only what changed (--changed)", () => {
   });
   it("knows every app file a core test reads as text", () => {
     const { READ_BY_CORE_TESTS } = verifyModule;
-    const core = resolve(app, "../core"), listing = spawnSync("git", ["ls-files", "tests/**/*.py"], { cwd: core, encoding: "utf8" });
+    const core = resolve(app, "../core");
     const reads = [];
-    for (const test of listing.stdout.split("\n").filter(Boolean)) {
+    for (const path of readdirSync(join(core, "tests"), { recursive: true })) {
+      if (!path.endsWith(".py")) continue;
+      const test = `tests/${path.replaceAll("\\", "/")}`;
       for (const match of readFileSync(join(core, test), "utf8").matchAll(/\/ "(app\/[^"]+\.(?:ts|rs|mjs))"\)\.read_text/g)) reads.push([match[1], test]);
     }
     expect(reads.length).toBeGreaterThan(3);

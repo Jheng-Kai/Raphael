@@ -121,10 +121,10 @@ and sends it no role, picture, place or folder. It is not a row of the sidebar (
 choice of any picker (the narrow dropdown, the command palette's numbers, the search card, the chief's hand-over, a pinned tile's
 replacement, a group chat's) and not a room member. It has a button of its own in the sidebar's top row, just before search (the account menu has none; see
 [Automations](automations.md#raphaels-proposals-and-tasks)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
-details panel lists no conversations (it has the one, like every slime; its Alt+Space questions are turns of it), the
+details panel lists no conversations (it has the one, like every slime; what is said at its shortcut is a turn of it), the
 share button is hidden and nothing stands in its place in the header (R-UI-183), and its face and name in the panel and on its settings page are shown, not edited. Its settings page keeps
 tools, skills and commands, personality and instructions, notifications and the cover. Raphael stays the app's and the voice's name
-(dictation, the bottom-right voice and quick question, hotkeys, the app's own messages), and its names still reach it by @ (last
+(dictation, the bottom-right voice, hotkeys, the app's own messages), and its names still reach it by @ (last
 among the people the menu offers).
 
 The chief of staff is a slime of the owner's like the others: the first slime ever made, or the one handed the role (`members.set_primary`),
@@ -191,7 +191,7 @@ notifications are the settings page's `memberSettings.notify` switch. Off keeps 
 conversation: no overlay caption, notice or moved approval card, no app reminder toast, and no OS
 toast. Unread and sidebar status still update. That includes a question said with a conversation's
 composer microphone, whose answer stays in the conversation with the window behind (its switch is read
-like a typed question's). Desktop quick-ask (the global key) is not covered: it is greeted and answered on
+like a typed question's). Raphael's shortcut (the global key) is not covered: it is greeted and answered on
 the overlay whatever the switch.
 Raphael and other members default to off. Selected scenes: details-notify and member-settings-notify.
 Unit coverage checks the delivery gates. Native delivery and WebView2 recovery need Windows acceptance.
@@ -216,11 +216,18 @@ Hover and Tab reveal the bin at the right, centred vertically.
 Cancel deletion, then confirm through `confirmDelete`. Removing the last row removes the section. Switch members
 and private tasks during a list read and check that a stale result never fills the new panel.
 
+A side chat behaves as the main conversation through shared code: `thread-actions.ts` (messages: take back, send now,
+edit, versions, regenerate, continue, rewind, Stop returning unread words), `thread-lines.ts` (lines and presence),
+`next-message.ts` (suggestion) and `composer-member.ts` (slash menu, plus menu). In a side chat
+send while an answer runs, take a waiting message back, edit the last one, rewind to the first, use `/` and the
+plus menu, and drag the panel to 300 px. The box has no folder, permission mode or model button: these are the main conversation's. Check
+`side-chat-messages.test.ts` and `pages/agent-written-words.test.ts`.
+
 Open a row. The region has the accessible name `chat.side`. Its header has only the round back button.
 Back returns focus to the row. The member bubble closes the panel and reopens Details. Check both themes,
 narrow and wide at 140% zoom. Compare the question and round composer button with the main member colours.
 Answers and the thinking line start at the same inset. Only thinking shows the face. The composer spans both
-insets, uses `chat.sideAsk` with the member name and offers files alone in the plus menu. Check `member-details.test.ts`,
+insets, uses `chat.sideAsk` with the member name and has the main composer's slash menu, plus menu and suggestion (R-SIDE-CHAT-05). Check `member-details.test.ts`,
 `pages/agent-written-words.test.ts` and `agent-sizing.test.ts`.
 
 A routine row of Details opens the routine to read; an address in its instructions is a link to the owner's browser, while the row itself (a button, its status line cut short) stays words (R-LINK-01, `urls-member-routine`, described with the other linked surfaces in [conversation](conversation.md)).
@@ -240,13 +247,22 @@ element's CSS `transform` and `transform-origin` by it, while the `transform` at
 `scale` properties keep the drawing's units. A CSS transform on the eye cels against attributes on the body cels would put the eyes of cel n n tenths of a cel off at 110 % and slide a working slime's eyes out of its body and back in
 every loop (at 100 % nothing shows). Each eye strip has a group per body cel whose `transform` attribute holds the
 cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through
-`translate` and `scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
-`slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
+`translate` and `scale` (`.slime-cel-eye`, `slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
 is plain numbers made into pixels only where they are worn, since WebKit hands a registered length on already zoomed and
 zooms it again where it is used; for the same reason the unit is the registered size over the registered drawn size
 (`--slime-drawn`), never over a plain 92px. The vector's small face takes `translate` and `scale` too. Checked in a
 WKWebView with `pageZoom` 0.8, 1, 1.1 and 1.3 (working and searching strips, still faces); `slime.test.ts` checks that
-the new placement lands every eye where the strip's own drop put it and that no face or eye cel takes a CSS transform.
+every eye cel stands exactly where its body cel stands and that no face or eye cel takes a CSS transform.
+
+A moving slime's cels lie on sheets of six columns, one body for each pose (`celPlace` in `slime-motion.ts`: each row is
+walked there and back, so the next cel is always one step away). `.slime-turn` moves the sheet across and `.slime-cels`
+down, both in linear time over keyframes that stand still, so WebKit's compositor plays them and a slime keeps moving
+while the window's own thread is busy; `steps()` runs on that thread and freezes with it. The eyes of a searching slime
+are four sheets (open, half, shut, wide) and those of one at the computer two (its second look), shown one at a time by
+opacity (`.slime-sheet`). A layer above 2048 device pixels a side is painted in tiles that can arrive late, so a window
+zoomed past 200 % (`data-zoom-far` on the page, `window-zoom.ts`) and a face above 40 px on a sharp screen step on the
+page itself. Look at working, searching and at-the-computer slimes at 28 and 40 px while a long reply is drawn, at 100 %,
+140 % and 250 %: none stops, jumps or misses a part.
 
 ## Quiet resting poses
 
@@ -255,7 +271,7 @@ Idle and sleeping use one still original vector at every size, without animation
 strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. The
 pointer turns the eyes and nothing else (R-SLIME-05). No state draws a detached
 droplet or bubble, and there are no elements, keyframes or sampled data for them.
-Working retains its 900ms body loop with twelve cels; other body timing is unchanged.
+Working retains its 900ms body loop with 24 cels, its eyes in the same beat; other body timing is unchanged.
 Hidden documents pause animations in phase; offscreen surfaces and descendants
 retain `animation: none !important` to avoid long-thread freezes.
 
@@ -608,7 +624,7 @@ A subscription turn that ends with HTTP 429 (Codex "Too Many Requests", Claude C
 `api_error_status` 429) is rate-limited unless the quota windows say the plan is used up.
 A turn that has not started a tool, asked a permission or called Raphael's tools runs again
 after 20 s and 60 s with one progress line per outage (a room or background turn, which no one sits
-waiting on, after 30, 60, 120 and 240 s); quick questions and turns that already
+waiting on, after 30, 60, 120 and 240 s); turns that already
 acted end at once with a specific rate-limit message, and a background task keeps that message
 with the reason `cli_rate_limited`. Offline proof: core/tests/agent/test_cli_brains.py,
 core/tests/background/test_room_cli.py and core/tests/members/test_cli_brains.py.
@@ -627,7 +643,7 @@ The primary sits in the top slot, so its menu has no `members.moveTo`: `members.
 The primary takes the large top slot in the member column, collapsed strip and sidebar board. The same chief-first order lists member/conversation pickers, mentions (Raphael last), room membership/responder choices, room participant faces/role choices, and routine choices, all of slimes only. It never mutates stored groups, pins, identities, current conversation, default recipient or the core roster.
 A pinned tile (the large faces at the top; R-UI-122) has the same family of menu, each row with a Lucide icon: `members.sideUnpin` ("Unpin"; unpinned pin), `members.sideUnread` | `members.sideEdit` | `template.export` | `members.sideHide`, `members.sideDelete` (red) | `members.sideReplacePrimary`, which is offered only while a member that is not pinned remains. There is no `members.moveTo` on a tile (its folder is where it returns to). `members.sideReplacePrimary` opens the same window as the primary's, under its own title and without `members.sidePrimary`: one press on a member (not Raphael, nobody hidden, not the primary) writes that member as pinned at the tile's `position` and then unpins the old one, so the new face stands exactly in the old tile's place and the old member is a row of its own folder again. `sidebar-tile-menu`, `sidebar-tile-picker` and `sidebar-tile-replaced` (fixture `pinnedTiles` over the long roster; the IPC double lists the pinned first and numbers positions again as the core does) assert the menu's shape, hairlines, icons and red `members.sideDelete`, the picker's candidates and buttons, and the end state with exactly two writes. Not covered: the owner's real roster order and a live core. Unit proof: member-actions.test.ts, member-column.test.ts, primary-picker.test.ts.
 
-The primary holds the chief capability, is required in new or edited rooms and writes their single wrap-up; with no chief there is no room to make. Existing rooms missing a newly selected chief require membership adjustment; in-flight work is not replayed. Opening the Conversation page and Alt+Space quick questions retain their existing thread behavior; the quick ask always goes to Raphael.
+The primary holds the chief capability, is required in new or edited rooms and writes their single wrap-up; with no chief there is no room to make. Existing rooms missing a newly selected chief require membership adjustment; in-flight work is not replayed. Opening the Conversation page keeps its thread behavior; Raphael's shortcut always speaks in Raphael's conversation.
 
 ```powershell
 npm run look -- members-expanded sidebar-folders member-row-menu sidebar-tile-menu sidebar-tile-picker sidebar-tile-replaced primary-contact-column primary-contact-menu primary-contact-picker primary-contact-picker-long primary-contact-set primary-room-picker primary-room-members primary-room-chief --theme both --width 1120,720,1920x1080
@@ -773,7 +789,7 @@ in Settings. Raphael has the ordinary Skills tab. Native CLI memory/skills stay
 disabled; the host provides the member's own memory/skill context and tools.
 
 ```powershell
-npm run look -- details raphael-details details-skills raphael-skills member-brain-saved primary-contact-column primary-contact-set sidebar-folders primary-room-picker primary-room-members primary-room-chief quick-model-menu --theme both --width 1120,720,1920x1080
+npm run look -- details raphael-details details-skills raphael-skills member-brain-saved primary-contact-column primary-contact-set sidebar-folders primary-room-picker primary-room-members primary-room-chief --theme both --width 1120,720,1920x1080
 npm run native -- bot-homes
 ```
 

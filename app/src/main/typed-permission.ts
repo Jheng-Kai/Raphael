@@ -1,4 +1,4 @@
-import { agentQuestionAnswer, core, permissionAnswer } from "./api";
+import { agentQuestionAnswer, core } from "./api";
 import { readDraftWords, writeDraftWords } from "./composer-drafts";
 import { getLocale, t } from "./i18n";
 import { afterCardAnswer } from "./message-rich";
@@ -115,7 +115,6 @@ export async function answerRow(act: HTMLElement, choice: "allow" | "always" | "
   const id = act.dataset.card ?? "";
   const row = act.closest<HTMLElement>("[data-permission-card]");
   const digest = row?.dataset.digest ?? "";
-  if (act.dataset.source !== "routine") return permissionAnswer(choice, id, digest);
   try {
     await core("agent.permission_input", { offer: Number(row?.dataset.offer), id, digest, choice });
   } finally {

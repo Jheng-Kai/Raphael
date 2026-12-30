@@ -16,7 +16,7 @@ from raphael_core.brain.clis import CLI_IDS
 from raphael_core.brain.settings import SettingsStore
 
 from harness_kit import scoped_rule
-from .conftest import decision, tool_plan
+from .conftest import chat, use
 from .test_narration import use
 from .test_plugins import calls, plugins
 from .test_write_boundary import place
@@ -63,7 +63,6 @@ def owner(conn, plugins, make_rig):
 
 
 def script(client, text="記下牛奶", tool="Notes__note", arguments=None):
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will do it.", use(tool, arguments or {"text": text})), finished()]
 
 
@@ -465,7 +464,6 @@ async def test_changed_call_identity_requires_new_approval(owner, plugins, calls
         arguments = {"name": "Notes__note", "arguments": {"text": "記下牛奶"}}
         return ChatTurn("Noting.", [ChatToolCall(call_id, "use_tool", arguments, json.dumps(arguments))], "fake/model", 0.3, 10, 10, 1)
 
-    client.decisions.append(decision("answer"))
     client.chats = [noting("c1"), noting("c2"), finished()]
     asked = await typed(owner.rig)
     again = await owner.confirm(asked, True)
@@ -651,7 +649,6 @@ async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, clie
 
     await plugins.connect(look="T1")
     plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by query.", renamed=True)
-    client.decisions.append(decision("answer"))
     client.chats = [chat("Looking.", use("Notes__look", {"query": "tea"})),
                     chat("Once more.", use("Notes__look", {"query": "tea"})), finished()]
     asked = await typed(owner.rig, "Find a note about tea")
@@ -663,31 +660,29 @@ async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, clie
 
 
 @pytest.mark.parametrize(
-    ("source", "quick", "nested", "scope", "shown"),
+    ("source", "nested", "scope", "shown"),
     [
-        ("app", False, False, "private", True),
-        ("connector", False, False, "private", True),
-        ("voice", False, False, "private", True),
-        ("voice", True, False, "private", False),
-        ("telegram", False, False, "private", False),
-        ("app", True, False, "private", False),
-        ("app", False, True, "private", False),
-        ("app", False, False, "room", False),
-        ("member", False, False, "exchange", False),
+        ("app", False, "private", True),
+        ("connector", False, "private", True),
+        ("voice", False, "private", True),
+        ("telegram", False, "private", False),
+        ("app", True, "private", False),
+        ("app", False, "room", False),
+        ("member", False, "exchange", False),
     ],
 )
-def test_only_a_private_chat_the_owner_is_at_is_shown_a_card(source, quick, nested, scope, shown):
-    assert qualifies(source=source, quick=quick, nested=nested, scope=scope) is shown
+def test_only_a_private_chat_the_owner_is_at_is_shown_a_card(source, nested, scope, shown):
+    assert qualifies(source=source, nested=nested, scope=scope) is shown
 
 
-async def test_a_spoken_request_is_asked_by_the_overlay_and_has_no_card(owner, plugins, calls, client):
+async def test_a_spoken_request_gets_the_ordinary_untimed_card(owner, plugins, calls, client):
     await plugins.connect(note="T2")
-    client.decisions.append(decision("answer"))
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
+    client.chats.append(chat("", use('Notes__note', {'text': 'x'})))
     result = await owner.rig.ask("記下牛奶")
-    assert result["status"] == "confirm" and owner.cards.views([result["turn_id"]]) == {}
-    assert owner.cards_of(result["turn_id"])[0].context_only
-    assert "digest" not in result["confirm"] and "always" not in result["confirm"]
+    assert result["status"] == "confirm" and result["confirm"]["timeout_ms"] == 0
+    [card] = owner.cards_of(result["turn_id"])
+    assert not card.context_only and card.state == "pending"
+    assert result["confirm"]["digest"] == card.digest and not calls
 
 
 async def test_a_call_that_cannot_be_undone_keeps_the_gold_card_that_is_held_to_confirm(owner, plugins, calls, client):
@@ -724,7 +719,6 @@ async def test_definite_write_failures_can_retry_and_reach_loop_guardrails(owner
     model = ScriptedModel(*proposals, finished("Saved."))
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
-    client.decisions.append(decision("answer"))
     await typed(owner.rig)
     assert len(seen) == 3
     assert "failed before effect" in model.chat_calls[1]["messages"][-1]["content"].lower()
@@ -900,12 +894,13 @@ async def test_cli_approval_reason_is_not_a_tool_argument_or_recovery_record(own
 
 def judgment(decision, more=False):
     from types import SimpleNamespace
-    return SimpleNamespace(data=dict(decision=decision, more=more), model="fake/quick", cost_usd=0.01, latency_ms=42)
+    return SimpleNamespace(data=dict(decision=decision, more=more), model="fake/member", cost_usd=0.01, latency_ms=42)
 
 
 async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client, calls, plugins, monkeypatch):
     from unittest.mock import AsyncMock
     from raphael_core.agent import permission_decision
+    owner.rig.settings.set("agent_model", "openai/model?effort=high")
     model = AsyncMock(return_value=judgment("allow"))
     monkeypatch.setattr(permission_decision, "model_json", model)
     await plugins.connect(note="T2")
@@ -919,6 +914,8 @@ async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client
         assert (await owner.rig.call('agent.permission_input', {**answer, **change}))['route'] == 'hold'
     response = await owner.rig.call("agent.permission_input", answer)
     assert response["route"] == "ask"
+    assert model.await_args.kwargs["model"] == "openai/model"
+    assert model.await_args.kwargs["reasoning_effort"] == "low"
     await owner.confirm(asked, typed={"token": response["token"]})
     assert (await owner.rig.call("agent.permission_input", dict(settle=response["token"])))["route"] == "answered"
     assert owner.conn.execute("SELECT count(*) FROM spend WHERE job='safety'").fetchone()[0] > 0
@@ -936,7 +933,6 @@ async def test_a_typed_yes_is_a_receipt_and_never_a_second_request(owner, client
     ("mcp:owner_files/edit_file", {"path": ".git/config"}, True),
     ("mcp:computer/fill_login", {"site": "https://example.test"}, True),
     ("mcp:computer/fill_card", {}, True),
-    ("computer_act_final", {}, True),
     ("mcp:media/create", {}, True),
 ])
 def test_typing_cannot_confirm_a_secret_payment_or_protected_change(conn, tool, arguments, press):
@@ -981,7 +977,6 @@ async def test_a_model_decision_cannot_outlive_or_change_a_permission(owner, cli
         return judgment(mode if mode in ("other", "unsure") else "allow", True)
     monkeypatch.setattr(permission_decision, "model_json", model)
     if mode == "missing":
-        owner.rig.settings.set("quick_model", "")
         monkeypatch.setattr(owner.rig.service, "_read_settings", lambda speaker: SimpleNamespace(model=""))
     if mode == "budget":
         monkeypatch.setattr(owner.rig.service, "_over_budget", lambda _: True)

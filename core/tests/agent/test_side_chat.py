@@ -1,5 +1,6 @@
 import asyncio
 import json
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -22,7 +23,7 @@ from raphael_core.brain.clis import CLI_IDS
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.memory import tool_events
 from raphael_core.memory.conversation import turn_text
-from raphael_core.protocol import BUSY, RpcError
+from raphael_core.protocol import RpcError
 from raphael_core.services.attachment_store import AttachmentStore
 
 from .test_earlier_files import ask as file_ask
@@ -35,12 +36,28 @@ from .test_service import make_rig, prediction_reply, seed_prediction_turn, unti
 
 
 async def side(rig, action, **values):
+    if action == "ask":
+        values.setdefault("request_id", uuid.uuid4().hex)
     return await rig.call("agent.history.side." + action, {"member_id": 0, **values})
+
+
+def busy(rig, key):
+    return any(len(place) == 3 and place[2] == key for place in rig.service._drains)
+
+
+async def settled(rig, key):
+    await until(lambda: not busy(rig, key))
+
+
+async def stop(rig, key, row, member_id=0):
+    turn = next(item for item in await read(rig, key, member_id=member_id) if item["id"] == row)["turn"]
+    return await rig.call("agent.history.stop", {"member_id": member_id, "session_id": turn["session_id"],
+                                                 "turn_id": turn["id"]})
 
 
 async def ask(rig, question, **scope):
     opened = await side(rig, "ask", question=question, **scope)
-    await until(lambda: opened["id"] not in rig.service.side_chats.running)
+    await settled(rig, opened["chat_id"])
     return opened["chat_id"]
 
 
@@ -177,10 +194,11 @@ async def test_stopping_a_side_program_keeps_the_busy_main_session(make_rig, mon
     async with lock:
         opened = await side(rig, "ask", question="Where?")
         await until(started.is_set)
-        assert (await side(rig, "stop", chat_id=opened["chat_id"], id=opened["id"]))["stopped"]
+        result = await stop(rig, opened["chat_id"], opened["id"])
+        assert result["stopped"] and [item["text"] for item in result["returned"]] == ["Where?"]
         await until(released.is_set)
         assert lock.locked() and sessions.get(0, model, cid) == "main"
-    assert (await read(rig, opened["chat_id"]))[-1]["state"] == "stopped"
+    assert await read(rig, opened["chat_id"]) == []
     assert not rig.history.list()
 
 
@@ -233,21 +251,19 @@ async def test_stopping_one_side_answer_leaves_other_answers_and_main_work_alone
     two = await side(rig, "ask", question="Second")
     await until(lambda: len(client.chat_calls) == 3)
     try:
-        with pytest.raises(RpcError) as failure:
-            await side(rig, "ask", chat_id=one["chat_id"], question="Concurrent")
-        assert failure.value.code == BUSY
         watching = asyncio.create_task(side(rig, "read", chat_id=one["chat_id"], wait_id=one["id"]))
         await asyncio.sleep(0)
         assert not watching.done()
-        assert not (await side(rig, "stop", chat_id=one["chat_id"], id=two["id"]))["stopped"]
-        assert (await side(rig, "stop", chat_id=one["chat_id"], id=one["id"]))["stopped"]
-        await until(lambda: len(rig.service.side_chats.running) == 1)
-        assert (await watching)["messages"][0]["state"] == "stopped"
+        assert (await stop(rig, one["chat_id"], one["id"]))["stopped"]
+        await settled(rig, one["chat_id"])
+        assert busy(rig, two["chat_id"])
+        await watching
+        assert await read(rig, one["chat_id"]) == []
         assert not main.done()
     finally:
         release.set()
         assert (await main)["text"] == "Released"
-    await until(lambda: not rig.service.side_chats.running)
+    await settled(rig, two["chat_id"])
     assert (await read(rig, two["chat_id"]))[0]["answer"] == "Released"
 
 
@@ -365,6 +381,7 @@ async def test_api_side_question_appends_to_the_exact_main_request_without_chang
         client.chats.append(chat("Main closing."))
         resume.set()
         await job
+    rig.settings.set("next_message_prediction", False)
     client.chats.append(prediction_reply("Private explanation.", cache_read=904))
     previous = client.chat_calls[-1]
     try:
@@ -373,7 +390,7 @@ async def test_api_side_question_appends_to_the_exact_main_request_without_chang
         assert rig.conn.execute("SELECT count(*) FROM spend WHERE cache_read_tokens=904 AND job='chat'").fetchone()[0] == 1
         branch = client.chat_calls[-1]
         assert branch.keys() == previous.keys() and "tool_choice" not in branch
-        assert all(branch[k] == previous[k] for k in previous if k != "messages")
+        assert {k: (previous[k], branch[k]) for k in previous if k != "messages" and previous[k] != branch[k]} == {}
         length = len(previous["messages"])
         assert branch["messages"][:length] == previous["messages"]
         assert "Explain on the side." in branch["messages"][-1]["content"]
@@ -744,11 +761,10 @@ async def test_stopping_a_side_answer_ends_its_question_and_leaves_main_work_run
     try:
         [running] = await read(rig, entry["chat_id"])
         assert [view["state"] for view in running["handoffs"]] == ["running"]
-        assert (await side(rig, "stop", id=entry["id"], chat_id=entry["chat_id"]))["stopped"]
-        await until(lambda: not rig.service.side_chats.running)
-        [stopped] = await read(rig, entry["chat_id"])
-        assert stopped["state"] == "stopped" and not stopped["answer"]
-        assert [(view["state"], view["reason"]) for view in stopped["handoffs"]] == [("failed", "cancelled")]
+        assert (await stop(rig, entry["chat_id"], entry["id"]))["stopped"]
+        await settled(rig, entry["chat_id"])
+        assert await read(rig, entry["chat_id"]) == []
+        assert [row[0] for row in rig.conn.execute("SELECT status FROM agent_turns WHERE source='side'")] == ["cancelled"]
         assert not main.done()
     finally:
         release.set()
@@ -1031,7 +1047,7 @@ async def test_side_and_relayed_deletion_wait_for_their_own_press_and_finish_in_
         assert result["status"] == "done" and result["permissions"][0]["state"] == "allowed"
         assert [m["text"] for m in result["messages"] if m["kind"] == "reply"] == ["I found both assistants.", "Both removed."]
         assert reviewed["state"] == "done" and not (await side(rig, "list"))["chats"][0].get("waiting")
-        assert not conn.execute("SELECT 1 FROM agent_inbox").fetchone()
+        assert not conn.execute("SELECT 1 FROM agent_inbox WHERE chat_id=''").fetchone()
     finally:
         await team.memory.aclose()
 
@@ -1098,9 +1114,9 @@ async def test_stopping_or_deleting_a_waiting_side_chat_leaves_the_main_card_alo
         assert (await side(rig, "delete", chat_id=key))["deleted"]
         assert not (await side(rig, "list"))["chats"] and not rig.history.get(entry["turn"]["id"])
     else:
-        assert (await side(rig, "stop", chat_id=key, id=entry["id"]))["stopped"]
-        [stopped] = await read(rig, key)
-        assert stopped["state"] == "stopped" and stopped["turn"]["permissions"][0]["state"] == "cancelled"
+        result = await stop(rig, key, entry["id"])
+        assert result["stopped"] and [item["text"] for item in result["returned"]] == ["Save another note."]
+        assert await read(rig, key) == []
     assert not rig.service._confirmations.pending(card["id"]) and not calls
     assert owner.cards_of(main["turn_id"])[0].state == "pending"
     await owner.confirm(main, False)
@@ -1150,7 +1166,7 @@ async def test_a_side_permission_expires_like_the_main_one_after_restart(owner, 
     await rig.service.aclose()
     from raphael_core.agent.permissions import PermissionCards
     from .test_service import Rig
-    resumed = Rig(rig.conn, client, rig.actions, permissions=PermissionCards(rig.conn))
+    resumed = Rig(rig.conn, client, permissions=PermissionCards(rig.conn))
     try:
         [reopened] = await read(resumed, key)
         assert reopened["state"] != "waiting"
@@ -1232,8 +1248,8 @@ async def test_the_side_can_stop_its_own_parked_choice_and_nothing_resumes(wired
         for table in ("agent_steps", "agent_messages", "worker_tasks"):
             assert not rig.conn.execute(f"SELECT 1 FROM {table} WHERE turn_id=?", (row["turn"]["id"],)).fetchone()
     else:
-        assert (await side(rig, "stop", chat_id=key, id=row["id"]))["stopped"]
-        assert not (await side(rig, "list"))["chats"][0].get("waiting")
+        assert (await stop(rig, key, row["id"]))["stopped"]
+        assert await read(rig, key) == [] and not (await side(rig, "list"))["chats"]
     assert not background.service.owner_questions.pending()
     assert background.task(question["task_id"]).state == "cancelled"
     assert not background.client.chat_calls and not await rig.turns()
@@ -1340,7 +1356,7 @@ async def test_a_main_command_and_side_command_hold_different_computer_leases_an
         await asyncio.wait_for(side_ready.wait(), 3)
         assert leases["echo first"] != leases["echo second"]
         assert all(rig.service.computer_scope_busy(*key[1:]) for key in leases.values())
-        assert (await side(rig, "stop", id=entry["id"], chat_id=entry["chat_id"]))["stopped"]
+        assert (await stop(rig, entry["chat_id"], entry["id"]))["stopped"]
         assert not rig.service.computer_scope_busy(*leases["echo second"][1:])
         assert rig.service.computer_scope_busy(*leases["echo first"][1:]) and not main.done()
     finally:
@@ -1386,30 +1402,6 @@ async def test_a_member_draft_is_reviewed_and_edited_in_the_side_chat(make_rig, 
         assert row["state"] == "done" and "review" not in row["turn"]
     finally:
         await team.memory.aclose()
-
-
-async def test_a_side_request_cannot_borrow_or_displace_control_of_the_owners_desktop(client, make_rig):
-    from computer.conftest import FakeShell, calculator, call, reply, windows
-    from raphael_core.computer.run import ComputerRuns
-    shell = FakeShell()
-    shell.handlers.update(apps=windows(), look=calculator())
-    runs = ComputerRuns(shell.bridge)
-    rig = make_rig(computer=runs)
-    rig.settings.set("action_mode", "ask")
-    request = chat("", use("computer", {"request": "Check the calculator."}))
-    client.chats = [request, reply(call("computer_apps")), reply(call("computer_look", window=7)),
-                    request, chat("I can use the member computer instead."), chat("I can use the member computer instead.")]
-    result = await rig.call("agent.ask", {"session_id": "quick", "source": "overlay", "destination": "quick",
-                                           "ui_language": "en", "text": "Check the calculator on this desktop."})
-    pending = result["confirm"]["id"]
-    current = runs.active
-    shown = list(shell.requests)
-    assert runs.for_question(pending) is current and current
-    key = await ask(rig, "Look at the desktop too.")
-    [response] = await read(rig, key)
-    assert response["answer"] == "I can use the member computer instead."
-    assert shell.requests == shown and runs.for_question(pending) is current and not current.done
-    await rig.call("agent.cancel", {"session_id": current.session_id})
 
 
 async def test_panel_read_waits_for_a_continuation_even_when_a_later_receipt_exists(make_rig, client):
@@ -1538,7 +1530,7 @@ async def test_stopping_a_panel_key_closes_only_that_card(make_rig, client, conn
     key = await ask(rig, "Connect the weather service.")
     [entry] = await read(rig, key)
     assert entry["state"] == "waiting"
-    await side(rig, "stop", chat_id=key, id=entry["id"])
+    await stop(rig, key, entry["id"])
     [updated] = await read(rig, key)
     assert updated["turn"]["secrets"][0]["state"] == "cancelled"
     assert not (await side(rig, "list"))["chats"][0].get("waiting")

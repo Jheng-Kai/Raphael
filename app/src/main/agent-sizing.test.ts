@@ -41,7 +41,7 @@ describe("the page's responsive sizes", () => {
 
   test("a closing details panel leaves the flow at its edge, takes no press, and keeps the narrow window's scrim until it has gone", () => {
     expect(members).toContain(".page.page-agent > .mb-det.leaving { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; }");
-    expect(members).toContain("animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }");
+    expect(members).toContain(".mb-det.leaving { pointer-events: none; }");
     expect(members).toContain(".page-agent[data-det-overlay]:has(> .mb-det.leaving) > .mb-det-scrim { pointer-events: none; }");
   });
 

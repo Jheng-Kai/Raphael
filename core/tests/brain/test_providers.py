@@ -7,7 +7,7 @@ from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.providers.clients import CompatibleProvider, validate_base_url
 
 
-@pytest.mark.parametrize("method", ["chat_text", "chat_tools", "plan_tools", "complete_json"])
+@pytest.mark.parametrize("method", ["chat_text", "chat_tools", "complete_json"])
 async def test_selected_openrouter_effort_is_a_reasoning_parameter_not_a_model_id(method):
     from raphael_core.brain.db import connect
     from raphael_core.brain.openrouter import OpenRouterClient
@@ -33,9 +33,7 @@ async def test_selected_openrouter_effort_is_a_reasoning_parameter_not_a_model_i
             kwargs.update(system="s", user="u")
             if method != "chat_text":
                 kwargs["fallbacks"] = []
-            if method == "plan_tools":
-                kwargs["tools"] = []
-            elif method == "complete_json":
+            if method == "complete_json":
                 kwargs.update(schema={"type": "object"}, schema_name="test")
         await getattr(client, method)(**kwargs)
         assert len(requests) == 1
@@ -90,7 +88,7 @@ async def test_provider_rpc_storage_resolution_and_legacy_migration():
         await router.call("providers.remove", {"id": pid})
         assert vault[pid].get() is None
         changed = ("providers.changed", {})
-        assert notices == [changed, ("models.filled", {"source": "Ollama", "roles": ["quick"]}), changed, changed]
+        assert notices == [changed, changed, changed]
         await registry.aclose()
     conn.close()
 
@@ -169,7 +167,7 @@ async def test_models_catalog_answers_from_the_saved_lists_and_renews_them_after
         router.set_notifier(lambda method, params: notices.append(method))
         brain.register(router)
         registry.register(router)
-        for key in ("agent_model", "quick_model", "cleanup_model", "stt_cloud_model"):
+        for key in ("agent_model", "cleanup_model", "stt_cloud_model"):
             registry.settings.set(key, "test/chosen")
         pid = (await router.call("providers.add", {"kind": "ollama"}))["provider"]["id"]
         first = await asyncio.wait_for(router.call("models.catalog"), 1)

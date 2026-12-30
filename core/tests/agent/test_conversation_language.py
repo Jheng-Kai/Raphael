@@ -4,12 +4,11 @@ import pytest
 
 from raphael_core import ui_languages
 from raphael_core.agent import answers, owner_language, persona
-from raphael_core.agent.answers import Voice, build_user_message, reply_schema
+from raphael_core.agent.answers import build_user_message
 from raphael_core.background import service as background_service
-from raphael_core.computer import run as computer_run
 from raphael_core.conversation_language import chat_language, detect_language
 
-from .test_answers import NOW, completion, ledger, spoken  # noqa: F401
+from .test_answers import NOW, spoken
 
 INTERFACE_HINTS = ("configured reply language", "Interface locale", "This selects fixed UI labels only")
 
@@ -54,8 +53,8 @@ def test_the_first_words_that_have_a_language_decide_and_english_is_the_last_res
 
 @pytest.mark.parametrize("builder", [
     persona.system_prompt, persona.member_system_prompt, persona.cli_system_prompt, persona.worker_system_prompt,
-    persona.member_worker_system_prompt, persona.reaction_prompt, persona.language_reminder, reply_schema,
-    build_user_message, computer_run.system_prompt, background_service._prompts,
+    persona.member_worker_system_prompt, persona.reaction_prompt, persona.language_reminder,
+    build_user_message, background_service._prompts,
 ])
 def test_shared_prompt_builders_do_not_require_a_locale(builder):
     assert "language" not in inspect.signature(builder).parameters
@@ -73,27 +72,21 @@ def test_the_reply_rule_ranks_explicit_preferences_owner_words_and_interface():
 
 
 def test_the_reply_kinds_are_one_fixed_set_and_read_as_the_windows_prefix():
-    assert reply_schema()["properties"]["prefix"]["enum"] == ["answer", "notice", "negative", "understood", "question"]
+    assert list(persona.REPLY_KINDS) == ["answer", "notice", "negative", "understood", "question"]
     assert answers.parse_reply(spoken("notice", "明天有雨。"), "ja").prefix == "告"
     assert answers.parse_reply(spoken("negative", "沒有資料。"), "en").prefix == "Negative"
     assert answers.parse_reply(spoken("answer", "好。"), "zh-TW").prefix == "答"
 
 
 @pytest.mark.parametrize("source", ["app", "telegram", "slack", "discord", "connector", "member"])
-async def test_a_reply_to_chinese_words_on_a_japanese_interface_names_no_language(client, ledger, source):
-    calls = {}
+def test_a_reply_to_chinese_words_on_a_japanese_interface_names_no_language(source):
+    user = build_user_message("幫我整理今天的新聞重點", NOW, [], source=source)
+    assert "幫我整理今天的新聞重點" in user
+    for hint in INTERFACE_HINTS:
+        assert hint not in user
     for interface in ("ja", "zh-TW", "en"):
-        client.replies.append(completion(spoken("answer", "今天的重點有三則。")))
-        result = await Voice(client).reply(
-            model="openai/gpt-6-luna", language=interface, route="answer", question="幫我整理今天的新聞重點",
-            context=[], tools=[], moment=NOW, ledger=ledger, source=source)
-        call = client.json_calls[-1]
-        calls[interface] = (call["system"], call["user"], call["schema"])
+        result = answers.parse_reply(spoken("answer", "今天的重點有三則。"), interface)
         assert result.prefix == persona.PREFIXES[interface].answer
-        for hint in INTERFACE_HINTS:
-            assert hint not in call["system"] and hint not in call["user"]
-        assert "幫我整理今天的新聞重點" in call["user"]
-    assert calls["ja"] == calls["zh-TW"] == calls["en"]
 
 
 @pytest.mark.parametrize("interface", ["en", "ja", "zh-TW"])

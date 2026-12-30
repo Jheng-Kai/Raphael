@@ -22,8 +22,7 @@ NEW = [{"goal": "Check the sample contract", "new_member": {"name": "Sample Coun
 @pytest.fixture
 async def app(tmp_path):
     made = App(data_dir=tmp_path, fake_llm=True, load_kit=lambda: SimpleNamespace())
-    for key in ("agent_model", "quick_model"):
-        await made.call("settings.set", {"key": key, "value": "openai/gpt-6-luna"})
+    await made.call("settings.set", {"key": "agent_model", "value": "openai/gpt-6-luna"})
     made.members.store.create_member(name="Sample Researcher", role="market research, prices")
     made.members.store.create_member(name="Sample Writer", role="copy and wording")
     yield made
@@ -98,19 +97,40 @@ async def test_an_intentionally_silent_task_report_creates_no_replacement_messag
                    for _, thread, first in app.members.store.unread_threads())
 
 
-async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a_task(app):
+async def test_the_main_conversation_and_a_spoken_question_are_as_before_beside_a_task(app):
     main = app.agent.conversations.main(0)
     task = await started(app)
     assert [row["id"] for row in (await app.call("conversations.list", {"member_id": 0}))["conversations"]] == [main]
     listed = (await app.call("conversations.list", {"member_id": 0, "tasks": True}))["conversations"]
     assert {main, task["conversation_id"]} <= {row["id"] for row in listed}
-    asked = await app.call("agent.ask", {"session_id": "quick", "text": "Hello there", "ui_language": "en", "target_app": None,
-                                         "destination": "quick"})
+    asked = await app.call("agent.ask", {"session_id": "spoken", "text": "Hello there", "ui_language": "en", "target_app": None,
+                                         "source": "voice"})
     assert asked["status"] == "done"
     last = app._conn.execute("SELECT conversation_id, question FROM agent_turns WHERE question = 'Hello there'").fetchone()
     assert tuple(last) == (main, "Hello there")
     assert app.agent.conversations.main(0) == main
     assert (await app.call("proactive.task", {"task_id": task["id"]}))["task"]["state"] in ("running", "review")
+
+
+async def test_a_spoken_question_ends_with_one_state_that_names_the_open_conversation(app):
+    told, system = [], []
+    app.set_notifier(lambda method, params: {"agent.spoken": told, "member.notice": system}.get(method, []).append(params))
+    await app.call("settings.set", {"key": "raphael_notify", "value": True})
+    main = app.agent.conversations.main(0)
+
+    async def ask(session, **place):
+        await app.call("agent.ask", {"session_id": session, "text": "Hello there", "ui_language": "en", "source": "voice", **place})
+        await asyncio.sleep(0.05)
+
+    await ask("shortcut")
+    assert (await raphael(app))["unread"] and system == []
+    await app.call("members.viewing", {"id": 0, "conversation_id": main})
+    await ask("shortcut-open")
+    await ask("composer", conversation_id=main)
+    assert [notice["kind"] for notice in system] == ["finished"]
+    await app.call("members.viewing", {"id": None})
+    await ask("shortcut-closed")
+    assert [(data["state"], data["open"]) for data in told] == [("answered", False), ("answered", True), ("answered", False)]
 
 
 async def test_every_read_of_a_tasks_conversation_brings_its_plan_and_no_other_conversation_has_one(app):

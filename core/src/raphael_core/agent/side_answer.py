@@ -26,7 +26,6 @@ class SideQuestion(SidePlace):
     earlier: list
     quote: dict | None
     acted: bool = False
-    quick = False
 
     def can_retry(self, loop):
         return self.branch and not self.acted and not loop.delivery.sent

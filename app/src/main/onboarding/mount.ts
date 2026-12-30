@@ -2,7 +2,6 @@ import { deferRepaint } from "../composition";
 import { keepView } from "../repaint";
 import { bindLayerCancels, bindNavLayer, LayerViews } from "../nav-layers";
 import { onLocaleChange, t } from "../i18n";
-import { Emblem } from "../../overlay/emblem";
 
 import * as api from "../api";
 import { createCliBrains } from "../cli-brains";
@@ -22,14 +21,12 @@ import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../member
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
-import { clearFieldError, actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
+import { clearFieldError, closeMenu, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
 import { SERVICES_WAIT_MS, mergeServices, within } from "./helpers";
 import { type FlowState, initialState, isLast, reduce } from "./flow";
 import {
-  type ComposioView, DEMOS, abilitiesHTML, demoAsk, demoReply, emptyComposioView, firstFaceHTML, firstSlimeHTML, servicesHTML, servicesListHTML, toolsHTML, toolsListHTML, welcomeHTML,
+  type ComposioView, abilitiesHTML, emptyComposioView, firstFaceHTML, firstSlimeHTML, servicesHTML, servicesListHTML, toolsHTML, toolsListHTML, welcomeHTML,
 } from "./screens";
-
-const EMBLEM_PX = 96;
 
 export interface GuideResult {
   finished: boolean;
@@ -98,8 +95,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     composio: { ...composio, error: composioError?.() ?? null },
     server: serverEntry ? { ...serverEntry, error: serverError?.() ?? null } : null,
   });
-
-  let emblem: Emblem | null = null;
 
   let brain: BrainSettings | null = null;
   let catalog: ModelCatalog | null | "loading" = "loading";
@@ -174,9 +169,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   function footHTML(): string {
     const waiting = finishing || (flow.step === "slime" && (firstSaving || !cleanName(firstName)));
     const next = ` data-ob="next"${waiting ? " disabled" : ""}`;
-    if (flow.step === "welcome") {
-      return actionRow({ cls: "ob-actions", primary: { label: esc(t("onboarding.start")), attrs: next } });
-    }
     const last = isLast(flow), label = last ? "onboarding.finish" : "onboarding.next";
     return `<div class="action-row ob-actions ob-pair">` +
       backButton(t("onboarding.back"), ' data-ob="back"', "ob-prev") +
@@ -194,61 +186,17 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
 
   function render(): void {
     closeMenu();
-    stopEmblem();
-    stopTyping();
     root.dataset.step = flow.step;
     const language = flow.step === "welcome" ? `<div class="ob-lang">${languageButtonHTML(UI_LANGUAGES, device().ui_language, ' data-ob="lang"')}</div>` : "";
     root.innerHTML =
       `<div class="ob-card">${language}<div class="ob-pane">` +
       `<div class="ob-body"><div class="ob-col">${bodyHTML()}</div></div>` +
-      `<div class="ob-foot">${footHTML()}</div>` +
+      (flow.step === "welcome" ? "" : `<div class="ob-foot">${footHTML()}</div>`) +
       `</div></div>`;
     enterScreen();
     bindEditors();
     centreFirstName();
     mountVisionPicker();
-    showEmblem();
-    startTyping();
-  }
-
-  function stopEmblem(): void {
-    emblem?.dispose();
-    emblem = null;
-  }
-
-  let typing: ReturnType<typeof setTimeout> | undefined;
-  function stopTyping(): void { clearTimeout(typing); typing = undefined; }
-  function startTyping(): void {
-    const typed = flow.step === "welcome" ? root.querySelector<HTMLElement>("[data-ob-typed]") : null;
-    const reply = root.querySelector<HTMLElement>("[data-ob-reply]");
-    if (!typed || !reply || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let index = 0, shown = 0;
-    const later = (ms: number, then: () => void): void => { typing = setTimeout(() => { if (!destroyed && typed.isConnected) then(); }, ms); };
-    const typeNext = (): void => {
-      const ask = [...demoAsk(DEMOS[index]!)];
-      if (shown < ask.length) { shown++; typed.textContent = ask.slice(0, shown).join(""); later(70, typeNext); return; }
-      reply.textContent = demoReply(DEMOS[index]!);
-      reply.classList.add("is-on");
-      later(2600, erase);
-    };
-    const erase = (): void => {
-      reply.classList.remove("is-on");
-      const ask = [...demoAsk(DEMOS[index]!)];
-      if (shown > 0) { shown--; typed.textContent = ask.slice(0, shown).join(""); later(28, erase); return; }
-      index = (index + 1) % DEMOS.length;
-      later(380, typeNext);
-    };
-    typed.textContent = "";
-    reply.textContent = "";
-    later(700, typeNext);
-  }
-
-  function showEmblem(): void {
-    const canvas = flow.step === "welcome" ? root.querySelector<HTMLCanvasElement>("canvas.ob-emb") : null;
-    if (!canvas || typeof canvas.getContext !== "function") return;
-    emblem = new Emblem(canvas, EMBLEM_PX, { base: 0.05, surface: "transparent" });
-    emblem.set("steady");
-    emblem.appear();
   }
 
   function keepInputs(host: HTMLElement) {
@@ -415,8 +363,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     destroyed = true;
     abilities.reset();
     closeMenu();
-    stopEmblem();
-    stopTyping();
     accounts.stop();
     stopEvents();
     stopLocale();
@@ -725,7 +671,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   }, { signal });
 
   root.addEventListener("mousedown", (e) => {
-    if (!destroyed && (e.target as Element | null)?.closest?.(".ob-fl, .ob-first-face")) e.preventDefault();
+    if (!destroyed && (e.target as Element | null)?.closest?.(".ob-brand .av, .ob-fl, .ob-first-face")) e.preventDefault();
   }, { signal });
 
   root.addEventListener("keydown", (e) => {

@@ -1459,7 +1459,7 @@ mod tests {
         let voice = crate::dictation::ComposerEdge::Start(crate::dictation::VoiceBox::new(
             8,
             tauri::ipc::Channel::new(|_| Ok(())),
-            Some((3, 42, false)),
+            Some((3, 42)),
         ));
         w.handle(Command::ChatVoice(voice.clone()));
         assert!(

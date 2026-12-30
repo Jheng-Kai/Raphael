@@ -78,7 +78,7 @@ async def test_recall_finds_turn_one_at_turn_twenty_five_without_other_members(g
     assert events == []
 
 
-async def test_quick_context_keeps_complete_conversation_below_half_window(growing, history):
+async def test_other_context_keeps_complete_conversation_below_half_window(growing, history):
     memory, _ = growing
     for n in range(24):
         add_turn(history, f"step {n}")
@@ -113,10 +113,10 @@ async def test_session_search_and_read_find_an_owners_request_that_did_not_finis
 async def test_recall_stays_in_current_thread_while_explicit_search_can_find_own_other_threads(growing, history, conn):
     memory, events = growing
     conversations = Conversations(conn)
-    formal, quick = conversations.main(), another_conversation(conn)
+    formal, other = conversations.main(), another_conversation(conn)
     history.add(session_id="formal", member_id=0, conversation_id=formal, question="Formal amber code", prefix="", text="Amber", route="chat", status="done")
     events.clear()
-    assert memory.recall_result(0, "amber", conversation_id=quick)[0] == ""
+    assert memory.recall_result(0, "amber", conversation_id=other)[0] == ""
     assert "amber" in memory.recall_result(0, "amber", conversation_id=formal)[0]
     assert memory.session_search(0, "amber").data["hits"]
     assert not events

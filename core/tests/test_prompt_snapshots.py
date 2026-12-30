@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from harness_kit import message_args
 
-from agent.conftest import FakeActions, FakeOpenRouter
+from agent.conftest import FakeOpenRouter
 from agent.test_service import Rig
 from background.conftest import Plugins, Rig as TaskRig, report, until
 from members.conftest import QuietModel
@@ -123,7 +123,7 @@ async def ask(rig, member_id):
 async def test_an_owner_turn_on_an_api_model_sends_the_committed_prompt_and_tools(conn, tmp_path, data, speaker):
     client = FakeOpenRouter()
     team = Team(conn, tmp_path)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory)
+    rig = Rig(conn, client, team=team.members, memory=team.memory)
     try:
         member = team.members.store.create_member(**MEMBER, model="")
         client.chats = [live_said("Ready.")]
@@ -145,7 +145,7 @@ async def test_an_owner_turn_on_a_command_line_brain_starts_it_with_the_committe
 ):
     client = FakeOpenRouter()
     team = Team(conn, tmp_path)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory)
+    rig = Rig(conn, client, team=team.members, memory=team.memory)
     started = []
 
     async def run(driver, **kwargs):

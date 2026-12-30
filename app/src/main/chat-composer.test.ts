@@ -593,7 +593,7 @@ test.each(["empty", "text", "picture"] as const)("the %s draft keeps its microph
 
 const picture = { name: "leaf.png", mime: "image/png", data: "dGVzdA==" };
 
-test("editing a dictated side follow-up withdraws the pending send and keeps the edit", async () => {
+test("a dictated side follow-up is sent while the answer runs, as in the main composer", async () => {
   const run = voiceRun(), send = vi.fn().mockResolvedValue(undefined);
   const view = compose({ sideChat: true, placeholder: () => "Question", send, stopTask: vi.fn() });
   document.body.append(view.el);
@@ -604,15 +604,9 @@ test("editing a dictated side follow-up withdraws the pending send and keeps the
   run.send({ phase: "listening" });
   mic.click();
   run.send("Look here");
-  expect(view.input.value).toBe("Look here");
-  expect(view.el.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
-  view.input.value = "Look here first";
-  view.input.dispatchEvent(new Event("input", { bubbles: true }));
-  expect(view.el.querySelector(".cmp-send[aria-busy]")).toBeNull();
-  view.setTaskState("idle");
   await flush();
-  expect(send).not.toHaveBeenCalled();
-  expect(view.snapshot()).toMatchObject({ text: "Look here first", files: [picture] });
+  expect(send).toHaveBeenCalledExactlyOnceWith("Look here", [picture]);
+  expect(view.input.value).toBe("");
 });
 
 test("Send and Stop take turns beside the microphone during work and Escape arms only Stop", async () => {

@@ -10,10 +10,11 @@ from raphael_core.agent import rewind as going_back
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.drafts import DraftStore
+from raphael_core.app import App
 from raphael_core.background.tasks import TaskStore
 from raphael_core.brain.clis import CLI_IDS
 from raphael_core.computer.handback import HandbackStore
-from raphael_core.connectors.cards import CardStore
+from raphael_core.connectors.cards import CardStore, ConnectorCards
 from raphael_core.connectors.secret_cards import SecretCardStore
 from raphael_core.protocol import BUSY, INVALID_PARAMS, RpcError
 from raphael_core.services.attachment_store import AttachmentStore
@@ -384,14 +385,27 @@ async def test_expired_cards_do_not_hold_going_back(make_rig, conn):
     cid = rig.service.conversations.main()
     before = rig.seed("Kept", "Z")
     target, last = rig.seed("First", "A"), rig.seed("Last", "B")
-    rig.service._cards = CardStore(conn, rig.wall)
-    rig.service._cards.open(turn_id=before, member_id=0, conversation_id=cid, language="en", app="gmail", reconnect=False)
+    rig.service._cards = ConnectorCards(conn, None, None, now_ms=rig.wall)
+    rig.service._cards.store.open(turn_id=before, member_id=0, conversation_id=cid, language="en", app="gmail", reconnect=False)
     with pytest.raises(RpcError) as error:
         await rewind(rig, target, last)
     assert error.value.message == "card"
     rig.wall.now += 26 * 3_600_000
     await rewind(rig, target, last)
     assert rig.history.get(before) and not rig.history.get(target)
+
+
+async def test_the_running_app_goes_back_with_its_own_cards(tmp_path):
+    app = App(data_dir=tmp_path, fake_llm=True)
+    try:
+        cid = app.agent.conversations.main()
+        kept, target, last = [app.agent._history.add(session_id=text, question=text, route="answer", prefix="", text="Done", status="done",
+                                                     source="app", conversation_id=cid) for text in ("Kept", "First", "Last")]
+        went = await app.call("agent.history.rewind", dict(member_id=0, conversation_id=cid, turn_id=target,
+                                                           expected_last_turn_id=last, expected_last_position=last))
+        assert went["draft"]["text"] == "First" and [turn.id for turn in app.agent._history.list(limit=10)] == [kept]
+    finally:
+        await app.aclose()
 
 
 @pytest.mark.parametrize("case", ["first", "edited", "greeting"])

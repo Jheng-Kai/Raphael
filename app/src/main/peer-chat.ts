@@ -1,6 +1,7 @@
 import { conversationHTML, openConversation, type ConversationPage, type ConversationView } from "./conversation-view";
 import { threadOrder } from "./conversation";
 import { dayLabel, listText } from "./format";
+import { timeMark } from "./message-times";
 import { t } from "./i18n";
 import { messageHTML } from "./message-content";
 import type { HandoffView } from "./types";
@@ -71,7 +72,7 @@ function peerPage(host: number, tasks: readonly HandoffView[], people: PeerPeopl
     day = label;
     const body = line.state
       ? `<p class="peer-state" role="status">${esc(line.state)}</p>`
-      : (line.text ? `<div class="chat-message" data-path-member="${person.member ?? line.from}"><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +
+      : (line.text ? `<div class="chat-message" data-path-member="${person.member ?? line.from}"${timeMark(line.at)}><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +
         (line.files.length ? `<ul class="handoff-files">${line.files.map(name => `<li>${ico("file")}<span>${esc(name)}</span></li>`).join("")}</ul>` : "");
     return divider + peerLineHTML(person, body, ` data-peer-key="${esc(line.key)}" data-peer-from="${line.from}"`);
   }).join("");

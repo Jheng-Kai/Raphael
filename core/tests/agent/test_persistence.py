@@ -27,11 +27,9 @@ CAPS = ("change approach once", "at most once", "Do not try another", "after one
 
 def every_prompt():
     return {
-        "chief": persona.system_prompt("answer"),
-        "chief narrated": persona.system_prompt("answer", narrated=True) + RULES,
+        "chief narrated": persona.system_prompt() + RULES,
         "chief cli": persona.cli_system_prompt(),
-        "member": persona.member_system_prompt("answer", **FIELDS),
-        "member narrated": persona.member_system_prompt("answer", narrated=True, **FIELDS) + RULES,
+        "member narrated": persona.member_system_prompt(**FIELDS) + RULES,
         "member cli": persona.cli_system_prompt(**FIELDS),
         "chief task": persona.worker_system_prompt(model_calls=20, tool_calls=40),
         "member task": persona.member_worker_system_prompt(model_calls=20, tool_calls=40, **FIELDS),
@@ -59,7 +57,7 @@ def test_failure_ledger_explains_recovery_when_a_call_fails():
 
 
 def test_a_part_answer_looks_for_the_rest_first():
-    assert "look for the rest first; answer with what you have" in persona.system_prompt("answer")
+    assert "look for the rest first; answer with what you have" in persona.system_prompt()
 
 
 def test_the_data_floor_refusal_points_at_the_right_tools_and_no_longer_forbids_every_other_way():
@@ -354,7 +352,7 @@ def test_every_brain_reads_the_summary_as_background_with_its_tools_active():
     assert "your tools remain fully active), now with records folded since your last turn:\nSUMMARY TEXT" in resumed
     from raphael_core.agent.answers import build_user_message
     moment = {"date": "2026-11-14", "time": "14:44", "weekday": "Saturday", "utc_offset": "+08:00"}
-    api = build_user_message("Q", moment, [], [], summary="SUMMARY TEXT")
+    api = build_user_message("Q", moment, [], summary="SUMMARY TEXT")
     assert f"{SUMMARY_HEADER}\n<summary>\nSUMMARY TEXT\n</summary>" in api
 
 

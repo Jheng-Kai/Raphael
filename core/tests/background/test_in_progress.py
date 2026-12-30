@@ -287,22 +287,6 @@ async def test_a_loop_in_the_chain_of_reruns_ends(make_rig):
     assert rig.service._earlier_attempt(task) == []
 
 
-async def test_the_report_of_an_interrupted_task_is_said_when_the_shell_asks_not_at_hello(
-    make_rig, conn
-):
-    first = make_rig()
-    task_id = first.submit()
-    first.service._queue.clear()
-    second = make_rig()
-    assert second.reports() == []
-    assert await second.rpc.call("worker.announce_pending", {}) == {}
-    assert [r["task_id"] for r in second.reports()] == [task_id]
-    assert second.reports()[0]["text"] == phrase("en", "worker_interrupted", steps="0")
-    await second.rpc.call("worker.announce_pending", {})
-    assert len(second.reports()) == 1
-
-
-
 async def test_a_rerun_may_repeat_a_lookup_but_not_a_call_that_changed_something(make_rig):
     rig = make_rig()
     await rig.plugins.connect(look="T0", note="T0")

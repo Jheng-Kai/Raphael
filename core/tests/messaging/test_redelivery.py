@@ -41,14 +41,6 @@ class CountingModel(EchoClient):
         await self._enter()
         return await super().complete_json(**kwargs)
 
-    async def decide(self, **kwargs):
-        await self._enter()
-        return await super().decide(**kwargs)
-
-    async def plan_tools(self, **kwargs):
-        await self._enter()
-        return await super().plan_tools(**kwargs)
-
     async def chat_tools(self, **kwargs):
         await self._enter()
         return await super().chat_tools(**kwargs)

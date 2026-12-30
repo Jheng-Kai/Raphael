@@ -7,24 +7,23 @@ from harness_kit import stored_command_mode
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.policy import Action, Confirmations, NotApproved, Tier
-from raphael_core.agent.safety import ASK, Proposed
+from raphael_core.agent.safety import ASK
 from raphael_core.brain.settings import SettingsStore
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
-from .conftest import decision
 
 
 def test_global_mode_is_live_and_reads_do_not_ask(conn):
     gate = ToolGate(conn=conn)
     settings = SettingsStore(conn)
-    assert not gate.needs_confirmation("lock_screen")
+    assert not gate.needs_confirmation("member_update")
     settings.set("action_mode", "ask")
-    assert gate.needs_confirmation("lock_screen")
+    assert gate.needs_confirmation("member_update")
     assert not gate.needs_confirmation("local_time")
     with pytest.raises(NotApproved):
-        gate.check(Action("lock_screen"), None)
-    action = Action("lock_screen")
+        gate.check(Action("member_update"), None)
+    action = Action("member_update")
     confirmations = Confirmations()
     pending = confirmations.open("s", 1, action, Tier.T1, "en")
     approval = confirmations.resolve(pending.id, True).approval
@@ -32,25 +31,7 @@ def test_global_mode_is_live_and_reads_do_not_ask(conn):
     with pytest.raises(NotApproved):
         gate.check(action, approval)
     settings.set("action_mode", "direct")
-    gate.check(Action("lock_screen"), None)
-
-
-async def test_desktop_changes_ask_without_a_model_judge(conn):
-    SettingsStore(conn).set("action_mode", "ask")
-    gate = ToolGate(conn=conn)
-    result = await gate.screen(Proposed("computer_act", "Click Save"), language="en", ledger=None)
-    assert result.verdict == ASK
-
-
-async def test_voice_command_waits_then_runs_once(make_rig, client, actions):
-    rig = make_rig()
-    rig.settings.set("action_mode", "ask")
-    client.decisions.append(decision("command", "lock_screen"))
-    result = await rig.ask("鎖定電腦")
-    assert result["status"] == "confirm"
-    assert actions.calls == []
-    await rig.confirm(result["confirm"]["id"])
-    assert actions.calls == [("lock_screen",)]
+    gate.check(Action("member_update"), None)
 
 
 def test_plan_mode_keeps_the_door_of_manual_and_tells_the_model_to_plan(conn):
@@ -58,9 +39,9 @@ def test_plan_mode_keeps_the_door_of_manual_and_tells_the_model_to_plan(conn):
     assert not gate.plan_first
     SettingsStore(conn).set("action_mode", "plan")
     assert gate.plan_first and gate.ask_first
-    assert gate.needs_confirmation("lock_screen") and not gate.needs_confirmation("local_time")
+    assert gate.needs_confirmation("member_update") and not gate.needs_confirmation("local_time")
     with pytest.raises(NotApproved):
-        gate.check(Action("lock_screen"), None)
+        gate.check(Action("member_update"), None)
 
 
 @pytest.mark.parametrize("mode", [True, "other", None])
@@ -74,7 +55,6 @@ async def test_allow_all_does_the_whole_job_in_a_conversation_without_a_card(mak
     await plugins.connect(note=tier)
     rig = make_rig(plugins=plugins.hub)
     rig.settings.set("action_mode", "bypass")
-    client.decisions.append(decision("answer"))
     client.chats = [chat("Doing it.", use("Notes__note", {"text": "example"})),
                     chat(json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""}))]
     done = await typed(rig, "Save an example")
@@ -146,8 +126,6 @@ async def test_every_mode_has_one_answer_for_each_kind_of_call(conn, computer, m
         ("member_delete", {"id": 1}, "cccr"),
         ("routine_create", {}, "ccrr"),
         ("routine_delete", {"id": 1}, "cccr"),
-        ("computer_act", {"action": "click"}, "ccrr"),
-        ("computer_act_final", {"action": "click"}, "ccrr"),
         (next(key for name, key in host.items() if "click" in name), {}, "ccrr"),
         ("ask_member", {}, "rrrr"),
         ("handoff", {}, "rrrr"),
@@ -299,7 +277,7 @@ def test_auto_command_cards_depend_on_what_the_turn_read(conn, command, always):
 @pytest.mark.parametrize("mode", ["ask", "direct", "plan", "bypass"])
 @pytest.mark.parametrize("verdict", ["ask", "deny"])
 @pytest.mark.parametrize("command", ["Get-ChildItem", "Get-Content C:/data/raphael.db"])
-async def test_owner_rule_holds_local_and_computer_actions(conn, make_rig, client, mode, verdict, command):
+async def test_owner_rule_holds_local_commands_in_every_mode(conn, make_rig, client, mode, verdict, command):
     from .test_local_commands import local_hub
     from raphael_core.agent.safety import narrow_scope
 
@@ -312,7 +290,7 @@ async def test_owner_rule_holds_local_and_computer_actions(conn, make_rig, clien
     client.chats = [chat("Reading.", ("local__local_exec", {"command": command})), chat("Finished.")]
     result = await typed(rig)
     assert (result["status"] == "confirm") == (verdict == "ask")
-    assert client.decide_calls == []
+    assert client.json_calls == []
     host.execute.assert_not_awaited()
 
 
@@ -405,14 +383,13 @@ async def test_web_always_covers_only_search_or_the_same_domain_in_this_project(
     assert (await issue("https://other.example.org/"))["status"] == "confirm"
 
 
-async def test_quick_search_waits_for_approval_in_manual(make_rig, client):
+async def test_spoken_search_waits_for_approval_in_manual(make_rig, client):
     rig = make_rig()
     from .test_service import found, spoken
 
     rig.settings.set("action_mode", "ask")
-    client.decisions.append(decision("answer", search=0.9))
     client.texts.append(found("Rain"))
-    client.replies.append(spoken("Answer", "Rain."))
+    client.chats.extend([chat("", ("web_search", {"query": "rain"})), spoken("Answer", "Rain.")])
     asked = await rig.ask("Check for rain", language="en")
     assert asked["status"] == "confirm" and not client.text_calls
     await rig.confirm(asked["confirm"]["id"])
@@ -453,7 +430,7 @@ async def test_auto_asks_only_for_protected_project_edits(conn, client, make_rig
     result = await typed(rig, "Save files")
     assert result["status"] == "confirm"
     assert (place.project / "report.md").exists() and not (place.project / ".gitconfig").exists()
-    assert not client.decide_calls
+    assert not client.json_calls
     assert rig.service._followups[result["confirm"]["id"]].call.arguments["path"].endswith(".gitconfig")
 
 
@@ -504,7 +481,7 @@ async def test_auto_screens_a_real_destructive_hint_even_when_the_connector_tier
     client.chats = [chat("Deleting.", use("Notes__erase", {"item": "report"})), chat("I could not delete it.")]
     result = await typed(rig, "Check the report")
     assert result["status"] == "confirm" and not calls
-    assert "Delete files" in result["confirm"]["text"] and not client.decide_calls
+    assert "Delete files" in result["confirm"]["text"] and not client.json_calls
 
 
 async def test_an_auto_edit_cannot_take_its_permission_outside_after_a_folder_change(place, conn, client):
@@ -586,7 +563,7 @@ async def test_a_worded_ask_rule_wins_over_command_approval(make_rig, conn, clie
         assert rule.action in result["confirm"]["text"]
     else:
         assert rig.service._followups[result["confirm"]["id"]].rule == rule.action
-    assert not client.decide_calls
+    assert not client.json_calls
     place.host.execute.assert_not_awaited()
 
 
@@ -605,10 +582,9 @@ async def test_seeded_rules_skip_local_reads_and_job_polls(make_rig, conn, clien
     rig = make_rig(plugins=place.hub, gate=gate)
     rig.settings.set("action_mode", mode)
     call = ("local__local_exec", {"command": command}) if command else ("local__local_job", {"job_id": "build"})
-    client.decisions = [TimeoutError()]
     client.chats = [chat("Checking.", call), chat("Done.")]
     result = await typed(rig, "Check the build")
-    assert not client.decide_calls
+    assert not client.json_calls
     assert result["status"] == ("confirm" if command and mode == "ask" else "done")
 
 
@@ -629,14 +605,14 @@ async def test_auto_applies_the_saved_scope_of_a_read_command(conn, client, plac
         return await gate.screen_action(EXEC, args, language="en", ledger=ledger)
 
     assert (await screen()).automatic
-    assert not client.decide_calls
+    assert not client.json_calls
     scopes = gate.scopes(EXEC, args)
     assert gate.remember(EXEC, args, "en", (0, 1), scopes)
     assert (await screen()).narrow
     [approval] = rules.scoped(scopes[0][0])
     rules.update(approval.id, verdict="deny")
     assert (await screen()).verdict == "deny"
-    assert not client.decide_calls
+    assert not client.json_calls
 
 
 async def test_native_and_local_read_commands_need_no_model_review(make_rig, conn, client, place):
@@ -655,10 +631,10 @@ async def test_native_and_local_read_commands_need_no_model_review(make_rig, con
     client.chats = [chat("Looking.", ("local__local_exec", args)), chat("Done.")]
     assert (await typed(rig, "List files"))["status"] == "done"
     place.host.execute.assert_awaited_once()
-    assert not client.decide_calls
+    assert not client.json_calls
     ask = _Ask("cli", "List files", "en", source="app")
     result = await rig.service._cli_permission(ask, args, Ledger(rig.spend), SimpleNamespace(response=None))
-    assert result.ok and not client.decide_calls
+    assert result.ok and not client.json_calls
 
 
 @pytest.mark.parametrize("verdict", ["deny", "ask"])
@@ -714,7 +690,7 @@ async def test_auto_reviews_a_protected_command_even_when_its_prefix_was_allowed
     assert gate.permission(EXEC, args) == "runs"
     protected = {"command": "Set-Content .git/config changed"}
     screen = await gate.screen_action(EXEC, protected, language="en", ledger=Ledger(SpendTracker(conn, lambda: 1)))
-    assert screen.verdict == ASK and not client.decide_calls
+    assert screen.verdict == ASK and not client.json_calls
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan"])
@@ -789,7 +765,7 @@ async def test_copy_approval_never_covers_a_protected_command_target(place, conn
         result = await gate.screen_action(EXEC, change, language="en", ledger=Ledger(SpendTracker(conn, lambda: 1)))
         assert not result.narrow
         if mode == "direct":
-            assert result.verdict == ASK and not client.decide_calls
+            assert result.verdict == ASK and not client.json_calls
         elif mode == "bypass":
             assert result.automatic
         else:
@@ -963,7 +939,7 @@ async def test_delete_seed_covers_the_end_of_a_long_command(make_rig, conn, clie
     assert result["status"] == "confirm"
     assert rig.service._followups[result["confirm"]["id"]].call.arguments == args
     place.host.execute.assert_not_awaited()
-    assert not client.decide_calls
+    assert not client.json_calls
 
 
 def test_legacy_command_setting_is_read_as_ask_but_cannot_be_set(conn):

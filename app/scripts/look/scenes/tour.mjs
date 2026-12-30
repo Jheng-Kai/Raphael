@@ -1,6 +1,6 @@
 import { scene, click, type, wait, waitGone, check, key, page, pressAt, waitCall } from "./steps.mjs";
 
-const returning = { start: "app", tourUnanswered: true, tourQuickAsk: true };
+const returning = { start: "app", tourUnanswered: true, tourVoice: true };
 const firstRun = { onboarding: true, tourUnanswered: true };
 const OFFER = '.tour[data-mode="offer"]:not(.is-covered)';
 const BYE = '.tour[data-mode="bye"]';
@@ -36,7 +36,7 @@ const steps = [
     [wait(".page-agent:not([hidden]) .composer"), waitGone(ACCOUNT_MENU)]],
   ["raphael", "Press Raphael's own entry at the sidebar's top", [click("#nav .rz-entry"), wait("#main > .page-agent[data-raphael]:not([hidden])")], true,
     [check("page-unshifted")]],
-  ["keys", "Try the quick-ask shortcut and finish", [
+  ["keys", "Try the voice shortcut and finish", [
     { action: "key", key: "Space", altRight: true }, wait(FINISH, 1500),
   ], false],
 ];

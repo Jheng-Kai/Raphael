@@ -36,7 +36,6 @@ WRITTEN_REPORT = "\n".join(f"Section {n} matches the source and includes all req
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
 async def test_a_conversation_hands_work_to_one_colleague_without_a_card(make_rig, conn, tmp_path, client, mode):
-    from agent.conftest import FakeActions
     from agent.test_narration import chat
     from agent.test_service import Rig
     from members.test_answering import Team, live_said, member, typed
@@ -47,7 +46,7 @@ async def test_a_conversation_hands_work_to_one_colleague_without_a_card(make_ri
     team = Team(conn, tmp_path)
     sender = member(team, name="Editor")
     target = member(team, name="Writer")
-    agent = Rig(conn, client, FakeActions(), team=team.members, background=rig.service, gate=rig.gate)
+    agent = Rig(conn, client, team=team.members, background=rig.service, gate=rig.gate)
     rig.service.use_team(team.members, agent.service.team_tool)
     request = args(target, request="Write the report")
     client.chats = [chat("Sending.", ("handoff", request)), live_said("Assigned.")]
@@ -138,7 +137,7 @@ async def test_handoff_files_follow_the_task_when_its_turn_moves(make_rig, tmp_p
 
 
 async def test_replacing_private_handoff_turn_revokes_its_files_and_keeps_owner_preview(make_rig, tmp_path, monkeypatch):
-    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.conftest import FakeOpenRouter
     from agent.test_narration import chat
     from agent.test_service import Rig as AgentRig
 
@@ -156,7 +155,7 @@ async def test_replacing_private_handoff_turn_revokes_its_files_and_keeps_owner_
     with attachment_access(turn_scope(old), old.id):
         media = store.save(Attachment("result.png", "image/png", b"result"))
     history.add_message(old.id, "media", json.dumps({"attachment": media.metadata()}))
-    owner = AgentRig(rig.conn, FakeOpenRouter(), FakeActions(), team=team_of(target))
+    owner = AgentRig(rig.conn, FakeOpenRouter(), team=team_of(target))
     owner.service._attachment_store = store
     owner.client.chats.append(chat('{"text":"Done","detail":""}'))
     try:

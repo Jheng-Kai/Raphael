@@ -26,10 +26,10 @@ def windows_phrases(monkeypatch):
 def test_all_system_contracts_require_owner_approval_for_outward_vm_actions(language):
     member = dict(name="Member", role="Assistant", instructions="", personality="")
     prompts = [
-        persona.system_prompt("answer"),
+        persona.system_prompt(),
         persona.cli_system_prompt(),
         persona.cli_system_prompt(**member),
-        persona.member_system_prompt("answer", **member),
+        persona.member_system_prompt(**member),
         persona.worker_system_prompt(model_calls=5, tool_calls=10),
         persona.member_worker_system_prompt(**member, model_calls=5, tool_calls=10),
     ]
@@ -132,7 +132,7 @@ def test_every_language_has_every_phrase():
 
 def test_phrase_looks_one_up_by_language_and_name():
     assert phrase("zh-TW", "unclear") == PHRASES["zh-TW"].unclear
-    assert phrase("en", "copied") == "Copied to the clipboard."
+    assert phrase("en", "yes") == PHRASES["en"].yes
 
 
 def test_a_phrase_is_written_in_the_language_it_is_for():
@@ -163,20 +163,10 @@ def test_the_yes_and_no_buttons_are_short():
 _LINES = [
     field.name
     for field in dataclasses.fields(persona.Phrases)
-    if field.name not in ("sources", "yes", "no", "speech_missing")
+    if field.name not in ("yes", "no", "speech_missing")
 ]
 _STATUS_LINES = ("compacting",)
-_QUESTIONS = (
-    "copy_last",
-    "copy_quote",
-    "confirm_action",
-    "confirm_plugin",
-    "computer_ask_app",
-    "computer_confirm_click",
-    "computer_confirm_keys",
-    "computer_confirm_step",
-    "computer_confirm_open",
-)
+_QUESTIONS = ("confirm_plugin",)
 TITLES = ("主人", "主子", "老闆", "マスター", "ご主人", "Master", "master")
 
 
@@ -208,17 +198,11 @@ def test_no_fixed_line_calls_the_user_by_a_title():
                 assert title not in text, (language, field.name, title)
 
 
-def test_the_hand_off_gives_the_step_to_the_user_as_you():
-    assert phrase("zh-TW", "computer_handoff") == "這一步需要你親自操作。"
-    assert phrase("en", "computer_handoff") == "This step needs you to do it in person."
-    assert phrase("ja", "computer_handoff") == "この手順はご自身で操作してください。"
-
-
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_fixed_lines_are_brief(language):
     for name in _LINES:
         text = phrase(language, name)
-        repair = name in {"budget", "credits", "worker_model", "worker_limit_model", "worker_limit_tool", "worker_limit_time", "worker_limit_cost", "worker_limit_month", "work_file_unreadable", "vision_off", "pdf_off", "failed", "open_not_found", "computer_watch", "computer_unavailable", "computer_refused_app", "tool_loop", "tool_loop_asker"}
+        repair = name in {"budget", "credits", "worker_model", "worker_limit_model", "worker_limit_tool", "worker_limit_time", "worker_limit_cost", "worker_limit_month", "work_file_unreadable", "vision_off", "pdf_off", "failed", "tool_loop", "tool_loop_asker"}
         if language == "vi":
             assert len(text.split()) <= (90 if repair else 40), name
         elif language not in ("zh-TW", "zh-CN", "ja", "ko", "th"):
@@ -300,23 +284,18 @@ def test_nothing_is_nothing():
     assert fit_text("  \n ", "zh-TW") == ("", "")
 
 
-@pytest.mark.parametrize("route", ["answer", "discuss", "chat"])
-def test_the_system_prompt_names_the_reply_kinds_and_complete_reply(route):
-    prompt = persona.system_prompt(route)
+def test_the_system_prompt_is_stable_and_contains_the_language_rule():
+    prompt = persona.system_prompt()
     assert persona.REPLY_LANGUAGE in prompt
-    for kind in persona.REPLY_KINDS:
-        assert f'"{kind}"' in prompt
-    assert "your complete reply" in prompt
-    assert "optional work receipts only" in prompt
-    assert 'put anything longer in "detail"' not in prompt
+    assert "The answer comes first" in prompt
     from raphael_core.agent.self_check import DOCTRINE
     without_schema = prompt.replace(DOCTRINE, "")
     assert "{" not in without_schema and "}" not in without_schema
-    assert persona.system_prompt(route) == prompt
+    assert persona.system_prompt() == prompt
 
 
 def test_the_prompt_offers_the_same_reply_kinds_whatever_the_interface_language():
-    prompt = persona.system_prompt("chat")
+    prompt = persona.system_prompt()
     assert persona.REPLY_LANGUAGE in prompt
     assert "Reply ONLY in" not in prompt and "never Simplified" not in prompt
     assert not any(f'"{PREFIXES[language].answer}"' in prompt for language in ("zh-TW", "ja", "ko", "ru", "th"))
@@ -326,7 +305,7 @@ def test_the_prompt_offers_the_same_reply_kinds_whatever_the_interface_language(
 
 
 def test_the_system_prompt_has_the_character_and_the_rules_about_facts():
-    prompt = persona.system_prompt("answer")
+    prompt = persona.system_prompt()
     for rule in (
         "Calm, logical and precise",
         "the result first",
@@ -346,7 +325,7 @@ def test_the_system_prompt_has_the_character_and_the_rules_about_facts():
 
 def test_no_system_prompt_gives_the_user_a_title_and_a_known_name_comes_first():
     member = persona.cli_system_prompt(name="小晴", role="研究助理")
-    for prompt in (persona.system_prompt("chat"), persona.system_prompt("answer"), persona.cli_system_prompt(), member):
+    for prompt in (persona.system_prompt(), persona.cli_system_prompt(), member):
         for title in TITLES:
             assert title not in prompt, title
         assert "the user's known name or the plain second-person pronoun" in prompt
@@ -354,14 +333,13 @@ def test_no_system_prompt_gives_the_user_a_title_and_a_known_name_comes_first():
 
 
 def test_persona_is_identical_across_interface_languages():
-    for route in ("answer", "discuss", "chat"):
-        personas = [persona.system_prompt(route).split("</persona>")[0] for language in LANGUAGES]
-        assert len(set(personas)) == 1
+    personas = [persona.system_prompt().split("</persona>")[0] for language in LANGUAGES]
+    assert len(set(personas)) == 1
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_system_prompt_keeps_its_register_across_interface_languages(language):
-    prompt = persona.system_prompt("answer")
+    prompt = persona.system_prompt()
     assert "same formal, concise register in whichever language" in prompt
     assert persona._TONE["en"] in prompt
     assert "For the tone only, never for the content" in prompt
@@ -369,23 +347,10 @@ def test_the_system_prompt_keeps_its_register_across_interface_languages(languag
     assert "!" not in tone and "！" not in tone
 
 
-def test_the_system_prompt_asks_for_the_text_without_its_prefix():
-    assert "without the prefix" in persona.system_prompt("answer")
-
-
-def test_each_route_has_its_own_rule():
-    rules = {route: persona.system_prompt(route) for route in ("answer", "discuss", "chat")}
-    assert len(set(rules.values())) == 3
-    assert "think something through" in rules["discuss"]
-    assert "small talk" in rules["chat"]
-
-
 def test_the_answer_rules_refuse_only_when_nothing_useful_can_be_said():
-    prompt = persona.system_prompt("answer")
-    negative = persona.REPLY_KINDS.negative
+    prompt = persona.system_prompt()
     assert "Stable general knowledge" in prompt
     assert "answer with what you have" in prompt
-    assert f'Use "{negative}" only when there is truly nothing useful to say' in prompt
     assert "misheard" in prompt and "state the assumption" in prompt
     assert "SST" not in prompt
     assert "Never invent a number" in prompt
@@ -393,11 +358,10 @@ def test_the_answer_rules_refuse_only_when_nothing_useful_can_be_said():
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("narrated", [False, True])
-def test_every_speaker_knows_that_replies_are_text_and_has_no_audio_tool(language, narrated):
-    prompts = [persona.system_prompt("answer", narrated=narrated),
-               persona.member_system_prompt("answer", name="Tutor", role="Teacher",
-                                            instructions="Teach examples.", narrated=narrated)]
+def test_every_speaker_knows_that_replies_are_text_and_has_no_audio_tool(language):
+    prompts = [persona.system_prompt(),
+               persona.member_system_prompt(name="Tutor", role="Teacher",
+                                            instructions="Teach examples.")]
     assert all("Replies are text" in prompt for prompt in prompts)
     assert not any("generate_audio" in prompt or "spoken answers" in prompt for prompt in prompts)
 
@@ -419,10 +383,10 @@ def test_composio_descriptions_explain_discovery_and_execution():
 def default_prompts():
     member = dict(name="Mira", role="", instructions="")
     return {
-        "member answer": persona.member_system_prompt("answer", **member),
+        "member answer": persona.member_system_prompt(**member),
         "member worker": persona.member_worker_system_prompt(**member, model_calls=40, tool_calls=80),
         "CLI memory": persona.cli_system_prompt(name="Mira", memory=True),
-        "Raphael answer": persona.system_prompt("answer"),
+        "Raphael answer": persona.system_prompt(),
     }
 
 
@@ -436,7 +400,6 @@ def test_default_system_prompts_stay_within_their_token_caps():
 
 ALLOWED_IN_PROMPT = {
     "approve": "CLI brains need the name of the approval gate for an irreversible outward action.",
-    "computer": "Identifies whose computer the speaker may operate.",
     "click": "Mermaid reply format forbids click handlers.",
 }
 
@@ -464,8 +427,7 @@ async def test_default_system_prompts_keep_tool_instructions_in_descriptions(tmp
     names.update(tool.name for tool in media.offered())
     for speaker in (RAPHAEL, Speaker(id=1), Speaker(id=2, capabilities=frozenset({"chief"}))):
         names.update(dict(definitions_for(speaker)))
-        names.update(take_snapshot(media, speaker=speaker, team=TEAM_TOOLS, interactive=True,
-                                   owner_screen=True, memory=True).catalog())
+        names.update(take_snapshot(media, speaker=speaker, team=TEAM_TOOLS, interactive=True, memory=True).catalog())
     vm = SimpleNamespace(machine=tmp_path, settings=None)
     docker = VmTools(None, vm, attachments=None)
     docker._catalog(SimpleNamespace(key="probe", container=""), offline_catalog())

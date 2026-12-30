@@ -3,7 +3,7 @@ from contextlib import closing
 
 import pytest
 
-from agent.conftest import FakeActions, FakeOpenRouter
+from agent.conftest import FakeOpenRouter
 from agent.test_narration import chat, typed
 from agent.test_service import Rig as AgentRig
 from harness_kit import Wait
@@ -31,7 +31,7 @@ async def pair(make_rig, tmp_path):
     rig = make_rig()
     members = MembersService(rig.conn, tmp_path, background=rig.service, now_ms=rig.wall)
     rooms = RoomsService(rig.conn, members=members, background=rig.service)
-    agent = AgentRig(rig.conn, FakeOpenRouter(), FakeActions(), team=members, background=rig.service)
+    agent = AgentRig(rig.conn, FakeOpenRouter(), team=members, background=rig.service)
     rig.service.use_team(members, agent.service.team_tool)
     try:
         yield rig, agent, members, rooms

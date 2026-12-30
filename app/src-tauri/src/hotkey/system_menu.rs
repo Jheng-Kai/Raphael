@@ -31,7 +31,7 @@ impl Guard {
 
     pub(super) fn install(self: &Arc<Self>, window: &tauri::WebviewWindow) {
         let Ok(hwnd) = window.hwnd() else {
-            log::warn!("could not get the window handle for the quick-ask system menu guard");
+            log::warn!("could not get the window handle for the spoken question system menu guard");
             return;
         };
         if !unsafe { self.attach(hwnd) } {
@@ -107,7 +107,7 @@ unsafe extern "system" fn window_proc(
     } else if message == WM_SYSCOMMAND
         && unsafe { &*guard }.blocks_menu(command, key, held_modifiers)
     {
-        log::debug!("quick ask: suppressed the Alt+Space system menu");
+        log::debug!("spoken question: suppressed the Alt+Space system menu");
         return LRESULT(0);
     }
     unsafe { DefSubclassProc(hwnd, message, command, key) }

@@ -11,8 +11,7 @@ During creation or a participants or roles update, try a second submit, changing
 ## Room cards, side-thread pages and the composer's voice (R-ROOM-15, R-ROOM-16, R-COMPOSER-02)
 
 - `mountConversationCardActions` (rooms and side threads) sends pairing, template, computer-suggestion and bot-link buttons
-  through `chatCardAction`, a failed connection's settings button to the connection settings, and a computer run's
-  permission (`data-source="run"`) to `permissionAnswer`. Other permission cards are drawn with their buttons off in a room
+  through `chatCardAction`, and a failed connection's settings button to the connection settings. Permission cards are drawn with their buttons off in a room
   (`conversationCardsHTML`), since the room's background question list answers them. A computer suggestion whose setup
   needs the container engine installed is only passed to the core.
 - Retry on a key that failed to save focuses its field, the key still in it, so it can be checked with the eye and fixed.

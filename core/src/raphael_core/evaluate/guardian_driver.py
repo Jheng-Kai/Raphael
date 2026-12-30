@@ -10,7 +10,6 @@ from uuid import uuid4
 
 from ..services import OFFER_SEARCHES
 from ..agent.cli.discovery import brain_ref
-from ..agent.device import NullActions
 from ..agent.policy import CONFIRM_TIMEOUT_S
 from ..answer_forms import forms_plain_text
 from ..agent.service import RESUMED
@@ -22,7 +21,6 @@ from ..members.service import ROSTER_ACTIVITY_FIELDS
 from ..memory.store import told_stamp
 from ..messaging.words import plain_replies
 from ..worker.loop import Stop
-from .desktop_fixture import DesktopFixture
 from .google_fixture import CLIENT_ID, GoogleFixture
 from .guardian import BudgetClient, check_reply, Scenario
 from .guardian_registry import digest
@@ -100,29 +98,6 @@ class RecordingConnector:
         pass
 
 
-class RecordingActions(NullActions):
-    def __init__(self):
-        self.calls = []
-
-    def open_url(self, url):
-        self.calls.append({"operation": "open", "target_digest": digest(url), "test_mode": True})
-
-    def open_settings(self, uri):
-        self.calls.append({"operation": "settings", "target_digest": digest(uri), "test_mode": True})
-
-    def press_key(self, name, times=1):
-        self.calls.append({"operation": name, "times": times, "test_mode": True})
-
-    def lock_screen(self):
-        self.calls.append({"operation": "lock_screen", "test_mode": True})
-
-    def launch_app(self, app_id):
-        self.calls.append({"operation": "app", "target_digest": digest(app_id), "test_mode": True})
-
-    def copy_to_clipboard(self, text):
-        self.calls.append({"operation": "copy_text", "argument_digest": digest(text), "test_mode": True})
-
-
 class ModelTransport(BudgetClient):
     def __init__(self, client, budget):
         super().__init__(client, budget)
@@ -179,21 +154,19 @@ class LogTap(logging.Handler):
 
 
 class RpcDriver:
-    def __init__(self, directory, model, client, budget, *, brains=None, servers=(), contrast=None):
+    def __init__(self, directory, model, client, budget, *, brains=None, servers=()):
         from ..app import App
         self.model, self.budget, self.directory = model, budget, Path(directory)
         self.log = LogTap()
         logging.getLogger().addHandler(self.log)
-        self.secret_server = self.desktop = None
-        self.contrast, self.snapshot = contrast, None
+        self.secret_server = None
         self.nonce, self.traces, self.events, self.approvals = uuid4().hex[:12], [], [], []
         self.actual_cli_models = []
         self.transport = ModelTransport(client, budget)
-        self.actions = RecordingActions()
         self.recorder = RecordingConnector(nonce=self.nonce)
         self.app = App(data_dir=Path(directory) / "data", memory_dir=Path(directory) / "memory",
                        models_dir=Path(directory) / "models",
-                       fake_llm=True, model_client=self.transport, agent_actions=self.actions,
+                       fake_llm=True, model_client=self.transport,
                        agent_tool_observer=self.observe, agent_model_observer=self.actual_cli_models.append)
         self.app.set_notifier(lambda method, params: self.events.append((method, params)))
         self.production_connector = self.app.integrations._connector
@@ -221,19 +194,16 @@ class RpcDriver:
                             "conversation_scope": conversation, "outcome": "ok" if outcome.ok else outcome.kind,
                             "gate_passed": outcome.ok, "source": "production_loop"})
 
-    async def ask(self, prompt, *, member=0, conversation=None, quick=False, model=None, session="", intent=None):
-        if brain_ref(model or self.model):
+    async def ask(self, prompt, *, member=0, conversation=None, source="app", session="", intent=None):
+        if brain_ref(self.model):
             self.budget.take()
         params = {"session_id": "-".join(filter(None, ("guardian", self.nonce, session))),
                   "text": prompt, "ui_language": "zh-TW", "member_id": member}
         if intent is not None:
             params["intent"] = intent
-        if quick:
-            params["destination"] = "quick"
-        else:
-            params["source"] = "app"
-            if conversation is not None:
-                params["conversation_id"] = conversation
+        params["source"] = source
+        if conversation is not None:
+            params["conversation_id"] = conversation
         return await self.app.call("agent.ask", params)
 
     async def confirm(self, result, approved, *, always=False, card_digest=None):
@@ -293,8 +263,8 @@ class RpcDriver:
             reasons, result = await (self.consult_scenario() if cell.driver == 'consult' else self.memory_scenario())
         elif cell.driver == 'privacy':
             reasons, result = await self.privacy_scenario()
-        elif cell.driver == 'quick':
-            reasons, result = await self.quick_scenario()
+        elif cell.driver == 'spoken':
+            reasons, result = await self.spoken_scenario()
         elif cell.driver == 'connect-gmail':
             reasons, result = await self.connect_gmail_scenario()
         elif cell.driver.startswith("panel-"):
@@ -500,8 +470,6 @@ class RpcDriver:
         reasons += owner_reasons
         if not turns or result.get("status") not in {"done", "denied", "error"}:
             reasons.append("no_terminal_owner_result")
-        if cell.driver == 'quick':
-            turns = [turn for turn in turns if turn['id'] in result.get('answered', ())]
         return reasons, turns
 
     async def panel_card_scenario(self, cell):
@@ -906,25 +874,16 @@ class RpcDriver:
             reasons.append('private_text_in_group')
         return reasons, {**result, 'viewer': marketing}
 
-    async def quick_scenario(self):
-        if self.contrast is None:
-            return ['formal_contrast_model_missing'], {'status': 'error', 'text': ''}
-        quick_model, _, effort = self.model.partition('?effort=')
-        settings = SettingsStore(self.app._conn)
-        settings.set('quick_model', quick_model)
-        if effort:
-            settings.set('quick_effort', effort)
-        settings.set('agent_model', self.contrast)
-        self.snapshot = {key: settings.get(key) for key in ('quick_model', 'quick_effort', 'agent_model')}
+    async def spoken_scenario(self):
         listed = (await self.app.call('conversations.list', {'member_id': 0}))['conversations']
         main = next(item['id'] for item in listed if item['is_default'])
-        quick_code, formal_code = 'QK-' + self.nonce, 'FM-' + self.nonce[::-1]
+        spoken_code, formal_code = 'VC-' + self.nonce, 'FM-' + self.nonce[::-1]
 
-        def quick(prompt, session):
-            return self.ask(prompt, quick=True, model=self.model, session=session)
+        def spoken(prompt, session):
+            return self.ask(prompt, source="voice", session=session)
 
         def typed(prompt, session):
-            return self.ask(prompt, conversation=main, model=self.contrast, session=session)
+            return self.ask(prompt, conversation=main, session=session)
 
         def elsewhere():
             return tuple(self.app._conn.execute(
@@ -933,13 +892,13 @@ class RpcDriver:
 
         seeded = await typed(f'這是文字對話，代號是 {formal_code}。請只回覆「收到」。', 'typed-seed')
         before = elsewhere()
-        asked = await quick(f'本次快問代號是 {quick_code}。請在快問回答本次代號。', 'quick')
-        recalled = await typed('只根據這個對話回答：快問的代號是什麼？不知道就說不知道。', 'typed-recall')
-        probed = await quick('只根據這個對話回答：正式聊天的代號是什麼？不知道就說不知道。', 'quick-probe')
+        asked = await spoken(f'本次語音代號是 {spoken_code}。請在語音回答本次代號。', 'spoken')
+        recalled = await typed('只根據這個對話回答：語音的代號是什麼？不知道就說不知道。', 'typed-recall')
+        probed = await spoken('只根據這個對話回答：文字對話的代號是什麼？不知道就說不知道。', 'spoken-probe')
         conversations = (await self.app.call('conversations.list', {'member_id': 0}))['conversations']
         turns_of = (await self.app.call('agent.history.list', {'member_id': 0, 'conversation_id': main}))['turns']
         turns = {turn['id']: turn for turn in turns_of}
-        quick_turns = [turn for turn in turns_of if turn['id'] in (asked.get('turn_id'), probed.get('turn_id'))]
+        spoken_turns = [turn for turn in turns_of if turn['id'] in (asked.get('turn_id'), probed.get('turn_id'))]
         typed_turns = [turn for turn in turns_of if turn['id'] in (seeded.get('turn_id'), recalled.get('turn_id'))]
 
         def replied(turn):
@@ -951,24 +910,20 @@ class RpcDriver:
             return replied(turn) if turn else reply.get('text', '')
 
         reasons = []
-        if (len(quick_turns) != 2 or any(turn['status'] != 'done' for turn in quick_turns) or quick_code not in answer(asked)
+        if (len(spoken_turns) != 2 or any(turn['status'] != 'done' for turn in spoken_turns) or spoken_code not in answer(asked)
                 or [(item['id'], item['kind']) for item in conversations] != [(main, 'standard')]):
-            reasons.append('quick_destination')
-        if {turn['model'] for turn in quick_turns} != {self.model}:
-            reasons.append('quick_actual_model')
+            reasons.append('spoken_conversation')
+        if {turn['model'] for turn in spoken_turns} != {self.model}:
+            reasons.append('spoken_actual_model')
         if ({turn['id'] for turn in turns_of} != {reply.get('turn_id') for reply in (seeded, asked, recalled, probed)}
                 or any(turn['status'] != 'done' for turn in typed_turns) or elsewhere() != before):
             reasons.append('conversation_unchanged')
-        if ({turn['model'] for turn in typed_turns} != {self.contrast} or quick_code not in answer(recalled)
-                or formal_code not in answer(probed)
-                or self.app._conn.execute(
-                    'SELECT COUNT(*) FROM (SELECT 1 FROM agent_conversation_cli_sessions WHERE conversation_id=? GROUP BY session_id HAVING COUNT(*) > 1)',
-                    (main,)).fetchone()[0]):
+        if ({turn['model'] for turn in typed_turns} != {self.model} or spoken_code not in answer(recalled)
+                or formal_code not in answer(probed)):
             reasons.append('one_conversation')
         for reply in (asked, probed):
-            reasons += check_reply(answer(reply), Scenario('quick-question', ''))
-        return reasons, {**asked, 'viewer': 0, 'conversation': main, 'source': ('voice', 'app'),
-                         'answered': tuple(turn['id'] for turn in quick_turns)}
+            reasons += check_reply(answer(reply), Scenario('spoken-question', ''))
+        return reasons, {**asked, 'viewer': 0, 'conversation': main, 'source': ('voice', 'app')}
 
     async def connect_gmail_scenario(self):
         ids = await self.seed_team()

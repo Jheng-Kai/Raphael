@@ -262,7 +262,7 @@ pub(crate) fn require_main(webview: &Webview) -> Result<(), String> {
     ensure_caller(webview.label(), crate::MAIN_WINDOW)
 }
 
-const FLOATING_CONTROL_WINDOWS: &[&str] = &[crate::OVERLAY_WINDOW, "learned"];
+const FLOATING_CONTROL_WINDOWS: &[&str] = &["learned"];
 fn floating_controls_allowed(label: &str) -> bool {
     FLOATING_CONTROL_WINDOWS.contains(&label)
 }
@@ -944,14 +944,6 @@ pub fn typed_attachments(attachments: Option<Vec<Value>>) -> Result<Vec<Value>, 
     Ok(attachments)
 }
 
-pub fn typed_quick(destination: Option<&str>) -> Result<bool, String> {
-    match destination {
-        None => Ok(false),
-        Some(crate::dictation::QUICK_DESTINATION) => Ok(true),
-        Some(_) => Err("invalid destination".to_owned()),
-    }
-}
-
 pub fn typed_quote(quote: Option<Value>) -> Result<Option<Value>, String> {
     let Some(quote) = quote else {
         return Ok(None);
@@ -983,14 +975,12 @@ pub async fn agent_ask_text(
     resume_turn_id: Option<u64>,
     quote: Option<Value>,
     conversation_id: Option<u64>,
-    destination: Option<String>,
     intent: Option<String>,
 ) -> Result<(), String> {
     require_main(&webview)?;
     if request_id.as_deref().is_some_and(|id| !is_question_id(id)) {
         return Err("invalid request id".to_owned());
     }
-    let quick = typed_quick(destination.as_deref())?;
     let attachments = typed_attachments(attachments)?;
     let quote = typed_quote(quote)?;
     let text = typed_question_with(&text, !attachments.is_empty() || resume_turn_id.is_some())?;
@@ -1010,7 +1000,6 @@ pub async fn agent_ask_text(
             resume_turn_id,
             quote,
             conversation_id,
-            quick,
         })
         .map_err(|_| "拉斐爾正在忙，請稍後再問".to_owned())?;
     match turn.await {
@@ -1104,7 +1093,6 @@ pub fn agent_question_answer(
             id,
             typed,
             approved,
-            in_app: true,
             always: approved && always == Some(true),
             drafts: if approved { drafts } else { None },
             groups: if approved { groups } else { None },
@@ -1134,7 +1122,7 @@ fn whole(value: &Value) -> Option<u64> {
 
 fn model_role(value: &serde_json::Value) -> Option<String> {
     let role = value.as_str()?;
-    matches!(role, "answer" | "quick" | "cleanup" | "stt").then(|| role.to_owned())
+    matches!(role, "answer" | "cleanup" | "stt").then(|| role.to_owned())
 }
 
 pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<MainEvent> {
@@ -1284,7 +1272,7 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
         "models.filled" => {
             let source = params.get("source")?.as_str()?;
             let roles = params.get("roles")?.as_array()?;
-            if !(1..=200).contains(&source.chars().count()) || !(1..=4).contains(&roles.len()) {
+            if !(1..=200).contains(&source.chars().count()) || !(1..=3).contains(&roles.len()) {
                 return None;
             }
             let roles = roles.iter().map(model_role).collect::<Option<Vec<_>>>()?;
@@ -1490,58 +1478,6 @@ async fn change_device_settings<E: Effects>(
     Ok(new)
 }
 
-pub async fn allow_computer_app(app: &AppHandle, exe: &str, name: &str) -> Result<(), String> {
-    let entry = crate::device_settings::ComputerApp {
-        exe: exe.to_owned(),
-        name: crate::computer::policy::clean(name, 60),
-    };
-    if !entry.is_valid() {
-        return Err("this app cannot be kept".to_owned());
-    }
-    let store = app
-        .try_state::<DeviceStore>()
-        .ok_or("the device settings are not loaded")?;
-    let effects = AppEffects { app: app.clone() };
-    change_device_settings(&store, &effects, |now| {
-        let mut apps = now.computer_apps.clone();
-        if apps.iter().any(|known| known.exe == entry.exe) {
-            return Ok(json!({}));
-        }
-        apps.push(entry);
-        Ok(json!({ "computer_apps": apps }))
-    })
-    .await?;
-    Ok(())
-}
-
-pub async fn remove_computer_app<E: Effects>(
-    store: &DeviceStore,
-    effects: &E,
-    exe: &str,
-) -> Result<DeviceSettings, String> {
-    change_device_settings(store, effects, |now| {
-        let apps: Vec<_> = now
-            .computer_apps
-            .iter()
-            .filter(|known| known.exe != exe)
-            .cloned()
-            .collect();
-        Ok(json!({ "computer_apps": apps }))
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn device_computer_app_remove(
-    app: AppHandle,
-    webview: Webview,
-    store: State<'_, DeviceStore>,
-    exe: String,
-) -> Result<DeviceSettings, String> {
-    require_main(&webview)?;
-    remove_computer_app(&store, &AppEffects { app }, &exe).await
-}
-
 #[tauri::command]
 pub async fn device_settings_get(
     webview: Webview,
@@ -1700,7 +1636,6 @@ pub fn window_hotkey(
     kind: Option<WindowHotkey>,
     member_id: Option<u64>,
     conversation_id: Option<u64>,
-    destination: Option<String>,
     composer: Option<voice::Composer>,
 ) -> Result<(), String> {
     require_main(&webview)?;
@@ -1710,7 +1645,6 @@ pub fn window_hotkey(
         kind,
         member_id,
         conversation_id,
-        destination,
         composer,
     )
 }
@@ -1743,7 +1677,7 @@ pub fn overlay_rehearse(
     let overlay = app
         .try_state::<Arc<Overlay>>()
         .ok_or("the overlay is not running")?;
-    crate::overlay::OverlayApi::say(overlay.inner().as_ref(), &prefix, &text);
+    overlay.say(&prefix, &text);
     Ok(())
 }
 
@@ -1782,7 +1716,7 @@ pub fn mic_access(webview: Webview) -> Result<MicAccess, String> {
     }
 }
 
-const OPENABLE_LINKS: [&str; 10] = [
+const OPENABLE_LINKS: [&str; 9] = [
     "https://t.me/BotFather",
     "https://api.slack.com/apps",
     "https://discord.com/developers/applications",
@@ -1791,7 +1725,6 @@ const OPENABLE_LINKS: [&str; 10] = [
     "ms-settings:privacy-microphone",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-    "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
 ];
 
@@ -2565,10 +2498,8 @@ mod tests {
 
     #[test]
     fn floating_controls_are_allowlisted_only_for_their_own_passive_windows() {
-        for label in ["overlay", "learned"] {
-            assert!(floating_controls_allowed(label));
-        }
-        for label in ["main", "worker", "", "other"] {
+        assert!(floating_controls_allowed("learned"));
+        for label in ["overlay", "main", "worker", "", "other"] {
             assert!(!floating_controls_allowed(label));
         }
     }
@@ -2638,7 +2569,6 @@ mod tests {
                 "clipboard_text",
                 "copy_attachment",
                 "core_call",
-                "device_computer_app_remove",
                 "device_settings_get",
                 "device_settings_set",
                 "floating_controls",
@@ -2726,15 +2656,6 @@ mod tests {
             json!({"text":"x".repeat(20_001), "author":"Teacher"}),
         ] {
             assert!(typed_quote(Some(bad)).is_err());
-        }
-    }
-
-    #[test]
-    fn a_typed_question_names_the_quick_destination_or_none() {
-        assert_eq!(typed_quick(None), Ok(false));
-        assert_eq!(typed_quick(Some("quick")), Ok(true));
-        for bad in ["", "Quick", "formal", "main"] {
-            assert!(typed_quick(Some(bad)).is_err(), "{bad}");
         }
     }
 
@@ -3322,7 +3243,6 @@ mod tests {
         for pane in [
             "Privacy_Microphone",
             "Privacy_Accessibility",
-            "Privacy_ListenEvent",
             "Privacy_ScreenCapture",
         ] {
             let url = format!("x-apple.systempreferences:com.apple.preference.security?{pane}");
@@ -3473,13 +3393,13 @@ mod tests {
             )
         };
         assert_eq!(
-            filled("Local", vec!["quick"]),
+            filled("Local", vec!["answer"]),
             Some(MainEvent::ModelsFilled {
                 source: "Local".into(),
-                roles: vec!["quick".into()]
+                roles: vec!["answer".into()]
             })
         );
-        assert_eq!(filled("", vec!["quick"]), None);
+        assert_eq!(filled("", vec!["answer"]), None);
         assert_eq!(filled("Local", vec![]), None);
         assert_eq!(filled("Local", vec!["agent"]), None);
         assert_eq!(filled("Local", vec!["stt", "stt"]), None);
@@ -4908,33 +4828,6 @@ mod tests {
             changed(json!({"ui_language": "en", "microphone": "x", "autostart": false}));
         assert!(apply_changes(&fake, &old, &new).await.is_err());
         assert!(!fake.done().contains(&"tray_menu".to_owned()));
-    }
-
-    #[tokio::test]
-    async fn always_allowed_apps_removed_at_once_are_all_gone() {
-        let app = |exe: &str| crate::device_settings::ComputerApp {
-            exe: exe.to_owned(),
-            name: exe.trim_end_matches(".exe").to_owned(),
-        };
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("device.json");
-        let settings = DeviceSettings {
-            computer_apps: vec![app("a.exe"), app("b.exe"), app("c.exe")],
-            ..DeviceSettings::default()
-        };
-        let store = DeviceStore::new(path.clone(), settings);
-        let fake = Fake::default();
-        let (first, second) = tokio::join!(
-            remove_computer_app(&store, &fake, "a.exe"),
-            remove_computer_app(&store, &fake, "b.exe"),
-        );
-        assert!(first.is_ok() && second.is_ok());
-        assert_eq!(store.get().await.computer_apps, [app("c.exe")]);
-        assert_eq!(DeviceSettings::load(&path).computer_apps, [app("c.exe")]);
-        let same = remove_computer_app(&store, &fake, "nothing.exe")
-            .await
-            .unwrap();
-        assert_eq!(same.computer_apps, [app("c.exe")]);
     }
 
     #[tokio::test]

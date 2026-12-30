@@ -333,18 +333,7 @@ def _web(key, arguments, language):
     return _facts("web", "web_search", target=_text(arguments.get("query", "")), **_fields(arguments))
 
 
-def _device(name, args, target, summary):
-    if name in ("computer_use_app", "computer_open", "open"):
-        app = target or args.get("app") or args.get("name") or args.get("target")
-        return _facts("computer", "use" if name == "computer_use_app" else "open", target=_text(app or ""),
-                      **_fields({key: value for key, value in args.items() if value != app}))
-    if name in ("computer_act", "computer_act_final"):
-        fields = [{"label": "action", "value": _text(summary)}]
-        if args.get("text"):
-            fields.append({"label": "content", "value": _text(args["text"])})
-        return _facts("computer", "computer", target=_text(target), fields=fields)
-    if name == "computer":
-        return _facts("computer", "computer", **_fields(args))
+def _device(args, target, summary):
     return _facts("computer", "computer", target=_text(target), **_fields(args or {"request": summary}))
 
 
@@ -374,7 +363,7 @@ def card_facts(key, arguments, *, gate, language="en", team=None, tool=None, rea
         flags = gate.command_facts(key, arguments)
         if "delete" in flags and path:
             return _file(key, native, "delete_file", gate, placed)
-        return _device(key, native, arguments.get("operation", ""), summary)
+        return _device(native, arguments.get("operation", ""), summary)
     computer = key.startswith(("mcp:computer/", "mcp:computer-host-")) or gate.is_vm_tool(key)
     if key == "mcp:local/local_exec" or (computer and name == "vm_exec"):
         return _command(key, arguments, gate, folder)
@@ -387,7 +376,7 @@ def card_facts(key, arguments, *, gate, language="en", team=None, tool=None, rea
     if owner_file_tool(key) or computer:
         if name in _FILES:
             return _file(key, arguments, _FILES[name], gate, placed)
-        return _device(name, arguments, target, summary)
+        return _device(arguments, target, summary)
     if key.startswith("mcp:"):
         return _connected(key, arguments, gate, tool, record, descriptor, reason, language)
-    return _device(key, arguments, target, summary)
+    return _device(arguments, target, summary)

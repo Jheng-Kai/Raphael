@@ -33,7 +33,7 @@ from ..agent.history import VOICE, AgentHistory, Turn, silent_sql
 from ..agent.permissions import plugin_question
 from ..agent.card_facts import card_facts
 from .question_view import show_approval
-from ..agent.side_place import panel_id
+from ..agent.side_place import lane, panel_id
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.progress_updates import ProgressUpdates
@@ -69,7 +69,6 @@ from ..brain.windows import known_window
 from ..clock import wall_clock_ms
 from ..failures import Failure, KINDS as FAILURE_KINDS
 from ..members.activity import Activity, current, member_turn
-from ..members.store import notification_enabled
 from ..protocol import BUSY, INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..memory.store import UNCONFIRMED, MemorySnapshot
 from ..messaging.words import compose
@@ -558,24 +557,24 @@ class BackgroundService(Alarms):
             self._history.add_message(task.turn_id, "media", json.dumps(payload, ensure_ascii=False))
             self._changed(task.id, RUNNING)
 
-    def _running_in(self, member_id, conversation_id):
+    def _running_in(self, member_id, conversation_id, chat=None):
         for task_id, run in list(self._runs.items()):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (task and task.state == RUNNING and task.room_id is None and origin is not None and origin.lane == (member_id, conversation_id) and not self._history.silent(origin.id)):
+            if (task and task.state == RUNNING and task.room_id is None and origin is not None and origin.lane == lane(member_id, conversation_id, chat) and not self._history.silent(origin.id)):
                 yield run
 
-    def _waiting_in(self, member_id, conversation_id):
+    def _waiting_in(self, member_id, conversation_id, chat=None):
         for paused in list(self._paused.values()):
             task = self._store.get(paused.task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (paused.answer is None and task and task.room_id is None and origin is not None and origin.lane == (member_id, conversation_id)):
+            if (paused.answer is None and task and task.room_id is None and origin is not None and origin.lane == lane(member_id, conversation_id, chat)):
                 yield paused
 
-    def joinable(self, member_id, conversation_id):
-        return any(self._running_in(member_id, conversation_id)) or any(self._waiting_in(member_id, conversation_id))
+    def joinable(self, member_id, conversation_id, chat=None):
+        return any(self._running_in(member_id, conversation_id, chat)) or any(self._waiting_in(member_id, conversation_id, chat))
 
-    def _holding(self, member_id, conversation_id):
+    def _holding(self, member_id, conversation_id, chat=None):
         live = [*self._runs, *self._active, *(task_id for task_id, paused in self._paused.items() if paused.answer is None)]
         live += [row[0] for row in self._metrics_conn.execute(
             "SELECT w.id FROM worker_tasks w JOIN agent_turns t ON t.id=w.turn_id WHERE t.member_id=? AND w.room_id IS NULL"
@@ -584,12 +583,12 @@ class BackgroundService(Alarms):
         for task_id in dict.fromkeys(live):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (task and task.room_id is None and origin is not None and origin.lane == (member_id, conversation_id) and not self._history.silent(origin.id)):
+            if (task and task.room_id is None and origin is not None and origin.lane == lane(member_id, conversation_id, chat) and not self._history.silent(origin.id)):
                 held.append(task_id)
         return held
 
-    def busy(self, member_id, conversation_id):
-        return self.out(member_id) or bool(self._holding(member_id, conversation_id))
+    def busy(self, member_id, conversation_id, chat=None):
+        return not chat and self.out(member_id) or bool(self._holding(member_id, conversation_id, chat))
 
     def out(self, member_id) -> bool:
         return self._metrics_conn.execute(
@@ -597,9 +596,9 @@ class BackgroundService(Alarms):
             " AND t.scope='private' AND w.room_id IS NULL AND w.state IN ('queued','running','waiting') LIMIT 1",
             (member_id,)).fetchone() is not None
 
-    async def stop_conversation(self, member_id, conversation_id) -> bool:
-        cancelled = self.cancel_conversation_alarm(member_id, conversation_id)
-        held = self._holding(member_id, conversation_id)
+    async def stop_conversation(self, member_id, conversation_id, chat=None) -> bool:
+        cancelled = self.cancel_conversation_alarm(member_id, conversation_id, chat)
+        held = self._holding(member_id, conversation_id, chat)
         if not held:
             return cancelled
         self._store.mark_tasks_stopping(held)
@@ -614,8 +613,8 @@ class BackgroundService(Alarms):
         if task is None or task.room_id is not None or self.conversation_free is None or self._closing:
             return
         origin = self._history.get(task.turn_id) if task.turn_id else None
-        if origin is not None and origin.conversation_id is not None and not origin.chat_id:
-            self.conversation_free((origin.member_id, origin.conversation_id))
+        if origin is not None and origin.conversation_id is not None:
+            self.conversation_free(origin.lane)
         if task.member_id and (origin is None or origin.member_id != task.member_id):
             for row in self._metrics_conn.execute(
                     "SELECT id FROM worker_tasks WHERE member_id=? AND state='waiting'", (task.member_id,)).fetchall():
@@ -636,13 +635,13 @@ class BackgroundService(Alarms):
         return dataclasses.replace(turn, member_id=performer(turn), peer_id=None,
                                    conversation_id=self._main_conversation(performer(turn)))
 
-    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
-        for run in self._running_in(member_id, conversation_id):
+    async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False, chat=None):
+        for run in self._running_in(member_id, conversation_id, chat):
             if await self._steer_run(run, text, ticket, harness_note=harness_note):
                 return True
         if ticket is None:
             return False
-        for paused in self._waiting_in(member_id, conversation_id):
+        for paused in self._waiting_in(member_id, conversation_id, chat):
             if paused.task_id in self._cli_loops:
                 if not await self._steer_run(paused.run, text, ticket):
                     continue
@@ -683,12 +682,12 @@ class BackgroundService(Alarms):
     def words_held(self) -> set[int]:
         return set(self._handed)
 
-    def unacknowledged_steers(self, member_id, conversation_id) -> tuple[int, ...]:
+    def unacknowledged_steers(self, member_id, conversation_id, chat=None) -> tuple[int, ...]:
         tickets = []
         for task_id, loop in self._cli_loops.items():
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if origin is not None and origin.member_id == member_id and origin.conversation_id == conversation_id:
+            if origin is not None and origin.lane == lane(member_id, conversation_id, chat):
                 tickets.extend(loop.unacknowledged_steers())
         return tuple(tickets)
 
@@ -708,7 +707,7 @@ class BackgroundService(Alarms):
         task = self._store.get(task_id)
         turn = self._history.get(task.turn_id) if task and task.turn_id else None
         if turn is not None and self.owner_steer_refused is not None:
-            self.owner_steer_refused(ticket, (turn.member_id, turn.conversation_id))
+            self.owner_steer_refused(ticket, turn.lane)
 
     def _restore_steers(self, turn_id, messages):
         included = {message.get("owner_ticket") for message in messages}
@@ -1104,7 +1103,6 @@ class BackgroundService(Alarms):
             "owner_questions.bring": self._bring_owner,
             "background.waiting.list": self._waiting_list,
             "worker.rerun": self._rerun,
-            "worker.announce_pending": self._announce_pending,
             "background.questions.list": self._questions_list,
             "background.answer": self._answer,
         }.items():
@@ -1176,7 +1174,7 @@ class BackgroundService(Alarms):
 
         try:
             if approval is None:
-                self._gate.check(Action(name, arguments), None, worker=True)
+                self._gate.check(Action(name, arguments), None)
             else:
                 self._gate.check_for(action or approval.action, name, arguments, approval)
         except (NotApproved, UnknownTool):
@@ -1700,31 +1698,6 @@ class BackgroundService(Alarms):
             logger.warning("Could not read the tasks for the assistant: %s", type(exc).__name__)
             return []
 
-    async def _announce_pending(self, params: dict) -> dict:
-        self.announce_pending()
-        return {}
-
-    def announce_pending(self) -> None:
-        try:
-            pending = [task for task in self._store.unannounced() if not task.quiet]
-            self._store.mark_announced()
-        except sqlite3.Error as exc:
-            logger.warning("Could not read the unreported tasks: %s", type(exc).__name__)
-            return
-        if not pending or pending[0].id in self._discarded:
-            return
-        task = pending[0]
-        self._notify(
-            "worker.report",
-            {
-                "task_id": task.id,
-                "state": task.state,
-                "notify": notification_enabled(self._metrics_conn, task.member_id),
-                "prefix": task.report_prefix or "",
-                "text": task.report_text or "",
-            },
-        )
-
     def clear(self) -> list[asyncio.Task]:
         try:
             self._paused.clear()
@@ -1799,6 +1772,12 @@ class BackgroundService(Alarms):
             return self._store.get(task_id)
         except sqlite3.Error:
             return None
+
+    def task_of_turn(self, turn_id: int) -> Task | None:
+        return self._store.for_turns([turn_id]).get(turn_id)
+
+    def steps(self, task_id: int) -> list:
+        return self._store.steps(task_id)
 
     @property
     def running(self) -> bool:
@@ -2163,8 +2142,8 @@ class BackgroundService(Alarms):
             attachment_store=self._attachment_store,
             artifact=lambda payload: self._artifact(task, payload),
         )
-        run.generation = task.generation
-        run.told_by_member = delegated
+        run.generation, run.told_by_member = task.generation, delegated
+        run.asked_here = self._asked_here(task)
         run.ended_work = lambda: self.ended_work(("task", task.id))
         run.waits.unread = lambda: bool(self._unread_words(run))
         asked = self._history.get(task.source_turn_id) if delegated else None
@@ -2813,22 +2792,9 @@ class BackgroundService(Alarms):
                 "prefix": prefix,
                 "text": text,
                 "expires_at_ms": question.expires_at_ms,
-                "notify": notification_enabled(self._metrics_conn, member_id),
-                "notice": {"prefix": PREFIXES[language].notice, "text": self._notice(language, member_id)},
             },
         )
         self._changed(task.id, WAITING, ending=True)
-
-    def _notice(self, language: str, member_id: int) -> str:
-        name = None
-        if member_id and self._member_name is not None:
-            try:
-                name = self._member_name(member_id)
-            except Exception:
-                name = None
-        if name:
-            return phrase(language, "worker_waiting", member=name)
-        return phrase(language, "worker_waiting_self")
 
     def _closed(self, paused: _Paused, state: str) -> None:
         self._notify(
@@ -2890,7 +2856,6 @@ class BackgroundService(Alarms):
     async def _waiting_list(self, params: dict) -> dict:
         waiting = sorted([*self.waiting_questions(), *self.owner_questions.pending()], key=lambda question: question.get("created_at_ms") or 0)
         return {"waiting": [{"id": question["id"], "member_id": question["member_id"], "room_id": question.get("room_id"),
-                             "notify": notification_enabled(self._metrics_conn, question["member_id"]),
                              "member_name": (self._member_name(question["member_id"]) if self._member_name and question["member_id"] else None) or ""}
                             for question in waiting]}
 
@@ -3603,8 +3568,7 @@ class BackgroundService(Alarms):
         if not task.quiet and not silent:
             self._notify(
                 "worker.report",
-                {"task_id": task.id, "state": state, "prefix": prefix, "text": fit_text(text, task.language)[0],
-                 "notify": notification_enabled(self._metrics_conn, task.member_id)},
+                {"task_id": task.id, "state": state, "prefix": prefix, "text": fit_text(text, task.language)[0]},
             )
         self._changed(task.id, state, ending=True)
         self._deliver_handoffs()

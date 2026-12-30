@@ -28,7 +28,6 @@ from raphael_core.brain.spend import SpendTracker
 from raphael_core.protocol import RpcError
 from raphael_core.router import Router
 
-from .conftest import decision
 from .test_plugins import calls, plugins  # noqa: F401
 from .test_service import make_rig  # noqa: F401
 

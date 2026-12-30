@@ -144,7 +144,7 @@ Mouse Back (XButton1), Mouse Forward (XButton2), left Alt+Left/Right and Command
 | First-run and replayed setup guide / welcome, tools, services, abilities | Return to the previous step within the guide. At the first step stay there. | Advance only to a guide step just left. |
 | Transient menus and popovers | Dismiss the top menu or popover only, as Escape does. Includes account and usage submenu, member/group/sidebar context, composer + and its submenus, slash/mention, reaction bar, link preview, message selection bar, dropdowns, actions, language/time zone. | While open, consume Forward. Dismissed transient menus are not destinations. |
 | Other sibling controls / library filters, categories, usage periods, emoji categories, room meeting views | Use the containing surface's action. Changing the sibling adds no step. | Restore the containing surface where supported. |
-| Native file and OS dialogs, external browser, separate dictation / quick overlay windows | They own their own input. The main-window place history is not used. | They own their own input. |
+| Native file and OS dialogs, external browser, separate dictation overlay windows | They own their own input. The main-window place history is not used. | They own their own input. |
 
 ## Verification
 

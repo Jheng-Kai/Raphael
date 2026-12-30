@@ -25,8 +25,7 @@ REMOVED = (
 
 def prompts(language="en"):
     return {
-        "reply": persona.member_system_prompt("answer", **FIELDS),
-        "narrated reply": persona.member_system_prompt("answer", narrated=True, **FIELDS),
+        "reply": persona.member_system_prompt(**FIELDS),
         "cli conversation": persona.cli_system_prompt(**FIELDS),
         "task": persona.member_worker_system_prompt(model_calls=20, tool_calls=40, **FIELDS),
         "cli task": persona.member_worker_system_prompt(model_calls=20, tool_calls=40, cli=True, **FIELDS),
@@ -80,7 +79,7 @@ def test_the_words_that_taught_the_boilerplate_are_gone(path):
 
 def test_a_gap_is_named_once_and_only_when_it_matters_for_every_speaker():
     assert ("look for the rest first; answer with what you have and name a gap left once, at the end, only if it matters"
-            in persona.system_prompt("answer"))
+            in persona.system_prompt())
 
 
 @pytest.mark.parametrize("path", ["task", "cli task", "chief's task"])
@@ -95,9 +94,8 @@ def test_a_task_opens_the_page_in_its_own_browser_before_looking_for_another_sou
 @pytest.mark.parametrize("path", list(prompts()))
 def test_every_member_prompt_puts_a_connected_apps_tools_before_the_browser_and_never_falls_back_silently(path):
     prompt = prompts()[path]
-    assert "Use a connected app's own tools before the browser or computer" in prompt
-    assert ("if they fail on a sign-in or an authorization, tell the owner the app needs signing in again, "
-            "never switch to the browser or computer silently") in prompt
+    assert "Use a connected app's own tools first" in prompt
+    assert "if sign-in or authorization fails, say so and never switch to the browser or computer silently" in prompt
 
 
 @pytest.mark.parametrize("path", ["task", "cli task", "chief's task"])
@@ -115,7 +113,7 @@ def test_a_task_reports_what_it_made_by_its_title_and_what_is_not_done_once():
 
 
 def test_the_chiefs_conversation_prompt_is_not_given_the_members_block():
-    assert "Doing the owner's work" not in persona.system_prompt("answer")
+    assert "Doing the owner's work" not in persona.system_prompt()
     assert "Doing the owner's work" not in persona.cli_system_prompt()
 
 

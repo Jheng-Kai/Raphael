@@ -13,15 +13,15 @@ import { patchThread } from "./thread-diff";
 import { carryMoved } from "./typed-carry";
 
 const api = vi.hoisted(() => ({
-  ownerQuestionAnswer: vi.fn(), permissionAnswer: vi.fn(), connectionProposal: vi.fn(),
+  ownerQuestionAnswer: vi.fn(), connectionProposal: vi.fn(),
   cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(), mailSend: vi.fn(), mailSave: vi.fn(), cardCancel: vi.fn(), core: vi.fn(),
 }));
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
 
 const cases = [
-  { name: "permission", send: api.permissionAnswer, action: '[data-act="perm-always"]',
-    html: permissionCardHTML({ id: "same", source: "run", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "one", always: true, state: "pending", expires_at_ms: 0 }) },
+  { name: "permission", send: api.core, action: '[data-act="perm-always"]',
+    html: permissionCardHTML({ id: "same", source: "routine", task_id: 7, kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "one", always: true, state: "pending", expires_at_ms: 0 }) },
   { name: "question", send: api.ownerQuestionAnswer, action: '[data-owner-option="Tuesday"]', stays: true,
     html: ownerQuestionHTML({ id: "same", task_id: 1, turn_id: 1, member_id: 1, kind: "ask_owner", card_id: "", question: "Day", options: ["Monday", "Tuesday"], free_text: true, state: "asked", result: null }) },
   { name: "connection", send: api.cardConnect, action: '[data-act="card-connect"]',

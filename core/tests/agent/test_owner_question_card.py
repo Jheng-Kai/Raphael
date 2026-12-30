@@ -193,12 +193,16 @@ async def test_the_answered_card_is_not_answered_again_and_a_new_question_can_be
     assert background.service.owner_questions.get(question["id"])["result"]["answer"] == "First thing"
 
 
-async def test_a_quick_question_in_the_other_conversation_leaves_the_card_waiting(wired, client):
+@pytest.mark.parametrize("composer", [True, False])
+async def test_a_spoken_message_answers_the_card_in_the_main_conversation(wired, client, composer):
     agent, background = wired
     _, question = await ask_card(agent, client, options=["Mail", "Notes"])
-    client.chats = [chat("Hello.")]
-    await agent.call("agent.ask", {"session_id": "quick-one", "text": "Hi there", "ui_language": "en", "source": "overlay", "destination": "quick"})
-    assert background.service.owner_questions.get(question["id"])["state"] == "asked"
+    background.client.replies = [report("Ok.")]
+    where = {"conversation_id": agent.service.conversations.main()} if composer else {}
+    reply = await agent.call("agent.ask", {"session_id": "spoken", "text": "Notes", "ui_language": "en", "source": "voice", **where})
+    assert reply["steered"] is True
+    await finish(background, question)
+    assert background.service.owner_questions.get(question["id"])["result"]["answer"] == "Notes"
 
 
 @pytest.mark.parametrize("text,answer", [("A, C", ["Mail", "Notes"]), ("b", ["Calendar"]), ("mail and notes", ["Mail", "Notes"]),

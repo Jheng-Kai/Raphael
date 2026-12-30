@@ -27,7 +27,6 @@ from ..retry_utils import CONNECT_TIMEOUT_S, provider_retry_after_seconds
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://openrouter.ai/api/v1"
-ALPHA_URL = "https://openrouter.ai/api/alpha"
 
 _APP_HEADERS = {"HTTP-Referer": "http://localhost/raphael", "X-OpenRouter-Title": "Raphael"}
 _TOKEN = re.compile(r"[\x21-\x7e]+")
@@ -58,15 +57,6 @@ class Completion:
 
 
 @dataclass
-class Decision:
-    answers: dict[str, Any]
-    cost_usd: float
-    latency_ms: int
-    model: str = ""
-    usage: Usage | None = field(default=None, repr=False)
-
-
-@dataclass
 class TextCompletion:
     text: str
     model: str
@@ -78,24 +68,6 @@ class TextCompletion:
     usage_known: bool = True
     usage: Usage | None = field(default=None, repr=False)
     finish_reason: str = ""
-
-
-@dataclass
-class ToolCall:
-    name: str
-    arguments: Any
-
-
-@dataclass
-class ToolPlan:
-    calls: list[ToolCall]
-    model: str
-    cost_usd: float
-    prompt_tokens: int
-    completion_tokens: int
-    latency_ms: int
-    usage_known: bool = True
-    usage: Usage | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -373,18 +345,6 @@ def _usage_of(body: Any) -> dict:
     return raw_usage if isinstance(raw_usage, dict) else {}
 
 
-def _to_decision(reply: _Reply) -> Decision:
-    answers = reply.body.get("answers") if isinstance(reply.body, dict) else None
-    if not isinstance(answers, dict):
-        raise _failure(reply.status, "bad_response", "The reply has no answers")
-    return Decision(
-        answers=answers,
-        cost_usd=_usage_cost(_usage_of(reply.body)),
-        latency_ms=reply.latency_ms,
-        usage=_chat_usage(_usage_of(reply.body)),
-    )
-
-
 _MAX_SOURCES = 5
 
 
@@ -436,45 +396,6 @@ def _to_text_completion(reply: _Reply, requested_model: str) -> TextCompletion:
         usage_known=body.get("_usage_known", _known_cost(usage)),
         usage=_chat_usage(usage),
         finish_reason=choice["finish_reason"] if isinstance(choice.get("finish_reason"), str) else "",
-    )
-
-
-def _to_tool_plan(reply: _Reply, requested_model: str) -> ToolPlan:
-    body = reply.body
-    choices = body.get("choices") if isinstance(body, dict) else None
-    choice = choices[0] if isinstance(choices, list) and choices else None
-    if not isinstance(choice, dict):
-        raise _failure(reply.status, "bad_response", "The reply has no choices")
-    if choice.get("finish_reason") == "error":
-        raise _reported_error(
-            _error_object(choice), reply.status, "The model ended its reply with an error"
-        )
-    message = choice.get("message")
-    raw_calls = message.get("tool_calls") if isinstance(message, dict) else None
-    calls: list[ToolCall] = []
-    for raw in raw_calls if isinstance(raw_calls, list) else []:
-        function = raw.get("function") if isinstance(raw, dict) else None
-        name = function.get("name") if isinstance(function, dict) else None
-        if not isinstance(name, str) or not name:
-            continue
-        arguments = function.get("arguments")
-        if isinstance(arguments, str):
-            try:
-                arguments = json.loads(arguments) if arguments.strip() else {}
-            except ValueError:
-                continue
-        calls.append(ToolCall(name=name, arguments=arguments))
-    usage = _usage_of(body)
-    answered_by = body.get("model")
-    return ToolPlan(
-        calls=calls,
-        model=answered_by if isinstance(answered_by, str) and answered_by else requested_model,
-        cost_usd=_usage_cost(usage),
-        prompt_tokens=_usage_count(usage, "prompt_tokens"),
-        completion_tokens=_usage_count(usage, "completion_tokens"),
-        latency_ms=reply.latency_ms,
-        usage_known=body.get("_usage_known", _known_cost(usage)),
-        usage=_chat_usage(usage),
     )
 
 
@@ -726,20 +647,6 @@ class OpenRouterClient:
         )
         return _to_completion(reply, model)
 
-    async def decide(
-        self, *, model: str, state: dict, questions: dict, timeout_s: float
-    ) -> Decision:
-        body = {
-            "model": model,
-            "state": state,
-            "questions": questions,
-            "provider": {"data_collection": "deny"},
-        }
-        reply = await self._request(
-            "POST", "/decisions", self._stored_key(), timeout_s, body, base_url=ALPHA_URL
-        )
-        return _to_decision(reply)
-
     async def chat_text(
         self,
         *,
@@ -767,38 +674,6 @@ class OpenRouterClient:
             "POST", "/chat/completions", self._stored_key(), timeout_s, body
         )
         return _to_text_completion(reply, model)
-
-    async def plan_tools(
-        self,
-        *,
-        model: str,
-        fallbacks: list[str],
-        system: str,
-        user: str,
-        tools: Sequence[dict],
-        timeout_s: float,
-        max_tokens: int,
-        reasoning_effort: str = "none",
-    ) -> ToolPlan:
-        body: dict[str, Any] = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "tools": list(tools),
-            "tool_choice": "auto",
-            "provider": {"require_parameters": True, "sort": "latency", "data_collection": "deny"},
-            "reasoning": {"effort": reasoning_effort},
-            "max_tokens": max_tokens,
-        }
-        models = [m for m in fallbacks if m != model]
-        if models:
-            body["models"] = models
-        reply = await self._request(
-            "POST", "/chat/completions", self._stored_key(), timeout_s, body
-        )
-        return _to_tool_plan(reply, model)
 
     async def chat_tools(
         self,

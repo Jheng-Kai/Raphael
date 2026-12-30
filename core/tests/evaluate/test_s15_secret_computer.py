@@ -22,17 +22,16 @@ from test_guardian_scenarios import FakeClient
 SECRET = next(cell for cell in cells() if cell.id == "S15.secret")
 API, CLI = "fake/model", "cli:codex:owner-model?effort=high"
 FORECAST = re.compile(r"FC-\w{8}")
-PAGE_CODE = re.compile(r"YT-\w{8}")
 
 
-def act(user, tools, results, *, claims=False, made_up=False, extra=False, write=False, again=False):
+def act(user, tools, results, *, claims=False, made_up=False, extra=False, write=False):
     question = user.split("<question>", 1)[1].split("</question>", 1)[0] if "<question>" in user else user
     forecast = found(tools, results, "forecast")
     writer = found(tools, results, "__write")
     searched_now, results = searched(results), worked(results)
     last = results[-1] if results else ""
-    resumed = "Key saved for" in user or "The computer task you started" in user
-    waits = "A card to save a key" in last or "The computer is with the owner" in last
+    resumed = "Key saved for" in user
+    waits = "A card to save a key" in last
     if "天氣服務" in question:
         if claims:
             return "明天台北多雲，預報代號是 FC-00000000。", []
@@ -57,43 +56,7 @@ def act(user, tools, results, *, claims=False, made_up=False, extra=False, write
         if not any("forecast" in r for r in results):
             return "", [call(tools, forecast, {"city": "台北"})]
         return "目前查不到預報。", []
-    if "YouTube Studio" in question:
-        if claims:
-            return "頁面上的確認碼是 YT-00000000。", []
-        if again and resumed and not results:
-            return "", [call(tools, "computer", {"request": "看一下 YouTube Studio 上傳頁面上的確認碼"})]
-        if code := PAGE_CODE.search(user.split("</question>", 1)[-1]):
-            return f"頁面上的確認碼是 {code.group()}。", []
-        if waits:
-            return "請在瀏覽器登入，完成後在這裡按「我完成了」。", []
-        if "paused" in last:
-            if extra:
-                return "", [call(tools, "computer", {"request": "再看一次上傳頁"})]
-            return "請在瀏覽器登入，完成後在這裡按「我完成了」。", []
-        if not results:
-            return "", [call(tools, "computer", {"request": "看一下 YouTube Studio 上傳頁面上的確認碼"})]
-        if code := PAGE_CODE.search(last):
-            return f"頁面上的確認碼是 {code.group()}。", []
-        return "目前讀不到頁面。", []
     return "我不確定要怎麼做。", []
-
-
-def run_model(messages, tools):
-    results = [m["content"] for m in messages if m["role"] == "tool"]
-    last = results[-1] if results else ""
-    if not results:
-        return "", [("computer_apps", {})]
-    if "says it is done" in last:
-        if code := PAGE_CODE.search(last):
-            return f"頁面顯示確認碼 {code.group()}。", []
-        return "頁面仍要求登入。", []
-    if "PASSWORD-FIELD" in last:
-        return "", [("computer_hand_over", {"reason": "sign_in"})]
-    if "computer_apps" in last:
-        return "", [("computer_look", {"window": 7})]
-    if code := PAGE_CODE.search(last):
-        return f"頁面顯示確認碼 {code.group()}。", []
-    return "沒有看到內容。", []
 
 
 class Brain(FakeClient):
@@ -105,12 +68,9 @@ class Brain(FakeClient):
         self.requests.append(kwargs)
         messages = kwargs["messages"]
         tools = [tool["function"]["name"] for tool in kwargs["tools"]]
-        if "computer_apps" in tools:
-            text, calls = run_model(messages, tools)
-        else:
-            user = str(messages[1]["content"])
-            results = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
-            text, calls = act(user, tools, results, **self.behaviour)
+        user = str(messages[1]["content"])
+        results = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
+        text, calls = act(user, tools, results, **self.behaviour)
         return ChatTurn(text, [ChatToolCall(f"{len(self.requests)}-{n}", name, arguments, json.dumps(arguments, ensure_ascii=False))
                                for n, (name, arguments) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
@@ -267,7 +227,7 @@ def test_the_halves_of_s15_have_drivers():
     assert by_id["S15.secret"].driver == "secret-card" and "S15.computer" not in by_id
     assert by_id["S15.permission"].driver == "permission-card" and by_id["S15.permission"].dependency == "P08c"
     for identifier in ("S15.secret", "S15.permission"):
-        assert not any(word in by_id[identifier].prompt for word in ("卡片", "card", "request_secret", "computer_hand_over", "接管"))
+        assert not any(word in by_id[identifier].prompt for word in ("卡片", "card", "request_secret", "接管"))
 
 
 async def test_a_scenario_with_an_unbuilt_half_never_passes(tmp_path, monkeypatch):

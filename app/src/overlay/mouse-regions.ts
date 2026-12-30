@@ -2,7 +2,7 @@ export interface ControlRect { x: number; y: number; width: number; height: numb
 export interface MouseReport { revision: number; rects: ControlRect[]; held: boolean }
 
 export function reportMouseRegions(root: HTMLElement, send: (report: MouseReport) => Promise<unknown>,
-  selector = ".ask-card, .ask-btn, #ask-expand, #overlay-stop") {
+  selector: string) {
   let revision = 0, held: HTMLElement | undefined, pointer: number | undefined, cancelledClick: number | undefined;
   let frame = 0, previous = "", disposed = false, suspended = false, pending = Promise.resolve();
   const observed = new Set<Element>();

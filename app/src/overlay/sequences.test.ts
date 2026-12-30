@@ -12,12 +12,7 @@ class NullView implements OverlayView {
     this.checkOnePlace();
   }
   caption: string | null = null;
-  showWaiting(text: string | null): void {
-    this.caption = text;
-    this.checkOnePlace();
-  }
   lines: string | null = null;
-  buttons: string | null = null;
   readonly overlaps: string[] = [];
   private checkOnePlace(): void {
     if (this.caption !== null && this.lines !== null) this.overlaps.push(`${this.caption} / ${this.lines}`);
@@ -29,14 +24,6 @@ class NullView implements OverlayView {
   }
   clearLine(): void {
     this.lines = null;
-  }
-  showAsk({ yes, no }: { yes: string; no: string }): void {
-    this.buttons = `${yes}|${no}`;
-  }
-  setHold(): void {}
-  setChoice(): void {}
-  hideAsk(): void {
-    this.buttons = null;
   }
 }
 
@@ -468,120 +455,24 @@ test("an expired notice stops paint monitoring without an all-transparent warnin
   expect(logged).toEqual([]);
 });
 
-const ANSWER: OverlayEvent = { type: "say", prefix: "答", text: "台北現在 24 度，多雲。" };
-const QUESTION: OverlayEvent = {
-  type: "ask", id: "c1", tier: "T2", prefix: "問", text: "要複製到剪貼簿嗎？", yes: "是", no: "否", timeout_ms: 30_000,
-};
 
-test("an agent turn: listening, thinking, the answer in words, and the emblem goes after them", () => {
-  const p = page();
-  p.send(SETTINGS, { type: "show", mode: "listening" });
-  run(1000);
-  p.send({ type: "mode", mode: "thinking" });
-  run(1500);
-  expect(p.view.percent).not.toBeNull();
-  p.send(ANSWER);
-  expect(p.view.percent).toBeNull();
-  expect(p.drawsNow()).toBe(true);
-  run(1000);
-  expect(p.view.lines).toBe("《答。台北現在 24 度，多雲。》");
-  run(10_000);
-  expect(p.emblem.phase).toBe("hidden");
-  expect(p.view.lines).toBeNull();
-  expect(p.drawsNow()).toBe(false);
-});
-
-test("a question keeps the emblem drawn while it waits; the answer to it replaces it and the emblem goes", () => {
-  const p = page();
-  p.send(SETTINGS, { type: "show", mode: "listening" });
-  run(1000);
-  p.send({ type: "mode", mode: "thinking" });
-  run(500);
-  p.send(QUESTION);
-  run(1500);
-  expect(p.view.buttons).toBe("是|否");
-  expect(p.view.lines).toBe("《問。要複製到剪貼簿嗎？》");
-  expect(p.view.percent).toBeNull();
-  run(20_000);
-  expect(p.view.buttons).toBe("是|否");
-  expect(p.emblem.phase).not.toBe("hidden");
-  expect(p.drawsNow()).toBe(true);
-  p.controller.clickAsk("yes");
-  p.send({ type: "say", prefix: "了", text: "已複製。" });
-  expect(p.view.buttons).toBeNull();
-  run(1000);
-  expect(p.view.lines).toBe("《了。已複製。》");
-  run(10_000);
-  expect(p.emblem.phase).toBe("hidden");
-  expect(p.view.lines).toBeNull();
-});
-
-test("a question nobody answered is let go, and the next dictation starts clean", () => {
-  const p = page();
-  p.send(SETTINGS, { ...QUESTION, timeout_ms: 5000 });
-  run(5000);
-  expect(p.view.buttons).toBe("是|否");
-  run(3000);
-  expect(p.view.buttons).toBeNull();
-  expect(p.view.lines).toBeNull();
-  run(1000);
-  expect(p.emblem.phase).toBe("hidden");
-  p.send({ type: "show", mode: "listening" });
-  expect(p.drawsNow()).toBe(true);
-  expect(p.view.buttons).toBeNull();
-});
-
-test("Esc during a question (the app hides the emblem) takes the buttons away at once", () => {
-  const p = page();
-  p.send(SETTINGS, QUESTION);
-  run(1500);
-  p.send({ type: "hide" });
-  expect(p.view.buttons).toBeNull();
-  expect(p.view.lines).toBeNull();
-  run(1000);
-  expect(p.emblem.phase).toBe("hidden");
-});
-
-const WAITING = ["《告。解析中……》", "《告。並列演算中……》", "《告。檢索最適解……》"];
-
-test("a question: greeted, thought about with changing lines, and the answer takes them away", () => {
+test("a question said at the shortcut: greeted, recognised, gone without a word, and its state is said later", () => {
   const p = page();
   p.send(SETTINGS, { type: "show", mode: "listening", line: "《告。請下達指示。》" });
   run(1500);
   expect(p.view.lines).toBe("《告。請下達指示。》");
-  expect(p.view.caption).toBeNull();
-  p.send({ type: "mode", mode: "thinking", quiet: true, lines: WAITING });
+  p.send({ type: "mode", mode: "thinking" }, progress("transcribing", 1, 1));
+  run(500);
   expect(p.view.lines).toBeNull();
-  expect(p.view.caption).not.toBeNull();
-  const seen = new Set<string | null>();
-  for (let i = 0; i < 20; i++) {
-    run(1500);
-    seen.add(p.view.caption);
-    expect(p.drawsNow()).toBe(true);
-  }
-  expect(seen.size).toBeGreaterThan(1);
-  for (const caption of seen) expect(WAITING).toContain(caption);
-  expect(p.view.percent).toBeNull();
-  p.send(ANSWER);
-  expect(p.view.caption).toBeNull();
-  run(1000);
-  expect(p.view.lines).toBe("《答。台北現在 24 度，多雲。》");
-  expect(p.view.caption).toBeNull();
-  run(10_000);
+  expect(p.view.percent).not.toBeNull();
+  p.send({ type: "complete" });
+  run(2000);
   expect(p.emblem.phase).toBe("hidden");
+  expect(p.view.lines).toBeNull();
   expect(p.view.caption).toBeNull();
-});
-
-test("Esc while a question is thought about takes the line away with the emblem", () => {
-  const p = page();
-  p.send(SETTINGS, { type: "show", mode: "listening", line: "《告。請下達指示。》" });
-  run(1000);
-  p.send({ type: "mode", mode: "thinking", quiet: true, lines: WAITING });
-  run(4000);
-  expect(p.view.caption).not.toBeNull();
-  p.send({ type: "hide" });
-  expect(p.view.caption).toBeNull();
+  p.send({ type: "notice", text: "《告。已完成。》" });
+  run(1200);
+  expect(p.view.lines).toBe("《告。已完成。》");
   run(10_000);
-  expect(p.view.caption).toBeNull();
   expect(p.emblem.phase).toBe("hidden");
 });

@@ -29,13 +29,6 @@ const api = vi.hoisted(() => ({
 vi.mock("../api", () => api);
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "test" }));
 import { createSettings } from "./settings";
-const slideTo = (level: string): void => {
-  const range = document.querySelector<HTMLInputElement>(".mc-range")!;
-  range.value = String(range.dataset.levels!.split(",").indexOf(level));
-  range.dispatchEvent(new Event("input", { bubbles: true }));
-  range.dispatchEvent(new Event("change", { bubbles: true }));
-};
-
 const empty: ModelCatalog = { llm: [], stt: [], source: "builtin", fetched_at_ms: null, replaced: [] };
 const direct: ModelCatalog = { ...empty, llm: [{
   id: "local:8b", name: "Local example", provider: "Meta", provider_id: "p4", provider_name: "Ollama",
@@ -280,35 +273,6 @@ test("opening Settings and navigating back to Models starts at the top and a red
   expect(body.scrollTop).toBe(0);
 });
 
-test("快速提問 picks its effort inside the model list, as the answer model does, and saves model and effort apart", async () => {
-  api.settingsGet.mockResolvedValue({ settings: { agent_model: "cli:codex", quick_model: "", quick_effort: "low" } });
-  api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { agent_model: "cli:codex", quick_model: "", quick_effort: "low", [key]: value } }));
-  api.brainsCli.mockResolvedValue({ clis: [{ id: "codex", name: "Codex", available: true, installed: true, logged_in: true,
-    models: [{ id: "cli:codex:fast", name: "Fast", is_default: true, reasoning_efforts: ["medium", "low"] }] }] });
-  await mount();
-  expect(page.el.querySelector('[data-row="quick-model"]')!.textContent).toContain("Raphael's quick question");
-  expect(page.el.querySelector('[data-row="quick-model"] .models-purpose-note')).toBeNull();
-  expect(page.el.querySelector('[data-k="quick-model"] .mp-tname')!.textContent).toBe("Fast");
-  expect(page.el.querySelector('[data-row="quick-model"] .lbl .mp-from')!.textContent).toContain("Codex");
-  expect(page.el.querySelector('[data-price="quick-model"]')!.textContent).toBe(t("brains.subscription"));
-  expect(page.el.querySelector('[data-row="quick-model"] [data-k="quick-effort"]')).toBeNull();
-  click('[data-k="quick-model"]');
-  expect(document.querySelector('.model-chooser .mc-inherit')!.getAttribute("aria-pressed")).toBe("true");
-  expect([...document.querySelectorAll<HTMLElement>('.model-chooser [data-effort]')].map(b => b.dataset.effort)).toEqual(["low", "medium", "", "", ""]);
-  expect(document.querySelector('.model-chooser [data-effort="low"]')!.getAttribute("data-on")).toBe("true");
-  slideTo("medium"); click('.model-chooser [data-dlg="use"]'); await flush();
-  expect(api.settingsSet).toHaveBeenCalledWith("quick_model", "");
-  expect(api.settingsSet).toHaveBeenLastCalledWith("quick_effort", "medium");
-  click('[data-k="quick-model"]'); click('[data-source="cli:codex"]');
-  expect(document.querySelector('.model-chooser [data-dlg="sources"]')!.classList.contains("ghost")).toBe(false);
-  click('.model-chooser [data-model="cli:codex:fast"]');
-  expect(document.querySelector('.model-chooser [data-effort="low"]')!.getAttribute("data-on")).toBe("true");
-  slideTo("medium"); click('.model-chooser [data-dlg="use"]'); await flush();
-  expect(api.settingsSet).toHaveBeenCalledWith("quick_model", "cli:codex:fast");
-  expect(api.settingsSet).toHaveBeenLastCalledWith("quick_effort", "medium");
-  expect(page.el.querySelector('select')).toBeNull();
-});
-
 beforeEach(() => {
   vi.restoreAllMocks(); vi.resetAllMocks(); listeners.clear(); setLocale("en");
   closeSettings.mockImplementation(() => { page.hide(); page.el.hidden = true; });
@@ -352,21 +316,20 @@ const ANALYTICS = {
 
 test("a star in the model chooser stays in the same dialog when the changed settings draw the page again", async () => {
   let favorites: string[] = [];
-  const settings = () => ({ agent_model: "cli:codex", model_favorites: { answer: favorites } });
+  const settings = () => ({ cleanup_model: "@p4:local:8b", model_favorites: { cleanup: favorites } });
   api.settingsGet.mockImplementation(async () => ({ settings: settings() }));
-  api.settingsSet.mockImplementation(async (_key: string, value: { answer: string[] }) => { favorites = value.answer; return { settings: settings() }; });
-  api.brainsCli.mockResolvedValue({ clis: [{ id: "codex", name: "Codex", available: true, installed: true, logged_in: true,
-    models: [{ id: "cli:codex:fast", name: "Fast", is_default: true }, { id: "cli:codex:deep", name: "Deep" }] }] });
+  api.settingsSet.mockImplementation(async (_key: string, value: { cleanup: string[] }) => { favorites = value.cleanup; return { settings: settings() }; });
+  api.modelsCatalog.mockResolvedValue(direct);
   await mount();
-  const button = () => page.el.querySelector<HTMLElement>('[data-k="quick-model"]')!;
+  const button = () => page.el.querySelector<HTMLElement>('[data-k="model"]')!;
   button().click();
   const dialog = document.querySelector(".model-chooser")!, before = button();
-  click('.model-chooser [data-star="cli:codex:deep"]');
+  click('.model-chooser [data-star="@p4:local:8b"]');
   send({ type: "SettingsChanged" } as MainEvent); await flush();
   expect(button()).not.toBe(before);
   expect(document.querySelectorAll(".model-chooser")).toHaveLength(1);
   expect(document.querySelector(".model-chooser")).toBe(dialog);
-  expect(dialog.querySelector('[data-star="cli:codex:deep"]')!.getAttribute("aria-pressed")).toBe("true");
+  expect(dialog.querySelector('[data-star="@p4:local:8b"]')!.getAttribute("aria-pressed")).toBe("true");
   click('.model-chooser [data-dlg="close"]');
   expect(document.activeElement).toBe(button());
 });
@@ -606,13 +569,13 @@ test("outside gestures close the provider or chooser before settings, preserving
   send({ type: "ProvidersChanged" }); await flush();
   outside(providerScrim());
   expect(page.el.querySelector("#pv-dialog")).toBeNull(); expect(closeSettings).not.toHaveBeenCalled();
-  click('[data-model-picker="answer"] .mp-trigger');
+  click('[data-model-picker="cleanup"] .mp-trigger');
   outside(document.querySelector(".model-chooser")!.parentElement!);
   expect(document.querySelector(".model-chooser")).toBeNull(); expect(closeSettings).not.toHaveBeenCalled();
   outside(page.el); expect(closeSettings).toHaveBeenCalledOnce();
 });
 
-test("models in use precede subscription accounts and providers, login uses the core, and live readiness refreshes only the answer picker", async () => {
+test("models in use precede subscription accounts and providers, login uses the core, and live readiness keeps the cleanup picker separate", async () => {
   const claude = { id: "claude", name: "Claude Code", disconnected: false, installed: true, logged_in: false, available: false, models: [], login_command: "claude auth login" };
   api.brainsCli.mockResolvedValue({ clis: [claude] });
   api.brainsCliLogin.mockResolvedValue({ started: true });
@@ -625,14 +588,6 @@ test("models in use precede subscription accounts and providers, login uses the 
   send({ type: "BrainsChanged" }); await flush();
   expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in ·\u00a0v2.1");
   expect(page.el.querySelector('[data-cli="claude"]')).toBeNull();
-  click('[data-model-picker="answer"] .mp-trigger');
-  expect(document.querySelector('[data-source="cli:claude"]')).not.toBeNull();
-  const source = (): string => page.el.querySelector('[data-row="quick-model"] .lbl .mp-from')!.textContent!;
-  expect(source()).not.toContain("Claude Code");
-  api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { [key]: value } }));
-  click('[data-source="cli:claude"]'); click('.mp-opt[data-id="cli:claude:sonnet"]'); click('[data-dlg="use"]'); await flush();
-  expect(api.settingsSet).toHaveBeenCalledWith("quick_model", "cli:claude:sonnet");
-  expect(source()).toContain("Claude Code");
   click('[data-model-picker="cleanup"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).toBeNull();
 });
@@ -644,7 +599,7 @@ test("models opens Models with no tabs inside, and usage opens its own tab at �
   expect(page.el.querySelector("#set-title")?.textContent).toBe("Models");
   expect(page.el.querySelectorAll('.set-list [data-pane="models"]')).toHaveLength(1);
   expect(page.el.querySelector('.modal-body [role="tablist"], [data-models-tab], .models-content')).toBeNull();
-  expect(page.el.querySelectorAll('[data-model-picker]')).toHaveLength(5);
+  expect(page.el.querySelectorAll('[data-model-picker]')).toHaveLength(4);
   expect(page.el.textContent).not.toContain("Fallback models");
   await page.show("usage"); await flush();
   expect(page.pane()).toBe("usage");
@@ -655,7 +610,7 @@ test("models opens Models with no tabs inside, and usage opens its own tab at �
   expect(api.settingsSet).not.toHaveBeenCalled();
 });
 
-test("settings delegates the CLI's unplug and refreshes an open model chooser on disconnect", async () => {
+test("settings keeps the model chooser open across a subscription update", async () => {
   const claude = { id: "claude", name: "Claude Code", installed: true, logged_in: true, available: true, disconnected: false, models: [{ id: "cli:claude:sonnet", name: "Claude Sonnet" }], login_command: "claude auth login" };
   api.brainsCli.mockResolvedValue({ clis: [claude] });
   await mount();
@@ -665,12 +620,12 @@ test("settings delegates the CLI's unplug and refreshes an open model chooser on
   click('.mb-delete [data-dlg="delete"]'); await flush();
   expect(api.brainsCliDisconnect).toHaveBeenCalledExactlyOnceWith("claude");
   expect(page.el.querySelector('[data-cli="claude"]')?.textContent).toBe("Connect");
-  click('[data-model-picker="answer"] .mp-trigger');
-  expect(document.querySelector('[data-source="cli:claude"]')).toBeNull();
+  click('[data-model-picker="cleanup"] .mp-trigger');
+  const chooser = document.querySelector(".model-chooser");
   api.brainsCli.mockResolvedValue({ clis: [claude] });
   send({ type: "BrainsChanged" }); await flush();
-  click('[data-source="cli:claude"]');
-  expect(document.querySelector('.mc-row')?.textContent).toContain("Claude Sonnet");
+  expect(document.querySelector(".model-chooser")).toBe(chooser);
+  expect(page.el.querySelector('[data-cli-disconnect="claude"]')).not.toBeNull();
   expect(closeSettings).not.toHaveBeenCalled();
 });
 
@@ -992,7 +947,7 @@ test("the Models add action opens its searchable dialog of providers", async () 
 });
 
 test("a late catalog response cannot undo a newer provider notification in an open picker", async () => {
-  await mount(); click('[data-model-picker="answer"] .mp-trigger');
+  await mount(); click('[data-model-picker="cleanup"] .mp-trigger');
   let old!: (catalog: ModelCatalog) => void;
   api.modelsCatalog.mockImplementationOnce(() => new Promise((resolve) => { old = resolve; })).mockResolvedValueOnce(direct);
   send({ type: "ProvidersChanged" }); send({ type: "ProvidersChanged" }); await flush();
@@ -1002,7 +957,7 @@ test("a late catalog response cannot undo a newer provider notification in an op
 });
 
 test.each([
-  ["cleanup", "cleanup_model"], ["answer", "quick_model"], ["stt", "stt_cloud_model"],
+  ["cleanup", "cleanup_model"], ["stt", "stt_cloud_model"],
 ])("the %s purpose stores provider refs and still accepts plain OpenRouter slugs", async (role, setting) => {
   api.modelsCatalog.mockResolvedValue(direct);
   await mount();

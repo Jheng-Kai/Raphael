@@ -1,6 +1,5 @@
 from ..system_words import for_this_system
 from .capabilities import MEMBER_ONLY_TOOLS
-from .commands import COMMANDS
 from .plugins import PluginTool
 from .policy import Tier
 from .team_admin import DEFINITIONS as ADMIN_TOOLS, TIERS as ADMIN_TIERS
@@ -156,7 +155,6 @@ DEFINITIONS = {
     "routine_list": definition("List this speaker's routines and ACTIVE connected-app events. Pass an event id from the catalogue and value for repository (owner/repo) or channel if required. For slack-message, contains optionally narrows text to a literal phrase or <@USER_ID> mention in that channel. One gated read detects and returns an ordinary when for routine_create. event_error means no routine can be created yet; retry later. Never guess paths.", {"event": {"type": "string"}, "value": {"type": "string"}, "contains": {"type": "string"}}),
     "routine_update": definition("Update the current speaker's routine by id; give only changed fields.", {"id": {"type": "integer"}, **ROUTINE_UPDATE_FIELDS}, ["id"]),
     "routine_delete": definition("Delete the current speaker's routine by id.", {"id": {"type": "integer"}}, ["id"]),
-    "computer": definition("Operate the owner's own computer (not yours) for the owner at the keyboard, using the guarded desktop loop and its permission questions. For an explicitly requested desktop task only; prefer showing web content in this chat. When the task reaches a sign-in, a password or a payment it is the owner's to do: a card in this chat hands the computer over, this call returns at once saying it is paused, and the task carries on by itself, once, when the owner gives the computer back. Then end your turn with one short sentence, and never claim the task's result before it is done.", {"request": {"type": "string"}}, ["request"]),
     FIND_APP: definition("Search the public app catalog by name, slug, description or alias. Read-only: returns id, name, provider and connected state, never account data. One that needs more than a sign-in says what in `needs`: \"key\" (the owner's API key or token), \"own_app\" (a developer app of theirs) or \"own_server\" (their server's address and token). Use its exact id with connect_app when the request needs the app.", {"query": {"type": "string", "maxLength": 200}}, ["query"]),
     CONNECT_APP: definition("Show the owner a card in this chat to connect an app this request needs that is not connected, or whose sign-in expired. Use an exact id from find_app or TeamContextSnapshot. Only the owner signs in, even in full-permission mode. The owner connects from the card (a sign-in, or a form for the key, developer app or own server it needs, kept in the secure vault: never ask for one in chat): end your turn, and this request resumes by itself, once, with the app's tools. The card shows only the catalog's guide link and the steps you pass as guide, in the owner's language, with source, the provider page you read. For the owner's OWN Google account (their own Google Cloud client, not Composio) use the app id google: its card walks the Google Cloud steps, takes the Client ID and secret and signs in in the browser. A failed card names the cause, what is missing and where: tell the owner what it means and the one thing to do; never show it again by yourself or only say to press again. suggest: true is for an app the request did not need but that would have lifted a limit you met: finish the work first; one a reply.", {
         "app": {"type": "string"}, "suggest": {"type": "boolean"},
@@ -237,21 +235,12 @@ DEFINITIONS["add_mcp_server"] = definition(
      "command": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}}, "url": {"type": "string"},
      "env": {"type": "array", "items": {"type": "string"}}, "headers": {"type": "array", "items": {"type": "string"}}}, ["name", "transport"])
 
-for name, command in COMMANDS.items():
-    if name == "open":
-        properties = {"target_kind": {"type": "string", "enum": ["url", "app", "settings"]}, "target": {"type": "string", "description": for_this_system("A public http(s) URL, installed app name, or Windows settings page name.")}}
-        required = ["target_kind", "target"]
-    elif name == "copy_text":
-        properties, required = {"text": {"type": "string"}}, ["text"]
-    else:
-        properties, required = {}, []
-    DEFINITIONS[name] = definition(command.guidance + " It acts on the owner's own computer, not yours. Open a browser only when explicitly asked to open it.", properties, required)
 
 DEFINITIONS.update(MEMORY_DEFINITIONS)
 SHOW_TAKES_AN_ADDRESS = ("show takes the url of a web page, picture or video seen in this conversation. "
                          "To send a file from a computer into the chat, call attach_file with its path.")
 
-TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "show", "routine_list", "computer", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SHOW_PAGE, UPDATE_PAGE, SET_MY_JOB) or name in MEMORY_DEFINITIONS and name not in GROWTH_WRITES else Tier.T1 for name in DEFINITIONS if name not in COMMANDS}
+TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "show", "routine_list", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SHOW_PAGE, UPDATE_PAGE, SET_MY_JOB) or name in MEMORY_DEFINITIONS and name not in GROWTH_WRITES else Tier.T1 for name in DEFINITIONS}
 ROUTINE_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("routine_"))
 DEFINITIONS.update(ADMIN_TOOLS)
 TIERS.update(ADMIN_TIERS)
@@ -274,4 +263,4 @@ def definitions_for(speaker):
 
 def tool(name: str) -> PluginTool:
     item = DEFINITIONS[name]
-    return PluginTool(key=name, server="Raphael", name=name, description=item["description"], schema=item["parameters"], tier=COMMANDS[name].tier if name in COMMANDS else TIERS[name], deferred=name in (SLACK_DRAFT, "proposal_create"))
+    return PluginTool(key=name, server="Raphael", name=name, description=item["description"], schema=item["parameters"], tier=TIERS[name], deferred=name in (SLACK_DRAFT, "proposal_create"))

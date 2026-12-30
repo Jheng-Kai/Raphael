@@ -237,16 +237,13 @@ async def test_a_look_that_is_asked_for_comes_a_minute_later_and_a_patrol_the_ow
     assert desk.rig.service.store.routine(patrol).next_run_ms is None
 
 
-async def test_quick_questions_and_the_main_conversation_are_untouched_by_task_conversations(desk):
+async def test_the_main_conversation_is_untouched_by_task_conversations(desk):
     desk.team()
     main = desk.conversations.main(0)
     task = await desk.task()
     assert desk.conversations.main(0) == main
-    assert desk.conversations.destination(0, None, quick=True) == main
-    assert desk.conversations.destination(0, task["conversation_id"], quick=False) == task["conversation_id"]
-    with pytest.raises(RpcError):
-        desk.conversations.destination(0, task["conversation_id"], quick=True)
-    assert desk.conversations.is_task(task["conversation_id"]) and not desk.conversations.is_task(main)
+    assert desk.conversations.resolve(0) == main
+    assert desk.conversations.resolve(0, task["conversation_id"]) == task["conversation_id"]
     desk.rig.service.store.mark_unread(0, 1, 0)
     assert desk.rig.service.store.mark_read(0, main)
     desk.rig.service.store.mark_unread(0, 1, 0)

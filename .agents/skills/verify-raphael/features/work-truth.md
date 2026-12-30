@@ -26,16 +26,9 @@ tool snapshots and the single CLI driver.
   resumes search the full chain, including receipts skipped by an intermediate
   turn. A new occurrence or changed arguments go through the ordinary dispatch checks. An exact repeat of
   an earlier uncertain effect still requires checking.
-- Delegated desktop requests track effects through confirmation and recovery.
-  Esc, expiry, and a replacement request settle the receipt when they end a
-  confirmation wait. A desktop handback keeps the receipt pending and gives the
-  original turn the pause instruction. Esc and expiry settle it as unknown and
-  end the task. After handback the card closes and the task resumes even if
-  persisting the final receipt fails. Only a narrated turn marks its activity
-  as waiting for the desktop. A repeat after handback gets the final desktop result
-  or an unknown outcome if the run could not confirm completion. Observations,
+- Observations,
   screenshots and display cards remain repeatable. A read deadline reports that nothing changed. Only
-  `ask_member` and `computer` keep their own longer limits. Other tools on the
+  `ask_member` keeps its own longer limit. Other tools on the
   computer server keep the general deadline.
 - The model reads the terminal class and the tool's instruction. Definite failures
   remain retryable and count toward the loop's failure checks. A connection failure
@@ -263,7 +256,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - The surfaces are found in the code. `evaluate/` and `tools/` are command-line harnesses, and no core module imports
   them, so they are left out. The scans find each function that calls a door of the gate (`check`, `check_for`,
   `call_plugin`, `check_admin_batch`, `check_management_batch`), declared by surface: the API tool path, commands for this
-  computer, background runs, the owner's desktop (`ComputerRun._pass_gate`), drafts, connected-app event reads and the
+  computer, background runs, drafts, connected-app event reads and the
   native journeys. They also find every hub `call` that takes an approver: connected MCP servers, the member's own computer,
   Raphael Chrome, local commands, the owner's files and media. Each takes it keyword-only and compares it. They find every
   place that names an approver itself. There is one: `ToolGate.call_plugin` after `_door`. They find each branch on
@@ -275,10 +268,10 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
   page bridge is `pages.tool_call` (owner-only), then `source == "mcp"`, then `_carry_out`.
 - One call per kind goes through the real `ToolGate`, over an inert hub and the real media executor. Lookups, memory
   writes, team tools and commands pass; harness deletes, desktop final steps, `cli_permission` and both batches need the
-  yes. Commands and desktop steps never pass for a task, and a tool with no tier never passes. A yes for other arguments
+  yes. Commands never pass for a task, and a tool with no tier never passes. A yes for other arguments
   covers nothing. A connected tool receives the approver its door gave (`auto`, `user` or `none`), and the media executor refuses a refused
   call before it generates anything. The member's computer gestures are its sandbox (`is_vm_tool`); paying with a card is not.
-- The production app (`fake_llm`) gives what models are offered: the snapshots of a quick question, the owner's chat, a
+- The production app (`fake_llm`) gives what models are offered: the snapshots of the owner's chat, a
   background task with a routine, and a sub-worker, plus the native registrations of the gate, the pinned plugin tools,
   the computer status and suggestion tools, the member computer catalog (on the offline driver list) and Raphael Chrome's.
   Each is held to an explicit tier table. `find_tools` and `use_tool` are the only offered names with no tier: they name
@@ -312,9 +305,8 @@ Providers that refuse pictures inside a tool result still get them, as data in t
 
 R-LOOP-07: `worker/loop.py::name_calls` gives a call whose provider id is empty, repeated in the batch or used in an
 earlier round an id of its own, before `SnapshotTools.prepare_calls` and the approval see it: in `NarratedLoop.chat`, in
-`background/run.py`, in `computer/run.py` and in the loop itself. It writes the same id into the reply's native items.
-`TaskRun.continuation_state` keeps the used ids for a task that pauses. Offline: `core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`, `core/tests/background/test_hardening.py`,
-`core/tests/computer/test_run.py`.
+`background/run.py` and in the loop itself. It writes the same id into the reply's native items.
+`TaskRun.continuation_state` keeps the used ids for a task that pauses. Offline: `core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`, `core/tests/background/test_hardening.py`.
 
 R-LOOP-09: after `MAX_PIECES` continuations a text that is still cut off ends the turn as done with the detail
 `INCOMPLETE`; `agent/answers.incomplete_reply` closes a cut envelope, keeps its words and adds `reply_incomplete` in the
@@ -338,7 +330,7 @@ conversation is shrunk and sent again as for a refused prompt; the reply is stil
 `pause` and `context_overflow` to the worker beside `length`, and `worker/runner.py` reads them back. Only Anthropic
 direct sends `pause_turn`, and only with server tools, which Raphael does not offer; Bedrock's Converse API has no
 pause, OpenRouter reports a normalized finish reason, and the ChatGPT plan tells a reply cut by its output limit from a
-completed one and fails any other incomplete one. `computer/run.py` does not read the finish reason. Offline:
+completed one and fails any other incomplete one. Offline:
 `core/tests/brain/test_providers_more.py`, `core/tests/worker/test_stalls.py`, `core/tests/worker/test_context.py`,
 `core/tests/worker/test_runner.py`, `core/tests/background/test_run.py`, `core/tests/agent/test_long_turn.py`.
 
@@ -359,25 +351,17 @@ inside the run; T3 tools stay out of the snapshot outside `chat.modeBypass` ("Al
 `core/tests/background/test_unattended_matrix.py`. Not covered: the denied digests are not written to a task's
 continuation, so a task resumed after the core restarts can ask about a refused call again.
 
-## A yes, a no, a Stop and a delete end the turn they were meant for (R-ASK-MEMORY-01, R-ASK-OPEN-01, R-STOP-CLI-01, R-YES-RUN-01, R-STOP-RETURN-01, R-DELETE-QUEUED-01)
+## A yes, a no, a Stop and a delete end the turn they were meant for (R-ASK-MEMORY-01, R-YES-RUN-01, R-STOP-RETURN-01, R-DELETE-QUEUED-01)
 
 `AgentService._reply_without_memory` finishes a `chat.modeAsk` ("Manual") reply whose memory card got a no, ran out, or got a yes after it ran
 out, with the reply's memory edits dropped; `_resolve` and `_expire` fall back to the denied or expired phrase only when
 the reply has no text. Every approved card goes through `_resume_narrated`, which registers the work in `_inflight`, so
-`agent.cancel` ends it and its failure ends the turn through `_failed`; `_resume_computer` keeps the whole resume of a
-desktop yes inside its `try`. `ComputerRun._open` asks `computer_confirm_open` when `gate.mode_asks` says so and hands
-the approval to `AgentService._open_for_run`, which checks it with `check_for`; with no approval it passes the gate's
-`check`. A CLI brain drives the desktop itself: in a quick question `take_snapshot(desktop=True)` offers it
-the presence tools, and `AgentService._drive` feeds each call into one `ComputerRun(driven=True)` per turn (`drive`,
-`_driven`), which runs the same gate, app question, owner-step look and owner rules as a run with its own model and hands each
-result back (`Stepped`). A desktop question parks the CLI turn (`Stop(WAITING)`), `_resume_computer` carries the answer
-into the same CLI call, and `_end_desk` ends the run with the turn; `_settle_unheard` cancels a loop that was waiting on a
-stopped desktop question and restarts the conversation's drain. `_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort
+`agent.cancel` ends it and its failure ends the turn through `_failed`.
+`_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort
 and logged. `_delete_turn` treats a turn the queue already claimed (inbox state `started`) as running and cancels its
 session, so the drain's `_execute_ask` returns before the model is asked. Offline: `core/tests/agent/test_memory_turns.py`,
-`core/tests/agent/test_plugins.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_operate.py`,
-`core/tests/computer/test_harness.py`, `core/tests/agent/test_inbox_recovery.py`, `core/tests/agent/test_conversations.py`.
-Not covered: a real desktop and a real CLI brain.
+`core/tests/agent/test_plugins.py`, `core/tests/agent/test_inbox_recovery.py`, `core/tests/agent/test_conversations.py`.
+Not covered: a real CLI brain.
 
 ## Release gates and fault points (R-GATE-01, R-GATE-02)
 

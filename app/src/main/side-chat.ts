@@ -5,7 +5,12 @@ import { carryCardInputs, mountConversationCardActions } from "./conversation-ca
 import { mountOwnerQuestions } from "./owner-questions";
 import { mountPages } from "./page-card";
 import { onReplySpeechChanged } from "./reply-speech";
-import { endThread, standingQuestions } from "./standing-question";
+import { drawSkillReport } from "./skill-report";
+import { skillLinks } from "./slash-menu";
+import { standingQuestions } from "./standing-question";
+import { createNextMessage } from "./next-message";
+import { mountThreadActions, sentAs, typedQuestion, type AskOptions, type Place, type ThreadActions } from "./thread-actions";
+import { arrangeThread, latestAnsweredId, stillWorking, threadLines } from "./thread-lines";
 import { openMemberConversation } from "./subagent-chat";
 import { carryMoved } from "./typed-carry";
 import { typedPermission } from "./typed-permission";
@@ -14,16 +19,18 @@ import { createBackgroundQuestions } from "./background-questions";
 import { mountWaitingCards } from "./waiting-cards";
 import { mountStageDrop } from "./attachments";
 import { keepFileReads } from "./composer-files";
-import { newestMatch } from "./conversation";
+import { newestMatch, sourceOf, threadItems, TYPED, VOICE } from "./conversation";
 import { mountConversationScroll } from "./conversation-scroll";
 import { forgetMessagePlace, messagePlace } from "./message-place";
-import { createChatComposer } from "./chat-composer";
-import { readDraftWords, writeDraftWords } from "./composer-drafts";
+import { bindComposerPrediction, createChatComposer } from "./chat-composer";
+import type { MemberToolsHost } from "./composer-member";
+import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "./composer-drafts";
 import { wholeLinks } from "./composer-links";
 import { dayLabel, dayNumber, describeError, formatClock } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { confirmDelete } from "./member-dialogs";
 import { faceHTML } from "./members";
+import { measureMessagePreviews } from "./message-preview";
 import { followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll } from "./message-rich";
 import { quotedTurn } from "./message-content";
 import { mountComposerQuote, selectionQuote, showQuoted } from "./message-quote";
@@ -31,16 +38,25 @@ import { bindNavLayer } from "./nav-layers";
 import { memberColor, paintOwnerBubble } from "./owner-bubble";
 import type { PeopleLook } from "./peer-chat";
 import { patchThread } from "./thread-diff";
-import { emptyTimelineState, knownFiles, livePresenceHTML, stoppableWork, turnHTML, type TimelineState } from "./timeline";
-import type { AgentTurn, HandoffView, Member, MessageQuote, TurnAttachment, WireAttachment } from "./types";
+import { emptyTimelineState, knownFiles, livePresenceHTML, turnHTML, updateLiveTimes, type TimelineState, type TurnLook } from "./timeline";
+import type { MentionTarget } from "./mention-text";
+import type { AgentTurn, HandoffView, Member, MessageQuote, PageArgument, TurnAttachment, WireAttachment } from "./types";
+import { messageTimes } from "./message-times";
 import { backButton, esc, ico, iconButton, patchHTML, toaster } from "./ui";
 import "./side-chat.css";
 
-interface SideDraft { quote?: MessageQuote; text: string; files: WireAttachment[]; failed?: boolean; speech?: string; recognizing?: boolean; deliver?: (words: string) => void }
+interface SideDraft { quote?: MessageQuote; text: string; files: WireAttachment[]; missing?: TurnAttachment[]; failed?: boolean; speech?: string; recognizing?: boolean; deliver?: (words: string) => void }
 export interface SideActions {
   syncAttachments?(): void;
   jumpQuote?(quote: MessageQuote): void;
   desktop?(): Pick<ReturnType<typeof import("./desktop-viewer").mountDesktopViewer>, "takeover" | "sync" | "carry" | "waitingForOwner">;
+  member?(): Member;
+  app?: MemberToolsHost["app"];
+  update?: MemberToolsHost["update"];
+  manage?(tab: "tools" | "skills"): void;
+  mentions?(input: HTMLTextAreaElement): void | (() => void);
+  mentionTargets?(): MentionTarget[];
+  cards?(): Pick<TurnLook, "taskState" | "proposalOf"> & Pick<TimelineState, "signin">;
 }
 interface SidePanel extends SideActions {
   groups: DraftPanelHost["groups"];
@@ -48,6 +64,8 @@ interface SidePanel extends SideActions {
   holdToTalk(): boolean;
   drafts: Map<string, SideDraft>;
   settings(): void;
+  actions: SideActions;
+  current?: { take(draft: ComposerDraft, place: Place): boolean };
 }
 const draftKey = (scope: Scope, chat?: string): string => `${scope.member_id}:${scope.conversation_id}:${chat ?? ""}`;
 const writeWords = (key: string, draft?: Pick<SideDraft, "text" | "quote">): void =>
@@ -60,12 +78,12 @@ function readWords(key: string): SideDraft | undefined {
 interface Scope { member_id: number; conversation_id?: number }
 interface Saved { waiting?: string; chat_id: string; question: string; at_ms: number }
 interface Entry { turn?: AgentTurn; quote?: MessageQuote; id: number; from_main?: boolean; handoffs?: HandoffView[]; question: string; attachments?: TurnAttachment[]; at_ms: number; answer: string; state: "running" | "waiting" | "done" | "failed" | "stopped" }
-interface Opened { answered?: boolean; id: number; chat_id: string; at_ms: number; attachments?: TurnAttachment[] }
+interface Opened { answered?: boolean; id: number; chat_id: string; at_ms: number; session_id?: string; turn_id?: number; attachments?: TurnAttachment[] }
 
 interface SideThread {
   id(): string | undefined;
+  actions: ThreadActions;
   send(text: string, quote?: MessageQuote): Promise<void>;
-  stop(turnId: number): Promise<void>;
   turns(): AgentTurn[];
   state: TimelineState;
   setQuote(quote?: MessageQuote): void;
@@ -97,6 +115,8 @@ function rows(saved: Saved[]): string {
   return `<div class="mb-dh"><span>${esc(t("chat.side"))}</span></div><div class="mb-card">${items.join("")}</div>`;
 }
 
+const entryTurnId = (item: Entry): number => item.turn?.id ?? item.id - 2 ** 40;
+
 function turnOf(item: Entry, member: Member): AgentTurn {
   if (item.turn) return {
     ...item.turn, scope: "side", source: item.from_main ? "main" : item.turn.source,
@@ -104,7 +124,7 @@ function turnOf(item: Entry, member: Member): AgentTurn {
   };
   const running = item.state === "running";
   return {
-    id: -item.id, source: item.from_main ? "main" : "app", question: item.question, quote: item.quote, attachments: item.attachments, handoffs: item.handoffs, member_id: member.id,
+    id: entryTurnId(item), source: item.from_main ? "main" : "app", question: item.question, quote: item.quote, attachments: item.attachments, handoffs: item.handoffs, member_id: member.id,
     created_at_ms: item.at_ms, route: "answer", prefix: "", text: "", detail: null, status: running ? "running" : "done",
     messages: item.state === "done" ? [{ seq: 1, kind: "reply", text: item.answer, at_ms: item.at_ms }] : [],
   };
@@ -113,27 +133,136 @@ function turnOf(item: Entry, member: Member): AgentTurn {
 function openThread(panel: HTMLElement, member: Member, scope: Scope, host: SidePanel, back: () => void, saved: () => void, chat?: string, question?: string) {
   const pane = document.createElement("section");
   pane.className = "room-side-thread side-chat";
-  pane.innerHTML = `<header data-window-drag></header><div class="room-side-scroll"><ol class="thread"></ol></div><div class="room-thread-dock"><div class="ra-bgq"></div></div>`;
+  pane.innerHTML = `<header data-window-drag></header><div class="room-side-scroll"><ol class="thread"></ol><div class="sr-slot" aria-live="polite"></div></div><div class="room-thread-dock"><div class="ra-bgq"></div></div>`;
   paintOwnerBubble(pane, memberColor(member));
   panel.append(pane);
   const header = pane.querySelector("header")!;
   const scroll = pane.querySelector<HTMLElement>(".room-side-scroll")!;
   const thread = scroll.querySelector("ol")!;
+  const report = scroll.querySelector<HTMLElement>(".sr-slot")!;
+  let reportFrom = 0, fileIds = 0, posting = 0;
+  let opening: Promise<unknown> | undefined;
+  let emptiedChat: string | undefined;
+  let newest: Promise<void> = Promise.resolve();
   const drawn = new WeakMap<Element, string>();
   const release = mountRichContent(scroll);
   const latest = mountConversationScroll<Entry>(scroll);
+  messageTimes(scroll);
   let openedChat: string | undefined, seen = "";
   let peer: ReturnType<typeof openMemberConversation> = null;
-  let alive = true, reading = 0, accepted: Promise<Opened> | undefined;
+  let alive = true, reading = 0;
   let messages: Entry[] = [];
   let commands = 0;
-  const state = emptyTimelineState();
-  const turns = () => messages.map(item => turnOf(item, member));
-  const active = () => newestMatch(messages, item => item.state === "running") ??
-    newestMatch(messages, item => item.state === "waiting" && !!item.turn && stoppableWork(item.turn, item.turn.owner_questions));
+  const state = { ...emptyTimelineState(), ...(host.actions.cards && { signin: host.actions.cards().signin }) };
+  const turns = (): AgentTurn[] => messages.map(item => turnOf(item, member));
   const face = (moving = false) => faceHTML(member, 28, { moving });
-  const look = { face, waitingForOwner: (id: number) => !!host.desktop?.().waitingForOwner(id), memberName: host.people.nameOf, memberFace: (id: number, size = 18) => host.people.faceOf(id, size),
-    memberAccent: host.people.accentOf, cardsStand: true, delegatesStand: true };
+  const here = (): Place => ({ member: member.id, conversationId: scope.conversation_id, chat });
+  const same = (place: Place): boolean => place.member === member.id && place.conversationId === scope.conversation_id && (place.chat === chat || !!emptiedChat && place.chat === emptiedChat);
+  const memberNow = (): Member => {
+    const now = host.actions.member?.();
+    return now?.id === member.id ? now : member;
+  };
+  function look(): TurnLook {
+    const all = turns();
+    const busy = actions.regenerating || actions.here().length > 0 || all.some(stillWorking);
+    const last = newestMatch(all, turn => turn.route !== "owner_input" || !!turn.steering);
+    return { ...actions.unfinished(last), regenerateTurnId: busy ? undefined : latestAnsweredId(all.filter(turn => turn.source !== "main")),
+      taskState: host.actions.cards?.().taskState, proposalOf: host.actions.cards?.().proposalOf,
+      face, liveFace: () => face(true), waitingForOwner: (id: number) => !!host.actions.desktop?.().waitingForOwner(id), memberName: host.people.nameOf,
+      memberFace: (id: number, size = 18) => host.people.faceOf(id, size), memberAccent: host.people.accentOf, mentions: host.actions.mentionTargets?.(),
+      skills: composer.tools && skillLinks(composer.tools.slash.skills()), cardsStand: true, delegatesStand: true };
+  }
+  const actions = mountThreadActions({
+    thread, scroller: scroll, state, drawn,
+    place: here,
+    key: () => draftKey(scope, chat),
+    shows: place => alive && same(place),
+    visible: () => alive,
+    alive: () => alive,
+    turns,
+    pending: () => [],
+    look,
+    render(follow) {
+      if (!alive) return;
+      if (follow) followRichScroll(scroll);
+      draw();
+    },
+    async settled() {
+      saved();
+      if (alive) await read();
+    },
+    drop(place, gone) {
+      if (same(place)) messages = messages.filter(item => !gone(turnOf(item, member)));
+    },
+    emptied(place) {
+      if (!same(place) || messages.length || actions.here().length) return place;
+      if (alive) restart();
+      else host.drafts.delete(draftKey(scope, chat));
+      return { ...place, chat: undefined };
+    },
+    ask,
+    session: (place, requestId) => place.chat ? `panel:${place.chat}:${requestId}` : undefined,
+    giveBack(draft, place) {
+      if (take(draft, place) || host.current?.take(draft, place)) return;
+      const key = draftKey({ member_id: place.member, conversation_id: place.conversationId }, place.chat);
+      const kept = host.drafts.get(key) ?? readWords(key) ?? { text: "", files: [] };
+      const merged = mergeDrafts({ text: kept.text, files: kept.files as ComposerFile[], missing: kept.missing ?? [], quote: kept.quote }, draft)!;
+      const next = { ...kept, text: merged.text, files: merged.files, missing: merged.missing, quote: merged.quote };
+      host.drafts.set(key, next);
+      writeWords(key, next);
+    },
+    nextStep: (_turnId, text) => send(text),
+    reply: quote => setQuote(quote),
+    nameOf: host.people.nameOf,
+    sending: () => composer.prediction?.clear(),
+    nextFileId: () => ++fileIds,
+  });
+  function take(draft: ComposerDraft, place: Place): boolean {
+    if (!alive || !same(place)) return false;
+    const apart = held.quote && draft.quote && held.quote.text !== draft.quote.text ? draft.quote.text.replace(/^/gm, "> ") : "";
+    composer.giveBack([apart, draft.text].filter(Boolean).join("\n\n"), draft.files, undefined, false, draft.missing);
+    held.quote ??= draft.quote;
+    paintQuote(held.quote);
+    saveWords();
+    return true;
+  }
+  async function ask(place: Place, text: string, files: WireAttachment[], options: AskOptions): Promise<Opened> {
+    while (!place.chat && opening) {
+      await opening;
+      place = { ...place, chat };
+    }
+    const call = core<Opened>("agent.history.side.ask", { ...scope, chat_id: place.chat, question: text, quote: options.quote, ...(files.length ? { attachments: files } : {}),
+      request_id: options.requestId, ...(options.replaceTurnId ? { replace_turn_id: options.replaceTurnId } : {}), ...(options.resumeTurnId ? { resume_turn_id: options.resumeTurnId } : {}) });
+    const adopted = call.then(opened => {
+      if (!alive || chat !== place.chat) return;
+      chat = opened.chat_id;
+      for (const sent of actions.sent()) if (sent.member === member.id && sent.chat === undefined) sent.chat = chat;
+    }, () => {});
+    if (!place.chat) opening = adopted.finally(() => { opening = undefined; });
+    const opened = await call;
+    saved();
+    return opened;
+  }
+  function restart(): void {
+    const key = draftKey(scope, chat);
+    host.drafts.delete(key);
+    writeWords(key);
+    emptiedChat = chat ?? emptiedChat;
+    chat = undefined;
+    openedChat = undefined;
+    seen = "";
+    messages = [];
+    commands = 0;
+    reading++;
+    next.reset();
+    composer.el.inert = false;
+    saveWords();
+    draw();
+    saved();
+  }
+  function updateTask(): void {
+    composer.setTaskState(actions.composerTask(turns())?.state ?? "idle");
+  }
   const draftPanel = createDraftPanel({
     groups: host.groups,
     onConfirm: (drafts, groups) => void review(true, drafts, groups),
@@ -159,21 +288,31 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
       release();
     }
   }
-  function project(item: Entry, turn = turnOf(item, member)): string {
+  function project(item: Entry, turn = turnOf(item, member), shown: TurnLook = look()): string {
     const tail = item.turn || item.state === "done" ? "" : item.state === "running" ? livePresenceHTML({ face }) :
       `<p class="sys" role="status">${esc(item.state === "stopped" ? t("agent.reason.cancelled") : item.answer || t("agent.unfinished.service"))}</p>`;
-    return turnHTML(turn, state, false, { ...look, nextStepTurnId: item === messages[messages.length - 1] ? turn.id : undefined, deferPresence: !item.turn, readOnlyTail: tail });
+    return turnHTML(turn, state, actions.details.has(turn.id), item.turn ? shown : { ...shown, deferPresence: true, readOnlyTail: tail });
   }
   function draw(): void {
+    actions.checkEditor();
     const all = turns();
     state.files = knownFiles(all);
     state.nowMs = Date.now();
-    const opening = chat && openedChat !== chat && messages.length > 0;
-    if (opening) latest.locate(messages, item => project(item), messagePlace("side:" + draftKey(scope, chat)));
-    const lines = messages.map((item, index) => ({ key: String(item.id), html: project(item, all[index]) })).filter(line => line.html);
-    endThread(lines, { turns: all, commands, cards: standingQuestions(all, []), items: [], sent: [], presence: { key: "presence" } });
+    const opens = chat && openedChat !== chat && messages.length > 0;
+    if (opens) latest.locate(messages, item => project(item), messagePlace("side:" + draftKey(scope, chat)));
+    const arranged = arrangeThread(actions, all, []);
+    const mounted = arranged.chronological;
+    const lines = threadLines({ actions, state, shape: look(), turns: all, arranged, mounted, items: threadItems(mounted, state.nowMs), pending: [],
+      nextStepTurnId: actions.here().length ? undefined : all[all.length - 1]?.id, presenceKey: "presence", commands, compacts: false,
+      proposalOf: host.actions.cards?.().proposalOf, signinTurnId: latestAnsweredId(all),
+      line: ({ item, view, look: shown }) => project(messages.find(message => entryTurnId(message) === item.turn.id) ?? messages[0]!, view, shown) });
     preserveRichScroll(scroll, () => {
-      patchThread(thread, lines, drawn, { moved: carryMoved, carry: (before, after) => carryCardInputs(before, after, page, () => host.desktop?.().carry(before)) });
+      patchThread(thread, lines, drawn, { moved: carryMoved, carry: (before, after) => {
+        const restoreEditor = actions.carry(before, after);
+        const restoreCards = carryCardInputs(before, after, page, () => host.actions.desktop?.().carry(before));
+        return () => { restoreCards(); restoreEditor(); };
+      } });
+      actions.showLastEdit();
       const reviewed = newestMatch(all, turn => !!turn.review);
       draftPanel.sync(reviewed?.review, reviewing);
       const home = reviewed && thread.querySelector(`[data-question-turn="${reviewed.id}"]`);
@@ -181,11 +320,15 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
       drawOffers();
       page.sync();
     }, true);
-    host.desktop?.().sync();
+    measureMessagePreviews(thread);
+    updateLiveTimes(thread);
+    if (all.some(turn => turn.id > reportFrom)) report.replaceChildren();
+    host.actions.desktop?.().sync();
     peer?.update();
-    if (messages.some(item => item.attachments?.length || item.quote || item.turn?.messages?.some(m => m.kind === "media"))) host.syncAttachments?.();
+    if (messages.some(item => item.attachments?.length || item.quote || item.turn?.messages?.some(m => m.kind === "media"))) host.actions.syncAttachments?.();
     latest.track(messages, item => project(item));
-    if (opening) { openedChat = chat; latest.open(); }
+    if (opens) { openedChat = chat; latest.open(); }
+    updateTask();
   }
   function translate(): void {
     pane.setAttribute("aria-label", t("chat.side"));
@@ -198,10 +341,10 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
     if (jump) {
       event.stopPropagation();
       const turn = Number(jump.closest<HTMLElement>(".tn")?.dataset.id);
-      const { id = 0, quote } = messages.find(item => (item.turn?.id ?? -item.id) === turn) ?? {};
+      const { id = 0, quote } = messages.find(item => entryTurnId(item) === turn) ?? {};
       if (!quote) return;
       const source = quotedTurn(messages.filter(item => item.id < id).map(item => turnOf(item, member)), quote.text);
-      if (!source) { host.jumpQuote?.(quote); return; }
+      if (!source) { host.actions.jumpQuote?.(quote); return; }
       releaseRichScroll(scroll);
       showQuoted(thread.querySelector(`.tn[data-id="${source.turn.id}"]`), quote.text);
       return;
@@ -216,15 +359,16 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   bindNavLayer(pane, back);
   const draft = question ? undefined : host.drafts.get(draftKey(scope, chat)) ?? readWords(draftKey(scope, chat));
   const held: SideDraft = draft ?? { text: "", files: [] };
-  function keepDraft(text: string, files: WireAttachment[], failed = false): void {
+  function keepDraft(text: string, files: WireAttachment[], failed = false, missing = held.missing): void {
     const key = draftKey(scope, chat);
     held.text = text;
     held.files = files;
+    held.missing = missing;
     held.failed = failed;
     host.drafts.set(key, held);
     writeWords(key, held);
     keepFileReads(held, () => {
-      if (!held.files.length && !held.text && !held.quote && !held.recognizing && host.drafts.get(key) === held) host.drafts.delete(key);
+      if (!held.files.length && !held.missing?.length && !held.text && !held.quote && !held.recognizing && host.drafts.get(key) === held) host.drafts.delete(key);
     });
   }
   const background = createBackgroundQuestions({ memberId: () => member.id, chatId: () => chat, asker: () => member.name,
@@ -240,35 +384,48 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   }
   async function post(text: string, files: WireAttachment[], quote?: MessageQuote) {
     void page.sent();
-    accepted = core<Opened>("agent.history.side.ask", { ...scope, chat_id: chat, question: text, quote, ...(files.length ? { attachments: files } : {}) });
-    const opened = await accepted;
-    saved();
-    if (!alive) return;
-    chat = opened.chat_id;
-    if (!opened.answered) {
-      messages.push({ id: opened.id, at_ms: opened.at_ms, question: text, quote, attachments: opened.attachments, state: "running", answer: "" });
-      composer.setTaskState("running");
-      followRichScroll(scroll);
-      draw();
-    }
-    void read(opened.answered ? undefined : opened.id);
+    composer.prediction?.clear();
+    report.replaceChildren();
+    const requestId = crypto.randomUUID();
+    const mine = actions.queue({ ...here(), requestId, text, sentAt: Date.now(), files: actions.files(files), quote });
+    actions.rememberDraft(requestId, { text, files: files.map(file => ({ ...file, id: ++fileIds })), missing: [], quote });
+    followRichScroll(scroll);
+    posting++;
+    const call = ask(mine, text, files, { requestId, quote });
+    mine.admitted = call.then(opened => opened.session_id ?? requestId, () => requestId);
+    draw();
+    let opened: Opened;
+    try { opened = await call; }
+    catch (error) {
+      if (actions.wasRetracted(requestId)) return;
+      actions.remove(mine);
+      if (alive) draw();
+      throw error;
+    } finally { posting--; }
+    if (!alive || actions.wasRetracted(requestId)) return;
+    mine.row = opened.id;
+    if (opened.answered) actions.remove(mine);
+    draw();
+    void read();
   }
   async function send(text: string, quote?: MessageQuote): Promise<void> {
-    if (accepted) return;
     try { await post(text, [], quote); }
     catch (error) { if (alive) toaster.info(describeError(error), composer.el); }
-    finally { accepted = undefined; }
   }
-  async function stop(turnId?: number) {
-    const pending = turnId ? undefined : await accepted;
-    const id = turnId ? messages.find(item => item.turn?.id === turnId)?.id : pending?.id ?? active()?.id;
-    if (!id) return;
-    await core("agent.history.side.stop", { ...scope, chat_id: pending?.chat_id ?? chat, id });
-    if (alive) void read();
+  async function showSkillReport(): Promise<void> {
+    if (await drawSkillReport(report, scroll, member.id, () => alive)) reportFrom = Math.max(0, ...turns().map(turn => turn.id));
   }
+  const tools = host.actions.app && host.actions.update && {
+    member: memberNow, update: host.actions.update, app: host.actions.app,
+    manage: (tab: "tools" | "skills") => host.actions.manage?.(tab),
+    commands: { sideChat: () => {}, go: (page: "settings", argument: PageArgument) => host.actions.app!.go(page, argument), send: (text: string) => void send(text), skillReport: () => void showSkillReport() },
+    appCommands: ["usage", "skill-doctor"] as const,
+    skillsRead: () => draw(),
+    mentions: host.actions.mentions,
+  };
   const composer = createChatComposer({
     pages: { thread, opened: () => page.shown()?.id, settled: refresh => { if (refresh) void read(); } },
-    sideChat: true, quoteId: () => held.quote, voiceScope: () => held, holdToTalk: host.holdToTalk,
+    sideChat: true, member: tools, quoteId: () => held.quote, voiceScope: () => held, holdToTalk: host.holdToTalk,
     handOver() {
       held.recognizing = true;
       return words => {
@@ -285,7 +442,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
       clearTimeout(wordsTimer);
       writeWords(draftKey(scope, chat));
       const ordinary = async () => {
-        if ([...text].length > 16000) throw new Error(t("agent.tooLong"));
+        if (typedQuestion(text, files.length > 0) === null) throw new Error(t("agent.tooLong"));
         held.quote = undefined;
         paintQuote();
         await post(text, files, quote);
@@ -298,36 +455,47 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
           }) : null;
         if (check) {
           await check;
-          if (alive && !accepted) { saved(); await read(); }
+          if (alive && !posting) { saved(); await read(); }
         } else await ordinary();
       } catch (error) {
         held.quote ??= quote;
         if (alive) { paintQuote(held.quote); composer.setTaskState("idle"); toaster.info(describeError(error), composer.el); wordsTimer = setTimeout(saveWords, 300); }
         else keepDraft([held.text, text].filter(Boolean).join("\n\n"), [...held.files, ...files], true);
         throw error;
-      } finally {
-        accepted = undefined;
       }
     },
-    stopTask: stop,
+    async stopTask() {
+      const task = actions.composerTask(turns());
+      if (!task) return;
+      await actions.stopTask(task);
+      if (alive) void read();
+    },
   });
   pane.querySelector(".room-thread-dock")!.append(composer.el);
   composer.input.addEventListener("input", () => { clearTimeout(wordsTimer); wordsTimer = setTimeout(saveWords, 300); });
+  const next = createNextMessage(composer.prediction ?? bindComposerPrediction(composer.input), {
+    scope: () => String(member.id), conversation: () => chat, turns, own: () => true,
+    typed: turn => turn.source !== "main" && (turn.source === "panel" || sourceOf(turn) === TYPED || sourceOf(turn) === VOICE),
+    allowed: () => alive && !page.shown() && !peer && !composer.voicing && !composer.snapshot().files.length && !held.quote && !actions.here().length,
+  });
+  const settingsOff = host.actions.app?.onEvent?.(event => { if (event.type === "SettingsChanged") next.readSetting(); });
+  actions.registerCancel();
+  next.readSetting();
   const permission = typedPermission(pane, scroll, composer.input, () => toaster.info(t("perm.useCard"), composer.el), () => chat);
   const changed = () => { if (alive) { saved(); void read(); } };
   const stopQuestions = mountOwnerQuestions(thread, changed, () => ({ origin: composer.el, giveBack: text => composer.giveBack(text, []) }));
   const waiting = mountWaitingCards({ thread, scroller: scroll, memberOfCard: () => member, questions: () => standingQuestions(turns(), []),
     changed: read, reveal: () => read() });
   mountConversationCardActions(thread, host.settings, {
-    takeover: () => host.desktop?.().takeover(),
+    takeover: () => host.actions.desktop?.().takeover(),
     refresh: read,
     async answer(button, approved, always) {
       await agentQuestionAnswer(button.dataset.card!, approved, always);
       changed();
     },
   });
-  const drawOffers = mountOffers(thread, setQuote, item => send(item.text, item.quote), () => composer.el.inert || !!accepted);
-  threads.set(pane, { id: () => chat, state, turns, draw, setQuote, read, send, stop });
+  const drawOffers = mountOffers(thread, setQuote, item => send(item.text, item.quote), () => composer.el.inert || posting > 0);
+  threads.set(pane, { id: () => chat, actions, state, turns, draw, setQuote, read, send });
   const speechOff = onReplySpeechChanged(draw);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (!composer.el.inert) composer.addFiles(files); });
   const paintQuote = mountComposerQuote(composer.el, () => setQuote());
@@ -346,32 +514,47 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
   held.deliver = composer.say;
   if (draft) {
     host.drafts.delete(draftKey(scope, chat));
-    composer.setDraft(draft.text, draft.files, undefined, draft.failed);
+    composer.setDraft(draft.text, draft.files, undefined, draft.failed, undefined, draft.missing);
     held.text = "";
     held.files = [];
+    held.missing = undefined;
     if (draft.speech) composer.say(draft.speech);
     draft.speech = undefined;
   }
-  async function read(wait?: number): Promise<void> {
-    const mine = ++reading;
+  function read(wait?: number): Promise<void> {
+    const run: Promise<void> = fetch(wait, () => newest === run ? undefined : newest);
+    if (!wait) newest = run;
+    return run;
+  }
+  async function fetch(wait: number | undefined, superseding: () => Promise<void> | undefined): Promise<void> {
+    if (!chat) return;
+    const mine = ++reading, asked = chat;
     try {
-      const known = seen;
-      const answer = await core<{ messages: Entry[]; seen: string; commands?: unknown[] }>("agent.history.side.read", { ...scope, chat_id: chat, wait_id: wait, seen });
-      if (!alive || mine !== reading) return;
-      messages = answer.messages;
+      const known = seen, revision = composer.prediction?.revision ?? 0;
+      const answer = await core<{ messages: Entry[]; seen: string; commands?: unknown[] }>("agent.history.side.read", { ...scope, chat_id: asked, wait_id: wait, seen });
+      if (mine !== reading) return wait ? undefined : superseding();
+      if (!alive || asked !== chat) return;
+      const working = new Set(messages.filter(item => item.state === "running").map(item => item.id)), first = !messages.length;
+      messages = answer.messages.filter(item => !item.turn || !actions.retracted(item.turn));
       commands = answer.commands?.length ?? 0;
       seen = answer.seen;
-      const last = active();
+      const all = turns();
+      actions.adoptSentPictures(all);
+      actions.settle(all);
+      actions.filter(sent => !sent.replaces && !messages.some(item => item.id === sent.row || item.turn && sentAs(item.turn, sent.requestId)) || !!sent.replaces && sent.row === undefined);
+      const last = messages.find(item => item.state === "running" && item.turn?.status !== "queued") ?? messages.find(item => item.state === "running");
       if (!wait || last?.state !== "running" || known !== seen) {
         if (messages.some(item => item.state === "waiting") || background.questions().length) void background.load();
-        draw();
         composer.el.inert = false;
-        composer.setTaskState(last?.state === "running" ? "running" :
-          last ? "waiting" : "idle");
+        draw();
       }
-      if (last?.state === "running") void read(last.id);
+      if (first) next.opened(all, new Map());
+      next.after(new Map(messages.filter(item => working.has(item.id) && item.state === "done").map(item => [turnOf(item, member).id, { revision }])));
+      if (last) void read(last.id);
     } catch (error) {
-      if (alive && mine === reading) { back(); toaster.info(describeError(error), panel); }
+      if (!alive || mine !== reading || actions.working || actions.rewinding) return;
+      back();
+      toaster.info(describeError(error), panel);
     }
   }
   if (chat) {
@@ -386,14 +569,16 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
     }
   }
   return {
-    setQuote,
+    setQuote, take,
     refresh(rows: Saved[]) {
-      if (!chat || accepted) return;
+      if (!chat || posting) return;
       if (rows.some(row => row.chat_id === chat)) void read();
+      else if (actions.working || actions.here().length || composer.snapshot().text) restart();
       else back();
     },
     dispose() {
       alive = false;
+      actions.dispose(); settingsOff?.();
       peer?.close(); background.dispose();
       selection.dispose(); page.dispose(); permission.dispose();
       threads.delete(pane); speechOff(); waiting.dispose(); stopQuestions();
@@ -404,7 +589,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
       const snapshot = composer.snapshot();
       clearTimeout(wordsTimer);
       writeWords(draftKey(scope, chat));
-      if (composer.voicing || held.recognizing || held.quote || snapshot.text || snapshot.files.length) keepDraft(snapshot.text, snapshot.files, snapshot.failed);
+      if (composer.voicing || held.recognizing || held.quote || snapshot.text || snapshot.files.length || snapshot.missing?.length) keepDraft(snapshot.text, snapshot.files, snapshot.failed, snapshot.missing);
       drop.dispose();
       composer.dispose();
       pane.remove();
@@ -413,7 +598,7 @@ function openThread(panel: HTMLElement, member: Member, scope: Scope, host: Side
 }
 
 export function createSideChats(panel: HTMLElement, member: () => Member, people: PeopleLook, conversation: () => number | undefined, holdToTalk: () => boolean, actions: SideActions, settings: SidePanel["settings"], groups: SidePanel["groups"]) {
-  const host: SidePanel = { people, groups, holdToTalk, drafts: new Map(), syncAttachments: actions.syncAttachments, jumpQuote: actions.jumpQuote, desktop: actions.desktop, settings };
+  const host: SidePanel = { people, groups, holdToTalk, drafts: new Map(), actions, settings };
   const head = panel.querySelector<HTMLElement>(".mb-det-head")!;
   const scroll = panel.querySelector<HTMLElement>(".mb-det-scroll")!;
   const body = scroll.querySelector<HTMLElement>(".mb-tab-body")!;
@@ -453,7 +638,7 @@ export function createSideChats(panel: HTMLElement, member: () => Member, people
   function leave(): void {
     if (!thread) return;
     thread.dispose();
-    thread = undefined;
+    thread = host.current = undefined;
     head.hidden = scroll.hidden = false;
   }
   function suspend(): void {
@@ -482,6 +667,7 @@ export function createSideChats(panel: HTMLElement, member: () => Member, people
       (section.querySelector<HTMLElement>(`[data-side-open="${chat ?? chats[0]?.chat_id}"]`) ??
         scroll.querySelector<HTMLElement>('[aria-selected="true"]'))?.focus({ preventScroll: true });
     }, () => void load(), chat, question);
+    host.current = thread;
     if (quote) thread.setQuote(quote);
   }
   section.addEventListener("click", async event => {

@@ -54,7 +54,7 @@ export function sample(name: string, phase: number, ease = 'linear'): Pose {
 }
 
 export const LOOPS = {
-  working: {body:.9, eyes:1.8, ease:'linear', gaze:'linear'},
+  working: {body:.9, eyes:.9, ease:'linear', gaze:'linear'},
   searching: {body:3.2, eyes:3.2, ease:'cubic-bezier(.4,0,.3,1)', gaze:'cubic-bezier(.25,.9,.3,1)'},
   computer: {body:1.7, eyes:3.4, ease:'cubic-bezier(.3,0,.3,1)', gaze:'cubic-bezier(.25,.9,.3,1)'},
   waiting: {body:6, eyes:6, ease:'ease-in-out', gaze:'ease-in-out'},
@@ -63,14 +63,17 @@ export const LOOPS = {
 } as const;
 export type LoopState = keyof typeof LOOPS;
 export const CEL_RATE = 24;
-export const MIN_CELS = 12;
 export const MAX_CELS = 48;
-export const GAZE_ROWS = 8;
-export const PROP_ROWS = 8;
-export const celCount = (state: LoopState): number => Math.min(MAX_CELS, Math.max(MIN_CELS, Math.round(LOOPS[state].body * CEL_RATE)));
-export const gazeRows = (state: LoopState): number => state === 'searching' || state === 'computer' || state === 'waiting' ? GAZE_ROWS : 1;
-export const celsOf = (state: LoopState, kind: 'body' | 'eyes' | 'mark'): number =>
-  kind === 'eyes' ? gazeRows(state) : kind === 'mark' && state === 'searching' ? PROP_ROWS : celCount(state);
+export const CEL_COLUMNS = 6;
+const CELS_THERE_AND_BACK = 2 * CEL_COLUMNS;
+export const celCount = (state: LoopState): number =>
+  Math.min(MAX_CELS, Math.ceil(LOOPS[state].body * CEL_RATE / CELS_THERE_AND_BACK) * CELS_THERE_AND_BACK);
+export const eyeLaps = (state: LoopState): number => Math.round(LOOPS[state].eyes / LOOPS[state].body);
+export const markLag = (state: LoopState): number => state === 'searching' ? .12 : 0;
+export function celPlace(index: number): [column: number, row: number] {
+  const row = Math.floor(index / CEL_COLUMNS), along = index % CEL_COLUMNS;
+  return [row % 2 ? CEL_COLUMNS - 1 - along : along, row];
+}
 export const loopState = (state: string): state is LoopState => state in LOOPS;
 export function poseTransform(pose: Pose): string {
   return `translate(${pose.translate.join(' ')}) rotate(${pose.rotate[0]}) scale(${pose.scale.join(' ')})`;

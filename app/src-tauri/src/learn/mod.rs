@@ -1173,7 +1173,6 @@ mod tests {
         fn show(&self, _: Mode) {}
         fn greet(&self, _: &str) {}
         fn set_mode(&self, _: Mode) {}
-        fn think_quietly(&self, _: &[&str]) {}
         fn level(&self, _: f32) {}
         fn notice(&self, text: &str) {
             self.0.lock().unwrap().push(text.to_owned());
@@ -1182,8 +1181,6 @@ mod tests {
             self.1.fetch_add(1, Ordering::SeqCst);
             self.notice(text);
         }
-        fn say(&self, _: &str, _: &str) {}
-        fn ask(&self, _: &crate::overlay::AskPrompt) {}
         fn hide(&self) {}
         fn progress(&self, _: Progress) {}
     }

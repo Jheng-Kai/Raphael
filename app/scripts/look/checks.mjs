@@ -2697,12 +2697,6 @@ export function checkRendered(name, context = {}) {
     return {check:name};
   }
   if (name.startsWith('polish-')) {
-    const ruler = root => ['.mc-depth', '.mc-depth-title', '.mc-track', '.mc-range', '.mc-dots', '.mc-dot', '.mc-stops', '.mc-stop[data-on="true"]'].map(selector => {
-      const el = document.querySelector(`${root} ${selector}`), s = getComputedStyle(el), b = el.getBoundingClientRect();
-      return [s.display, s.fontSize, s.fontWeight, s.backgroundColor, s.borderRadius, s.rowGap, b.width, b.height];
-    });
-    if (name === 'polish-effort-reference') window.__polishRuler = ruler('.cb-now');
-    if (name === 'polish-effort') require(JSON.stringify(ruler('.mc-effort')) === JSON.stringify(window.__polishRuler), 'title, track, dots, labels and sizes match the conversation ruler');
     if (name === 'polish-scrolled') require(document.querySelector('.modal-body').scrollTop > 0, 'the reset exercise starts from a genuinely scrolled pane');
     if (name === 'polish-scroll') require(document.querySelector('.modal-body').scrollTop === 0, 'newly opened pane starts at the top');
     if (name === 'polish-caption') require(window.__polishCaption === true && window.__polishCaptionOutside === true, 'all caption actions and drag worked once without dismissing');
@@ -3341,9 +3335,6 @@ export function checkRendered(name, context = {}) {
       const field = document.querySelector('#svc-url');
       require(visible(field), 'repair reaches the existing exact field');
       require(document.querySelector('[data-pane="tools"][aria-current="page"]'), 'service repairs open the shared Tools pane');
-    } else if (name === 'missing-model-list') {
-      require(visible(document.querySelector('[data-dlg="reload"]')), 'the empty account offers a real reload');
-      require(document.querySelector('.mc-list').textContent.includes('重新讀取'), 'the reason names reloading in visible words');
     } else if (note?.classList.contains('is-repair')) {
       const reply = [...note.closest('.tn').querySelectorAll('.chat-message[data-reply]')].find(visible);
       require(visible(reply) && reply.textContent.trim().length > 4, 'the reply says what is missing in visible words');
@@ -5065,7 +5056,7 @@ export function checkRendered(name, context = {}) {
     const face = panel.querySelector('.mb-panel-identity > .av .slime-surface');
     require(face && face.style.getPropertyValue('--slime-color').toLowerCase() === '#3db5ff' && !panel.querySelector('.mb-panel-identity img'), "its face is the first blue slime");
     require(!panel.querySelector('[data-slot="conversations"]'), "its panel lists no conversations: it has the one, like every slime");
-    require(data.conversations.filter(item => item.member_id === 0).length === 1 && !data.conversations.some(item => item.kind === 'quick'), "the fixture holds the one conversation, and no quick one");
+    require(data.conversations.filter(item => item.member_id === 0).length === 1, "the fixture holds the one conversation");
     const share = document.querySelector('[data-act="share-member"]');
     require(!document.querySelector('[data-act="raphael-more"]'), "it has no ⋯: nothing in its header clears its conversation");
     require(share.hidden && ![...document.querySelectorAll('.mb-chat > .mb-head .ra-tools > *')].some(visible), "its share button is hidden and nothing stands in the header's right slot");
@@ -6313,37 +6304,26 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "onboarding-welcome") {
     const card = document.querySelector('.ob-card').getBoundingClientRect();
-    const canvas = document.querySelector('.ob-emblem canvas.ob-emb'), title = document.querySelector('.ob-col > h2');
-    require(visible(canvas) && canvas.width > 0, "Raphael's emblem is on the welcome");
-    require(title && title.textContent.trim().length > 0 && parseFloat(getComputedStyle(title).fontSize) >= 28, "its name is the headline");
-    const mark = title.querySelector('.ob-wm'), markStyle = mark && getComputedStyle(mark);
-    require(visible(mark) && mark.getBoundingClientRect().width >= 200 && `${markStyle.maskImage} ${markStyle.webkitMaskImage}`.includes("wordmark.svg"),
-      "its name is the one wordmark 智慧之王ラファエル, the same in every language");
-    const promise = document.querySelector('.ob-demo-ask'), reply = document.querySelector('.ob-demo-reply');
-    require(visible(promise) && promise.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1, "an ask is typed under the name");
-    require(!document.querySelector('.ob-line'), "no slogan under the name");
-    require(reply && document.querySelector('.ob-sr')?.textContent.trim().length > 0, "its answer has its place, and a reader hears what the team does");
+    const title = document.querySelector('.ob-col > h2.ob-brand'), slimes = title?.querySelectorAll('.av[aria-hidden="true"] .slime-surface');
+    require(visible(title) && title.textContent.trim() === "Raphael" && parseFloat(getComputedStyle(title).fontSize) >= 28, "the name Raphael is the headline, the same in every language");
+    require(slimes.length === 1 && visible(slimes[0]), "one slime stands beside the name");
+    const face = slimes[0].getBoundingClientRect(), heading = title.getBoundingClientRect();
+    require(face.top >= heading.top - 4 && face.bottom <= heading.bottom + 4, "the slime and the name share one line");
+    const start = document.querySelector('.ob-col > .btn.pri[data-ob="next"]'), box = start.getBoundingClientRect();
+    require(visible(start) && box.top >= heading.bottom && box.height >= 36 && box.width < 240 && parseFloat(getComputedStyle(start).borderTopLeftRadius) >= box.height / 2 - 1, "one small pill stands under the name");
+    require(document.querySelector('.ob-col').children.length === 2, "the slime, the name and the button are all the column holds");
+    require(!document.querySelector('.ob-foot, .ob-aside, .ob-say, .ob-floaters, .ob-top, .ob-col canvas, [data-ob="back"], .ob-bar-steps'), "the welcome has no foot, no side, no slimes floating, no way back and no progress bar");
     const language = document.querySelector('.ob-lang .lang-btn'), corner = language.getBoundingClientRect();
     require(visible(language) && corner.left - card.left <= 24 && corner.top - card.top <= 24 && !document.querySelector('.ob-col .lang-btn, .ob-col .sel'), "the language waits at the card's top left, out of the column");
-    require(!document.querySelector('.ob-aside, .ob-say, .ob-floaters, .ob-top, [data-ob="back"], .ob-bar-steps'), "the welcome has no side, no slimes floating, no way back and no progress bar");
-    const centre = card.left + card.width / 2;
-    for (const [what, element] of [["the emblem", canvas], ["the name", title], ["the typed ask", promise], ["the primary pill", document.querySelector('.ob-actions > .btn.pri')]]) {
-      const box = element.getBoundingClientRect();
-      require(Math.abs(box.left + box.width / 2 - centre) <= 2, `${what} is centred in the card`);
-      require(box.left >= card.left && box.right <= card.right && box.top >= card.top && box.bottom <= card.bottom + 1, `${what} stays inside the card`);
+    for (const [what, element] of [["the heading", title], ["the start button", start]]) {
+      const bounds = element.getBoundingClientRect();
+      require(Math.abs(bounds.left + bounds.width / 2 - innerWidth / 2) <= 2, `${what} is centred in the window`);
+      require(bounds.left >= card.left && bounds.right <= card.right && bounds.top >= card.top && bounds.bottom <= card.bottom + 1, `${what} stays inside the card`);
     }
-    const pill = document.querySelector('.ob-actions > .btn.pri'), box = pill.getBoundingClientRect();
-    require(box.width >= 240 && box.height >= 40 && parseFloat(getComputedStyle(pill).borderTopLeftRadius) >= box.height / 2 - 1, "the one button is a wide pill");
-    const foot = document.querySelector('.ob-foot'), footStyle = getComputedStyle(foot), room = foot.getBoundingClientRect().width - parseFloat(footStyle.paddingLeft) - parseFloat(footStyle.paddingRight);
-    require(Math.abs(box.width - Math.min(360, room)) <= 1, `the welcome's pill is 360 px wide, or its room (${Math.round(box.width)} px of ${Math.round(Math.min(360, room))})`);
-    require(!document.querySelector('.ob-foot .ob-pair'), "the welcome's row is its own, not a step's pair");
-    const ink = getComputedStyle(pill).backgroundColor, text = getComputedStyle(document.body).color;
-    require(ink !== 'rgba(0, 0, 0, 0)' && ink !== getComputedStyle(document.querySelector('.ob-card')).backgroundColor, `the pill is the solid accent, not the card's colour (${ink} on ${text})`);
-    const drawn = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-    let inked = 0;
-    for (let at = 3; at < drawn.length; at += 4) if (drawn[at] > 8) inked++;
-    require(inked > 40, `the emblem is drawn on its canvas (${inked} pixels)`);
-    return { check: name, inked };
+    require(Math.abs((heading.top + box.bottom) / 2 - innerHeight / 2) <= 2, `the two together are centred in the window (${Math.round((heading.top + box.bottom) / 2)} of ${innerHeight})`);
+    const ink = getComputedStyle(start).backgroundColor;
+    require(ink !== 'rgba(0, 0, 0, 0)' && ink !== getComputedStyle(document.querySelector('.ob-card')).backgroundColor, `the pill is the solid accent, not the card's colour (${ink})`);
+    return { check: name };
   }
   const requireStepPair = (card, last) => {
     const rowEl = document.querySelector('.ob-foot .ob-actions');
@@ -6454,7 +6434,7 @@ export function checkRendered(name, context = {}) {
     const body = document.querySelector('.ob-body');
     const things = { card: '.ob-card', pane: '.ob-pane', col: '.ob-col', title: '.ob-col > h2', floaters: '.ob-floaters', main: '[data-ob-abilities]', foot: '.ob-foot' };
     const rect = element => { const box = element.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(); };
-    const comingIn = () => document.getAnimations().filter(animation => !animation.effect?.target?.closest?.('#svc-dialog') && (animation.animationName === 'row-in' || (animation.effect?.target?.closest?.('.ob-col') && animation.animationName && animation.playState === 'running' && !/^(?:ob-pulse|ob-caret)$/.test(animation.animationName))))
+    const comingIn = () => document.getAnimations().filter(animation => !animation.effect?.target?.closest?.('#svc-dialog') && (animation.animationName === 'row-in' || (animation.effect?.target?.closest?.('.ob-col') && animation.animationName && animation.playState === 'running' && animation.animationName !== 'ob-pulse')))
       .map(animation => `${animation.animationName} on ${animation.effect.target.className || animation.effect.target.tagName}`);
     if (name === "onboarding-abilities-still-before") {
       window.__abilitiesStill = { nodes: Object.fromEntries(Object.entries(things).map(([key, selector]) => [key, document.querySelector(selector)])), rects: Object.fromEntries(Object.entries(things).map(([key, selector]) => [key, rect(document.querySelector(selector))])), scroll: body.scrollTop, width: body.clientWidth };
@@ -6628,10 +6608,10 @@ export function checkRendered(name, context = {}) {
       const find = document.querySelector('.ob-find input#ob-tools-find');
       require(find && visible(find) && find.getAttribute('aria-label'), "a search box is above the tools");
       const groups = [...document.querySelectorAll('[data-ob-group]')].map(group => group.dataset.obGroup);
-      require(groups[0] === "popular" && groups.includes("accounts"), `熱門 comes first, then the kinds (${groups.join(", ")})`);
-      const popular = [...document.querySelectorAll('[data-ob-group="popular"] .ob-tile')].map(item => item.dataset.item);
-      require(popular.slice(0, 3).join() === "chatgpt,claude,codex", `熱門 is ChatGPT, Claude Code and Codex first (${popular.join(", ")})`);
-      require(!popular.includes("openrouter") && !document.querySelector('#ob-key-input, [data-ob="key-replace"], [data-item="openrouter"]'), "the guide asks for no OpenRouter key of its own");
+      require(groups[0] === "agents" && groups[1] === "official", `the AI agents come first, then the kinds (${groups.join(", ")})`);
+      const agents = [...document.querySelectorAll('[data-ob-group="agents"] .ob-tile')].map(item => item.dataset.item);
+      require(agents.slice(0, 3).join() === "chatgpt,claude,codex", `the agents are ChatGPT, Claude Code and Codex first (${agents.join(", ")})`);
+      require(!document.querySelector('#ob-key-input, [data-ob="key-replace"], [data-item="openrouter"]'), "the guide asks for no OpenRouter key of its own");
       require(!document.querySelector('.ob-tile.wide'), "no tile is wider than the others while nothing is being typed");
     }
     if (expected) require(JSON.stringify(items.map(item => item.dataset.item)) === JSON.stringify(expected), `the items are ${expected.join(", ")}: ${items.map(item => item.dataset.item).join(", ")}`);
@@ -6786,14 +6766,21 @@ export function checkRendered(name, context = {}) {
     require(box.bottom <= grid.getBoundingClientRect().top, "its card comes before the apps");
     require(box.top >= document.querySelector('#ob-find').getBoundingClientRect().bottom, "its card is under the search box");
     const title = document.querySelector('[data-ob-services-title]');
+    if (card.classList.contains('on')) {
+      require(visible(card.querySelector('.ob-tick')) && !card.querySelector('button, input'), "once connected its card stays with a check and nothing to press");
+      return { check: name, connected: true };
+    }
     require(title?.textContent.trim() === "不用 Composio 也能連接", `the apps under it are named as needing no Composio: ${title?.textContent}`);
     const field = card.querySelector('#ob-composio-input');
     if (field) {
       require(field.type === "password" && visible(card.querySelector('[data-ob="composio-paste"]')) && visible(card.querySelector('[data-ob="composio-cancel"]')), "its key is typed in the card, masked, with 貼上 and 取消");
       require(card.querySelector('.ds').textContent.includes("API Keys"), "while the key is typed the card says where to find it");
+      const site = card.querySelector('.ob-aside-act [data-act="open-url"]');
+      require(visible(site) && site.getBoundingClientRect().bottom <= field.getBoundingClientRect().top, "a button above the field opens Composio's key page");
     } else {
       const open = card.querySelector('[data-ob="composio-open"]');
-      require(visible(open) && open.textContent.trim() === "連接", "its card has 連接 on its right");
+      require(visible(open) && open.textContent.trim() === "連線", "its card has 連線 on its right");
+      require(card.querySelectorAll('.ob-marks .mono').length === 4, "its card shows the marks of apps it brings");
     }
     return { check: name, entering: !!field };
   }
@@ -7342,7 +7329,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "models-responsive") {
     const rows = [...document.querySelectorAll('.row-model')];
-    require(rows.length >= 3 && document.querySelector('[data-row="quick-model"]'), "Raphael's quick question and what serves dictation remain available");
+    require(rows.length >= 2 && document.querySelector('[data-row="model"]'), "the dictation models remain available");
     for (const row of rows) {
       const label = row.querySelector('.lbl').getBoundingClientRect(), picker = row.querySelector('.ctl').getBoundingClientRect();
       if (innerWidth <= 820) require(picker.top >= label.bottom - 1 && Math.abs(picker.left - label.left) < 1, "narrow model rows place purpose and price above the picker");
@@ -7521,61 +7508,22 @@ export function checkRendered(name, context = {}) {
     require(visible(button),"the targeted Stop is visibly armed");
     import('/src/shared/cancel-gesture.ts').then(({ cancelGesture }) => clearTimeout(cancelGesture().timer));
     require(button.dataset.cancelHint === "再按一次取消", "the cancellation hint follows the interface language");
-    if (button.matches("canvas")) { require(!visible(document.querySelector("#overlay-stop")), "the emblem is armed because no Stop stands beside the question"); return {check:name,target:"emblem"}; }
     require(getComputedStyle(button,"::before").content === '"Esc"',"Esc replaces the Stop glyph");
     require(button.classList.contains("task-action"),"Stop shares the Send action component");
     const send=button.closest('form')?.querySelector('.cmp-send');
     if(send)require(getComputedStyle(send).color===getComputedStyle(button).color,"Stop and Send have exactly the same color");
-    require(!(window.__look?.calls ?? []).some(call=>["agent_retract","overlay_cancel"].includes(call.command)||["rooms.stop","worker.cancel","agent.history.stop"].includes(call.method)||call.command==="window_hotkey"&&call.kind==="cancel"),"first Escape performs no cancellation");
+    require(!(window.__look?.calls ?? []).some(call=>call.command==="agent_retract"||["rooms.stop","worker.cancel","agent.history.stop"].includes(call.method)||call.command==="window_hotkey"&&call.kind==="cancel"),"first Escape performs no cancellation");
     require(![...document.querySelectorAll(".message-tooltip")].some(visible),"the Escape hint replaces the ordinary Stop tooltip");
     return {check:name,hint:button.dataset.cancelHint};
   }
-  if(name === "cancel-native-result" || name === "cancel-overlay-result" || name === "cancel-recording-result") {
-    const command=name==="cancel-overlay-result"?"overlay_cancel":"window_hotkey";
-    require(window.__look.calls.filter(call=>call.command===command&&(command!=="window_hotkey"||(name==="cancel-recording-result"?["cancel","cancel_key"]:["cancel"]).includes(call.kind))).length===1,name === "cancel-recording-result" ? "one Escape cancels recording or STT once" : "only the second Escape cancels once");
+  if(name === "cancel-native-result" || name === "cancel-recording-result") {
+    require(window.__look.calls.filter(call=>call.command==="window_hotkey"&&(name==="cancel-recording-result"?["cancel","cancel_key"]:["cancel"]).includes(call.kind)).length===1,name === "cancel-recording-result" ? "one Escape cancels recording or STT once" : "only the second Escape cancels once");
     require(!document.querySelector('[data-cancel-armed]'),"the armed state ends with cancellation");return {check:name};
   }
   if(name === "deleted-view") {
     require(!document.querySelector(".toast"), "the closed view is the success feedback");
     require(![...document.querySelectorAll('.au-room-pane, .au-routine-dialog')].some(el=>visible(el)&&!el.closest('[hidden]')),"the deleted object's view is closed");
     require(!document.body.textContent.includes('not found'),"deletion never lands on a missing object");return {check:name};
-  }
-  if(name === "overlay-confirmation-content") {
-    const title=document.querySelector('#ask-title').textContent.trim().replace(/…$/u,'');
-    const details=document.querySelector('#ask-details').textContent.trim();
-    require(!!title&&!details.includes(title),"details never repeat the intent title");
-    const paragraphs=details.split(/\n+/u).map(line=>line.trim()).filter(Boolean);
-    require(new Set(paragraphs).size===paragraphs.length,"each details paragraph is presented once");
-    return {check:name,title,paragraphs:paragraphs.length};
-  }
-  if (name === "overlay-working-no-stop") {
-    require(!visible(document.querySelector('#overlay-stop')), "ordinary working orb has no floating Stop button");
-    return { check: name };
-  }
-  if(name === "overlay-confirm-without-stop") {
-    require(visible(document.querySelector("#ask")) && !visible(document.querySelector("#overlay-stop")), "a question answers yes or no; Stop is in the app, not beside the question");
-    const buttons=[...document.querySelectorAll("#ask .ask-btn")].filter(visible), card=document.querySelector("#ask").getBoundingClientRect();
-    require(buttons.every(button=>button.getBoundingClientRect().width<card.width/2&&button.getBoundingClientRect().height<=32), "the answers are compact buttons, not halves of the card");
-    return {check:name};
-  }
-  if(name === "overlay-stop-content") {
-    const stop=document.querySelector('#overlay-stop'),label=stop?.querySelector('.overlay-stop-label');
-    require(visible(stop)&&visible(label)&&!!label.textContent.trim(),"desktop Stop has a visible localized label instead of a lone empty square");
-    require(label.textContent===stop.getAttribute('aria-label'),"visible Stop wording matches its accessible name");
-    require(getComputedStyle(label).visibility==='visible',"the Stop label is readable before Escape is armed");
-    return {check:name,label:label.textContent};
-  }
-  if(name.startsWith("overlay-confirmation")) {
-    const card=document.querySelector('#ask'),title=document.querySelector('#ask-title'),details=document.querySelector('#ask-details'),actions=document.querySelector('.ask-actions');
-    require(visible(card)&&!!title.textContent.trim(),"the confirmation has a clear intent title");
-    const c=card.getBoundingClientRect(),a=actions.getBoundingClientRect(),d=details.getBoundingClientRect();
-    require(!getComputedStyle(card).backgroundColor.includes('rgba'),"the card surface is opaque");
-    require(c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight,"the whole card fits the native overlay window");
-    require(d.bottom<=a.top&&title.getBoundingClientRect().bottom<=a.top,"details and title never run underneath buttons");
-    for(const button of actions.querySelectorAll('button:not([hidden])')){const b=button.getBoundingClientRect();require(b.left>=c.left&&b.right<=c.right&&b.bottom<=c.bottom,"every action stays inside its own card");}
-    if(details.scrollHeight>details.clientHeight+1)require(visible(document.querySelector('#ask-expand')),"clamped details always offer See all");
-    if(name.endsWith('expanded'))require(card.dataset.expanded==='true'&&getComputedStyle(details).overflowY==='auto',"expanded details remain scrollable");
-    return {check:name,nativeViewport:{width:innerWidth,height:innerHeight},card:{width:c.width,height:c.height},details:details.textContent.length};
   }
   if (name === "content-width") {
     const settings = document.querySelector('.modal-scrim:not([hidden]) .set-content');
@@ -8130,18 +8078,6 @@ export function checkRendered(name, context = {}) {
     require((chip.querySelector('.quote-author') ?? chip.querySelector('.quote-text')).textContent === (name === 'room-reply-owner' ? '你' : name === 'room-reply-peer' ? '小晴' : '來源訊息已無法取得'), 'the quote names the source the server gave');
     return { check: name, source: chip.textContent };
   }
-  if (name === "quick-model-row") {
-    const row = document.querySelector('[data-row="quick-model"]');
-    const picker = row?.querySelector('.mp-trigger');
-    require(visible(picker) && !!picker.querySelector('.mp-tname')?.textContent && !picker.closest('.lbl'), "quick model names its choice in the row's dropdown");
-    require(visible(row.querySelector('.lbl .mp-from')) && !!row.querySelector('.lbl .mp-from').textContent, "the row says under its name which provider the choice comes from");
-    const purpose = {"zh-TW": "拉斐爾的快速提問", "en": "Raphael's quick question", "ja": "ラファエルのクイック質問"}[document.documentElement.lang];
-    require(!!purpose && row.querySelector('.t')?.textContent.trim() === purpose, "quick questions' row label states their purpose in the window language");
-    require(!row.querySelector('.models-purpose-note'), "quick questions need no helper paragraph (R-UI-02)");
-    require(!!row.querySelector('[data-price="quick-model"]')?.textContent, "quick questions show the effective model price");
-    require(!row.querySelector('[data-k="quick-effort"]') && !row.querySelector('.sel:not(.mp-trigger)'), "quick questions' effort is chosen inside the model list, as the answer model's is, not beside it");
-    return { check: name };
-  }
   if (name === "raphael-one-conversation") {
     require(!document.querySelector('.mb-det [data-conversation-open], .mb-det [data-slot="conversations"]'), "its panel lists no conversations");
     require(document.querySelector('.tn[data-id="90"] .me')?.textContent.includes("今天下午有哪些會議"), "the Alt+Space question is in the thread");
@@ -8149,48 +8085,38 @@ export function checkRendered(name, context = {}) {
     require(!document.querySelector('.conversation-caption'), "nothing under the header says which conversation it is");
     return { check: name };
   }
-  if (name === "quick-question-transcript") {
+  if (name === "spoken-question-transcript") {
     const turn = document.querySelector('.tn[data-id="91"]');
     require(turn?.querySelector(".me")?.textContent.includes("明天早上要帶傘嗎"), "the recognized words replace the placeholder");
     require(visible(turn.querySelector(".live-presence")), "live presence follows the recognized words");
     require(!turn.querySelector("[data-reply]") && !document.querySelector('[data-key="hearing"]'), "there is no reply or recognition placeholder yet");
     return { check: name };
   }
-  if (name === "quick-question-result") {
+  if (name === "spoken-question-result") {
     const turn = document.querySelector('.tn[data-id="91"]');
     require(visible(turn) && turn.querySelector('.me')?.textContent.includes("明天早上要帶傘嗎"), "the Alt+Space question arrived in Raphael's one conversation");
     require(visible(turn.querySelector('.ra .chat-message[data-reply]')) && turn.querySelector('.ra .chat-message[data-reply]').textContent.includes("出門記得帶傘"), "its answer shows below its public step");
     const meta = turn.querySelector('.work-meta')?.textContent ?? "";
-    require(/luna/i.test(meta) && !/\bsol\b/i.test(meta), `the answer names the quick model that answered it: ${meta}`);
+    require(/\bsol\b/i.test(meta), `the answer names the conversation model: ${meta}`);
     require(document.querySelector('.tn[data-id="1"]'), "it stands in the same thread as what was typed before");
     return { check: name, model: meta, words: plainWords() };
   }
   if (name === "raphael-typed-asks") {
     const sent = window.__look.calls.filter(call => call.command === "agent_ask_text");
     require(sent.length === 2, `two typed questions reached the native boundary, found ${sent.length}`);
-    require(sent.every(call => call.conversationId === 1 && !("destination" in call)), "both name Raphael's one conversation and no destination: typed words are never the key's quick ask");
+    require(sent.every(call => call.conversationId === 1 && !("destination" in call)), "both name Raphael's one conversation without a separate target");
     require(sent[0].text === "整理這週的研究重點" && sent[1].text === "那明天呢？", "in the order they were typed");
     require(visible(document.querySelector('.tn[data-id="90"]')) && document.querySelector('.tn[data-id="1"]'), "the thread holds the Alt+Space question and the typed work together");
-    return { check: name, sent: sent.map(call => ({ conversation: call.conversationId, destination: call.destination ?? null })) };
+    return { check: name, sent: sent.map(call => ({ conversation: call.conversationId })) };
   }
-  if (name === "quick-stop") {
+  if (name === "spoken-stop") {
     const stops = window.__look.calls.filter(call => call.method === "agent.history.stop");
-    require(stops.length === 1 && stops[0].params.session_id === "look-quick" && stops[0].params.member_id === 0, "Stop names the running quick request alone");
-    require(!document.querySelector('.tn[data-id="90"]') && !window.__look.data.turns.some(item => item.id === 90), "the quick question no bubble answered left the thread");
+    require(stops.length === 1 && stops[0].params.session_id === "look-spoken" && stops[0].params.member_id === 0, "Stop names the running spoken request alone");
+    require(!document.querySelector('.tn[data-id="90"]') && !window.__look.data.turns.some(item => item.id === 90), "the spoken question no bubble answered left the thread");
     require(document.querySelector('.composer .cmp-input')?.value.includes("今天下午有哪些會議？"), "its words are back in the composer");
-    require(!document.querySelector('.composer[data-task-state="running"]'), "the quick question ended");
+    require(!document.querySelector('.composer[data-task-state="running"]'), "the spoken question ended");
     require(window.__look.data.turns.find(item => item.id === 1)?.status === "done", "what was typed before it is untouched");
     return { check: name };
-  }
-  if (name === "quick-model-selection") {
-    const sets = window.__look.calls.filter(call => call.method === "settings.set").map(call => call.params);
-    require(sets.some(set => set.key === "quick_model" && set.value === "cli:codex:gpt-6.1"), "the quick model is saved as the subscription model, its effort apart");
-    require(sets.some(set => set.key === "quick_effort" && set.value === "high"), "the quick effort is saved on its own");
-    require(!sets.some(set => set.key === "agent_model") && window.__look.data.settings.agent_model === "openai/gpt-6-sol", "Raphael's answer model stays as it was");
-    const row = document.querySelector('[data-row="quick-model"]');
-    require(row.querySelector('[data-k="quick-model"]')?.getAttribute('aria-label')?.includes("GPT-6.1"), "the row shows the chosen model");
-    require(row.querySelector('[data-price="quick-model"]')?.textContent.trim() === "訂閱", "a subscription model shows it is billed by subscription");
-    return { check: name, saved: sets.filter(set => set.key.startsWith("quick_")) };
   }
   if (name.startsWith("overlay-locale-")) {
     const locale = name.slice("overlay-locale-".length);
@@ -8203,23 +8129,6 @@ export function checkRendered(name, context = {}) {
     const expected = {ko: "Malgun Gothic", th: "Leelawadee UI", de: "Segoe UI"}[locale];
     require(style.fontFamily.includes(expected), "subtitle uses its installed script font fallback");
     return { check: name, locale, text: line.textContent, font: style.fontFamily };
-  }
-  if (name === "overlay-pages") {
-    const line = document.querySelector(".subs.on .sub-line"), text = line?.textContent ?? "";
-    require(text.startsWith("《答。1. 建立範例帳號") && !text.endsWith("》"), "the first page of the answer is on screen, the rest to come");
-    require(!/https?:|www\.|\]\(|example\.test/.test(text), "the corner writes no address or link");
-    const box = line.getBoundingClientRect(), height = parseFloat(getComputedStyle(line).lineHeight);
-    require(box.height <= 2 * height + 1, `a page is two lines at most (${Math.round(box.height / height)})`);
-    const canvas = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--c"));
-    require(innerHeight - box.top <= canvas + 40, "the page stays inside the overlay window");
-    return { check: name, text };
-  }
-  if (name === "overlay-held-answer") {
-    const line = document.querySelector(".subs.on .sub-line");
-    require(visible(line) && line.textContent === "《答。台北現在二十四度。》", "the held answer is the line in the corner");
-    require(!visible(document.querySelector("#progress")) || !/\d+ %/.test(document.querySelector("#progress").textContent), "the dictation's percentage is gone before the answer");
-    require(!visible(document.querySelector("#ask")) && !visible(document.querySelector("#overlay-stop")), "an answer to read has no buttons");
-    return { check: name, text: line.textContent };
   }
   if (name === "overlay-frame-ack") {
     const calls = window.__look.calls;
@@ -8235,22 +8144,18 @@ export function checkRendered(name, context = {}) {
     else require(!line || !line.textContent.trim(), `the line went once sound arrived (${line?.textContent})`);
     return { check: name };
   }
-  if (name === "overlay-step") {
-    require(document.getElementById('progress')?.textContent === "《告。正在查看今天下午的行程。》", "the latest shared turn narration is the subtitle");
-    return { check: name, text: document.getElementById('progress').textContent };
-  }
   if (name === "cleanup-no-effort") {
     const row = document.querySelector('.model-chooser .mc-effort');
     require(row && !visible(row) && !row.querySelector('[data-effort]'), "cleanup has no unused effort row");
     return { check: name };
   }
   if (name === "model-effort-order") {
-    const buttons = [...document.querySelectorAll('.model-chooser .mc-effort [data-effort]:not([data-effort=""])')];
+    const buttons = [...document.querySelectorAll('.cb-now [data-effort]:not([data-effort=""])')];
     const order = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
     require(buttons.length > 1, "the fixture exercises several effort choices");
     const values = buttons.map(button => button.dataset.effort);
     require(values.every((value, index) => index === 0 || order.indexOf(values[index - 1]) < order.indexOf(value)), "efforts run from shallow to deep regardless of catalog order");
-    require(buttons.filter(visible).length === 1 && visible(document.querySelector(".mc-effort .mc-range")), "the shared ruler names its current stop and every offered level remains in the range");
+    require(buttons.filter(visible).length === 1 && visible(document.querySelector(".cb-now .mc-range")), "the shared ruler names its current stop and every offered level remains in the range");
     return { check: name, efforts: values };
   }
   if (name.startsWith("model-choice-")) {
@@ -8310,20 +8215,20 @@ export function checkRendered(name, context = {}) {
     require(lines.length === 0, `no line inside the box (${lines.map(node => node.className || node.tagName).join(', ')})`);
     require(!dialog.querySelector('hr, [role="separator"]'), "no separator element");
     const box = dialog.getBoundingClientRect(), style = getComputedStyle(dialog);
-    require(Math.abs(box.width - Math.min(442, innerWidth - 2 * px(getComputedStyle(dialog.parentElement).paddingLeft))) <= 1, `the box is the small dialogs' 442 px wide (${box.width})`);
+    require(Math.abs(box.width - Math.min(320, innerWidth - 2 * px(getComputedStyle(dialog.parentElement).paddingLeft))) <= 1, `the box is 320 px wide (${box.width})`);
     require(box.left >= 0 && box.right <= innerWidth && Math.abs((box.left + box.right) / 2 - innerWidth / 2) <= 2, "the box is centred in the window");
     const [cancel, remove] = buttons.map(button => button.getBoundingClientRect());
-    const inner = { left: box.left + 24, right: box.right - 24 };
+    const inner = { left: box.left + 16, right: box.right - 16 };
     require(Math.abs(cancel.top - remove.top) <= 0.5 && Math.abs(cancel.height - remove.height) <= 0.5, "the two buttons are one row of one height");
-    require(Math.abs(box.right - remove.right - 24) <= 1.5 && Math.abs(remove.left - cancel.right - 8) <= 1, `the buttons stand at the right, side by side (${Math.round(box.right - remove.right)} from the edge, ${Math.round(remove.left - cancel.right)} apart)`);
+    require(Math.abs(cancel.width - remove.width) <= 1 && Math.abs(cancel.left - inner.left) <= 1.5 && Math.abs(remove.right - inner.right) <= 1.5 && Math.abs(remove.left - cancel.right - 8) <= 1, `the two buttons share the box's width equally (${Math.round(cancel.width)} and ${Math.round(remove.width)}, ${Math.round(remove.left - cancel.right)} apart)`);
     require(Math.abs(cancel.height - px(token('height', '--h-field'))) <= 0.5, `the buttons take the field height (${cancel.height})`);
     require(buttons.every(button => px(getComputedStyle(button).borderTopLeftRadius) >= cancel.height / 2), "both buttons have fully rounded ends");
     const [cancelStyle, removeStyle] = buttons.map(button => getComputedStyle(button));
     require(removeStyle.backgroundColor === token('backgroundColor', '--close') && removeStyle.color === token('color', '--on-close'), `Delete is the danger red with white words (${removeStyle.backgroundColor} on ${removeStyle.color})`);
     require(cancelStyle.backgroundColor === token('backgroundColor', '--btn'), `Cancel is the ordinary button colour (${cancelStyle.backgroundColor})`);
     const title = dialog.querySelector('h2'), sentences = [...dialog.querySelectorAll('.mb-dlg-body p')];
-    require(sentences.length === 1 && getComputedStyle(sentences[0]).color === token('color', '--text-2'), "one sentence in the secondary text colour");
-    require(px(getComputedStyle(title).fontSize) === px(token('fontSize', '--fs-lg')), "the title has the dialogs' size");
+    require(sentences.length === 1 && getComputedStyle(sentences[0]).color === token('color', '--text'), "one sentence in the ordinary text colour");
+    require(px(getComputedStyle(title).fontSize) === px(token('fontSize', '--fs-sm')) && getComputedStyle(title).fontWeight === token('fontWeight', '--weight-semibold'), "the title is the sentence's size in the semibold weight");
     require(title.getBoundingClientRect().bottom <= sentences[0].getBoundingClientRect().top + 1 && sentences[0].getBoundingClientRect().bottom <= cancel.top, "the title, the sentence and the buttons stand in that order");
     const words = document.createRange();
     words.selectNodeContents(sentences[0]);
@@ -9735,7 +9640,6 @@ export function checkRendered(name, context = {}) {
     if (name === "model-sync-composer") require(saved.startsWith("cli:codex:gpt-6.1"), `the composer's choice is what the core holds: ${saved}`);
     if (name === "model-sync-settings") {
       require(!document.querySelector('.modal-scrim [data-row="agent-model"]'), "Settings have no row for what Raphael answers on");
-      require(document.querySelector('.modal-scrim [data-row="quick-model"]')?.textContent.includes("拉斐爾的快速提問"), "the quick question says it is Raphael's");
     }
     return { check: name, saved };
   }
@@ -9911,11 +9815,6 @@ export function checkRendered(name, context = {}) {
     directoryCloseStays(dialog);
     return { check: name, ids };
   }
-  if (name === "settings-chatgpt-row") {
-    const price = document.querySelector('.modal-scrim [data-price="quick-model"]').textContent;
-    require(price === "訂閱", `on the plan, not 價格未知: ${price}`);
-    return { check: name };
-  }
   if (name === "settings-local-stt") {
     const trigger = document.querySelector('.modal-scrim [data-model-picker="stt"] .mp-trigger');
     const from = trigger.closest(".row").querySelector(".lbl .mp-from");
@@ -9953,51 +9852,6 @@ export function checkRendered(name, context = {}) {
     require(danger?.textContent.trim() === "全部允許" && document.activeElement === dialog.querySelector('[data-dlg="cancel"]'), "the red button names the mode, and the focus starts on Cancel");
     requireRedDialog(dialog, "the mode question");
     require(!window.__look.calls.some(call => call.method === "settings.set" && call.params?.key === "action_mode"), "nothing is saved before the press");
-    return { check: name };
-  }
-  if (name === "chooser-chatgpt") {
-    const rail = [...document.querySelectorAll(".model-chooser [data-source]")], chatgpt = document.querySelector('.model-chooser [data-source="chatgpt"]');
-    require(rail[0] === chatgpt, "first in the rail");
-    require(chatgpt.closest("section") === document.querySelector('.model-chooser [data-source="cli:codex"]').closest("section"), "under the subscriptions, with the CLIs");
-    require(chatgpt.querySelector(".mono svg, .mono .logo, svg"), "with its mark");
-    const pane = document.querySelector(".mc-pane");
-    require(!/token/i.test(pane.textContent), "no per-token price");
-    require(visible(pane.querySelector('[data-dlg="chatgpt"]')), "a real button to sign in");
-    require(pane.querySelectorAll(".mc-signin p").length >= 2, "what signing in means, and what it does not");
-    return { check: name };
-  }
-  if (name === "chooser-chatgpt-models") {
-    require(!document.querySelector(".mc-signin"), "no sign-in left");
-    require(visible(document.querySelector('.model-chooser [data-model="@chatgpt:gpt-6-sol"]')), "the plan's model");
-    require(!/token/i.test(document.querySelector(".mc-pane-head").textContent), "no per-token price");
-    return { check: name };
-  }
-  if (name === "chooser-claude") {
-    const pane = document.querySelector(".model-chooser .mc-pane"), list = pane.querySelector(".mc-list"), rows = [...list.querySelectorAll(".mc-row")];
-    const shown = rows.map(row => row.querySelector(".mc-model-line strong").textContent.trim());
-    require(rows.length >= 8, `Claude Code has many models, not three: ${rows.length}`);
-    require(shown.every(text => /^Claude (Opus|Fable|Sonnet|Haiku) \d+(\.\d+)?$/.test(text)), `every model says its version: ${shown.join(", ")}`);
-    require(new Set(shown).size === shown.length, "no two rows share a name");
-    require(rows.every(row => /^cli:claude:claude-[a-z0-9-]+$/.test(row.dataset.model)), "each row is the exact model it runs, never an alias");
-    require(shown.slice(0, 4).join() === "Claude Opus 5.5,Claude Fable 5.2,Claude Sonnet 5.5,Claude Haiku 5.5", `the CLI's own four come first, in its order: ${shown.slice(0, 4)}`);
-    require(shown.indexOf("Claude Opus 4.8") > shown.indexOf("Claude Opus 5"), "older models follow, the newest of a family first");
-    const box = list.getBoundingClientRect();
-    require(rows.every(row => { const strong = row.querySelector("strong"); return strong.scrollWidth <= strong.clientWidth + 1; }), "every name is whole, none cut with an ellipsis");
-    require(rows.every(row => row.getBoundingClientRect().left >= box.left - 1 && row.getBoundingClientRect().right <= box.right + 1), "every row is inside the list");
-    require(list.scrollWidth <= list.clientWidth + 1 && pane.scrollWidth <= pane.clientWidth + 1, "nothing scrolls sideways");
-    require(rows.filter(row => row.getAttribute("aria-checked") === "true").length <= 1, "no more than one model is checked");
-    const row = rows[0], strong = row.querySelector("strong");
-    window.__claudeRow = { height: Math.round(row.getBoundingClientRect().height), name: getComputedStyle(strong).fontSize + getComputedStyle(strong).fontWeight,
-      parts: [...row.children].map(part => part.className.split(" ")[0]).join(), mark: !!row.querySelector(".mono svg, .mono img, svg") };
-    return { check: name, rows: rows.length };
-  }
-  if (name === "chooser-claude-style") {
-    const was = window.__claudeRow, row = document.querySelector(".model-chooser .mc-list .mc-row"), strong = row.querySelector("strong");
-    require(was, "the Claude Code list was measured first");
-    const now = { height: Math.round(row.getBoundingClientRect().height), name: getComputedStyle(strong).fontSize + getComputedStyle(strong).fontWeight,
-      parts: [...row.children].map(part => part.className.split(" ")[0]).join(), mark: !!row.querySelector(".mono svg, .mono img, svg") };
-    require(was.parts === now.parts && was.name === now.name && was.mark === now.mark, `a Claude Code row is made as a Codex row: ${JSON.stringify(was)} / ${JSON.stringify(now)}`);
-    require(Math.abs(was.height - now.height) <= 2, `and as tall (${was.height} / ${now.height} px)`);
     return { check: name };
   }
   if (name === "composer-claude-alias") {
@@ -10169,27 +10023,26 @@ export function checkRendered(name, context = {}) {
       require(svg?.dataset.state === state, `member ${id} shows ${state}, not ${svg?.dataset.state}`);
       const small = state !== "thinking" && svg.getBoundingClientRect().width <= 72;
       const moving = state === "thinking" ? svg.parentElement.querySelector('.slime-dots') : small ? svg.closest('.slime-surface').querySelector('.slime-loop-body .slime-cels') : svg;
-      const name=small ? 'slime-loop-x' : animation;
-      require(moving?.getAnimations({ subtree: true }).some(running => running.animationName === name && running.playState === "running"), `member ${id} is really moving as ${state}`);
+      const name=small ? /^slime-loop-rows-/ : new RegExp(`^${animation}$`);
+      require(moving?.getAnimations({ subtree: true }).some(running => name.test(running.animationName) && running.playState === "running"), `member ${id} is really moving as ${state}`);
       const eye = getComputedStyle(svg.querySelector(".slime-eyes"));
       require(eye.stroke === "rgb(255, 255, 255)" && eye.d.startsWith("path("), "its eyes are the white bent path");
     }
     require(getComputedStyle(face(2).querySelector(".slime-eyes")).d.includes("48.53"), "working keeps its focused slit eyes");
-    const blinkStrips = [...document.querySelectorAll(".mb-row .slime-loop.has-blink .slime-blink-cels")];
-    require(blinkStrips.length > 0, "a searching slime in the list blinks through its eye strip");
-    for (const strip of blinkStrips) {
-      const blink = strip.getAnimations().find(running => running.animationName === "slime-loop-blink");
-      require(blink, "the blink runs as its own animation");
-      const timing = blink.effect.getTiming(), period = Number(timing.duration), delay = Number(timing.delay) || 0, was = blink.currentTime;
-      const row = strip.offsetHeight / Number(getComputedStyle(strip).getPropertyValue("--loop-rows"));
+    const blinking = [...document.querySelectorAll('.mb-row .slime-loop-eyes[data-state="searching"]')];
+    require(blinking.length > 0, "a searching slime in the list blinks through its eye sheets");
+    for (const strip of blinking) {
+      const sheets = [...strip.querySelectorAll(".slime-sheet")], blinks = sheets.map(sheet => sheet.getAnimations().find(running => running.animationName === `slime-loop-eyes-${sheet.dataset.look}`));
+      require(blinks.length === 4 && blinks.every(Boolean), "each of the four eyes has its own animation");
+      const timing = blinks[0].effect.getTiming(), period = Number(timing.duration), delay = Number(timing.delay) || 0, was = blinks.map(blink => blink.currentTime);
       const turns = Math.ceil(Math.abs(delay) / period) + 1;
-      blink.pause();
-      for (const [at, rows] of [[.0875, 1], [.095, 2], [.125, 3], [.5, 0]]) {
-        blink.currentTime = delay + period * (turns + at);
-        const moved = -new DOMMatrix(getComputedStyle(strip).transform).f;
-        require(Math.abs(moved - rows * row) < 0.5, `a blink step lands on row ${rows} (moved ${moved.toFixed(2)}px, a row is ${row.toFixed(2)}px)`);
+      for (const blink of blinks) blink.pause();
+      for (const [at, look] of [[.0875, "half"], [.095, "shut"], [.125, "wide"], [.5, "open"]]) {
+        for (const blink of blinks) blink.currentTime = delay + period * (turns + at);
+        const shown = sheets.filter(sheet => getComputedStyle(sheet).opacity === "1").map(sheet => sheet.dataset.look);
+        require(shown.length === 1 && shown[0] === look, `a blink shows the ${look} eyes alone, not ${shown.join(" and ")}`);
       }
-      blink.currentTime = was; blink.play();
+      blinks.forEach((blink, index) => { blink.currentTime = was[index]; blink.play(); });
     }
     const rows = [...document.querySelectorAll(".mb-row svg.slime")];
     require(rows.length >= 3, "the list shows at least three slimes");
@@ -12717,7 +12570,7 @@ export function checkRendered(name, context = {}) {
     require(![...panel.querySelectorAll('[role="alert"]')].some(visible), 'the panel has no alert');
     return {check:name};
   }
-  if (name.startsWith("secret-") || name.startsWith("pc-")) {
+  if (name.startsWith("secret-") || name === "pc-takeover") {
     const secret = name.startsWith("secret-"), key = "sk-look-4c9f2b7e81d3";
     const cards = [...document.querySelectorAll(secret ? '.secret-card' : '.computer-card')].filter(visible);
     require(cards.length === 1, `one card is visible, found ${cards.length}`);
@@ -12762,25 +12615,13 @@ export function checkRendered(name, context = {}) {
       require(!document.body.innerText.includes(key) && !document.documentElement.outerHTML.includes(key), "the key is nowhere in the page");
       plainWords();
     }
-    if (name.startsWith("pc-")) {
+    if (name === "pc-takeover") {
       const live = card.querySelector('.card-status');
-      if (name !== "pc-handback") {
-        require(card.dataset.cardState === "control", `the owner has the computer (${card.dataset.cardState})`);
-        require(visible(live) && live.textContent.includes("需要你") && visible(live.querySelector('i')), "it says the owner is in control, with a dot and a word");
-        require(visible(card.querySelector('[data-act="card-takeover"]')) && visible(card.querySelector('[data-act="card-done"]')) && visible(card.querySelector('.card-head > .card-close[data-act="card-stop"]')), 'takeover and done remain available, and skip is the × at the top right');
-        require(state.startsWith('請在「Google Chrome」登入你的帳號，完成後交還控制'), 'the card names the app to use');
-
-      }
-      if (name === "pc-takeover") {
-        require(!card.dataset.cardNote && !card.querySelector('[data-card-note]'), "a first hand-over has no hint");
-        require(!calls.some(call => String(call.method ?? "").startsWith("integrations.card_")), "nothing was pressed");
-      }
-      if (name === "pc-human-control") {
-        require(card.dataset.cardNote === "still" && card.textContent.includes("看起來還沒完成，請再試一次"), "the card says the sign-in does not look done");
-        require(calls.filter(call => call.method === "integrations.card_done").length === 1 && !calls.some(call => call.method === "integrations.card_stop"), "我完成了 was pressed once, 停止 never");
-        require(!document.querySelector('[data-resumed]'), "the task did not resume");
-      }
-
+      require(card.dataset.cardState === "control", `the owner has the computer (${card.dataset.cardState})`);
+      require(visible(live) && live.textContent.includes("需要你") && visible(live.querySelector('i')), "it says the owner is in control, with a dot and a word");
+      require(visible(card.querySelector('[data-act="card-takeover"]')) && visible(card.querySelector('[data-act="card-done"]')) && visible(card.querySelector('.card-head > .card-close[data-act="card-stop"]')), 'takeover and done remain available, and skip is the × at the top right');
+      require(card.querySelector('.card-body').textContent.startsWith('請在「Google Chrome」登入你的帳號，完成後交還控制'), 'the card names the app to use');
+      require(!calls.some(call => String(call.method ?? "").startsWith("integrations.card_")), "nothing was pressed");
     }
     return { check: name, state: card.dataset.cardState, words: state };
   }

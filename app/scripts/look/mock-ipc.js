@@ -226,7 +226,7 @@ export function installMock(fixture, config = {}, target = window) {
   if (variant.noSources) {
     data.providers = [];
     data.clis = data.clis.map(cli => ({ ...cli, installed: false, logged_in: false, available: false, models: [] }));
-    Object.assign(data.settings, { agent_model: "", quick_model: "" });
+    data.settings.agent_model = "";
     for (const member of data.members) member.model = "";
   }
   if (variant.openrouterOff) data.providers = data.providers.map(provider => provider.id === "openrouter" ? { ...provider, enabled: false } : provider);
@@ -234,7 +234,6 @@ export function installMock(fixture, config = {}, target = window) {
     { kind: "openai", name: "OpenAI", group: "official", fields: ["key"], default_base_url: "https://api.openai.com/v1", docs_url: "https://platform.openai.com/api-keys", available: true, features: ["text", "stt", "image"] },
     { kind: "lmstudio", name: "LM Studio", group: "local", fields: ["base_url", "key"], default_base_url: "http://localhost:1234/v1", docs_url: "https://lmstudio.ai/docs/developer/openai-compat", available: true, local_context_hint: true, features: ["text"] });
   if (variant.lmstudioSaved) data.providers.push({ id: "p-lmstudio", kind: "lmstudio", name: "LM Studio", base_url: "http://localhost:1234/v1", has_key: false, enabled: true, status: "ok", models: 2 });
-  if (variant.quickChatgpt) data.settings.quick_model = "@chatgpt:gpt-6-sol";
   if (variant.routineEmpty) data.routines = [];
   if (variant.persona) Object.assign(data.members.find(member => member.id === 1), variant.persona);
 
@@ -347,7 +346,6 @@ export function installMock(fixture, config = {}, target = window) {
   }
   if (variant.missingSearch) data.serviceStatus.search.options.push({id: "searxng", needs_key: false, has_key: false, key_optional: false});
   if (variant.missingVision) data.serviceStatus.vision.supports_images = false;
-  if (variant.missingModelList) data.clis = data.clis.map(cli => cli.id === "codex" ? {...cli, installed: true, available: true, models: []} : cli);
   if (variant.richReply) {
     const source = data.richContent[variant.richReply === true ? "reply" : variant.richReply];
     data.turns = [0, 1].map((member, index) => ({ ...structuredClone(data.turns.find(turn => (turn.member_id ?? 0) === member)), id: 701 + index,
@@ -468,7 +466,6 @@ export function installMock(fixture, config = {}, target = window) {
   if (variant.chatgptSignedIn) {
     data.chatgpt = { signed_in: true, email: "owner@example.test", plan_scope_granted: true };
     data.settings.agent_model = "@chatgpt:gpt-6-sol?effort=medium";
-    data.settings.quick_model = "";
   }
   if (variant.modelsMany) {
     for (let index = 1; index <= 40; index++) data.catalog.llm.push({ ...data.catalog.llm[0], id: `maker/model-${index}`, name: `Model ${index}`, created_at_ms: index });
@@ -499,9 +496,9 @@ export function installMock(fixture, config = {}, target = window) {
     adminTurn.messages = adminTurn.messages.filter(message => message.kind !== "reply");
     adminTurn.text = "";
   }
-  if (variant.running || variant.quickRunning) {
+  if (variant.running || variant.spokenRunning) {
     const conversation = data.conversations.find(item => item.member_id === (variant.runningMember ?? 0) && item.is_default);
-    const runningTurn = variant.quickRunning ? data.turns.find(turn => turn.id === 90) : data.turns.find(turn => turn.member_id === conversation?.member_id && turn.conversation_id === conversation?.id);
+    const runningTurn = variant.spokenRunning ? data.turns.find(turn => turn.id === 90) : data.turns.find(turn => turn.member_id === conversation?.member_id && turn.conversation_id === conversation?.id);
     runningTurn.status = "running";
     runningTurn.messages = variant.running === "fresh" ? [] : runningTurn.messages.filter(message => message.kind !== "reply");
     if (variant.running === "fresh") runningTurn.steps = [];
@@ -1073,7 +1070,7 @@ export function installMock(fixture, config = {}, target = window) {
       limit: shared ? 1375 : 2200, summary: shared ? null : data.memorySummary };
   };
   const mainConversation = member => {
-    const own = data.conversations.filter(item => item.member_id === member && item.kind !== "quick");
+    const own = data.conversations.filter(item => item.member_id === member);
     if (own.some(item => item.is_default)) return;
     const latest = [...own].sort((a, b) => b.updated_at_ms - a.updated_at_ms || b.id - a.id)[0];
     if (latest) latest.is_default = true;
@@ -2433,10 +2430,8 @@ export function installMock(fixture, config = {}, target = window) {
         Object.assign(card, { state: "returning", note: null });
         notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
         setTimeout(() => {
-          if (variant.signedIn) {
-            Object.assign(card, { state: "done" });
-            data.turns.push(structuredClone(data.computerResume));
-          } else Object.assign(card, { state: "control", note: "still" });
+          Object.assign(card, { state: "done" });
+          data.turns.push(structuredClone(data.computerResume));
           state.emit({ type: "AgentTurn", turn_id: turn.id, member_id: turn.member_id });
         }, 0);
         return { card: copy(card), done: true };
@@ -2605,8 +2600,6 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "floating_controls") return;
       if (command === "overlay_log") return;
       if (command === "overlay_frame") return;
-      if (command === "overlay_confirm") return;
-      if (command === "overlay_cancel") { state.overlayChannel?.onmessage({type:"hide"});return; }
       if (command === "agent_voice_composed") return true;
       if (command === "agent_retract") {
         data.turns=data.turns.filter(turn=>turn.session_id!==args.sessionId&&turn.id!==args.turnId);
@@ -2635,7 +2628,7 @@ export function installMock(fixture, config = {}, target = window) {
           data.turns.push(turn); notify("AgentTurn", { turn_id: turn.id, member_id: member });
         } return;
       }
-      if (command === "window_hotkey" && variant.tourQuickAsk && args.memberId === undefined) {
+      if (command === "window_hotkey" && variant.tourVoice && args.memberId === undefined) {
         if (args.kind === "agent_down" || args.kind === "agent_up") return notify("Dictation", { phase: args.kind === "agent_down" ? "listening" : "processing", agent: true });
         if (["dictation_prefix_down", "dictation_prefix_up", "dictation_blur"].includes(args.kind)) return;
       }
@@ -2880,7 +2873,7 @@ export function installMock(fixture, config = {}, target = window) {
       }
       if (command === "member_template_pending") return null;
       if (command === "save_usage_csv") { state.exported = args.csv; return true; }
-      if (["agent_page_shown", "hotkeys_pause", "hotkeys_practice", "overlay_rehearse", "avatar_save", "device_computer_app_remove", "permission_guide_open", "copy_attachment", "save_attachment", "save_picture", "reveal_attachment", "plugin:event|unlisten", "plugin:window|set_focus", "plugin:window|minimize", "plugin:window|close", "plugin:window|start_dragging", "plugin:webview|set_webview_zoom"].includes(command)) return;
+      if (["agent_page_shown", "hotkeys_pause", "hotkeys_practice", "overlay_rehearse", "avatar_save", "permission_guide_open", "copy_attachment", "save_attachment", "save_picture", "reveal_attachment", "plugin:event|unlisten", "plugin:window|set_focus", "plugin:window|minimize", "plugin:window|close", "plugin:window|start_dragging", "plugin:webview|set_webview_zoom"].includes(command)) return;
       return unsupported(command);
     },
   };

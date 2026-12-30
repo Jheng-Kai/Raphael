@@ -28,7 +28,7 @@ test("a member's deletion asks one sentence, Cancel and Delete, and nothing abou
   expect(await answer).toBe(true);
 });
 
-test("the delete question has the small dialogs' form: no ×, Cancel holds the focus, Escape and a press beside it cancel", async () => {
+test("the delete question keeps its own compact form: 320 px, two buttons of one width, no ×, Cancel holds the focus, Escape and a press beside it cancel", async () => {
   const escape = confirmDelete("小晴", { member: true });
   const dialog = document.querySelector<HTMLElement>(".mb-dialog")!;
   expect(dialog.matches(".mb-delete")).toBe(true);
@@ -38,7 +38,10 @@ test("the delete question has the small dialogs' form: no ×, Cancel holds the f
   expect(await escape).toBe(false);
   expect(document.querySelector(".mb-dialog")).toBeNull();
   const css = readFileSync(join(__dirname, "members.css"), "utf8");
-  expect(css).not.toMatch(/\.mb-(?:confirm|delete)[^{}]*\{[^}]*(?:width|border-radius|padding-(?:left|inline)):/);
+  expect(css).toMatch(/^\.mb-dialog\.mb-delete \{ width: min\(320px, 100%\); border-radius: var\(--r-lg\); \}$/m);
+  expect(css).toMatch(/^\.mb-delete \.mb-dlg-head > h2 \{ font: var\(--weight-semibold\) var\(--fs-sm\)\/21px var\(--display\); \}$/m);
+  expect(css).toMatch(/^\.mb-confirm\.mb-delete \.mb-dlg-body \{[^}]*color: var\(--text\);/m);
+  expect(css).toMatch(/^\.mb-delete \.mb-dlg-act \.btn \{ flex: 1 1 0; min-width: max-content; \}$/m);
   const shared = readFileSync(join(__dirname, "styles.css"), "utf8");
   expect(shared).toMatch(/^\.mb-dialog, \.cs-dialog \{[^}]*width: min\(442px, 100%\);[^}]*border-radius: var\(--r-dialog\); background: var\(--dialog\)/m);
   expect(shared).toMatch(/^\.mb-dlg-act, \.cs-dlg-act \{ flex: none; padding: var\(--sp-5\) var\(--sp-4\) var\(--sp-4\); \}$/m);

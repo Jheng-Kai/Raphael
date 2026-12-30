@@ -47,7 +47,7 @@ import { openShortcutEditor } from "../shortcut-editor";
 import { speechInUse } from "../hotkey-recording";
 import type { Dialog } from "../member-dialogs";
 import { isTopLayer, registerDismissal } from "../dismissals";
-import { type ModelPicker, type ModelPickerLook, type PickerRole, mountModelPicker, priceHTML, replacementNotices, splitEffort, withFavorite } from "../model-picker";
+import { type ModelPicker, type ModelPickerLook, mountModelPicker, priceHTML, replacementNotices, withFavorite } from "../model-picker";
 import { createServices, syncServiceSaves } from "../services";
 import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
@@ -80,8 +80,7 @@ import { optionalRead } from "../startup-reads";
 import { markScrolled } from "../scroll-marks";
 import {
   APPEARANCES,
-  quickModels,
-  quickPickerLook,
+  type SettingsModelRole,
   WORKER_COST_CAPS,
   workerCostCap,
   MODEL_ROWS,
@@ -181,7 +180,7 @@ export function createSettings(app: AppContext): SettingsPage {
   let spend: Status["spend"] | null = null;
   let catalog: ModelCatalog | "loading" | "failed" = "loading";
   let catalogLoads = 0;
-  const pickers = new Map<PickerRole | "quick", ModelPicker>();
+  const pickers = new Map<SettingsModelRole | "vision", ModelPicker>();
   let localModels: LocalModel[] | "loading" | "failed" = "loading";
   let localLoads = 0;
   let localDownload: { name: string; done: number; total: number } | null = null;
@@ -647,7 +646,7 @@ export function createSettings(app: AppContext): SettingsPage {
     for (const [role, picker] of pickers) picker.update(lookFor(role));
   }
 
-  const lookFor = (role: PickerRole | "quick"): ModelPickerLook => role === "quick" ? quickPickerLook(view()) : (role === "vision" ? visionPickerLook(view()) : modelPickerLook(view(), role));
+  const lookFor = (role: SettingsModelRole | "vision"): ModelPickerLook => role === "vision" ? visionPickerLook(view()) : modelPickerLook(view(), role);
 
   async function loadLocalModels(): Promise<void> {
     const request = ++localLoads;
@@ -718,24 +717,6 @@ export function createSettings(app: AppContext): SettingsPage {
   function mountPickers(): void {
     pickers.clear();
     const v = view();
-    const quick = body.querySelector<HTMLElement>('[data-row="quick-model"] .mp-slot');
-    if (quick) pickers.set("quick", mountModelPicker(quick, {
-      ...quickPickerLook(v),
-      onSources: () => connectSource("quick"),
-      onChoose: (id) => {
-        const chosen = splitEffort(id, quickModels(view()));
-        void changeBrain("quick_model", chosen.model).then(() => chosen.effort ? changeBrain("quick_effort", chosen.effort) : undefined);
-      },
-      onFavorite: (id, on) => void changeFavorite("answer", id, on),
-      onCliAction: (id) => {
-        const button = document.createElement("button"); button.dataset.cli = id;
-        void cliBrains.click(button);
-      },
-      onChatgpt: (action) => {
-        const button = document.createElement("button"); button.dataset.chatgpt = action;
-        void cliBrains.click(button);
-      },
-    }));
     const vision = body.querySelector<HTMLElement>('[data-model-picker="vision"]');
     if (vision) {
       pickers.set(
@@ -749,7 +730,7 @@ export function createSettings(app: AppContext): SettingsPage {
       );
     }
     for (const { role } of MODEL_ROWS) {
-      const slot = body.querySelector<HTMLElement>(`[data-row]:not([data-row="quick-model"]) [data-model-picker="${role}"]`);
+      const slot = body.querySelector<HTMLElement>(`[data-row] [data-model-picker="${role}"]`);
       if (slot) {
         pickers.set(
           role,
@@ -788,14 +769,12 @@ export function createSettings(app: AppContext): SettingsPage {
         toaster.info(describeError(err));
         if (brain) brain = { ...brain, model_favorites: asked };
       }
-      pickers.get(role)?.update({ favorites: brain?.model_favorites?.[role] ?? [] });
-      if (role === "answer") pickers.get("vision")?.update({ favorites: brain?.model_favorites?.answer ?? [] });
-      if (role === "answer") pickers.get("quick")?.update({ favorites: brain?.model_favorites?.answer ?? [] });
+      pickers.get(role === "answer" ? "vision" : role)?.update({ favorites: brain?.model_favorites?.[role] ?? [] });
     });
     return savingFavorites;
   }
 
-  async function chooseModel(role: ModelRole | "image" | "video", id: string): Promise<void> {
+  async function chooseModel(role: SettingsModelRole, id: string): Promise<void> {
     if (role === "image" || role === "video") { await changeBrain(role === "image" ? "image_model" : "video_model", id); return; }
     if (role === "stt") return changeStt(id);
     await changeBrain("cleanup_model", id);
@@ -1226,8 +1205,8 @@ export function createSettings(app: AppContext): SettingsPage {
           if (resource === "image" || resource === "video") {
             const control = el.querySelector<HTMLElement>(`[data-row="${resource}-model"] [data-k="${resource}-model"]`);
             control?.scrollIntoView({block: "center"}); control?.focus({preventScroll: true});
-          } else if (resource === "quick" || resource === "cleanup" || resource === "stt") {
-            const trigger = el.querySelector<HTMLButtonElement>(`[data-row="${({ quick: "quick-model", cleanup: "model", stt: "stt-model" })[resource]}"] .mp-trigger`);
+          } else if (resource === "cleanup" || resource === "stt") {
+            const trigger = el.querySelector<HTMLButtonElement>(`[data-row="${({ cleanup: "model", stt: "stt-model" })[resource]}"] .mp-trigger`);
             trigger?.scrollIntoView({block: "center"}); trigger?.focus({preventScroll: true}); trigger?.click();
           } else if (resource === "chatgpt") {
             const card = el.querySelector<HTMLElement>('[data-chatgpt-card]');

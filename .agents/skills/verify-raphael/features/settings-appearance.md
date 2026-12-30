@@ -263,22 +263,11 @@ owner messages share the same face and owner_name, with a person-icon fallback.
 The footer opens account settings; connected apps live only in Connections.
 
 
-Models in use includes one Quick questions row directly below Raphael's answer.
-The model uses the shared dropdown (the maker's mark and the model's name) and chooser, with the shortcut's
-purpose, the provider and the price on the left, or above the dropdown at narrow widths. An empty quick model displays and inherits the answer
-model. Quick effort is chosen inside the chooser, in the same effort row as the answer
-model's (never a separate control beside the dropdown); a newly chosen
-model starts at low, and under `chooser.same` ("Same as answer") the row is the answer model's. The core
-still saves the quick model and its effort apart (`quick_model`, `quick_effort`).
 API effort metadata and CLI effort mappings follow their existing catalogs. Every effort
 list displays none, minimal, low, medium, high, xhigh, max, followed by unknown efforts
 in their catalog order; chosen and default efforts keep their existing meaning.
 Cleanup does not consume a chosen effort: its chooser has no effort row or footer effort,
 and saves the bare model reference without ?effort=. The core's catalog policy decides it.
-
-```powershell
-npm run look -- quick-model-menu quick-effort-menu quick-model-selection --theme both --width 1120,720,1920x1080
-```
 
 ## Sub-features
 
@@ -316,19 +305,19 @@ upload and crop an image; the resulting face appears on the footer and outgoing 
 npm run look -- profile appearance appearance-menu appearance-keyboard models dictation tools safety about theme-clarity --theme both --width 1120,720
 npm run look -- sidebar sidebar-search sidebar-group-avatar-pair sidebar-group-avatar-four chat appearance appearance-menu appearance-keyboard desktop-takeover-owner dictation-dictionary theme-clarity --theme both --width 1120,720,1920x1080
 npm run look -- appearance --theme both --width 1120,720,1920x1080 --locale ja
-npm run look -- chatgpt-signed-out chatgpt-signed-in chooser-chatgpt-signed-out chooser-chatgpt-signed-in chooser-claude-models chooser-claude-older cli-account-disconnect-ask settings-cli-no-right-click cli-account-disconnected cli-account-reconnected window-hover-minimize window-hover-maximize window-hover-restore window-hover-close window-hover-modal --theme both --width 1120,720,1920x1080
-npm run look -- model-choices-answer model-choices-cleanup model-choices-stt model-choices-local model-choices-local-selected settings-local-stt --theme both --width 1120,720,1920x1080
+npm run look -- chatgpt-signed-out chatgpt-signed-in cli-account-disconnect-ask settings-cli-no-right-click cli-account-disconnected cli-account-reconnected window-hover-minimize window-hover-maximize window-hover-restore window-hover-close window-hover-modal --theme both --width 1120,720,1920x1080
+npm run look -- model-choices-cleanup model-choices-stt model-choices-local model-choices-local-selected settings-local-stt --theme both --width 1120,720,1920x1080
 ```
 
 Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name in its dropdown with no mark, and `picker.tabLocal` ("Local") under the row's name: the
 cloud model kept for later lends it neither its name nor its maker's mark, and the name lines up with the other unmarked choices.
 
-Claude Code's tab of the chooser (`chooser-claude-models`, R-MODEL-04) lists what Claude Code
+Claude Code's tab of a member's chooser (R-MODEL-04) lists what Claude Code
 says and knows: its own four first, in its order, then the older models its program still runs,
 each name with its version and each row the exact model id (`cli:claude:claude-opus-5-5`), made
-and sized as a Codex row (`chooser-claude-style`); `chooser-claude-older` scrolls to the oldest. Inspect that every name is whole at 720 wide.
+and sized as a Codex row (`chooser-claude-style`). Scroll to the oldest and inspect that every name is whole at 720 wide.
 The fixture is the shape of the core's answer, with aliases on the four current rows.
-`model-choices-answer`, `model-choices-cleanup`, `model-choices-stt` and `quick-model-menu` also run `price-parts` (R-MODEL-06): a price never breaks inside one of its parts.
+`model-choices-cleanup` and `model-choices-stt` also run `price-parts` (R-MODEL-06): a price never breaks inside one of its parts.
 
 Keep pane/theme PNGs; inspect wrapping, focus, scroll access, active selections and
 dropdown/popover contrast. Use `--locale en` and `--locale ja` for translation work;
@@ -414,29 +403,19 @@ Profile, dictation, appearance, models, data and messaging use settings-concise 
 
 Models omits the reference-price helper paragraph while retaining price/subscription information on each purpose row. Catalog failure remains an essential error. settings-concise rejects the redundant price note in the normal Models fixture; models-responsive retains the stacked narrow-row contract.
 
-## Acceptance fixes
-
-The quick-model-row check follows rounds 6/7 and R-UI-02: its localized row label
-says Quick questions, its shared picker shows model/source, and its price remains
-visible. No helper paragraph is required or permitted. The affected matrix is
-models, quick-model-menu, quick-effort-menu and quick-model-selection, both themes
-at 1120,720,1920x1080. The audit regression rejects a generic Model label.
-
 ## OpenRouter selection identity
 
-The shared chooser can save an answer/member API reference with `?effort=`;
-quick questions retain a bare model plus separate `quick_effort`. Core validation,
+The shared chooser can save an answer/member API reference with `?effort=`. Core validation,
 catalog refresh, capability/context lookups and prices use the catalog model identity.
 The provider router sends that bare model and maps a selected effort to OpenRouter's
 `reasoning.effort`. An explicit `@openrouter:` alias is canonicalized at settings save.
 Only reasoning models with supported metadata offer effort; non-reasoning choices
 have no effort controls. Cleanup keeps its existing bare-reference contract.
 
-Affected look scope: models, model-choices-answer, quick-model-menu,
-quick-effort-menu, quick-model-selection and member-brain-saved, both themes at
+Affected look scope: models, model-choices-answer and member-brain-saved, both themes at
 1120,720,1920x1080. Native `model-picker` uses an isolated SQLite cache seeded from
 a real public catalog response (`RAPHAEL_NATIVE_MODEL_CATALOG`) and exercises
-save/reopen/next-turn routing for answer, quick questions and a member. Its provider
+save/reopen/next-turn routing for answer and a member. Its provider
 is fake; HTTP-body tests separately assert the exact model/reasoning payload.
 Neither check is paid OpenRouter acceptance. See the shared look README for launch.
 

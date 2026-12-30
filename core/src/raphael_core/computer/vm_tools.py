@@ -728,9 +728,6 @@ class VmTools:
     def offered(self):
         return self.offered_for(0)
 
-    def has_own_computer(self, member_id):
-        return self.host_computer is not None or self.vm.enabled and bool(self.catalogs.get(self.vm.target(member_id).key))
-
     def page_tool(self, server_id, name):
         return self.delegate.page_tool(server_id, name)
 

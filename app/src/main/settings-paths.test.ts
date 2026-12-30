@@ -22,7 +22,7 @@ const under = (...pairs: [string, Branch][]): Branch => new Map(pairs);
 
 export function settingsTree(locale: Locale): Branch {
   const m = messagesOf(locale);
-  const media = [m["settings.quickModel"], m["settings.035"], m["settings.031"], m["media.image"], m["media.video"]];
+  const media = [m["settings.035"], m["settings.031"], m["media.image"], m["media.video"]];
   return under(
     [m["settings.paneGeneral"], branch(m["settings.ownerSection"], m["skin.title"], m["settings.067"], m["settings.059"], m["agent.title"], m["zone.title"], m["output.folder"])],
     [m["providers.title"], under(

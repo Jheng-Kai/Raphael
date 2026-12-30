@@ -556,7 +556,7 @@ class CliBrains:
     def _fill_models(self, name, models=None):
         from ...brain.settings import SettingsStore
         if isinstance(self.settings, SettingsStore):
-            choices = {role: model for role, model in self._recommended_models(name, models).items() if role in ("answer", "quick")}
+            choices = {role: model for role, model in self._recommended_models(name, models).items() if role == "answer"}
             self.settings.fill_models(NAMES[name], choices, self.notify)
 
     async def _one(self, name):

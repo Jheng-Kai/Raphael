@@ -1,10 +1,13 @@
 import asyncio
 
+import pytest
+
 from .test_service import make_rig, until  # noqa: F401
 from .test_narration import chat, send, typed
 
 
-async def test_owner_input_reaches_the_next_step_without_cancelling_the_tool(make_rig, client):
+@pytest.mark.parametrize("source", ("app", "voice"))
+async def test_owner_input_reaches_the_next_step_without_cancelling_the_tool(make_rig, client, source):
     rig = make_rig()
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -16,7 +19,8 @@ async def test_owner_input_reaches_the_next_step_without_cancelling_the_tool(mak
     client.chats = [slow, chat("Done with the extra condition")]
     first = asyncio.create_task(typed(rig, "Start the work"))
     await started.wait()
-    addition = await typed(rig, "Also include the extra condition")
+    addition = await rig.call("agent.ask", {"text": "Also include the extra condition", "source": source,
+                                            "session_id": "addition", "ui_language": "en"})
     assert addition["steered"] is True
     turns = await rig.turns()
     assert any(t["question"] == "Also include the extra condition" for t in turns)

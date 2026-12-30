@@ -553,8 +553,7 @@ async def test_background_page_uses_existing_store_and_foreign_routines_stay_clo
     result = await agent.service.background_owner_tool(task, "show_page", {"title": "Choose", "html": "<button>Pick</button>"})
     assert result.ok
     assert agent.service.pages.store.shown_in([origin])[origin][0]["id"] == result.data["page_id"]
-    for name in ("open", "copy_text", "computer"):
-        assert not (await agent.service.background_owner_tool(task, name, {})).ok
+    assert not (await agent.service.background_owner_tool(task, "unknown_tool", {})).ok
     assert (await agent.service.background_owner_tool(task, "routine_list", {"member_id": 99})).error == "own_routines_only"
     await background.service._cancel({"task_id": task_id})
 

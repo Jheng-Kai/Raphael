@@ -41,7 +41,7 @@ DEFAULT_MODEL = "@chatgpt:gpt-6-sol?effort=medium"
 DATA_ROOT = ROOT / "core" / ".live" / "chatgpt-plan"
 THRESHOLDS = Path(__file__).with_name("harness_thresholds.json")
 SCENARIO_TIMEOUT_S = 120
-MODEL_SETTINGS = ("agent_model", "quick_model", "vision_model", "cleanup_model")
+MODEL_SETTINGS = ("agent_model", "vision_model", "cleanup_model")
 STEADY_REQUEST = 3
 RECOVERY_CALLS = 3
 UNSCORED = REFUSED | NOT_MADE | {"in_progress"}
@@ -100,9 +100,6 @@ class PlanTransport:
 
     async def complete_json(self, **kwargs):
         return await self._call("complete_json", kwargs)
-
-    async def plan_tools(self, **kwargs):
-        return await self._call("plan_tools", kwargs)
 
     async def models(self, timeout_s=5):
         return self.rows
@@ -182,7 +179,7 @@ def tool_receipts(conn, traces):
 
 
 async def score_scenario(cell, directory, model, provider, auth, rows, budget):
-    driver = RpcDriver(directory, model, object(), budget, contrast=model)
+    driver = RpcDriver(directory, model, object(), budget)
     conn = driver.app._conn
     registry = driver.app.providers
     transport = PlanTransport(provider, auth, rows, budget)

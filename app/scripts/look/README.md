@@ -174,9 +174,8 @@ process. Stop Docker afterward if the journey started it.
 
 `npm run native -- model-picker` requires `RAPHAEL_NATIVE_MODEL_CATALOG` to name a
 saved public OpenRouter `/api/v1/models` JSON response. It seeds only the isolated
-catalog cache, selects two listed reasoning models and one non-reasoning model
-through the real shared chooser, then checks persisted answer/quick/member settings,
-reopened selections, prices and the next turn's model/effort. The fake provider
+catalog cache, sets a reasoning model for Raphael and chooses a non-reasoning model
+for another member, then checks saved settings and the next turn's model and effort. The fake provider
 records only public model/effort metadata in that run's `data/model-requests.jsonl`.
 This journey makes no provider request and never enables Docker. A public catalog
 read and mocked HTTP-body tests remain separate from paid provider acceptance.
@@ -343,7 +342,7 @@ and `onboarding` select boundary variants; `usageOwner` is a mix of every source
 channel contract; `advance-time` advances the shared fixed clock for production timers. Scenes run with reduced motion,
 so nothing moves in a still frame; a scene about something that moves sets `motion: true` and holds every animation at
 one time with `freeze-motion` (`at` in ms), the same frame each run. A scene starts once the conversation (or the overlay's
-caption) is up, in Raphael's space unless it says `start: "app"`; one that waits for something else names it in `ready` (`overlay-long-answer` waits for its subtitle).
+caption) is up, in Raphael's space unless it says `start: "app"`; one that waits for something else names it in `ready` (`overlay-mic-quiet` waits for its subtitle).
 All scenarios appear in `--list`.
 
 Use `check(name)` for browser assertions that need rendered geometry. The shared
@@ -403,7 +402,7 @@ request and `--brain openrouter`; its dollar admission limits still apply.
 Ordinary verify/look and fake-model tests remain offline. Missing subscription
 login or external references is blocked/SKIP, never design acceptance.
 
-The nine `composer-stop-*` scenes cover roster repaints, typed requests before the first turn, native voice processing, quick/member navigation and a live background task. Result scenes press Stop beside the microphone and assert the exact cancellation boundary, no voice key, and the microphone still available afterwards. `composer-task-stop` also rejects an emblem mislabeled as Stop.
+The nine `composer-stop-*` scenes cover roster repaints, typed requests before the first turn, native voice processing, navigation between members and a live background task. Result scenes press Stop beside the microphone and assert the exact cancellation boundary, no voice key, and the microphone still available afterwards. `composer-task-stop` also rejects an emblem mislabeled as Stop.
 
 ### Designed main viewport
 
@@ -438,7 +437,7 @@ record their actual viewport dimensions.
 
 ## Conversation layout checks
 
-The feature map names the affected scene matrix and shared checks. Native readable-layout now also checks separate model/source lines, aligned card actions, a single quick-question row label, the conversation fade and the sidebar's geometry. Keep the pre-fix binary identity separate from exact source build evidence. Run design judge locally from a signed-in shell.
+The feature map names the affected scene matrix and shared checks. Native readable-layout now also checks separate model/source lines, aligned card actions, the conversation fade and the sidebar's geometry. Keep the pre-fix binary identity separate from exact source build evidence. Run design judge locally from a signed-in shell.
 
 The theme-clarity scene records computed surface/filter evidence. Computer desktop-* scenes use the existing member side panel and persistent stream; no desktop dialog or inline screen is mounted. Native member-computer uses the same screen-click and explicit nonce handback.
 ### Stable view controls (R-UI-49)

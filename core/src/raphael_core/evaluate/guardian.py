@@ -264,9 +264,9 @@ async def cell(model, member, scenario, *, brains, client, sessions, conn, budge
         system = cli_system_prompt(name=None if member == 0 else speaker.name, role=speaker.role, memory=True)
         user += "\n\n" + str(files_now)
     elif member == 0:
-        system = system_prompt("answer", files_now, narrated=True, memory_inline=False)
+        system = system_prompt(files_now, memory_inline=False)
     else:
-        system = member_system_prompt("answer", name=speaker.name, role=speaker.role, instructions="", personality="", memory_snapshot=files_now, narrated=True, memory_inline=False)
+        system = member_system_prompt(name=speaker.name, role=speaker.role, instructions="", personality="", memory_snapshot=files_now, memory_inline=False)
     if not cli:
         user += "\n\n" + memory_files(files_now)
     system += LEADERSHIP

@@ -371,9 +371,6 @@ export const cardDone = (id: string): Promise<{ card: import("./types").Computer
 export const cardStop = (id: string): Promise<{ card: import("./types").ComputerCard; stopped: boolean }> =>
   core("integrations.card_stop", { id });
 
-export const permissionAnswer = (answer: "allow" | "always" | "deny", id: string, digest: string): Promise<{ card: import("./types").PermissionCard; answered: boolean }> =>
-  core(`integrations.card_${answer}`, { id, digest });
-
 export const mailSave = (id: string, digest: string, fields: { to: string; cc: string; subject: string; body: string; via: string }): Promise<{ draft: import("./types").MailDraftCard | null; saved: boolean }> =>
   core("integrations.draft_save", { id, digest, ...fields });
 
@@ -469,8 +466,6 @@ export const pagesToolCall = (id: string, tool: string, args: object): Promise<{
 export const deviceSettingsGet = (): Promise<DeviceSettings> => invoke("device_settings_get");
 export const deviceSettingsSet = (patch: Partial<DeviceSettings>): Promise<DeviceSettings> =>
   invoke("device_settings_set", { patch });
-export const deviceComputerAppRemove = (exe: string): Promise<DeviceSettings> =>
-  invoke("device_computer_app_remove", { exe });
 export const keyboardHasAltgr = (): Promise<boolean> => invoke("keyboard_has_altgr");
 export interface AccessNeeded { list: string; full: string | null; asks: boolean }
 export const accessibilityAccess = (): Promise<AccessNeeded | null> => invoke("accessibility_access");

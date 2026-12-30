@@ -8,7 +8,6 @@ from .conftest import WIRE_FALLBACKS
 
 from raphael_core.brain import openrouter
 from raphael_core.brain.openrouter import (
-    Decision,
     OpenRouterClient,
     OpenRouterError,
     TextCompletion,
@@ -20,27 +19,6 @@ SCHEMA = {
     "properties": {"text": {"type": "string"}},
     "required": ["text"],
     "additionalProperties": False,
-}
-QUESTIONS = {
-    "route": {
-        "type": "choice",
-        "instructions": "What is it?",
-        "criteria": {"command": "Do it now.", "chat": "Small talk."},
-    },
-    "needs_time": {
-        "type": "noul",
-        "instructions": "Is the time needed?",
-        "criteria": {"true": "Yes.", "false": "No."},
-    },
-}
-ANSWERS = {
-    "route": {
-        "type": "choice",
-        "choice": "chat",
-        "confidence": 0.91,
-        "probabilities": {"command": 0.09, "chat": 0.91},
-    },
-    "needs_time": {"type": "noul", "noul": 0.02},
 }
 
 
@@ -56,13 +34,6 @@ async def client_with():
     yield make
     for http in opened:
         await http.aclose()
-
-
-def decision_reply(answers=ANSWERS, cost=0.00004):
-    body = {"answers": answers}
-    if cost is not None:
-        body["usage"] = {"cost": cost}
-    return httpx.Response(200, json=body)
 
 
 def text_reply(content="Rain is likely tomorrow.", cost=0.012, annotations=None, **message):
@@ -98,16 +69,6 @@ def answering(reply, seen):
     return handler
 
 
-async def decide(client, **overrides):
-    args = {
-        "model": "typesafe/jev-1.14",
-        "state": {"utterance": "打開 YouTube"},
-        "questions": QUESTIONS,
-        "timeout_s": 2.5,
-    }
-    return await client.decide(**{**args, **overrides})
-
-
 async def chat(client, **overrides):
     args = {
         "model": "openai/gpt-6-luna",
@@ -118,97 +79,6 @@ async def chat(client, **overrides):
         "max_tokens": 400,
     }
     return await client.chat_text(**{**args, **overrides})
-
-
-async def test_a_decision_is_posted_to_the_alpha_decisions_endpoint_as_documented(client_with):
-    seen = []
-    await decide(client_with(answering(decision_reply, seen)))
-    request = seen[0]
-    assert request.method == "POST"
-    assert str(request.url) == "https://openrouter.ai/api/alpha/decisions"
-    assert json.loads(request.content) == {
-        "model": "typesafe/jev-1.14",
-        "state": {"utterance": "打開 YouTube"},
-        "questions": QUESTIONS,
-        "provider": {"data_collection": "deny"},
-    }
-    assert request.headers["authorization"] == "Bearer sk-or-v1-test"
-    assert request.headers["http-referer"] == "http://localhost/raphael"
-    assert request.headers["x-openrouter-title"] == "Raphael"
-
-
-async def test_a_decision_carries_the_answers_the_cost_and_the_time_it_took(client_with):
-    result = await decide(client_with(lambda request: decision_reply(cost=0.00004)))
-    assert isinstance(result, Decision)
-    assert result.answers == ANSWERS
-    assert result.cost_usd == 0.00004
-    assert isinstance(result.latency_ms, int) and result.latency_ms >= 0
-
-
-@pytest.mark.parametrize("cost", [None, "free", -1, True])
-async def test_a_decision_without_a_usable_cost_costs_nothing(client_with, cost):
-    result = await decide(client_with(lambda request: decision_reply(cost=cost)))
-    assert result.cost_usd == 0.0
-
-
-async def test_the_timeout_applies_to_the_decision(client_with):
-    seen = []
-    await decide(client_with(answering(decision_reply, seen)), timeout_s=1.5)
-    assert seen[0].extensions["timeout"] == {"connect": 1.5, "read": 1.5, "write": 1.5, "pool": 1.5}
-
-
-@pytest.mark.parametrize(
-    "body",
-    [{}, {"answers": None}, {"answers": []}, {"answers": "x"}, [], "text"],
-    ids=["no answers", "null", "a list", "a string", "an array", "a string body"],
-)
-async def test_a_decision_reply_without_answers_is_a_bad_response(client_with, body):
-    client = client_with(lambda request: httpx.Response(200, json=body))
-    with pytest.raises(OpenRouterError) as e:
-        await decide(client)
-    assert (e.value.status, e.value.kind) == (200, "bad_response")
-
-
-@pytest.mark.parametrize(
-    ("status", "kind"),
-    [(401, "auth"), (402, "credits"), (429, "rate_limit"), (400, "bad_request"), (503, "server")],
-)
-async def test_a_failed_decision_raises_the_error_it_earns(client_with, status, kind):
-    client = client_with(lambda request: httpx.Response(status, json={"error": {"message": "no"}}))
-    with pytest.raises(OpenRouterError) as e:
-        await decide(client)
-    assert (e.value.status, e.value.kind) == (status, kind)
-
-
-async def test_a_decision_that_times_out_is_a_timeout(client_with):
-    def handler(request):
-        raise httpx.ReadTimeout("slow")
-
-    with pytest.raises(OpenRouterError) as e:
-        await decide(client_with(handler))
-    assert (e.value.status, e.value.kind) == (0, "timeout")
-
-
-async def test_a_decision_without_a_key_sends_nothing(client_with):
-    seen = []
-    client = client_with(answering(decision_reply, seen), key=None)
-    with pytest.raises(OpenRouterError) as e:
-        await decide(client)
-    assert (e.value.status, e.value.kind) == (0, "auth")
-    assert seen == []
-
-
-async def test_a_failed_decision_logs_its_kind_and_not_the_utterance_or_the_key(
-    client_with, caplog
-):
-    client = client_with(lambda request: httpx.Response(503, json={"error": {"message": "oops"}}))
-    with caplog.at_level(logging.DEBUG, logger=openrouter.logger.name), pytest.raises(
-        OpenRouterError
-    ):
-        await decide(client, state={"utterance": "秘密的話"})
-    logged = " ".join(r.getMessage() for r in caplog.records)
-    assert "kind=server" in logged
-    assert "秘密的話" not in logged and KEY not in logged
 
 
 async def test_json_is_asked_without_reasoning_unless_the_caller_wants_some(client_with):

@@ -74,6 +74,31 @@ async def test_results_share_one_wake_after_work_and_remain_outside_data(jobs):
         ("alarm", origin.conversation_id)]
 
 
+@pytest.mark.parametrize("asked,opened", [("app", 1), ("telegram", 0)])
+async def test_a_wake_opens_what_the_owner_asked_for_at_this_computer(jobs, asked, opened):
+    rig, host = jobs
+    rig.plugins.hub.settings.set("action_mode", "bypass")
+    origin = source(rig)
+    await start(rig, origin)
+    with rig.conn:
+        rig.conn.execute("UPDATE agent_turns SET source=? WHERE id=?", (asked, origin.id))
+    await until(lambda: not rig.service._command_jobs)
+    rig.client.replies = [turn("Opening it.", [call("local__local_exec", {"command": "code ."}, "open")]), report("It is built."), report("It is built.")]
+    rig.service.start()
+    await until(lambda: len(rig.client.chat_calls) >= 2 and not rig.service.running)
+    assert [item.args[0] for item in host.execute.await_args_list] == ["echo check", *["code ."] * opened]
+    assert ("`code .` was not run" in str(rig.client.chat_calls[1]["messages"])) is not bool(opened)
+
+
+async def test_an_alarm_opens_nothing_on_the_owners_screen(jobs):
+    rig, host = jobs
+    rig.plugins.hub.settings.set("action_mode", "bypass")
+    origin = source(rig)
+    assert rig.service.set_alarm(RAPHAEL, {"minutes": 1, "note": "Open the project"}, source_turn_id=origin.id, language="en").ok
+    task = rig.service._store.get(rig.conn.execute("SELECT id FROM worker_tasks").fetchone()[0])
+    assert not rig.service._asked_here(task)
+
+
 async def test_a_read_or_stop_before_dispatch_drops_only_that_command(jobs):
     rig, host = jobs
     origin = source(rig)
@@ -363,13 +388,13 @@ async def test_a_command_failure_not_already_reported_reaches_the_conversation(j
 
 
 async def test_deleting_a_panel_stops_its_waiting_command_and_leaves_the_main_one_running(jobs):
-    from agent.conftest import FakeActions, FakeOpenRouter
+    from agent.conftest import FakeOpenRouter
     from agent.test_narration import chat
     from agent.test_service import Rig as AgentRig
     from agent.test_side_chat import ask, side
     rig, host = jobs
     client = FakeOpenRouter()
-    agent = AgentRig(rig.conn, client, FakeActions(), background=rig.service, plugins=rig.plugins.hub)
+    agent = AgentRig(rig.conn, client, background=rig.service, plugins=rig.plugins.hub)
 
     async def hold(*args, **kwargs):
         await asyncio.Event().wait()

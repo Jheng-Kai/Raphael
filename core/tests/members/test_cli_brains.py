@@ -458,16 +458,15 @@ async def test_rpc_detection_is_registered_without_exposing_process_details(setu
     assert str(tmp_path) not in json.dumps(result)
 
 
-async def test_raphaels_quick_cli_answer_skips_api_routing(setup, tmp_path, client):
+async def test_raphaels_spoken_cli_answer_needs_no_api_call(setup, tmp_path, client):
     rig, _ = setup
-    rig.settings.set("quick_model", "cli:claude")
+    rig.settings.set("agent_model", "cli:claude")
     fake_brain(rig, tmp_path, '''import json, sys
 json.loads(sys.stdin.readline())
 print(json.dumps({"type":"result","subtype":"success","result":"Answer from subscription."}),flush=True)
 ''')
     result = await rig.ask("Explain it")
     assert result["text"] == "Answer from subscription."
-    assert not client.decide_calls
     assert not client.chat_calls
     assert not client.json_calls
 
@@ -507,15 +506,15 @@ async def test_a_rate_limited_cli_turn_is_run_again_with_one_public_line(setup, 
     assert launches.read_text() == "xx"
 
 
-async def test_a_quick_cli_question_fails_at_once_when_rate_limited(setup, tmp_path, monkeypatch):
+async def test_a_spoken_cli_turn_retries_a_rate_limit_just_like_a_typed_turn(setup, tmp_path, monkeypatch):
     rig, _ = setup
-    rig.settings.set("quick_model", "cli:codex")
+    rig.settings.set("agent_model", "cli:codex")
     monkeypatch.setattr("raphael_core.agent.cli.loop.RATE_LIMIT_WAITS_S", (0.0, 0.0))
     launches = tmp_path / "launches.txt"
-    fake_brain(rig, tmp_path, RATE_LIMITED_CODEX.replace("LAUNCHES", repr(str(launches))).replace("ANSWER_ON", "99"), name="codex")
+    fake_brain(rig, tmp_path, RATE_LIMITED_CODEX.replace("LAUNCHES", repr(str(launches))).replace("ANSWER_ON", "2"), name="codex")
     result = await rig.ask("Explain it")
-    assert result["text"] == "Codex CLI 暫時收到太多請求，請稍後再試。"
-    assert launches.read_text() == "x"
+    assert result["text"] == "Planned."
+    assert launches.read_text() == "xx"
 
 
 async def test_not_logged_in_never_starts_the_fake_cli(setup, tmp_path):

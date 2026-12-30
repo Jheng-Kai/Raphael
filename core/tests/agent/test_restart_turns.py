@@ -17,7 +17,7 @@ def status(conn, turn_id):
     return conn.execute("SELECT status, text FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
 
 
-def test_a_restart_leaves_the_turns_of_kept_work_to_that_work(conn, plugins, client, actions, monkeypatch):
+def test_a_restart_leaves_the_turns_of_kept_work_to_that_work(conn, plugins, client, monkeypatch):
     first = BackgroundRig(conn, plugins)
     monkeypatch.setattr(first.service, "_ensure_pump", lambda: None)
     writer, source = setup(first, room=False)
@@ -33,7 +33,7 @@ def test_a_restart_leaves_the_turns_of_kept_work_to_that_work(conn, plugins, cli
     asyncio.set_event_loop(nowhere)
     try:
         second = BackgroundRig(conn, plugins)
-        agent = AgentRig(conn, client, actions, background=second.service, plugins=plugins.hub, gate=second.gate)
+        agent = AgentRig(conn, client, background=second.service, plugins=plugins.hub, gate=second.gate)
         second.service.use_team(team_of(writer), unused)
     finally:
         asyncio.set_event_loop(None)

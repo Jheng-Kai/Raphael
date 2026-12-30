@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { faceHTML } from "./members";
-import { GAZE_ROWS, PROP_ROWS, celCount, gazeRows, loopState } from "./slime-motion";
+import { CEL_COLUMNS, LOOPS, celCount, celPlace, eyeLaps, loopState } from "./slime-motion";
+import { ZOOM_FAR } from "./window-zoom";
 import { DOTS } from "./slime-dots";
 import { EYES, changeEyes, eyesHTML, gazeToward, lookAgain } from "./slime-eyes";
 import { litRows } from "./lit-row";
@@ -12,7 +13,7 @@ import { catalogs, getLocale, setLocale } from "./i18n";
 import { defaultSlimeAvatar, followSlimeRoster, isDark, handOver, isSlimeAvatar, newMemberSlime, parseSlime, pickSlime, seasonalHat, setSlimeState, showSlime, SLIME_GROUPS, slimeCharactersHTML, slimeFaceHTML, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML, slimeSVG, type SlimeState } from "./slime";
 import type { Slime, SlimeCharacter, SlimeGroup } from "./slime";
 
-const css = readFileSync(resolve(__dirname, "slime.css"), "utf8");
+const css = readFileSync(resolve(__dirname, "slime.css"), "utf8").replace(/\r\n/g, "\n");
 const keyframes = css.split("@keyframes ").slice(1).map(chunk => {
   let depth = 0, end = 0;
   for (; end < chunk.length; end++) {
@@ -252,7 +253,7 @@ test('sampled eyes share pixel fitting instead of fitting every hidden pose sepa
   const host = document.createElement('div');
   host.innerHTML = slimeSVG({character:'horn-lavender'}, {...plain, state:'searching'});
   const eyes = host.querySelector('.slime-loop-eyes')!;
-  expect(eyes.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('searching') * GAZE_ROWS * 4);
+  expect(eyes.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('searching') * 4);
   expect(eyes.querySelectorAll('.slime-face')).toHaveLength(0);
 });
 
@@ -261,23 +262,24 @@ test.each(['working','searching','computer','waiting','blocked','error'] as cons
   host.innerHTML = slimeSVG({ character: 'horn-lavender' }, { ...plain, state });
   expect(host.querySelector('.slime-idle')).toBeNull();
   const bodies = host.querySelectorAll('.slime-loop-body .slime-cel-body');
-  expect(bodies).toHaveLength(celCount(state) * (state === 'searching' ? PROP_ROWS : 1));
+  expect(bodies).toHaveLength(celCount(state));
   for (const body of bodies) expect(body.parentElement!.innerHTML).toContain('#363140');
   expect(host.querySelector('.slime-loop-eyes .slime-cel-eye')).not.toBeNull();
 });
 
-test('working uses only its twelve body poses without a Cartesian DOM expansion', () => {
+test('a moving slime carries one body for each pose, without a Cartesian DOM expansion', () => {
   const host=document.createElement('div');
-  host.innerHTML=slimeSVG({character:'horn-lavender'},{...plain,state:'working'});
-  expect(host.querySelectorAll('*').length).toBeLessThan(800);
+  for (const state of ['working', 'searching', 'computer'] as const) {
+    host.innerHTML=slimeSVG({character:'horn-lavender'},{...plain,state});
+    expect(host.querySelectorAll('*').length, state).toBeLessThan(800);
+  }
 });
 
 test('searching does not repeat a plain body for nonexistent independent marks', () => {
   const host = document.createElement('div');
   host.innerHTML = slimeSVG({color:'lavender'},{...plain,state:'searching'});
   expect(host.querySelectorAll('.slime-cel-body')).toHaveLength(celCount('searching'));
-  expect(host.querySelector('.slime-prop-cels')).toBeNull();
-  expect(host.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('searching') * GAZE_ROWS * 4);
+  expect(host.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('searching') * 4);
 });
 
 test('R-PERF-01: thinking adds only its three dots to the resting vector, with no strips', () => {
@@ -480,23 +482,72 @@ test("an idle slime retains its costume in one resting vector with no animation 
   expect(css).not.toMatch(/slime-idle-(?:body|eyes|large)/);
 });
 
+interface Hold { from: number; to: number; value: string }
+function holds(name: string, property: string): Hold[] {
+  const frames: { at: number; value: string }[] = [];
+  for (const [, at, value] of keyframes.find(frame => frame.name === name)!.body.matchAll(new RegExp(`([\\d.%,\\s]+)\\{\\s*${property}:\\s*([^;}]+);?\\s*\\}`, "g"))) {
+    for (const one of at!.split(",")) frames.push({ at: parseFloat(one), value: value! });
+  }
+  frames.sort((one, other) => one.at - other.at);
+  expect([frames[0]!.at, frames[frames.length - 1]!.at, frames.length % 2], name).toEqual([0, 100, 0]);
+  return Array.from({ length: frames.length / 2 }, (_, index) => {
+    const start = frames[index * 2]!, end = frames[index * 2 + 1]!;
+    expect(end.value, `${name} stands still from ${start.at}%`).toBe(start.value);
+    if (index) expect(start.at - frames[index * 2 - 1]!.at, `${name} steps at once at ${start.at}%`).toBeLessThan(0.0002);
+    return { from: start.at, to: end.at, value: start.value };
+  });
+}
+const heldAt = (list: Hold[], at: number): string => list.find(hold => at >= hold.from && at <= hold.to)!.value;
+
 test("only whole-frame cel strips use composited transforms (R-UI-63, R-PERF-01)", () => {
   expect(keyframes.length).toBeGreaterThan(20);
-  const composited = keyframes.filter(({ body }) => /(^|[{;\s])transform:/.test(body));
-  expect(composited.map(({ name }) => name).sort()).toEqual(["slime-loop-blink", "slime-loop-x", "slime-loop-y"].sort());
-  for (const name of ['slime-loop-x', 'slime-loop-y']) {
-    const body = composited.find(frame => frame.name === name)!.body;
-    expect([...body.matchAll(/(\d+%|from|to)\s*\{/g)].map(match => match[1])).toEqual(['from', 'to']);
-    expect(body).toMatch(/translate[XY]\(-100%\)/);
-  }
-  expect(css).toMatch(/\.slime-loop \.slime-cels \{[^}]*steps\(var\(--loop-cels\), end\)/);
-  const blink = composited.find(frame => frame.name === 'slime-loop-blink')!.body;
-  const moves = [...blink.matchAll(/translateY\(([^;}]+)\)\s*;?\s*\}/g)].map(match => match[1]!.trim());
-  expect(moves.filter(move => move !== '0%')).toEqual([1, 2, 3].map(rows => `calc(-${rows * 100}% / var(--loop-rows))`));
-  expect(css).toMatch(/\.slime-eye-cels \{[^}]*steps\(var\(--loop-gaze\), end\)/);
-  expect(css).toMatch(/\.slime-prop-cels \{[^}]*steps\(var\(--loop-prop-rows\), end\)/);
+  const composited = keyframes.filter(({ body }) => /(^|[{;\s])transform:/.test(body)).map(({ name }) => name);
+  expect(composited.sort()).toEqual(["slime-loop-rows-4", "slime-loop-rows-8", "slime-loop-turn"]);
+  for (const { value } of holds("slime-loop-turn", "transform")) expect(value).toMatch(/^translateX\((?:0|-[1-5]00)%\)$/);
+  for (const rows of [4, 8]) holds(`slime-loop-rows-${rows}`, "transform").forEach(({ value }, row) => expect(value).toBe(`translateY(${row ? -100 / rows * row : 0}%)`));
   expect(css).not.toMatch(/will-change|filter:/);
   expect(css).not.toMatch(/\.slime-in-between[^{]*\{[^}]*\btransform:/);
+});
+
+test("a strip steps through its poses in linear time over keyframes that stand still, which the system's compositor plays while the window is busy (R-PERF-01)", () => {
+  const played = (selector: string): string => /animation: ([^;]+);/.exec(rule(selector))![1]!;
+  const every = "var(--slime-delay) infinite both";
+  expect(played(".slime-turn")).toBe(`slime-loop-turn calc(var(--loop-body) * var(--slime-tempo) * 2 / var(--loop-rows)) linear ${every}`);
+  expect(played(".slime-cels")).toBe(`slime-loop-rows-8 calc(var(--loop-body) * var(--slime-tempo)) linear ${every}`);
+  expect(played(".slime-sheet")).toBe(`slime-loop-eyes-open calc(5.3s * var(--slime-tempo)) linear ${every}`);
+  expect(rule('.slime-cels[data-rows="4"]')).toContain("animation-name: slime-loop-rows-4;");
+  const turn = holds("slime-loop-turn", "transform");
+  for (const state of Object.keys(LOOPS) as (keyof typeof LOOPS)[]) {
+    const cels = celCount(state), rows = cels / CEL_COLUMNS, down = holds(`slime-loop-rows-${rows}`, "transform");
+    for (let index = 0; index < cels; index++) {
+      const at = (index + 0.5) / cels * 100, [column, row] = celPlace(index);
+      expect([heldAt(turn, at * rows / 2 % 100), heldAt(down, at)], `${state} cel ${index}`)
+        .toEqual([`translateX(${column ? -column * 100 : 0}%)`, `translateY(${row ? -100 / rows * row : 0}%)`]);
+    }
+  }
+});
+
+test("a searching slime shows one of its four eyes at every moment of a blink, and a slime at the computer one of its two looks", () => {
+  for (const names of [["open", "half", "shut", "wide"], ["first", "second"]]) {
+    const looks = names.map(name => holds(`slime-loop-eyes-${name}`, "opacity"));
+    for (let at = 0.05; at < 100; at += 0.1) expect(looks.filter(look => heldAt(look, at) === "1"), `${names} at ${at.toFixed(2)}%`).toHaveLength(1);
+  }
+  const shown = (name: string, at: number): boolean => heldAt(holds(`slime-loop-eyes-${name}`, "opacity"), at) === "1";
+  expect([shown("open", 30), shown("half", 8.75), shown("shut", 10), shown("wide", 13), shown("shut", 71)]).toEqual([true, true, true, true, true]);
+  const host = document.createElement("div");
+  for (const [state, looks] of [["searching", ["open", "half", "shut", "wide"]], ["computer", ["first", "second"]], ["working", []]] as const) {
+    host.innerHTML = slimeSVG({ color: "sky" }, { ...plain, state });
+    expect([...host.querySelectorAll<HTMLElement>(".slime-sheet")].map(look => look.dataset.look), state).toEqual(looks);
+  }
+  for (const name of ["half", "shut", "wide", "first", "second"]) expect(rule(`.slime-sheet[data-look="${name}"]`)).toContain(`animation-name: slime-loop-eyes-${name};`);
+});
+
+test("a sheet too large for one layer steps on the page itself, so no part of a slime is ever missing", () => {
+  expect(css).toContain("@media (min-resolution: 1.5dppx) {\n  @container (width > 40px) {\n    :is(.slime-turn, .slime-cels, .slime-sheet) { animation-timing-function: steps(1, end); }\n  }\n}");
+  expect(css).toContain("html[data-zoom-far] :is(.slime-turn, .slime-cels, .slime-sheet) { animation-timing-function: steps(1, end); }");
+  const layer = 2048, side = 1.5 * Math.max(CEL_COLUMNS, ...(Object.keys(LOOPS) as (keyof typeof LOOPS)[]).map(state => celCount(state) / CEL_COLUMNS));
+  expect(72 * side * ZOOM_FAR).toBeLessThanOrEqual(layer);
+  expect(40 * side * ZOOM_FAR * 2).toBeLessThanOrEqual(layer);
 });
 
 test("a slime's box is a whole number of pixels, whatever the window works out", () => {
@@ -789,22 +840,21 @@ test("a strip's eyes are placed by transform attributes and the separate transla
     const host = document.createElement("div");
     host.innerHTML = slimeSVG({ character: "horn-lavender" }, { ...plain, state });
     expect(host.innerHTML, state).not.toMatch(/style="[^"]*transform:/);
-    const strip = host.querySelector(".slime-loop-eyes")!, svg = strip.querySelector("svg")!;
-    const frame = Number(svg.getAttribute("viewBox")!.split(" ")[2]) / celCount(state), blinks = strip.classList.contains("has-blink") ? 4 : 1;
-    const poses = [...svg.children];
-    expect(poses, state).toHaveLength(celCount(state));
-    poses.forEach((pose, index) => {
-      expect(pose.matches("g.slime-cel-pose"), state).toBe(true);
-      expect(pose.getAttribute("transform")!.startsWith(`translate(${index * frame} 0) `), state).toBe(true);
-      expect(pose.children, state).toHaveLength(gazeRows(state) * blinks);
-      const group = affine(pose.getAttribute("transform")!);
-      [...pose.children].forEach((path, row) => {
-        expect(path.matches("path.slime-cel-eye[transform]"), state).toBe(true);
-        const style = (path as SVGElement).style;
-        const drop = move(parseFloat(style.getPropertyValue("--cel-row-x")) || 0, parseFloat(style.getPropertyValue("--cel-row-y")) || 0);
-        expect(near(times(group, drop), times(move(0, row * frame), group)), `${state} cel ${index} row ${row}`).toBe(true);
+    const sheets = [...host.querySelectorAll(".slime-loop-eyes svg")], body = host.querySelector(".slime-loop-body svg")!;
+    expect(sheets, state).toHaveLength(state === "searching" ? 4 : eyeLaps(state));
+    for (const sheet of sheets) {
+      const [, , wide, high] = sheet.getAttribute("viewBox")!.split(" ").map(Number), frame = wide! / CEL_COLUMNS;
+      expect(high, state).toBe(frame * celCount(state) / CEL_COLUMNS);
+      expect(sheet.getAttribute("viewBox"), state).toBe(body.getAttribute("viewBox"));
+      expect(sheet.children, state).toHaveLength(celCount(state));
+      [...sheet.children].forEach((cel, index) => {
+        const [column, row] = celPlace(index), pose = cel.getAttribute("transform")!;
+        expect(cel.matches("g.slime-cel"), state).toBe(true);
+        expect(pose.startsWith(`translate(${column * frame} ${row * frame}) `), `${state} cel ${index}`).toBe(true);
+        expect(body.children[index]!.getAttribute("transform"), `${state} cel ${index}`).toBe(pose);
+        expect([...cel.children].map(path => path.matches("path.slime-cel-eye[transform]")), state).toEqual([true]);
       });
-    });
+    }
   }
 });
 
@@ -817,7 +867,7 @@ test("a strip's eyes wear the vector's face, as a move and a scale, and no face 
   const [middleX, middleY] = /^translate\(([\d.]+) ([\d.]+)\)/.exec(face)!.slice(1).map(Number);
   expect(css).toMatch(new RegExp(`--slime-face-dx: calc\\(4 \\+ round\\(calc\\(${middleX! - 4} \\* var\\(--slime-unit\\)\\), 1\\) / var\\(--slime-unit\\) - ${middleX} \\* var\\(--slime-face-scale\\)\\);`));
   expect(css).toMatch(new RegExp(`--slime-face-dy: calc\\(11 \\+ round\\(calc\\(${middleY! - 11} \\* var\\(--slime-unit\\)\\), 1\\) / var\\(--slime-unit\\) - ${middleY} \\* var\\(--slime-face-scale\\)\\);`));
-  expect(css).toContain(".slime-cel-eye { translate: calc((var(--cel-row-x, 0) + var(--slime-face-dx)) * 1px) calc((var(--cel-row-y, 0) + var(--slime-face-dy)) * 1px); scale: var(--slime-face-scale); }");
+  expect(css).toContain(".slime-cel-eye { translate: calc(var(--slime-face-dx) * 1px) calc(var(--slime-face-dy) * 1px); scale: var(--slime-face-scale); }");
   expect(css).toContain(".slime-face { transform: none; translate: calc(var(--slime-face-dx) * 1px) calc(var(--slime-face-dy) * 1px); scale: var(--slime-face-scale); }");
   for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
     if (/\.slime-(?:face|cel-eye)\b/.test(selector!)) expect(body, selector).not.toMatch(/(?:^|[;\s])transform:(?!\s*none\s*;)/);
@@ -1046,12 +1096,14 @@ test("a heavy state's strips go in a slice a frame, out of sight, and show toget
     last = nodes();
     expect(slices).toBeLessThan(100);
   }
-  expect(slices).toBeGreaterThan(5);
-  expect(last).toBeGreaterThan(2000);
+  expect(slices).toBeGreaterThan(2);
+  expect(last).toBeGreaterThan(500);
   expect(surface.querySelectorAll('.slime-loop[data-slime-loading]')).toHaveLength(0);
   expect([...surface.querySelectorAll('.slime-loop')]).toEqual(loops);
   setSlimeState(95, 'waiting');
-  frame(); frame();
+  frame();
+  setSlimeState(95, 'searching');
+  frame();
   const half = [...surface.querySelectorAll('.slime-loop')];
   expect(half.every(loop => loop.hasAttribute('data-slime-loading'))).toBe(true);
   setSlimeState(95, 'working');
@@ -1367,8 +1419,7 @@ test("a dark slime and the dark horns of a brighter slime keep their light rim i
     for (const state of catalogStates.filter(loopState)) {
       host.innerHTML = slimeSVG({ character }, { ...plain, state });
       const bodies = host.querySelectorAll(".slime-loop-body .slime-cel-body");
-      const rows = character === "horns-red" && state === "searching" ? PROP_ROWS : 1;
-      expect(bodies, state).toHaveLength(celCount(state) * rows);
+      expect(bodies, state).toHaveLength(celCount(state));
       for (const body of bodies) {
         const cel = body.parentElement!;
         const rim = cel.querySelector('.slime-rim[data-rim="dark"]')!;
@@ -1379,7 +1430,7 @@ test("a dark slime and the dark horns of a brighter slime keep their light rim i
           expect(rim.querySelectorAll("path"), state).toHaveLength(1);
           expect(rim.querySelector('path[fill="#2B2430"]')?.getAttribute("d"), state).toBe(horns.getAttribute("d"));
           const turn = horns.getAttribute("transform");
-          if (rows > 1) expect(turn, state).toMatch(/^rotate\(/);
+          if (state === "searching") expect(turn, state).toMatch(/^rotate\(/);
           expect(rim.querySelector(".slime-mark")?.getAttribute("transform"), state).toBe(turn);
         }
       }

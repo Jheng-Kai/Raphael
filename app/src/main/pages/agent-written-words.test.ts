@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { recording } from "../test-support/voice";
-import type { AgentTurn, AppContext, MainEvent, Member, MembersList, OwnerQuestion, TurnAttachment } from "../types";
+import type { AgentTurn, AppContext, MainEvent, Member, MembersList, OwnerQuestion, TurnAttachment, MessageQuote } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
   "statusGet", "agentHistoryList", "agentSent", "agentHistoryClear", "agentAskText", "agentRetract", "agentStop", "agentSendNow",
@@ -49,9 +49,11 @@ const ticked = (): string[] => [...document.querySelectorAll<HTMLElement>('[data
 const chips = (): string[] => [...document.querySelectorAll(".page-agent .mb-chat:not(.au-room-pane) .cmp-file .cmp-chip-t")].map(chip => chip.textContent ?? "");
 
 function mount(mode: "hold" | "toggle" = "toggle"): void {
+  const listeners = new Set<(event: MainEvent) => void>();
+  tell = event => [...listeners].forEach(listener => listener(event));
   const app = {
     go: vi.fn(), device: () => ({ dictation_mode: mode }),
-    onEvent(handler: (event: MainEvent) => void) { tell = handler; return () => {}; },
+    onEvent(handler: (event: MainEvent) => void) { listeners.add(handler); return () => void listeners.delete(handler); },
     undo: { begin: vi.fn() }, cleared: new Cleared(),
   } as unknown as AppContext;
   agent = createAgent(app);
@@ -228,28 +230,34 @@ test("words waiting in the composer stay with their member while a taught skill 
 function sideService() {
   const original = api.core.getMockImplementation()!;
   const entry = { id: 9, at_ms: Date.now(), state: "running", question: "", answer: "", attachments: [] as TurnAttachment[] };
-  let saved = false;
+  let saved = false, session = "";
   let wake: (() => void) | undefined;
   const reply = (answer: string): void => {
     entry.state = answer ? "done" : "stopped";
     entry.answer = answer;
     wake?.();
   };
+  const view = (): AgentTurn => turn(909, 3, { scope: "side", source: "panel", session_id: session, question: entry.question, quote: (entry as { quote?: MessageQuote }).quote,
+    attachments: entry.attachments, created_at_ms: entry.at_ms, status: entry.state === "running" ? "running" : entry.answer ? "done" : "error",
+    text: entry.answer, messages: entry.answer ? [{ seq: 1, kind: "reply", at_ms: entry.at_ms, text: entry.answer }] : [] });
+  api.agentStop.mockImplementation(async () => { reply(""); return { stopped: true }; });
   api.core.mockImplementation(async (method: string, params: Record<string, unknown>) => {
     if (method === "attachments.read") return { kind: "text", text: "Side notes", name: "side.txt" };
     if (method === "agent.history.side.list") return { chats: saved && params.member_id === 3 ? [{ ...entry, chat_id: "one" }] : [] };
     if (method === "agent.history.side.ask") {
       saved = true;
+      entry.state = "running";
+      entry.answer = "";
+      session = `panel:one:${params.request_id}`;
       entry.attachments = ((params.attachments as TurnAttachment[] | undefined) ?? []).map(({ name, mime }, i) => ({ name, mime, id: String(i + 1).repeat(32) + ".txt" }));
       entry.question = String(params.question);
       Object.assign(entry, { quote: params.quote });
-      return { id: entry.id, at_ms: entry.at_ms, chat_id: "one", attachments: entry.attachments };
+      return { id: entry.id, at_ms: entry.at_ms, chat_id: "one", session_id: session, turn_id: 909, attachments: entry.attachments };
     }
     if (method === "agent.history.side.read") {
       if (params.wait_id && entry.state === "running") await new Promise<void>(resolve => { wake = resolve; });
-      return { messages: [{ ...entry }] };
+      return { messages: [{ ...entry, turn: view() }] };
     }
-    if (method === "agent.history.side.stop") { reply(""); return { stopped: true }; }
     if (method === "agent.history.side.delete") { saved = false; return { deleted: true }; }
     return original(method, params);
   });
@@ -466,17 +474,18 @@ test("the empty side composer takes focus and Stop belongs to its own question a
   cancelGesture().press();
   expect($(".side-chat .cmp-stop").dataset.cancelArmed).toBe("true");
   cancelGesture().press(); await flush();
-  expect(api.core).toHaveBeenCalledWith("agent.history.side.stop", expect.objectContaining({ id: 9, chat_id: "one", member_id: 3 }));
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^panel:one:/), 3, 909);
   expect(field.value).toBe("Still typing");
-  expect($(".side-chat .sys").textContent).toContain("Stopped");
+  expect($(".side-chat .cmp-stop").hidden).toBe(true);
   expect($(".side-chat .live-presence")).toBeNull();
-  expect([api.workerCancel.mock.calls, api.agentStop.mock.calls]).toEqual([[], []]);
+  expect(api.workerCancel).not.toHaveBeenCalled();
   await pick(4);
   expect($(".side-chat, .side-chat-list")).toBeNull();
 });
 
-test.each(["typed", "spoken"] as const)("a %s follow-up in a busy side chat waits for its answer and sends once", async how => {
-  const finish = sideService(), run = recording();
+test.each(["typed", "spoken"] as const)("a %s follow-up in a busy side chat is sent at once and only once", async how => {
+  sideService();
+  const run = recording();
   api.composerVoice.mockImplementation(run.open);
   mount(); await flush(); await pick(3);
   write("/btw Which file?");
@@ -495,13 +504,11 @@ test.each(["typed", "spoken"] as const)("a %s follow-up in a busy side chat wait
     write("Which part?", field);
     send.click();
   }
-  send.click(); await flush();
-  expect(questions()).toEqual(["Which file?"]);
-  expect(send.getAttribute("aria-busy")).toBe("true");
-  finish("The first file."); await flush();
+  if (how === "spoken") send.click();
+  await flush();
   expect(questions()).toEqual(["Which file?", "Which part?"]);
   expect(field.value).toBe("");
-  expect(api.core.mock.calls.some(([name]) => name === "agent.history.side.stop")).toBe(false);
+  expect(api.agentStop).not.toHaveBeenCalled();
   expect(api.agentAskText).not.toHaveBeenCalled();
 });
 
@@ -534,11 +541,11 @@ test("a spoken side question goes only to the side chat and keeps the main work 
   expect(run.edge.mock.calls.flat()).toEqual(["start", "up", "down", "up"]);
   expect(mic.getAttribute("aria-label")).toBe(t("agent.voice"));
   $(".side-chat .cmp-stop").click(); await flush();
-  expect(api.core).toHaveBeenCalledWith("agent.history.side.stop", expect.objectContaining({ id: 9 }));
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^panel:one:/), 3, 909);
   expect(composer().value).toBe("Waiting here");
   expect(main.dataset.taskState).toBe("running");
   expect(api.composerVoice).toHaveBeenCalledExactlyOnceWith(expect.any(Function), undefined);
-  expect([api.agentVoiceComposed, api.agentAskText, api.agentStop, api.workerCancel, api.cancelSession].flatMap(fn => fn.mock.calls)).toEqual([]);
+  expect([api.agentVoiceComposed, api.agentAskText, api.workerCancel, api.cancelSession].flatMap(fn => fn.mock.calls)).toEqual([]);
 });
 
 test("side dictation leaves the main prediction and microphone untouched even when cancelled", async () => {
@@ -699,7 +706,7 @@ test("the side file menu, paste and drop keep separate drafts and a saved file-o
   const picker = $<HTMLInputElement>(".side-chat .cmp-picker");
   const picked = vi.spyOn(picker, "click");
   $(".side-chat .cmp-attach").click();
-  expect([...document.querySelectorAll<HTMLElement>("[data-plus]")].map(node => node.dataset.plus)).toEqual(["files"]);
+  expect([...document.querySelectorAll<HTMLElement>("[data-plus]")].map(node => node.dataset.plus)).toEqual(["files", "slash", "apps", "skills"]);
   $('[data-plus="files"]').click();
   expect(picked).toHaveBeenCalledOnce();
   Object.defineProperty(picker, "files", { value: [new File([], "unreadable.txt", { type: "text/plain" })] });
@@ -839,6 +846,7 @@ test("asking about a passage reuses the open side chat and leaves the main draft
 async function openSideTurn(current: AgentTurn, waiting = "permission") {
   const original = api.core.getMockImplementation()!;
   const entry = { id: 11, chat_id: "review", at_ms: 60000, state: waiting ? "waiting" : "done", question: current.question, answer: "", turn: current, waiting };
+  current.session_id = "panel:review:first";
   api.core.mockImplementation(async (method: string, params: Record<string, unknown>) => {
     if (method === "agent.history.side.list") return { chats: [{ ...entry }] };
     if (method === "agent.history.side.read") return { messages: [structuredClone(entry)] };
@@ -923,8 +931,7 @@ test("a side card notice returns to that panel and the approval never takes over
   expect(composer().value).toBe("My next thought");
   expect($(".side-chat .cmp-stop").hidden).toBe(false);
   $(".side-chat .cmp-stop").click(); await flush();
-  expect(api.core).toHaveBeenCalledWith("agent.history.side.stop", { member_id: 3, conversation_id: 31, chat_id: "review", id: 11 });
-  expect(api.agentStop).not.toHaveBeenCalled();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("panel:review:first", 3, 93);
 });
 
 test("a waiting side worker asks in the panel dock and is answered there", async () => {
@@ -1047,5 +1054,5 @@ test("a desktop handover for a side turn appears and stops in its own thread", a
   const control = $('.side-chat [data-card-desktop="skip"]');
   expect(document.querySelectorAll('[data-desktop-work="panel-control"]')).toHaveLength(1);
   control.click(); await flush();
-  expect(api.core).toHaveBeenCalledWith("agent.history.side.stop", expect.objectContaining({ member_id: 3, chat_id: "review", id: 11 }));
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("panel:review:first", 3);
 });

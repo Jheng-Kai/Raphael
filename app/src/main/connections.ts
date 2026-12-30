@@ -381,6 +381,7 @@ function uniqueComposio(v: ConnectionsView): StoreService[] {
   });
 }
 
+export const COMPOSIO_KEYS_URL = "https://dashboard.composio.dev/~/project/settings/api-keys";
 export const composioMark = (): string => iconHTML("Composio", "composio", "md");
 
 const findsComposio = (search: string): boolean => {

@@ -1,7 +1,7 @@
 const TAU = Math.PI * 2;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
 
-export type Mode = "listening" | "thinking" | "operating" | "steady";
+export type Mode = "listening" | "thinking" | "steady";
 export type Phase = "hidden" | "appear" | "vanish" | Mode;
 
 export type Keyframes = ReadonlyArray<readonly [number, number]>;
@@ -21,7 +21,6 @@ export function kf(table: Keyframes, t: number): number {
 export const tick = (t: number): number => Math.floor(t * 24 + 1e-6) / 24;
 
 export const RATE = (3.55 * Math.PI) / 180;
-export const OPERATING_SPEEDUP = 2.5;
 const TEX_HALF = 104 / 97;
 const RING_R = 0.6;
 
@@ -702,8 +701,7 @@ export class Emblem {
       this.dirty = true;
     }
     if (this._phase !== "hidden" && !this.reduce) {
-      const turning = this._phase === "appear" ? this.mode : this._phase;
-      this._rot += dt * RATE * (turning === "operating" ? OPERATING_SPEEDUP : 1);
+      this._rot += dt * RATE;
     }
     const tk = Math.floor(this.clock * 24);
     if (tk === this.lastTick) return false;

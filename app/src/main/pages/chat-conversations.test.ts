@@ -98,7 +98,7 @@ test("an answer's history is scoped to its conversation, quoted whole and sent w
   page.hide();
 }, 30_000);
 
-test("a question typed in Raphael's conversation names its conversation and never a destination: the quick ask is the key's", async () => {
+test("a question typed in Raphael's conversation always names that conversation", async () => {
   api.agentQuestionOpen.mockResolvedValue(null);
   api.agentHistoryList.mockResolvedValue({ turns: [] });
   api.agentAskText.mockResolvedValue(undefined);

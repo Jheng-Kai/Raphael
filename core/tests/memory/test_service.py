@@ -187,10 +187,9 @@ async def test_memory_work_keeps_the_selected_brain(memory, history, model, conn
     assert all(call["model"] == model_id for call in model.calls)
 
 
-async def test_a_room_summary_is_written_on_raphaels_own_model_whatever_the_quick_question_uses(memory, model, conn):
+async def test_a_room_summary_is_written_on_raphaels_own_model(memory, model, conn):
     settings = SettingsStore(conn)
     settings.set("agent_model", "openai/gpt-6-luna")
-    settings.set("quick_model", "openai/quick-question")
     model.replies.append({"summary": "Decisions:\n- Ship on Friday"})
     assert await memory.summarize_room("system", "user", {"type": "object"}) == {"summary": "Decisions:\n- Ship on Friday"}
     assert [call["model"] for call in model.calls] == ["openai/gpt-6-luna"]

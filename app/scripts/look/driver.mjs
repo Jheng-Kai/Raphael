@@ -595,7 +595,7 @@ export async function perform(page, step, evidenceDirectory) {
     }
     case "composer-restore-long": {
       const draft = await page.evaluate(() => {
-        const conversation=window.__look.data.conversations.find(item=>item.member_id===0&&item.kind!=="quick"&&item.is_default);
+        const conversation=window.__look.data.conversations.find(item=>item.member_id===0&&item.is_default);
         return JSON.stringify({[`member:0:${conversation.id}`]:{text:"@Notion https://example.test/sample ".repeat(6000)}});
       });
       await page.evaluateOnNewDocument(value=>localStorage.setItem("raphael.composer.drafts",value),draft);

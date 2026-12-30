@@ -10,7 +10,6 @@ from raphael_core.protocol import INVALID_PARAMS, RpcError
 
 from .conftest import Rig
 from .test_answering import client, setup, member, typed, live_said  # noqa: F401
-from .test_answering import decision
 from .test_cli_brains import fake_brain
 from .test_exchanges import exchange, finish, history, send, team, meeting_source  # noqa: F401
 
@@ -312,7 +311,6 @@ async def test_a_roster_without_a_primary_that_is_there_says_nothing_about_one()
 async def test_an_api_turn_of_a_member_is_told_the_primary_of_that_moment(setup, client):
     rig, team = setup
     one, other = member(team, name="Teacher"), member(team, name="Coach")
-    client.decisions = [decision("chat"), decision("chat")]
     client.chats = [live_said("First."), live_said("Second.")]
     await typed(rig, "Hello", one.id, language="en")
     team.members.store.set_primary(other.id)

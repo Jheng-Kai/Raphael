@@ -47,7 +47,6 @@ class NarratedLoop:
         execute: Callable[[str, str, dict], Awaitable[ToolOutcome]],
         thinking: Callable[[str], None] = lambda text: None,
         fallbacks: Sequence[str] | None = None,
-        reasoning_effort: str = "none",
         context_window: int | None = None,
         reply: Callable[[Reply], None] | None = None,
         offers: bool = False,
@@ -58,7 +57,7 @@ class NarratedLoop:
         self.owner_language = owner_language
         self.updates = updates
         self.handover = OwnerHandover()
-        self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
+        self.reasoning_effort = self.model.partition("?effort=")[2] or "none"
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
         self.language, self.plain = language, plain

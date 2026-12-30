@@ -35,9 +35,8 @@ async def test_a_member_made_by_rpc_answers_in_its_thread(make_app):  # noqa: F8
 async def test_the_background_names_the_members_and_tells_which_threads_wait(make_app, monkeypatch):  # noqa: F811
     app = make_app()
     member = (await app.call("members.create", {"name": "進度官", "role": "看進度"}))["member"]
-    assert app.background._notice("zh-TW", member["id"]) == "進度官 等你處理。"
-    assert app.background._notice("zh-TW", 0) == "有一件事等你處理。"
-    assert app.members.name_of(member["id"] + 1) is None
+    assert app.background._member_name(member["id"]) == "進度官"
+    assert app.background._member_name(member["id"] + 1) is None
     member_id = member["id"]
     await app.call("agent.ask", {
         "session_id": "s1", "text": "Check progress", "ui_language": "en", "source": "app", "member_id": member_id,

@@ -25,8 +25,6 @@ pub const CORE_RESTARTED: &str = "core.restarted";
 pub const CORE_DOWN: &str = "core.down";
 pub const CORE_GONE: &str = "core.gone";
 
-type ExitHook = Box<dyn Fn() + Send + Sync>;
-
 const PROTOCOL_VERSION: u64 = 1;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(300);
 const UPDATE_STOP_WAIT: Duration = Duration::from_secs(8);
@@ -355,7 +353,6 @@ struct Shared {
     child: Mutex<Option<Child>>,
     stopping: AtomicBool,
     restart: tokio::sync::Mutex<()>,
-    exit_hooks: Mutex<Vec<ExitHook>>,
 }
 
 impl Shared {
@@ -564,9 +561,6 @@ fn read_stdout(shared: &Shared, generation: u64, stdout: ChildStdout, exits: &mp
         shared.rpc.advance_generation();
         *phase = Phase::Gone;
     });
-    for hook in lock(&shared.exit_hooks).iter() {
-        hook();
-    }
     shared.rpc.set_writer(None);
     shared
         .rpc
@@ -720,7 +714,6 @@ impl CoreProcess {
             child: Mutex::new(None),
             stopping: AtomicBool::new(false),
             restart: tokio::sync::Mutex::new(()),
-            exit_hooks: Mutex::new(Vec::new()),
         });
         let (exits_tx, exits_rx) = mpsc::channel();
         let generation = spawn_core(&shared, &exits_tx)?;
@@ -785,10 +778,6 @@ impl CoreProcess {
             }
         }
         Err(RpcError::unsent("the core is not running"))
-    }
-
-    pub fn on_exit(&self, hook: impl Fn() + Send + Sync + 'static) {
-        lock(&self.shared.exit_hooks).push(Box::new(hook));
     }
 
     pub(crate) async fn hold_restart(&self) -> tokio::sync::MutexGuard<'_, ()> {
@@ -1716,23 +1705,16 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
-    async fn what_was_done_for_a_core_that_died_stops_at_once_not_at_its_restart() {
+    async fn a_dead_core_is_reported_at_once_before_its_restart() {
         let core =
             CoreProcess::start_with(fake_core_command("serve"), quick_restarts(5_000)).unwrap();
         let mut notifications = core.subscribe();
         core.call("core.hello", json!({})).await.unwrap();
-        let revoked = Arc::new(AtomicBool::new(false));
-        let seen = revoked.clone();
-        core.on_exit(move || seen.store(true, Ordering::SeqCst));
         let killed = Instant::now();
 
         core.kill_child_for_test();
 
         wait_for(&mut notifications, CORE_GONE, Duration::from_secs(4)).await;
-        assert!(
-            revoked.load(Ordering::SeqCst),
-            "the hook ran before core.gone"
-        );
         assert!(killed.elapsed() < Duration::from_secs(4));
         assert!(matches!(notifications.try_recv(), Err(TryRecvError::Empty)));
     }

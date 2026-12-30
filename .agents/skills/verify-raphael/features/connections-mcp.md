@@ -116,7 +116,7 @@ successful answer over its limit is saved whole as a text file of the conversati
 whole instead of cut to its server's size, with the server's own secrets taken out first (`integrations/client.py`). The
 same call shown again reuses its file. Offline evidence: `tests/worker/test_loop.py`,
 `tests/agent/test_connection_management.py`, `tests/agent/test_cli_mcp.py`, `tests/background/test_run.py`,
-`tests/computer/test_run.py`, `tests/integrations/test_client.py`. Not covered: a real connected service's large answer
+`tests/integrations/test_client.py`. Not covered: a real connected service's large answer
 read back by a live model.
 `connections_list` gives one compact row per connection: ID, name, kind, enabled, status (and its error), each account's
 public id, status, label, alias and display name, and `enabled_tools` / `disabled_tools` name lists that `manage_connection`
@@ -183,7 +183,7 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
 
 ```powershell
 npm run look -- connect-apps connect-apps-scrolled connect-apps-category connect-apps-more connect-apps-search connect-apps-connected connect-app-oauth connect-app-key connect-app-connected connectors-slack-detail connect-apps-connected-rows connect-app-from-row connect-apps-row-hover connected-owner-rows connected-owner-rows-loaded connected-owner-rows-late connected-owner-rows-failed connected-owner-rows-straddled connected-owner-state-press --theme both --width 1120,720,1920x1080
-npm run look -- member-delete-ask context-menu-member composer-model-small composer-model-sources member-maker appearance-menu model-choices-answer profile connections-add-menu server-menu connections-delete --theme both --width 1120,720,1920x1080
+npm run look -- member-delete-ask context-menu-member composer-model-small composer-model-sources member-maker appearance-menu profile connections-add-menu server-menu connections-delete --theme both --width 1120,720,1920x1080
 ```
 
 Marks and inner cards:
@@ -204,7 +204,7 @@ Marks and inner cards:
 - Inside a floating surface a card is the surface with a hairline and a control the control fill (R-FLOAT-02): the check `float-cards` is
   appended to every tab of Settings and to the dialogs, menus and popovers that hold cards, fields or rows (`FLOAT_CARD_SCENES` in
   `scenes/index.mjs`); it fails on a near-identical grey without an edge or a darker hole. The model chooser is one tone with a hairline
-  between its columns and no light edge on the chosen row (`model-choices-answer`, `quick-model-menu`, `chooser-chatgpt-signed-out`).
+  between its columns and no light edge on the chosen row (`model-choices-cleanup`, `model-choices-stt`).
 
 Three layers in every dialog (R-FLOAT-03): the outermost, outside the dialog, is the deepest colour, then the inner layer, then the content:
 
@@ -221,7 +221,7 @@ Three layers in every dialog (R-FLOAT-03): the outermost, outside the dialog, is
 ```powershell
 npm run look -- connect-icons --theme both --width 1120,720,1920x1080
 npm run look -- member-settings-tools mention-menu-open connect-icons connect-apps-connected-marks connect-apps connect-app-oauth connector-slack connector-key connector-google-steps foot-apps-three foot-starter-apps --theme both --width 1120,720,1920x1080
-npm run look -- profile appearance models dictation tools safety about usage model-choices-answer model-choices-local quick-model-menu cli-account-disconnect-ask member-maker template-preview template-review-pages connections-command --theme both --width 1120,720,1920x1080
+npm run look -- profile appearance models dictation tools safety about usage model-choices-local cli-account-disconnect-ask member-maker template-preview template-review-pages connections-command --theme both --width 1120,720,1920x1080
 ```
 
 Scene changes of the same round: the scenes of the connected list start with `[data-conn="connected"]` (`plugins-installed`,
@@ -369,7 +369,7 @@ caller timeout. A failed answer names the selected model, a localized failure an
 an actionable next step; successful history records the actual answering model.
 
 Focused evidence: core/tests/agent/test_composio.py (21), test_persona.py (121),
-test_model_choice.py (11), test_service.py (174), test_routing.py (111),
+test_model_choice.py (11), test_service.py (174),
 core/tests/test_connectors.py (91), core/tests/brain/test_provider_registry.py (26),
 test_providers_more.py (48). All use fakes or mock transports.
 
@@ -772,8 +772,7 @@ npm run look -- connector-reconnected --theme both --width 1120,720,1920x1080
 `connect_app` validates any returned id, creates the existing T0 private chat card
 and resumes once only after its tools become available. Catalog display names and
 providers survive restart. Unknown ids fail closed. Non-Google cards never use
-private Google authorization. Rooms, nested exchanges, voice and quick requests
-cannot open these cards.
+private Google authorization. Rooms and nested exchanges cannot open these cards.
 Resumed turns carry the persisted catalog names separately from app ids, so an
 unknown app keeps its display name without losing existing Google brand marks.
 

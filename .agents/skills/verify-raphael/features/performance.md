@@ -5,7 +5,7 @@
 R-UI-99/100 and R-PERF-03 through R-PERF-08 cover this cross-feature change.
 Idle and sleeping slimes retain their resting vector and costume with no animation strips or breathing loop. Sleeping keeps closed eyes.
 The pointer turns their eyes and nothing else (R-SLIME-05), and no frame is drawn while it rests. No state draws a droplet or a bubble; no detached elements, keyframes or sampled cel data remain.
-Active body motion and finite handover remain. Working needs only twelve cels.
+Active body motion and finite handover remain. Working needs only 24 cels; a moving slime has one body for each pose and at most four eyes, and its cels keep stepping while the page is busy ([members](members.md)).
 
 `window-visibility.ts` gates interval work independently of focus and refreshes
 active consumers once after a hidden-to-visible transition. The real main entry
@@ -61,7 +61,7 @@ The existing Members, Conversation, Navigation, Automations, Dictation and Setti
 maps supply these representative consumers. Use both themes and all three sizes:
 
 ```powershell
-npm run look -- slime-states slime-gallery slime-liquid-sheet slime-liquid-still slime-parts slime-motion-idle slime-motion-busy slime-motion-moments slime-motion-change slime-characters-at-rest slime-sizes slime-pointer presence-states-sidebar busy-team-thread busy-team-room busy-team-typing busy-team-follow busy-team-anchor thread-new-divider-stays rich-code rich-diagram conversation-chief-up conversation-member-up conversation-room-up dictation-overview dictation-notice cli-account-disconnect-ask overlay-confirm-short-120 overlay-confirm-long-150 --theme both --width 1120,720,1920x1080
+npm run look -- slime-states slime-gallery slime-liquid-sheet slime-liquid-still slime-parts slime-motion-idle slime-motion-busy slime-motion-moments slime-motion-change slime-characters-at-rest slime-sizes slime-pointer presence-states-sidebar busy-team-thread busy-team-room busy-team-typing busy-team-follow busy-team-anchor thread-new-divider-stays rich-code rich-diagram conversation-chief-up conversation-member-up conversation-room-up dictation-overview dictation-notice cli-account-disconnect-ask --theme both --width 1120,720,1920x1080
 ```
 
 Pane drags and toggles: `npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy sidebar-toggle-smooth panel-resize-smooth panel-resize-reading panel-resize-busy panel-toggle-smooth --theme both --width 1120,720,1920x1080`.

@@ -252,9 +252,9 @@ async def test_connecting_sources_fill_only_empty_roles_and_notify_once(setup_re
     [(source, roles)] = [(payload["source"], payload["roles"]) for method, payload in notices
                          if method == "models.filled"]
     pid = next(pid for pid in registry.ids() if registry.config(pid)["name"] == source)
-    assert roles == ["quick", "cleanup", "stt"]
+    assert roles == ["cleanup", "stt"]
     assert registry.settings.get("agent_model") == "chosen"
-    assert registry.settings.get("quick_model") == registry.settings.get("cleanup_model") == f"@{pid}:gpt-4o"
+    assert registry.settings.get("cleanup_model") == f"@{pid}:gpt-4o"
     assert registry.settings.get("stt_cloud_model") == f"@{pid}:whisper-1"
 
 

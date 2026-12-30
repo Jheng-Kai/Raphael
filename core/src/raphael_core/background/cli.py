@@ -117,10 +117,10 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
             if access == "write":
                 return ToolOutcome(False, "protected_data", instruction=WRITE_REFUSAL)
             with command_scope(run_context(run)):
-                words = run._gate.refused_for_call(name, arguments)
+                words, refusal = run._gate.refused_for_call(name, arguments), on_screen_refusal(command_of(arguments))
             if words:
                 return ToolOutcome(False, "forbidden", instruction=words)
-            if refusal := on_screen_refusal(command_of(arguments)):
+            if refusal:
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
             if access != "read" and not getattr(run._gate, "full_permission", False):
                 return ToolOutcome(False, "use_mcp_tools")

@@ -4,7 +4,6 @@ import json
 import httpx
 import pytest
 
-from agent.conftest import FakeActions
 from agent.test_narration import chat, send, use
 from agent.test_service import Rig
 from background.conftest import Rig as BackgroundRig, calls, plugins, report, until  # noqa: F401
@@ -23,7 +22,7 @@ ANSWER = "Mail: keep my inbox answered every day"
 async def chain(conn, tmp_path, client, plugins):
     team = Team(conn, tmp_path)
     background = BackgroundRig(conn, plugins)
-    rig = Rig(conn, client, FakeActions(), team=team.members, memory=team.memory, background=background.service,
+    rig = Rig(conn, client, team=team.members, memory=team.memory, background=background.service,
               plugins=plugins.hub, gate=background.gate)
     rig.settings.set("worker_cost_cap_usd", 1.0)
     background.service.use_team(team.members, rig.service.team_tool)
@@ -615,7 +614,7 @@ async def test_a_restart_keeps_the_card_and_the_chain_goes_on_from_the_answer(ch
     new, turn = await greet(rig, client)
     [question] = turn["owner_questions"]
     background = BackgroundRig(conn, plugins)
-    restarted = Rig(conn, client, FakeActions(), team=rig.team.members, memory=rig.team.memory, background=background.service,
+    restarted = Rig(conn, client, team=rig.team.members, memory=rig.team.memory, background=background.service,
                     plugins=plugins.hub, gate=background.gate)
     try:
         background.service.use_team(rig.team.members, restarted.service.team_tool)

@@ -97,7 +97,7 @@ describe("the sidebar never lists Raphael", () => {
     expect(rows(dom(columnHTML(view(null))))).toEqual([]);
   });
 
-  test("a row is a slime's: the chief's has no quick-ask conversation list or other member-0 mark", () => {
+  test("a row is a slime's: the chief's has no additional list or member-0 mark", () => {
     const row = dom(memberRowHTML(SLIMES[1], { ...view(roster(4)) }));
     expect(row.querySelector('[data-member="4"]')).not.toBeNull();
     expect(row.querySelector("[data-slot=conversations]")).toBeNull();

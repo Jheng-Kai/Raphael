@@ -4,12 +4,14 @@ import type { MessageKey } from "../i18n/zh-TW";
 import { type InventoryView, appOf, isConnected } from "../apps-inventory";
 import { spinnerHTML } from "../loading";
 import { CLIS, cliStatus, type CliBrainsView } from "../cli-brains";
-import { composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
+import { COMPOSIO_KEYS_URL, composioMark, connectionStatusHTML, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
+import { RAPHAEL_ID } from "../members";
 import { popularServices } from "./helpers";
 import { providerMark } from "../provider-marks";
 import { type ProvidersView, description, emptyProvidersView, providersAddHTML } from "../providers";
 import type { AppState, ProviderKind, StoreService } from "../types";
+import { RAPHAEL_SLIME } from "../raphael";
 import { slimeFaceHTML } from "../slime";
 import { slimePickerHTML } from "../slime-tabs";
 import { btn, esc, fieldHTML, ico, st } from "../ui";
@@ -45,13 +47,14 @@ export const head = (title: string, step?: Exclude<GuideStep, "welcome" | "slime
 
 const tick = (word: string): string => `<span class="ob-tick" role="img" aria-label="${esc(word)}">${ico("check")}</span>`;
 
-function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; on?: string; wide?: boolean; entry?: boolean; why?: string; short?: string }): string {
+function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; aside?: string; on?: string; wide?: boolean; entry?: boolean; why?: string; short?: string }): string {
   const line = o.lineHTML ?? (o.line ? esc(o.line) : "");
   return (
     `<div class="ob-tile${o.wide || o.entry ? " wide" : ""}${o.entry ? " entry" : ""}${o.on ? " on" : ""}" data-item="${esc(o.id)}">` +
     `<span class="ob-ic">${o.mark}</span>` +
     `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds${o.why || o.short ? " is-state" : ""}"${o.why || o.short ? ` title="${esc(o.why || o.short!)}"` : ""}${o.status ? ' role="status"' : ""}>${line}</span>` : ""}` +
     `${o.why ? `<span class="ob-sr" id="ob-why-${esc(o.id)}">${esc(o.why)}</span>` : ""}</span>` +
+    (o.aside ? `<span class="ob-aside-act">${o.aside}</span>` : "") +
     `<span class="ob-ctl">${o.control ?? ""}${o.on ? tick(o.on) : ""}</span>` +
     `</div>`
   );
@@ -60,21 +63,12 @@ function tile(o: { id: string; mark: string; name: string; line?: string; lineHT
 const alert = (html: string): string => `<div class="ob-alert" role="alert">${html}</div>`;
 const fieldError = (text: string): string => `<p class="ob-err" role="alert">${esc(text)}</p>`;
 
-export const DEMOS = [
-  ["onboarding.demo1Ask", "onboarding.demo1Reply"], ["onboarding.demo2Ask", "onboarding.demo2Reply"],
-  ["onboarding.demo3Ask", "onboarding.demo3Reply"], ["onboarding.demo4Ask", "onboarding.demo4Reply"],
-  ["onboarding.demo5Ask", "onboarding.demo5Reply"], ["onboarding.demo6Ask", "onboarding.demo6Reply"],
-] as const satisfies readonly (readonly [MessageKey, MessageKey])[];
-export const demoAsk = (demo: (typeof DEMOS)[number]): string => t(demo[0]);
-export const demoReply = (demo: (typeof DEMOS)[number]): string => t(demo[1]);
+const WELCOME_FACE_PX = 76;
 
 export function welcomeHTML(): string {
   return (
-    `<div class="ob-emblem" aria-hidden="true"><canvas class="ob-emb"></canvas></div>` +
-    `<h2 tabindex="-1" class="ob-wordmark"><span class="ob-wm" aria-hidden="true"></span><span class="ob-name">${esc(t("onboarding.welcomeTitle"))}</span></h2>` +
-    `<div class="ob-demo"><p class="ob-sr">${esc(t("onboarding.demoSummary"))}</p>` +
-    `<p class="ob-demo-ask" aria-hidden="true"><span data-ob-typed>${esc(demoAsk(DEMOS[0]))}</span><span class="ob-caret"></span></p>` +
-    `<p class="ob-demo-reply" aria-hidden="true" data-ob-reply>${esc(demoReply(DEMOS[0]))}</p></div>`
+    `<h2 tabindex="-1" class="ob-brand">${slimeFaceHTML({ id: RAPHAEL_ID, avatar: RAPHAEL_SLIME }, WELCOME_FACE_PX)}Raphael</h2>` +
+    btn(esc(t("onboarding.start")), "pri ob-start", ' data-ob="next"')
   );
 }
 
@@ -166,14 +160,14 @@ function providerTile(kind: ProviderKind, v: ProvidersView): string {
 
 const tr = t as unknown as (key: MessageKey) => string;
 
-interface ToolTile { id: string; name: string; group: "accounts" | ProviderKind["group"]; html: string }
+interface ToolTile { id: string; name: string; group: "agents" | ProviderKind["group"]; html: string }
 
-export const POPULAR_TOOLS = ["chatgpt", "claude", "codex", "provider:openai", "provider:anthropic", "provider:google"] as const;
-const GROUPS = ["accounts", "official", "gateway", "local"] as const;
-const groupTitle = (group: ToolTile["group"]): string => (group === "accounts" ? t("brains.accounts") : tr(GROUP_TITLE[group]));
+export const LEADING_PROVIDERS: readonly string[] = ["provider:openai", "provider:anthropic", "provider:google"];
+const GROUPS = ["agents", "official", "gateway", "local"] as const;
+const groupTitle = (group: ToolTile["group"]): string => (group === "agents" ? t("onboarding.agents") : tr(GROUP_TITLE[group]));
 
 function toolTiles(accounts: CliBrainsView, providers: ProvidersView): ToolTile[] {
-  const tiles: ToolTile[] = toolCards(accounts).map((card) => ({ id: card.id, name: card.name, group: "accounts", html: toolTile(card) }));
+  const tiles: ToolTile[] = toolCards(accounts).map((card) => ({ id: card.id, name: card.name, group: "agents", html: toolTile(card) }));
   if (providers.state === "ready") {
     for (const kind of providers.kinds) {
       if (kind.kind !== "chatgpt") tiles.push({ id: `provider:${kind.kind}`, name: kind.name, group: kind.group, html: providerTile(kind, providers) });
@@ -191,14 +185,13 @@ export function toolsListHTML(accounts: CliBrainsView, providers: ProvidersView 
     const found = tiles.map((tile) => ({ tile, score: nameScore([tile.name, tile.id.replace(/^provider:/, "")], wanted) })).filter((hit) => hit.score < Infinity).sort((a, b) => a.score - b.score);
     return found.length ? toolGrid(found.map((hit) => hit.tile), " data-ob-found") : `<p class="ob-state">${esc(t("onboarding.toolsNone"))}</p>`;
   }
-  const popular = POPULAR_TOOLS.map((id) => tiles.find((tile) => tile.id === id)).filter((tile): tile is ToolTile => !!tile);
-  const rest = tiles.filter((tile) => !popular.includes(tile));
-  const byName = (a: ToolTile, b: ToolTile): number => a.name.localeCompare(b.name, "en");
-  return `<h3 class="ob-section">${esc(t("onboarding.popular"))}</h3>${toolGrid(popular, ' data-ob-group="popular"')}` +
-    GROUPS.map((group) => {
-      const shown = rest.filter((tile) => tile.group === group).sort(byName);
-      return shown.length ? `<h3 class="ob-section">${esc(groupTitle(group))}</h3>${toolGrid(shown, ` data-ob-group="${group}"`)}` : "";
-    }).join("") +
+  const lead = (tile: ToolTile): number => (LEADING_PROVIDERS.indexOf(tile.id) + 1) || LEADING_PROVIDERS.length + 1;
+  const inOrder = (a: ToolTile, b: ToolTile): number => lead(a) - lead(b) || a.name.localeCompare(b.name, "en");
+  return GROUPS.map((group) => {
+    const inGroup = tiles.filter((tile) => tile.group === group);
+    const shown = group === "agents" ? inGroup : inGroup.sort(inOrder);
+    return shown.length ? `<h3 class="ob-section">${esc(groupTitle(group))}</h3>${toolGrid(shown, ` data-ob-group="${group}"`)}` : "";
+  }).join("") +
     (providers.state === "failed" ? alert(st("err", t("providers.error"))) : "");
 }
 
@@ -309,15 +302,21 @@ function serverTile(s: StoreService, mark: string, own: NonNullable<ReturnType<t
   return tile({ id: s.id, mark, name: s.name, line: t("store.leadOwnServer", { p0: s.name }), control, entry: true });
 }
 
+const COMPOSIO_APPS = [["Gmail", "gmail"], ["Google Calendar", "googlecalendar"], ["Google Drive", "googledrive"], ["Slack", "slack"]] as const;
+const composioApps = (): string => `<span class="ob-marks" aria-hidden="true">${COMPOSIO_APPS.map(([name, icon]) => entryIcon({ name, icon }, "md")).join("")}</span>`;
+
 function composioTile(c: ComposioView): string {
+  const base = { id: "composio", mark: composioMark(), name: "Composio", wide: true };
+  if (c.configured) return `<div class="ob-composio">${tile({ ...base, line: t("onboarding.composioDone"), on: t("onboarding.connConnected") })}</div>`;
   const entering = c.entering || c.busy || c.error !== null;
   const control = entering
     ? keyEntry({ id: "ob-composio-input", placeholder: "ak_…", label: t("plugins.keyPrompt"), busy: c.busy, invalid: c.error !== null, cancel: "composio-cancel", paste: "composio-paste" }) +
       (c.error ? fieldError(c.error) : "")
-    : btn(esc(t("providers.connect")), "sm", ` data-ob="composio-open" aria-label="${esc(`${t("providers.connect")} Composio`)}"`);
+    : composioApps() + btn(esc(t("providers.connect")), "sm", ` data-ob="composio-open" aria-label="${esc(`${t("providers.connect")} Composio`)}"`);
+  const aside = entering ? btn(esc(t("onboarding.composioSite")), "sm", ` data-act="open-url" data-url="${COMPOSIO_KEYS_URL}"`) : undefined;
   return (
     `<div class="ob-composio">` +
-    tile({ id: "composio", mark: composioMark(), name: "Composio", line: t(entering ? "onboarding.composioKeyLine" : "onboarding.composioLine"), control, wide: true, entry: entering }) +
+    tile({ ...base, line: t(entering ? "onboarding.composioKeyLine" : "onboarding.composioLine"), aside, control, entry: entering }) +
     `</div>`
   );
 }
@@ -342,7 +341,7 @@ export function servicesHTML(v: ServicesState): string {
   else {
     body =
       `<div class="ob-find">${fieldHTML(t("conn.search"), v.query ?? "", { icon: "search", id: "ob-find" })}</div>` +
-      (v.composio?.configured === false ? composioTile(v.composio) : "") +
+      (typeof v.composio?.configured === "boolean" ? composioTile(v.composio) : "") +
       `<div data-ob-services-list>${servicesListHTML(v)}</div>`;
   }
   return head(t("onboarding.connTitle"), "services") + `<div class="ob-main" id="ob-conn">${body}</div>`;

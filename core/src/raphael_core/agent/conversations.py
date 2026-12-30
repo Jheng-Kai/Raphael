@@ -5,7 +5,6 @@ from ..clock import wall_clock_ms
 from ..protocol import invalid_params
 
 TITLE_MAX = 80
-QUICK = "quick"
 
 
 def short_title(question: str) -> str:
@@ -45,13 +44,6 @@ class Conversations:
     def resolve(self, member_id: int, conversation_id: int | None = None) -> int:
         return self.main(member_id) if conversation_id is None else self.get(conversation_id, member_id)["id"]
 
-    def destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
-        if quick and member_id != 0:
-            raise invalid_params("quick questions belong to Raphael")
-        if quick and conversation_id is not None and self.is_task(conversation_id):
-            raise invalid_params("quick questions go to Raphael's main conversation")
-        return self.resolve(member_id, conversation_id)
-
     def _create_main(self, member_id: int) -> int:
         now = self.now_ms()
         with self.conn:
@@ -69,12 +61,6 @@ class Conversations:
             " VALUES (0, ?, ?, ?, 0, 1)", (short_title(title), now, now),
         )
         return int(cursor.lastrowid)
-
-    def is_task(self, conversation_id: int | None) -> bool:
-        if conversation_id is None:
-            return False
-        row = self.conn.execute("SELECT task FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
-        return bool(row and row[0])
 
     def list(self, member_id: int, query: str = "", *, tasks: bool = False) -> list[dict]:
         self.main(member_id)

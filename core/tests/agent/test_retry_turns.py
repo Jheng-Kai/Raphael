@@ -10,7 +10,6 @@ from raphael_core.agent import narration
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.brain.openrouter import OpenRouterError
-from .conftest import decision
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed
 
@@ -47,7 +46,6 @@ def said(turn, *words):
 
 async def test_a_wait_the_provider_asks_for_is_waited_even_before_anything_was_done(make_rig, client, sleeps):
     rig = make_rig()
-    client.decisions.append(decision("answer"))
     client.chats = [asking("rate_limit", 429, 45.0), chat(FINAL)]
     assert (await typed(rig))["text"] == "Done."
     assert sleeps == [pytest.approx(45.0, abs=0.5)]
@@ -57,7 +55,6 @@ async def test_a_wait_the_provider_asks_for_is_waited_even_before_anything_was_d
 
 async def test_the_owner_is_told_once_of_a_long_wait_and_not_again_of_the_next(make_rig, client, sleeps):
     rig = make_rig()
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will check the time.", ("local_time", {})),
                     *[asking("overloaded", 529, 100.0 + n, "busy") for n in range(3)], chat(FINAL)]
     assert (await typed(rig))["text"] == "Done."
@@ -71,7 +68,6 @@ async def test_after_work_the_waits_are_the_patient_ones_and_longer_than_the_pro
 ):
     monkeypatch.setattr(narration, "RETRY_WAITS", (1.0,))
     rig = make_rig()
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will check the time.", ("local_time", {})),
                     *[asking("server", 503, 2.0) for _ in range(3)], chat(FINAL)]
     await typed(rig)
@@ -82,7 +78,6 @@ async def test_after_work_the_waits_are_the_patient_ones_and_longer_than_the_pro
 @pytest.mark.parametrize("language", ["en", "zh-TW", "ja"])
 async def test_a_usage_limit_ends_the_turn_at_once_and_says_when_it_resets(make_rig, client, sleeps, language):
     rig = make_rig()
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will check the time.", ("local_time", {})),
                     asking("usage_limit", 429, 5 * 3600, "The usage limit has been reached")]
     before = time.time()
@@ -95,7 +90,6 @@ async def test_a_usage_limit_ends_the_turn_at_once_and_says_when_it_resets(make_
 
 async def test_credits_that_ran_out_are_not_waited_for(make_rig, client, sleeps):
     rig = make_rig()
-    client.decisions.append(decision("answer"))
     client.chats = [chat("I will check the time.", ("local_time", {})),
                     OpenRouterError(429, "rate_limit", "You exceeded your current quota, please check your plan and billing details.")]
     await typed(rig)
@@ -104,7 +98,6 @@ async def test_credits_that_ran_out_are_not_waited_for(make_rig, client, sleeps)
 
 async def test_a_conversation_that_does_not_fit_is_not_asked_again_and_is_not_called_a_refusal(make_rig, client, sleeps):
     rig = make_rig()
-    client.decisions.append(decision("answer"))
     client.chats = [OpenRouterError(400, "bad_request", "This model's maximum context length is 8192 tokens. Please reduce the length of the messages.")]
     result = await typed(rig)
     assert len(client.chat_calls) == 1 and sleeps == []

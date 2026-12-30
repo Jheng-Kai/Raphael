@@ -5,9 +5,9 @@ from dataclasses import dataclass
 
 from ..background import routine_offers
 from ..computer.local_tools import command_scope, member_context
-from ..computer.tools import ACT_FINAL
 from .gate import protected_edit
 from .permission_decision import judge
+from .side_place import SidePlace
 from .policy import Tier
 
 
@@ -30,7 +30,7 @@ def press_required(gate, pending):
     return (pending.tier >= Tier.T3 or action.descriptor_approval or pending.digest != action.digest
             or gate.firm_confirmation(name, args) or gate.destructive_change(name, args)
             or gate.tier_now(name, args) == Tier.T3 or name.startswith("mcp:media/")
-            or name == ACT_FINAL or name.endswith(("/fill_card", "/fill_login", "/fill_secret", "/fill_password"))
+            or name.endswith(("/fill_card", "/fill_login", "/fill_secret", "/fill_password"))
             or bool(args.get("keys")) or protected_edit(gate.edit_path(name, args))
             or protected_edit(args.get("path")) or bool(gate.command_facts(name, args) & {"protected", "destructive", "delete"}))
 
@@ -41,9 +41,7 @@ def candidates(service, member, conversation, chat=None):
     sql = ("SELECT p.* FROM permission_cards p JOIN agent_turns t ON t.id=p.turn_id "
            f"WHERE p.state='pending' AND p.member_id=? AND t.conversation_id=? AND {place}")
     for row in service._conn.execute(sql, (member, conversation, *((chat,) if chat is not None else ()))):
-        computer = service._computer and service._computer.for_question(row["id"])
-        confirmations = computer._confirmations if computer else service._confirmations
-        pending = confirmations.pending(row["id"])
+        pending = service._confirmations.pending(row["id"])
         yield Candidate(row["id"], row["turn_id"], row["source"], pending, row["digest"],
                         changed=bool(row["descriptor_change"]), plain=bool(row["context_only"]))
     if chat is None:
@@ -116,14 +114,9 @@ async def deliver(service, card, params, more):
     host = service._history.get(card.turn)
     words = params["text"]
     notice = "[The permission card was allowed once. No other action was approved.]\n"
-    if host.chat_id:
-        if await service._steer_scope(host.lane, notice + words):
-            receipt(service, card, words, params.get("request"))
-        else:
-            await service.side_chats.start(dict(member_id=host.member_id, conversation_id=host.conversation_id,
-                                                chat_id=host.chat_id, question=words), from_main=0, notice=notice)
-        return
-    ask = _Ask(session_id=params.get("request") or "permission:" + card.id,
+    request = params.get("request") or "permission:" + card.id
+    side = SidePlace(chat=host.chat_id, conversation_id=host.conversation_id) if host.chat_id else None
+    ask = _Ask(session_id=f"panel:{host.chat_id}:{request}" if side else request, side=side,
                history_generation=service._history_generation, source="app", conversation_id=host.conversation_id,
                draft_text=words, original_text=words, speaker=service._speaker(host.member_id),
                language=params["language"], words_loaded=True,
@@ -184,10 +177,6 @@ async def answer(service, params):
     elif route == "background":
         reply = await service._background._answer({"task_id": card.task, "question_id": card.id, "approved": True, "digest": card.digest})
         if reply["status"] != "approved":
-            return {"route": "hold"}
-    elif route == "run":
-        response = await service._permissions._allow({"id": card.id, "digest": card.digest})
-        if not response["answered"]:
             return {"route": "hold"}
     else:
         return {"route": "hold"}

@@ -153,7 +153,7 @@ def snapshot(conn, member, workspaces=(), limit=12, *, work_folder='', work_moun
             "SELECT e.id,e.task_id,e.workspace,e.uri,e.verified_at_ms,w.turn_id,t.conversation_id FROM task_evidence e "
             "JOIN worker_tasks w ON w.id=e.task_id JOIN agent_turns t ON t.id=w.turn_id "
             "WHERE w.member_id=? AND w.scope='private' AND " + TO_OWNER + " "
-            "AND e.kind='artifact' AND e.verdict='verified' AND w.state='done' AND w.announced=1 "
+            "AND e.kind='artifact' AND e.verdict='verified' AND w.state='done' "
             "ORDER BY e.verified_at_ms DESC LIMIT ?", (member, member, SCAN_LIMIT)):
             try:
                 root = local_storage_root(row['workspace'])

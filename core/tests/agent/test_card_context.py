@@ -58,12 +58,10 @@ def capture(client):
 @pytest.mark.parametrize("source", ["app", "voice", "telegram", "slack", "discord", "overlay"])
 async def test_a_new_owner_message_leaves_waiting_sign_in_secret_and_computer_cards_open(make_rig, client, conn, source):
     clock = lambda: NOW_MS
-    stopped = []
     connectors = ConnectorCards(conn, None, None, now_ms=clock)
     secrets = SecretCards(conn, None, now_ms=clock)
-    handbacks = HandbackCards(conn, SimpleNamespace(stop_run=lambda run, _: stopped.append(run)), now_ms=clock)
+    handbacks = HandbackCards(conn, now_ms=clock)
     rig = make_rig(cards=connectors, secret_cards=secrets, handbacks=handbacks)
-    quick = source == "overlay"
     conversation = rig.service.conversations.main(0)
     common = dict(turn_id=turn(rig.history, conversation_id=conversation), member_id=0, conversation_id=conversation, language="en")
     connect = connectors.store.open(**common, app="n8n", app_name="n8n", reconnect=False)
@@ -71,15 +69,13 @@ async def test_a_new_owner_message_leaves_waiting_sign_in_secret_and_computer_ca
     handback = handbacks.store.open(**common, run_id="waiting-run", reason="sign_in", app="Browser")
     client.chats = [chat("We can do that tomorrow.")]
     await rig.call("agent.ask", dict(session_id="new-message", text="Let's do this tomorrow.", ui_language="en",
-                                    source=source, conversation_id=conversation, **({"destination": "quick"} if quick else {})))
+                                    source=source, conversation_id=conversation))
 
     assert [cards.store.get(card.id).state for cards, card in ((connectors, connect), (secrets, secret), (handbacks, handback))] == [
         "pending", "pending", "control"]
-    assert stopped == []
     prompt = capture(client)
-    if not quick:
-        assert 'Sign-in card for "n8n": pending.' in prompt and 'Computer key card for "Synthetic key": pending.' in prompt
-        assert 'Computer handback card for "Browser": pending; owner has control.' in prompt
+    assert 'Sign-in card for "n8n": pending.' in prompt and 'Computer key card for "Synthetic key": pending.' in prompt
+    assert 'Computer handback card for "Browser": pending; owner has control.' in prompt
     assert "left unfilled" not in prompt
 
 
@@ -236,10 +232,10 @@ def test_a_draft_its_own_member_revised_later_is_never_told_as_handed_over(conn)
 def test_other_conversations_cards_do_not_enter_current_context(conn, client):
     from raphael_core.agent.conversations import Conversations
     conversations = Conversations(conn, lambda: NOW_MS)
-    main, quick = conversations.main(0), another_conversation(conn)
+    main, other = conversations.main(0), another_conversation(conn)
     history = AgentHistory(conn, lambda: NOW_MS)
     own = turn(history, conversation_id=main)
-    elsewhere = turn(history, conversation_id=quick)
+    elsewhere = turn(history, conversation_id=other)
     pairing(conn, own)
     pairing(conn, elsewhere, who="Other conversation")
     context = Conversation(conn, client, now_ms=lambda: NOW_MS, conversation_id=main).context()

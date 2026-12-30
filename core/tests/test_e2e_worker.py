@@ -21,8 +21,7 @@ def spawn(tmp_path):
     def make(**env):
         core = Core(tmp_path, **env)
         started.append(core)
-        for key in ("agent_model", "quick_model"):
-            result(core, "settings.set", {"key": key, "value": "openai/gpt-6-luna"})
+        result(core, "settings.set", {"key": "agent_model", "value": "openai/gpt-6-luna"})
         return core
 
     yield make
@@ -55,8 +54,15 @@ def ask(core, text, language="en"):
     return result(
         core,
         "agent.ask",
-        {"session_id": "e2e", "text": text, "ui_language": language, "target_app": None, "destination": "quick"},
+        {"session_id": "e2e", "text": text, "ui_language": language, "target_app": None, "source": "voice"},
     )
+
+
+def start_work(core, text):
+    routine = result(core, "routines.create", {"member_id": 0, "title": "Research", "prompt": text,
+                                             "schedule": {"kind": "daily", "time": "09:00"}, "enabled": False})["routine"]
+    run = result(core, "routines.run", {"id": routine["id"]})
+    assert run["turn_id"]
 
 
 def wait_for(core, predicate, timeout=60.0):
@@ -67,8 +73,14 @@ def wait_for(core, predicate, timeout=60.0):
         time.sleep(0.1)
 
 
-def reports(core):
-    return [n["params"] for n in core.notifications if n["method"] == "worker.report"]
+def completed(core):
+    return [n["params"] for n in core.notifications if n["method"] == "worker.changed"
+            and n["params"]["state"] in ("done", "interrupted", "error")]
+
+
+def latest(core):
+    [conversation] = result(core, "conversations.list")["conversations"]
+    return result(core, "agent.history.list", {"conversation_id": conversation["id"]})["turns"][0]
 
 
 def tool_call_under_way(core):
@@ -132,21 +144,15 @@ def wait_gone(pid, timeout=20.0):
     return True
 
 
-def test_a_task_is_handed_over_carried_out_by_the_worker_and_reported(spawn):
+def test_a_routine_is_carried_out_by_the_worker_and_reported(spawn):
     core = spawn()
     server = connect_the_fake_server(core, look="T0")
-    handed = ask(core, "[delegate] look a couple of things up for me")
-    assert (handed["status"], handed["prefix"], handed["text"]) == (
-        "done", "Understood", "Handed to the background.",
-    )  # fmt: skip
-    wait_for(core, lambda: reports(core))
-    [report] = reports(core)
-    assert report["state"] == "done" and report["prefix"] == "Notice", core.log()
-    assert report["text"] == "The scripted task saw 2 results."
-
-    [conversation] = result(core, "conversations.list")["conversations"]
-    [turn] = result(core, "agent.history.list", {"conversation_id": conversation["id"]})["turns"]
-    assert (turn["route"], turn["prefix"], turn["text"]) == ("delegate", "Notice", report["text"])
+    start_work(core, "look a couple of things up for me")
+    wait_for(core, lambda: completed(core))
+    [report] = completed(core)
+    assert report["state"] == "done", core.log()
+    turn = latest(core)
+    assert (turn["route"], turn["prefix"], turn["text"]) == ("routine", "告", "The scripted task saw 2 results.")
     assert [(s["kind"], s["tool"], s["server"], s["outcome"]) for s in turn["steps"]] == [
         ("model", None, None, "ok"),
         ("tool", "find_tools", "Raphael", "ok"),
@@ -182,7 +188,7 @@ def test_a_task_is_handed_over_carried_out_by_the_worker_and_reported(spawn):
 def test_a_message_while_a_task_runs_joins_it_at_once(spawn):
     core = spawn()
     connect_the_fake_server(core, slow="T0")
-    ask(core, "[delegate] this one is slow")
+    start_work(core, "this one is slow")
     wait_for(core, lambda: tool_call_under_way(core))
     started = time.monotonic()
     answer = ask(core, "hello there")
@@ -190,37 +196,39 @@ def test_a_message_while_a_task_runs_joins_it_at_once(spawn):
     assert time.monotonic() - started < 10
     result(core, "worker.cancel", {})
     wait_for(core, lambda: stopped(core))
-    assert not reports(core)
+    assert not completed(core)
     assert core.close(timeout=30) == 0
 
 
 def test_a_task_the_user_stops_ends_quietly_and_the_worker_stays_for_the_next(spawn):
     core = spawn()
     connect_the_fake_server(core, look="T0", slow="T0")
-    ask(core, "[delegate] this one is slow")
+    start_work(core, "this one is slow")
     wait_for(core, lambda: tool_call_under_way(core))
     assert result(core, "worker.cancel", {}) == {"cancelled": True}
     wait_for(core, lambda: stopped(core))
-    assert not reports(core)
-    ask(core, "[delegate] now look something up")
-    wait_for(core, lambda: len(reports(core)) == 1)
-    assert reports(core)[0]["state"] == "done"
+    assert not completed(core)
+    start_work(core, "now look something up")
+    wait_for(core, lambda: len(completed(core)) == 1)
+    assert completed(core)[0]["state"] == "done"
     assert core.close(timeout=30) == 0
 
 
 def test_a_worker_that_is_killed_interrupts_its_task_and_the_core_goes_on(spawn):
     core = spawn()
     connect_the_fake_server(core, slow="T0")
-    ask(core, "[delegate] this one is slow")
+    start_work(core, "this one is slow")
     wait_for(core, lambda: tool_call_under_way(core) and worker_pids(core))
     [pid] = worker_pids(core)
     os.kill(pid, signal.SIGTERM)
-    wait_for(core, lambda: reports(core))
-    [interrupted] = reports(core)
-    assert interrupted["state"] == "interrupted" and interrupted["prefix"] == "Notice"
-    assert interrupted["text"].startswith("The task was interrupted.")
+    wait_for(core, lambda: completed(core))
+    [interrupted] = completed(core)
+    assert interrupted["state"] == "interrupted"
+    turn = latest(core)
+    assert turn["prefix"] == "告"
+    assert turn["text"].startswith("任務中斷。")
     time.sleep(1.0)
-    assert len(reports(core)) == 1 and len(worker_pids(core)) == 1
+    assert len(completed(core)) == 1 and len(worker_pids(core)) == 1
     assert ask(core, "hello again")["text"] == "hello again"
     assert core.close(timeout=30) == 0
 
@@ -228,7 +236,7 @@ def test_a_worker_that_is_killed_interrupts_its_task_and_the_core_goes_on(spawn)
 def test_a_worker_whose_core_dies_ends_by_itself(spawn):
     core = spawn()
     connect_the_fake_server(core, slow="T0")
-    ask(core, "[delegate] this one is slow")
+    start_work(core, "this one is slow")
     wait_for(core, lambda: tool_call_under_way(core) and worker_pids(core))
     [pid] = worker_pids(core)
     core.kill()
@@ -237,8 +245,8 @@ def test_a_worker_whose_core_dies_ends_by_itself(spawn):
 
 def test_the_worker_is_not_given_the_core_s_secrets(spawn):
     core = spawn(OPENROUTER_API_KEY="sk-or-v1-in-the-environment")
-    ask(core, "[delegate] what time is it")
-    wait_for(core, lambda: reports(core))
-    assert reports(core)[0]["state"] == "done"
+    start_work(core, "what time is it")
+    wait_for(core, lambda: completed(core))
+    assert completed(core)[0]["state"] == "done"
     assert b"sk-or-v1" not in bytes(core.stderr) and b"sk-or-v1" not in b"".join(core.raw_stdout)
     assert core.close(timeout=30) == 0

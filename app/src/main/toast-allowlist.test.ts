@@ -31,7 +31,7 @@ const removedKeys = [
   "cards.templateLinkCopied",
   "conn.connected", "conn.lost", "conn.relogged",
   "keychain.asked",
-  "models.filled", "models.missing.cleanup", "models.missing.quick", "models.missing.stt",
+  "models.filled", "models.missing.cleanup", "models.missing.stt",
   "page.report.downloads", "page.report.saved",
   "reminder.waiting",
   "update.installed",
@@ -68,10 +68,11 @@ const forwarded: Record<string, readonly string[]> = {
   "members-shell.ts": ["failure"], "usage-cap.ts": ["why"],
   "member-templates.ts": ["templateErrorText(error)", 'templateErrorText(error, catalogId ? "store" : "file")'],
   "missing.ts": ["accessibilityNote(needed)"],
-  "pages/agent.ts": ["words", "rewindRefusal(error)"],
+  "pages/agent.ts": ["words"],
   "pages/dictionary.ts": ["importError(err)"],
   "pages/settings.ts": ["message", "result.reason"],
   "skill-library.ts": ["failureText(error)"],
+  "thread-actions.ts": ["rewindRefusal(error)"],
   "undo.ts": ["action.message", "current.action.failure?.(err)"],
 };
 const producers: Record<string, readonly string[]> = {

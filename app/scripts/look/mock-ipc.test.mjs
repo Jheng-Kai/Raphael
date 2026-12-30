@@ -281,7 +281,7 @@ describe("shared look IPC boundary", () => {
     data.adminQuestions.draft.turn_id = turn_id;
     expect(() => installMock(data, { fixture: { adminApproval: "draft" } }, {})).toThrow("Approval fixture requires its explicit source turn");
   });
-  it("puts running state in the typed turn of Raphael's one conversation and leaves its quick question alone", async () => {
+  it("puts running state in the typed turn of Raphael's one conversation and leaves its spoken question alone", async () => {
     const target = {};
     installMock(fixture, { fixture: { running: true } }, target);
     const history = conversation_id => target.__TAURI_INTERNALS__.invoke('core_call', { method: 'agent.history.list', params: { member_id: 0, conversation_id } });
@@ -291,28 +291,28 @@ describe("shared look IPC boundary", () => {
     expect(turn.messages.some(message => message.kind === 'reply')).toBe(false);
     expect(turns.find(item => item.id === 90).status).toBe('done');
   });
-  it("takes back only the named quick request no bubble answered yet and delivers an announced quick answer, leaving the typed turn alone", async () => {
+  it("takes back only the named spoken request no bubble answered yet and delivers an announced spoken answer, leaving the typed turn alone", async () => {
     const target = {};
-    installMock(fixture, { fixture: { quickRunning: true, arrivals: [{ ...fixture.turns[0], id: 91, session_id: "look-quick-later" }] } }, target);
+    installMock(fixture, { fixture: { spokenRunning: true, arrivals: [{ ...fixture.turns[0], id: 91, session_id: "look-spoken-later" }] } }, target);
     const invoke = target.__TAURI_INTERNALS__.invoke;
     const history = conversation_id => invoke("core_call", { method: "agent.history.list", params: { member_id: 0, conversation_id } });
     const typed = (await history(1)).turns.find(turn => turn.id === 1);
-    const quick = (await history(1)).turns.find(turn => turn.id === 90);
-    expect(quick.status).toBe("running");
-    const stopped = await invoke("core_call", { method: "agent.history.stop", params: { session_id: "look-quick", member_id: 0 } });
+    const spoken = (await history(1)).turns.find(turn => turn.id === 90);
+    expect(spoken.status).toBe("running");
+    const stopped = await invoke("core_call", { method: "agent.history.stop", params: { session_id: "look-spoken", member_id: 0 } });
     expect(stopped.stopped).toBe(true);
-    expect(stopped.returned.map(item => item.text)).toEqual([quick.question]);
+    expect(stopped.returned.map(item => item.text)).toEqual([spoken.question]);
     expect((await history(1)).turns.some(turn => turn.id === 90)).toBe(false);
     target.__look.emit({ type: "AgentTurn", turn_id: 91, member_id: 0 });
     expect((await history(1)).turns.map(turn => turn.id)).toContain(91);
     expect((await history(1)).turns.find(turn => turn.id === 1)).toEqual(typed);
   });
-  it.each([true, false])("settles draft approval in the typed turn and leaves the quick question beside it (%s)", async approved => {
+  it.each([true, false])("settles draft approval in the typed turn and leaves the spoken question beside it (%s)", async approved => {
     const target = {};
     installMock(fixture, { fixture: { adminApproval: "draft" } }, target);
     const invoke = target.__TAURI_INTERNALS__.invoke;
     const history = conversation_id => invoke("core_call", { method: "agent.history.list", params: { member_id: 0, conversation_id } });
-    const quick = (await history(1)).turns.find(item => item.id === 90);
+    const spoken = (await history(1)).turns.find(item => item.id === 90);
     const waiting = (await history(1)).turns.find(item => item.status === "confirm");
     expect(waiting).toBeTruthy();
     const question = await invoke("agent_question_open");
@@ -321,7 +321,7 @@ describe("shared look IPC boundary", () => {
     expect(turn.status).toBe(approved ? "done" : "denied");
     expect(turn.text).toBe(approved ? "已建立 COO、PM、RD" : "已取消建立成員。");
     if (approved) expect(turn.detail.split("\n")).toHaveLength(3);
-    expect((await history(1)).turns.find(item => item.id === 90)).toEqual(quick);
+    expect((await history(1)).turns.find(item => item.id === 90)).toEqual(spoken);
   });
   it("initializes rendered owner-view helpers before checking a reply and rejects progress in final messages", () => {
     const answer = { textContent: "需要重新登入並授予讀取權限。", checkVisibility: () => true, getBoundingClientRect: () => ({ width: 400, height: 40 }) };
@@ -344,16 +344,16 @@ describe("shared look IPC boundary", () => {
     expect(result.turns[0].messages.map(message => message.kind)).toEqual(["progress", "reply"]);
     expect(result.turns[0].messages[1].text).not.toContain("正在");
   });
-  it("settles an approval in its source conversation after quick history is prepended", async () => {
+  it("settles an approval in its source conversation after spoken history is prepended", async () => {
     const target = {};
     installMock(fixture, { fixture: { adminApproval: "draft" } }, target);
     const invoke = target.__TAURI_INTERNALS__.invoke;
     const question = await invoke("agent_question_open");
-    const quickBefore = structuredClone(target.__look.data.turns.find(turn => turn.conversation_id === 4));
+    const spokenBefore = structuredClone(target.__look.data.turns.find(turn => turn.conversation_id === 4));
     await invoke("agent_question_answer", { id: question.id, approved: true, drafts: question.drafts });
     const formal = (await invoke("core_call", { method: "agent.history.list", params: { member_id: 0, conversation_id: 1 } })).turns;
     expect(formal.some(turn => turn.status === "done" && turn.text.startsWith("已建立"))).toBe(true);
-    expect(target.__look.data.turns.find(turn => turn.conversation_id === 4)).toEqual(quickBefore);
+    expect(target.__look.data.turns.find(turn => turn.conversation_id === 4)).toEqual(spokenBefore);
   });
   it("creates the approved member in the promised group with an empty conversation", async () => {
     const target = {};

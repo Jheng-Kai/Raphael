@@ -33,7 +33,6 @@ async def test_every_member_is_offered_the_computer_without_a_question_and_nothi
     await hub.prepare(member)
     names = [tool.name for tool in hub.offered_for(member)]
     assert "get_desktop_state" in names and "vm_exec" in names and "request_computer" not in names
-    assert hub.has_own_computer(member)
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
     vm.start.assert_not_awaited()
     vm.launch.assert_not_called()
@@ -91,7 +90,7 @@ async def test_a_pc_without_docker_offers_the_catalog_and_reports_the_missing_in
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(7)
     offered = {tool.name: tool for tool in hub.offered_for(7)}
-    assert {"computer_status", "vm_exec"} <= offered.keys() and hub.has_own_computer(7)
+    assert {"computer_status", "vm_exec"} <= offered.keys()
     with vm_scope(("turn", 7, 1)):
         result = await hub.call(offered["vm_exec"].key, {"command": "pwd"}, approver="auto")
     assert not result.ok and result.kind == "docker_missing"
@@ -101,7 +100,7 @@ async def test_computer_tools_off_offer_nothing(tmp_path, conn):
     vm = LocalVm(tmp_path, runner=Runtime(), enabled=False)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
     await hub.prepare(7)
-    assert [t.name for t in hub.offered_for(7)] == ["computer_status"] and not hub.has_own_computer(7)
+    assert [t.name for t in hub.offered_for(7)] == ["computer_status"]
 
 
 @pytest.mark.parametrize("mode", ["ask", "direct", "plan", "bypass"])
@@ -136,13 +135,6 @@ async def test_a_routine_of_a_never_asked_member_runs_a_gesture_and_stops_at_the
     refused = await gate.call_plugin(tools["fill_card"].key, {}, task_id=task)
     assert not refused.ok and refused.kind == "blocked"
     assert conn.execute("SELECT COUNT(*) FROM computer_grants").fetchone()[0] == 0
-
-
-async def test_the_worker_still_cannot_drive_the_owners_own_desktop(tmp_path, conn):
-    vm = LocalVm(tmp_path, runner=Runtime())
-    gate = ToolGate(VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge), conn=conn)
-    with pytest.raises(NotApproved):
-        gate.check(Action("computer_open", {}), None, worker=True)
 
 
 async def test_status_and_a_preview_never_launch_but_an_open_wakes_a_stopped_computer(tmp_path, conn):

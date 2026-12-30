@@ -12,7 +12,7 @@ from second_conversation import main_conversation
 
 
 @pytest.fixture
-async def folded(tmp_path, monkeypatch, client, actions):
+async def folded(tmp_path, monkeypatch, client):
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 67)
         conn = db.connect(tmp_path / "folded.db")
@@ -30,7 +30,7 @@ async def folded(tmp_path, monkeypatch, client, actions):
     question = questions.open(SimpleNamespace(id=task, turn_id=tid, member_id=0), "ask_owner", {"question": "Which source?", "options": [], "free_text": True})
     conn.commit()
     db.migrate(conn)
-    rig = Rig(conn, client, actions)
+    rig = Rig(conn, client)
     rig.service._background.owner_questions = questions
     try:
         yield rig, main, extra, tid, question

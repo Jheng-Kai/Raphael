@@ -153,7 +153,6 @@ describe("the files the tests of another layer read", () => {
   it("finds the reads it is known to find", () => {
     const reads = path => [...pythonReads].filter(([, { paths }]) => paths.includes(path)).map(([file]) => file);
     expect(reads("app/src-tauri/src/commands.rs")).toEqual(expect.arrayContaining(["core/tests/architecture/test_boundaries.py", "core/tests/architecture/test_management_coverage.py"]));
-    expect(reads("app/src-tauri/src/computer/keys.rs")).toEqual(["core/tests/computer/test_safety.py"]);
     expect(reads("app/src/main/timeline.ts")).toEqual(["core/tests/integrations/test_toolsets.py"]);
     expect(reads("app/src/main/slime-ids.ts")).toEqual(["core/tests/members/test_slime_ids.py"]);
     expect(reads("catalog-template/member.schema.json")).toEqual(["core/tests/members/test_templates.py"]);

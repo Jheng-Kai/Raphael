@@ -17,7 +17,7 @@ def no_program_read(monkeypatch):
     monkeypatch.setattr("raphael_core.agent.cli.models.claude_registry", lambda command: [])
 
 
-def test_quick_effort_uses_cached_supported_levels_and_driver_mapping(tmp_path):
+def test_cli_effort_uses_cached_supported_levels_and_driver_mapping(tmp_path):
     from raphael_core.agent.cli.discovery import CliBrains
     brains = CliBrains(home=tmp_path, environ={})
     brains._models["codex"] = [
@@ -207,7 +207,7 @@ def test_agy_collapses_efforts_and_resolves_display_default(tmp_path, conn):
     assert brains.antigravity_model(models[0]["id"]) == "gemini-4-argon-high"
     assert brains.antigravity_model(models[0]["id"] + "?effort=low") == "gemini-4-argon-low"
     brains._fill_models("gemini")
-    assert brains.settings.get("agent_model") == brains.settings.get("quick_model") == "cli:gemini:gemini-4-argon-high"
+    assert brains.settings.get("agent_model") == "cli:gemini:gemini-4-argon-high"
 
 
 def test_agy_names_a_model_without_the_depth_it_writes_in_brackets(tmp_path):

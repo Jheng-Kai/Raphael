@@ -98,12 +98,12 @@ def test_verified_task_artifacts_require_delivery_or_explicit_owner_output(conn,
     store.attach_turn(task, identifier)
     store.verify_artifact(task, 'write', output / 'report.pdf', workspace=tmp_path, mime='application/pdf')
     store.verify_artifact(task, 'capture', tmp_path / 'scratch.png', workspace=tmp_path, mime='image/png')
-    conn.execute("UPDATE worker_tasks SET state='done',announced=1 WHERE id=?", (task,))
+    conn.execute("UPDATE worker_tasks SET state='done' WHERE id=?", (task,))
     assert snapshot(conn, 0, [('workspace', tmp_path)])['files'] == []
     result = snapshot(conn, 0, [('workspace', tmp_path)], work_folder=str(output))
     assert [item['name'] for item in result['files']] == ['report.pdf']
     assert result['files'][0]['turn_id'] == identifier
-    conn.execute("UPDATE worker_tasks SET announced=0 WHERE id=?", (task,))
+    conn.execute("UPDATE worker_tasks SET state='failed' WHERE id=?", (task,))
     assert snapshot(conn, 0, work_folder=str(output))['files'] == []
 
 
@@ -186,7 +186,7 @@ async def test_output_receipt_is_reverified_on_open_and_not_hashed_on_listing(ri
     task = store.create(session_id='result', language='en', text='Report', member_id=0)
     store.attach_turn(task, identifier)
     store.verify_artifact(task, 'write', result, workspace=output, mime='application/pdf')
-    rig.conn.execute("UPDATE worker_tasks SET state='done',announced=1 WHERE id=?", (task,))
+    rig.conn.execute("UPDATE worker_tasks SET state='done' WHERE id=?", (task,))
     original_hash = tasks._artifact_digest
     monkeypatch.setattr(tasks, '_artifact_digest', lambda *args: pytest.fail('Listing must not hash files'))
     file = (await rig.call('members.library', {'member_id': 0}))['files'][0]

@@ -35,7 +35,6 @@ pub(super) fn route(
     kind: Option<WindowHotkey>,
     member: Option<u64>,
     conversation: Option<u64>,
-    destination: Option<String>,
     composer: Option<Composer>,
 ) -> Result<(), String> {
     if let Some(Composer {
@@ -45,16 +44,12 @@ pub(super) fn route(
         keep,
     }) = composer
     {
-        if (destination.is_some() && member.is_none()) || member.is_some() != conversation.is_some()
-        {
-            return Err("conflicting voice destinations".into());
+        if member.is_some() != conversation.is_some() {
+            return Err("the member and conversation must be given together".into());
         }
         let edge = match (kind, draft, visible, keep) {
             (Some(WindowHotkey::AgentDown), Some(channel), None, false) => {
-                let quick = typed_quick(destination.as_deref())?;
-                let target = member
-                    .zip(conversation)
-                    .map(|(member, id)| (member, id, quick));
+                let target = member.zip(conversation);
                 ComposerEdge::Start(VoiceBox::new(id, channel.channel_on(webview), target))
             }
             (Some(WindowHotkey::AgentDown), None, None, false) => ComposerEdge::Down(id),
@@ -67,7 +62,7 @@ pub(super) fn route(
         return hotkeys.chat_voice(edge);
     }
     let kind = kind.ok_or("missing key")?;
-    if member.is_some() || conversation.is_some() || destination.is_some() {
+    if member.is_some() || conversation.is_some() {
         return Err("a message box must supply its recording channel".into());
     }
     hotkeys.window_hotkey(kind)

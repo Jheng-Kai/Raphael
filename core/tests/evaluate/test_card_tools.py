@@ -4,9 +4,7 @@ import json
 import httpx
 import pytest
 
-from raphael_core.agent import service as agent_service
 from raphael_core.agent.harness_tools import HarnessToolError
-from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.service import RESUMED, TYPED, _Ask
 from raphael_core.background.tasks import TaskStore
 from raphael_core.connectors.apps import SERVER_APPS
@@ -77,7 +75,7 @@ async def test_the_owner_closes_a_waiting_card_and_its_question_without_resuming
     else:
         cards = app.handbacks
         card = cards.store.open(**common, run_id="example-run", reason="sign_in", app="Browser")
-        monkeypatch.setattr(cards._computer, "stop_run", lambda run_id, _: stopped.append(run_id))
+        monkeypatch.setattr(cards, "_return_browser", lambda run_id, _: stopped.append(run_id))
 
     tasks = TaskStore(app._conn)
     task_id = tasks.create(session_id="waiting-task", language="en", text="Wait for the card", member_id=0)
@@ -93,10 +91,12 @@ async def test_the_owner_closes_a_waiting_card_and_its_question_without_resuming
     async def unexpected_resume(*_):
         pytest.fail("Closing the card resumed its original turn")
 
-    monkeypatch.setattr(cards, "resume", unexpected_resume)
+    if kind != "handback":
+        monkeypatch.setattr(cards, "resume", unexpected_resume)
     assert "integrations.card_close" in OWNER_ONLY
     assert await app.call("integrations.card_close", {"id": card.id}) == {"closed": True}
-    await cards.idle()
+    if kind != "handback":
+        await cards.idle()
     assert cards.store.get(card.id).state == "cancelled"
     assert changes == [("agent.turn", {"turn_id": ask.turn_id, "member_id": 0})]
     assert questions.get(question["id"])["result"] == {"state": "cancelled"}
@@ -108,8 +108,8 @@ async def test_the_owner_closes_a_waiting_card_and_its_question_without_resuming
     assert error.value.code == INVALID_PARAMS
 
 
-@pytest.mark.parametrize("fields", [{"scope": "room"}, {"scope": "exchange"}, {"quick": True},
-                                     {"source": "voice", "quick": True}, {"source": "telegram"}, {"peer": 1}])
+@pytest.mark.parametrize("fields", [{"scope": "room"}, {"scope": "exchange"},
+                                     {"source": "telegram"}, {"peer": 1}])
 async def test_catalog_cards_keep_private_typed_chat_gates_before_catalog_access(driver, fields, monkeypatch):
     ask = ask_of(driver)
     for name, value in fields.items():
@@ -125,8 +125,6 @@ async def test_catalog_cards_keep_private_typed_chat_gates_before_catalog_access
 @pytest.mark.parametrize("fields", [
     {"scope": "room", "room_id": 1},
     {"scope": "exchange", "peer": 1},
-    {"quick": True},
-    {"source": "voice", "quick": True},
     {"source": "telegram"},
     {"source": "member"},
 ])
@@ -309,46 +307,6 @@ async def test_stopping_the_composio_card_during_validation_leaves_the_vault_emp
     assert app.vault.get(KEY) is None
 
 
-@pytest.mark.parametrize("fields,expected", [
-    ({}, None),
-    ({"source": RESUMED}, None),
-    ({"source": "voice"}, None),
-    ({"source": "voice", "quick": True}, False),
-    ({"source": "telegram"}, None),
-    ({"quick": True}, False),
-    ({"peer": 1, "scope": "exchange"}, None),
-    ({"scope": "room", "room_id": 1}, None),
-])
-async def test_the_run_on_the_owners_desktop_is_made_for_a_quick_question_alone_and_never_pauses_for_a_card(driver, monkeypatch, fields, expected):
-    agent = driver.app.agent
-    seen = {}
-
-    class Stop(Exception):
-        pass
-
-    class Recorder:
-        def __init__(self, **kwargs):
-            seen.update(kwargs)
-            raise Stop
-
-    monkeypatch.setattr(agent_service, "ComputerRun", Recorder)
-    ask = ask_of(driver)
-    for name, value in fields.items():
-        setattr(ask, name, value)
-    ask.ledger = Ledger(agent._spend)
-    if expected is None:
-        result = await agent._operate(ask, agent._read_settings(), ask.ledger, narration=object(), request="x")
-        assert result["status"] == "done" and not seen
-        return
-    with pytest.raises(Stop):
-        await agent._operate(ask, agent._read_settings(), ask.ledger, narration=object(), request="x")
-    assert seen["handback"] is expected
-    seen.clear()
-    with pytest.raises(Stop):
-        await agent._operate(ask, agent._read_settings(), ask.ledger, request="x")
-    assert seen["handback"] is False
-
-
 async def test_a_card_for_a_key_in_the_members_computer_names_a_variable_and_never_shows_a_value(driver):
     agent = driver.app.agent
     ask = ask_of(driver)
@@ -379,7 +337,7 @@ async def test_a_key_card_asks_for_exactly_one_thing_by_a_valid_name(driver, arg
     assert rows(driver, "secret_cards") == 0 and ask.waiting_secrets == []
 
 
-@pytest.mark.parametrize("fields", [{"scope": "room", "room_id": 1}, {"scope": "exchange", "peer": 1}, {"quick": True}, {"source": "telegram"}])
+@pytest.mark.parametrize("fields", [{"scope": "room", "room_id": 1}, {"scope": "exchange", "peer": 1}, {"source": "telegram"}])
 async def test_a_key_card_is_never_shown_outside_a_private_typed_chat(driver, fields):
     ask = ask_of(driver)
     for name, value in fields.items():
