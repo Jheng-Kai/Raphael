@@ -530,7 +530,7 @@ class EmailDrafts:
         self._notify_turn(draft.origin_turn_id, draft.author_id)
         return {"draft": self._view(draft.id), "handed": True}
 
-    async def _send(self, params: dict) -> dict:
+    async def _send(self, params: dict, *, phone=False) -> dict:
         draft = self._of(params)
         digest = params.get("digest")
         if not isinstance(digest, str):
@@ -568,6 +568,10 @@ class EmailDrafts:
             self._changed(self.store.get(draft.id) or draft)
             return {"draft": self._view(draft.id), "sent": False}
         change = await self._gate.descriptor_change(tool.key)
+        if phone and change is not None:
+            self.store.release(draft.id, "descriptor_changed")
+            self._changed(self.store.get(draft.id) or draft)
+            return {"draft": self._view(draft.id), "sent": False}
         action = Action(tool.key, arguments) if change is None else Action(
             tool.key, arguments, change.fingerprint, descriptor_approval=True, descriptor_shape=change.shape,
             descriptor_seen=False)

@@ -181,3 +181,62 @@ async fn a_pushed_question_with_parts_missing_does_nothing() {
     assert_eq!(c.agent_stage(), None);
     assert!(c.core().calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn phone_and_window_share_one_armed_answer() {
+    let (c, heard) = listening(FakeCore::with("agent.confirm", silent()));
+    let answer = |origin| Confirmation {
+        origin,
+        id: "race".into(),
+        approved: true,
+        always: false,
+        typed: None,
+        drafts: None,
+        groups: None,
+    };
+    let mut notice = pushed("turn", "race", 0);
+    notice.params["confirm"]["tier"] = json!("T3");
+    notice.params["confirm"]["facts"] =
+        json!({"area":"files","action":"read","target":"plans.txt"});
+    notice.params["confirm"]["phone"] =
+        json!({"id":"race","state":"pending","digest":"f".repeat(64)});
+    hear(&c, notice).await;
+    assert!(!c.accept_answer(answer(Origin::Phone)));
+    assert!(!c.accept_answer(answer(Origin::Window)));
+    tokio::time::sleep(Duration::from_millis(610)).await;
+    std::thread::scope(|scope| {
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let race = |origin| {
+            let start = barrier.clone();
+            let controller = c.clone();
+            scope.spawn(move || {
+                start.wait();
+                controller.accept_answer(answer(origin))
+            })
+        };
+        let window = race(Origin::Window);
+        let phone = race(Origin::Phone);
+        assert_ne!(phone.join().unwrap(), window.join().unwrap());
+    });
+    settle().await;
+    assert_eq!(news(&heard), ["open race Some(3) Some(42)", "closed race"]);
+    assert_eq!(c.core().count("agent.confirm"), 1);
+}
+
+#[tokio::test]
+async fn unclassified_questions_stay_at_the_computer() {
+    let (c, _) = listening(FakeCore::with("agent.confirm", silent()));
+    hear(&c, pushed("turn", "closed", 0)).await;
+    assert!(!c.accept_answer(Confirmation {
+        origin: Origin::Phone,
+        id: "closed".into(),
+        approved: true,
+        always: false,
+        typed: None,
+        drafts: None,
+        groups: None
+    }));
+    assert!(c.open_question().is_some());
+    c.on_confirm("closed", false);
+    settle().await;
+}

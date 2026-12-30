@@ -1,0 +1,440 @@
+use super::*;
+use crate::rpc::RpcError;
+use raphael_link::Phone;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::{sync::Notify, time::timeout};
+
+#[derive(Default)]
+struct Core {
+    document: Mutex<Value>,
+    down: AtomicBool,
+    reading: Notify,
+    disconnected: Notify,
+    picture_sent: AtomicBool,
+}
+impl CoreApi for Core {
+    async fn call(&self, method: &str, params: Value) -> std::result::Result<Value, RpcError> {
+        if self.down.load(Ordering::Relaxed) {
+            return Err(RpcError::unsent("restarting"));
+        }
+        match method {
+            "remote.read" => Ok(self.document.lock().await.clone()),
+            "remote.write" => {
+                *self.document.lock().await = params;
+                Ok(json!({}))
+            }
+            "remote.call" if params["method"] == "link.closed" => {
+                self.disconnected.notify_one();
+                Ok(json!({}))
+            }
+            "remote.call" if params["method"] == "viewer.open" => {
+                Ok(json!({"target":"9".repeat(32),"version":1}))
+            }
+            "remote.call" if params["method"] == "viewer.frame" => {
+                if self.picture_sent.swap(true, Ordering::Relaxed) {
+                    std::future::pending::<()>().await;
+                }
+                Ok(
+                    json!({"target":"9".repeat(32),"version":1,"seq":1,"mime":"image/jpeg","data":"/9j/2Q=="}),
+                )
+            }
+            "remote.call" if params["method"] == "members.picture" => {
+                self.reading.notify_one();
+                std::future::pending().await
+            }
+            "remote.call" => Ok(json!({"members":[] })),
+            _ => panic!("unexpected method"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn disabled_has_no_endpoint_and_removal_closes_every_stream() {
+    timeout(Duration::from_secs(15), async {
+        let remote = Arc::new(Remote {
+            desk: None,
+            core: Arc::new(Core::default()),
+            state: Mutex::default(),
+        });
+        remote.ready().await.unwrap();
+        assert_eq!(
+            remote.control("status", "").await.unwrap()["enabled"],
+            false
+        );
+        assert!(remote.state.lock().await.endpoint.is_none());
+        remote.control("enable", "").await.unwrap();
+        let view = remote.control("pair", "").await.unwrap();
+        assert!(view["qr"].as_str().unwrap().contains("<svg"));
+        let (address, secret) = {
+            let state = remote.state.lock().await;
+            let code = state.pairing.code.as_ref().unwrap();
+            (code.address.clone(), code.secret)
+        };
+        let client = raphael_link::bind(SecretKey::generate(), false, true)
+            .await
+            .unwrap();
+        let key = client.id().to_string();
+        let denied = Phone::start(client.clone(), address.clone(), None, 0);
+        assert!(matches!(denied.connected().await, Err(Error::Unauthorized)));
+        drop(denied);
+        let wrong = Phone::start(
+            client.clone(),
+            address.clone(),
+            Some(Pair {
+                name: "Pocket".into(),
+                secret: [0; 32],
+            }),
+            0,
+        );
+        assert!(matches!(wrong.connected().await, Err(Error::Unauthorized)));
+        drop(wrong);
+        let phone = Phone::start(
+            client.clone(),
+            address.clone(),
+            Some(Pair {
+                name: "Pocket".into(),
+                secret,
+            }),
+            0,
+        );
+        while remote.state.lock().await.pairing.pending.is_none() {
+            tokio::task::yield_now().await;
+        }
+        let view = remote.control("status", "").await.unwrap();
+        assert!(view.get("qr").is_none());
+        assert_eq!(view["pending"]["name"], "Pocket");
+        remote.control("allow", &key).await.unwrap();
+        let peer = phone.connected().await.unwrap();
+        let stranger = raphael_link::bind(SecretKey::generate(), false, true)
+            .await
+            .unwrap();
+        let replay = Phone::start(
+            stranger.clone(),
+            address.clone(),
+            Some(Pair {
+                name: "Pocket".into(),
+                secret,
+            }),
+            0,
+        );
+        assert!(matches!(replay.connected().await, Err(Error::Unauthorized)));
+        stranger.close().await;
+        assert_eq!(
+            phone.request("agent.history.clear", json!({})).await,
+            Err(Error::Unauthorized)
+        );
+        remote.core.down.store(true, Ordering::Relaxed);
+        assert!(phone.request("members.list", json!({})).await.is_err());
+        remote.core.down.store(false, Ordering::Relaxed);
+        remote.ready().await.unwrap();
+        events::core(CORE_RESTARTED, &Value::Null);
+        assert_eq!(phone.event().await.unwrap().method, "resync");
+        assert_eq!(
+            phone.request("members.list", json!({})).await.unwrap(),
+            json!({"members":[]})
+        );
+        assert_eq!(
+            phone.connected().await.unwrap().stable_id(),
+            peer.stable_id()
+        );
+        let view = phone
+            .request("viewer.open", json!({"member_id":0,"conversation_id":1}))
+            .await
+            .unwrap();
+        let picture = phone.picture().await.unwrap();
+        assert_eq!(picture.header["target"], view["target"]);
+        assert_eq!(picture.bytes, [255, 216, 255, 217]);
+        assert!(picture.header.get("data").is_none());
+        for method in ["link.closed", "viewer.frame", "computer.viewer_open"] {
+            assert_eq!(
+                phone.request(method, json!({})).await,
+                Err(Error::Unauthorized)
+            );
+        }
+        let read = phone.request("members.picture", json!({"kind":"avatar","id":1}));
+        tokio::pin!(read);
+        tokio::select! {_=&mut read=>panic!(),_=remote.core.reading.notified()=>{}}
+        remote.control("remove", &key).await.unwrap();
+        assert!(read.await.is_err());
+        peer.closed().await;
+        remote.core.disconnected.notified().await;
+        assert!(phone.picture().await.is_none());
+        assert_eq!(remote.core.document.lock().await["phones"], json!([]));
+        let again = Phone::start(client.clone(), address, None, 0);
+        assert!(matches!(again.connected().await, Err(Error::Unauthorized)));
+        remote.control("disable", "").await.unwrap();
+        remote.control("disable", "").await.unwrap();
+        remote.ready().await.unwrap();
+        assert!(remote.state.lock().await.endpoint.is_none());
+        client.close().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[test]
+fn the_phone_contract_uses_only_valid_requests_and_numeric_event_identifiers() {
+    use std::{fs, path::Path};
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("link/contract");
+    let mut methods = 0;
+    for file in fs::read_dir(directory).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "json") {
+            continue;
+        }
+        let data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        if let Some(method) = data["method"].as_str() {
+            methods += 1;
+            for example in
+                std::iter::once(&data).chain(data["examples"].as_array().into_iter().flatten())
+            {
+                assert_eq!(
+                    allow::check(&Request {
+                        method: method.into(),
+                        params: example["params"].clone()
+                    }),
+                    Ok(()),
+                    "{method}"
+                );
+                let mut params = example["params"].clone();
+                params["unexpected"] = json!(true);
+                assert_eq!(
+                    allow::check(&Request {
+                        method: method.into(),
+                        params
+                    }),
+                    Err(Error::Invalid),
+                    "{method}"
+                );
+            }
+        } else if path.ends_with("events.json") {
+            for event in data.as_array().unwrap() {
+                let _: raphael_link::Event = serde_json::from_value(event.clone()).unwrap();
+                if let Some(params) = event["params"].as_object() {
+                    assert!(params.values().all(Value::is_u64));
+                }
+            }
+        } else {
+            assert!(path.ends_with("errors.json"));
+            for item in data.as_array().unwrap() {
+                assert!(
+                    serde_json::from_value::<Result<Value>>(item.clone())
+                        .unwrap()
+                        .is_err()
+                );
+            }
+        }
+    }
+    assert_eq!(methods, 61);
+}
+
+#[tokio::test]
+async fn a_lost_pair_reply_retries_only_with_the_approved_key() {
+    timeout(Duration::from_secs(15), async {
+        let remote = Arc::new(Remote {
+            desk: None,
+            core: Arc::new(Core::default()),
+            state: Mutex::default(),
+        });
+        remote.control("enable", "").await.unwrap();
+        remote.control("pair", "").await.unwrap();
+        let (address, secret) = {
+            let state = remote.state.lock().await;
+            let code = state.pairing.code.as_ref().unwrap();
+            (code.address.clone(), code.secret)
+        };
+        let device = raphael_link::bind(SecretKey::generate(), false, true)
+            .await
+            .unwrap();
+        let request = |client: Endpoint| {
+            Phone::start(
+                client,
+                address.clone(),
+                Some(Pair {
+                    name: "Pocket".into(),
+                    secret,
+                }),
+                0,
+            )
+        };
+        let first = request(device.clone());
+        while remote.state.lock().await.pairing.pending.is_none() {
+            tokio::task::yield_now().await
+        }
+        remote
+            .control("allow", &device.id().to_string())
+            .await
+            .unwrap();
+        drop(first);
+        let retry = request(device.clone());
+        retry.connected().await.unwrap();
+        assert_eq!(
+            retry.request("members.list", json!({})).await.unwrap(),
+            json!({"members":[]})
+        );
+        let other = raphael_link::bind(SecretKey::generate(), false, true)
+            .await
+            .unwrap();
+        assert!(matches!(
+            request(other.clone()).connected().await,
+            Err(Error::Unauthorized)
+        ));
+        assert_eq!(
+            remote.control("status", "").await.unwrap()["phones"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        remote.control("disable", "").await.unwrap();
+        device.close().await;
+        other.close().await;
+    })
+    .await
+    .unwrap();
+}
+
+async fn asked_by_a_phone() -> (
+    Arc<Remote<Core>>,
+    Endpoint,
+    Phone,
+    impl Fn(Endpoint) -> Phone,
+) {
+    let remote = Arc::new(Remote {
+        desk: None,
+        core: Arc::new(Core::default()),
+        state: Mutex::default(),
+    });
+    remote.control("enable", "").await.unwrap();
+    remote.control("pair", "").await.unwrap();
+    let (address, secret) = {
+        let state = remote.state.lock().await;
+        let code = state.pairing.code.as_ref().unwrap();
+        (code.address.clone(), code.secret)
+    };
+    let dial = move |client: Endpoint| {
+        Phone::start(
+            client,
+            address.clone(),
+            Some(Pair {
+                name: "Pocket".into(),
+                secret,
+            }),
+            0,
+        )
+    };
+    let device = raphael_link::bind(SecretKey::generate(), false, true)
+        .await
+        .unwrap();
+    let phone = dial(device.clone());
+    waits_awake(&remote, true).await;
+    (remote, device, phone, dial)
+}
+
+async fn waits_awake(remote: &Remote<Core>, awake: bool) {
+    while remote
+        .state
+        .lock()
+        .await
+        .pairing
+        .pending
+        .as_ref()
+        .is_none_or(|pending| pending.peer.close_reason().is_none() != awake)
+    {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_phone_that_returns_while_its_question_is_open_keeps_that_one_question() {
+    timeout(Duration::from_secs(15), async {
+        let (remote, device, phone, dial) = asked_by_a_phone().await;
+        let shown = remote.control("status", "").await.unwrap();
+        phone.background();
+        waits_awake(&remote, false).await;
+        let other = raphael_link::bind(SecretKey::generate(), false, true)
+            .await
+            .unwrap();
+        assert!(matches!(
+            dial(other.clone()).connected().await,
+            Err(Error::Unauthorized)
+        ));
+        phone.resume().await;
+        waits_awake(&remote, true).await;
+        assert!(matches!(
+            dial(other.clone()).connected().await,
+            Err(Error::Unauthorized)
+        ));
+        assert_eq!(remote.control("status", "").await.unwrap(), shown);
+        let key = device.id().to_string();
+        let view = remote.control("allow", &key).await.unwrap();
+        assert!(view.get("pending").is_none());
+        phone.connected().await.unwrap();
+        assert_eq!(view["phones"].as_array().unwrap().len(), 1);
+        assert_eq!(view["phones"][0]["key"], key);
+        remote.control("disable", "").await.unwrap();
+        device.close().await;
+        other.close().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn an_answer_given_while_the_phone_sleeps_holds_when_it_returns() {
+    for allowed in [true, false] {
+        timeout(Duration::from_secs(15), async {
+            let (remote, device, phone, _) = asked_by_a_phone().await;
+            phone.background();
+            waits_awake(&remote, false).await;
+            let answer = if allowed { "allow" } else { "deny" };
+            let view = remote
+                .control(answer, &device.id().to_string())
+                .await
+                .unwrap();
+            assert!(view.get("pending").is_none());
+            assert_eq!(
+                view["phones"].as_array().unwrap().len(),
+                usize::from(allowed)
+            );
+            phone.resume().await;
+            match phone.connected().await {
+                Ok(_) => assert!(allowed),
+                Err(error) => assert!(!allowed && error == Error::Unauthorized),
+            }
+            remote.control("disable", "").await.unwrap();
+            device.close().await;
+        })
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_failed_removal_stops_access_and_keeps_the_device_visible_for_retry() {
+    let remote = Arc::new(Remote {
+        desk: None,
+        core: Arc::new(Core::default()),
+        state: Mutex::default(),
+    });
+    let mut document = Document::default();
+    document.phones.push(Device {
+        key: "one".into(),
+        name: "Pocket".into(),
+        paired: 1,
+        seen: 2,
+    });
+    remote.save(&document).await.unwrap();
+    remote.control("enable", "").await.unwrap();
+    remote.core.down.store(true, Ordering::Relaxed);
+    assert!(remote.control("remove", "one").await.is_err());
+    let view = remote.control("status", "").await.unwrap();
+    assert_eq!(view["enabled"], false);
+    assert_eq!(view["phones"][0]["key"], "one");
+    remote.core.down.store(false, Ordering::Relaxed);
+    assert_eq!(
+        remote.control("remove", "one").await.unwrap()["phones"],
+        json!([])
+    );
+    assert_eq!(remote.core.document.lock().await["enabled"], false);
+}

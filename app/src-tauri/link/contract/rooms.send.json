@@ -1,0 +1,42 @@
+{
+  "method": "rooms.send",
+  "params": {
+    "room_id": 5,
+    "thread_id": 8,
+    "text": "@Mira When?",
+    "request_id": "pier-1",
+    "reply_to": 72
+  },
+  "result": {
+    "message_id": 74,
+    "duplicate": false
+  },
+  "examples": [
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 8,
+        "request_id": "pier-2",
+        "text": "The timetable",
+        "quote": {
+          "message_id": 72,
+          "text": "night ferry",
+          "author": "Mira"
+        },
+        "attachments": [
+          {
+            "stored_id": "cccccccccccccccccccccccccccccccc.bin",
+            "name": "Times.bin",
+            "data": "",
+            "mime": "application/octet-stream",
+            "size": 6
+          }
+        ]
+      },
+      "result": {
+        "message_id": 75,
+        "duplicate": false
+      }
+    }
+  ]
+}

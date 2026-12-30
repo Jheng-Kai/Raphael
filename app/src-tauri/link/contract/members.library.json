@@ -1,0 +1,47 @@
+{
+  "method": "members.library",
+  "params": {
+    "member_id": 7,
+    "limit": 100
+  },
+  "result": {
+    "files": [
+      {
+        "id": "delivered-file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "First ferry.md",
+        "mime": "text/markdown",
+        "kind": "document",
+        "size": 6,
+        "at_ms": 1900000000000,
+        "turn_id": 91,
+        "conversation_id": 42
+      }
+    ],
+    "has_more": false
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 7,
+        "limit": 100,
+        "offset": 100
+      },
+      "result": {
+        "files": [
+          {
+            "id": "delivered-file:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "name": "First ferry.md",
+            "mime": "text/markdown",
+            "kind": "document",
+            "size": 6,
+            "at_ms": 1900000000000,
+            "turn_id": 91,
+            "conversation_id": 42
+          }
+        ],
+        "has_more": false
+      }
+    }
+  ],
+  "paging": "Start with offset 0. If has_more, pass the returned next_offset. Pages hold up to 100 visible files."
+}

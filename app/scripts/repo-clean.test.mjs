@@ -66,6 +66,13 @@ describe("dated", () => {
     ["a.py", `gap = 4  # since ${day}`],
     ["a.yml", `run: build # ${day}`],
     ["a.html", `<p></p><!-- ${day} -->`],
+    ["a.dart", `// since ${day}`],
+    ["a.swift", `// since ${day}`],
+    ["a.kt", `/* since ${day} */`],
+    ["a.gradle", `// since ${day}`],
+    ["a.pbxproj", `// since ${day}`],
+    ["a.plist", `<!-- ${day} -->`],
+    ["a.storyboard", `<!-- ${day} -->`],
     ["a.md", `Retired on ${day}.`],
     ["a.md", `## A heading (${day})`],
   ])("a date in a comment or in prose hits: %s %s", (path, text) => {
@@ -234,6 +241,9 @@ describe("which files are read", () => {
     expect(isScanned("app/src/main/a.ts")).toBe(true);
     expect(isScanned("README.md")).toBe(true);
     expect(isScanned("Dockerfile")).toBe(true);
+    expect(isScanned("lib/l10n/app_en.arb")).toBe(true);
+    expect(isScanned("android/gradle.properties")).toBe(true);
+    expect(isScanned("pubspec.lock")).toBe(true);
     expect(isScanned("core/packaging/licenses/MIT.txt")).toBe(false);
     expect(isScanned("app/package-lock.json")).toBe(false);
     expect(isScanned("LICENSE")).toBe(false);

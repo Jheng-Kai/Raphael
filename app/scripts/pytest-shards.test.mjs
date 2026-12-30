@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { report, shareCount, summary } from "./pytest-shards.mjs";
+import { report, shareCount, summary, tempArgs } from "./pytest-shards.mjs";
 
 describe("pytest-shards", () => {
   it("runs half the cores in shares, at most eight, or what RAPHAEL_VERIFY_SHARES says", () => {
@@ -9,6 +9,11 @@ describe("pytest-shards", () => {
     expect(shareCount({ RAPHAEL_VERIFY_SHARES: "1" }, 20)).toBe(1);
     expect(shareCount({ RAPHAEL_VERIFY_SHARES: "12" }, 4)).toBe(12);
     expect(shareCount({ RAPHAEL_VERIFY_SHARES: "many" }, 8)).toBe(4);
+  });
+
+  it("honors an explicit temporary directory only for a single share", () => {
+    expect(tempArgs("base", 1, 1, "-q --basetemp=tests")).toEqual([]);
+    expect(tempArgs("base", 1, 2, "--basetemp=tests")[0]).toBe("--basetemp");
   });
 
   it("names each share's failures and its summary line", () => {

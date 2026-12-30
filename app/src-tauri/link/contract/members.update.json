@@ -1,0 +1,39 @@
+{
+  "method": "members.update",
+  "params": {
+    "id": 7,
+    "name": "Mira",
+    "role": "Route planner",
+    "avatar": "slime:horn-lavender",
+    "pinned": true,
+    "hidden": false
+  },
+  "result": {
+    "member": {
+      "id": 7,
+      "name": "Mira",
+      "role": "Route planner",
+      "avatar": "slime:horn-lavender",
+      "pinned": true,
+      "hidden": false
+    }
+  },
+  "examples": [
+    {
+      "params": {
+        "id": 7,
+        "instructions": "Plan trips from the north pier."
+      },
+      "result": {
+        "member": {
+          "id": 7,
+          "name": "Mira",
+          "role": "Route planner",
+          "avatar": "slime:horn-lavender",
+          "pinned": true,
+          "hidden": false
+        }
+      }
+    }
+  ]
+}

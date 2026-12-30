@@ -1,0 +1,33 @@
+{
+  "method": "viewer.control",
+  "params": {
+    "target": "99999999999999999999999999999999",
+    "version": 1,
+    "held": true
+  },
+  "result": {
+    "target": "99999999999999999999999999999999",
+    "version": 1,
+    "kind": "desktop",
+    "lease_ms": 15000,
+    "can_control": true,
+    "held": true
+  },
+  "examples": [
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "held": false
+      },
+      "result": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "desktop",
+        "lease_ms": 15000,
+        "can_control": true,
+        "held": false
+      }
+    }
+  ]
+}

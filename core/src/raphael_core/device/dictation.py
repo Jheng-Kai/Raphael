@@ -201,7 +201,7 @@ class DictationService:
         self,
         router: Router,
         *,
-        recorder_factory: Callable[[Callable[[np.ndarray], None]], Recorder],
+        recorder_factory: Callable[[Callable[[np.ndarray], None]], Recorder] | None,
         segmenter_factory: Callable[[], SegmenterLike],
         engine_provider: Callable[[], SttEngine],
         level_hz: float = 30.0,
@@ -289,17 +289,21 @@ class DictationService:
         session.segmenter = segmenter
         await self._wait_for_retired(segmenter)
         self._check_not_cancelled(session)
-        recorder = self._recorder_factory(lambda frames: self._on_frames(session, frames))
-        session.recorder = recorder
-        opening = asyncio.ensure_future(asyncio.to_thread(recorder.start))
-        try:
-            await asyncio.shield(opening)
-        except self._no_microphone as exc:
-            raise RpcError(NO_MICROPHONE, str(exc) or "There is no microphone") from exc
-        except asyncio.CancelledError:
-            opening.add_done_callback(lambda done: self._close_late(recorder, done))
-            raise
-        session.recorder_open = True
+        if self._recorder_factory is not None:
+            recorder = self._recorder_factory(lambda frames: self._on_frames(session, frames))
+            session.recorder = recorder
+            opening = asyncio.ensure_future(asyncio.to_thread(recorder.start))
+            try:
+                await asyncio.shield(opening)
+            except self._no_microphone as exc:
+                raise RpcError(NO_MICROPHONE, str(exc) or "There is no microphone") from exc
+            except asyncio.CancelledError:
+                opening.add_done_callback(lambda done: self._close_late(recorder, done))
+                raise
+            session.recorder_open = True
+        else:
+            session.levels_on = False
+            session.told_muted = False
         session.started_at = session.last_frame_at = self._clock()
         self._check_not_cancelled(session)
         session.listener = threading.Thread(
@@ -316,7 +320,8 @@ class DictationService:
         )
         session.listener.start()
         session.transcriber.start()
-        session.watch = asyncio.create_task(self._watchdog(session))
+        if session.recorder is not None:
+            session.watch = asyncio.create_task(self._watchdog(session))
         session.state = "recording"
 
     def _close_late(self, recorder: Recorder, opening: asyncio.Future[None]) -> None:
@@ -337,6 +342,12 @@ class DictationService:
         waiting = [s.listened for s in self._retiring if s.segmenter is segmenter]
         if waiting:
             await asyncio.wait(waiting)
+
+    def feed_pcm(self, session_id: str, data: bytes) -> None:
+        session = self._session
+        if self._recorder_factory is not None or not session or session.id != session_id or session.state != "recording":
+            raise RpcError(INVALID_PARAMS, "No open audio stream")
+        self._on_frames(session, np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768)
 
     def _on_frames(self, session: _Session, frames: np.ndarray) -> None:
         frames = np.asarray(frames, dtype=np.float32)
@@ -533,7 +544,7 @@ class DictationService:
     def _send_progress(
         self, session: _Session, stage: str, done: int, total: int, audio_seconds: float
     ) -> None:
-        if session.cancelled or session.last_progress == (stage, done, total):
+        if session.recorder is None or session.cancelled or session.last_progress == (stage, done, total):
             return
         session.last_progress = (stage, done, total)
         self._router.notify(
@@ -659,8 +670,8 @@ class DictationService:
         if session.cancelled:
             raise RpcError(NOT_FOUND, f"The dictation session {session_id!r} was cancelled")
 
-        assert session.recorder is not None and session.segmenter is not None
-        mic_failed = session.recorder.error is not None or session.stalled
+        assert session.segmenter is not None
+        mic_failed = session.recorder is not None and (session.recorder.error is not None or session.stalled)
         text = join_segments(session.texts)
         cut_short = session.failure is not None
         if session.failure is not None and (

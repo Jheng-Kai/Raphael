@@ -544,6 +544,20 @@ test("media selection uses the image-only catalog and repairs focus the exact ro
   expect(page.el.querySelector('[data-row="video-model"]')!.textContent).toContain("No models available");
 });
 
+test("the latest remote profile change wins while settings stay open", async () => {
+  api.settingsGet.mockResolvedValue({ settings: { owner_name: "Before" } });
+  await mount("general");
+  let resolve!: (value: unknown) => void;
+  const late = new Promise(done => { resolve = done; });
+  api.settingsGet.mockReturnValueOnce(late).mockResolvedValueOnce({ settings: { owner_name: "Last" } });
+  send({ type: "SettingsChanged" });
+  send({ type: "SettingsChanged" });
+  await flush();
+  resolve({ settings: { owner_name: "Earlier" } });
+  await flush();
+  expect(page.el.querySelector<HTMLInputElement>('[data-owner="owner_name"]')!.value).toBe("Last");
+});
+
 test("profile notifications update idle fields and preserve the field currently being typed", async () => {
   api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", owner_name: "Before", owner_about: "Before" } });
   await mount("general");
@@ -819,12 +833,12 @@ test("the Settings list follows its pane order with the up and down arrows", asy
   await mount("general");
   page.el.querySelector<HTMLElement>('[data-pane="general"]')!.focus();
   const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-  for (const pane of ["models", "usage", "tools", "skills", "dictation", "safety", "about"]) {
+  for (const pane of ["models", "usage", "tools", "skills", "dictation", "safety", "phone", "about"]) {
     press("ArrowDown");
     expect((document.activeElement as HTMLElement).dataset.pane).toBe(pane);
   }
   press("ArrowUp");
-  expect((document.activeElement as HTMLElement).dataset.pane).toBe("safety");
+  expect((document.activeElement as HTMLElement).dataset.pane).toBe("phone");
   expect(page.pane()).toBe("general");
 });
 

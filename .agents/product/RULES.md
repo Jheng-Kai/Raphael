@@ -6,6 +6,7 @@ Raphael is built so that everyone can reach AI, not only people who already unde
 
 The rules are kept by area, each area a file of its own, so that work in one area never touches another's file. A new section goes at the top of its area's file, under that file's heading; a rule's ID is unique across every file, and the repository's rule tests read them all.
 
+- [Phone access](rules/remote.md): Paired phones, what crosses the link, one-time answers and the shared contract.
 - [Interface](rules/interface.md): Layout, controls, menus, floating surfaces, the sidebar, navigation, colours, words on screen and the guide.
 - [Member computers](rules/computer.md): Each member's computer: its engine, image, screen, viewer, hold and takeover, and teaching on it.
 - [Conversation and members](rules/conversation.md): How a member answers: the core loop, replies, memory, models, CLI brains, the queue and handoffs.

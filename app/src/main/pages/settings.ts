@@ -27,6 +27,7 @@ import "../connections.css";
 import "../services.css";
 import "../providers.css";
 import "../safety-rules.css";
+import { createPhoneSettings } from "../phone-settings";
 import { createRules } from "../safety-rules";
 import { createVault } from "../vault";
 import { createSkillLibrary } from "../skill-library";
@@ -174,6 +175,7 @@ export function createSettings(app: AppContext): SettingsPage {
   let usageAgain = false;
 
   let brain: BrainSettings | null = null;
+  let settingsRevision = 0;
   const ownerControls = createOwnerControls(settings => { brain = settings; if (visible) render(); });
   let hasKey = false;
   let openrouter: Status["openrouter"] | null = null;
@@ -214,6 +216,7 @@ export function createSettings(app: AppContext): SettingsPage {
     },
   });
   app.onEvent((event) => connections.followEvent(event));
+  const phone = createPhoneSettings(el, () => render());
   const rules = createRules({ visible: () => visible && pane === "safety", redraw: () => render() });
   const vault = createVault(el, () => { if (visible && pane === "safety") render(); }, () => { void connections.keyReplaced(); });
   const skillLibrary = createSkillLibrary(el, () => { if (visible && pane === "skills") render(); }, () => body, (words, attachments) => {
@@ -234,9 +237,17 @@ export function createSettings(app: AppContext): SettingsPage {
   bindLegendRow(el);
   const cap = createUsageCap({ limit: () => limitOf(view()), save: async (limit) => { let why = ""; await changeBrain("monthly_limit_usd", limit, message => { why = message; }); return why; } });
   app.onEvent((event) => {
+    if (event.type === "PhoneChanged") phone.refresh();
     providers.followEvent(event);
     skillLibrary.follow(event);
-    if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) render(); }, () => {});
+    if (event.type === "SettingsChanged") {
+      const revision = ++settingsRevision;
+      void api.settingsGet().then(result => {
+        if (revision !== settingsRevision) return;
+        brain = result.settings;
+        if (visible) render();
+      }, () => {});
+    }
     cliBrains.followEvent(event);
     if (event.type === "KeychainRefused" && !keychainRefused) { keychainRefused = true; if (visible && pane === "models") render(); }
     if (event.type === "ProvidersChanged") void loadCatalog(true);
@@ -245,7 +256,7 @@ export function createSettings(app: AppContext): SettingsPage {
   });
 
   const view = (): SettingsView => ({
-    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, keepAwake, keepAwakeSaving: awakeSaving, version,
+    pane, phone: phone.view(), usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, keepAwake, keepAwakeSaving: awakeSaving, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
   });
@@ -465,6 +476,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (tab) usageTab = tab;
     else if (canonicalPane(next) === "usage" && canonicalPane(next) !== pane) usageTab = "overview";
     pane = canonicalPane(next);
+    phone.show(pane === "phone");
     if (pane === "connections") void connections.load();
     else connections.reset();
     if (pane === "safety") { void rules.load(); void vault.load(); }
@@ -1179,6 +1191,7 @@ export function createSettings(app: AppContext): SettingsPage {
       providers.reset();
       if (pane === "connections") void connections.load();
       if (pane === "safety") { void rules.load(); void vault.load(); }
+      phone.show(pane === "phone");
       if (pane === "skills") void skillLibrary.load(skillId);
       if (pane === "tools") void services.load();
       if (pane === "models") void loadProviders();
@@ -1247,6 +1260,7 @@ export function createSettings(app: AppContext): SettingsPage {
       if (pane === "usage" && usageTab === "overview") await usage?.ready;
     },
     hide() {
+      phone.show(false);
       visible = false;
      stopOutside();
       for (const picker of pickers.values()) picker.close();

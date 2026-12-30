@@ -1,0 +1,418 @@
+{
+  "method": "agent.history.list",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "limit": 25
+  },
+  "result": {
+    "turns": [
+      {
+        "id": 91,
+        "member_id": 7,
+        "conversation_id": 42,
+        "session_id": "session-91",
+        "created_at_ms": 1900000000000,
+        "question": "Plan a day trip",
+        "status": "done",
+        "source": "app",
+        "text": "Ready.",
+        "quote": {
+          "author": "Mira & Co.",
+          "text": "Can we take the ferry?\n📎"
+        },
+        "attachments": [
+          {
+            "name": "Budget Δ (final) — مخطط.bin",
+            "mime": "application/octet-stream",
+            "size": 6,
+            "id": "cccccccccccccccccccccccccccccccc.bin"
+          }
+        ],
+        "messages": [
+          {
+            "kind": "progress",
+            "text": "Checking departures",
+            "seq": 1,
+            "at_ms": 1900000000001
+          },
+          {
+            "kind": "reply",
+            "text": "A <note> & \"example\"\n\nThe ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. \n\n| Pier | Time |\n| --- | --- |\n| North | 05:00 |\n\n~~~text\none < two\n~~~\n🌊",
+            "seq": 2,
+            "at_ms": 1900000000002
+          },
+          {
+            "kind": "media",
+            "attachment": {
+              "id": "dddddddddddddddddddddddddddddddd.png",
+              "name": "Sunset.png",
+              "mime": "image/png",
+              "size": 68
+            },
+            "seq": 3,
+            "at_ms": 1900000000003
+          },
+          {
+            "kind": "media",
+            "attachment": {
+              "name": "Budget Δ (final) — مخطط.bin",
+              "mime": "application/octet-stream",
+              "size": 6,
+              "id": "cccccccccccccccccccccccccccccccc.bin"
+            },
+            "seq": 4,
+            "at_ms": 1900000000004
+          }
+        ],
+        "reactions": {
+          "2": [
+            "❤️"
+          ]
+        },
+        "member_reactions": [
+          {
+            "member_id": 7,
+            "name": "Mira",
+            "emoji": "👍"
+          }
+        ],
+        "steps": [
+          {
+            "kind": "tool",
+            "tool": "web_search",
+            "outcome": "ok",
+            "ms": 147,
+            "at_ms": 1900000000001,
+            "title_key": "agent.tool.webSearch",
+            "params": {}
+          },
+          {
+            "kind": "tool",
+            "tool": "retrieve",
+            "server": "Library",
+            "outcome": "error",
+            "ms": 500,
+            "at_ms": 1900000000002,
+            "title_key": "agent.tool.read",
+            "params": {
+              "p0": "Library"
+            },
+            "reason_key": "agent.reason.timeout"
+          }
+        ],
+        "cards": [
+          {
+            "open_computer": true,
+            "title_key": "brains.signinFirst",
+            "params": {}
+          }
+        ],
+        "owner_questions": [
+          {
+            "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+            "turn_id": 91,
+            "task_id": 24,
+            "member_id": 7,
+            "kind": "ask_owner",
+            "question": "Which days?",
+            "options": [
+              "Friday",
+              "Tuesday"
+            ],
+            "descriptions": [
+              "Early",
+              "Late"
+            ],
+            "multiple": true,
+            "free_text": true,
+            "skip": true,
+            "state": "asked"
+          }
+        ],
+        "drafts": [
+          {
+            "kind": "email",
+            "id": "bbbbbbbbbbbbbbbb",
+            "state": "draft",
+            "version": 2,
+            "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "to": "reader@example.com",
+            "cc": "",
+            "subject": "Tickets for Friday",
+            "body": "A <note> & \"example\"\n\nThe ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. \n\n| Pier | Time |\n| --- | --- |\n| North | 05:00 |\n\n~~~text\none < two\n~~~\n🌊",
+            "author_name": "Mira",
+            "from": {
+              "key": "work",
+              "name": "Sender <sender@example.com>"
+            }
+          }
+        ]
+      },
+      {
+        "id": 90,
+        "member_id": 7,
+        "conversation_id": 42,
+        "session_id": "session-90",
+        "created_at_ms": 1899999990000,
+        "question": "Check the connection",
+        "status": "error",
+        "source": "phone",
+        "text": "",
+        "failure": {
+          "kind": "network",
+          "title_key": "agent.taskFailed",
+          "params": {},
+          "reason_key": "agent.reason.network"
+        },
+        "attachments": [],
+        "messages": [],
+        "steps": []
+      }
+    ],
+    "oldest": true
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "after_id": 91,
+        "turn_ids": [
+          91,
+          92
+        ]
+      },
+      "result": {
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "conversation_id": 42,
+            "session_id": "session-91",
+            "created_at_ms": 1900000000000,
+            "question": "Plan a day trip",
+            "status": "confirm",
+            "source": "app",
+            "attachments": [],
+            "messages": [],
+            "steps": [],
+            "permissions": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+                "source": "ask",
+                "state": "pending",
+                "after_seq": 0,
+                "digest": "aa9fbe0df16819ad6ed4bae68ab70144407d8c0dc0fac68ffbdf6304e3112288",
+                "expires_at_ms": 0,
+                "facts": {
+                  "area": "computer",
+                  "action": "command",
+                  "machine": "local",
+                  "place": "/workspace/June reports",
+                  "description": "Count the reports",
+                  "command": "list-files \"June reports\""
+                },
+                "task_id": null
+              }
+            ]
+          }
+        ],
+        "delta": true,
+        "removed_ids": [
+          92
+        ],
+        "has_more": false,
+        "next_after_id": 91
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "around_id": 91,
+        "limit": 25
+      },
+      "result": {
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "Where is the ferry?",
+            "status": "done",
+            "source": "app",
+            "text": "At the north pier.",
+            "session_id": "session-91",
+            "attachments": [],
+            "messages": [],
+            "steps": []
+          }
+        ],
+        "oldest": false,
+        "next_before_id": 91
+      }
+    },
+    {
+      "params": {
+        "member_id": 7,
+        "conversation_id": 42,
+        "turn_ids": [
+          91
+        ],
+        "after_id": 91
+      },
+      "result": {
+        "turns": [
+          {
+            "id": 91,
+            "member_id": 7,
+            "conversation_id": 42,
+            "created_at_ms": 1900000000000,
+            "question": "Where is the ferry?",
+            "status": "done",
+            "source": "phone",
+            "text": "At the north pier.",
+            "session_id": "session-91",
+            "attachments": [],
+            "messages": [
+              {
+                "kind": "reply",
+                "text": "I found the timetable.",
+                "seq": 1,
+                "at_ms": 1900000000001
+              }
+            ],
+            "steps": [],
+            "permissions": [
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbb",
+                "source": "ask",
+                "state": "allowed",
+                "after_seq": 0,
+                "facts": {
+                  "area": "files",
+                  "action": "save",
+                  "target": "Times.md",
+                  "place": "/workspace/June reports",
+                  "fields": [
+                    {
+                      "label": "content",
+                      "value": "Friday\n\nPier 2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "dddddddddddddddddddddddd",
+                "source": "ask",
+                "state": "denied",
+                "after_seq": 1,
+                "facts": {
+                  "area": "computer",
+                  "action": "command",
+                  "machine": "local",
+                  "place": "/workspace/June reports",
+                  "description": "Rebuild the reports",
+                  "command": "rm -rf build/cache build/tmp && build --mode production",
+                  "warnings": [
+                    "delete"
+                  ]
+                }
+              },
+              {
+                "id": "cccccccccccccccccccccccc",
+                "source": "ask",
+                "state": "expired",
+                "after_seq": 1,
+                "facts": {
+                  "area": "members",
+                  "action": "member_update",
+                  "verb": "Update member",
+                  "count": 2,
+                  "fields": [
+                    {
+                      "label": "targets",
+                      "value": "“Mira”, “Kai”"
+                    }
+                  ],
+                  "more": [
+                    {
+                      "name": "Role",
+                      "value": "Draft proposals",
+                      "group": "Mira"
+                    },
+                    {
+                      "name": "Role",
+                      "value": "Check facts",
+                      "group": "Kai"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "delta": true,
+        "removed_ids": [],
+        "has_more": false,
+        "next_after_id": 91
+      }
+    },
+    {
+      "params": {
+        "member_id": 0,
+        "conversation_id": 62
+      },
+      "result": {
+        "oldest": true,
+        "turns": [
+          {
+            "id": 102,
+            "member_id": 0,
+            "conversation_id": 62,
+            "session_id": "task-23",
+            "created_at_ms": 1900000000123,
+            "question": "",
+            "status": "done",
+            "source": "proactive",
+            "text": "Departure confirmed.",
+            "attachments": [],
+            "steps": [],
+            "messages": [
+              {
+                "kind": "event",
+                "seq": 1,
+                "at_ms": 1900000000124,
+                "task_card": {
+                  "task_id": 23,
+                  "conversation_id": 62,
+                  "state": "review",
+                  "title": "Compare ferry times",
+                  "text": "Last ferry at 20:30."
+                }
+              },
+              {
+                "kind": "event",
+                "seq": 2,
+                "at_ms": 1900000000125,
+                "proposal_card": {
+                  "proposal_id": 12,
+                  "title": "Compare ferry times",
+                  "reason": "The return journey is still open."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "fallback_keys": {
+    "title_key": "cards.waiting",
+    "step_title_key": "agent.working",
+    "reason_key": "agent.reason.error"
+  },
+  "paging": "For older pages send next_before_id as before_id until oldest is true. Delta pages use has_more and next_after_id."
+}

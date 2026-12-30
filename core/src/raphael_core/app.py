@@ -688,6 +688,8 @@ class App(Router):
             keychain.DOOR.ask_again()
             return {"refused": keychain.DOOR.refused}
         self.register("keychain.ask_again", keychain_ask_again)
+        from .remote import Remote
+        self.remote = Remote(self)
         self.attachment_store = AttachmentStore(data_dir, self._conn)
         self.attachment_store.register(self)
         from .services.speech_output import SpeechOutput
@@ -1137,6 +1139,7 @@ class App(Router):
         self._closing.set()
 
         async def close_dictation() -> None:
+            await self.remote.aclose()
             if self._service.done() and self._service.exception() is None:
                 await self._service.result().aclose()
 
@@ -1330,20 +1333,20 @@ class App(Router):
         reply = self.agent.stored_reply(turn_id)
         return None if reply is None else await _messaging_answer(self, reply, language)
 
+    def recording_segmenter(self):
+        path = self.manager.dir(VAD_MODEL) / REGISTRY[VAD_MODEL].files[0]
+        seconds = CLOUD_SEGMENT_SECONDS if self._stt_engine == "cloud" else DICTATION_SEGMENT_SECONDS
+        return self._kit.result().Segmenter(path, max_segment_s=seconds)
+
     async def _transcribe_from_messaging(self, audio: bytes, language: str) -> str:
         from .device.dictation import dictionary_hints
         from .messaging import voice
 
         await self._read_stt_engine()
         hints = await dictionary_hints(self.call)
-        cloud = self._stt_engine == "cloud"
 
-        def hear() -> str:
-            engine = self._dictation_engine()
-            path = self.manager.dir(VAD_MODEL) / REGISTRY[VAD_MODEL].files[0]
-            seconds = CLOUD_SEGMENT_SECONDS if cloud else DICTATION_SEGMENT_SECONDS
-            segmenter = self._kit.result().Segmenter(path, max_segment_s=seconds)
-            return voice.transcribe_voice(audio, engine, segmenter, hints)
+        def hear():
+            return voice.transcribe_voice(audio, self._dictation_engine(), self.recording_segmenter(), hints)
 
         heard = await asyncio.to_thread(hear)
         if not heard.strip():
@@ -1361,8 +1364,14 @@ class App(Router):
 
     def notify(self, method: str, params: dict) -> None:
         if method == "agent.turn" and (row := self._conn.execute(
-                "SELECT member_id,conversation_id,session_id,source FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
+                "SELECT member_id,conversation_id,session_id,source,scope,room_id FROM agent_turns WHERE id=?", (params.get("turn_id"),)).fetchone()) is not None:
             params = {**params, "member_id": row["member_id"] or 0}
+            if row["scope"] == "private" and row["source"] not in ("panel", "side"):
+                params["conversation_id"] = row["conversation_id"]
+            elif row["scope"] == "room":
+                params["room_id"] = row["room_id"]
+            else:
+                params["remote_hidden"] = True
             if row["source"] == "panel":
                 from .agent.side_place import panel_id
                 params.update(chat_id=panel_id(row["session_id"]), conversation_id=row["conversation_id"])

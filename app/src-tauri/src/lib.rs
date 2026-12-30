@@ -2,6 +2,7 @@ mod agent;
 mod avatar;
 mod background;
 mod commands;
+mod conversation;
 mod core_process;
 mod data_layout;
 mod device_settings;
@@ -24,6 +25,7 @@ mod overlay;
 mod paste;
 mod permission_guide;
 mod phone;
+mod remote;
 mod rpc;
 mod schedule_awake;
 mod template_file;
@@ -237,6 +239,7 @@ pub fn run() {
             commands::microphone_permission,
             commands::microphone_ask,
             commands::main_events,
+            remote::phone_control,
             commands::agent_ask_text,
             commands::agent_retract,
             commands::agent_voice_composed,
@@ -366,6 +369,7 @@ pub fn run() {
             }
 
             commands::start(app.handle(), device);
+            remote::start(app.handle());
             updates::start(app.handle());
 
             member_notifications::spawn(app.handle());
@@ -383,6 +387,9 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
+            if let tauri::RunEvent::Exit = &event {
+                remote::quit(app);
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &event {
                 let mut args = vec![String::new()];
@@ -590,19 +597,40 @@ fn dock_icon<R: Runtime>(app: &AppHandle<R>, shown: bool) {
     let _ = (app, shown);
 }
 
+const LINK_LOG_TARGETS: &[&str] = &[
+    "iroh",
+    "iroh_base",
+    "iroh_dns",
+    "iroh_metrics",
+    "iroh_relay",
+    "n0_dns_resolver",
+    "n0_error",
+    "n0_future",
+    "n0_watcher",
+    "netwatch",
+    "noq",
+    "noq_proto",
+    "noq_udp",
+    "tracing::span",
+];
+
 fn log_plugin<R: Runtime>() -> TauriPlugin<R> {
     let level = std::env::var("RAPHAEL_LOG")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(log::LevelFilter::Info);
-    tauri_plugin_log::Builder::new()
+    let mut builder = tauri_plugin_log::Builder::new()
         .targets([
             Target::new(TargetKind::Stdout),
             Target::new(TargetKind::LogDir {
                 file_name: Some("raphael".into()),
             }),
         ])
-        .level(level)
+        .level(level);
+    for &target in LINK_LOG_TARGETS {
+        builder = builder.level_for(target, level.min(log::LevelFilter::Warn));
+    }
+    builder
         .level_for("tao", log::LevelFilter::Info)
         .level_for("wry", log::LevelFilter::Info)
         .level_for("handy_keys", log::LevelFilter::Info)
@@ -617,6 +645,26 @@ fn log_plugin<R: Runtime>() -> TauriPlugin<R> {
 #[cfg(test)]
 mod early_state_tests {
     use super::*;
+
+    #[test]
+    fn link_span_and_transport_targets_are_filtered() {
+        let mut targets = include_str!("../Cargo.lock")
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("name = ")
+                    .map(|name| name.trim_matches('"'))
+            })
+            .filter(|name| {
+                ["iroh", "n0-", "noq", "netwatch"]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix))
+            })
+            .filter(|name| !name.ends_with("-derive") && !name.ends_with("-macros"))
+            .map(|name| name.replace('-', "_"))
+            .collect::<Vec<_>>();
+        targets.push("tracing::span".into());
+        assert_eq!(targets, LINK_LOG_TARGETS);
+    }
 
     #[test]
     fn a_page_finds_the_update_state_before_setup_runs() {

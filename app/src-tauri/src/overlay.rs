@@ -843,7 +843,7 @@ pub fn overlay_subscribe(
 }
 
 mod confirmation;
-pub use confirmation::{ConfirmSender, Confirmation};
+pub use confirmation::{Confirmation, Origin};
 
 const PAGE_LOG_MAX: usize = 2000;
 

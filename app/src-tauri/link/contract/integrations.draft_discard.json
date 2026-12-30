@@ -1,0 +1,10 @@
+{
+  "method": "integrations.draft_discard",
+  "params": {
+    "id": "bbbbbbbbbbbbbbbb",
+    "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "result": {
+    "discarded": true
+  }
+}

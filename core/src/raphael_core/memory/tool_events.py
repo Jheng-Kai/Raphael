@@ -21,14 +21,21 @@ def private_field(key, schema=None):
         schema.get("writeOnly") is True or schema.get("format") == "password")
 
 
-def safe_text(value, limit, *, schema=None):
+def safe_text(value, limit, *, schema=None, on_mask=None):
     def clean(item, spec):
         spec = spec if isinstance(spec, dict) else {}
         if isinstance(item, dict):
             props = spec.get("properties")
             props = props if isinstance(props, dict) else {}
-            return {str(key): "[redacted]" if private_field(str(key), props.get(key)) else clean(content, props.get(key))
-                    for key, content in item.items()}
+            result = {}
+            for key, content in item.items():
+                if private_field(str(key), props.get(key)) or on_mask and key == "key":
+                    if on_mask:
+                        on_mask()
+                    result[str(key)] = "[redacted]"
+                else:
+                    result[str(key)] = clean(content, props.get(key))
+            return result
         if isinstance(item, (list, tuple)):
             return [clean(content, spec.get("items")) for content in item]
         return item if isinstance(item, (str, int, float, bool, type(None))) else str(item)
@@ -38,7 +45,10 @@ def safe_text(value, limit, *, schema=None):
         except (ValueError, TypeError):
             pass
     text = value if isinstance(value, str) else json.dumps(clean(value, schema), ensure_ascii=False)
-    text = redact_secrets(scrub(text))
+    cleaned = redact_secrets(scrub(text))
+    if on_mask and cleaned != text:
+        on_mask()
+    text = cleaned
     return text if limit is None or len(text) <= limit else text[:limit - 16] + "\n[truncated]"
 
 

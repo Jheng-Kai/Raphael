@@ -160,11 +160,12 @@ class SideChats:
         self.agent._expire(self.agent._confirmations.sweep())
         return member, conversation
 
-    async def list(self, params):
+    async def list(self, params, *, replies=False):
         scope = self._scope(params)
         rows = self.conn.execute(
-            "SELECT chat_id,substr(question,1,200) AS question,latest AS at_ms FROM ("
+            "SELECT chat_id,substr(question,1,200) AS question,latest AS at_ms,quote,reply_count FROM ("
             "SELECT chat_id,coalesce(nullif(question,''),json_extract(attachments,'$[0].name')) AS question,"
+            "quote,sum(coalesce((SELECT status FROM agent_turns WHERE id=turn_id),state)='done') OVER chat AS reply_count,"
             "max(at_ms) OVER chat AS latest,max(id) OVER chat AS recent,"
             "row_number() OVER (PARTITION BY chat_id ORDER BY id) AS position "
             "FROM agent_side_chat WHERE member_id=? AND conversation_id=?"
@@ -174,6 +175,11 @@ class SideChats:
         chats = [dict(row) for row in rows]
         waiting = {card["chat_id"]: card["kind"] for card in self.waiting(*scope)}
         for item in chats:
+            quote = item.pop("quote")
+            if replies:
+                item["quote"] = json.loads(quote) if quote else None
+            else:
+                del item["reply_count"]
             if kind := waiting.get(item["chat_id"]):
                 item["waiting"] = kind
         return {"chats": chats}
@@ -326,7 +332,7 @@ class SideChats:
             found.setdefault(row["from_main"], []).append(asked_side(row))
         return found
 
-    async def ask(self, params):
+    async def ask(self, params, *, source="app"):
         scope = self._scope(params)
         agent = self.agent
         request = params.get("request_id")
@@ -338,12 +344,11 @@ class SideChats:
         if any(value is not None and (type(value) is not int or chat is None) for value in (resume, replacement)):
             raise invalid_params("there is no such message in this side chat")
         if chat is None:
-            chat = uuid.uuid4().hex
+            chat = request[:32] if source == "phone" else uuid.uuid4().hex
         session = f"panel:{chat}:{request}"
-        return await agent._taking(session, "app", lambda: self._take(params, scope, chat, messages, session))
+        return await agent._taking(session, source, lambda: self._take(params, scope, chat, messages, session, source))
 
-    async def _take(self, params, scope, chat, messages, session):
-        from .service import TYPED
+    async def _take(self, params, scope, chat, messages, session, source):
         agent = self.agent
         files = composer_files(params.get("attachments"), agent._attachment_store)
         question = params.get("question", "")
@@ -359,13 +364,14 @@ class SideChats:
             question, quote, files, resumption = await agent._continued(resume, *scope, chat)
         if replacement is not None:
             place, replacing = agent._replaced(replacement, *scope, chat)
-        if messages and resume is None and agent._speaker(scope[0]) is not None:
+        if messages and resume is None and source != "phone" and agent._speaker(scope[0]) is not None:
             questions = getattr(agent._background, "owner_questions", None)
             if questions and questions.close_for_message(said=question, member_id=scope[0], conversation_id=scope[1],
                                                          chat_id=chat, source="app" if not files else None):
                 return {"chat_id": chat, "id": messages[-1]["id"], "at_ms": messages[-1]["at_ms"], "answered": True}
-        await agent.ask(session, question, agent.language, TYPED, attachments=files, member_id=scope[0], quote=quote,
+        await agent.ask(session, question, agent.language, source, attachments=files, member_id=scope[0], quote=quote,
                         conversation_id=scope[1], resumption=resumption, place=place, replacing_session=replacing,
+                        channel_message=params["request_id"] if source == "phone" else None,
                         side=SidePlace(chat=chat, conversation_id=scope[1], edited=place is not None))
         row = self.conn.execute(
             "SELECT s.id,s.at_ms,s.attachments,s.turn_id FROM agent_turns t JOIN agent_side_chat s ON s.turn_id=t.id"

@@ -45,6 +45,7 @@ export function settingsTree(locale: Locale): Branch {
       [m["common.microphone"], branch()],
     )],
     [m["settings.paneSafety"], branch(m["vault.title"], m["rules.title"])],
+    [m["settings.panePhone"], branch()],
     [m["common.about"], branch()],
   );
 }
@@ -129,7 +130,7 @@ describe("a path into Settings names a place Settings has", () => {
       for (const { id } of LOCALES) {
         setLocale(id);
         const tabs = PANES.filter((pane) => pane.id !== STANDALONE_PANE).map((pane) => pane.title());
-        expect(tabs).toHaveLength(8);
+        expect(tabs).toHaveLength(9);
         expect([...settingsTree(id).keys()]).toEqual(tabs);
       }
     } finally { setLocale("zh-TW"); }

@@ -1,0 +1,27 @@
+{
+  "method": "members.set_model",
+  "params": {
+    "member_id": 7,
+    "model": "@studio:atlas?effort=high"
+  },
+  "result": {
+    "member_id": 7,
+    "current": "@studio:atlas?effort=high",
+    "model": "@studio:atlas",
+    "effort": "high"
+  },
+  "examples": [
+    {
+      "params": {
+        "member_id": 0,
+        "model": "@studio:light"
+      },
+      "result": {
+        "member_id": 0,
+        "current": "@studio:light",
+        "model": "@studio:light",
+        "effort": ""
+      }
+    }
+  ]
+}

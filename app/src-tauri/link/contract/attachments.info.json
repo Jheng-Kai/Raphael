@@ -1,0 +1,12 @@
+{
+  "method": "attachments.info",
+  "params": {
+    "id": "cccccccccccccccccccccccccccccccc.bin"
+  },
+  "result": {
+    "name": "Budget Δ (final) — مخطط.bin",
+    "mime": "application/octet-stream",
+    "size": 6,
+    "stored_id": "cccccccccccccccccccccccccccccccc.bin"
+  }
+}

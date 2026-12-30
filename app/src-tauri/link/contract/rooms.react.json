@@ -1,0 +1,12 @@
+{
+  "method": "rooms.react",
+  "params": {
+    "room_id": 5,
+    "message_id": 72,
+    "active": true,
+    "emoji": "👍"
+  },
+  "result": {
+    "ok": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "method": "routines.create",
+  "params": {
+    "member_id": 7,
+    "title": "First ferry",
+    "prompt": "Find the first ferry.",
+    "schedule": {
+      "kind": "daily",
+      "time": "06:15",
+      "timezone": "UTC"
+    },
+    "enabled": true
+  },
+  "result": {
+    "routine": {
+      "id": 31,
+      "member_id": 7,
+      "title": "First ferry",
+      "prompt": "Find the first ferry.",
+      "schedule": {
+        "kind": "daily",
+        "time": "06:15",
+        "timezone": "UTC"
+      },
+      "enabled": true,
+      "last_run": null,
+      "next_run": 1900000000000
+    }
+  }
+}

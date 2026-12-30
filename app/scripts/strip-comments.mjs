@@ -8,7 +8,7 @@ const script = fileURLToPath(import.meta.url);
 const defaultRepository = resolve(dirname(script), "..", "..");
 
 export const ROOTS = [
-  "core/src", "core/tests", "core/packaging", "app/src", "app/scripts", "app/src-tauri/src", "app/src-tauri/tests",
+  "core/src", "core/tests", "core/packaging", "app/src", "app/scripts", "app/src-tauri/src", "app/src-tauri/tests", "app/src-tauri/link",
   "app/src-tauri/build.rs", "app/vite.config.ts", "app/vitest.config.ts", "catalog-template/scripts", "catalog-template/tests",
   "share-template",
 ];
@@ -18,6 +18,10 @@ export const SKIPPED = ["core/tests/agent/fixtures/claude_code_bundle.js"];
 const LANGUAGES = {
   ".py": "python", ".ts": "script", ".tsx": "script", ".mts": "script", ".cts": "script", ".js": "script", ".mjs": "script",
   ".cjs": "script", ".rs": "rust", ".css": "css",
+  ".dart": "dart", ".swift": "swift", ".kt": "kotlin", ".kts": "kotlin", ".gradle": "gradle",
+  ".xcconfig": "xcode", ".pbxproj": "xcode", ".m": "xcode", ".h": "xcode",
+  ".xcscheme": "xml", ".xcworkspacedata": "xml", ".xcsettings": "xml", ".storyboard": "xml", ".xib": "xml",
+  ".plist": "xml", ".entitlements": "xml", ".xml": "xml", ".xcprivacy": "xml",
 };
 
 const SCRIPT_DIRECTIVE = /^(?:\/\/\/\s*<(?:reference|amd-module|amd-dependency)\b|\/[/*]\s*(?:@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\b|eslint-(?:disable|enable)\b|prettier-ignore\b|biome-ignore\b|@vite-ignore\b|[#@]__PURE__|[cv]8 ignore\b|istanbul ignore\b))/;
@@ -31,9 +35,9 @@ export function languageOf(path) {
   return dot > path.lastIndexOf("/") ? LANGUAGES[path.slice(dot).toLowerCase()] ?? null : null;
 }
 
-export function scopedFiles(repository = defaultRepository, roots = ROOTS) {
+export function scopedFiles(repository = defaultRepository, roots = ROOTS, skipped = SKIPPED) {
   const listing = execFileSync("git", ["ls-files", "-z", "--", ...roots], { cwd: repository, maxBuffer: 1 << 28 }).toString("utf8");
-  return listing.split("\0").filter((path) => path && languageOf(path) && !SKIPPED.includes(path) && existsSync(join(repository, path)));
+  return listing.split("\0").filter((path) => path && languageOf(path) && !skipped.includes(path) && existsSync(join(repository, path)));
 }
 
 function scriptKind(path) {
@@ -74,7 +78,7 @@ function scriptTokens(path, text) {
   });
 }
 
-function segments(language, text) {
+export function segments(language, text) {
   const pieces = [];
   const word = (char) => char !== undefined && /[A-Za-z0-9_]/.test(char);
   let index = 0;
@@ -87,14 +91,20 @@ function segments(language, text) {
   while (index < text.length) {
     const char = text[index];
     const next = text[index + 1];
-    if (language === "rust" && char === "/" && next === "/") {
+    if (language === "xml") {
+      const cdata = text.startsWith("<![CDATA[", index);
+      if (!cdata && !text.startsWith("<!--", index)) { index++; continue; }
+      const end = text.indexOf(cdata ? "]]>" : "-->", index + 4);
+      if (end < 0) throw new Error("Unclosed markup");
+      push(cdata ? "string" : "comment", end + 3);
+    } else if (language !== "css" && char === "/" && next === "/") {
       const end = text.indexOf("\n", index);
       push("comment", end < 0 ? text.length : text[end - 1] === "\r" ? end - 1 : end);
     } else if (char === "/" && next === "*") {
       let depth = 1;
       let end = index + 2;
       while (end < text.length && depth) {
-        if (language === "rust" && text.startsWith("/*", end)) {
+        if (language !== "css" && text.startsWith("/*", end)) {
           depth += 1;
           end += 2;
         } else if (text.startsWith("*/", end)) {
@@ -102,7 +112,23 @@ function segments(language, text) {
           end += 2;
         } else end += 1;
       }
+      if (depth) throw new Error("Unclosed block comment");
       push("comment", end);
+    } else if (language !== "rust" && language !== "css" && (char === '"' || char === "'" || (language === "swift" && char === "#"))) {
+      const hashes = language === "swift" ? /^#+(?=")/.exec(text.slice(index))?.[0] ?? "" : "";
+      if (char === "#" && !hashes) { index++; continue; }
+      const raw = hashes || (language === "dart" && text[index - 1] === "r" && !word(text[index - 2]));
+      const start = index + hashes.length;
+      const triple = text[start].repeat(3);
+      const quote = text.startsWith(triple, start) ? triple : text[start];
+      const close = quote + hashes;
+      let end = start + quote.length;
+      while (end < text.length && !text.startsWith(close, end)) {
+        if (!raw && text[end] === "\\" && !(language === "kotlin" && quote === triple)) end++;
+        end++;
+      }
+      if (end >= text.length) throw new Error("Unclosed string");
+      push("string", end + close.length);
     } else if (language === "rust" && char === "r" && (!word(text[index - 1]) || (/[bc]/.test(text[index - 1]) && !word(text[index - 2])))) {
       let quote = index + 1;
       while (text[quote] === "#") quote += 1;
@@ -142,7 +168,12 @@ function lexedTokens(language, text) {
 function commentsOf(language, path, text) {
   const ranges = language === "script" ? scriptComments(path, text)
     : segments(language, text).filter((piece) => piece.kind === "comment").map((piece) => [piece.start, piece.end]);
-  return ranges.filter(([start, end]) => !isNotice(text.slice(start, end)));
+  return ranges.filter(([start, end]) => {
+    const comment = text.slice(start, end);
+    if (language === "dart" && /^\/\/\s*(?:ignore(?:_for_file)?:\s*[\w, ]+|@dart\s*=\s*\d+\.\d+)$/.test(comment)) return false;
+    if (language === "swift" && /^\/\/ swift-tools-version:\s*[\d.]+$/.test(comment)) return false;
+    return !isNotice(comment);
+  });
 }
 
 function tokensOf(language, path, text) {

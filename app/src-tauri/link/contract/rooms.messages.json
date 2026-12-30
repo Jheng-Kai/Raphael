@@ -1,0 +1,175 @@
+{
+  "method": "rooms.messages",
+  "params": {
+    "room_id": 5,
+    "thread_id": 8,
+    "around_id": 72
+  },
+  "result": {
+    "messages": [
+      {
+        "id": 72,
+        "room_id": 5,
+        "thread_id": 8,
+        "member_id": 7,
+        "text": "Try the night ferry.",
+        "created": 1900000000099,
+        "status": "done",
+        "attachments": [],
+        "reactions": [
+          "👍"
+        ],
+        "reply_thread_id": 12,
+        "reply_count": 1,
+        "arrival_id": 72
+      }
+    ],
+    "parent": null,
+    "oldest": true
+  },
+  "examples": [
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 12
+      },
+      "result": {
+        "parent": {
+          "id": 72,
+          "room_id": 5,
+          "thread_id": 8,
+          "member_id": 7,
+          "text": "Try the night ferry.",
+          "created": 1900000000099,
+          "status": "done",
+          "attachments": [],
+          "reactions": [
+            "👍"
+          ],
+          "reply_thread_id": 12,
+          "reply_count": 1,
+          "arrival_id": 72
+        },
+        "messages": [
+          {
+            "id": 73,
+            "room_id": 5,
+            "thread_id": 12,
+            "member_id": null,
+            "text": "When?",
+            "created": 1900000000199,
+            "status": "done",
+            "attachments": [],
+            "reactions": [],
+            "member_reactions": [],
+            "arrival_id": 73
+          }
+        ],
+        "oldest": true
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "before": 72
+      },
+      "result": {
+        "messages": [],
+        "parent": null,
+        "oldest": true
+      }
+    },
+    {
+      "params": {
+        "room_id": 5,
+        "thread_id": 8
+      },
+      "result": {
+        "parent": null,
+        "messages": [
+          {
+            "id": 72,
+            "room_id": 5,
+            "thread_id": 8,
+            "member_id": 7,
+            "text": "Try the night ferry.",
+            "created": 1900000000099,
+            "status": "done",
+            "attachments": [],
+            "reactions": [
+              "👍"
+            ],
+            "reply_thread_id": 12,
+            "reply_count": 1,
+            "permissions": [
+              {
+                "id": "ffffffffffffffffffffffff",
+                "source": "background",
+                "state": "pending",
+                "digest": "0d0134d7f99c417f99c360a34d76258d6f3249a2cf4c4f13fa2b50d101b44555",
+                "expires_at_ms": 1900001800000,
+                "facts": {
+                  "area": "service",
+                  "action": "service",
+                  "service": "Mail",
+                  "target": "Send message",
+                  "description": "Send the itinerary",
+                  "fields": [
+                    {
+                      "label": "action",
+                      "value": "Send message"
+                    },
+                    {
+                      "label": "to",
+                      "value": "reader@example.com"
+                    },
+                    {
+                      "label": "subject",
+                      "value": "Tickets for Friday"
+                    },
+                    {
+                      "label": "content",
+                      "value": "A <note> & \"example\"\n\nThe ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. \n\n| Pier | Time |\n| --- | --- |\n| North | 05:00 |\n\n~~~text\none < two\n~~~\n🌊"
+                    },
+                    {
+                      "name": "Priority",
+                      "value": "normal"
+                    }
+                  ],
+                  "warnings": [
+                    "outside"
+                  ]
+                },
+                "tool": "send_message",
+                "task_id": 25
+              }
+            ],
+            "arrival_id": 72
+          },
+          {
+            "id": 74,
+            "room_id": 5,
+            "thread_id": 8,
+            "member_id": null,
+            "text": "@Mira When?",
+            "created": 1900000000200,
+            "status": "done",
+            "attachments": [],
+            "reactions": [],
+            "member_reactions": [],
+            "reply_reference": {
+              "message_id": 72,
+              "author_member_id": 7
+            },
+            "arrival_id": 74
+          }
+        ],
+        "exchange": {
+          "origin_message_id": 74,
+          "state": "running"
+        },
+        "oldest": true
+      }
+    }
+  ]
+}

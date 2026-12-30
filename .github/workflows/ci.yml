@@ -6,6 +6,7 @@ on:
     paths:
       - "app/src-tauri/Cargo.lock"
       - "app/src-tauri/Cargo.toml"
+      - "app/src-tauri/link/Cargo.toml"
       - "app/src-tauri/vendor/handy-keys/Cargo.toml"
   pull_request:
   workflow_dispatch:
@@ -296,14 +297,14 @@ jobs:
         run: node scripts/tauri.mjs build --debug --no-bundle --ci -- --locked
 
       - name: Run Rust tests
-        run: cargo test --locked
+        run: cargo test --locked --workspace
 
       # The patched keyboard listener is a path dependency, so its tests need a separate run.
       - name: Run vendored keyboard listener unit tests
         run: cargo test --locked --lib --manifest-path vendor/handy-keys/Cargo.toml
 
       - name: Run Clippy with warnings denied
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   macos-shell:
     name: macOS Rust and Tauri shell
@@ -353,13 +354,13 @@ jobs:
         run: node scripts/tauri.mjs build --debug --no-bundle --ci -- --locked
 
       - name: Run Rust tests
-        run: cargo test --locked
+        run: cargo test --locked --workspace
 
       - name: Run vendored keyboard listener unit tests
         run: cargo test --locked --lib --manifest-path vendor/handy-keys/Cargo.toml
 
       - name: Run Clippy with warnings denied
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   packaging:
     name: Frozen core smoke test

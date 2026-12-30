@@ -44,7 +44,7 @@ describe("real app entry with the shared look fixture", () => {
     expect(document.querySelector('#nav [aria-current="page"], #nav .nav[aria-current="true"]')).toBeNull();
     await viaAccountMenu("settings");
     await vi.waitFor(() => expect(document.querySelector('.modal-scrim [data-pane="general"]')).not.toBeNull());
-    const panes = ["general", "models", "usage", "tools", "skills", "dictation", "safety", "about"];
+    const panes = ["general", "models", "usage", "tools", "skills", "dictation", "safety", "phone", "about"];
     expect([...document.querySelectorAll('.modal-scrim [data-pane]')].map(tab => tab.dataset.pane)).toEqual(panes);
     for (const pane of panes) {
       document.querySelector(`.modal-scrim [data-pane="${pane}"]`).click();

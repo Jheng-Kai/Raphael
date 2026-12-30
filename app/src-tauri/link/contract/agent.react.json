@@ -1,0 +1,14 @@
+{
+  "method": "agent.react",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "turn_id": 91,
+    "message_key": "reply",
+    "active": true,
+    "emoji": "👍"
+  },
+  "result": {
+    "ok": true
+  }
+}

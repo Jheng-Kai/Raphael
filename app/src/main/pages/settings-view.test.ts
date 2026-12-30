@@ -287,13 +287,13 @@ const described = (html: string): string[] =>
   html.split(/(?=<div class="row[ "])/).filter((r) => r.includes('<div class="d">')).map((r) => /<div class="t">(.*?)<\/div>/.exec(r)![1]);
 
 describe("the tabs", () => {
-  test("are ordered General, Models, Usage, Tools, Team skills, Dictation, Safety and About", () => {
-    expect(IDS).toEqual(["general", "models", "usage", "tools", "skills", "dictation", "safety", "about", "connections"]);
+  test("are ordered General, Models, Usage, Tools, Team skills, Dictation, Safety, Phone and About", () => {
+    expect(IDS).toEqual(["general", "models", "usage", "tools", "skills", "dictation", "safety", "phone", "about", "connections"]);
     expect(PANES.find((p) => p.id === "usage")!.icon).toBe("gauge");
     const titles = {
-      "zh-TW": ["一般", "模型", "用量", "工具", "團隊技能", "聽寫與快捷鍵", "安全", "關於", "連結應用程式"],
-      en: ["General", "Models", "Usage", "Tools", "Team skills", "Dictation & shortcuts", "Safety", "About", "Connect apps"],
-      ja: ["一般", "モデル", "使用量", "ツール", "チームのスキル", "音声入力とショートカット", "安全", "アプリ情報", "アプリを連携"],
+      "zh-TW": ["一般", "模型", "用量", "工具", "團隊技能", "聽寫與快捷鍵", "安全", "手機", "關於", "連結應用程式"],
+      en: ["General", "Models", "Usage", "Tools", "Team skills", "Dictation & shortcuts", "Safety", "Phone", "About", "Connect apps"],
+      ja: ["一般", "モデル", "使用量", "ツール", "チームのスキル", "音声入力とショートカット", "安全", "スマホ", "アプリ情報", "アプリを連携"],
     };
     for (const locale of LOCALES) {
       setLocale(locale);
@@ -303,13 +303,13 @@ describe("the tabs", () => {
 
   test("sit flat: no group names and no search", () => {
     const list = paneListHTML();
-    expect([...list.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1])).toEqual(["general", "models", "usage", "tools", "skills", "dictation", "safety", "about"]);
+    expect([...list.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1])).toEqual(["general", "models", "usage", "tools", "skills", "dictation", "safety", "phone", "about"]);
     expect(list).not.toContain("nav-group");
     expect(list).not.toContain("set-search");
   });
 
   test("every tab is a real button and links of before land on their new tab", () => {
-    expect(paneListHTML().match(/<button type="button" class="nav" data-pane="\w+" aria-current="false">/g)).toHaveLength(8);
+    expect(paneListHTML().match(/<button type="button" class="nav" data-pane="\w+" aria-current="false">/g)).toHaveLength(9);
     expect(canonicalPane("usage")).toBe("usage");
     expect(paneListHTML()).not.toContain('data-pane="agent"');
     expect(canonicalPane("agent")).toBe("tools");

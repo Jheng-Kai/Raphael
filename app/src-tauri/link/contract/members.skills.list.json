@@ -1,0 +1,28 @@
+{
+  "method": "members.skills.list",
+  "params": {
+    "member_id": 7
+  },
+  "result": {
+    "instructions": "Use the north pier.",
+    "skills": [
+      {
+        "name": "Trip planner",
+        "description": "Compare routes."
+      }
+    ],
+    "tools": [
+      "local_time",
+      "map",
+      "weather",
+      "web_read",
+      "web_search"
+    ],
+    "commands": [
+      {
+        "name": "timetable",
+        "description": "Check departure times."
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "method": "agent.history.side.read",
+  "params": {
+    "member_id": 7,
+    "conversation_id": 42,
+    "chat_id": "88888888888888888888888888888888"
+  },
+  "result": {
+    "messages": [
+      {
+        "id": 37,
+        "at_ms": 1900000000000,
+        "question": "When is the last ferry?",
+        "answer": "At 20:30.",
+        "state": "done",
+        "from_main": false,
+        "quote": {
+          "author": "Mira",
+          "text": "Tickets for Friday"
+        },
+        "attachments": []
+      }
+    ],
+    "reply_count": 1
+  }
+}

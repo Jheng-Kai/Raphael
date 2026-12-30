@@ -1,0 +1,19 @@
+{
+  "method": "agent_question_answer",
+  "params": {
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "approved": false,
+    "digest": "aa9fbe0df16819ad6ed4bae68ab70144407d8c0dc0fac68ffbdf6304e3112288"
+  },
+  "result": {},
+  "examples": [
+    {
+      "params": {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": true,
+        "digest": "aa9fbe0df16819ad6ed4bae68ab70144407d8c0dc0fac68ffbdf6304e3112288"
+      },
+      "result": {}
+    }
+  ]
+}

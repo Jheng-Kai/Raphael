@@ -66,7 +66,8 @@ own documents on removing sensitive data, edit history and push protection.
 6. **Push**: `git push -u origin <branch>`; the `pre-push` hook checks every commit message and added line of the
    branch.
 7. **Open the pull request.** Write the body from `.github/pull_request_template.md` into a file outside the
-   repository, run `node app/scripts/publish-check.mjs --text <file>`, then
+   repository, run `node app/scripts/publish-check.mjs --text <file>` and `node app/scripts/phones-check.mjs <file>`
+   (a change to what phones can see or call says in its Phones section whether the phone app needs one too), then
    `gh pr create --base main --title "<the commit subject format>" --body-file <file>`. Check the stored title with
    `gh pr view <number> --json title --jq .title`: inside double quotes a shell drops `$name`, backticks and `"`.
 8. **CI.** Record the head: `gh pr view <number> --json headRefOid --jq .headRefOid`. A pull request starts CI and the

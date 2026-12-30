@@ -1,0 +1,29 @@
+[
+  {
+    "Err": "phone_older"
+  },
+  {
+    "Err": "computer_older"
+  },
+  {
+    "Err": "unauthorized"
+  },
+  {
+    "Err": "expired"
+  },
+  {
+    "Err": "invalid"
+  },
+  {
+    "Err": "oversized"
+  },
+  {
+    "Err": "truncated"
+  },
+  {
+    "Err": "offline"
+  },
+  {
+    "Err": "open_computer"
+  }
+]

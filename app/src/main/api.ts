@@ -486,6 +486,7 @@ export const microphoneAsk = (): Promise<boolean> => invoke("microphone_ask");
 export async function subscribeMainEvents(handler: (event: MainEvent) => void): Promise<void> {
   const receive = (event: MainEvent): void => {
     if (!NOISE.has(event.type)) heard++;
+    if (event.type === "SettingsChanged") changes++;
     if (event.type === "CoreReady") { readyHeard = true; coreAnswered(); }
     handler(event);
   };
@@ -533,6 +534,7 @@ export const roomsUpdate = (roomId: number, patch: { name?: string; member_ids?:
 export const roomMessages = (roomId: number, before?: number, threadId?: number): Promise<{ parent?: RoomMessage | null; messages: RoomMessage[]; decisions?: import("./types").RoomDecision[]; pending_questions?: OwnerQuestion[]; exchange?: import("./types").RoomExchange | null; handoffs?: import("./types").HandoffView[] }> => core("rooms.messages", { room_id: roomId, before, ...(threadId === undefined ? {} : { thread_id: threadId }) });
 export const roomSend = (roomId: number, text: string, requestId: string, uiLanguage: string, attachments: WireAttachment[] = [], replyTo?: number | RoomPassage, threadId?: number): Promise<{ message_id: number; duplicate: boolean }> => core("rooms.send", { ...(threadId === undefined ? {} : { thread_id: threadId }), room_id: roomId, text, request_id: requestId, ui_language: uiLanguage, ...(attachments.length ? { attachments } : {}), ...(typeof replyTo === "number" ? { reply_to: replyTo } : replyTo ? { quote: replyTo } : {}) });
 export const roomStop = (roomId: number, threadId?: number): Promise<{ stopped: boolean }> => core("rooms.stop", { room_id: roomId, ...(threadId === undefined ? {} : { thread_id: threadId }) });
+export const phoneControl = (action: string, key = ""): Promise<import("./phone-settings").PhoneView> => invoke("phone_control", { action, key });
 export const keepAwakeGet = (): Promise<boolean> => invoke("schedule_keep_awake_get");
 export const keepAwakeSet = (enabled: boolean): Promise<boolean> => invoke("schedule_keep_awake_set", { enabled });
 const skillScope = (memberId: number): { member_id: number; shared?: boolean } => memberId === -1 ? { member_id: 0, shared: true } : { member_id: memberId };

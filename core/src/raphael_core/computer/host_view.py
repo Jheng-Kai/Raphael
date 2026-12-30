@@ -12,6 +12,7 @@ class Screencast:
         self.watchers = set()
         self.lock = asyncio.Lock()
         self.latest = None
+        self.pointer = None
         self.picture = None
 
     @staticmethod
@@ -20,11 +21,24 @@ class Screencast:
             queue.get_nowait()
         queue.put_nowait(frame)
 
+    def point(self, x, y):
+        point = {"x": int(x), "y": int(y)}
+        if point != self.pointer:
+            self.pointer = point
+            if self.latest:
+                for queue in self.watchers:
+                    self.offer(queue, self.latest)
+
     def frame(self, params):
         if not self.watchers:
             return
         meta = params["metadata"]
-        self.publish(params["data"], meta["deviceWidth"], meta["deviceHeight"])
+        size = meta["deviceWidth"], meta["deviceHeight"]
+        if all(self.tab.viewport) and size != self.tab.viewport:
+            if self.latest is None:
+                self.take_picture()
+            return
+        self.publish(params["data"], *size)
 
     def publish(self, data, width, height):
         self.latest = image = json.dumps({"image": data, "target": self.tab.id,

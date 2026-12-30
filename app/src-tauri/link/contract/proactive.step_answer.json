@@ -1,0 +1,95 @@
+{
+  "method": "proactive.step_answer",
+  "params": {
+    "task_id": 23,
+    "step_id": 39,
+    "approved": true
+  },
+  "result": {
+    "task": {
+      "id": 23,
+      "title": "Compare ferry times",
+      "goal": "The return journey is still open.",
+      "state": "running",
+      "conversation_id": 62,
+      "proposal_id": 12,
+      "plan_turn_id": 101,
+      "run_turn_id": 102,
+      "created_at_ms": 1900000000123,
+      "started_at_ms": 1900000000123,
+      "finished_at_ms": null,
+      "done": 0,
+      "total": 1,
+      "members": [
+        {
+          "id": 7,
+          "name": "Mira"
+        }
+      ],
+      "out": 7,
+      "steps": [
+        {
+          "goal": "Check the return times",
+          "note": "Use the north pier.",
+          "kind": "work",
+          "member_id": 7,
+          "member_name": "Mira",
+          "id": 39,
+          "position": 0,
+          "state": "running",
+          "result": "",
+          "attempts": 1
+        }
+      ]
+    },
+    "status": "approved"
+  },
+  "examples": [
+    {
+      "params": {
+        "task_id": 23,
+        "step_id": 39,
+        "approved": false
+      },
+      "result": {
+        "task": {
+          "id": 23,
+          "title": "Compare ferry times",
+          "goal": "The return journey is still open.",
+          "state": "running",
+          "conversation_id": 62,
+          "proposal_id": 12,
+          "plan_turn_id": 101,
+          "run_turn_id": 102,
+          "created_at_ms": 1900000000123,
+          "started_at_ms": 1900000000123,
+          "finished_at_ms": null,
+          "done": 0,
+          "total": 1,
+          "members": [
+            {
+              "id": 7,
+              "name": "Mira"
+            }
+          ],
+          "out": 7,
+          "steps": [
+            {
+              "goal": "Check the return times",
+              "note": "Use the north pier.",
+              "kind": "work",
+              "member_id": 7,
+              "member_name": "Mira",
+              "id": 39,
+              "position": 0,
+              "state": "running",
+              "result": "",
+              "attempts": 1
+            }
+          ]
+        },
+        "status": "gone"
+      }
+    }
+  ]
+}

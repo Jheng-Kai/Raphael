@@ -1,0 +1,52 @@
+{
+  "method": "routines.update",
+  "params": {
+    "id": 31,
+    "enabled": false
+  },
+  "result": {
+    "routine": {
+      "id": 31,
+      "member_id": 7,
+      "title": "First ferry",
+      "prompt": "Find the first ferry.",
+      "schedule": {
+        "kind": "daily",
+        "time": "06:15",
+        "timezone": "UTC"
+      },
+      "enabled": false,
+      "last_run": null,
+      "next_run": null
+    }
+  },
+  "examples": [
+    {
+      "params": {
+        "id": 31,
+        "title": "Morning ferry",
+        "prompt": "Check both piers.",
+        "schedule": {
+          "kind": "weekdays",
+          "time": "07:00"
+        }
+      },
+      "result": {
+        "routine": {
+          "id": 31,
+          "member_id": 7,
+          "title": "Morning ferry",
+          "prompt": "Check both piers.",
+          "schedule": {
+            "kind": "weekdays",
+            "time": "07:00",
+            "timezone": "UTC"
+          },
+          "enabled": true,
+          "last_run": null,
+          "next_run": 1900000000000
+        }
+      }
+    }
+  ]
+}

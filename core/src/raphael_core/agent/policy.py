@@ -163,6 +163,7 @@ class Pending:
     created_at: float
     digest: str = ""
     wait_s: float = CONFIRM_TIMEOUT_S
+    phone: dict | None = None
 
 
 @dataclass

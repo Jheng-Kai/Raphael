@@ -4,6 +4,7 @@ use std::time::Duration;
 type Reply = mpsc::Sender<Result<bool, String>>;
 enum Request {
     Get(Reply),
+    Phone(bool, Reply),
     Set(bool, Reply),
 }
 static WORKER: OnceLock<Result<mpsc::Sender<Request>, String>> = OnceLock::new();
@@ -65,14 +66,22 @@ fn worker() -> Result<&'static mpsc::Sender<Request>, String> {
             std::thread::Builder::new()
                 .name("scheduler-awake".into())
                 .spawn(move || {
+                    let mut phone = false;
                     let mut enabled = saved && apply(true).is_ok();
                     for request in receive {
                         match request {
                             Request::Get(reply) => {
                                 let _ = reply.send(Ok(enabled));
                             }
+                            Request::Phone(value, reply) => {
+                                let result = apply(value || enabled).map(|()| {
+                                    phone = value;
+                                    value
+                                });
+                                let _ = reply.send(result);
+                            }
                             Request::Set(value, reply) => {
-                                let result = apply(value).and_then(|()| {
+                                let result = apply(value || phone).and_then(|()| {
                                     let save = || -> Result<(), String> {
                                         if let Some(parent) = path.parent() {
                                             std::fs::create_dir_all(parent)
@@ -92,7 +101,7 @@ fn worker() -> Result<&'static mpsc::Sender<Request>, String> {
                                         Ok(())
                                     };
                                     if let Err(error) = save() {
-                                        let _ = apply(enabled);
+                                        let _ = apply(enabled || phone);
                                         return Err(error);
                                     }
                                     enabled = value;
@@ -117,6 +126,10 @@ fn request(make: impl FnOnce(Reply) -> Request) -> Result<bool, String> {
         .recv_timeout(Duration::from_secs(5))
         .map_err(|e| e.to_string())?
 }
+pub fn phone(enabled: bool) -> Result<bool, String> {
+    request(|reply| Request::Phone(enabled, reply))
+}
+
 pub fn get() -> Result<bool, String> {
     request(Request::Get)
 }

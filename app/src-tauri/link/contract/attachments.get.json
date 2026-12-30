@@ -1,0 +1,25 @@
+{
+  "method": "attachments.get",
+  "params": {
+    "id": "cccccccccccccccccccccccccccccccc.bin",
+    "offset": 2,
+    "length": 3
+  },
+  "result": {
+    "mime": "application/octet-stream",
+    "data": "AgME",
+    "size": 6,
+    "offset": 2
+  },
+  "examples": [
+    {
+      "params": {
+        "id": "cccccccccccccccccccccccccccccccc.bin"
+      },
+      "result": {
+        "mime": "application/octet-stream",
+        "data": "AAECAwQF"
+      }
+    }
+  ]
+}

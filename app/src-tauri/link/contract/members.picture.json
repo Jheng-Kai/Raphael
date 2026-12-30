@@ -1,0 +1,23 @@
+{
+  "method": "members.picture",
+  "params": {
+    "id": 8,
+    "kind": "avatar"
+  },
+  "result": {
+    "rev": "rev-2",
+    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+  },
+  "examples": [
+    {
+      "params": {
+        "id": 0,
+        "kind": "cover"
+      },
+      "result": {
+        "rev": null,
+        "url": null
+      }
+    }
+  ]
+}

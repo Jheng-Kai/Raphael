@@ -323,7 +323,7 @@ class ProactiveService(Planning, Views, Running):
     async def _task(self, params: dict) -> dict:
         return {"task": self.job_view(self._job_param(params))}
 
-    async def _proposal_start(self, params: dict) -> dict:
+    async def _proposal_start(self, params: dict, *, phone=False) -> dict:
         proposal = self._proposal_param(params)
         if proposal.state != "open":
             job = self.store.job(proposal.task_id) if proposal.task_id else None
@@ -334,7 +334,7 @@ class ProactiveService(Planning, Views, Running):
             return await self._add_routine(proposal)
         pressed = ORIGIN_TURN.get() is None
         job = self.launch(title=proposal.title, goal=proposal.reason, steps=proposal.plan["steps"], proposal_id=proposal.id,
-                          cleaned=True, agreed=pressed)
+                          cleaned=True, agreed=pressed and not phone)
         if pressed:
             self.feed(job, "running", "", notice=False, quote={
                 "author": proposal.title, "text": proposal.reason or " · ".join(step["goal"] for step in proposal.plan["steps"])})

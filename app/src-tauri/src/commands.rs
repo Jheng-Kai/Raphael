@@ -15,11 +15,11 @@ use crate::core_process::{CORE_DOWN, CORE_READY, CORE_RESTARTED, CoreApi, CorePr
 use crate::device_settings::{
     self, Appearance, DeviceSettings, DeviceStore, DictationMode, FILE_NAME, Subtitles,
 };
-use crate::dictation::{DeskHandle, ModeCell, TypedQuestion, VoiceExtra};
+use crate::dictation::{DeskHandle, ModeCell, VoiceExtra};
 use crate::hotkey::{Bindings, HotkeyEvent, HotkeyService, WindowHotkey};
 use crate::mic_access::{self, MicAccess};
 use crate::notices::LanguageCell;
-use crate::overlay::{AskPrompt, ConfirmSender, Confirmation, Overlay};
+use crate::overlay::{AskPrompt, Confirmation, Origin, Overlay};
 use crate::rpc::{CORE_EXITED, Notification, RpcError, TIMEOUT};
 use crate::template_file;
 
@@ -71,6 +71,7 @@ pub enum DictationPhase {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub enum MainEvent {
+    PhoneChanged,
     CoreReady,
     SetupMissing {
         missing: Value,
@@ -177,7 +178,7 @@ pub enum MainEvent {
     },
     OpenSideChat(crate::member_notifications::SidePlace),
     SideChatChanged(crate::member_notifications::SidePlace),
-    AgentQuestion(AskPrompt),
+    AgentQuestion(Box<AskPrompt>),
     AgentQuestionClosed {
         id: String,
     },
@@ -227,6 +228,7 @@ impl Page {
 static PAGE: Mutex<Page> = Mutex::new(Page::new());
 
 pub fn tell_main_window(event: MainEvent) {
+    crate::remote::events::window(&event);
     PAGE.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .deliver(event);
@@ -902,7 +904,7 @@ pub async fn show_template_export(
 
 pub const TYPED_MAX_CHARS: usize = 100_000;
 
-const AGENT_OFF: &str = "拉斐爾現在無法回答問題";
+pub(crate) const AGENT_OFF: &str = "拉斐爾現在無法回答問題";
 
 pub const TYPED_MAX_ATTACHMENTS: usize = 20;
 
@@ -978,38 +980,19 @@ pub async fn agent_ask_text(
     intent: Option<String>,
 ) -> Result<(), String> {
     require_main(&webview)?;
-    if request_id.as_deref().is_some_and(|id| !is_question_id(id)) {
-        return Err("invalid request id".to_owned());
-    }
-    let attachments = typed_attachments(attachments)?;
-    let quote = typed_quote(quote)?;
-    let text = typed_question_with(&text, !attachments.is_empty() || resume_turn_id.is_some())?;
-    let desk = app
-        .try_state::<DeskHandle>()
-        .map(|desk| desk.inner().clone())
-        .ok_or(AGENT_OFF)?;
-    let turn = desk
-        .0
-        .ask_conversation(TypedQuestion {
-            intent,
-            text,
-            attachments,
-            member: member_id.unwrap_or(0),
-            request_id,
-            replace_turn_id,
-            resume_turn_id,
-            quote,
-            conversation_id,
-        })
-        .map_err(|_| "拉斐爾正在忙，請稍後再問".to_owned())?;
-    match turn.await {
-        Ok(Some(refused)) => Err(refused.to_string()),
-        Ok(None) => Ok(()),
-        Err(err) => {
-            log::warn!("a typed question's task ended badly: {err}");
-            Ok(())
-        }
-    }
+    crate::conversation::ask(
+        app,
+        text,
+        attachments,
+        member_id,
+        request_id,
+        replace_turn_id,
+        resume_turn_id,
+        quote,
+        conversation_id,
+        intent,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1041,9 +1024,9 @@ pub fn agent_voice_composed(
 #[tauri::command]
 pub fn agent_question_open(app: AppHandle, webview: Webview) -> Result<Option<AskPrompt>, String> {
     require_main(&webview)?;
-    Ok(app
-        .try_state::<DeskHandle>()
-        .and_then(|desk| desk.0.open_question()))
+    Ok(crate::conversation::open(
+        app.try_state::<DeskHandle>().as_deref(),
+    ))
 }
 
 #[tauri::command]
@@ -1086,18 +1069,18 @@ pub fn agent_question_answer(
     if !webview.window().is_focused().unwrap_or(false) {
         return Err("請先回到拉斐爾的視窗再回答".to_owned());
     }
-    let answers = webview.try_state::<ConfirmSender>().ok_or(AGENT_OFF)?;
-    answers
-        .0
-        .send(Confirmation {
+    crate::conversation::answer(
+        webview.try_state::<DeskHandle>().as_deref(),
+        Confirmation {
             id,
             typed,
             approved,
+            origin: Origin::Window,
             always: approved && always == Some(true),
             drafts: if approved { drafts } else { None },
             groups: if approved { groups } else { None },
-        })
-        .map_err(|_| AGENT_OFF.to_owned())
+        },
+    )
 }
 
 #[tauri::command]

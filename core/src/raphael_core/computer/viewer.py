@@ -613,9 +613,9 @@ class DesktopViewer:
         woken = self.vm.woken.get(target.state_key)
         return {"woken": dict(woken)} if woken and state == "running" else {}
 
-    async def open(self, params):
+    async def open(self, params, *, existing_only=False):
         async with self.open_lock:
-            return await self._open(params)
+            return await self._open(params, existing_only=existing_only)
 
     def transport(self, params):
         requested = params.get("transport")
@@ -678,7 +678,7 @@ class DesktopViewer:
                 await self._close({"session": token})
             raise invalid_params("desktop seat changed")
 
-    async def _open(self, params):
+    async def _open(self, params, *, existing_only=False):
         target = self.target(params)
         member, conversation = params.get("member_id", 0), params.get("conversation_id")
         transport = self.transport(params)
@@ -726,6 +726,8 @@ class DesktopViewer:
             state = await self.status_for(target)
             self.check_open_target(target, params)
             if state["state"] != "running":
+                if existing_only:
+                    raise invalid_params("desktop unavailable")
                 self.vm.launch(target)
         if target.remote:
             state = await self.status_for(target)

@@ -52,6 +52,7 @@ ORIGINS = {
     ("agent/gate.py", "ToolGate.call_plugin"): {"_door"},
 }
 CLI_PERMISSION = {
+    ("agent/phone_questions.py", "allowed"): {"native_call", "secret_command", "data_floor", "access", "contains_secret", "destructive"},
     ("agent/service.py", "AgentService._narrated.execute"): {"_cli_permission"},
     ("background/cli.py", "member_loop.execute"): {"refused_for_call", "full_permission", "use_mcp_tools"},
     ("background/run.py", "TaskRun._lookup"): {"check_for"},

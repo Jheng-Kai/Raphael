@@ -1,0 +1,253 @@
+{
+  "method": "agent_question_open",
+  "params": {},
+  "result": {
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+    "member_id": 7,
+    "conversation_id": 42,
+    "tier": "T3",
+    "timeout_ms": 0,
+    "permission": {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "source": "ask",
+      "state": "pending",
+      "after_seq": 0,
+      "digest": "aa9fbe0df16819ad6ed4bae68ab70144407d8c0dc0fac68ffbdf6304e3112288",
+      "expires_at_ms": 0,
+      "facts": {
+        "area": "computer",
+        "action": "command",
+        "machine": "local",
+        "place": "/workspace/June reports",
+        "description": "Count the reports",
+        "command": "list-files \"June reports\""
+      },
+      "task_id": null
+    }
+  },
+  "examples": [
+    {
+      "params": {},
+      "result": {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbb",
+        "member_id": 7,
+        "conversation_id": 42,
+        "tier": "T3",
+        "timeout_ms": 0,
+        "permission": {
+          "id": "bbbbbbbbbbbbbbbbbbbbbbbb",
+          "source": "ask",
+          "state": "pending",
+          "after_seq": 0,
+          "digest": "fd42fbe16300587eb301c70bdebd1de78bd5823c6f74b6593b492d37ccb93824",
+          "expires_at_ms": 0,
+          "facts": {
+            "area": "files",
+            "action": "save",
+            "target": "Times.md",
+            "place": "/workspace/June reports",
+            "fields": [
+              {
+                "label": "content",
+                "value": "Friday\n\nPier 2"
+              }
+            ]
+          },
+          "task_id": null
+        }
+      }
+    },
+    {
+      "params": {},
+      "result": {
+        "id": "ffffffffffffffffffffffff",
+        "member_id": 7,
+        "conversation_id": 42,
+        "tier": "T3",
+        "timeout_ms": 0,
+        "permission": {
+          "id": "ffffffffffffffffffffffff",
+          "source": "ask",
+          "state": "pending",
+          "after_seq": 0,
+          "digest": "0d0134d7f99c417f99c360a34d76258d6f3249a2cf4c4f13fa2b50d101b44555",
+          "expires_at_ms": 0,
+          "facts": {
+            "area": "service",
+            "action": "service",
+            "service": "Mail",
+            "target": "Send message",
+            "description": "Send the itinerary",
+            "fields": [
+              {
+                "label": "action",
+                "value": "Send message"
+              },
+              {
+                "label": "to",
+                "value": "reader@example.com"
+              },
+              {
+                "label": "subject",
+                "value": "Tickets for Friday"
+              },
+              {
+                "label": "content",
+                "value": "A <note> & \"example\"\n\nThe ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. The ferry leaves before dawn. \n\n| Pier | Time |\n| --- | --- |\n| North | 05:00 |\n\n~~~text\none < two\n~~~\n🌊"
+              },
+              {
+                "name": "Priority",
+                "value": "normal"
+              }
+            ],
+            "warnings": [
+              "outside"
+            ]
+          },
+          "tool": "send_message",
+          "task_id": null
+        }
+      }
+    },
+    {
+      "params": {},
+      "result": {
+        "id": "cccccccccccccccccccccccc",
+        "member_id": 7,
+        "conversation_id": 42,
+        "tier": "T3",
+        "timeout_ms": 0,
+        "permission": {
+          "id": "cccccccccccccccccccccccc",
+          "source": "ask",
+          "state": "pending",
+          "after_seq": 0,
+          "digest": "b7330902cce75719826652b938011a9309ec745649d948df339c191fe5fa3cd6",
+          "expires_at_ms": 0,
+          "facts": {
+            "area": "members",
+            "action": "member_update",
+            "verb": "Update member",
+            "count": 2,
+            "fields": [
+              {
+                "label": "targets",
+                "value": "“Mira”, “Kai”"
+              }
+            ],
+            "more": [
+              {
+                "name": "Role",
+                "value": "Draft proposals",
+                "group": "Mira"
+              },
+              {
+                "name": "Role",
+                "value": "Check facts",
+                "group": "Kai"
+              }
+            ]
+          },
+          "task_id": null
+        }
+      }
+    },
+    {
+      "params": {},
+      "result": {
+        "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+        "member_id": 7,
+        "conversation_id": 42,
+        "tier": "T3",
+        "timeout_ms": 0,
+        "permission": {
+          "id": "eeeeeeeeeeeeeeeeeeeeeeee",
+          "source": "ask",
+          "state": "pending",
+          "after_seq": 0,
+          "digest": "75add8a655a3b693685f9f8c23a614f2e77651aa7d455788cf4c480e789f8135",
+          "expires_at_ms": 0,
+          "facts": {
+            "area": "changes",
+            "action": "changes",
+            "count": 2,
+            "fields": [
+              {
+                "action": "member_create",
+                "name": "Create member",
+                "value": "Ada"
+              },
+              {
+                "action": "member_update",
+                "name": "Update member",
+                "value": "Kai"
+              }
+            ],
+            "more": [
+              {
+                "name": "Role",
+                "value": "Editor",
+                "group": "Ada"
+              },
+              {
+                "name": "Role",
+                "value": "Reviewer",
+                "group": "Kai"
+              }
+            ]
+          },
+          "task_id": null
+        }
+      }
+    },
+    {
+      "params": {},
+      "result": {
+        "id": "dddddddddddddddddddddddd",
+        "member_id": 7,
+        "conversation_id": 42,
+        "tier": "T3",
+        "timeout_ms": 0,
+        "permission": {
+          "id": "dddddddddddddddddddddddd",
+          "source": "ask",
+          "state": "pending",
+          "after_seq": 0,
+          "digest": "957d2d414b4b754a050c0811801f259c5df64dc92dd0024915ad780dcf6ae09f",
+          "expires_at_ms": 0,
+          "facts": {
+            "area": "computer",
+            "action": "command",
+            "machine": "local",
+            "place": "/workspace/June reports",
+            "description": "Rebuild the reports",
+            "command": "rm -rf build/cache build/tmp && build --mode production",
+            "warnings": [
+              "delete"
+            ]
+          },
+          "task_id": null
+        }
+      }
+    },
+    {
+      "params": {},
+      "result": {
+        "open_computer": true,
+        "title_key": "cards.waiting",
+        "params": {}
+      }
+    },
+    {
+      "params": {},
+      "result": null
+    }
+  ],
+  "fallback_keys": {
+    "title_key": "cards.waiting",
+    "step_title_key": "agent.working",
+    "reason_key": "agent.reason.error"
+  },
+  "privacy": "Masked or shortened pending approvals stay on the computer. The phone gets open_computer without a digest.",
+  "routing": "A null task_id means answer using agent_question_answer. Only a background permission uses background.answer."
+}

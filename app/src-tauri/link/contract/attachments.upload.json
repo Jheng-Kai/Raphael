@@ -1,0 +1,45 @@
+{
+  "method": "attachments.upload",
+  "params": {
+    "action": "begin",
+    "name": "Budget Δ (final) — مخطط.bin",
+    "mime": "application/octet-stream",
+    "size": 6
+  },
+  "result": {
+    "token": "cccccccccccccccccccccccccccccccc"
+  },
+  "examples": [
+    {
+      "params": {
+        "action": "append",
+        "token": "cccccccccccccccccccccccccccccccc",
+        "offset": 0,
+        "data": "AAECAwQF"
+      },
+      "result": {
+        "offset": 6
+      }
+    },
+    {
+      "params": {
+        "action": "finish",
+        "token": "cccccccccccccccccccccccccccccccc"
+      },
+      "result": {
+        "name": "Budget Δ (final) — مخطط.bin",
+        "mime": "application/octet-stream",
+        "size": 6,
+        "stored_id": "cccccccccccccccccccccccccccccccc.bin",
+        "data": ""
+      }
+    },
+    {
+      "params": {
+        "action": "abort",
+        "token": "cccccccccccccccccccccccccccccccc"
+      },
+      "result": {}
+    }
+  ]
+}

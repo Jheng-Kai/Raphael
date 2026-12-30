@@ -1,0 +1,97 @@
+{
+  "method": "viewer.input",
+  "params": {
+    "target": "99999999999999999999999999999999",
+    "version": 1,
+    "kind": "move",
+    "x": 128,
+    "y": 42
+  },
+  "result": {},
+  "examples": [
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "down",
+        "button": "left",
+        "x": 128,
+        "y": 42
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "up",
+        "button": "left",
+        "x": 128,
+        "y": 42
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "click",
+        "button": "left",
+        "x": 128,
+        "y": 42
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "scroll",
+        "x": 128,
+        "y": 42,
+        "dx": 0,
+        "dy": -1
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "key",
+        "key": "Enter",
+        "pressed": true
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "key",
+        "key": "Enter",
+        "pressed": false
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "text",
+        "text": "Friday"
+      },
+      "result": {}
+    },
+    {
+      "params": {
+        "target": "99999999999999999999999999999999",
+        "version": 1,
+        "kind": "paste",
+        "text": "North pier\nFriday"
+      },
+      "result": {}
+    }
+  ],
+  "input": "Send in order, only while held. Coordinates use the source size. Buttons are left, middle or right. Scroll one step per axis from -1 to 1, positive right and down. Keys use named keys or printable ASCII. Text and paste insert the supplied words, up to 8192 characters. Release with viewer.control held false before leaving, then viewer.close."
+}

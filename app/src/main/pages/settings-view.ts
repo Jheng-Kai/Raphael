@@ -9,6 +9,7 @@ import { KEEP_FOREVER_DAYS, formatRetention, formatUsd, formatPercent } from "..
 import { type UsageAnalysisView, usageAnalysisHTML } from "../usage-analysis";
 import { type LanguageGroup, languageSelectHTML, normalizeLanguages } from "../languages";
 import type { LanguageChoice } from "../language-picker";
+import { type PhoneView, phoneHTML } from "../phone-settings";
 import { type RulesView, rulesHTML } from "../safety-rules";
 import { type VaultView, emptyVaultView, vaultHTML } from "../vault";
 import { type SkillLibraryView, emptySkillLibraryView, skillLibraryHTML } from "../skill-library";
@@ -64,6 +65,7 @@ export const PANES: { id: SettingsPane; icon: IconName; title: () => string }[] 
   { id: "skills", icon: "sparkle", title: () => t("settings.paneSkills") },
   { id: "dictation", icon: "mic", title: () => t("settings.paneDictation") },
   { id: "safety", icon: "lock", title: () => t("settings.paneSafety") },
+  { id: "phone", icon: "link", title: () => t("settings.panePhone") },
   { id: "about", icon: "info", title: () => t("common.about") },
   { id: "connections", icon: "plug", title: () => t("nav.apps") },
 ];
@@ -100,6 +102,7 @@ export interface SettingsView {
   keepAwake?: boolean | null;
   keepAwakeSaving?: boolean;
   version: string;
+  phone?: PhoneView;
   rules?: RulesView;
   vault?: VaultView;
   skillLibrary?: SkillLibraryView;
@@ -405,6 +408,8 @@ export function paneHTML(v: SettingsView): string {
     case "agent":
     case "tools":
       return toolsHTML(v);
+    case "phone":
+      return settingsHeaderHTML(v) + phoneHTML(v.phone);
     case "safety":
       return safetyHTML(v);
     case "skills":

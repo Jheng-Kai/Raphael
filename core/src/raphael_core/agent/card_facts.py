@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import PurePath, PurePosixPath, PureWindowsPath
 
@@ -32,10 +33,21 @@ _LABELS = {"title", "content", "to", "cc", "subject", "path", "date", "amount", 
 _FILES = {"write_file": "save", "edit_file": "edit", "read_file": "read", "grep": "find", "glob": "find"}
 
 
+_incomplete = ContextVar("incomplete_approval", default=False)
+
+
+def _masked():
+    _incomplete.set(True)
+
+
 def _text(value, schema=None):
     if isinstance(value, (dict, list, tuple)):
-        return safe_text(value, None, schema=schema)
-    return redact(scrub(value)) if isinstance(value, str) else redact(json.dumps(value, ensure_ascii=False))
+        return safe_text(value, None, schema=schema, on_mask=_masked)
+    raw = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    cleaned = redact(scrub(raw))
+    if cleaned != raw:
+        _masked()
+    return cleaned
 
 
 def _name(value):
@@ -65,7 +77,10 @@ def _fields(args, schema=None, labels=None, *, message=False, account=None):
             label = "content"
         title = plain_words(prop.get("title")) or (labels or {}).get(key)
         row = {"label": label} if label in _LABELS else {"name": _text(title) if title else _name(key)}
-        row["value"] = "[redacted]" if hidden else shortened(_text(value, prop), MAX_VALUE_CHARS)
+        shown = "[redacted]" if hidden else _text(value, prop)
+        if hidden or len(shown) > MAX_VALUE_CHARS:
+            _masked()
+        row["value"] = shortened(shown, MAX_VALUE_CHARS)
         (more if len(fields) >= 5 or isinstance(value, (dict, list)) else fields).append(row)
     if not fields and more:
         fields.append(more.pop(0))
@@ -189,8 +204,10 @@ def _command(key, args, gate, folder):
         warnings.add("security")
     if flags & {"send", "upload"}:
         warnings.add("outside")
-    command = re.sub(r"""(?i)(?<!\S)(--?[\w-]*?(?:key|token|secret|password|authorization|cookie)\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)""",
+    command, masked = re.subn(r"""(?i)(?<!\S)(--?[\w-]*?(?:key|token|secret|password|authorization|cookie)\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)""",
                      r"\1[redacted]", command)
+    if masked:
+        _masked()
     return _facts("computer", "command", machine="local" if local else "member", **_location(place, local=local),
                   description=_text(plain_words(native.get("description") or args.get("description"))),
                   command=_text(command), warnings=warnings)
@@ -337,7 +354,18 @@ def _device(args, target, summary):
     return _facts("computer", "computer", target=_text(target), **_fields(args or {"request": summary}))
 
 
-def card_facts(key, arguments, *, gate, language="en", team=None, tool=None, reason="", descriptor=None, record=None,
+def card_facts(key, arguments, **options):
+    token = _incomplete.set(False)
+    try:
+        facts = _build(key, arguments, **options)
+        if _incomplete.get():
+            facts["incomplete"] = True
+        return facts
+    finally:
+        _incomplete.reset(token)
+
+
+def _build(key, arguments, *, gate, language="en", team=None, tool=None, reason="", descriptor=None, record=None,
                folder="", placed=None, target="", summary=""):
     from ..computer.local_tools import command_of, owner_file_tool
     from ..services import WEB_ACTIONS

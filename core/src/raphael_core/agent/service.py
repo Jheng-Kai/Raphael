@@ -90,7 +90,7 @@ from .conversations import Conversations
 from .quota import Quotas
 from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
-from . import member_reactions, colleague_notes, typed_permission
+from . import member_reactions, colleague_notes, typed_permission, phone_questions
 from .turn_views import RESUMED, SETUP_PREFIX, TurnViews
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
@@ -142,7 +142,7 @@ from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
 from .card_facts import CardSpec, card_facts
 from .permissions import (
-    AT_A_CHAT, AT_THIS_COMPUTER, action_name, answer_labels, message_preview, plain_words,
+    AT_A_CHAT, AT_THIS_COMPUTER, OWNER_WORDS, action_name, answer_labels, message_preview, plain_words,
     permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key,
 )
 from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
@@ -197,10 +197,9 @@ TYPED = "app"
 _NO_OWNER_WORDS = ("greeting", "reaction")
 _AT_THIS_COMPUTER = frozenset(AT_THIS_COMPUTER)
 _PLATFORMS = frozenset({"telegram", "slack", "discord"})
-_OWNER_TEXT_SOURCES = _PLATFORMS | {TYPED}
+_OWNER_TEXT_SOURCES = _PLATFORMS | {TYPED, "phone"}
 _OWNER_MESSAGES = _OWNER_TEXT_SOURCES | {VOICE}
-_OWNER_WORDS = _AT_THIS_COMPUTER | _PLATFORMS
-_OWNER_CHAT_SOURCES = _OWNER_WORDS | {RESUMED}
+_OWNER_CHAT_SOURCES = _AT_THIS_COMPUTER | _PLATFORMS | {RESUMED}
 
 
 def owner_words_language(history, *, member_id: int, conversation_id: int | None, profile: str = "") -> str | None:
@@ -209,7 +208,7 @@ def owner_words_language(history, *, member_id: int, conversation_id: int | None
     except sqlite3.Error:
         earlier = []
     for turn in earlier:
-        if turn.source in _OWNER_WORDS and (language := detect_language(turn.question, firm=True)):
+        if turn.source in OWNER_WORDS and (language := detect_language(turn.question, firm=True)):
             return language
     return detect_language(profile, firm=True)
 
@@ -719,7 +718,7 @@ class AgentService(TurnViews):
         return normalize_language(self._owner_language() or DEFAULT_LANGUAGE)
 
     def _owner_request(self, ask: "_Ask") -> str:
-        if (not ask.turn_id or ask.nested or ask.page_call or ask.source not in _OWNER_WORDS
+        if (not ask.turn_id or ask.nested or ask.page_call or ask.source not in OWNER_WORDS
                 or ask.side and not ask.side.typed):
             return ""
         said = (ask.draft_text if ask.draft_text is not None else ask.original_text if ask.original_text is not None else ask.text).strip()
@@ -744,7 +743,7 @@ class AgentService(TurnViews):
             earlier = self._history.list(limit=8, member_id=ask.speaker.id, conversation_id=ask.conversation_id)
         except sqlite3.Error:
             earlier = []
-        said = next((turn.question for turn in earlier if turn.source in _OWNER_WORDS
+        said = next((turn.question for turn in earlier if turn.source in OWNER_WORDS
                      and detect_language(turn.question)), "")
         speaker = ask.speaker
         return chat_language(said, " ".join((speaker.instructions, speaker.role, speaker.personality, speaker.name)))
@@ -978,7 +977,7 @@ class AgentService(TurnViews):
         if channel_message is not None and (not isinstance(channel_message, str) or not 0 < len(channel_message) <= 1024):
             raise invalid_params("channel_message must be a short string")
         conversation_id = self.conversations.resolve(member_id, _opt_int(params, "conversation_id"))
-        if quote is not None and params.get("source") not in (None, TYPED, VOICE):
+        if quote is not None and params.get("source") not in (None, TYPED, VOICE, "phone"):
             raise invalid_params("quotes are supported for composer requests")
         replacement = _opt_int(params, "replace_turn_id")
         resume = _opt_int(params, "resume_turn_id")
@@ -1131,7 +1130,7 @@ class AgentService(TurnViews):
             raise RpcError(
                 INVALID_PARAMS, "Invalid params: attachments (count)", {"kind": "count"}
             )
-        if channel_message is not None and ask.source in _PLATFORMS:
+        if channel_message is not None and ask.source in _PLATFORMS | {"phone"}:
             ask.channel_key = channel_key(ask.session_id, channel_message)
             if (again := self.redelivered(ask.channel_key)) is not None:
                 return again
@@ -1213,19 +1212,7 @@ class AgentService(TurnViews):
         return reply
 
     def redelivered(self, key):
-        receipts = self._inbox.receipts
-        seen = receipts.find(key)
-        if seen is None:
-            return None
-        turn = self._history.get(seen["turn_id"])
-        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
-            receipts.forget(key)
-            return None
-        duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
-        if seen["state"] != "pending":
-            return duplicate
-        stored = self.stored_reply(seen["turn_id"])
-        return duplicate if stored is None else {**stored, "redelivered": True}
+        return self._inbox.receipts.redelivered(key, self._history, self.stored_reply)
 
     def _close_waiting_question(self, ask) -> bool:
         questions = getattr(self._background, "owner_questions", None)
@@ -1326,6 +1313,8 @@ class AgentService(TurnViews):
                                **({"resume_turn_id": ask.resume_turn_id} if ask.resume_turn_id else {}),
                                **({"edit_origin": ask.edit_origin} if ask.edit_origin else {}),
                                attachments=[a.metadata() for a in ask.attachments])
+                if ask.source == "phone" and ask.channel_key and (again := self.redelivered(ask.channel_key)) is not None:
+                    return again
                 if ask.side and ask.side.edited:
                     payload["edited"] = True
                 row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._admitted(ask, turn_id))
@@ -1371,7 +1360,7 @@ class AgentService(TurnViews):
                     self._turn_changed(ask.turn_id, ask.speaker.id)
                     return self._steering_receipt(ask)
         first = self._start_drain(scope)
-        if first is not None and first[0] == ask.turn_id and not ask.side:
+        if first is not None and first[0] == ask.turn_id and not ask.side and ask.source != "phone":
             ask.direct_reply = True
             return await asyncio.shield(first[1])
         return {"status": "queued", "turn_id": ask.turn_id}
@@ -2483,7 +2472,7 @@ class AgentService(TurnViews):
                 return result
 
             def unwrap(name: str, args: dict) -> tuple[str, dict] | ToolOutcome:
-                if name in ("find_tools", USE_TOOL, *EXCHANGES) and ask.source in _AT_THIS_COMPUTER:
+                if name in ("find_tools", USE_TOOL, *EXCHANGES) and (ask.side or ask.source in _AT_THIS_COMPUTER):
                     self.side_chats.offer(snapshot, ask)
                 if ask.nested:
                     from ..management import MANAGEMENT_TOOLS, only_reads
@@ -2980,7 +2969,7 @@ class AgentService(TurnViews):
             words, refusal = self._gate.refused_for_call("cli_permission", args), on_screen_refusal(command_of(args))
         if words:
             return ToolOutcome(False, "forbidden", instruction=words)
-        if not self._gate.full_permission and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
+        if not self._gate.full_permission and (ask.source not in _AT_THIS_COMPUTER | {"phone"} or ask.nested):
             return ToolOutcome(False, "presence_required")
         if refusal:
             return ToolOutcome(False, "shows_on_screen", instruction=refusal)
@@ -2995,7 +2984,7 @@ class AgentService(TurnViews):
         if access != "read" and screening.automatic:
             self._gate.record_builtin("cli_permission", outcome="ok", approver="user" if self._gate.full_permission else "auto")
             return ToolOutcome(True, None)
-        if self._gate.full_permission and screening.verdict == ASK and (ask.source not in _AT_THIS_COMPUTER or ask.nested):
+        if self._gate.full_permission and screening.verdict == ASK and (ask.source not in _AT_THIS_COMPUTER | {"phone"} or ask.nested):
             return ToolOutcome(False, "presence_required")
         operation = args.get("command") or args.get("tool_name") or (args.get("toolCall") or {}).get("title") or args.get("method", "CLI action")
         shown = {"operation": operation, "details": args}
@@ -4952,10 +4941,12 @@ class AgentService(TurnViews):
                 digest=pending.digest, always=False, language=language,
                 wait_ms=0 if untimed else round(pending.wait_s * 1000),
                 facts=facts, context_only=not ask.side and not (local and permission_cards_for(source=ask.source, nested=ask.nested, scope=ask.scope)))
+        if phone := phone_questions.foreground(self, ask, pending):
+            confirm["phone"] = phone
         return self._confirmation(ask, turn_id, confirm, facts)
 
     def _confirmation(self, ask, turn_id, confirm, facts):
-        if facts and not ask.nested and ask.source in _AT_THIS_COMPUTER:
+        if facts and not ask.nested and ask.source in _AT_THIS_COMPUTER | {"phone"}:
             confirm["facts"] = facts
         if ask.side and not ask.side.relay:
             confirm["chat_id"] = ask.side.chat
@@ -4977,11 +4968,13 @@ class AgentService(TurnViews):
 
     async def _resolve(self, params: dict) -> dict:
         confirm_id = _str(params, "id")
+        if params.get("source") == "phone":
+            phone_questions.check_answer(self, confirm_id, params)
         approved, always, never, drafts, groups, digest = typed_permission.confirmation(self, confirm_id, params)
         waiting_local = self._followups.get(confirm_id)
         if waiting_local is not None and (is_local(waiting_local.call.tool.key) or
                 waiting_local.call.tool.key == "cli_permission" and command_of(waiting_local.call.arguments)):
-            if params.get("source", "app") not in _AT_THIS_COMPUTER:
+            if params.get("source", "app") not in _AT_THIS_COMPUTER | {"phone"}:
                 raise invalid_params("Local commands are approved at this computer only")
         self._expire(self._confirmations.sweep())
         resolution = self._confirmations.resolve(confirm_id, approved, digest)

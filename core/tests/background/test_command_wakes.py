@@ -90,6 +90,45 @@ async def test_a_wake_opens_what_the_owner_asked_for_at_this_computer(jobs, aske
     assert ("`code .` was not run" in str(rig.client.chat_calls[1]["messages"])) is not bool(opened)
 
 
+@pytest.mark.parametrize("asked,here", [("app", True), ("phone", False)])
+async def test_a_command_of_a_side_chat_wakes_with_the_screen_only_when_asked_at_this_computer(jobs, asked, here):
+    from agent.conftest import FakeOpenRouter
+    from agent.test_narration import chat
+    from agent.test_service import Rig as AgentRig
+    from agent.test_side_chat import read as messages, settled
+    rig, host = jobs
+    client = FakeOpenRouter()
+    agent = AgentRig(rig.conn, client, background=rig.service, plugins=rig.plugins.hub)
+    try:
+        client.chats = [chat("I started the build.")]
+        sent = await agent.service.side_chats.ask({"member_id": 0, "question": "Build it", "request_id": "b" * 64}, source=asked)
+        await settled(agent, sent["chat_id"])
+        [message] = await messages(agent, sent["chat_id"])
+        await start(rig, agent.service.turn(message["turn"]["id"]))
+        await until(lambda: not rig.service._command_jobs)
+        [row] = rig.conn.execute("SELECT id FROM worker_tasks WHERE dispatch_policy='alarm'")
+        assert rig.service._asked_here(rig.service._store.get(row[0])) is here
+    finally:
+        await agent.aclose()
+
+
+async def test_a_command_started_from_the_phone_wakes_its_conversation_with_what_the_owner_asked(jobs):
+    rig, host = jobs
+    origin = source(rig)
+    with rig.conn:
+        rig.conn.execute("UPDATE agent_turns SET source='phone' WHERE id=?", (origin.id,))
+    await start(rig, origin)
+    await until(lambda: not rig.service._command_jobs)
+    [row] = rig.conn.execute("SELECT id FROM worker_tasks WHERE dispatch_policy='alarm'")
+    task = rig.service._store.get(row[0])
+    assert rig.service._owner_messages(task, False) == ["Check the build."] and not rig.service._asked_here(task)
+    rig.client.replies = [report("It is built.")]
+    rig.service.start()
+    await until(lambda: rig.client.chat_calls and not rig.service.running)
+    assert [tuple(row) for row in rig.conn.execute("SELECT source,conversation_id FROM agent_turns WHERE id<>?", (origin.id,))] == [
+        ("alarm", origin.conversation_id)]
+
+
 async def test_an_alarm_opens_nothing_on_the_owners_screen(jobs):
     rig, host = jobs
     rig.plugins.hub.settings.set("action_mode", "bypass")

@@ -1,0 +1,18 @@
+{
+  "method": "members.create",
+  "params": {
+    "name": "Mira",
+    "role": "Route planner",
+    "avatar": "slime:horn-lavender"
+  },
+  "result": {
+    "member": {
+      "id": 7,
+      "name": "Mira",
+      "role": "Route planner",
+      "avatar": "slime:horn-lavender",
+      "pinned": false,
+      "hidden": false
+    }
+  }
+}
