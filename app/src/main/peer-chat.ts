@@ -1,9 +1,10 @@
 import { conversationHTML, openConversation, type ConversationPage, type ConversationView } from "./conversation-view";
-import { threadOrder } from "./conversation";
-import { dayLabel, listText } from "./format";
+import { startsAnew, threadOrder } from "./conversation";
+import { listText, momentLabel } from "./format";
 import { timeMark } from "./message-times";
 import { t } from "./i18n";
 import { messageHTML } from "./message-content";
+import { dayHTML } from "./timeline";
 import type { HandoffView } from "./types";
 import { esc, ico } from "./ui";
 
@@ -65,11 +66,10 @@ function peerPage(host: number, tasks: readonly HandoffView[], people: PeerPeopl
   const who = (id: number): PeerPerson => people(id, named.get(id) ?? "");
   const others = [...named.keys()].filter(id => id !== host);
   const title = `${who(host).name} ⇄ ${listText(others.map(id => who(id).name))}`;
-  let day = "";
+  let before = 0;
   const rows = peerLines(tasks).map(line => {
-    const person = who(line.from), label = dayLabel(line.at, now);
-    const divider = label !== day ? `<li class="day"><span>${esc(label)}</span></li>` : "";
-    day = label;
+    const person = who(line.from), divider = startsAnew(line.at, before) ? dayHTML(momentLabel(line.at, now)) : "";
+    before = Math.max(before, line.at);
     const body = line.state
       ? `<p class="peer-state" role="status">${esc(line.state)}</p>`
       : (line.text ? `<div class="chat-message" data-path-member="${person.member ?? line.from}"${timeMark(line.at)}><div class="ans"><div class="message-text">${messageHTML(line.text, "", true)}</div></div></div>` : "") +

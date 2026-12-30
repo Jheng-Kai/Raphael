@@ -9,8 +9,9 @@
 .cmp-input h1, .cmp-input h2, .cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6 { line-height: 1.45; }
 .cmp-input :is(h1, h2, h3, h4, h5, h6, b, strong) { font-weight: var(--weight-bold); }
 .cmp-input h1 { font-size: var(--fs-h1); }
-.cmp-input h2 { font-size: var(--fs-lg); }
-.cmp-input h3, .cmp-input h4, .cmp-input h5, .cmp-input h6 { font-size: var(--fs-md); }
+.cmp-input h2 { font-size: var(--fs-xl); }
+.cmp-input h3 { font-size: var(--fs-lg); }
+.cmp-input h4, .cmp-input h5, .cmp-input h6 { font-size: var(--fs-md); }
 .cmp-input :not(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) { margin-top: 0.3em; }
 
 .cmp-input ul, .cmp-input ol { margin: 0; padding-inline-start: 1.6em; }

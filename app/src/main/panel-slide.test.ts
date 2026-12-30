@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import { PANEL_SLIDE_MS, panelSlide } from "./panel-slide";
 
@@ -83,4 +84,20 @@ test("nothing slides for a reader who asked for less motion, nor on a page that 
   document.querySelector<HTMLElement>(".page-agent")!.hidden = true;
   panelSlide(panel()).run(closes);
   expect([open, moves]).toEqual([false, []]);
+});
+
+test("while the panel comes in, no bubble is cut at the conversation's new edge, and the extra room goes when it stands", async () => {
+  column = true;
+  const thread = document.querySelector<HTMLElement>(".thread")!, scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  thread.before(scroller);
+  scroller.append(thread);
+  panelSlide(panel()).run(opens);
+  expect([scroller.style.marginRight, scroller.style.paddingRight]).toEqual(["-300px", expect.stringContaining("300px")]);
+  await new Promise(done => setTimeout(done));
+  expect([scroller.style.marginRight, scroller.style.paddingRight]).toEqual(["", ""]);
+});
+
+test("putting the cursor into the panel while it comes in never moves the page sideways", () => {
+  expect(readFileSync("src/main/members.css", "utf8")).toMatch(/\.page\.page-agent \{[^}]*overflow-x: clip;/);
 });

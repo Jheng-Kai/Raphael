@@ -107,12 +107,16 @@
 .ra-none { margin: var(--sp-5) 0; text-align: center; color: var(--text-2); font-size: var(--pa-dfs); line-height: 1.6; overflow-wrap: anywhere; }
 
 .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--pa-gap); user-select: text; }
-.has-times { position: relative; overflow-x: hidden; }
+.has-times, .has-swipe { position: relative; overflow-x: hidden; }
 .message-times { position: absolute; top: 0; opacity: 0; color: var(--text-3); font: var(--fs-xs)/var(--pa-lh-a) var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
-.message-times > span { position: absolute; left: 0; translate: 0 -50%; }
-.is-pulled :is(.thread, .thread *) { user-select: none; }
-.thread > .day { align-self: stretch; text-align: center; margin: var(--sp-2) 0 0; font-size: var(--pa-day); line-height: 1.6; color: var(--text-3); }
+.message-times > span { position: absolute; right: 0; translate: 0 -50%; }
+.message-swipe-reply { position: absolute; display: grid; place-items: center; width: var(--h-message-action, 28px); height: var(--h-message-action, 28px); margin: -14px 0 0 -14px; color: var(--text-3); pointer-events: none; }
+.message-swipe-reply.is-ready { color: var(--text); }
+.message-swipe-reply .i { width: 18px; height: 18px; }
+.thread .day { align-self: stretch; text-align: center; margin: var(--sp-2) 0 0; font-size: var(--pa-day); line-height: 1.6; color: var(--text-3); }
 .thread > .day:first-child { margin-top: var(--sp-1); }
+.ra-body > .day { margin-bottom: calc(var(--pa-gap) - var(--sp-1)); }
+.ra-body > * + .day { margin-top: calc(var(--sp-2) + var(--pa-gap) - var(--sp-1)); }
 .thread > .thread-new { display: flex; align-items: center; gap: var(--sp-2); color: var(--member-accent, var(--text-3)); font-size: var(--pa-day); line-height: 1.6; }
 .thread-new::before, .thread-new::after { content: ""; height: 1px; flex: 1; background: currentColor; }
 

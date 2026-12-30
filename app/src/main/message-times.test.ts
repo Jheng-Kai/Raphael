@@ -1,147 +1,217 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { messageTimes, timeMark, TIMES_BACK_MS, TIMES_REST_MS } from "./message-times";
+import { formatTime } from "./format";
+import { NEW_SWIPE_MS, REST_MS, STILL_MS, messageSwipe } from "./message-swipe";
+import { GLIDE_MS, TIMES_HOLD_MS, timeMark } from "./message-times";
 
 const reduced = vi.hoisted(() => ({ on: false }));
 vi.mock("./ui", async (original) => ({ ...await original<typeof import("./ui")>(), reducedMotion: () => reduced.on }));
 
 const at = (hour: number, minute: number): number => new Date(2026, 11, 30, hour, minute).getTime();
-let scroller: HTMLElement, column: HTMLElement;
+let scroller: HTMLElement, mine: HTMLElement, answer: HTMLElement;
+const replied: string[] = [];
+
+const stands = (selector: string, left: number, top: number, width: number, height: number, index = 0): void => {
+  document.querySelectorAll<HTMLElement>(selector)[index]!.getBoundingClientRect = () => new DOMRect(left, top, width, height);
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
   reduced.on = false;
+  replied.length = 0;
   document.body.innerHTML = `<div class="ra-scroll"><div class="ra-col"><ol class="thread">
-    <li><div class="me"><div class="chat-message owner-message"${timeMark(at(14, 32))}><div class="bubble">Ask</div><div class="message-actions"></div></div></div></li>
-    <li><div class="ra"><div class="chat-message"${timeMark(at(14, 36))}><div class="ans"><div class="message-text"><p>Answer</p><pre>code</pre></div></div></div></div></li>
-    <li><div class="ra"><div class="chat-message"${timeMark(0)}><div class="ans">Older answer</div></div></div></li></ol></div></div>`;
+    <li><div class="me"><div class="chat-message owner-message" data-message="1:question"${timeMark(at(14, 32))}><div class="bubble">Ask</div><div class="message-actions"></div></div></div></li>
+    <li><div class="ra"><div class="chat-message" data-message="1:answer"${timeMark(at(14, 36))}><div class="ans"><div class="message-text"><p>Answer</p><pre>code</pre></div></div></div></div></li>
+    <li><div class="ra"><div class="chat-message" data-message="2:answer"${timeMark(0)}><div class="ans">Older answer</div></div></div></li></ol></div></div>`;
   scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
-  scroller.getBoundingClientRect = () => new DOMRect(0, 0, 700, 600);
-  document.querySelectorAll<HTMLElement>(".chat-message").forEach((message, i) => { message.getBoundingClientRect = () => new DOMRect(0, 40 + i * 60, 300, 40); });
-  document.querySelector<HTMLElement>(".bubble")!.getBoundingClientRect = () => new DOMRect(0, 44, 200, 32);
-  document.querySelectorAll<HTMLElement>(".ans").forEach((bubble, i) => { bubble.getBoundingClientRect = () => new DOMRect(0, 100 + i * 60, 300, 40); });
-  column = document.querySelector<HTMLElement>(".ra-col")!;
-  messageTimes(scroller);
+  mine = scroller.querySelector<HTMLElement>(".me")!;
+  answer = scroller.querySelector<HTMLElement>('[data-message="1:answer"]')!;
+  stands(".ra-scroll", 0, 0, 700, 600);
+  stands(".thread", 0, 0, 340, 600);
+  stands(".bubble", 140, 44, 200, 32);
+  stands(".ans", 0, 100, 260, 40);
+  stands(".ans", 0, 160, 260, 40, 1);
+  stands('[data-message="1:answer"]', 0, 100, 300, 40);
+  stands(".me > *", 40, 40, 300, 40);
+  messageSwipe(scroller, { can: message => message.dataset.message !== "2:answer", to: message => replied.push(message.dataset.message!) });
 });
 afterEach(() => { vi.useRealTimers(); });
 
-const labels = (): string[] | null => { const layer = scroller.querySelector(".message-times"); return layer && [...layer.children].map(label => label.textContent!); };
-const wheel = (target: Element, deltaX: number, deltaY = 0): void => {
+const layer = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-times");
+const labels = (): string[] | null => layer() && [...layer()!.children].map(label => label.textContent!);
+const wheel = (target: Element, deltaX: number, deltaY = 0, clientY = 120): void => {
   const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true });
-  Object.defineProperty(event, "timeStamp", { value: Date.now() });
+  Object.defineProperties(event, { timeStamp: { value: Date.now() }, clientY: { value: clientY } });
   target.dispatchEvent(event);
 };
-const pointer = (type: string, target: EventTarget, clientX: number, clientY = 100): boolean =>
-  target.dispatchEvent(new PointerEvent(type, { button: 0, pointerType: "mouse", clientX, clientY, bubbles: true, cancelable: true }));
+const swipe = (target: Element, by: number, events: number): void => { for (let i = 0; i < events; i++) { wheel(target, by); vi.advanceTimersByTime(8); } };
 
-test("nothing of a time is drawn until the conversation is pulled left, and every message then has its own", () => {
+test("nothing of a time is drawn until a swipe to the left, and only the owner's bubbles make room for them", () => {
   expect(labels()).toBeNull();
-  wheel(column, 20);
-  expect(labels()).toEqual(["14:32", "14:36"]);
-  expect(scroller.querySelector(".message-times")!.getAttribute("aria-hidden")).toBe("true");
-  expect(column.style.translate).toBe("-20px 0");
-  wheel(column, 500);
-  expect(column.style.translate).toBe("-38px 0");
+  wheel(mine, 5);
+  expect(labels()).toEqual([formatTime(at(14, 32)), formatTime(at(14, 36))]);
+  expect(layer()!.getAttribute("aria-hidden")).toBe("true");
+  expect([mine.style.translate, mine.style.transition, answer.style.translate]).toEqual(["-5px 0", "none", ""]);
+  wheel(mine, 9);
+  expect(mine.style.translate).toBe("-14px 0");
+  swipe(mine, 30, 3);
+  const room = -parseFloat(mine.style.translate);
+  expect(room).toBeGreaterThan(14);
+  expect([layer()!.style.opacity, layer()!.style.translate]).toEqual(["1", "0px 0"]);
+});
+
+test("a reply that reaches under the times gives way by what it covers", () => {
+  stands(".ans", 0, 100, 338, 40);
+  swipe(mine, 30, 4);
+  const room = -parseFloat(mine.style.translate), ra = answer.closest<HTMLElement>(".ra") ?? answer;
+  const moved = [answer, ra].map(part => -parseFloat(part.style.translate || "0")).find(Boolean)!;
+  expect(moved).toBe(room - 2);
+});
+
+test("let go after a swipe, the times stay a moment and leave by themselves, with nothing left behind", () => {
+  swipe(mine, 5, 2);
+  vi.advanceTimersByTime(STILL_MS);
+  expect([layer()!.style.opacity, mine.style.transition.includes(`${GLIDE_MS}ms`)]).toEqual(["1", true]);
+  vi.advanceTimersByTime(TIMES_HOLD_MS - 20);
+  expect(layer()!.style.opacity).toBe("1");
+  vi.advanceTimersByTime(20);
+  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(GLIDE_MS);
+  expect([labels(), mine.style.translate, mine.style.willChange, scroller.className]).toEqual([null, "", "", "ra-scroll"]);
+});
+
+test("the tail of a swipe neither keeps the times longer nor opens them again", () => {
+  swipe(mine, 30, 4);
+  for (let waited = 0; waited < TIMES_HOLD_MS + GLIDE_MS; waited += 16) { wheel(mine, 1); vi.advanceTimersByTime(16); }
+  expect(labels()).toBeNull();
+  wheel(mine, 1);
+  expect(labels()).toBeNull();
+  vi.advanceTimersByTime(NEW_SWIPE_MS + 1);
+  wheel(mine, 5);
+  expect(labels()).not.toBeNull();
+});
+
+test("slid back by hand, the bubbles follow at once and nothing waits", () => {
+  swipe(mine, 30, 4);
+  const room = -parseFloat(mine.style.translate);
+  wheel(mine, -5);
+  expect([mine.style.translate, mine.style.transition]).toEqual([`${5 - room}px 0`, "none"]);
+  wheel(mine, -5);
+  vi.advanceTimersByTime(STILL_MS);
+  expect(layer()!.style.opacity).toBe("0");
+  vi.advanceTimersByTime(GLIDE_MS);
+  expect(labels()).toBeNull();
+  vi.advanceTimersByTime(NEW_SWIPE_MS);
+  swipe(mine, 30, 4);
+  swipe(mine, -30, 4);
+  expect([labels(), replied]).toEqual([null, []]);
+});
+
+test("a short pull that is let go goes back at once", () => {
+  wheel(mine, 5);
+  vi.advanceTimersByTime(STILL_MS);
+  expect(layer()!.style.opacity).toBe("0");
 });
 
 test("each time stands at the middle of its bubble, once for things side by side and only for what is in view", () => {
   const tops = (): string[] => [...scroller.querySelectorAll<HTMLElement>(".message-times > span")].map(label => label.style.top);
+  const again = (): void => { vi.advanceTimersByTime(STILL_MS + TIMES_HOLD_MS + GLIDE_MS); wheel(mine, 5); };
   scroller.querySelector(".thread")!.insertAdjacentHTML("beforeend", [200, 200, 900].map(top => `<li class="late" data-top="${top}"${timeMark(at(15, 1))}></li>`).join(""));
   scroller.querySelectorAll<HTMLElement>(".late").forEach(late => { late.getBoundingClientRect = () => new DOMRect(0, Number(late.dataset.top), 300, 40); });
-  wheel(column, 20);
+  wheel(mine, 5);
   expect(tops()).toEqual(["60px", "120px", "220px"]);
-  const long = scroller.querySelector<HTMLElement>(".ans")!;
-  vi.advanceTimersByTime(TIMES_REST_MS + TIMES_BACK_MS);
-  long.getBoundingClientRect = () => new DOMRect(0, 240, 300, 1400);
-  wheel(column, 20);
+  scroller.querySelector(".ans")!.insertAdjacentHTML("beforeend", '<div class="rich-block"></div>');
+  stands(".rich-block", 0, 124, 240, 16);
+  again();
+  expect(tops()).toEqual(["60px", "120px", "220px"]);
+  stands(".ans", 0, 240, 300, 1400);
+  again();
   expect(tops()).toEqual(["60px", "420px", "220px"]);
-  vi.advanceTimersByTime(TIMES_REST_MS + TIMES_BACK_MS);
   scroller.style.scrollPaddingBottom = "100px";
-  wheel(column, 20);
+  again();
   expect(tops()).toEqual(["60px", "370px", "220px"]);
 });
 
 test("the times stand clear of a face beside the owner's message", () => {
-  const box = (selector: string, right: number): void => { scroller.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => new DOMRect(0, 0, right, 20); };
-  scroller.querySelector(".me")!.insertAdjacentHTML("beforeend", '<span class="face"></span>');
-  box(".thread", 600);
-  box(".face", 630);
-  wheel(column, 20);
-  expect(scroller.querySelector<HTMLElement>(".message-times")!.style.left).toBe("658px");
+  mine.insertAdjacentHTML("beforeend", '<span class="face"></span>');
+  stands(".face", 350, 0, 30, 20);
+  wheel(mine, 5);
+  expect(layer()!.style.left).toBe("380px");
 });
 
-test("the conversation goes back by itself after a swipe and leaves nothing behind", () => {
-  wheel(column, 20);
-  vi.advanceTimersByTime(TIMES_REST_MS - 1);
-  expect(column.style.translate).toBe("-20px 0");
-  vi.advanceTimersByTime(1 + TIMES_BACK_MS);
-  expect(labels()).toBeNull();
-  expect([column.style.translate, column.style.transition, scroller.className]).toEqual(["", "", "ra-scroll"]);
-});
-
-test("a swipe up or down, to the right, or over something that slides itself pulls nothing", () => {
-  wheel(column, 3, 40);
+test("scrolling, a mouse wheel and a table that slides itself show no time, and scrolling sends the times away", () => {
+  wheel(mine, 3, 40);
   expect(labels()).toBeNull();
   vi.advanceTimersByTime(500);
-  wheel(column, -30);
+  wheel(mine, 100);
+  wheel(mine, 100);
   expect(labels()).toBeNull();
   vi.advanceTimersByTime(500);
   const code = scroller.querySelector<HTMLElement>("pre")!;
   code.style.overflowX = "auto";
   Object.defineProperty(code, "scrollWidth", { value: 900 });
   Object.defineProperty(code, "clientWidth", { value: 300 });
-  wheel(code, 30);
+  swipe(code, 20, 3);
+  expect(labels()).toBeNull();
+  vi.advanceTimersByTime(500);
+  wheel(mine, 5);
+  expect(labels()).not.toBeNull();
+  for (let i = 0; i < 6; i++) wheel(mine, 0, 30);
+  vi.advanceTimersByTime(GLIDE_MS);
   expect(labels()).toBeNull();
 });
 
-test("scrolling on up or down sends the times away at once", () => {
-  wheel(column, 30);
-  vi.advanceTimersByTime(300);
-  wheel(column, 0, 40);
-  vi.advanceTimersByTime(TIMES_BACK_MS);
-  expect(labels()).toBeNull();
-});
-
-test("a mouse pulls from an empty place and lets go, without the press reaching anything", () => {
-  const row = scroller.querySelector(".ra")!, clicked = vi.fn();
-  document.body.addEventListener("click", clicked, { once: true });
-  pointer("pointerdown", row, 400);
-  pointer("pointermove", window, 397);
-  expect(labels()).toBeNull();
-  pointer("pointermove", window, 380);
-  expect(labels()).toEqual(["14:32", "14:36"]);
-  expect([column.style.translate, scroller.classList.contains("is-pulled")]).toEqual(["-20px 0", true]);
-  pointer("pointerup", window, 380);
-  row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  expect(clicked).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(TIMES_BACK_MS);
-  expect([labels(), scroller.classList.contains("is-pulled")]).toEqual([null, false]);
-});
-
-test("a press on words, on a bubble or a pull up or down stays an ordinary press", () => {
-  const words = scroller.querySelector("p")!;
-  const range = { startContainer: words.firstChild! } as unknown as Range;
-  document.caretRangeFromPoint = () => range;
-  document.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [new DOMRect(380, 90, 60, 20)] }) as unknown as Range;
-  pointer("pointerdown", words, 400);
-  pointer("pointermove", window, 340);
-  expect(labels()).toBeNull();
-  pointer("pointerdown", scroller.querySelector(".bubble")!, 400);
-  pointer("pointermove", window, 340);
-  expect(labels()).toBeNull();
-  pointer("pointerdown", words, 600);
-  pointer("pointermove", window, 595, 160);
-  pointer("pointermove", window, 500, 160);
-  expect(labels()).toBeNull();
-  pointer("pointerdown", words, 600);
-  pointer("pointermove", window, 580);
-  expect(labels()).toEqual(["14:32", "14:36"]);
+test("a press and a pull with a mouse move nothing", () => {
+  for (const [type, x] of [["pointerdown", 400], ["pointermove", 300], ["pointerup", 300]] as const)
+    scroller.dispatchEvent(new PointerEvent(type, { button: 0, pointerType: "mouse", clientX: x, clientY: 100, bubbles: true }));
+  expect([labels(), mine.style.translate]).toEqual([null, ""]);
 });
 
 test("with reduced motion the times come and go without a glide", () => {
   reduced.on = true;
-  wheel(column, 20);
-  expect(column.style.transition).toBe("");
-  vi.advanceTimersByTime(TIMES_REST_MS);
+  swipe(mine, 10, 2);
+  vi.advanceTimersByTime(STILL_MS);
+  expect(mine.style.transition).toBe("none");
+  vi.advanceTimersByTime(TIMES_HOLD_MS);
   expect(labels()).toBeNull();
+});
+
+const arrow = (): HTMLElement | null => scroller.querySelector<HTMLElement>(".message-swipe-reply");
+
+test("a reply swiped to the right moves with an arrow at its left, and letting go answers it", () => {
+  swipe(answer, -10, 4);
+  expect([answer.style.translate, answer.style.transition]).toEqual(["40px 0", "none"]);
+  expect([arrow()!.classList.contains("is-ready"), arrow()!.getAttribute("aria-hidden")]).toEqual([false, "true"]);
+  swipe(answer, -10, 2);
+  expect([arrow()!.classList.contains("is-ready"), replied]).toEqual([true, []]);
+  vi.advanceTimersByTime(REST_MS);
+  expect([replied, answer.style.translate]).toEqual([["1:answer"], "0px 0"]);
+  vi.advanceTimersByTime(GLIDE_MS);
+  expect([arrow(), answer.style.translate, answer.style.willChange, scroller.className]).toEqual([null, "", "", "ra-scroll"]);
+});
+
+test("a long swipe answers once, and one slid back or let go early answers nothing", () => {
+  swipe(answer, -20, 12);
+  expect(replied).toEqual(["1:answer"]);
+  vi.advanceTimersByTime(500);
+  swipe(answer, -10, 7);
+  vi.advanceTimersByTime(STILL_MS + 10);
+  swipe(answer, 10, 5);
+  expect([answer.style.translate, layer()]).toEqual(["20px 0", null]);
+  vi.advanceTimersByTime(REST_MS + GLIDE_MS);
+  swipe(answer, -10, 2);
+  vi.advanceTimersByTime(REST_MS + GLIDE_MS);
+  expect([replied, arrow()]).toEqual([["1:answer"], null]);
+});
+
+test("the owner's own message, what cannot be answered and a page without a message box do not slide to the right", () => {
+  swipe(mine, -10, 8);
+  swipe(scroller.querySelector('[data-message="2:answer"]')!, -10, 8);
+  expect([arrow(), replied]).toEqual([null, []]);
+  const page = scroller.cloneNode(true) as HTMLElement;
+  document.body.append(page);
+  messageSwipe(page);
+  vi.advanceTimersByTime(500);
+  swipe(page.querySelector(".ans")!, -10, 8);
+  expect(document.querySelector(".message-swipe-reply")).toBeNull();
 });

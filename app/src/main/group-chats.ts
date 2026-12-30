@@ -2,7 +2,7 @@ import { handOverSpeech, withSpeech } from "./spoken-draft";
 import { keepFileReads } from "./composer-files";
 import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { mountComposerQuote } from "./message-quote";
-import { continuesRoomMessage, roomBubbles, roomMessageParts, roomQuote, roomReplyHTML, roomSelection } from "./room-message";
+import { continuesRoomMessage, roomBubbles, roomDay, roomMessageParts, roomQuote, roomReplyHTML, roomSelection } from "./room-message";
 import { openRoomThread } from "./room-thread";
 import { mountMessageMetadata, mountRowMenu, reactionControlHTML, withReactions } from "./message-metadata";
 import { roomBoardHTML, roomReportHTML } from "./room-meeting";
@@ -21,7 +21,8 @@ import { visibilityGate } from "./window-visibility";
 import { onAvatarChange } from "./avatar";
 import { ownerFaceHTML } from "./owner-avatar";
 import { describeError } from "./format";
-import { messageTimes, timeMark } from "./message-times";
+import { messageSwipe } from "./message-swipe";
+import { timeMark } from "./message-times";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { holdForSave, revealInvalid } from "./member-save";
 import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
@@ -283,7 +284,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   el.innerHTML=`<header class="page-head mb-head" data-window-drag><span class="room-picker"></span><div class="au-room-heading"></div><div class="ra-tools">${iconButton("more",t("members.more",{p0:t("rooms.title")}), ' data-room-menu')}</div></header><div class="ra-find" hidden></div><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><div class="ra-older"></div><ol class="thread au-room-thread"></ol></div></div><div class="ra-dock"></div></div>`;
   const thread=el.querySelector<HTMLElement>(".thread")!,scroll=el.querySelector<HTMLElement>(".ra-scroll")!,older=el.querySelector<HTMLElement>(".ra-older")!;
   const reading = keepReadingPlace(scroll, ".thread > *");
-  messageTimes(scroll);
+  messageSwipe(scroll, { can: message => !!message.dataset.roomMessage, to: message => replyToRoom(Number(message.dataset.roomMessage)) });
   let room:Room|undefined,list:MembersList={members:[],groups:[]},messages:RoomMessage[]=[],generation=0,opened=false,canOlder=false,loadingOlder=false;
   let roomId: number | undefined;
   let side: AbortController | undefined;
@@ -476,6 +477,12 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     if (roomId === id) await refresh();
     changed();
   }
+  function replyToRoom(id: number): void {
+    uncoverRoom();
+    replyTo = messages.find(message => message.id === id);
+    draw();
+    composer.input.focus();
+  }
   const paintQuote = mountComposerQuote(composer.el, () => { replyTo = undefined; saveRoomDraft(); draw(); composer.input.focus(); }, true);
   const mentions = bindComposerMentions(composer.input, () => ({ list, allowed: room?.member_ids, connect: () => _app.go("settings", "connections") }));
   composer.input.addEventListener("input", () => { clearTimeout(draftTimer); draftTimer=setTimeout(saveRoomDraft,300); });
@@ -573,10 +580,13 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       return [{ entry, tasks }];
     });
     const spoken = (item: typeof grouped[number] | undefined): RoomMessage | undefined => item && "message" in item.entry && !item.entry.message.report && !thinking(item.entry.message) ? item.entry.message : undefined;
-    preserveRichScroll(scroll, () => { const wanted = entries.length ? grouped.map(({ entry, tasks }, index) => {
+    preserveRichScroll(scroll, () => { let before: RoomMessage | undefined;
+      const wanted = entries.length ? grouped.flatMap<{ key: string; html: string; turnId?: number }>(({ entry, tasks }, index) => {
       const joins = "message" in entry && continuesRoomMessage(spoken(grouped[index - 1]), spoken(grouped[index]));
       const reply = "message" in entry ? roomReplyHTML(entry.message.reply_reference, messages, id => person(id)?.name) : "";
-      return {
+      const said = spoken(grouped[index]), day = said ? roomDay(said, before) : [];
+      before = said ?? before;
+      return [...day, {
       key: "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
       turnId: "message" in entry ? entry.message.id : undefined,
       html: renderedMessages.line("message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
@@ -591,7 +601,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
         return `<li class="tn handoff-row">${roomHandoffHTML(tasks, (id, fallback) => { const member = person(id) ?? { id, name: id === 0 ? raphaelName() : fallback }; return { name: member.name || fallback, face: faceHTML(member, 20), accent: nameAccent(member) }; })}</li>`;
       }
       return messageLine(entry.message, joins, reply);
-    }) }; }).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
+    }) }]; }).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
     renderedMessages.retain(new Set(grouped.map(({entry}) => entryKey(entry))));
     const changed = patchThread(thread, wanted, drawn, {
       arrives: line => drewOnce && line.turnId !== undefined && line.turnId > newestMessage, moved: carryMoved,
@@ -685,7 +695,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       target.focus({ preventScroll: true });
       openSideThread(Number(target.dataset.message));
     }
-    else if(act==="reply"){uncoverRoom();replyTo=messages.find(m=>m.id===Number(target.dataset.message));draw();composer.input.focus();}
+    else if(act==="reply") replyToRoom(Number(target.dataset.message));
     else if(act==="jump-reply") void (async () => {
       const id = Number(target.dataset.message), current = roomId;
       while (!messages.some(message => message.id === id) && canOlder && !loadingOlder) {

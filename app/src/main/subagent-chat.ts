@@ -4,7 +4,7 @@ import { knownCatalog } from "./brain-lists";
 import { openConversation, type ConversationPage, type ConversationView } from "./conversation-view";
 import { subagentsOf, type Subagent } from "./delegate-line";
 import { exchangesOf } from "./exchange-line";
-import { dayLabel } from "./format";
+import { momentLabel } from "./format";
 import { t } from "./i18n";
 import { loadingHTML } from "./loading";
 import { messageHTML, type KnownFiles } from "./message-content";
@@ -98,7 +98,7 @@ function threadRows(task: Subagent, who: PeerPerson, detail?: SubagentConversati
   };
   const asked = askedHTML(who, files, detail);
   const reply = asked && words.length ? `<li class="tn" data-subagent-reply>${speakerHTML(who, esc(t("delegate.name")))}</li>` : "";
-  return dayHTML(dayLabel(task.created_at_ms, Date.now())) + asked + reply +
+  return dayHTML(momentLabel(task.created_at_ms, Date.now())) + asked + reply +
     turnHTML(turn, state, false, { face: () => who.face, deferPresence: true, readOnlyTail: tail });
 }
 

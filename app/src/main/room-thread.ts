@@ -6,7 +6,8 @@ import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
-import { messageTimes, timeMark } from "./message-times";
+import { messageSwipe } from "./message-swipe";
+import { timeMark } from "./message-times";
 import { onLocaleChange, t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart } from "./message-content";
 import { mountConversationScroll } from "./conversation-scroll";
@@ -33,7 +34,7 @@ import { mountPages } from "./page-card";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
 import type { AppContext, MembersList, RoomMessage, RoomPassage, WireAttachment } from "./types";
 import { mountComposerQuote } from "./message-quote";
-import { continuesRoomMessage, roomBubbles, roomMessageParts, roomReplyHTML, roomSelection } from "./room-message";
+import { continuesRoomMessage, roomBubbles, roomDay, roomMessageParts, roomQuote, roomReplyHTML, roomSelection } from "./room-message";
 import { coverRoomOpening, roomOrder } from "./room-order";
 import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
@@ -65,7 +66,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   let alive = true, generation = 0, messages: RoomMessage[] = [], onTheWay = 0;
   const scroll = pane.querySelector<HTMLElement>(".room-side-scroll")!;
   const thread = scroll.querySelector<HTMLElement>("ol")!, origin = scroll.querySelector<HTMLElement>(".room-thread-origin")!;
-  messageTimes(scroll);
+  messageSwipe(scroll, { can: () => true, to(line) {
+    const message = messages.find(item => item.id === Number(line.dataset.sideMessage));
+    if (message) setQuote({ ...roomQuote(message, people.members.find(person => person.id === message.member_id)?.name ?? t("members.title")), message_id: message.id });
+  } });
   const drawn = new WeakMap<Element, string>();
   const carryTranscript = (before: Element, after: HTMLElement): (() => void) => {
     const restorePages = pagesHost.carry(before, after), restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after), restoreSetup = carryInlineSetup(before, after);
@@ -91,9 +95,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (opening) latest.locate(replies, render, place);
     preserveRichScroll(scroll, () => {
       if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
-      const line = (message: RoomMessage, index: number, all: readonly RoomMessage[]) => ({ key: String(message.id), html: render(message, all[index - 1]) });
-      patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent, 0, [parent])] : [], drawn, { carry: carryTranscript, moved: carryMoved });
-      patchThread(thread, replies.map(line), drawn, { carry: carryTranscript, moved: carryMoved });
+      const line = (message: RoomMessage, index: number, all: readonly RoomMessage[]) =>
+        [...roomDay(message, all[index - 1] ?? (message === parent ? undefined : parent)), { key: String(message.id), html: render(message, all[index - 1]) }];
+      patchThread(origin.firstElementChild as HTMLElement, parent ? line(parent, 0, [parent]) : [], drawn, { carry: carryTranscript, moved: carryMoved });
+      patchThread(thread, replies.flatMap(line), drawn, { carry: carryTranscript, moved: carryMoved });
       media.sync();
       onRender?.();
       pagesHost.sync();

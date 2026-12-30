@@ -524,7 +524,7 @@ test("only consecutive room receipts fold, and an arriving receipt keeps the lin
  api.roomMessages.mockResolvedValue(history);
  const view=await pane();
  const groups=view.el.querySelectorAll<HTMLElement>('[data-handoff-group]'); expect(groups).toHaveLength(2);
- expect([...view.el.querySelectorAll('.au-room-thread > li')].map(row=>row.classList.contains('handoff-row'))).toEqual([true,false,true]);
+ expect([...view.el.querySelectorAll('.au-room-thread > li:not(.day)')].map(row=>row.classList.contains('handoff-row'))).toEqual([true,false,true]);
  expect(groups[0].textContent).toContain('2 messages');
  const message=view.el.querySelector('[data-room-message="1"]'); history.handoffs.push(task(5,3)); await view.refresh();
  const refreshed=view.el.querySelectorAll('[data-handoff-group]');
@@ -1005,7 +1005,7 @@ test("a blocked reply is a line of the thread after its exchange, with its reaso
  api.roomMessages.mockResolvedValue({messages:[{id:1,member_id:null,text:'@Alice check',created:1,status:'done'},{id:2,member_id:0,text:'On it.',created:2,status:'done',origin_message_id:1},
    {id:3,member_id:null,text:'@Alice again',created:3,status:'done'}],exchange:{state:'stopped',stop_requested:1,reply_intents:[intent(7,1,'cli_rate_limited'),intent(8,3,'cli_quota'),intent(9,3,'mystery')]}});
  await pane();
- const rows=[...document.querySelectorAll('.au-room-thread > li')].map(row=>row.matches('.room-intent-blocked')?row.textContent:(row as HTMLElement).dataset.roomMessage);
+ const rows=[...document.querySelectorAll('.au-room-thread > li:not(.day)')].map(row=>row.matches('.room-intent-blocked')?row.textContent:(row as HTMLElement).dataset.roomMessage);
  expect(rows).toEqual(['1','2',"Alice couldn't reply: Rate limited for too many requests",'3',"Alice couldn't reply: Subscription quota used up","Alice couldn't reply: Something went wrong"]);
  expect(document.querySelector('.au-room-controls')!.textContent).toBe('');
 });
@@ -1015,7 +1015,7 @@ test("the owner's Stop after a member spoke leaves no line for the members that 
  api.roomMessages.mockResolvedValue({messages:[{id:1,member_id:null,text:'@Alice @Bob check',created:1,status:'done'},{id:2,member_id:0,text:'On it.',created:2,status:'done',origin_message_id:1},
    {id:3,member_id:null,text:'@Alice again',created:3,status:'done'}],exchange:{state:'stopped',stop_requested:1,reply_intents:[intent(7,1,'owner'),intent(8,3,'owner'),intent(9,1,'cli_quota')]}});
  await pane();
- const rows=[...document.querySelectorAll('.au-room-thread > li')].map(row=>row.matches('.room-intent-blocked')?row.textContent:(row as HTMLElement).dataset.roomMessage);
+ const rows=[...document.querySelectorAll('.au-room-thread > li:not(.day)')].map(row=>row.matches('.room-intent-blocked')?row.textContent:(row as HTMLElement).dataset.roomMessage);
  expect(rows).toEqual(['1','2',"Alice couldn't reply: Subscription quota used up",'3',expect.stringContaining("Alice couldn't reply")]);
  expect(rows.filter(row=>String(row).includes('Alice'))).toHaveLength(2);
 });

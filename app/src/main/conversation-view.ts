@@ -4,7 +4,7 @@ import { t } from "./i18n";
 import { followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll } from "./message-rich";
 import { bindNavLayer } from "./nav-layers";
 import { keepReadingPlace } from "./reading-place";
-import { messageTimes } from "./message-times";
+import { messageSwipe } from "./message-swipe";
 import { esc, iconButton } from "./ui";
 
 export interface ConversationPage { key: string; title: string; head: string; rows: string }
@@ -55,7 +55,7 @@ export function openConversation(container: HTMLElement, trigger: HTMLElement, o
   let filePage: PageView | undefined;
   const stopFiles = mountFilePages(thread, () => filePage ??= mountPageView(el));
   const stopReading = keepReadingPlace(scroll, ".thread > li");
-  messageTimes(scroll);
+  messageSwipe(scroll);
   const observer = new ResizeObserver(sync);
   observer.observe(thread);
   observer.observe(scroll);

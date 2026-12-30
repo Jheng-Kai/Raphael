@@ -16,6 +16,7 @@ import { openActions } from "./member-column";
 import { messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "./message-content";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "./message-edit";
 import { menuReactionsHTML, ownReaction } from "./message-metadata";
+import { messageSwipe } from "./message-swipe";
 import { holdRichPlace, richScrollFollows } from "./message-rich";
 import { earlierMessage, rewindItem, rewindMessage, rewindRefusal, showReadNotice } from "./message-rewind";
 import { messageSelection } from "./message-selection";
@@ -283,6 +284,7 @@ export function mountThreadActions(host: ThreadHost) {
     host.reply({ text: source ? messagePlainText(source.text, source.markdown) : pending!.text,
       author: !source || source.key === "question" ? t("chat.you") : host.nameOf(source.turn.task_step?.member_id ?? source.turn.member_id ?? host.place().member) });
   }
+  messageSwipe(scroller, { can: message => { const source = messageSource(message); return !!source && !source.file; }, to: replyMessage });
 
   const workingNow = (): boolean => outgoing.some(belongs) || !!host.busy?.() || host.turns().some(item => item.status === "running"
     || item.status === "confirm" || isLive(item.task) || item.task?.state === "waiting" || waitingTurn(item) || !!item.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state)));
